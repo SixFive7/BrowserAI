@@ -465,11 +465,16 @@ internal sealed class ClientReconnectTests
         // ---- Registered the product's way --------------------------------------
         var image = Path.Combine(current, RegistrationTarget.AppFileName);
         var server = Path.Combine(current, RegistrationTarget.AppFileName);
+        // ⚠️ BOTH HOMES, since 2026-12-21 (previously CODEX_HOME alone). The arm asks
+        // nothing of Claude Code, and every start of RegisterAI in this suite is handed
+        // both homes anyway, so that no release of it can reach the person's own files
+        // for a client the arm did not name.
         var tool = new RegisterAiTool(
             RegisterAiTool.Beside(image).Executable,
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 [RegistrationTests.CodexHomeVariable] = home,
+                [RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(Path.Combine(work.FullName, "claudehome")),
             });
 
         // ⚠️ THE HOME IS PROVEN BEFORE ANYTHING IS WRITTEN: RegisterAI names the
