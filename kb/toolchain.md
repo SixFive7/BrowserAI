@@ -940,6 +940,28 @@ compiled the new pair and printed no warning, and the published binary's own pro
 in `sqlite3.c` against the pin, while the other four arms passed; with the row rewritten, all
 five passed.
 
+⚠️ **The pin moved to 3.55.0 on 2026-12-21** -- *added by addition, under the maintainer's
+13 a of 2026-10-10, that every dependency is on its latest before a release is cut*. The
+daily check read sqlite.org's line as
+`PRODUCT,3.55.0,2026/sqlite-amalgamation-3550000.zip,3076745,d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214`
+at 06:57:14Z, and the same at 09:23:03Z and 13:06:44Z, the page's `Last-Modified` header Mon, 14 Dec
+2026 18:32:40 GMT; the chronology dates 3.55.0 2026-12-07. The archive downloaded from that path was
+**3,076,745 bytes and hashed to exactly that SHA3-256 before it was unzipped**, the routine's
+positive control read the SHA3-256 of no bytes as the standard gives it, and the extracted
+`sqlite3.c` hashed to the SHA3-256 the release log publishes for it,
+`0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156`. Its `sqlite3.c` is
+9,796,105 bytes with **276,609 LF and zero CR**, and its `sqlite3.h` 699,967 bytes with 14,527 LF
+and zero CR; `SQLITE_VERSION` is `"3.55.0"` and `SQLITE_SOURCE_ID`
+`2026-12-07 14:18:39 c63252be...`. The 3.54.1 pair hashed to the recorded `0c657666...` and
+`d6c84557...` just before it was replaced. The publish of 12:33:57Z to 12:36:10Z, with SDK 11.0.101
+and ILC 11.0.1, compiled the new pair and printed no warning, the archive it left reads `3.55.0`,
+and at 13:26Z to 13:34Z `SqliteTests`' published arms read `sqlite=3.55.0` and
+`sqliteBuild=intended` off the binary's own process log. With the row pinning 3.54.1 over the new
+pair, `SqliteTests.ThePinnedVersionIsTheVersionOfTheVendoredSource` was watched red at 13:20Z to
+13:25Z, reading 3.55.0 in `sqlite3.c` against the pin, while the other four arms passed; with the
+row put back, all five passed. The suite's own test host loads SourceGear.sqlite3's
+`e_sqlite3.dll` at 3.55.0 since the same day's re-resolve, and `CodexStateTests` passed on it.
+
 **The amalgamation ships LF and is warning-clean at `/W4`.** Measured
 2026-08-26: `sqlite3.c` carries **269,649 LF and zero CR**, so
 `.gitattributes`' `* text=auto eol=lf` rewrites nothing on the way into or out
