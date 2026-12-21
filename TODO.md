@@ -226,7 +226,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       RegisterAI for the approval where an app's entry for all of a person's projects differs
       from BrowserAI's settings, and a project set up from the page carries it. RegisterAI 0.4.0,
       read at its tag `v0.4.0`, sets it in Codex and reads it back there, and for Claude Code and
-      for every project's entry it reports no reading. A start acts on a reading and never on
+      for every project's entry it reports no reading, which two runs on scratch homes
+      [measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)
+      for Codex and Claude Code at user scope. A start acts on a reading and never on
       the absence of one, so two things are not done: **Claude Code** is asked for nothing at a
       start, and **a project's entry** written before the switch changed keeps what it had, since
       no start writes a project's entry. **What to do:** adopt the RegisterAI release that reads
