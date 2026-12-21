@@ -37,6 +37,8 @@ client started it.*
 
 Codex is looked for in four places, because its desktop app puts the command line on no search path at all: `PATH`, `~\.local\bin`, the desktop app's own manifest under `%LocalAppData%\OpenAI\Codex`, and `%AppData%\npm`.
 
+Claude Code is looked for on `PATH`, in `~\.local\bin`, in an npm global install, under each `PATH` folder that holds `claude.cmd` and then under `%AppData%\npm`, and in the VS Code extension's own folder under `~\.vscode\extensions`. *Added 2026-12-21: RegisterAI looks in the last two since 0.4.0, so a machine whose only Claude Code came with npm or with the VS Code extension is set up too.*
+
 ⚠️ ***One program again since 2026-10-08: `current\BrowserAI.exe`.*** It is what Claude Code
 and Codex start, with `--mcp`, and what opens the page described in step 3 when you start
 it yourself, with no argument. *Changed 2026-10-08 (previously the paragraph below, written

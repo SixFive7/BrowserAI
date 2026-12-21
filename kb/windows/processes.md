@@ -3062,6 +3062,14 @@ the rest of BrowserAI's registration code. RegisterAI keeps the same fallback,
 `%USERPROFILE%\.local\bin`, and reads the profile from the token the same way;
 its own tests simulate a clientless machine through the machine they hand it, and
 BrowserAI's through `FakeRegisterAi`, which can leave a client missing.*
+*Added 2026-12-21 by addition, read in RegisterAI's `Clients.cs` at tag `v0.4.0`:*
+RegisterAI 0.4.0 looks for Claude Code on `PATH`, in `%USERPROFILE%\.local\bin`, in an npm
+global install, `<prefix>\node_modules\@anthropic-ai\claude-code` for each `PATH` folder that
+holds `claude.cmd` and then `%APPDATA%\npm`, and in the VS Code extension,
+`%USERPROFILE%\.vscode\extensions\<folder>\resources\native-binary\claude.exe`; and for Codex
+on `PATH`, in `%USERPROFILE%\.local\bin`, through the desktop app's manifest
+`%LOCALAPPDATA%\OpenAI\Codex\chrome-native-hosts-v2.json`, and in
+`%APPDATA%\npm\node_modules\@openai\codex`.
 
 **A COM/interop enum value the running OS does not know throws on assignment** --
 at the property set, not at load and not at compile time. The managed enum is only
