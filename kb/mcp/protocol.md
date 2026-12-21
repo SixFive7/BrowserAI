@@ -1151,6 +1151,24 @@ fed is [Q254 and Q261](../../DECISIONS.md#the-update-lane-the-sessions-that-hold
 > call loads them ([the client](#the-client-claude-code)). What crossed the pipe
 > and what the client did hold either way; what the model was shown before it
 > searched does not.
+>
+> ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, the readings of this
+> section kept as measured.* **On the one path measured at 2.1.353, the re-launched
+> server is still sent no `tools/list` before the first call, and the client lists
+> after it.** Through `claude -p` against BrowserAI's published slice, the
+> re-launched server was sent `server/discover`, `initialize`,
+> `notifications/initialized` and `tools/call`, with no `tools/list` before that
+> call, 6/6. After BrowserAI's Q261 refusal and its
+> `notifications/tools/list_changed` the client asked for the list within 2 ms,
+> 6/6, and on a connection held idle a second time 1.0 s after its handshake, 3/3.
+> So the heading's *never re-lists its tools* does not hold on that path at
+> 2.1.353. A re-launched server that sends no notification, the case measured below
+> at 2.1.281, the stream-json transport and the terminal UI were not run at
+> 2.1.353; whether the model is then shown the list the client fetched was not
+> measured, because both servers were the same build; and tool search was off here
+> too, with the client's built-in tools switched off by `--tools ""`.
+> [The runs](#what-q261s-refusal-does-at-the-other-end----measured-2026-09-24),
+> [their wire records](../../docs/evidence/2026-12-21-q261-redial/README.md).
 
 **A stdio server that exits cleanly is started again on the next tool call, 3/3 in
 every scenario measured**: inside one session registered with `--mcp-config`,
@@ -1178,6 +1196,11 @@ frame is enough; nothing else measured moves that cached list.
 > what BrowserAI declares, Claude Code ignored the notification 9 of 9 on
 > 2026-10-03 and 3 of 3 on 2026-09-25; see
 > [the narrowing above](#the-client-claude-code).
+>
+> ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition:* on a connection
+> `claude -p` re-dialled and BrowserAI refused once, the client acted on the
+> notification against BrowserAI's `"tools":{}`, 6 of 6, as the note under this
+> section's heading says.
 
 ⚠️ **A failed re-launch is sticky for the rest of the session.** When the server
 cannot start, the tool result is an error reading *MCP server "probe" is not
@@ -1461,6 +1484,11 @@ builds with different surfaces, which nothing here has yet done -- so the
 mechanism is measured and its premise is assumed.
 
 ### The list-changed notification does NOTHING on a re-dialled connection, 3/3
+
+> ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition:* the heading holds at
+> 2.1.281, as measured below. At 2.1.353 the notification makes the client list on
+> the re-dialled connection, 6/6, and the refusal still reaches the model, as the
+> addition at the end of this section says.
 
 ⚠️ **This is the finding that corrected the product's own wording before it
 shipped.** `CCQ4`-`CCQ6` left **5.1 s of idle connection deliberately between the

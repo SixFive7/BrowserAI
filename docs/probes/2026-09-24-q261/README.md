@@ -108,3 +108,26 @@ bash docs/probes/2026-09-24-q261/cx-q261.sh CXQ1
 
 Each writes into `.work/q261-2026-09-24/`. What the runs printed is in the
 evidence batch; the numbers are in the kb entry, which is what to read first.
+
+⚠️ *Added 2026-12-21 by addition, at Claude Code 2.1.353.* **`cc-q261.sh` cannot
+start today's product as written, and `cx-q261.sh` cannot either**, read in both
+that day. Each names `BrowserAI.Server.exe` in a `net10.0-windows` publish folder,
+where `dotnet publish` now writes one `BrowserAI.exe` under `net11.0-windows`; each
+starts it with no arguments, where it serves a client only under `--mcp` and as a
+relay to a background; and each keeps it off the real data root through
+`BROWSERAI_ROOT`, which no running BrowserAI reads since 2026-10-08.
+
+**The runs of 2026-12-21 went through the harness of
+`ClientReconnectTests.ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough`
+instead.** It starts a background of its own over a scratch data root, hands
+`shim.js` the relay's arguments through `Q261_SERVER_ARGS`, registers it with
+`claude -p --mcp-config`, and drives this rig's `apistub.js`. Three of the runs
+added this rig's hold to a copy of the arm that was never committed:
+`STUB_WAITFILE` with `STUB_WAITBEFORE=3`, the go file written 5.1 s after the stub
+received the request of the turn that emits the retry, where `cc-q261.sh` writes it
+a fixed number of seconds after it sets the hold up, before it starts the stub; and
+`--debug-file`, as `cc-q261.sh` passes it. The two scripts are left as they were
+committed on 2026-09-24. The readings are in
+[the kb entry](../../../kb/mcp/protocol.md#what-q261s-refusal-does-at-the-other-end----measured-2026-09-24)
+and the wire records in
+[`docs/evidence/2026-12-21-q261-redial/`](../../evidence/2026-12-21-q261-redial/README.md).

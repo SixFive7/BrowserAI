@@ -35,6 +35,16 @@ namespace BrowserAI.Tests;
 /// <c>kb/mcp/protocol.md</c> with the evidence beside them.
 /// </para>
 /// <para>
+/// ⚠️ <i>Added 2026-12-21 @ Claude Code 2.1.353 by addition, the 2.1.281
+/// reading above kept as measured:</i> the re-launched server is still sent
+/// <c>initialize</c> and <c>tools/call</c> with no <c>tools/list</c> before that
+/// call, 6/6 through <c>claude -p</c>, so the condition still holds; after this
+/// server's refusal and notification the client now asks for the list within
+/// 2 ms, 6/6. The Codex reading was not run that day. The runs are in
+/// <c>kb/mcp/protocol.md</c> and their wire records in
+/// <c>docs/evidence/2026-12-21-q261-redial</c>.
+/// </para>
+/// <para>
 /// ⚠️ <b>Every arm here drives a stub client, and that is a different claim from
 /// the real-client one.</b> What a stub proves is that BrowserAI refuses, once,
 /// with the right sentence, and sends the notification. What it cannot prove is
