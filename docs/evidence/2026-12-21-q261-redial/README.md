@@ -33,9 +33,9 @@ background of its own over a scratch data root, one run at a time, on Windows 11
 
 | Record | What it takes from here |
 |---|---|
-| [kb: protocol](../../../kb/mcp/protocol.md#what-q261s-refusal-does-at-the-other-end----measured-2026-09-24) | The addition of 2026-12-21 at Claude Code 2.1.353 to its section on the list-changed notification on a re-dialled connection, and the notes of that day under that section's heading, under the re-launch section's heading and under the narrowing of the notification |
-| [kb: re-verification](../../../kb/re-verification.md) | Rows 25, 149, 153 and 173 |
-| [`HAZARDS.md`](../../../HAZARDS.md#hazard-index) | The addition to the row on the frozen tool list, which Q261 closed |
+| [kb: protocol](../../../kb/mcp/protocol.md#what-q261s-refusal-does-at-the-other-end----measured-2026-09-24) | The addition of 2026-12-21 at Claude Code 2.1.353 to its section on the list-changed notification on a re-dialled connection, and the notes of that day under that section's heading, under the re-launch section's heading and under the narrowing of the notification; and that day's three additions on tool search, under the re-launch section, the section on a failed first `tools/list` and the Q261 section this row links |
+| [kb: re-verification](../../../kb/re-verification.md) | Rows 25, 149, 153 and 173, and in rows 153 and 173 the additions on tool search |
+| [`HAZARDS.md`](../../../HAZARDS.md#hazard-index) | The two additions to the row on the frozen tool list, which Q261 closed, the second on tool search |
 | [`DECISIONS.md`](../../../DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client) | The addition to the row on a re-connected session told its tool list is stale |
 | [`RELEASING.md`](../../../RELEASING.md#4-the-four-snapshots-and-the-verdict-file-adjudicated) | The addition to the rule on a renamed or removed tool name |
 | [The Q261 rig](../../probes/2026-09-24-q261/README.md) | Why its scripts were not run, and how the runs were |
