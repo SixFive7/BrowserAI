@@ -72,10 +72,12 @@ more* link to its detail; nothing else depends on it.
   of the five releases between is OAuth, HTTP transports and a new skills extension, which
   BrowserAI does not use.
 
-- ⬆️ **SQLite 3.54.1 is compiled into BrowserAI, up from 3.54.0.**
-  Its source was checked against the hash sqlite.org publishes. The point release fixes a possible
-  heap-buffer overflow in 32-bit builds, which BrowserAI is not, and other problems reported
-  against 3.54.0.
+- ⬆️ **SQLite 3.55.0 is compiled into BrowserAI, up from 3.54.0.**
+  Its source was checked against the hash sqlite.org publishes. The 3.54.1 point release fixed a
+  possible heap-buffer overflow in 32-bit builds, which BrowserAI is not, and other problems
+  reported against 3.54.0. 3.55.0 changes how the write-ahead log every session record is kept in
+  writes a page and recovers after a crash, and none of the other changes its release log names
+  reaches a statement BrowserAI makes.
 
 - ✅ **The suite's hand-moved clock no longer throws, moves back or drops a re-arm during a step.**
   Tests move this clock in steps while the code they test arms its timers on threads of its own.
