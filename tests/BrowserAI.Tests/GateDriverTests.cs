@@ -410,6 +410,149 @@ internal sealed class GateDriverTests
         await Assert.That(locked).Contains("release").Because($"{driver} took the installer lock and never let it go; its lock record reads: {string.Join(", ", locked)}");
     }
 
+    /// <summary>
+    /// A driver runs nothing while the user PATH holds an entry under the suite's scratch
+    /// folder, and prints the entry and the line that removes it, as the real clearance
+    /// script reads them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>230 a, 2026-12-15, the maintainer's words verbatim: <i>"230 *"</i>.</b> The arm
+    /// above holds the refusal with a stand-in snapshot. This one runs the real script,
+    /// copied beside the driver under another name, over a scratch key that holds such an
+    /// entry, so that what the driver's own pattern picks up is what the real reading
+    /// prints. <c>SuiteCoverageTests.TheClearanceNamesAUserPathEntryUnderTheSuitesScratchFolderWithTheLineThatRemovesIt</c>
+    /// holds the reading and its removal line.
+    /// </para>
+    /// <para>
+    /// <b>The script's other readings read this machine</b>, as they do in a gate, except
+    /// the three that <c>-ClassesKey</c> and <c>-DataRoot</c> point at scratch. So the
+    /// assertions are on the PATH reading's two lines, which this arm planted, and on the
+    /// refusal, which any flagged reading gives.
+    /// </para>
+    /// </remarks>
+    /// <param name="driver">The driver's file name under <c>build/</c>.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments("Invoke-OrdinaryGate.ps1")]
+    [Arguments("Invoke-ReleaseGate.ps1")]
+    [Arguments("invoke-ordinary-gate.sh")]
+    [Arguments("invoke-release-gate.sh")]
+    public async Task ADriverRunsNothingWhileTheUserPathHoldsAnEntryUnderTheSuitesScratchFolder(string driver)
+    {
+        ArgumentNullException.ThrowIfNull(driver);
+
+        var bash = driver.EndsWith(".sh", StringComparison.Ordinal);
+
+        if (bash)
+        {
+            await SuiteEnvironment.RequireGitAsync();
+        }
+
+        var shell = bash ? Shells.GitBash : Shells.PowerShell;
+
+        await Assert.That(shell).IsNotNull()
+            .Because(bash
+                ? "git is on the search path and no bin\\bash.exe was found beside it, so Git Bash's half of the gate cannot be run here"
+                : "no pwsh.exe is on the search path, and every PowerShell driver runs under it");
+
+        using var sandbox = await ScratchDirectory.CreateAsync("gate-driver-path");
+
+        var build = Directory.CreateDirectory(Path.Combine(sandbox.Path, "build")).FullName;
+        var standIn = Directory.CreateDirectory(Path.Combine(sandbox.Path, bash ? "bin-bash" : "bin")).FullName;
+        var packed = Path.Combine(sandbox.Path, "packed.txt");
+        var ran = Path.Combine(sandbox.Path, "ran.txt");
+        var lockLog = Path.Combine(sandbox.Path, "lock.txt");
+        var key = $@"Software\BrowserAI.Tests\GatePath-{Guid.NewGuid():N}";
+        var classes = $@"Software\BrowserAI.Tests\GateClasses-{Guid.NewGuid():N}";
+        var leftover = Path.Combine(ScratchRoot.ProfileScratchAsComposed, $"real-scheduler-disabled-{Guid.NewGuid():N}", "current");
+        var flag = $"{SuiteCoverageTests.UserPathScratchLabel}{leftover} <<< MUST BE ABSENT";
+        var removal = SuiteCoverageTests.UserPathRemoval(key, leftover);
+
+        await CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", driver), Path.Combine(build, driver));
+        await CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1"), Path.Combine(build, "Clearance-Of-This-Tree.ps1"));
+        await WriteStandInsAsync(build);
+
+        // The lock and the test pack as the arm above has them, and a snapshot that is the
+        // real script over the scratch keys.
+        await File.WriteAllTextAsync(
+            Path.Combine(build, "InstallerLock.ps1"),
+            "param([switch] $Take, [switch] $Release, [int] $HolderPid)\n"
+            + $"if ($Take) {{ Add-Content -LiteralPath '{lockLog}' -Value 'take'; \"pid=$HolderPid created=0\" }}\n"
+            + $"if ($Release) {{ Add-Content -LiteralPath '{lockLog}' -Value 'release' }}\n"
+            + "exit 0\n");
+
+        await File.WriteAllTextAsync(
+            Path.Combine(build, "New-Release.ps1"),
+            "param([switch] $TestPackOnly, [switch] $FromReleasePublish)\n"
+            + $"Set-Content -LiteralPath '{packed}' -Value 'packed'\n"
+            + "exit 0\n");
+
+        await File.WriteAllTextAsync(
+            Path.Combine(build, "Get-ClearanceSnapshot.ps1"),
+            "param([string] $Tag)\n"
+            + $"& (Join-Path $PSScriptRoot 'Clearance-Of-This-Tree.ps1') -Tag $Tag -EnvironmentKey '{key}' -ClassesKey '{classes}' -DataRoot '{Path.Combine(sandbox.Path, "data").Replace("'", "''", StringComparison.Ordinal)}'\n");
+
+        if (bash)
+        {
+            await File.WriteAllTextAsync(Path.Combine(standIn, "dotnet"), "#!/usr/bin/env bash\n" + $"echo ran > \"{ran.Replace('\\', '/')}\"\n");
+        }
+        else
+        {
+            await File.WriteAllTextAsync(Path.Combine(standIn, "dotnet.cmd"), $"@echo ran> \"{ran}\"\r\n");
+        }
+
+        var release = driver.Contains("Release", StringComparison.OrdinalIgnoreCase);
+        var tag = "gate-path";
+        var script = Path.Combine(build, driver);
+
+        string[] arguments = (bash, release) switch
+        {
+            (false, false) => ["-NoProfile", "-NonInteractive", "-File", script, "-Tag", tag],
+            (false, true) => ["-NoProfile", "-NonInteractive", "-File", script, "-Runs", "1", "-Prefix", tag],
+            (true, false) => ["--noprofile", "--norc", script.Replace('\\', '/'), tag],
+            (true, true) => ["--noprofile", "--norc", script.Replace('\\', '/'), "1", tag],
+        };
+
+        var environment = ChildEnvironment.Build(
+        [
+            new("PATH", standIn + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH")),
+        ]);
+
+        bool finished;
+        string said;
+
+        try
+        {
+            using (var path = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key, writable: true))
+            {
+                path.SetValue("Path", string.Join(';', @"%USERPROFILE%\go\bin", leftover, @"C:\Tools"), Microsoft.Win32.RegistryValueKind.ExpandString);
+            }
+
+            using var scope = new JobObjectScope();
+            var running = await scope.LaunchWithAsync(shell!, sandbox.Path, environment, arguments);
+
+            finished = await running.WaitForExitAsync(TestDefaults.ProcessHang);
+            said = await scope.SaidByAsync(running.Id);
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+        }
+
+        await Assert.That(finished).IsTrue().Because($"{driver} had not finished after {TestDefaults.ProcessHang.TotalMinutes:F0} minutes. It said: {said}");
+        await Assert.That(said).Contains(flag).Because($"the refusal names the PATH entry that must be absent. It said: {said}");
+        await Assert.That(said).Contains(removal).Because($"the refusal names the command that removes it. It said: {said}");
+        await Assert.That(said).Contains(Refusal(driver)).Because(said);
+        await Assert.That(said).DoesNotContain(Outcome(driver)).Because(said);
+        await Assert.That(File.Exists(packed)).IsFalse().Because($"{driver} packed the test pack while the user PATH held {leftover}. It said: {said}");
+        await Assert.That(File.Exists(ran)).IsFalse().Because($"{driver} started the run while the user PATH held {leftover}. It said: {said}");
+
+        List<string> locked = File.Exists(lockLog) ? [.. (await File.ReadAllLinesAsync(lockLog)).Select(line => line.Trim())] : [];
+
+        await Assert.That(locked).Contains("release").Because($"{driver} took the installer lock and never let it go; its lock record reads: {string.Join(", ", locked)}");
+    }
+
     /// <summary>The line a driver ends with when its before snapshot is not clean.</summary>
     /// <param name="driver">The driver's file name.</param>
     /// <returns>The line.</returns>

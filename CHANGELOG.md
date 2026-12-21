@@ -219,6 +219,15 @@ more* link to its detail; nothing else depends on it.
   there. The run's end removes every record keyed by its own test host now, and the snapshot a
   gate takes before and after each run names any such record left behind, which stops the gate.
 
+- ✅ **A gate refuses to start while the user PATH holds an entry under the suite's scratch folder.**
+  A real-installer arm puts its scratch install's folder on the user PATH and takes it off as it
+  ends, so such an entry is one a run cut off in between left behind. The snapshots a gate takes
+  either side of each run compared the PATH before it with the PATH after it, so an entry there
+  both times passed; one was removed on 2026-12-15. Every such entry now reads as one
+  that must be absent, so the four gate drivers stop before the test pack and print, for each
+  entry, a PowerShell line that removes it and leaves the PATH's kind and every other entry as
+  they were.
+
 - 🔧 **The conversations page now draws its map however many conversations there are.**
   Past eight conversations, or twelve browser sessions, the page used to list them and say
   there were too many to draw. Now the map is drawn at every count, and the page grows longer

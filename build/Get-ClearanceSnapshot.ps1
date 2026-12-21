@@ -56,6 +56,20 @@
          entries that name BrowserAI; `SuiteCoverageTests.
          TheClearanceReadsTheUserPathByteForByte` holds the line against the test
          host's own read.
+         AND AN ENTRY UNDER THE SUITE'S SCRATCH FOLDER MUST BE ABSENT since
+         2026-12-21 -- 230 a, the maintainer's words verbatim: "230 *". A
+         real-installer arm's hooks put its scratch install's `current\` folder
+         on this value and the arm's reclaim takes it off, so an entry under
+         %LOCALAPPDATA%\BrowserAI-test-scratch is one a cut-off run left behind;
+         until then such an entry compared equal either side of a run, and one
+         was removed on 2026-12-15. Each is named with a line that removes it:
+         the raw entry compared case for case, every other entry and the value's
+         kind left as they were. That line writes the registry and announces
+         nothing, so a program started from Explorer keeps the old value until
+         the next sign-in or the next announcement of a change. `-EnvironmentKey`
+         points this reading at a scratch key for `SuiteCoverageTests.
+         TheClearanceNamesAUserPathEntryUnderTheSuitesScratchFolderWithTheLineThatRemovesIt`;
+         the gate never passes it.
 
       8. The Task Scheduler's root folder -- ADDED 2026-09-25 with Q282 a, the
          maintainer's words verbatim: "Q282 a". The install and update hooks
@@ -123,6 +137,10 @@
     when nothing names another, `%LOCALAPPDATA%\BrowserAI`, unless a test names a
     scratch one of its own.
 
+.PARAMETER EnvironmentKey
+    The key under HKCU the PATH reading reads, `Environment` unless a test names a
+    scratch key of its own; the gate never passes it.
+
 .EXAMPLE
     pwsh -File build/Get-ClearanceSnapshot.ps1 -Tag ord-ps-1-before
 #>
@@ -130,7 +148,8 @@
 param(
     [Parameter(Mandatory)] [string] $Tag,
     [string] $ClassesKey = 'Software\Classes',
-    [string] $DataRoot = (Join-Path ([System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData, [System.Environment+SpecialFolderOption]::DoNotVerify)) 'BrowserAI')
+    [string] $DataRoot = (Join-Path ([System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData, [System.Environment+SpecialFolderOption]::DoNotVerify)) 'BrowserAI'),
+    [string] $EnvironmentKey = 'Environment'
 )
 
 # Continue and not Stop: a snapshot that throws half way through reports
@@ -299,8 +318,25 @@ else {
 # it went in. Its kind, its length and the SHA-256 of its unexpanded UTF-16 text,
 # and every entry naming BrowserAI -- not the whole value, which lists the
 # software installed on this machine.
-$out += '--- HKCU\Environment Path, read raw ---'
-$environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+#
+# Whether a PATH entry names the suite's scratch folder or a folder under it: the
+# entry with its quotes and the blanks around it dropped, its variables expanded and
+# its path made full. An entry that is not a full path names no folder here.
+function Test-UnderScratch([string] $entry, [string] $scratch) {
+    $folder = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"').Trim())
+    if (-not [System.IO.Path]::IsPathFullyQualified($folder)) { return $false }
+    try {
+        $full = [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($folder))
+    }
+    catch {
+        return $false
+    }
+    $full.Equals($scratch, [System.StringComparison]::OrdinalIgnoreCase) -or
+        $full.StartsWith($scratch + '\', [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+$out += "--- HKCU\$EnvironmentKey Path, read raw ---"
+$environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($EnvironmentKey)
 if ($environment -and ($environment.GetValueNames() -contains 'Path')) {
     $kind = $environment.GetValueKind('Path')
     $text = [string] $environment.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
@@ -308,6 +344,17 @@ if ($environment -and ($environment.GetValueNames() -contains 'Path')) {
     $out += ('  kind={0} chars={1} sha256={2}' -f $kind, $text.Length, $hash)
     $ours = @($text.Split(';') | Where-Object { $_ -match 'BrowserAI' })
     $out += '  entries naming BrowserAI: ' + $(if ($ours.Count -gt 0) { $ours -join ' | ' } else { 'none' })
+
+    # 230 a, 2026-12-15: an entry under the suite's scratch folder is one a cut-off run
+    # left behind, and it must be absent. Each distinct entry is named once, with a line
+    # that removes every occurrence of it, compared as the value holds it, case for case.
+    $scratch = Join-Path ([System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData, [System.Environment+SpecialFolderOption]::DoNotVerify)) 'BrowserAI-test-scratch'
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $left = @($text.Split(';') | Where-Object { (Test-UnderScratch $_ $scratch) -and $seen.Add($_) })
+    $out += '  entries under %LOCALAPPDATA%\BrowserAI-test-scratch: ' + $(if ($left.Count -gt 0) { ($left -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
+    foreach ($entry in $left) {
+        $out += ('  remove with: $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey({0}, $true); $environment.SetValue(''Path'', (@($environment.GetValue(''Path'', '''', ''DoNotExpandEnvironmentNames'').Split('';'') | Where-Object {{ $_ -cne {1} }}) -join '';''), $environment.GetValueKind(''Path'')); $environment.Dispose()' -f (Quote $EnvironmentKey), (Quote $entry))
+    }
 }
 else {
     $out += '  Path ABSENT'

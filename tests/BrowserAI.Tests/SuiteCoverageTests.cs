@@ -1920,6 +1920,170 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
+    /// The clearance names every entry of the user PATH under the suite's scratch folder as
+    /// one that must be absent, each with a line that removes it and leaves the value's kind
+    /// and every other entry as they were, and names none once they have gone.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>230 a, 2026-12-15, the maintainer's words verbatim: <i>"230 *"</i>.</b> A
+    /// real-installer arm's hooks put its scratch install's <c>current\</c> folder on the user
+    /// PATH and the arm's reclaim takes it off again, so an entry under
+    /// <c>%LOCALAPPDATA%\BrowserAI-test-scratch</c> is one a run that was cut off left
+    /// behind. Until 2026-12-21 the reading only compared the value either side of a run,
+    /// and an entry that was there both times compared equal; one was removed on
+    /// 2026-12-15.
+    /// </para>
+    /// <para>
+    /// <b>Driven against a scratch key through the script's <c>-EnvironmentKey</c></b>, so
+    /// the real PATH is never written. The value holds the shapes a removal can get wrong:
+    /// an empty entry in the middle and one at the end, the same entry twice, the scratch
+    /// folder spelt in another case, an entry in quotes with an apostrophe in it, one that
+    /// names the folder through <c>%LOCALAPPDATA%</c>, a folder whose name only begins like
+    /// the scratch folder's, and the real install's own entry. Each removal line is held to
+    /// name the scratch key before it runs, and it runs from a file, the way a person would
+    /// paste it into PowerShell.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheClearanceNamesAUserPathEntryUnderTheSuitesScratchFolderWithTheLineThatRemovesIt()
+    {
+        var key = $@"Software\BrowserAI.Tests\ClearancePath-{Guid.NewGuid():N}";
+        var scratch = ScratchRoot.ProfileScratchAsComposed;
+        var run = Guid.NewGuid().ToString("N");
+
+        var leftover = Path.Combine(scratch, $"real-scheduler-disabled-{run}", "current");
+        var otherCase = Path.Combine(scratch.ToUpperInvariant(), $"real-install-{run}", "current");
+        var quoted = $"\"{Path.Combine(scratch, $"it's-{run}", "current")}\"";
+        var byVariable = $@"%LOCALAPPDATA%\BrowserAI-test-scratch\by-variable-{run}\current";
+        var unrelated = @"%USERPROFILE%\go\bin";
+        var tools = @"C:\Tools";
+        var alike = $@"{scratch}-other-{run}\current";
+        var installed = Path.Combine(Path.GetDirectoryName(scratch)!, "BrowserAI.app", "current");
+
+        var value = string.Join(';', unrelated, leftover, string.Empty, tools, leftover, otherCase, alike, quoted, byVariable, installed, string.Empty);
+        string[] flagged = [leftover, otherCase, quoted, byVariable];
+        var after = string.Join(';', unrelated, string.Empty, tools, alike, installed, string.Empty);
+
+        (string Flag, List<string> Removals) left;
+        (string Flag, List<string> Removals) gone;
+        (Microsoft.Win32.RegistryValueKind Kind, string Text) removed;
+
+        using var scripts = await ScratchDirectory.CreateAsync("clearance-path-removal");
+
+        try
+        {
+            using (var environment = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key, writable: true))
+            {
+                environment.SetValue("Path", value, Microsoft.Win32.RegistryValueKind.ExpandString);
+            }
+
+            left = await UserPathReadingAsync(key);
+
+            await Assert.That(left.Removals.Count).IsEqualTo(flagged.Length).Because(string.Join("\n", left.Removals));
+
+            for (var index = 0; index < left.Removals.Count; index++)
+            {
+                // Named before it runs: a line that named the real key would rewrite the
+                // maintainer's own PATH.
+                await Assert.That(left.Removals[index]).IsEqualTo(UserPathRemoval(key, flagged[index]));
+
+                var file = Path.Combine(scripts.Path, $"remove-{index}.ps1");
+                await File.WriteAllTextAsync(file, left.Removals[index]["  remove with: ".Length..] + "\n");
+
+                var removal = await ChildRunner.RunAsync(
+                    "pwsh",
+                    ["-NoProfile", "-NonInteractive", "-File", file],
+                    scripts.Path,
+                    TestDefaults.ProcessHang);
+
+                await Assert.That(removal.ExitCode).IsEqualTo(0).Because($"{removal.StandardOutput}{removal.StandardError}");
+            }
+
+            using (var environment = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key)!)
+            {
+                removed = (
+                    environment.GetValueKind("Path"),
+                    (string)environment.GetValue("Path", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames)!);
+            }
+
+            gone = await UserPathReadingAsync(key);
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+        }
+
+        await Assert.That(left.Flag).IsEqualTo($"{UserPathScratchLabel}{string.Join(" | ", flagged)} <<< MUST BE ABSENT");
+        await Assert.That(removed.Kind).IsEqualTo(Microsoft.Win32.RegistryValueKind.ExpandString);
+        await Assert.That(removed.Text).IsEqualTo(after);
+        await Assert.That(gone.Flag).IsEqualTo($"{UserPathScratchLabel}none");
+        await Assert.That(gone.Removals).IsEmpty();
+    }
+
+    /// <summary>What the clearance's PATH reading writes before the entries under the scratch folder.</summary>
+    internal const string UserPathScratchLabel = @"  entries under %LOCALAPPDATA%\BrowserAI-test-scratch: ";
+
+    /// <summary>The line the clearance prints under a PATH entry that must be absent.</summary>
+    /// <remarks>
+    /// <b>The raw entry, compared case for case</b>: the value is read unexpanded and split on
+    /// every semicolon, so an empty entry and a <c>%NAME%</c> one go back exactly as they
+    /// were, and the kind is read before the write and written with it.
+    /// </remarks>
+    /// <param name="key">The key under HKCU the reading read.</param>
+    /// <param name="entry">The entry, as the value holds it.</param>
+    /// <returns>The line.</returns>
+    internal static string UserPathRemoval(string key, string entry) =>
+        "  remove with: $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(" + Quoted(key) + ", $true); "
+        + "$environment.SetValue('Path', (@($environment.GetValue('Path', '', 'DoNotExpandEnvironmentNames').Split(';') | Where-Object { $_ -cne " + Quoted(entry) + " }) -join ';'), $environment.GetValueKind('Path')); "
+        + "$environment.Dispose()";
+
+    /// <summary>A text single-quoted the way PowerShell reads it back.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The quoted text.</returns>
+    private static string Quoted(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    /// <summary>Runs the clearance script over an environment key and returns its scratch-folder line and the removals under it.</summary>
+    /// <param name="environmentKey">The key under HKCU the script reads in place of the user's own environment.</param>
+    /// <returns>The line, and every <c>remove with:</c> line that follows it.</returns>
+    private static async Task<(string Flag, List<string> Removals)> UserPathReadingAsync(string environmentKey)
+    {
+        var tag = $"suite-path-entries-{Guid.NewGuid():N}";
+        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
+
+        await RunTheClearanceScriptAsync(["-Tag", tag, "-EnvironmentKey", environmentKey]);
+
+        string[] lines;
+
+        try
+        {
+            lines = await File.ReadAllLinesAsync(snapshot);
+        }
+        finally
+        {
+            File.Delete(snapshot);
+        }
+
+        var header = Array.FindIndex(lines, line => line == $@"--- HKCU\{environmentKey} Path, read raw ---");
+        var flag = Array.FindIndex(lines, Math.Max(header, 0), line => line.StartsWith(UserPathScratchLabel, StringComparison.Ordinal));
+
+        if (header < 0 || flag < 0)
+        {
+            throw new InvalidOperationException($"The clearance printed no reading of the scratch key's PATH entries:\n{string.Join("\n", lines)}");
+        }
+
+        var removals = new List<string>();
+
+        for (var index = flag + 1; index < lines.Length && lines[index].StartsWith("  remove with: ", StringComparison.Ordinal); index++)
+        {
+            removals.Add(lines[index]);
+        }
+
+        return (lines[flag], removals);
+    }
+
+    /// <summary>
     /// The clearance snapshot names a task left behind under the test pack's id, and
     /// says none once it has gone.
     /// </summary>
