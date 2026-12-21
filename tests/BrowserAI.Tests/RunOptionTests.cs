@@ -153,6 +153,34 @@ internal sealed partial class RunOptionTests
     }
 
     /// <summary>
+    /// The description of <c>captureNetwork</c> says that the archive is written only when
+    /// the browser closes properly, so a browser that is killed loses it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21, the build's choice, for his review.</b> Playwright writes the
+    /// archive when the browser context closes and at no other moment: a child ended by
+    /// its pid wrote none, measured 2026-11-18
+    /// (<c>kb/playwright/tools-and-artifacts.md</c>, the isolated-context entry), and
+    /// <c>harRecorder.ts</c> is unchanged at <c>playwright-core</c>
+    /// 1.67.0-alpha-2026-12-17. A model that turned capture on is told before it relies
+    /// on the file.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheNetworkCaptureDescriptionSaysAKilledBrowserLosesTheArchive()
+    {
+        var surface = SessionToolSurface.Rewrite(new JsonObject { ["tools"] = new JsonArray() }, RepositoryVerdicts.Committed);
+
+        foreach (var tool in (string[])[SessionToolSurface.Init, SessionToolSurface.Resume])
+        {
+            var description = (string)surface["tools"]!.AsArray()
+                .Single(entry => (string?)entry!["name"] == tool)!["inputSchema"]!["properties"]!["captureNetwork"]!["description"]!;
+
+            await Assert.That(description).Contains("only when the browser closes properly, so a browser that is killed loses what it recorded");
+        }
+    }
+
+    /// <summary>
     /// Every launch gets its own archive filename, at the output root, because
     /// <c>recordHar</c> truncates whatever path it is given.
     /// </summary>

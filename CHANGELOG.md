@@ -256,6 +256,11 @@ more* link to its detail; nothing else depends on it.
   [`TODO.md`](TODO.md) watches the issue reported upstream.
   [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 208.
 
+- 🔧 **`captureNetwork` now says that a browser that is killed loses what it recorded.**
+  Playwright writes the HTTP Archive when the browser closes and at no other moment, so a browser
+  ended by force leaves none. BrowserAI's own closes write it, and the setting's description now
+  says in one sentence that only a proper close does.
+
 - ✅ **The gate-driver arms run under the Store's PowerShell, and what it starts stays in their job.**
   Windows refuses to start a packaged app such as the Store's PowerShell 7.7 inside a job, so
   the four arms that run the PowerShell gate drivers were red on a machine whose PowerShell came

@@ -706,8 +706,14 @@ internal static class SessionToolSurface
     // (until the upstream fix comes in)". One sentence on browser_tabs' isolatedContext,
     // which BrowserAI refuses while this is on, because Playwright's close erases an
     // isolated context's traffic from the archive; the refusal is the verdict file's.
+    //
+    // ⚠️ 2026-12-21, by addition, the build's choice, for his review: one sentence on when the
+    // archive is written. Playwright writes it when the browser's context closes and at no
+    // other moment, so a browser that is killed leaves none, which a child ended by its pid
+    // showed on 2026-11-18 (kb/playwright/tools-and-artifacts.md).
     private const string CaptureNetworkDescription =
-        "Record every request and response this run makes into an HTTP Archive in the session's 'output' folder, one file per run with the time it started in its name. True or false, required on every call. "
+        "Record every request and response this run makes into an HTTP Archive in the session's 'output' folder, one file per run with the time it started in its name. "
+        + "The file is written only when the browser closes properly, so a browser that is killed loses what it recorded. True or false, required on every call. "
         + "While it is on, service workers are blocked, because what a worker serves from its cache never reaches the network layer the archive is written from; a site that works offline or caches its API behaves differently. "
         + "While it is on, browser_tabs refuses isolatedContext too, because Playwright leaves a tab in an isolated context out of the archive. "
         + "It starts at the next browser launch and captures nothing from before: a resume that turns it on while the browser is up is held back once, and the same call sent again closes the browser and opens it with capture on. "
