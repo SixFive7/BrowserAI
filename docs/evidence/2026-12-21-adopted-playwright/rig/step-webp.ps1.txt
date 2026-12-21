@@ -1,0 +1,7 @@
+# PURPOSE: re-verification rows 122 and 138: the webp, png and jpeg full-page screenshot at 16,383 and 16,384 px on the raw @playwright/mcp child, 0.0.88 (Chrome for Testing 160, chromium-1259) and 0.0.85 (chromium-1254) as the control, headless, one browser at a time
+. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
+foreach ($arm in @(@{ Name = 'new-0088'; Payload = $Pay88 }, @{ Name = 'old-0085'; Payload = $Pay85 })) {
+    $out = Join-Path $Rows "out\webp\$($arm.Name)"
+    $rigEnv = New-RigEnvironment $out
+    & $RunInJob -Exe (Join-Path $arm.Payload 'node\node.exe') -Arguments @((Join-Path $Rows 'run\raw-child.js'), 'chromium', $arm.Payload, (Join-Path $out 'rig')) -OutDir $out -Environment $rigEnv -TimeoutSeconds 300
+}

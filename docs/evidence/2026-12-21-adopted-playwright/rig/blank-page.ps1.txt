@@ -1,0 +1,141 @@
+# 2026-12-21: the launcher of docs/probes/2026-10-13-blank-page/run.ps1 for its repro, navigate and
+# issue stages, with the scripts of the rig read in place and run unchanged. Changed from run.ps1:
+# - it takes no lock of its own: it runs inside a hold of the suite lock that Invoke-Queue.ps1 took
+#   in this same process, and refuses to run unless owner.txt names this pid;
+# - the batch is written under -BatchRoot in the scratch folder, not under the worktree's .work;
+# - no browser is copied: PLAYWRIGHT_BROWSERS_PATH names the provisioned browsers root, which is only
+#   launched from, with PLAYWRIGHT_SKIP_BROWSER_GC=1 and PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 set, and
+#   PWTEST_SERVER_REGISTRY names the batch's registry folder;
+# - TEMP and TMP name the batch's tmp folder for every stage, not for the issue stage alone;
+# - the values Firefox keeps under HKCU\Software\Mozilla\Firefox are read before and after and every
+#   change is reported; nothing is removed, changed or put back;
+# - each step runs through Run-InJob.ps1: hidden, in a KILL_ON_JOB_CLOSE job, with a census every 2 s.
+param(
+    [Parameter(Mandatory)] [ValidateSet('repro', 'navigate', 'issue')] [string] $Stage,
+    [Parameter(Mandatory)] [ValidatePattern('^[a-z0-9-]+$')] [string] $Name,
+    [Parameter(Mandatory)] [string] $Payload,
+    [Parameter(Mandatory)] [string] $BatchRoot
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$rig = 'C:\Source\SixFive7\BrowserAI\.work\wt\playwright\docs\probes\2026-10-13-blank-page'
+$runInJob = 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\Run-InJob.ps1'
+$batch = Join-Path $BatchRoot $Name
+if (Test-Path -LiteralPath $batch) { throw "The batch folder $batch exists already. A batch is never written twice: pick a new -Name." }
+New-Item -ItemType Directory -Force -Path $batch | Out-Null
+$launcherLog = Join-Path $batch 'launcher.log'
+function Write-Line([string] $text) { $line = "$([DateTime]::UtcNow.ToString('o')) $text"; Add-Content -LiteralPath $launcherLog -Value $line -Encoding utf8NoBOM; $line }
+
+$nodeExe = Join-Path $Payload 'node\node.exe'
+$playwrightCore = Join-Path $Payload 'mcp\node_modules\playwright-core'
+foreach ($required in $nodeExe, (Join-Path $playwrightCore 'browsers.json'), $runInJob) {
+    if (-not (Test-Path -LiteralPath $required)) { throw "There is no $required; nothing was run." }
+}
+foreach ($script in 'repro.mjs', 'navigate.mjs', 'summarize.mjs', 'go.mjs', 'issue\repro.mjs', 'issue\restore.mjs') {
+    & $nodeExe --check (Join-Path $rig $script)
+    if ($LASTEXITCODE -ne 0) { throw "node --check failed for $script; nothing was run." }
+}
+
+$ownerFile = 'C:\Source\SixFive7\BrowserAI\.work\locks\suite\owner.txt'
+$owner = if (Test-Path -LiteralPath $ownerFile) { [string](Get-Content -LiteralPath $ownerFile -Raw) } else { '' }
+if (-not (($owner -match '(?m)^lane: playwright\s*$') -and ($owner -match "(?m)^pid: $PID\s*$"))) {
+    throw "The suite lock is not held by this process ($PID), it reads: $owner. Nothing was run."
+}
+Write-Line "the suite lock is held by this process, pid $PID" | Out-Null
+
+$mozilla = 'HKCU:\Software\Mozilla\Firefox'
+function Read-MozillaValues {
+    $values = [ordered]@{}
+    foreach ($key in 'Launcher', 'TaskBarIDs', 'PreXULSkeletonUISettings', 'DllPrefetchExperiment') {
+        $path = Join-Path $mozilla $key
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $item = Get-Item -LiteralPath $path
+        foreach ($value in $item.Property) { $values["$key|$value"] = [string]$item.GetValue($value) }
+    }
+    $values
+}
+function Write-MozillaChanges($before, [string] $label) {
+    $after = Read-MozillaValues
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in @($after.Keys | Where-Object { -not $before.Contains($_) })) { $lines.Add("added, left in place: $entry") }
+    foreach ($entry in @($after.Keys | Where-Object { $before.Contains($_) -and $before[$_] -ne $after[$_] })) { $lines.Add("changed, left in place: $entry") }
+    foreach ($entry in @($before.Keys | Where-Object { -not $after.Contains($_) })) { $lines.Add("gone: $entry") }
+    if ($lines.Count -eq 0) { $lines.Add('no value was added, changed or removed') }
+    Set-Content -LiteralPath (Join-Path $batch "registry-$label.txt") -Value $lines -Encoding utf8NoBOM
+    Write-Line "registry after ${label}: $($lines.Count) line(s)" | Out-Null
+}
+
+$browsers = Join-Path $env:LOCALAPPDATA 'BrowserAI\browsers'
+$registry = Join-Path $batch 'pw-registry'
+$temp = Join-Path $batch 'tmp'
+New-Item -ItemType Directory -Force -Path $registry, $temp | Out-Null
+$environment = @{
+    PLAYWRIGHT_BROWSERS_PATH = $browsers
+    PLAYWRIGHT_SKIP_BROWSER_GC = '1'
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
+    PWTEST_SERVER_REGISTRY = $registry
+    MOZ_DISABLE_SAFE_MODE_KEY = '1'
+    TEMP = $temp
+    TMP = $temp
+}
+function Invoke-Step([string] $out, [string[]] $arguments) {
+    New-Item -ItemType Directory -Force -Path $out | Out-Null
+    $line = & $runInJob -Exe $nodeExe -Arguments ($arguments + @('--go', (Join-Path $out 'go.txt'))) -OutDir $out -Environment $environment -NoGate -TimeoutSeconds 600
+    Write-Line "step: $line" | Out-Null
+    $run = Get-Content -LiteralPath (Join-Path $out 'run.json') -Raw | ConvertFrom-Json
+    # The rig's summarize.mjs reads node.stdout.txt for an issue step.
+    Copy-Item -LiteralPath (Join-Path $out 'stdout.txt') -Destination (Join-Path $out 'node.stdout.txt')
+    Copy-Item -LiteralPath (Join-Path $out 'stderr.txt') -Destination (Join-Path $out 'node.stderr.txt')
+    $run.exitCode
+}
+
+$mozillaBefore = Read-MozillaValues
+($mozillaBefore.GetEnumerator() | ForEach-Object { "$($_.Key) = $($_.Value)" }) | Set-Content -LiteralPath (Join-Path $batch 'registry-before.txt') -Encoding utf8NoBOM
+Set-Content -LiteralPath (Join-Path $batch 'browsers.txt') -Encoding utf8NoBOM -Value "launched from $browsers, nothing copied"
+Set-Content -LiteralPath (Join-Path $batch 'build.txt') -Encoding utf8NoBOM -Value @(
+    "payload=$Payload",
+    "playwrightCore=$((Get-Content -LiteralPath (Join-Path $playwrightCore 'package.json') -Raw | ConvertFrom-Json).version)",
+    "rig=docs/probes/2026-10-13-blank-page at $((& git -C 'C:\Source\SixFive7\BrowserAI\.work\wt\playwright' rev-parse HEAD).Trim()), read in place",
+    "stage=$Stage"
+)
+try {
+    if ($Stage -eq 'issue') {
+        $index = ([Uri] (Join-Path $playwrightCore 'index.mjs')).AbsoluteUri
+        $steps = [ordered]@{
+            'issue-repro-firefox' = @{ Script = 'repro.mjs'; Edits = @() }
+            'issue-restore' = @{ Script = 'restore.mjs'; Edits = @() }
+            'issue-repro-chromium' = @{ Script = 'repro.mjs'; Edits = @(
+                    , @("import { firefox } from 'playwright-core';", "import { chromium } from 'playwright-core';")
+                    , @('await firefox.launch({ headless: true });', "await chromium.launch({ headless: true, channel: 'chromium' });")
+                )
+            }
+        }
+        foreach ($step in $steps.GetEnumerator()) {
+            $folder = Join-Path $batch $step.Key
+            $module = Join-Path $folder 'node_modules\playwright-core'
+            New-Item -ItemType Directory -Force -Path $module | Out-Null
+            Set-Content -LiteralPath (Join-Path $module 'package.json') -Encoding utf8NoBOM -Value '{ "name": "playwright-core", "type": "module", "exports": "./index.mjs" }'
+            Set-Content -LiteralPath (Join-Path $module 'index.mjs') -Encoding utf8NoBOM -Value "export * from '$index';"
+            $text = Get-Content -LiteralPath (Join-Path $rig "issue\$($step.Value.Script)") -Raw
+            foreach ($edit in $step.Value.Edits) {
+                if (-not $text.Contains($edit[0])) { throw "issue\$($step.Value.Script) has no '$($edit[0])' to change for $($step.Key); nothing of it was run." }
+                $text = $text.Replace($edit[0], $edit[1])
+            }
+            $copy = Join-Path $folder $step.Value.Script
+            Set-Content -LiteralPath $copy -Value $text -Encoding utf8NoBOM -NoNewline
+            $code = Invoke-Step $folder @((Join-Path $rig 'go.mjs'), '--script', $copy)
+            Write-Line "$($step.Key) exit code: $code" | Out-Null
+        }
+    }
+    else {
+        $out = Join-Path $batch $Stage
+        $code = Invoke-Step $out @((Join-Path $rig "$Stage.mjs"), '--playwright-core', $playwrightCore, '--out', $out)
+        Write-Line "$Stage exit code: $code" | Out-Null
+    }
+}
+finally {
+    Write-MozillaChanges $mozillaBefore $Stage
+}
+& $nodeExe (Join-Path $rig 'summarize.mjs') $batch | Set-Content -LiteralPath (Join-Path $batch 'summary.txt') -Encoding utf8NoBOM
+Write-Line "summary written" | Out-Null

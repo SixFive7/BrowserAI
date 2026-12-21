@@ -460,42 +460,43 @@ internal sealed partial class StraySweepTests
     }
 
     /// <summary>
-    /// A pass that had the gate starts Playwright's registry reap even when it
-    /// ended nothing, which is the startup's collection of what a killed run
-    /// left behind.
+    /// A pass that had the gate removes what older BrowserAI versions left in
+    /// Playwright's server registry, even when it ended nothing.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>P5 a, the maintainer's words of 2026-10-03, verbatim: "p5 a".</b> A
-    /// client that kills BrowserAI runs no close path, so no reap follows the
-    /// browsers it took down; measured that day, the hard-kill research's killed
-    /// runs left a descriptor in 115 of 120 registries. Until today a pass started
-    /// a reap only when it had itself ended a browser.
-    /// </para>
-    /// <para>
-    /// <b>The reap is handed a payload with nothing in it</b>, so it is recorded
-    /// as unable to start, naming the cause it was started for, and no
-    /// <c>node</c> runs and no registry is touched: what this arm holds is that the
-    /// pass asked for one, and why. <see cref="ServerRegistryReapTests"/> holds
-    /// what a reap that does run does.
+    /// <b>Corrected 2026-12-21 (previously
+    /// <c>APassThatHadTheGateStartsTheRegistryReapEvenWhenItEndedNothing</c>, which held
+    /// that the pass started Playwright's own reaper, P5 a of 2026-10-03).</b>
+    /// <c>@playwright/mcp</c> 0.0.88 writes no descriptor for a browser BrowserAI starts,
+    /// so the reaper went, and the pass removes in its place the files older versions
+    /// left. <see cref="ServerRegistryResidueTests"/> holds which files those are; this
+    /// arm holds that the pass makes the removal, in a registry planted in scratch.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     [NotInParallel(SweepGroup)]
-    public async Task APassThatHadTheGateStartsTheRegistryReapEvenWhenItEndedNothing()
+    public async Task APassThatHadTheGateRemovesWhatOlderVersionsLeftInPlaywrightsRegistry()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("sweep-startup-reap");
-        using var records = new CapturingLoggerProvider();
-        using var factory = LoggerFactory.Create(builder => _ = builder.AddProvider(records));
+        using var scratch = await ScratchDirectory.CreateAsync("sweep-registry-residue");
 
-        var reap = new ServerRegistryReap(new PayloadLayout(scratch.Path), factory.CreateLogger<ServerRegistryReap>());
+        var registry = Path.Combine(scratch.Path, "b");
+        _ = Directory.CreateDirectory(registry);
 
-        var result = await new StraySweep([], index: null, NullLogger.Instance, reap: reap).RunAsync(GatePatience);
+        var gone = await ServerRegistryResidueTests.PlantAsync(
+            registry,
+            ServerRegistryResidue.ClientName,
+            ServerRegistryResidueTests.PayloadLibrary(scratch.Path),
+            ServerRegistryResidueTests.PipeNobodyServes());
+
+        var residue = new ServerRegistryResidue(registry, NullLogger.Instance);
+
+        var result = await new StraySweep([], index: null, NullLogger.Instance, residue: residue).RunAsync(GatePatience);
 
         await Assert.That(result.Outcome).IsEqualTo(StraySweepOutcome.Ran);
         await Assert.That(result.Terminated.Count).IsEqualTo(0);
-        await Assert.That(records.Logged($"No server-registry reap after {ServerRegistryReap.AtStartup}")).IsTrue();
+        await Assert.That(File.Exists(gone)).IsFalse();
     }
 
     [Test]

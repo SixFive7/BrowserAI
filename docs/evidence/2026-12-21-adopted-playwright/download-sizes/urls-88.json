@@ -1,0 +1,20 @@
+{
+  "chromium": {
+    "revision": "1259",
+    "browserVersion": "160.0.8195.19",
+    "url": "https://cdn.playwright.dev/builds/cft/160.0.8195.19/win64/chrome-win64.zip"
+  },
+  "firefox": {
+    "revision": "1588",
+    "browserVersion": "162.0",
+    "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1588/firefox-win64.zip"
+  },
+  "ffmpeg": {
+    "revision": "1013",
+    "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-win64.zip"
+  },
+  "winldd": {
+    "revision": "1007",
+    "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/winldd/1007/winldd-win64.zip"
+  }
+}

@@ -1,0 +1,12 @@
+Downloading Chrome for Testing 160.0.8195.19 (playwright chromium v1259) from https://cdn.playwright.dev/builds/cft/160.0.8195.19/win64/chrome-win64.zip
+Chrome for Testing 160.0.8195.19 (playwright chromium v1259) downloaded to C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\_work\prov\root-chromium-2\chromium-1259
+Downloading FFmpeg (playwright ffmpeg v1013) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-win64.zip
+FFmpeg (playwright ffmpeg v1013) downloaded to C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\_work\prov\root-chromium-2\ffmpeg-1013
+Downloading Winldd (playwright winldd v1007) from https://cdn.playwright.dev/dbazure/download/playwright/builds/winldd/1007/winldd-win64.zip
+Winldd (playwright winldd v1007) downloaded to C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\_work\prov\root-chromium-2\winldd-1007
+
+--- stderr ---
+
+--- job when closed ---
+{"t":"2026-12-21T10:06:36.0965318Z","active":1,"total":5,"procs":[{"pid":5024,"ppid":11024,"created":134423211745878113,"cpuMs":46,"ws":13459456,"exe":"C:\\Windows\\System32\\conhost.exe","cmd":"\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"}]}
+left=1

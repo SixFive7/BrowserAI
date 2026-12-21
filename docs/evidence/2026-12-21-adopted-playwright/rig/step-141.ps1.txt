@@ -1,0 +1,9 @@
+# PURPOSE: re-verification row 141: six screenshots of one fixed page across two browser processes and a one-character change, through playwright-core alone, Chrome for Testing 160 (chromium-1259) and 158 (chromium-1254) as the control, headless, one browser at a time
+. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
+foreach ($arm in @(@{ Name = 'new-1259'; Payload = $Pay88; Rev = 'chromium-1259' }, @{ Name = 'old-1254'; Payload = $Pay85; Rev = 'chromium-1254' })) {
+    $out = Join-Path $Rows "out\row141\$($arm.Name)"
+    $rigEnv = New-RigEnvironment $out
+    $rigEnv.CORE_PATH = Join-Path $arm.Payload 'mcp\node_modules\playwright-core'
+    $rigEnv.CHROME_EXE = Join-Path $BrowsersRoot "$($arm.Rev)\chrome-win64\chrome.exe"
+    & $RunInJob -Exe (Join-Path $arm.Payload 'node\node.exe') -Arguments @((Join-Path $Rows 'run\row141-shots.js')) -OutDir $out -Environment $rigEnv -TimeoutSeconds 300
+}

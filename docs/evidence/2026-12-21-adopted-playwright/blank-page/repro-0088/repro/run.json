@@ -1,0 +1,340 @@
+{
+  "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88\\node\\node.exe",
+  "arguments": [
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\wt\\playwright\\docs\\probes\\2026-10-13-blank-page\\repro.mjs",
+    "--playwright-core",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88\\mcp\\node_modules\\playwright-core",
+    "--out",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\blank-page\\repro-0088\\repro",
+    "--go",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\blank-page\\repro-0088\\repro\\go.txt"
+  ],
+  "started": "2026-12-21T10:03:19.6266532Z",
+  "ended": "2026-12-21T10:04:17.1276927Z",
+  "seconds": 57.5,
+  "finished": true,
+  "exitCode": 0,
+  "rootPid": 101912,
+  "leftInJobWhenClosed": 0,
+  "processesSeen": [
+    {
+      "pid": 102544,
+      "created": "2026-12-21T10:03:26.1943264Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 101216,
+      "created": "2026-12-21T10:04:02.8739643Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 34392,
+      "created": "2026-12-21T10:04:09.0142890Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 62916,
+      "created": "2026-12-21T10:04:08.4146991Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 80404,
+      "created": "2026-12-21T10:04:02.3425140Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 61044,
+      "created": "2026-12-21T10:04:08.4003100Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 89788,
+      "created": "2026-12-21T10:04:08.7523833Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 67944,
+      "created": "2026-12-21T10:04:10.5968457Z",
+      "exe": null,
+      "stillRunning": false
+    },
+    {
+      "pid": 81148,
+      "created": "2026-12-21T10:04:05.7582573Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 63472,
+      "created": "2026-12-21T10:04:00.5282522Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 100376,
+      "created": "2026-12-21T10:04:05.6012600Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 28428,
+      "created": "2026-12-21T10:03:23.2766265Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 101988,
+      "created": "2026-12-21T10:03:55.3021042Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 76776,
+      "created": "2026-12-21T10:04:07.8804633Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 102664,
+      "created": "2026-12-21T10:03:23.8502900Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 22092,
+      "created": "2026-12-21T10:04:00.1824095Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 60976,
+      "created": "2026-12-21T10:04:08.7007960Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 63648,
+      "created": "2026-12-21T10:04:10.6107071Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 86632,
+      "created": "2026-12-21T10:03:20.1022065Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 89644,
+      "created": "2026-12-21T10:03:54.3739986Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 77040,
+      "created": "2026-12-21T10:04:06.9264054Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 87792,
+      "created": "2026-12-21T10:03:57.3788397Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 92476,
+      "created": "2026-12-21T10:04:02.3727158Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 59584,
+      "created": "2026-12-21T10:03:54.0178865Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 96372,
+      "created": "2026-12-21T10:03:53.2935904Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 20316,
+      "created": "2026-12-21T10:03:24.3978654Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 87712,
+      "created": "2026-12-21T10:03:20.0649963Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 101912,
+      "created": "2026-12-21T10:03:19.6287994Z",
+      "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88\\node\\node.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 30068,
+      "created": "2026-12-21T10:04:09.9298611Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 84532,
+      "created": "2026-12-21T10:04:12.0141109Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 96548,
+      "created": "2026-12-21T10:03:54.1763820Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 51736,
+      "created": "2026-12-21T10:04:05.9496463Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 103932,
+      "created": "2026-12-21T10:04:02.8883017Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 95548,
+      "created": "2026-12-21T10:03:59.4300478Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 88944,
+      "created": "2026-12-21T10:03:56.9056374Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 75268,
+      "created": "2026-12-21T10:04:11.0174745Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 79816,
+      "created": "2026-12-21T10:04:07.8459364Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 103852,
+      "created": "2026-12-21T10:04:04.9411558Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 101172,
+      "created": "2026-12-21T10:03:56.3015223Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 60384,
+      "created": "2026-12-21T10:03:19.6406916Z",
+      "exe": "C:\\Windows\\System32\\conhost.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 103052,
+      "created": "2026-12-21T10:03:59.3955600Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 86028,
+      "created": "2026-12-21T10:04:04.9069870Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 2144,
+      "created": "2026-12-21T10:03:23.2443398Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 53064,
+      "created": "2026-12-21T10:04:10.6771711Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 92340,
+      "created": "2026-12-21T10:03:20.7859232Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 99316,
+      "created": "2026-12-21T10:04:09.8929304Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 83684,
+      "created": "2026-12-21T10:04:00.3349370Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 47960,
+      "created": "2026-12-21T10:03:53.2554059Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 5736,
+      "created": "2026-12-21T10:03:23.8648199Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 97560,
+      "created": "2026-12-21T10:03:21.1400722Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 101124,
+      "created": "2026-12-21T10:03:24.2313541Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 6332,
+      "created": "2026-12-21T10:03:56.3320720Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 64992,
+      "created": "2026-12-21T10:03:20.9466873Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    }
+  ],
+  "stillRunningAfter": 0
+}

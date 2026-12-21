@@ -1,0 +1,34 @@
+{
+ "version": "160.0.8195.19",
+ "extra": [
+  "--use-angle=d3d11"
+ ],
+ "devices": [
+  "5140/Microsoft Basic Render Driver driver Microsoft 10.0.26100.10248",
+  "4318/NVIDIA GeForce RTX 5080 driver NVIDIA 32.0.16.2147",
+  "5140/Microsoft Basic Render Driver driver Microsoft 10.0.26100.10248"
+ ],
+ "glRenderer": "ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.26100.10248)",
+ "glImplementationParts": "(gl=egl-angle,angle=d3d11)",
+ "displayType": "ANGLE_D3D11",
+ "featureStatus": {
+  "2d_canvas": "unavailable_software",
+  "direct_rendering_display_compositor": "disabled_off_ok",
+  "gpu_compositing": "disabled_software",
+  "multiple_raster_threads": "enabled_on",
+  "opengl": "unavailable_off",
+  "rasterization": "unavailable_off",
+  "skia_graphite": "unavailable_off",
+  "trees_in_viz": "disabled_off",
+  "video_decode": "unavailable_off",
+  "video_encode": "unavailable_off",
+  "webgl": "unavailable_off",
+  "webgpu": "unavailable_software",
+  "webnn": "disabled_off"
+ },
+ "screenshot": {
+  "ms": 762,
+  "bytes": 680204,
+  "file": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\gpu-1259-angle-d3d11\\rig\\tall-16400.png"
+ }
+}

@@ -1,0 +1,58 @@
+// 2026-12-21: what drives a headless Chrome for Testing's pixels on this machine, read from the
+// browser itself, and one full-page screenshot of the lifetime rig's banded page at 16,400 px taken
+// in the same browser. A new file, for re-verification rows 190 and 197: on this day the same
+// chromium-1254 that repeated past 16,384 px on 2026-11-17 did not, so the GPU the browser uses is
+// read before anything is said about why.
+// The browser is launched through the given payload's own playwright-core, headless, with the
+// arguments BrowserAI's config gives Chromium, plus any further arguments after the third. It asks
+// the browser for SystemInfo.getInfo over a browser CDP session, which is a read, and writes the
+// answer's gpu part and the screenshot into the output folder, which must not exist yet.
+// Usage: node gpu-info.cjs <payload> <chrome.exe> <output dir> [<extra browser argument> ...]
+'use strict';
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+
+(async () => {
+  const [payload, executablePath, out, ...extra] = process.argv.slice(2);
+  if (fs.existsSync(out)) throw new Error(`${out} exists already; a run is never written twice`);
+  fs.mkdirSync(out, { recursive: true });
+  const { chromium } = require(path.join(payload, 'mcp', 'node_modules', 'playwright-core'));
+  const { startSite } = await import(pathToFileURL('C:\\Source\\SixFive7\\BrowserAI\\.work\\wt\\playwright\\docs\\probes\\2026-10-04-lifetime\\site.mjs').href);
+  const site = await startSite('gpu');
+  const args = ['--enable-automation', '--disable-blink-features=AutomationControlled', '--hide-crash-restore-bubble', ...extra];
+  const browser = await chromium.launch({ executablePath, headless: true, args });
+  const result = { payload, executablePath, extra, version: browser.version() };
+  try {
+    const cdp = await browser.newBrowserCDPSession();
+    const info = await cdp.send('SystemInfo.getInfo');
+    result.gpu = info.gpu;
+    result.modelName = info.modelName;
+    result.commandLine = info.commandLine;
+    await cdp.detach();
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    const page = await context.newPage();
+    await page.goto(`${site.origin}/tall?h=16384`);
+    await page.getByText('ROW 0000').waitFor();
+    result.scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    const file = path.join(out, 'tall-16400.png');
+    const started = Date.now();
+    await page.screenshot({ fullPage: true, path: file, type: 'png' });
+    result.screenshot = { ms: Date.now() - started, bytes: fs.statSync(file).size, file };
+    await context.close();
+  } catch (error) {
+    result.error = String(error && error.stack || error);
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+  fs.writeFileSync(path.join(out, 'gpu-info.json'), JSON.stringify(result, null, 1));
+  const g = result.gpu || {};
+  const aux = g.auxAttributes || {};
+  console.log(JSON.stringify({
+    version: result.version, extra,
+    devices: (g.devices || []).map((d) => `${d.vendorString || d.vendorId}/${d.deviceString || d.deviceId} driver ${d.driverVendor} ${d.driverVersion}`),
+    glRenderer: aux.glRenderer, glImplementationParts: aux.glImplementationParts, displayType: aux.displayType,
+    featureStatus: g.featureStatus, screenshot: result.screenshot, error: result.error,
+  }, null, 1));
+})().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,10 @@
+# C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\out\blank-page\repro-0088
+
+| Variant | Outcome | ms | Pages, or the load wait |
+|---|---|--:|---|
+| restore, blank page left out, no-store, server ended | browserType.launchPersistentContext: Timeout 30000ms exceeded. | 30007 |  |
+| restore, blank page kept, no-store, server ended | launched | 1190 | about:blank |
+| restore, blank page left out, no-store, server answering | launched | 1302 | http://127.0.0.1:51498/ |
+| restore, blank page left out, cacheable, server ended | launched | 1363 | http://127.0.0.1:51505/ |
+| firefox: goto a refused address, then wait for load | goto: page.goto: NS_ERROR_CONNECTION_REFUSED; load: resolved | 1 | about:blank |
+| chromium: goto a refused address, then wait for load | goto: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:51516/; load: resolved | 1 | about:blank |

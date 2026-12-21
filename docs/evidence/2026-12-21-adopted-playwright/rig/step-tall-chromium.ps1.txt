@@ -1,0 +1,8 @@
+# PURPOSE: re-verification rows 190 and 197, Chromium half: full-page PNG screenshots of tall local pages on the raw @playwright/mcp 0.0.88 child, Chrome for Testing 160 (chromium-1259), headless: the lifetime site at 16,384 (16,400) and 50,000 px, the behave site at exactly 16,384 and 16,385 px, one browser at a time
+. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
+foreach ($arm in @(@{ Name = 'chromium-lifetime'; Site = 'lifetime'; Heights = '16384,50000' }, @{ Name = 'chromium-behave'; Site = 'behave'; Heights = '16384,16385' })) {
+    $out = Join-Path $Rows "out\tall\$($arm.Name)"
+    $rigEnv = New-RigEnvironment $out
+    & $RunInJob -Exe (Join-Path $Pay88 'node\node.exe') -Arguments @((Join-Path $Rows 'run\tall-raw.mjs'), $Pay88, 'chromium', (Join-Path $out 'rig'), $arm.Heights, $arm.Site) -OutDir $out -Environment $rigEnv -TimeoutSeconds 600
+}
+Read-Markers (Join-Path $Rows 'out\markers-after-chromium.txt')

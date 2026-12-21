@@ -360,9 +360,12 @@ internal sealed class VisibleInputWatch : IDisposable
 
 /// <summary>Source-generated log messages for the input watch.</summary>
 /// <remarks>
-/// <b>Event ids start at 100</b>, a range of their own after <c>ReapLog</c>'s 90s, for
-/// the reason that one gives: a person scanning <c>[nn]</c> in the one machine-wide
-/// file should not meet two meanings under one number.
+/// <b>Event ids start at 100</b>, a range of their own, so that a person scanning
+/// <c>[nn]</c> in the one machine-wide file does not meet two meanings under one
+/// number. <i>Corrected 2026-12-21 (previously "a range of their own after
+/// <c>ReapLog</c>'s 90s, for the reason that one gives"): <c>ReapLog</c> went with the
+/// registry reaper, and its 90 to 92 stay unused, because the file keeps what older
+/// versions wrote under them.</i>
 /// </remarks>
 internal static partial class VisibleInputLog
 {

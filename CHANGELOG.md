@@ -40,15 +40,19 @@ more* link to its detail; nothing else depends on it.
 
 ### Changed
 
-- ⬆️ **`@playwright/mcp` moves to 0.0.85 with Chromium 158 and Firefox 159, and its Node to 26.**
-  Chromium is 158.0.8127.18 and Firefox is Playwright's build 1573 of 159.0, so every machine
-  downloads Chromium once more, 217.6 MB, and one that uses Firefox downloads it again, 134.0 MB.
+- ⬆️ **`@playwright/mcp` moves to 0.0.88 with Chromium 160 and Firefox 162, and its Node to 26.**
+  Chromium is 160.0.8195.19 and Firefox is Playwright's build 1588 of 162.0, so every machine
+  downloads Chromium once more, 331.1 MB, and one that uses Firefox downloads it again, 136.4 MB.
   A rollback to 2.0.0 downloads Chromium 155 again, 208.8 MB, and Firefox build 1553 on a machine
-  that uses it, 130.9 MB. The Node that runs Playwright is v26.13.1, the new long-term line.
+  that uses it, 130.9 MB. The Node that runs Playwright is v26.15.1, the new long-term line.
   Among upstream's changes: a new tab can open in a named context of its own, whose cookies and
   storage stay out of the session's profile; a cookie can be deleted for one domain or path;
-  `browser_find` can stop after a number of matches, `browser_network_requests` can list every
-  request since the session began, and `browser_wait_for` can bound a wait for text with a time.
+  `browser_find` can stop after a number of matches, `browser_network_requests` can list the
+  requests of earlier pages as well, the last 1,000 of them, and `browser_wait_for` can bound a
+  wait for text with a time; `browser_route` can fail a request, answer it with a file from the
+  session's output folder or fetch the answer from another server; a screenshot can leave out the
+  browser's white background, except in Firefox; and a Chromium video is an `.mp4` file, which
+  `browserai_catch_up` names as a video.
   A page's own tools keep working: Playwright now offers them only from a browser with WebMCP
   switched on, so BrowserAI starts Chromium with it, beside Playwright's own features, and Firefox
   with its two WebMCP preferences, one of which lets a page's scripts list and call every tool the
@@ -142,13 +146,6 @@ more* link to its detail; nothing else depends on it.
   which the arm's reader took for a failure: one gate run went red on it. Such a process now counts
   as gone, as one that exited while something still held it already did, and a process that is
   there and refuses to be opened still fails the arm.
-
-- ✅ **The registry reap arm plants its dead descriptors only once the startup's reap is over.**
-  BrowserAI's sweep at its start reaps the registry the arm hands it, and in one gate run that sweep
-  took 21 seconds, so its reap was still running when the arm planted a thousand dead descriptors,
-  and it took 40 of them before the arm counted. The arm now holds the sweep's machine-wide gate
-  while it plants and counts, so no sweep can start a reap meanwhile, and first waits out a reap a
-  sweep started before it took the gate.
 
 - ✅ **The relay's tests move their clock only while the relay is still.**
   One relay test waited five minutes in a gate run for an answer due at a held call's 150 second
@@ -246,15 +243,18 @@ more* link to its detail; nothing else depends on it.
   gives up first, and its answer says that the page's code may still be running, that the
   session still answers, and that navigating the tab away releases it.
 
-- 🔧 **A session that captures network traffic refuses a tab in an isolated context, for now.**
+- 🔧 **A session that captures network traffic refuses a tab in an isolated context, and points to tracing.**
   The Playwright this release carries records a tab opened with `browser_tabs`' `isolatedContext`
   into the session's one HTTP Archive, and the main context's own write erases it there when the
   browser closes, so a capture would lose that tab's traffic with nothing saying so. In a session
   with `captureNetwork` on, BrowserAI now refuses such a call and says why and what to do instead,
   and the tool and the setting both say so; a session that does not capture opens the tab as
-  before. The refusal goes when Playwright keeps each context's traffic, and
-  [`TODO.md`](TODO.md) watches the issue reported upstream.
-  [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 208.
+  before. Playwright closed the issue reported upstream as not planned, so the refusal stays, and
+  what it says and the tool's note send the model to `browser_start_tracing`, which gives each
+  isolated context a trace and a network log of its own, measured in Chromium and Firefox.
+  [`TODO.md`](TODO.md) watches for a way to start and stop the archive's recording, which
+  upstream named there. [`DECISIONS.md`](DECISIONS.md) has the decisions, the maintainer's 208
+  and 228.
 
 - 🔧 **`captureNetwork` now says that a browser that is killed loses what it recorded.**
   Playwright writes the HTTP Archive when the browser closes and at no other moment, so a browser
@@ -299,6 +299,17 @@ more* link to its detail; nothing else depends on it.
   of its 60. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 174.
 
 ### Removed
+
+- 🗑️ **BrowserAI no longer clears Playwright's list of browsers, because a session's browser is not on it.**
+  Up to `@playwright/mcp` 0.0.85 Playwright wrote a file for every browser it started into a
+  folder of its own under the user's profile, naming the pipe that drives the browser, and
+  Playwright's own dashboard and command line list that folder and can attach to any browser it
+  names. BrowserAI removed the files of browsers that had closed, and could not keep another
+  program from attaching to one that was up. The Playwright this release carries writes the file
+  only when it is asked to, and BrowserAI does not ask, measured with a Chromium and a Firefox
+  session against the release before as the control. The clean-up and its tests came out, and
+  each start of the background removes the files older versions of BrowserAI left there for
+  browsers that have gone, and no other file.
 
 - 🗑️ **BrowserAI no longer sets Firefox's safe-mode variable, because Playwright sets it itself.**
   A Firefox that starts while Shift is held opens in safe mode and never finishes starting,

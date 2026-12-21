@@ -1,0 +1,8 @@
+# PURPOSE: the one-liner on Firefox's environment: the MOZ_ variables of the Firefox browser process that playwright-core starts, @playwright/mcp 0.0.88 with Firefox 162 (firefox-1588) and 0.0.85 with Firefox 159 (firefox-1573) as the control, headless, one launch each, one browser at a time; the Firefox launcher values read before and after, nothing changed
+. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
+$out = Join-Path $Rows 'out\firefox-env'
+& (Join-Path $Rows 'run\Read-LauncherKey.ps1') -Out (Join-Path $Rows 'out\launcher\before-firefox-env.txt') | Select-Object -Last 1
+& (Join-Path $Rows 'run\Read-FirefoxEnvironment.ps1') -Payload $Pay88 -Out $out -Label 'new-0088'
+& (Join-Path $Rows 'run\Read-FirefoxEnvironment.ps1') -Payload $Pay85 -Out $out -Label 'old-0085'
+& (Join-Path $Rows 'run\Read-LauncherKey.ps1') -Out (Join-Path $Rows 'out\launcher\after-firefox-env.txt') | Select-Object -Last 12
+Read-Markers (Join-Path $Rows 'out\markers-after-firefox-env.txt')

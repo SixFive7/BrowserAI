@@ -1,0 +1,50 @@
+{
+  "serverInfo": {
+    "name": "Playwright",
+    "version": "1.67.0-alpha-2026-12-17"
+  },
+  "site": "lifetime",
+  "childExit": 0,
+  "results": [
+    {
+      "height": 16384,
+      "navigateError": false,
+      "page": "### Result\n\"{\\\"title\\\":\\\"tall ready 16400\\\",\\\"scrollHeight\\\":16400,\\\"scrollWidth\\\":1920,\\\"ua\\\":\\\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0\\\"}\"",
+      "file": {
+        "isError": false,
+        "ms": 285,
+        "text": "### Result\n- [Screenshot of full page](C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\firefox-lifetime\\rig\\output\\tall-16384.png)",
+        "exists": true,
+        "bytes": 709188,
+        "path": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\firefox-lifetime\\rig\\output\\tall-16384.png"
+      },
+      "inline": {
+        "isError": false,
+        "ms": 282,
+        "imageBase64Length": 945584,
+        "bytes": 709188,
+        "text": "### Result\n- [Screenshot of full page](C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\firefox-lifetime\\rig\\output\\page-2026-12-21T10-03-07-555Z.png)"
+      }
+    },
+    {
+      "height": 50000,
+      "navigateError": false,
+      "page": "### Result\n\"{\\\"title\\\":\\\"tall ready 50000\\\",\\\"scrollHeight\\\":50000,\\\"scrollWidth\\\":1920,\\\"ua\\\":\\\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0\\\"}\"",
+      "file": {
+        "isError": true,
+        "ms": 15,
+        "text": "### Error\nError: browserBackend.callTool: Protocol error (Page.screenshot): Cannot take screenshot larger than 32767\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n",
+        "exists": false,
+        "bytes": 0,
+        "path": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\firefox-lifetime\\rig\\output\\tall-50000.png"
+      },
+      "inline": {
+        "isError": true,
+        "ms": 15,
+        "imageBase64Length": 0,
+        "bytes": 0,
+        "text": "### Error\nError: browserBackend.callTool: Protocol error (Page.screenshot): Cannot take screenshot larger than 32767\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n"
+      }
+    }
+  ]
+}

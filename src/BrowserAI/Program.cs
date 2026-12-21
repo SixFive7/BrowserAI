@@ -467,12 +467,14 @@ internal static partial class Program
             // resolved inside the sweep.
             installRoot,
 
-            // A sweep that ends a crashed session's browser is the one close path
-            // no session is left to reap after, so this pass carries the reaper
-            // too -- started detached, never awaited, and only when something was
-            // really terminated. `SessionManager` builds its own for the three
-            // close paths a live session has.
-            new ServerRegistryReap(payload, factory.CreateLogger<ServerRegistryReap>()));
+            // And the files older versions left in Playwright's server registry,
+            // which this pass removes under the gate it already holds. Corrected
+            // 2026-12-21 (previously this argument was Playwright's own registry
+            // reaper, started detached, and `SessionManager` built one more for the
+            // close paths a live session has): @playwright/mcp 0.0.88 writes no
+            // descriptor for a browser BrowserAI starts, so nothing is left to
+            // reap after a close.
+            new ServerRegistryResidue(ServerRegistryResidue.DefaultDirectory, factory.CreateLogger<ServerRegistryResidue>()));
     }
 
     /// <summary>Runs one sweep and exits, for <see cref="SweepArgument"/>.</summary>

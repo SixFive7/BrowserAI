@@ -1,0 +1,118 @@
+{
+  "facts": {
+    "childPid": 65080,
+    "serverInfo": {
+      "name": "Playwright",
+      "version": "1.67.0-alpha-2026-12-17"
+    },
+    "toolCount": 25,
+    "screenshotSchemaKeys": [
+      "element",
+      "target",
+      "type",
+      "filename",
+      "fullPage",
+      "scale",
+      "omitBackground"
+    ],
+    "screenshotTypeEnum": {
+      "description": "Image format for the screenshot. If unset, inferred from the filename extension, otherwise png.",
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ]
+    },
+    "userAgent": "### Result\n\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36\"\n### Ran Playwright code\n```js\nawait page.evaluate('() => navigator.userAgent');\n```",
+    "exitCode": 0
+  },
+  "rows": [
+    {
+      "askedHeight": 16383,
+      "docHeight": 16383,
+      "type": "webp",
+      "ms": 1442,
+      "isError": false,
+      "rpcError": null,
+      "inlineMime": "image/webp",
+      "inlineBytes": 1916,
+      "inlineDims": {
+        "fmt": "webp",
+        "w": 1280,
+        "h": 16383,
+        "sub": "VP8X"
+      },
+      "diskFile": "page-2026-12-21T10-00-32-515Z.webp",
+      "diskBytes": 1916,
+      "diskDims": {
+        "fmt": "webp",
+        "w": 1280,
+        "h": 16383,
+        "sub": "VP8X"
+      },
+      "text": "### Result\n- [Screenshot of full page](output\\page-2026-12-21T10-00-32-515Z.webp)\n### Ran Playwright code\n```js\n// Screenshot full page and save it as output\\page-2026-12-21T10-00-32-515Z.webp\nawait page.screenshot({\n  fullPage: true,\n  path: 'output\\\\page-2026-12-21T10-00-32-515Z.webp',\n  scale: 'css',\n  type: 'webp'\n});\n```"
+    },
+    {
+      "askedHeight": 16384,
+      "docHeight": 16384,
+      "type": "webp",
+      "ms": 393,
+      "isError": true,
+      "rpcError": null,
+      "inlineMime": null,
+      "inlineBytes": null,
+      "inlineDims": null,
+      "diskFile": null,
+      "diskBytes": null,
+      "diskDims": null,
+      "text": "### Error\nError: browserBackend.callTool: Protocol error (Page.captureScreenshot): Unable to encode screenshot\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n"
+    },
+    {
+      "askedHeight": 16384,
+      "docHeight": 16384,
+      "type": "png",
+      "ms": 538,
+      "isError": false,
+      "rpcError": null,
+      "inlineMime": "image/png",
+      "inlineBytes": 98931,
+      "inlineDims": {
+        "fmt": "png",
+        "w": 1280,
+        "h": 16384
+      },
+      "diskFile": "page-2026-12-21T10-00-34-844Z.png",
+      "diskBytes": 98931,
+      "diskDims": {
+        "fmt": "png",
+        "w": 1280,
+        "h": 16384
+      },
+      "text": "### Result\n- [Screenshot of full page](output\\page-2026-12-21T10-00-34-844Z.png)\n### Ran Playwright code\n```js\n// Screenshot full page and save it as output\\page-2026-12-21T10-00-34-844Z.png\nawait page.screenshot({\n  fullPage: true,\n  path: 'output\\\\page-2026-12-21T10-00-34-844Z.png',\n  scale: 'css',\n  type: 'png'\n});\n```"
+    },
+    {
+      "askedHeight": 16384,
+      "docHeight": 16384,
+      "type": "jpeg",
+      "ms": 395,
+      "isError": false,
+      "rpcError": null,
+      "inlineMime": "image/jpeg",
+      "inlineBytes": 768991,
+      "inlineDims": {
+        "fmt": "jpeg",
+        "h": 16384,
+        "w": 1280
+      },
+      "diskFile": "page-2026-12-21T10-00-35-238Z.jpeg",
+      "diskBytes": 768991,
+      "diskDims": {
+        "fmt": "jpeg",
+        "h": 16384,
+        "w": 1280
+      },
+      "text": "### Result\n- [Screenshot of full page](output\\page-2026-12-21T10-00-35-238Z.jpeg)\n### Ran Playwright code\n```js\n// Screenshot full page and save it as output\\page-2026-12-21T10-00-35-238Z.jpeg\nawait page.screenshot({\n  fullPage: true,\n  path: 'output\\\\page-2026-12-21T10-00-35-238Z.jpeg',\n  quality: 90,\n  scale: 'css',\n  type: 'jpeg'\n});\n```"
+    }
+  ]
+}

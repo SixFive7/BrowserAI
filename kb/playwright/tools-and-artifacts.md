@@ -350,7 +350,7 @@ Firefox's compressed session store
 | What the network tools saved | `output\request-<moment>.txt` and `response-<moment>.<ext>`, or any name | a request's headers held **the bearer token**, and **the cookie in Firefox**; a body held the API's answer |
 | Logs | `output\console-<moment>.log`, one per tab, written as its page logs, and the console and network lists saved by name | the console message and the address with its token |
 | Files saved by name | anything else under `output\`: a download keeps its own name, and a tool's answer takes `filename` | the download; an evaluation held a stored value and the API's answer |
-| Screenshots, PDFs, videos | `output\page-<moment>.png`, `page-<moment>.pdf` (Chromium), `video-<moment>.webm` | no sample value as text, which says nothing about what they show |
+| Screenshots, PDFs, videos | `output\page-<moment>.png`, `page-<moment>.pdf` (Chromium), `video-<moment>.webm`; *since `@playwright/mcp` 0.0.88 a Chromium video is `video-<moment>.mp4`, read in its `browser_start_video`, and `browserai_catch_up` names both as videos, added 2026-12-21 by addition* | no sample value as text, which says nothing about what they show |
 | Downloads in flight | `downloads\` | nothing after the browser closed: Playwright removes its copy and the tools keep theirs in `output\` |
 | BrowserAI's record | `browserai.data` and its journal | every call's `why` |
 | The profile | `profile\` | the cache (the page, the API's answer and the bearer token, with the cookie in Firefox's and the download in Chromium's), the history (the token), local and session storage, the cookies (**in the clear in Firefox's `cookies.sqlite`**, encrypted in Chromium's), and the tabs to restore with the **typed user name and note, and not the password**, in Chromium's `Sessions\` and Firefox's `sessionstore.jsonlz4` |
@@ -795,6 +795,19 @@ is an error now.** The same rig on the raw child, headless, gave `isError: true`
 Chromium's dashboard. A first run that named a browser `@playwright/mcp` does not know drove
 the machine's Google Chrome 157 and gave the same error ([the batch](../../docs/evidence/2026-11-17-adopted-playwright/README.md)).
 
+*Verified 2026-12-21 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17, Chrome for Testing 160.0.8195.19 (`chromium-1259`),
+with the 0.0.85 payload and 158.0.8127.18 as the control, by addition:* **a
+16,384 px `webp` is still the browser's error**, *"Protocol error
+(Page.captureScreenshot): Unable to encode screenshot"*, `isError: true` and no
+file, and 16,383 px a valid 1280x16383 image, on the raw child, headless. **The
+byte counts moved on the same revision**: 160 and 158 gave the same four answers
+that day, a 1,916-byte `webp` at 16,383 px and 98,931 and 768,991 bytes for
+`png` and `jpeg` at 16,384 px, where 158 gave 8,732 and 137,816 bytes on
+2026-11-17 and the `jpeg` has been 768,991 bytes on every reading since
+2026-09-14. What moved them was not established ([the
+batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
+
 ### A full-page screenshot past 16,384 px repeats its first 16,384 rows in Chromium, and Firefox refuses one past 32,767 px -- measured 2026-10-04
 
 `[FLOATS]` `@playwright/mcp` **0.0.83**, `playwright-core`
@@ -881,6 +894,31 @@ the same page with no error ([evidence](../../docs/evidence/2026-11-17-adopted-p
 page and Firefox's 32,767 px bound were not run, for the machine's memory, so those halves
 stand as measured on 2026-10-04 and re-verification row 190 says what is owed.
 
+*Re-measured 2026-12-21 in part, by addition:* **no Chromium image repeated past
+the line, and the roll is not why: Chromium composited in software in the
+Windows session the runs were made in.** The same raw-child rig, and not
+`tall.mjs` through the published server, took the banded page on Chrome for
+Testing 160.0.8195.19 under `playwright-core` 1.67.0-alpha-2026-12-17, headless:
+at 16,400 px all 164 bands right and none of the 16 rows past the line repeating
+the row 16,384 px above it, at 50,000 px all 500 bands right and none of 33,616
+rows repeating, `isError: false` both, and the control 0 of 15,384. Chrome for
+Testing 158.0.8127.18, each payload driving the other's Chromium, and the
+2026-11-17 rig replayed through its own launcher on 0.0.85 and on 0.0.83 with
+Chrome for Testing 155.0.8059.12 all gave one 680,204-byte image of the 16,400 px
+page, where 158 gave 749,804 bytes that repeated on 2026-11-17. The session was a
+Remote Desktop one, and Chromium's own report through `SystemInfo.getInfo` named
+the Microsoft Basic Render Driver as its first device, the machine's GPU second,
+and `gpu_compositing: disabled_software`. Launched with `--use-angle=swiftshader`,
+which turned GPU compositing on, 160 and 158 both repeated **every 8,192 px**, in
+one 736,897-byte image; `--use-angle=d3d11` and `--disable-gpu` stayed in
+software and gave the whole image. So the 16,384 px repeat of 2026-10-04 and
+2026-11-17 fits compositing on the machine's own GPU, which that session could
+not reach, and it was not re-established; the earlier readings did not record
+which compositing they had. Firefox 162.0 captured the 16,400 px page whole, at
+the 709,188 bytes Firefox 159 gave, and refused the 50,000 px page with the same
+error ([the batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
+Re-verification row 190 says what is owed.
+
 ### The exact line, the other direction, an element, a JPEG, and BrowserAI's refusal -- measured 2026-10-04
 
 `[FLOATS]` *Added 2026-10-04 by addition, by the behaviour measurements.* The same versions as
@@ -938,6 +976,20 @@ moves.
 consequence and not for the cause**, as with the WebP entry above: it forwards
 the call byte for byte")*: that paragraph above describes the product before 9 d
 and is left as written.
+
+*Read 2026-12-21, by addition:* in the session of the 2026-12-21 runs, where
+Chromium composited in software, the 16,385 px page came back whole on Chrome
+for Testing 160.0.8195.19 and 158.0.8127.18, the one row past the line not
+repeating row 0, on the raw child; BrowserAI's refusal reads only the header, so
+an image like it is one BrowserAI refuses, which was not run through BrowserAI.
+Forced onto GPU compositing with `--use-angle=swiftshader`, a 16,400 px page
+repeated from 8,192 px down, below the line the refusal reads; no image between
+8,193 and 16,384 px tall was taken in that mode. BrowserAI forces neither mode.
+Firefox 162.0 took 32,767 px whole, 1,521,069 bytes with none of the 16,383 rows
+past 16,384 px repeating, and refused 32,768 px with *"Cannot take screenshot
+larger than 32767"*, `isError: true`
+([the batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
+Re-verification rows 190 and 197 carry what is owed.
 
 ### A Firefox screenshot has upstream's five seconds, and a loaded machine can spend most of them -- measured 2026-10-14
 
@@ -1026,6 +1078,27 @@ question, no TODO item and no follow-up; [row 224](../re-verification.md) still 
 when the measurement above is taken again, which is a different thing.
 
 ## Every launched browser leaves a descriptor in `%LOCALAPPDATA%\ms-playwright\b\`, and nothing reaps it -- measured 2026-09-16
+
+> ⚠️ **ENDED 2026-12-21 for a browser BrowserAI starts: `@playwright/mcp` 0.0.88 writes no
+> descriptor for it.** *Added by addition; the entry below is the record of 0.0.79 to 0.0.85.*
+> In `playwright-core` 1.67.0-alpha-2026-12-17 a browser is bound, which is what writes its
+> descriptor and starts the pipe another program attaches through, only when
+> `bindOptionsFromConfig` returns options, and it returns none unless `config.browser.bind`
+> is set (`tools/mcp/browserFactory.ts` in `coreBundle.js`), by `--bind`,
+> `PLAYWRIGHT_MCP_BIND` or the configuration's `browser.bind`. BrowserAI's generated
+> configuration has no `bind` and `ChildEnvironment` passes no `PLAYWRIGHT_MCP_BIND`. **Measured
+> through the published server on 2026-12-21**, one Chromium and one Firefox session each:
+> on the 0.0.85 payload, the control, each session's browser left one descriptor naming its
+> profile, and on 0.0.88 none did
+> (`PlaywrightRegistryTests.ABrowserASessionOpensIsNotListedInPlaywrightsRegistry`). The
+> reaper of the next entry went with it, and what older versions left is removed at each start
+> of the background by `ServerRegistryResidue.RemoveAsync`: a file whose `title` is `BrowserAI`
+> or `BrowserAI (<n>)`, whose `playwrightLib` ends in a BrowserAI payload's
+> `payload\mcp\node_modules\playwright-core`, and whose `endpoint` names a pipe missing from
+> a listing of `\\.\pipe\` taken after the directory's, and no other file. It connects to
+> no pipe. **Re-establish it** by counting the descriptors whose `browser.userDataDir` is inside
+> a session's folder while that session's browser is up, with the 0.0.85 payload as the
+> positive control. `[FLOATS]`
 
 **`playwright-core` writes one JSON file per launched browser into a cache
 directory that `PLAYWRIGHT_BROWSERS_PATH` does not move**, named
@@ -1188,6 +1261,14 @@ and unmeasured past eight*. **Built 2026-09-24; the mechanism, what one reap
 costs and what was accepted are the section below.**
 
 ## A session close now starts upstream's own reaper -- measured 2026-09-24
+
+> ⚠️ **DELETED 2026-12-21, with what it needed.** *Added by addition; the entry below is the
+> record of what ran from 2026-09-24.* `@playwright/mcp` 0.0.88 writes no descriptor for a
+> browser BrowserAI starts ([the entry above](#every-launched-browser-leaves-a-descriptor-in-localappdatams-playwrightb-and-nothing-reaps-it----measured-2026-09-16)),
+> so a reap after a close had nothing left to collect: `ServerRegistryReap`, its four close
+> paths, `JobLauncher.StartDetached`, `PayloadLayout.ServerRegistryModule` and the forwarding of
+> `PWTEST_SERVER_REGISTRY` were deleted, and the process log's event ids 90 to 92 stay unused.
+> Re-verification row 154 has no module left to key on.
 
 **Every close that really put a browser tree down starts one detached `node`
 running upstream's `serverRegistry.list()`, and that is the whole mechanism.**
@@ -1705,6 +1786,13 @@ It reads a file a session has already written. It connects to no browser, so
 nothing in the sections above applies to it. `[FLOATS]`
 
 ### A browser's registry title is its MCP client's name, so every BrowserAI session is titled alike
+
+> ⚠️ *Added 2026-12-21 by addition:* at `@playwright/mcp` 0.0.88 the bind has a condition
+> around it, `config.browser.bind`, which BrowserAI never sets, so a browser it starts is
+> bound under no title at all. The title is still the client's name for a browser that is bound
+> without a name of its own, and `ServerRegistryResidue` reads it, `BrowserAI` or
+> `BrowserAI (<n>)`, to tell a descriptor an older BrowserAI left
+> ([above](#every-launched-browser-leaves-a-descriptor-in-localappdatams-playwrightb-and-nothing-reaps-it----measured-2026-09-16)).
 
 Measured, E20 and E23 in `probe2.log`: the child was initialised with the client
 name `zoomout-c-mcp`, and the descriptor its browser wrote was titled
@@ -2541,6 +2629,29 @@ halves, `captureNetwork`'s description says it in one sentence, and in a session
 refused. The refusal goes when a Playwright release gives each isolated context an archive of
 its own; re-verification row 228 is the check at a roll, and `TODO.md` watches the issue.
 
+⚠️ **The refusal stands for good since 2026-12-21, the maintainer's 228 b, in his words
+verbatim: *"228\*"*.** *Added by addition; the paragraph above is the record of 2026-11-18.*
+Upstream closed microsoft/playwright#44199 as not planned on 2026-11-20: the archive goes to the
+one path the configuration names, and for traffic across isolated contexts upstream recommends
+`browser_start_tracing` and `browser_stop_tracing`. A reviewer of the fix proposed for it,
+microsoft/playwright#44212, closed unmerged the same day, wrote that a trace contains the
+archive and that a way to start and stop HAR recording could be built. In `playwright-core`
+1.67.0-alpha-2026-12-17 `_createIsolatedContext` still creates each isolated context with the
+session's own `contextOptions`, its context renamed only; that is a reading of the bundle, and
+the rigs above were not run again at that version. **Tracing gives a tab in an isolated
+context a trace and a network log of its own, measured through the published server on
+2026-12-21** at `@playwright/mcp` 0.0.88 with Chrome for Testing 160.0.8195.19 and with
+Firefox 162.0, in a session with `captureNetwork` off: after `browser_start_tracing`, a tab
+opened with `isolatedContext` `apart` and a page loaded in the default tab,
+`browser_stop_tracing` answered with five links, `Trace` and `Network log` for the default
+context, `Trace (isolatedContext: apart)` and `Network log (isolatedContext: apart)`, and
+`Resources`, every one under the session's `output\traces` folder, named `trace-<ms>`,
+`trace-<ms>-apart` and `resources`. The isolated context's network log held its tab's page and
+not the default tab's, and the default context's held its own and not the isolated tab's
+(`IsolatedContextTracingTests.ATabInAnIsolatedContextIsTracedOnItsOwn`). The refusal's words
+and `browser_tabs`' note send a model there, and `TODO.md` watches for a way to start and stop
+HAR recording.
+
 **Re-establish** with the evidence batch's `rig/repro.mjs.txt`, saved as `repro.mjs`, for runs
 R1 to R10, `runs/U2-upstream-final/repro.mjs.txt`, the issue's own script, and
 `rig/har-at-close.mjs.txt` for the three closes, against the new payload; each run's
@@ -2650,6 +2761,15 @@ file called `.png`. Any proxy that supplies a name must read `type` first.
 **`browser_start_video` throws on any extension but `.webm`** --
 `if (!outputFile.endsWith(".webm")) throw new Error("File must have .webm extension")`
 in `FfmpegVideoRecorder`'s constructor. `[FLOATS]`
+⚠️ *Corrected 2026-12-21 by addition, read in `coreBundle.js` at `playwright-core`
+1.67.0-alpha-2026-12-17 (previously the sentence above alone):* a name ending in `.mp4`
+asks for an MP4, which Chromium records itself (`CRVideoRecorder`, AV1) and Firefox refuses
+with *"Recording mp4 video is not supported in this browser"*; any other name still goes to
+`FfmpegVideoRecorder`, which still throws on anything but `.webm`. With no name, Chromium
+writes `video-<moment>.mp4` and Firefox `video-<moment>.webm`. Only the ffmpeg path needs
+ffmpeg, and a failed start there is answered through `throwIfExecutableMissing(error,
+"ffmpeg", ...)`, whose install advice BrowserAI replaces with the reinstall of `shared`
+(`ProvisioningRemediation.SharedReplacement`).
 
 **Eleven tools carry a `filename` argument and two of them are reads.**
 `browser_run_code_unsafe` ("Load code from the specified file") and
@@ -2717,3 +2837,15 @@ depends on both is asserting the wrong thing. `[FLOATS]`
 > not; the rule
 > above does not depend on which. The captures and hashes:
 > [the batch](../../docs/evidence/2026-10-03-reverify-0.0.83/README.md).
+>
+> *Corrected 2026-12-21 by addition (previously "**What moves is the page or the
+> binary, not the capture**"):* **the same binary moved them too.** By the same
+> rig, Chrome for Testing 158.0.8127.18 gave 3,561 bytes (`9834f156...`) on
+> 2026-11-17 and 3,462 bytes (`2a6c23a3...`) on 2026-12-21, and 160.0.8195.19 the
+> same 3,462 bytes and hash that day; those are the bytes and the hash the
+> headless shell gave on 2026-09-23 and 2026-10-03. Within each day six captures
+> across two processes gave one hash, and the one-character change another,
+> 3,532 bytes. What moved them between the two days was not established; in the
+> launches that read it on 2026-12-21, Chromium composited in software (the tall
+> entry above). The rule stands as written: a passthrough-fidelity assertion needs
+> a canned blob ([the batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).

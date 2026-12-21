@@ -88,7 +88,8 @@ internal static class ProcessLogRecords
     /// </para>
     /// <para>
     /// <i>Added 2026-10-14</i> for <c>ServerRegistryReapTests</c>' wait on the startup sweep's
-    /// reap.
+    /// reap, which was deleted with the reap on 2026-12-21; the stray sweep's guard
+    /// refusals read it since.
     /// </para>
     /// </remarks>
     /// <param name="processId">The pid half of the writer's identity.</param>

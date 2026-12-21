@@ -1,0 +1,9 @@
+old 13736 chars sha256 e80f44f408d3b311acd93ca249ec37a1fdc5c2d2df8b55107aef85ee2f8fec70
+new 13855 chars sha256 338c45a7a23661d5e25bf5089ab91829dd3ba06f2aa0426f238cc0a930bd13ee
+--- old
++++ new
+@@ -59,2 +59,4 @@
+           continue;
++        if (typeof ScrollTimeline !== "undefined" && animation.timeline instanceof ScrollTimeline)
++          continue;
+         const endTime = animation.effect.getComputedTiming().endTime;

@@ -277,11 +277,13 @@ const skillOnly = registry.filter((tool) => tool.skillOnly).map((tool) => tool.n
 // is nowhere else: every prefix lives inside a handler closure, and
 // `require(coreBundle)` hands back inert tool objects that never ran one.
 //
-// Artifact routing: a tenth prefix must fail the
-// build exactly as an unclassified tool does. That gate needs the prefix set
-// derived from the resolved child, never typed into a .cs file -- so it is
-// recorded here, diffed on every build, and asserted against the folders the
-// layout declares by ArtifactRoutingTests.
+// The set is derived from the resolved child, never typed into a .cs file, and
+// diffed on every build, so a prefix upstream adds or drops is a diff to
+// adjudicate. Corrected 2026-12-21 (previously "Artifact routing: a tenth
+// prefix must fail the build exactly as an unclassified tool does ... asserted
+// against the folders the layout declares by ArtifactRoutingTests"): the
+// routing and that test were deleted on 2026-08-26, and nothing reads the set
+// but the diff.
 
 /** The end of the expression that starts at `start`: the comma or bracket that closes it. */
 function endOfExpression(text, start) {
@@ -389,8 +391,12 @@ function artifactPrefixes(source) {
 
     // An artifact template is the object literal `outputFile` and
     // `resolveClientFile` take, and every one of them carries `ext` beside
-    // `prefix`. Anything else named `prefix:` is a different key.
-    if (!/\bext:/.test(source.slice(end, end + 200))) {
+    // `prefix`. Anything else named `prefix:` is a different key. The key is
+    // matched written out or in shorthand: `@playwright/mcp` 0.0.88 writes
+    // `{ prefix: "result", ext, suggestedFilename }`, which a search for
+    // `ext:` missed, and the "result" prefix left the snapshot with no
+    // change upstream had made to it.
+    if (!/[{,]\s*ext\s*[:,}]/.test(source.slice(end, end + 200))) {
       continue;
     }
 
@@ -419,10 +425,10 @@ function artifactPrefixes(source) {
   return {
     _what_this_is:
       'The artifact generator prefixes, read out of the resolved bundle source. A generated ' +
-      'artifact is named `<prefix>-<timestamp>.<ext>`, and BrowserAI routes by prefix ' +
-      '(see ARCHITECTURE.md, section Artifacts). The empty prefix is the traces template, which supplies its own ' +
-      'suggestedFilename. A prefix appearing here with no folder in ArtifactRouting, or a ' +
-      'folder with no prefix here, fails the build.',
+      'artifact is named `<prefix>-<timestamp>.<ext>`. Nothing in BrowserAI routes by prefix ' +
+      'since 2026-08-26: the list is recorded so that a prefix upstream adds or drops is a ' +
+      'diff to adjudicate. Traces have no template since @playwright/mcp 0.0.88, which writes ' +
+      'them into the traces folder of its output folder without one.',
     prefixes: [...prefixes].sort(),
     templates: templates
       .map((template) => JSON.stringify(template))

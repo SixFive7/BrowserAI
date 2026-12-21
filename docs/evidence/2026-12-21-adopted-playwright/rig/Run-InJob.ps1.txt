@@ -1,0 +1,102 @@
+# 2026-12-21: runs one program inside a KILL_ON_JOB_CLOSE job object this script creates, at
+# below-normal priority, hidden, with its standard output and error in files, a census of the job
+# every few seconds, and the job ended when the program exits or its time runs out, so nothing it
+# started outlives it. A node script is started through go.cjs, which waits for the go file this
+# script writes once node is in the job; with -NoGate the go file, <OutDir>\go.txt, is written all
+# the same, for a script that waits for one of its own. The job helper is the restore-stall rig's RigJob.cs, read
+# in place. The environment is the caller's with -Environment added and -Remove taken out. Every
+# pid the census saw is checked by its creation time afterwards, and the result says which are
+# gone. A new file; it never stops a process it did not start and selects none by image name.
+param(
+    [Parameter(Mandatory)] [string] $Exe,
+    [Parameter(Mandatory)] [string[]] $Arguments,
+    [Parameter(Mandatory)] [string] $OutDir,
+    [hashtable] $Environment = @{},
+    [string[]] $Remove = @('DEBUG', 'NODE_OPTIONS'),
+    [string[]] $RemovePrefix = @('PLAYWRIGHT_MCP_'),
+    [string] $WorkingDirectory = $OutDir,
+    [int] $TimeoutSeconds = 900,
+    [int] $CensusSeconds = 2,
+    [switch] $NoGate
+)
+$ErrorActionPreference = 'Stop'
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+if (-not ('RigJob' -as [type])) { Add-Type -Path 'C:\Source\SixFive7\BrowserAI\.work\wt\playwright\docs\probes\2026-10-13-restore-stall\RigJob.cs' }
+
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$go = Join-Path $OutDir 'go.txt'
+$census = Join-Path $OutDir 'census.jsonl'
+$gate = 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\go.cjs'
+
+$info = [System.Diagnostics.ProcessStartInfo]::new($Exe)
+if (-not $NoGate) { $info.ArgumentList.Add($gate); $info.ArgumentList.Add($go) }
+foreach ($a in $Arguments) { $info.ArgumentList.Add($a) }
+$info.UseShellExecute = $false
+$info.CreateNoWindow = $true
+$info.RedirectStandardInput = $true
+$info.RedirectStandardOutput = $true
+$info.RedirectStandardError = $true
+$info.WorkingDirectory = $WorkingDirectory
+foreach ($k in @($info.Environment.Keys)) {
+    if ($Remove -contains $k) { $info.Environment.Remove($k) | Out-Null; continue }
+    foreach ($p in $RemovePrefix) { if ($k.StartsWith($p, [StringComparison]::OrdinalIgnoreCase)) { $info.Environment.Remove($k) | Out-Null; break } }
+}
+foreach ($k in $Environment.Keys) { $info.Environment[$k] = [string]$Environment[$k] }
+
+$job = [RigJob]::Create()
+$started = [DateTime]::UtcNow
+$process = [System.Diagnostics.Process]::Start($info)
+$refused = [RigJob]::AssignHandle($job, $process.Handle)
+if ($refused -ne 0) {
+    [void][RigJob]::EndStarted($process.Handle)
+    [void][RigJob]::Terminate($job)
+    throw "AssignProcessToJobObject refused pid $($process.Id) with $refused; it was ended."
+}
+try { $process.PriorityClass = 'BelowNormal' } catch { }
+$process.StandardInput.Close()
+$out = $process.StandardOutput.ReadToEndAsync()
+$err = $process.StandardError.ReadToEndAsync()
+Set-Content -LiteralPath $go -Value "in the job since $([DateTime]::UtcNow.ToString('o'))" -Encoding utf8NoBOM
+
+$deadline = $started.AddSeconds($TimeoutSeconds)
+while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+    Add-Content -LiteralPath $census -Value ([RigJob]::Snapshot($job)) -Encoding utf8NoBOM
+    $null = $process.WaitForExit($CensusSeconds * 1000)
+}
+$finished = $process.HasExited
+$ended = [DateTime]::UtcNow
+Add-Content -LiteralPath $census -Value ([RigJob]::Snapshot($job)) -Encoding utf8NoBOM
+$left = [RigJob]::Terminate($job)
+$null = $out.Wait(10000); $null = $err.Wait(10000)
+Set-Content -LiteralPath (Join-Path $OutDir 'stdout.txt') -Value $out.Result -Encoding utf8NoBOM -NoNewline
+Set-Content -LiteralPath (Join-Path $OutDir 'stderr.txt') -Value $err.Result -Encoding utf8NoBOM -NoNewline
+
+# Every pid the census saw, with its creation time, and whether a process of that pid and that
+# creation time still runs now that the job is closed.
+$seen = @{}
+foreach ($line in Get-Content -LiteralPath $census) {
+    $snap = $line | ConvertFrom-Json
+    foreach ($p in $snap.procs) {
+        $key = "$($p.pid)@$($p.created)"
+        if (-not $seen.ContainsKey($key)) { $seen[$key] = [ordered]@{ pid = $p.pid; created = $p.created; exe = $p.exe } }
+    }
+}
+Start-Sleep -Milliseconds 500
+$report = foreach ($entry in $seen.Values) {
+    $alive = $false
+    try {
+        $now = Get-Process -Id $entry.pid -ErrorAction Stop
+        $alive = ($now.StartTime.ToUniversalTime().ToFileTimeUtc() -eq [long]$entry.created)
+    }
+    catch { }
+    [ordered]@{ pid = $entry.pid; created = [DateTime]::FromFileTimeUtc([long]$entry.created).ToString('o'); exe = $entry.exe; stillRunning = $alive }
+}
+$result = [ordered]@{
+    exe = $Exe; arguments = $Arguments; started = $started.ToString('o'); ended = $ended.ToString('o')
+    seconds = [math]::Round(($ended - $started).TotalSeconds, 2); finished = $finished
+    exitCode = $(if ($finished) { $process.ExitCode } else { 'timeout' }); rootPid = $process.Id
+    leftInJobWhenClosed = $left; processesSeen = @($report)
+    stillRunningAfter = @($report | Where-Object { $_.stillRunning }).Count
+}
+$result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutDir 'run.json') -Encoding utf8NoBOM
+"RUN $([IO.Path]::GetFileName($OutDir)) exit=$($result.exitCode) seconds=$($result.seconds) left=$left seen=$($seen.Count) stillRunning=$($result.stillRunningAfter)"

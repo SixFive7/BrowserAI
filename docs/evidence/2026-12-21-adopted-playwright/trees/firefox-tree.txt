@@ -1,0 +1,18 @@
+firefox-1573 in the real root: 64 files, 370295464 B
+firefox-1588 in the first fresh root: 64 files, 375678584 B
+difference: 0 files, 5383120 B
+
+only in the old tree: none
+only in the new tree: none
+
+the ten largest changes, new minus old, in bytes:
+      +2507264  firefox/xul.dll  (184177152 -> 186684416)
+      +1747712  firefox/omni.ja  (48060402 -> 49808114)
+      +1059045  firefox/browser/omni.ja  (55067512 -> 56126557)
+        +70144  firefox/libGLESv2.dll  (4869632 -> 4939776)
+        -25088  firefox/notification-helper.exe  (895488 -> 870400)
+        -14336  firefox/freebl3.dll  (1145856 -> 1131520)
+        -12288  firefox/nmhproxy.exe  (653312 -> 641024)
+        +10752  firefox/nss3.dll  (2955776 -> 2966528)
+         +9216  firefox/mozinference.dll  (3379200 -> 3388416)
+         +8704  firefox/gkcodecs.dll  (11438592 -> 11447296)

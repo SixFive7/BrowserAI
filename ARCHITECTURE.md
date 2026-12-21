@@ -1613,7 +1613,7 @@ close, each waiting for the close and never cutting it short.
 | stderr classification | `src/BrowserAI/Protocol/StandardErrorClassifier.cs` and its pinned reference copy |
 | Logging -- one machine-wide file under a cross-process write gate | `src/BrowserAI.Core/Logging/`, `src/BrowserAI.Core/Interop/NativeFile.cs` *(the per-session file went 2026-08-26)* |
 | Where files live, installed or not | `src/BrowserAI.Core/Hosting/{IAppPaths, LocalAppDataPaths, BuildVersion}.cs`, `src/BrowserAI.Core/Updates/InstallLocation.cs` |
-| Playwright's own server registry, and the one call that prunes it -- **added 2026-09-24, T7** | `src/BrowserAI/Runtime/ServerRegistryReap.cs`, started from `Sessions/LiveSession.cs` (a destroy, an idle close, a client going away or a shutdown) and from `Sessions/StraySweep.cs` (a crashed session's browser this pass terminated), through `Interop/JobLauncher.StartDetached` |
+| Playwright's own server registry, and what older versions left in it -- **added 2026-09-24, T7; changed 2026-12-21** | `src/BrowserAI/Runtime/ServerRegistryResidue.cs`, called from `Sessions/StraySweep.cs` inside the pass that holds the sweep's gate, which every start of the background runs. *Corrected 2026-12-21 (previously "`src/BrowserAI/Runtime/ServerRegistryReap.cs`, started from `Sessions/LiveSession.cs` (a destroy, an idle close, a client going away or a shutdown) and from `Sessions/StraySweep.cs` (a crashed session's browser this pass terminated), through `Interop/JobLauncher.StartDetached`"): `@playwright/mcp` 0.0.88 writes no descriptor for a browser BrowserAI starts, so the reap after a close and its detached launch went.* |
 | Refusing to serve out of a root two users could share -- **both roots**, the data one and the install one, since 2026-09-15 | `src/BrowserAI.Core/Hosting/InstallRootScope.cs`, called from `Program.Main` before anything creates state, with `Updates.InstallLocation.RootAppDir` as the second argument and `null` when this process is not an install ⚠️ *Added 2026-10-10 by addition, the maintainer's 21:* and a shipping copy outside `%LocalAppData%\BrowserAI.app` is refused before either, in the words of `src/BrowserAI.Core/Hosting/StandardLocation.cs`, whose judgement the install hook (`HookRegistration`), a person's start (`App.Program`), the relay (`BackgroundFinderSettings.NotSetUp`), the background and the sweep (`InstallRootScope.Judge` with the pack id) all make |
 
 ⚠️ ***Corrected 2026-08-26 (previously "Anything attributable to a session is
@@ -1633,6 +1633,14 @@ byte-range claim one byte past any possible end of file -- so no concurrent read
 is ever refused -- and the length read, the write stamp and the bytes all happen
 inside it. Write order and timestamp order therefore coincide, the file is sorted
 by construction, and rotation happens exactly at the cap, not near it.
+
+⚠️ *Corrected 2026-12-21 by addition:* **that launch went that day.** `@playwright/mcp`
+0.0.88 writes no descriptor for a browser BrowserAI starts, so there is nothing to reap after
+a close; `ServerRegistryReap` and `JobLauncher.StartDetached` were deleted, and what older
+versions left in the registry is removed in this process by `ServerRegistryResidue`, inside
+the stray sweep's gated pass, with no launch at all
+([kb](kb/playwright/tools-and-artifacts.md#every-launched-browser-leaves-a-descriptor-in-localappdatams-playwrightb-and-nothing-reaps-it----measured-2026-09-16)).
+The paragraph below is the record of 2026-09-24 to 2026-12-21.
 
 **One launch in this tree is deliberately in no job and inherits nothing**, and
 it is the registry reap: `%LOCALAPPDATA%\ms-playwright\b` fills with one

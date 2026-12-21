@@ -1,0 +1,101 @@
+# 2026-12-21: the reads of the two playwright-core bundles that re-verification rows 10, 121 and 220
+# and three one-line checks rest on, written to files so that what was read is kept. A new file.
+# Read only: it opens the two bundles and the marker files and writes under the output folder.
+# Usage: python -I bundle-reads.py <old payload> <new payload> <output dir>
+import difflib, hashlib, os, re, sys
+
+old_payload, new_payload, out = sys.argv[1], sys.argv[2], sys.argv[3]
+os.makedirs(out, exist_ok=False)
+BUNDLE = os.path.join('mcp', 'node_modules', 'playwright-core', 'lib', 'coreBundle.js')
+texts = {}
+for label, payload in (('old', old_payload), ('new', new_payload)):
+    path = os.path.join(payload, BUNDLE)
+    data = open(path, 'rb').read()
+    texts[label] = data.decode('utf-8')
+    texts[label + '-sha'] = hashlib.sha256(data).hexdigest()
+    texts[label + '-path'] = path
+    pkg = open(os.path.join(payload, 'mcp', 'node_modules', 'playwright-core', 'package.json'), encoding='utf-8').read()
+    texts[label + '-version'] = re.search(r'"version":\s*"([^"]+)"', pkg).group(1)
+
+def header(f):
+    for label in ('old', 'new'):
+        f.write(f"{label}: playwright-core {texts[label + '-version']}, coreBundle.js {len(texts[label].encode('utf-8'))} B, sha256 {texts[label + '-sha']}\n")
+    f.write('\n')
+
+def module(label, name):
+    t = texts[label]
+    start = t.find('// ' + name + '\n')
+    if start < 0:
+        return None
+    nxt = re.compile(r'\n// packages/[^\n]+\n').search(t, start + 3 + len(name))
+    return t[start: nxt.start() + 1 if nxt else len(t)]
+
+def entry(label, name):
+    # One registry entry: from the line naming it inside this._executables.push({ to the closing });
+    t = texts[label]
+    m = re.search(r'this\._executables\.push\(\{\n\s*name: "' + re.escape(name) + r'",', t)
+    if not m:
+        return None
+    end = t.find('});', m.start())
+    return t[m.start(): end + 3]
+
+with open(os.path.join(out, 'row10-counts.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    header(f)
+    for literal in ('"chrome-win"', '"chrome-win64"', 'DEPENDENCIES_VALIDATED', '_validateHostRequirements', 'kMaximumReValidationPeriod'):
+        f.write(f"{literal:32} old {texts['old'].count(literal):3}   new {texts['new'].count(literal):3}\n")
+
+with open(os.path.join(out, 'row10-registry-entries.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    header(f)
+    for name in ('chromium', 'chromium-headless-shell', 'firefox', 'ffmpeg', 'winldd'):
+        for label in ('old', 'new'):
+            f.write(f"===== {name}, {label}\n{entry(label, name)}\n\n")
+    for label in ('old', 'new'):
+        t = texts[label]
+        i = t.find('async _validateHostRequirementsForExecutableIfNeeded(')
+        f.write(f"===== the marker's writer, {label}\n{t[i: t.find(chr(10) + '      }' + chr(10), i) + 8]}\n\n")
+
+with open(os.path.join(out, 'chromium-switches.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    header(f)
+    name = 'packages/playwright-core/src/server/chromium/chromiumSwitches.ts'
+    a, b = module('old', name), module('new', name)
+    for label, t in (('old', a), ('new', b)):
+        f.write(f"{label}: {len(t)} chars, sha256 {hashlib.sha256(t.encode()).hexdigest()}\n")
+    f.write('\n----- diff, old to new\n')
+    f.write('\n'.join(difflib.unified_diff(a.splitlines(), b.splitlines(), 'old', 'new', lineterm='', n=2)) + '\n')
+    f.write('\n----- the new module whole\n' + b)
+
+with open(os.path.join(out, 'firefox-environment.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    header(f)
+    name = 'packages/playwright-core/src/server/firefox/firefox.ts'
+    for label in ('old', 'new'):
+        t = module(label, name)
+        i = t.find('env: {')
+        if i < 0:
+            i = t.find('MOZ_')
+        f.write(f"===== {label}: the environment the Firefox launch builds\n{t[max(0, i - 200): i + 600]}\n\n")
+        f.write(f"MOZ_REMOTE_SETTINGS_DISABLED in the whole {label} bundle: {texts[label].count('MOZ_REMOTE_SETTINGS_DISABLED')}\n\n")
+
+with open(os.path.join(out, 'skip-browser-gc.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    header(f)
+    for label in ('old', 'new'):
+        t = texts[label]
+        f.write(f"===== {label}: PLAYWRIGHT_SKIP_BROWSER_GC {t.count('PLAYWRIGHT_SKIP_BROWSER_GC')} times, --no-remove {t.count('--no-remove')} times\n")
+        for m in re.finditer(r'PLAYWRIGHT_SKIP_BROWSER_GC', t):
+            f.write(t[max(0, m.start() - 160): m.end() + 80].replace('\n', '\n    ') + '\n-----\n')
+        i = t.find('await registry.install(executables, {')
+        f.write(t[i: i + 120] + '\n\n')
+
+with open(os.path.join(out, 'playwright-mcp-variables.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    header(f)
+    names = {label: sorted(set(re.findall(r'PLAYWRIGHT_MCP_[A-Z0-9_]+', texts[label]))) for label in ('old', 'new')}
+    for label in ('old', 'new'):
+        f.write(f"{label}: {len(names[label])} distinct names in coreBundle.js\n")
+    f.write('added: ' + ', '.join(sorted(set(names['new']) - set(names['old']))) + '\n')
+    f.write('gone: ' + ', '.join(sorted(set(names['old']) - set(names['new']))) + '\n')
+
+with open(os.path.join(out, 'download-url-templates.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    header(f)
+    pattern = re.compile(r'cftUrl\("win64/[^"]+"\)|builds/(?:firefox|ffmpeg|winldd)/%s/[a-z0-9-]*win64\.zip|https://cdn\.playwright\.dev[^"]{0,40}')
+    for label in ('old', 'new'):
+        f.write(f"{label}: " + ', '.join(sorted(set(pattern.findall(texts[label])))) + '\n')
+print('written', out)

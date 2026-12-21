@@ -1,0 +1,30 @@
+URL: https://cdn.playwright.dev/builds/cft/158.0.8127.18/win64/chrome-win64.zip
+HTTP/1.1 307 Temporary Redirect
+Date: Mon, 21 Dec 2026 10:04:32 GMT
+Content-Type: text/html
+Content-Length: 0
+Connection: keep-alive
+Location: https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/win64/chrome-win64.zip
+x-azure-ref: 20261221T100432Z-1865764d7f6ccsnthC1MRS8fu00000001a2g000000001h71
+X-Cache: CONFIG_NOCACHE
+
+HTTP/1.1 200 OK
+Content-Type: application/x-zip-compressed
+X-GUploader-UploadID: AEM5jnGL4sXV-S8YW3q9_venteKkN5aWElaNEmjvh_JqKKR1L420kYZLbS7lzpsszwvbLHus
+Expires: Mon, 21 Dec 2026 11:04:32 GMT
+Date: Mon, 21 Dec 2026 10:04:32 GMT
+Cache-Control: public, max-age=3600
+Last-Modified: Wed, 04 Nov 2026 03:53:55 GMT
+ETag: "a572f6a8d8733a0b3273dd62c5d4ad5b"
+x-goog-generation: 1793764435632884
+x-goog-metageneration: 1
+x-goog-stored-content-encoding: identity
+x-goog-stored-content-length: 215820284
+x-goog-hash: crc32c=Dh5bvA==
+x-goog-hash: md5=pXL2qNhzOgsyc91ixdStWw==
+x-goog-storage-class: STANDARD
+Accept-Ranges: bytes
+Content-Length: 215820284
+Server: UploadServer
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+

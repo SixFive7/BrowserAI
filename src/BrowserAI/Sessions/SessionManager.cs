@@ -585,7 +585,6 @@ internal sealed class SessionManager : IAsyncDisposable
     private readonly SessionEnvironment _environment;
     private readonly SessionIndex _index;
     private readonly ILogger _logger;
-    private readonly ServerRegistryReap _reap;
     private readonly BackgroundPageFolders _folders;
     private int _disposed;
     /// <summary>What <see cref="_shutdownCause"/> holds before anything was declared.</summary>
@@ -623,13 +622,6 @@ internal sealed class SessionManager : IAsyncDisposable
             : environment;
         _logger = loggerFactory.CreateLogger<SessionManager>();
         _index = new SessionIndex(environment.Paths, _logger);
-
-        // ⚠️ ONE PER PROCESS, and its logger is the PROCESS log's and not a
-        // session's. Playwright's server registry is machine-wide, every reap of
-        // it is machine-wide, and a session's own diagnostics go to that session's
-        // stderr -- so a record of a reap in a session's log would be the one
-        // machine-wide event in a per-session file.
-        _reap = new ServerRegistryReap(environment.Payload, loggerFactory.CreateLogger<ServerRegistryReap>());
 
         // 80 c, 2026-10-12: the one measurement of the session folders, which the page and
         // browserai_list both read.
@@ -1324,7 +1316,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         try
         {
-            await live.TearDownAsync(ServerRegistryReap.AfterTeardown).ConfigureAwait(false);
+            await live.TearDownAsync().ConfigureAwait(false);
             SessionToolLog.ReleasedWithoutAClient(_logger, live.Location.FullPath, why);
         }
 #pragma warning disable CA1031 // A release that fails is a log line: the child's job still ends its browser when this process ends.
@@ -1743,7 +1735,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
                 if (_live.TryRemove(new KeyValuePair<string, LiveSession>(location.Key, already)))
                 {
-                    await already.TearDownAsync(ServerRegistryReap.AfterResume).ConfigureAwait(false);
+                    await already.TearDownAsync().ConfigureAwait(false);
                 }
             }
 
@@ -3042,12 +3034,13 @@ internal sealed class SessionManager : IAsyncDisposable
             // writing into, and this process's own handles on browserai.lock and
             // browserai.data have to be closed before any of it can be deleted.
             //
-            // ⚠️ BY ITS OWN NAME, so that the reap this teardown starts says
-            // `destroy` in the log and not the sentence a client going away
-            // would have written -- and inside `await using` so that the object's
+            // ⚠️ CALLED BY NAME, inside `await using` so that the object's
             // disposal is still visible where it is created. The second call the
             // scope makes is a no-op: `TearDownAsync` has already taken the
-            // one-shot guard, which is what makes naming the cause here safe.
+            // one-shot guard. Corrected 2026-12-21 (previously "BY ITS OWN NAME,
+            // so that the reap this teardown starts says `destroy` in the log"):
+            // the reap is gone, and what the call by name still carries is the
+            // cut below.
             //
             // ⚠️ AND IT CUTS A CLOSE IN FLIGHT SHORT, decided 2026-10-04 for the
             // maintainer's review: every other teardown waits for one, and a
@@ -3055,7 +3048,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // keep the caller for up to the cap for nothing that survives.
             await using (live)
             {
-                await live.TearDownAsync(ServerRegistryReap.AfterDestroy, cutTheCloseShort: true).ConfigureAwait(false);
+                await live.TearDownAsync(cutTheCloseShort: true).ConfigureAwait(false);
             }
         }
 
@@ -3924,7 +3917,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 await intact.IntactAsync().ConfigureAwait(false);
             }
 
-            session = new LiveSession(location, held, claim, child, settings, logging, config, configFile, createdHere, _environment, _reap, await BrowserExecutableForAsync(request.Browser).ConfigureAwait(false))
+            session = new LiveSession(location, held, claim, child, settings, logging, config, configFile, createdHere, _environment, await BrowserExecutableForAsync(request.Browser).ConfigureAwait(false))
             {
                 NoticeGiven = noticeGiven,
             };

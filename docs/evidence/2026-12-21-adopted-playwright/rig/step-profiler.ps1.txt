@@ -1,0 +1,15 @@
+# PURPOSE: re-verification row 220: the thread names of the Chrome for Testing browser process in seven headless launches through each payload's own playwright-core (0.0.88 with chromium-1259 three ways, 0.0.85 with chromium-1254 two ways, 0.0.83 with chromium-1247 two ways as the positive control), one browser at a time
+. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
+$out = Join-Path $Rows 'out\profiler'
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+$read = Join-Path $Rows 'run\Read-ProfilerThread.ps1'
+foreach ($arm in @(
+        @{ Payload = $Pay88; Mode = 'upstream'; Label = 'new-upstream' },
+        @{ Payload = $Pay88; Mode = 'none'; Label = 'new-none' },
+        @{ Payload = $Pay88; Mode = 'browsertest'; Label = 'new-browsertest' },
+        @{ Payload = $Pay85; Mode = 'upstream'; Label = 'old85-upstream' },
+        @{ Payload = $Pay85; Mode = 'none'; Label = 'old85-none' },
+        @{ Payload = $Pay83; Mode = 'upstream'; Label = 'old83-noswitch' },
+        @{ Payload = $Pay83; Mode = 'ours'; Label = 'old83-ours' })) {
+    & $read -Payload $arm.Payload -Mode $arm.Mode -Out $out -Label $arm.Label
+}

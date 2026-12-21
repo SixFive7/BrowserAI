@@ -97,6 +97,28 @@ row's own re-establish procedure, *resolve and then
 `git diff --exit-code -- "**/packages.lock.json"`*, is exactly the command that
 sees this.
 
+### An SDK that moves an implicit package's version re-resolves the whole lock, floats included -- measured 2026-12-21
+
+**SDK 11.0.101 asks for `Microsoft.DotNet.ILCompiler` and `Microsoft.NET.ILLink.Tasks`
+at `[11.0.1, )`, where the locks written under 11.0.100 recorded `[11.0.0, )`.** A
+lock whose recorded request no longer matches its project is not used, and the next
+restore of that project resolves it again from nothing, so every floating package in
+it moves to the newest version as well. On 2026-12-21 a `dotnet publish` of the
+unchanged `a8452e9d` did that to the product's projects:
+ModelContextProtocol 2.4.0 -> 2.5.0, Microsoft.Extensions.AI.Abstractions 10.11.0 ->
+11.1.0 and the Microsoft.Extensions packages 11.0.0 -> 11.0.1 arrived with the two
+implicit ones. The publish does not restore the suite, so the suite's build that
+followed stopped at **CS1705**: `BrowserAI` used ModelContextProtocol.Core 2.5.0 and
+the suite's own lock still referenced 2.4.0. `dotnet restore BrowserAI.slnx
+--force-evaluate` resolved all five locks to the same versions and the suite built
+again with no warning.
+
+**So a new SDK patch is a dependency move, and the locks it leaves behind are the
+review's input**, the same as a float the daily check found. Re-establish with the
+SDK that wrote the committed locks and a newer patch side by side: publish with the
+newer one and read `git diff -- "**/packages.lock.json"` for a changed `requested`
+range on an implicit package. `[FLOATS]`
+
 ## A fresh `DOTNET_CLI_HOME` writes the real user `PATH` -- measured 2026-09-25
 
 `[FLOATS]` **Pointing `DOTNET_CLI_HOME` at a scratch folder does not keep the SDK

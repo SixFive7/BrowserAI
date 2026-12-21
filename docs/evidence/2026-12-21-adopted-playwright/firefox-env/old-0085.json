@@ -1,0 +1,35 @@
+{
+  "label": "old-0085",
+  "payload": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-85",
+  "nodePid": 86100,
+  "started": "2026-12-21T10:45:25.0524104Z",
+  "mozVariablesInNodeEnvironment": [],
+  "ready": "READY 86100 %USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1573\\firefox\\firefox.exe",
+  "children": [
+    {
+      "pid": 32976,
+      "executable": "C:\\WINDOWS\\system32\\conhost.exe"
+    },
+    {
+      "pid": 12328,
+      "executable": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1573\\firefox\\firefox.exe"
+    }
+  ],
+  "browserPid": 12328,
+  "browserExecutable": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1573\\firefox\\firefox.exe",
+  "browserVariables": 26,
+  "mozRemoteSettingsDisabled": [],
+  "mozVariables": [
+    "MOZ_DISABLE_SAFE_MODE_KEY=1"
+  ],
+  "controlPlaywrightBrowsersPath": [
+    "PLAYWRIGHT_BROWSERS_PATH=%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers"
+  ],
+  "nodeExited": true,
+  "goneAfterTheJobClosed": {
+    "86100": true,
+    "32976": true,
+    "12328": true
+  },
+  "ended": "2026-12-21T10:45:29.8957233Z"
+}

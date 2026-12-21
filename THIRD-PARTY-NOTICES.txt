@@ -38,9 +38,20 @@ build/payload/package-lock.json by ThirdPartyNoticeTests, so a fourth package
 arriving in the payload is a red build here rather than a name nobody noticed
 was missing.
 
-This payload resolved playwright 1.66.0-alpha-2026-11-09 and playwright-core
-1.66.0-alpha-2026-11-09. The two agree, which is what @playwright/mcp 0.0.85
+This payload resolved playwright 1.67.0-alpha-2026-12-17 and playwright-core
+1.67.0-alpha-2026-12-17. The two agree, which is what @playwright/mcp 0.0.88
 declares for both and is the ordinary state.
+Corrected 2026-12-21 (previously "This payload resolved playwright
+1.66.0-alpha-2026-11-09 and playwright-core 1.66.0-alpha-2026-11-09 ...
+which is what @playwright/mcp 0.0.85 declares for both"), when the payload rolled
+to 0.0.88. The licence files of all three packages were re-read in the rolled
+payload that day: LICENSE, NOTICE and ThirdPartyNotices.txt are byte-identical
+to 0.0.85's in playwright-core and playwright, and so is @playwright/mcp's
+LICENSE. Three of the six per-bundle sidecars moved, to name newer versions of
+the components bundled inside them, and two of them name one new component,
+@isaacs/nonrecursive-glob-match, under the Blue Oak Model License 1.0.0 they
+already carried for minimatch. Node's LICENSE at v26.15.1 still carries every
+aggregate term named above.
 Corrected 2026-11-17 (previously "This payload resolved playwright
 1.64.0-alpha-1790635538000 and playwright-core 1.64.0-alpha-1790635538000 ...
 which is what @playwright/mcp 0.0.83 declares for both"), when the payload rolled

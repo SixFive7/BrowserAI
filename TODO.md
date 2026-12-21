@@ -144,10 +144,11 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `Browser.enable` once the browser has started, so one Firefox reads only as it
       starts takes effect from a profile's second launch
       ([`DECISIONS.md`](DECISIONS.md#a-resumed-firefox-sessions-browser-started-by-its-resume-decided-2026-10-13)).*
-- [ ] **The "Residue outside the app root" item further down may already be
+- [x] **The "Residue outside the app root" item further down may already be
       answered.** T7 c built the reap on 2026-09-24 (`ad4537b`, on `master`).
       Check what the item still leaves open, then retire it with a pointer to
       what implements it.
+      ✅ **Done 2026-12-21**: the item is closed where it stands, with what ended it.
 - [ ] **Delete the two superseded `worktree-agent-*` branches.**
       `worktree-agent-a2253a433fdfeb5ea` (`2ff706b`) and
       `worktree-agent-a3b63ac364740c938` (`6460917`) each hold one commit of
@@ -698,7 +699,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
 
 ## Residue outside the app root
 
-- [ ] **Find out whether BrowserAI can reap the browser descriptors Playwright
+- [x] **Find out whether BrowserAI can reap the browser descriptors Playwright
       leaves in `%LOCALAPPDATA%\ms-playwright\b\`, and whether reaping them is
       safe.** Every browser this product launches leaves one JSON file there
       naming the `playwrightLib` path, the window title and the whole
@@ -736,6 +737,21 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       **A plantable test exists for the outcome, whatever it is**: a product run
       that leaves nothing new under that directory, with the count taken before
       and after.
+
+      ✅ **CLOSED 2026-12-21, and the outcome is that Playwright stopped writing them.**
+      `@playwright/mcp` 0.0.88 writes a descriptor only for a browser its configuration
+      asks it to bind, by `--bind`, `PLAYWRIGHT_MCP_BIND` or `browser.bind`, and
+      BrowserAI asks for none. That is the plantable test above, as
+      `PlaywrightRegistryTests.ABrowserASessionOpensIsNotListedInPlaywrightsRegistry`,
+      one Chromium and one Firefox session through the published server: on the 0.0.85
+      payload, the control, each found one descriptor naming its session's profile, and
+      on 0.0.88 none. So the reap T7 c built went, `ServerRegistryReap` and its calls with
+      it, and what older versions left is removed by `ServerRegistryResidue` at each
+      start of the background, inside the stray sweep's gate: a descriptor whose title is
+      BrowserAI's, whose library is a BrowserAI payload's `playwright-core` and whose
+      pipe is no longer there, and no other file. It opens no pipe, so it never connects
+      to anybody's browser. The hazard row about other programs attaching to a session's
+      browser closed with it ([`HAZARDS.md`](HAZARDS.md#hazard-index)).
 
 ## Upstream asks
 
@@ -1412,6 +1428,33 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       `refuse` member of `browser_tabs`' row in `tool-verdicts.json` goes, with the note's
       first sentence, the sentence in `captureNetwork`'s description and the hazard row's
       refusal; on documentation alone, the question goes back to the maintainer.
+      ✅ **CLOSED 2026-12-21.** Upstream closed #44199 as not planned on
+      2026-11-20T21:45:08Z, read with `gh` that day: its comment says an explicit
+      `recordHar.path` is honoured as given and recommends `browser_start_tracing` and
+      `browser_stop_tracing` for network capture across isolated contexts, and the fix the
+      Playwright bot had prepared, microsoft/playwright#44212, was closed unmerged after
+      Playwright's lead asked for that in his review of 2026-11-19: *"I don't think we
+      should change the config here. We should suggest that user starts / stops tracing
+      instead, trace contains HAR. We can also implement start / stop har feature."* By the
+      maintainer's 228 b, in his words verbatim: *"228\*"*, the refusal stands for good, and
+      its words and `browser_tabs`' note send the model to `browser_start_tracing`, which
+      gives each isolated context a trace and a network log of its own, measured through
+      the published server in both families
+      (`IsolatedContextTracingTests.ATabInAnIsolatedContextIsTracedOnItsOwn`). The start
+      and stop of HAR recording he named is the item below.
+- [ ] **WATCH for a way to start and stop HAR recording in `@playwright/mcp`.** Playwright's
+      lead named it in his review of microsoft/playwright#44212 on 2026-11-19, quoted in the
+      item above, as a feature upstream could add; no issue or change for it was found on
+      2026-12-21. `captureNetwork` records through `contextOptions.recordHar`, which gives
+      every context the one path, so a session that captures cannot hold a tab in an
+      isolated context. **What to do:** at every roll, read the new tool list and config
+      schema for a tool or option that starts and stops an HTTP Archive, and search
+      upstream's issues for one. **It ends** with a release that has one: then whether
+      `captureNetwork` moves onto it, and whether the refusal of `isolatedContext` in
+      `browser_tabs`' row of `tool-verdicts.json` can go with it, is the maintainer's to
+      decide, with the reproduction in
+      [the evidence of 2026-11-18](docs/evidence/2026-11-18-isolated-context/README.md) run
+      against the new payload.
 - [x] **WATCH https://github.com/anthropics/claude-code/issues/99238, the
       Windows stdio MCP tree-kill.** On Windows, Claude Code tree-kills a stdio
       MCP server before its stdin is closed. Posted 2026-10-03. Watch for a

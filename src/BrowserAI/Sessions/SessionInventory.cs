@@ -230,6 +230,14 @@ internal static partial class SessionInventory
     /// network capture saved as <c>request.txt</c> is a file saved by name. Both are
     /// still named, with what such a file can hold.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>Added 2026-12-21 by addition:</b> a video is <c>.mp4</c> as well as
+    /// <c>.webm</c>. <c>@playwright/mcp</c> 0.0.88 records a Chromium video as
+    /// <c>.mp4</c> and a Firefox one as <c>.webm</c>, read in
+    /// <c>browser_start_video</c> in the <c>playwright-core</c> it pins
+    /// (<c>isChromium &amp;&amp; !context.config.extension ? "mp4" : "webm"</c>), and until
+    /// that day a Chromium video was named as a file saved under a name a call chose.
+    /// </para>
     /// </remarks>
     /// <param name="root">The session directory.</param>
     /// <param name="output">Its output folder.</param>
@@ -282,7 +290,7 @@ internal static partial class SessionInventory
             ".YML" or ".YAML" => SensitiveKind.PageSnapshot,
             ".PNG" or ".JPG" or ".JPEG" or ".WEBP" => SensitiveKind.Image,
             ".PDF" => SensitiveKind.Pdf,
-            ".WEBM" => SensitiveKind.Video,
+            ".WEBM" or ".MP4" => SensitiveKind.Video,
             _ => SensitiveKind.OtherOutput,
         };
     }
@@ -598,7 +606,7 @@ internal enum SensitiveKind
     /// <summary>A PDF: a page saved as one, or one a page served.</summary>
     Pdf,
 
-    /// <summary>A video the browser recorded.</summary>
+    /// <summary>A video the browser recorded, <c>.webm</c> or, Chromium's since <c>@playwright/mcp</c> 0.0.88, <c>.mp4</c>.</summary>
     Video,
 
     /// <summary>Any other file under <c>output\</c>, saved under a name a call or a page chose.</summary>

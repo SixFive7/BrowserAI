@@ -1,0 +1,33 @@
+{
+  "family": "chromium",
+  "root": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\prov\\root-chromium-1",
+  "exitCode": 0,
+  "seconds": 20.83,
+  "totalBytes": 718774770.0,
+  "totalFiles": 313,
+  "topLevel": ".links,chromium-1259,ffmpeg-1013,winldd-1007",
+  "components": [
+    {
+      "name": ".links",
+      "bytes": 127.0,
+      "files": 1
+    },
+    {
+      "name": "chromium-1259",
+      "bytes": 714490837.0,
+      "files": 307
+    },
+    {
+      "name": "ffmpeg-1013",
+      "bytes": 4025246.0,
+      "files": 3
+    },
+    {
+      "name": "winldd-1007",
+      "bytes": 258560.0,
+      "files": 2
+    }
+  ],
+  "tempEntriesLeft": 0,
+  "utc": "2026-12-21T10:06:05.7196011Z"
+}

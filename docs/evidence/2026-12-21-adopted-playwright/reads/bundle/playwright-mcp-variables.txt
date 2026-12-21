@@ -1,0 +1,7 @@
+old: playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js 3630243 B, sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+new: playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js 3677231 B, sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+old: 51 distinct names in coreBundle.js
+new: 56 distinct names in coreBundle.js
+added: PLAYWRIGHT_MCP_BIND, PLAYWRIGHT_MCP_CLOSE_TABS_ON_DISCONNECT, PLAYWRIGHT_MCP_RESUME_SESSION, PLAYWRIGHT_MCP_SESSION_COLOR, PLAYWRIGHT_MCP_SESSION_NAME
+gone: 

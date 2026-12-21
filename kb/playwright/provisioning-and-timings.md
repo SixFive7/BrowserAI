@@ -149,11 +149,16 @@ and the obvious build, one `GET` of `win-x64/node.exe`, ships no licence at all
 and reports nothing. Re-establish by listing both URLs. `[FLOATS]`
 
 **A single `node.exe` drives the full MCP protocol** -- no npm, no `node_modules`
-belonging to Node, no `.cmd` shims. Verified by execution, and again on 2026-11-17
-under v26.13.1. ⚠️ *Corrected 2026-11-17 (previously "Node **v26 is Current and
+belonging to Node, no `.cmd` shims. Verified by execution, again on 2026-11-17
+under v26.13.1 and on 2026-12-21 under v26.15.1, by every raw-child rig of that day. ⚠️ *Corrected 2026-11-17 (previously "Node **v26 is Current and
 not LTS and its `node.exe` is 10.62 MiB larger**")*: v26 is the long-term line
 now, Lithium, and the payload's Node is v26.13.1, whose `node.exe` is 100,089,160 B
-against v24.21.0's 93,580,104 B, read out of the two payloads that day. The
+against v24.21.0's 93,580,104 B, read out of the two payloads that day.
+*Corrected 2026-12-21 (previously "the payload's Node is v26.13.1, whose `node.exe`
+is 100,089,160 B"):* the payload's Node is v26.15.1, whose `node.exe` is
+100,523,336 B, read out of the payload that day beside the earlier payload's
+100,089,160 B.
+The
 reading of 2026-09-23 follows as it was written. Node **v26 is Current
 and not LTS and its `node.exe` is 10.62 MiB larger** -- measured 2026-09-23:
 `nodejs.org/dist/index.json` gives v26.10.0 with `lts: false` and v24.21.0 as
@@ -175,6 +180,22 @@ throws. `[FLOATS]`
 
 ## First-run provisioning
 
+> **Re-measured 2026-12-21 at chromium 1259 and firefox 1588**, on the
+> `@playwright/mcp` 0.0.85 -> 0.0.88 roll (`playwright-core`
+> 1.66.0-alpha-2026-11-09 -> 1.67.0-alpha-2026-12-17). Two clean runs per
+> family through the same rig, byte-identical within each pair, plus a `HEAD` on
+> each of the four archives. **Both browsers are new browsers again**: Chromium
+> 158.0.8127.18 -> **160.0.8195.19**, `+113,451,574` B on the wire for its archive
+> and `+242,564,860` B in its tree, which gained one file, `chrome_renderer.dll`,
+> and Firefox 159.0 -> **162.0**, `+2,380,814` B on the wire and `+5,383,120` B on
+> disk at the same 64 files. `ffmpeg` **1013** and `winldd` **1007** did not move,
+> which is the control, and each now holds one file fewer: the
+> `DEPENDENCIES_VALIDATED` that `playwright-core` 1.67 no longer writes. The rig is
+> [`docs/probes/2026-09-16-provisioning`](../../docs/probes/2026-09-16-provisioning/README.md),
+> run from a copy whose changes its header names, and the run is
+> [`docs/evidence/2026-12-21-adopted-playwright`](../../docs/evidence/2026-12-21-adopted-playwright/README.md),
+> its `provisioning/` folder.
+>
 > ✅ **Re-measured 2026-11-17 at chromium 1254 and firefox 1573**, on the
 > `@playwright/mcp` 0.0.83 -> 0.0.85 roll (`playwright-core`
 > 1.64.0-alpha-1790635538000 -> 1.66.0-alpha-2026-11-09). Two clean runs per
@@ -235,18 +256,29 @@ throws. `[FLOATS]`
 > and the run is
 > [`docs/evidence/2026-09-17-provisioning-1245`](../../docs/evidence/2026-09-17-provisioning-1245/README.md).
 
-**Re-measured 2026-11-17 by exact `content-length` from the CDN: 217.6 MB
-down.** `chrome-win64.zip` 215,820,284 B + `ffmpeg-win64.zip` 1,663,577 B +
-`winldd-win64.zip` 128,684 B = **217,612,545 B**, at chromium **1254** /
-158.0.8127.18, ffmpeg **1013**, winldd **1007**, under `playwright-core`
-1.66.0-alpha-2026-11-09 and `@playwright/mcp` 0.0.85. *Corrected 2026-11-17
-@ chromium 1254 (previously "Re-measured 2026-10-03 ... 208.8 MB down ...
-`chrome-win64.zip` 207,283,631 B + `ffmpeg-win64.zip` 1,411,741 B ... =
-208,824,056 B, at chromium 1247 / 155.0.8059.12, ffmpeg 1011"): the browser and
-ffmpeg both moved, `+8,536,653` B and `+251,836` B; `winldd-win64.zip` is
-byte-identical, which is the control.* Arithmetic for slower links, re-derived
-from that total: **2 m 54 s at 10 Mbps, 29 m 1 s at 1 Mbps** *(previously 2 m
-47 s and 27 m 51 s)*.
+**Re-measured 2026-12-21 by exact `content-length` from the CDN: 331.1 MB
+down.** `chrome-win64.zip` 329,271,858 B + `ffmpeg-win64.zip` 1,663,577 B +
+`winldd-win64.zip` 128,684 B = **331,064,119 B**, at chromium **1259** /
+160.0.8195.19, ffmpeg **1013**, winldd **1007**, under `playwright-core`
+1.67.0-alpha-2026-12-17 and `@playwright/mcp` 0.0.88. *Corrected 2026-12-21
+@ chromium 1259 (previously "Re-measured 2026-11-17 ... 217.6 MB down ...
+`chrome-win64.zip` 215,820,284 B ... = 217,612,545 B, at chromium 1254 /
+158.0.8127.18"): the browser moved, `+113,451,574` B, an archive last modified
+2026-12-08; `ffmpeg-win64.zip` and `winldd-win64.zip` are byte-identical, which
+is the control.* Arithmetic for slower links, re-derived from that total:
+**4 m 25 s at 10 Mbps, 44 m 9 s at 1 Mbps** *(previously 2 m 54 s and 29 m 1 s)*.
+
+*The 2026-11-17 reading, kept as it was written:* `chrome-win64.zip`
+215,820,284 B + `ffmpeg-win64.zip` 1,663,577 B + `winldd-win64.zip` 128,684 B
+= 217,612,545 B, at chromium 1254 / 158.0.8127.18, ffmpeg 1013, winldd 1007,
+under `playwright-core` 1.66.0-alpha-2026-11-09 and `@playwright/mcp` 0.0.85.
+*Corrected 2026-11-17 @ chromium 1254 (previously "Re-measured 2026-10-03 ...
+208.8 MB down ... `chrome-win64.zip` 207,283,631 B + `ffmpeg-win64.zip`
+1,411,741 B ... = 208,824,056 B, at chromium 1247 / 155.0.8059.12, ffmpeg
+1011"): the browser and ffmpeg both moved, `+8,536,653` B and `+251,836` B;
+`winldd-win64.zip` is byte-identical, which is the control.* Arithmetic for
+slower links, re-derived from that total: **2 m 54 s at 10 Mbps, 29 m 1 s at
+1 Mbps** *(previously 2 m 47 s and 27 m 51 s)*.
 
 *The 2026-10-03 reading, kept as it was written:* `chrome-win64.zip`
 207,283,631 B + `ffmpeg-win64.zip` 1,411,741 B + `winldd-win64.zip` 128,684 B
@@ -328,6 +360,22 @@ the peak is arithmetic that nothing acts on.
 > derived: the installer prints the URL it fetched, and it is that string to the
 > byte. The three revision-keyed archives are unaffected.
 
+`Corrected 2026-12-21 @ chromium 1259 (previously "**On disk it is now 454.15
+MiB: 476,209,864 B across 315 files**", the reading at 1254)`. **On disk it is now
+685.48 MiB: 718,774,770 B across 313 files**, over two clean runs into an empty
+root that came back identical to each other -- `chromium-1259` 714,490,837 B
+(681.39 MiB) across 307 files, `ffmpeg-1013` 4,025,246 B across 3, `winldd-1007`
+258,560 B across 2, and `.links` 127 B. **The Chromium tree grew by 242,564,860 B**,
+237,248,512 B of it one new file, `chrome_renderer.dll`, with `chrome.dll`
+7,357,440 B larger: its `chrome-win64` holds 306 files against 1254's 305, and the
+directory still holds 307 because `playwright-core` 1.67 writes no
+`DEPENDENCIES_VALIDATED` beside a Chromium. **The two files fewer are markers**:
+`ffmpeg` and `winldd` are unchanged to the byte, which is the control, and each
+lacks the empty `DEPENDENCIES_VALIDATED` a 1.66 install wrote. `.links` is 46 B
+longer because this run's payload copy sat at a longer path. The peak arithmetic
+of the paragraph above moves with it: 331,064,119 B + 718,774,770 B is
+1,049,838,889 B, 1,001.20 MiB, and it is still arithmetic.
+
 ⚠️ `Corrected 2026-11-17 @ chromium 1254 (previously "**On disk it is now 440.61
 MiB: 462,016,225 B across 315 files**", the reading at 1247)`. **On disk it is now
 454.15 MiB: 476,209,864 B across 315 files**, over two clean runs into an empty
@@ -401,9 +449,13 @@ tree; the two shared components are unchanged to the byte and the file.
 > conflations that cancelled. It is now stated in one unit above, and the first
 > attempt at this correction wrote "≈ 548 MB" by mixing them the other way.
 
-**End to end it takes 20.59 s and 16.98 s on this machine's link**, measured twice
-on 2026-11-17 at chromium **1254** into an empty browsers root, exit 0 both
-times. *Corrected 2026-11-17 @ chromium 1254 (previously "**13.25 s and 17.05 s**
+**End to end it takes 20.83 s and 21.52 s on this machine's link**, measured twice
+on 2026-12-21 at chromium **1259** into an empty browsers root, exit 0 both
+times, with the installer inside a job object at below-normal priority.
+*Corrected 2026-12-21 @ chromium 1259 (previously "**20.59 s and 16.98 s**
+... measured twice on 2026-11-17 at chromium **1254**")*: 113.5 MB more on the
+wire, a different priority and that day's link, and no phase was timed, so this
+is the machine and the link on the day. *Corrected 2026-11-17 @ chromium 1254 (previously "**13.25 s and 17.05 s**
 ... measured twice on 2026-10-03 at chromium **1247**")*: 8.8 MB more on the wire
 is under a second at this link's rate, and the first run was the slower one, so this
 is still the machine and the link on the day. *Corrected 2026-10-03 @ chromium 1247 (previously "**11.28 s and 11.31 s**
@@ -446,22 +498,35 @@ is the rig. `[FLOATS]` `[MACHINE]`
 
 ### Firefox, measured the same way -- 2026-08-19
 
-**Firefox provisioning is 134,029,725 B down = 134.0 MB, and 374,579,351 B =
-357.23 MiB on disk across 72 files.** Re-measured 2026-11-17 at Firefox rev
-**1573** / 159.0, ffmpeg **1013**, winldd **1007**, under `playwright-core`
-1.66.0-alpha-2026-11-09 and `@playwright/mcp` 0.0.85, by two clean runs of
+**Firefox provisioning is 136,410,539 B down = 136.4 MB, and 379,962,517 B =
+362.36 MiB on disk across 70 files.** Re-measured 2026-12-21 at Firefox rev
+**1588** / 162.0, ffmpeg **1013**, winldd **1007**, under `playwright-core`
+1.67.0-alpha-2026-12-17 and `@playwright/mcp` 0.0.88, by two clean runs of
 `node.exe cli.js install-browser firefox --no-shell --no-progress` into an empty
 `PLAYWRIGHT_BROWSERS_PATH` -- **byte-identical across both runs** -- with the wire
 figure taken from the exact `content-length` of each archive, which is how
-[Chromium's 217.6 MB](#first-run-provisioning) was taken:
+[Chromium's 331.1 MB](#first-run-provisioning) was taken:
 
 | Archive / directory | Down (`content-length`) | On disk | Files |
 |---|---:|---:|---:|
-| `firefox-win64.zip` → `firefox-1573` | 132,237,464 B | 370,295,464 B (353.14 MiB) | 64 |
-| `ffmpeg-win64.zip` → `ffmpeg-1013` | 1,663,577 B | 4,025,246 B (3.84 MiB) | 4 |
-| `winldd-win64.zip` → `winldd-1007` | 128,684 B | 258,560 B (0.25 MiB) | 3 |
-| `.links` | - | 81 B | 1 |
-| **total** | **134,029,725 B = 134.0 MB** | **374,579,351 B = 357.23 MiB** | **72** |
+| `firefox-win64.zip` -> `firefox-1588` | 134,618,278 B | 375,678,584 B (358.28 MiB) | 64 |
+| `ffmpeg-win64.zip` -> `ffmpeg-1013` | 1,663,577 B | 4,025,246 B (3.84 MiB) | 3 |
+| `winldd-win64.zip` -> `winldd-1007` | 128,684 B | 258,560 B (0.25 MiB) | 2 |
+| `.links` | - | 127 B | 1 |
+| **total** | **136,410,539 B = 136.4 MB** | **379,962,517 B = 362.36 MiB** | **70** |
+
+`Corrected 2026-12-21 @ firefox 1588 / 162.0, playwright-core
+1.67.0-alpha-2026-12-17, @playwright/mcp 0.0.88 (previously "**Firefox
+provisioning is 134,029,725 B down = 134.0 MB, and 374,579,351 B = 357.23 MiB on
+disk across 72 files**", measured 2026-11-17 at firefox rev **1573** / 159.0, with
+`firefox-1573` at 132,237,464 B down and 370,295,464 B on disk across 64 files,
+`ffmpeg-1013` across 4 files, `winldd-1007` across 3 and `.links` at 81 B)`. **A
+new Firefox, and two files fewer that are not Firefox's**: Firefox 159.0 -> 162.0,
+`+2,380,814` B on the wire and `+5,383,120` B on disk at the same 64 files,
+`xul.dll` alone 2,507,264 B larger; `ffmpeg` and `winldd` are unchanged to the
+byte, which is the control, and each lacks the empty `DEPENDENCIES_VALIDATED` that
+`playwright-core` 1.67 no longer writes. `.links` is 46 B longer for the payload
+copy's longer path.
 
 ⚠️ `Corrected 2026-11-17 @ firefox 1573 / 159.0 · playwright-core
 1.66.0-alpha-2026-11-09 · @playwright/mcp 0.0.85 (previously "**Firefox
@@ -568,18 +633,28 @@ third run that established "nothing else" is still unrepeated. There has been no
 CI since 2026-08-20.* *Re-read 2026-11-17 @ firefox 1573, by addition: the archive
 alone is 132,237,464 B = 132.2 MB by `HEAD`, the family figure is **134.0 MB** and
 Chromium's is **217.6 MB**.*
+*Re-read 2026-12-21 @ firefox 1588, by addition: the archive alone is
+134,618,278 B = 134.6 MB by `HEAD`, the family figure is **136.4 MB** and
+Chromium's is **331.1 MB**.*
 
 **`.links` is path-dependent and is not a constant.** It holds the absolute path
 of the `playwright-core` package that requested the install -- **69 B in both
 families on 2026-09-16**, from this repository's assembled payload, against the
 95 B the 2026-08-19 Firefox run recorded from a longer one. Compare the three
 component subtrees, not the root total, when comparing across machines.
+*Read 2026-12-21, by addition: 127 B in both families, from a payload copy at a
+longer path than the 81 B of 2026-11-17.*
 
-**Against Chromium: 62.7% of the download and 79.1% of the disk.** Slow-link
-arithmetic, stated as arithmetic: **1 m 45 s at 10 Mbps, 17 m 27 s at 1 Mbps**.
-Peak disk while archive and tree coexist would be ~474 MiB, which is *arithmetic
+**Against Chromium: 41.2% of the download and 52.9% of the disk.** Slow-link
+arithmetic, stated as arithmetic: **1 m 49 s at 10 Mbps, 18 m 11 s at 1 Mbps**.
+Peak disk while archive and tree coexist would be ~492 MiB, which is *arithmetic
 and not a measurement* for exactly the reason [the Chromium
 figure](#first-run-provisioning) is -- nobody has sampled free space across a run.
+*Corrected 2026-12-21, re-derived from the pair measured that day at chromium 1259
+and firefox 1588 (previously "62.7% of the download and 79.1% of the disk ...
+**1 m 45 s at 10 Mbps, 17 m 27 s at 1 Mbps** ... ~474 MiB"). Those four were
+derived from the 2026-10-03 pair and were not re-derived on 2026-11-17, when both
+inputs moved, so they had been stale for 34 days.*
 *Corrected 2026-10-03, re-derived from the pair measured that day at chromium 1247
 and firefox 1553 (previously "62.5% of the download and 79.0% of the disk ...
 **1 m 44 s at 10 Mbps, 17 m 16 s at 1 Mbps** ... ~469 MiB"). Those four were
@@ -594,8 +669,14 @@ a bound anything enforces. *`Corrected 2026-09-16 (previously "62.4%
 of the download ... **1 m 42 s at 10 Mbps, 16 m 58 s at 1 Mbps** ... would be
 ~461 MiB")`, all four re-derived from the new measured pair.*
 
-**End to end it took 10.30 s and 9.55 s** on this machine's link, exit 0 both
-times, against Chromium's 20.59 s and 16.98 s in the same session. `[FLOATS]` `[MACHINE]`
+**End to end it took 8.76 s and 8.02 s** on this machine's link, exit 0 both
+times, against Chromium's 20.83 s and 21.52 s in the same session. `[FLOATS]` `[MACHINE]`
+
+> `Corrected 2026-12-21 @ firefox 1588 (previously "**End to end it took
+> 10.30 s and 9.55 s** on this machine's link ... against Chromium's 20.59 s and
+> 16.98 s", measured 2026-11-17 at rev 1573)`. The download grew by 2,380,814 B
+> and the pair came back faster, with the installer at below-normal priority, so
+> this is the link and the machine and not the revision.
 
 > ⚠️ `Corrected 2026-11-17 @ firefox 1573 (previously "**End to end it took
 > 7.94 s and 7.46 s** on this machine's link ... against Chromium's 13.25 s and

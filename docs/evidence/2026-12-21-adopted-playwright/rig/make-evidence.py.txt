@@ -1,0 +1,161 @@
+# 2026-12-21: builds the evidence batch of rows-88 out of the raw outputs under out\ and the scripts
+# under run\. It copies the text each run wrote, cuts the user profile path, another project's folder
+# and terminal escape sequences out of it, lists in originals.sha256 every file it cut with the digest
+# of its original, and lists in not-kept.sha256 every image and verbose browser log it left out, with
+# its digest. A script keeps its name with .txt added. A new file. It plans every file first and
+# writes nothing unless every one of them is UTF-8 text with no file in its place; it writes only
+# below the folder it is given and deletes nothing.
+# Usage: python -I make-evidence.py <rows-88 folder>
+import hashlib, os, re, sys
+
+rows = sys.argv[1]
+out = os.path.join(rows, 'out')
+run = os.path.join(rows, 'run')
+name = re.escape(os.environ['USERNAME'])
+
+USER = re.compile(r'(?i)[a-z]:(?:\\+|/)users(?:\\+|/)' + name + r'(?![a-z0-9_.-])')
+USER_POSIX = re.compile(r'(?i)(?<![a-z0-9_.-])/[a-z]/users/' + name + r'(?![a-z0-9_.-])')
+OTHER = re.compile(r'(?i)[a-z]:(?:\\+|/)source(?:\\+|/)(?:[^\\/|"\r\n]+(\\+|/))*?\.pw-browsers')
+ANSI_RAW = re.compile('\x1b\\[[0-9;]*[A-Za-z]')
+ANSI_JSON = re.compile(r'\\u001[bB]\[[0-9;]*[A-Za-z]')
+
+MACHINE_DIRS = {'profile', 'temp', 'registry', 'pw-registry', 'tmp', 'node_modules'}
+MACHINE_SUFFIXES = ('-profile', '-temp', '-registry')
+IMAGES = {'.png', '.webp', '.jpeg', '.jpg'}
+SCRIPTS = {'.mjs', '.cjs', '.js', '.ps1', '.py', '.cs', '.sh'}
+LEFT_OUT_OF_RIG = {'Invoke-Queue.ps1': 'the round lock holder that ran the steps one at a time',
+                   'Start-Hidden.ps1': 'starts the lock holder with no window'}
+
+plan, not_kept = [], []
+skipped = {'files under browser profiles, temporary and registry folders': 0, 'page snapshots': 0, 'start gates': 0}
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def machine(d):
+    return d in MACHINE_DIRS or d.endswith(MACHINE_SUFFIXES)
+
+def count_files(path):
+    return sum(len(f) for _, _, f in os.walk(path))
+
+def add(target, data):
+    plan.append((target, data))
+
+def copy_tree(src_rel, dest_rel, verbose_logs=False):
+    src = os.path.join(out, src_rel)
+    for d, dirs, names in os.walk(src):
+        keep = []
+        for x in sorted(dirs):
+            if machine(x):
+                skipped['files under browser profiles, temporary and registry folders'] += count_files(os.path.join(d, x))
+            else:
+                keep.append(x)
+        dirs[:] = keep
+        for n in sorted(names):
+            p = os.path.join(d, n)
+            rel = os.path.relpath(p, src).replace(os.sep, '/')
+            target = f'{dest_rel}/{rel}'
+            ext = os.path.splitext(n)[1].lower()
+            if ext in IMAGES:
+                data = open(p, 'rb').read()
+                not_kept.append(f'{sha(data)}  {target}  {len(data)} B  an image the rig wrote')
+            elif ext == '.yml':
+                skipped['page snapshots'] += 1
+            elif n == 'go.txt':
+                skipped['start gates'] += 1
+            elif verbose_logs and n == 'stderr.log' and rel.startswith('rig/'):
+                data = open(p, 'rb').read()
+                not_kept.append(f'{sha(data)}  {target}  {len(data)} B  the browser\'s verbose log (--enable-logging=stderr --v=1), '
+                                'which names this machine\'s state throughout; sandbox-arms.log and summary.json carry what the row reads from it')
+            else:
+                add(target + ('.txt' if ext in SCRIPTS else ''), open(p, 'rb').read())
+
+def copy_file(src_rel, dest_rel):
+    add(dest_rel, open(os.path.join(out, src_rel), 'rb').read())
+
+for arm in ('new-0088', 'old-0085'):
+    copy_tree(f'webp/{arm}', f'webp/{arm}')
+for arm in ('new-1259', 'old-1254'):
+    copy_tree(f'row141/{arm}', f'rows/row141/{arm}')
+copy_tree('row121/new-1259', 'rows/row121/new-1259', verbose_logs=True)
+for n in sorted(os.listdir(os.path.join(out, 'profiler'))):
+    full = os.path.join(out, 'profiler', n)
+    if n.endswith('.json'):
+        copy_file(f'profiler/{n}', f'profiler/{n}')
+    elif os.path.isdir(full) and machine(n):
+        skipped['files under browser profiles, temporary and registry folders'] += count_files(full)
+for arm in sorted(os.listdir(os.path.join(out, 'tall'))):
+    copy_tree(f'tall/{arm}', f'tall/{arm}')
+for n in sorted(os.listdir(os.path.join(out, 'tall-diagnose'))):
+    full = os.path.join(out, 'tall-diagnose', n)
+    if os.path.isdir(full) and machine(n):
+        skipped['files under browser profiles, temporary and registry folders'] += count_files(full)
+    elif os.path.isdir(full):
+        copy_tree(f'tall-diagnose/{n}', f'tall-diagnose/{n}')
+    else:
+        copy_file(f'tall-diagnose/{n}', f'tall-diagnose/{n}')
+for stage in sorted(os.listdir(os.path.join(out, 'blank-page'))):
+    copy_tree(f'blank-page/{stage}', f'blank-page/{stage}')
+for folder in ('provisioning', 'download-sizes', 'launcher'):
+    copy_tree(folder, folder)
+for n in sorted(os.listdir(out)):
+    if n.startswith('markers-after-'):
+        copy_file(n, f'markers/{n}')
+copy_tree('tree-reads', 'trees')
+copy_tree('bundle-reads', 'reads/bundle')
+copy_tree('reads', 'reads')
+copy_file('reads-session-and-adapters.txt', 'reads/session-and-adapters.txt')
+
+left_out = []
+for n in sorted(os.listdir(run)):
+    if n in LEFT_OUT_OF_RIG:
+        left_out.append(f'{n}: {LEFT_OUT_OF_RIG[n]}')
+    else:
+        add(f'rig/{n}.txt', open(os.path.join(run, n), 'rb').read())
+add('rig/tall-raw.before-executable-arg.mjs.txt', open(os.path.join(rows, '_work', 'tall-raw.before-executable-arg.mjs'), 'rb').read())
+
+# Plan checked whole before anything is written.
+if os.listdir(os.path.join(rows, 'rig')):
+    raise SystemExit('refused: rig\\ is not empty')
+targets = [t for t, _ in plan]
+if len(set(targets)) != len(targets):
+    raise SystemExit('refused: two files map to one target')
+for t, data in plan:
+    if os.path.exists(os.path.join(rows, t.replace('/', os.sep))):
+        raise SystemExit(f'refused: {t} exists already')
+    try:
+        data.decode('utf-8')
+    except UnicodeDecodeError:
+        raise SystemExit(f'refused: {t} is not UTF-8 text')
+for n in ('originals.sha256', 'not-kept.sha256'):
+    if os.path.exists(os.path.join(rows, n)):
+        raise SystemExit(f'refused: {n} exists already')
+
+originals = []
+for t, data in plan:
+    text = data.decode('utf-8')
+    done = []
+    new = USER_POSIX.sub('%USERPROFILE%', USER.sub('%USERPROFILE%', text))
+    if new != text:
+        done.append('the user profile path replaced with %USERPROFILE%')
+    step = OTHER.sub(lambda m: '<another project>' + (m.group(1) or '\\') + '.pw-browsers', new)
+    if step != new:
+        done.append("another project's folder replaced with <another project>")
+    new = step
+    step = ANSI_JSON.sub('', ANSI_RAW.sub('', new))
+    if step != new:
+        done.append('terminal escape sequences removed')
+    new = step
+    if done:
+        originals.append(f'{sha(data)}  {t}  {len(data)} B  {"; ".join(done)}')
+    dest = os.path.join(rows, t.replace('/', os.sep))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, 'wb') as f:
+        f.write(new.encode('utf-8'))
+
+for n, lines in (('originals.sha256', originals), ('not-kept.sha256', not_kept)):
+    with open(os.path.join(rows, n), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines) + '\n')
+
+print(f'wrote {len(plan)} files, {len(originals)} of them cut; listed {len(not_kept)} files left out; skipped {skipped}')
+print('left out of rig: ' + '; '.join(left_out))

@@ -76,13 +76,16 @@ internal static partial class ProcessLiveness
     /// <remarks>
     /// <para>
     /// <b>A Try shape and not a throw, because of where the one caller is.</b>
-    /// <c>JobLauncher.StartDetached</c> -- in the server assembly, which is why
-    /// this is not a cref -- starts a process nobody will ever wait for and
-    /// records it, so a creation time that cannot be read costs the
-    /// record's precision and must not cost the launch -- the log already spells
-    /// that outcome <c>@0</c>. <see cref="CreationTimeOfThisProcess"/> throws
-    /// because its caller is writing a lock record that would otherwise claim an
-    /// identity it does not have.
+    /// <see cref="JobLauncher.StartInJob"/> has just started a process and hands its
+    /// identity on, so a creation time that cannot be read comes back as <c>0</c>,
+    /// which is what <c>@0</c> means in a record of the process log, and must not
+    /// cost the launch. <see cref="CreationTimeOfThisProcess"/> throws because its caller
+    /// is writing a lock record that would otherwise claim an identity it does not
+    /// have. <i>Corrected 2026-12-21 (previously "<c>JobLauncher.StartDetached</c> --
+    /// in the server assembly, which is why this is not a cref -- starts a process
+    /// nobody will ever wait for and records it"): that launch was deleted with the
+    /// registry reaper, its one caller, and the launch left reading this is in this
+    /// assembly.</i>
     /// </para>
     /// <para>
     /// <b>The handle is the subject and it is not re-opened here</b>, for the

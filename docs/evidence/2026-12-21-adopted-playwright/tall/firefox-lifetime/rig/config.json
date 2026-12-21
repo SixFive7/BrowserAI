@@ -1,0 +1,36 @@
+{
+  "browser": {
+    "browserName": "firefox",
+    "userDataDir": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\firefox-lifetime\\rig\\profile",
+    "launchOptions": {
+      "headless": true,
+      "downloadsPath": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\firefox-lifetime\\rig\\downloads",
+      "firefoxUserPrefs": {
+        "toolkit.winRegisterApplicationRestart": false,
+        "signon.rememberSignons": false
+      },
+      "ignoreDefaultArgs": []
+    },
+    "contextOptions": {
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  "capabilities": [
+    "config",
+    "vision",
+    "devtools",
+    "storage",
+    "network",
+    "pdf",
+    "testing"
+  ],
+  "outputDir": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\firefox-lifetime\\rig\\output",
+  "timeouts": {
+    "idle": 0
+  },
+  "filePaths": "absolute",
+  "codegen": "none"
+}

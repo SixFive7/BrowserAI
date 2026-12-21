@@ -1,0 +1,26 @@
+{
+  "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88\\node\\node.exe",
+  "arguments": [
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\run\\gpu-info.cjs",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88",
+    "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1259\\chrome-win64\\chrome.exe",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\gpu-1259-angle-d3d11\\rig",
+    "--use-angle=d3d11"
+  ],
+  "started": "2026-12-21T10:18:42.3980950Z",
+  "ended": "2026-12-21T10:18:44.2003124Z",
+  "seconds": 1.8,
+  "finished": true,
+  "exitCode": 0,
+  "rootPid": 103696,
+  "leftInJobWhenClosed": 0,
+  "processesSeen": [
+    {
+      "pid": 103696,
+      "created": "2026-12-21T10:18:42.3997038Z",
+      "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88\\node\\node.exe",
+      "stillRunning": false
+    }
+  ],
+  "stillRunningAfter": 0
+}

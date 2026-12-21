@@ -1,0 +1,29 @@
+# 2026-12-21: what every step shares: the scratch folder, the payload copies, the browsers root, and
+# the environment every raw child or Playwright process of these rigs is given. Dot-sourced. A new file.
+$Rows = 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88'
+$RunInJob = Join-Path $Rows 'run\Run-InJob.ps1'
+$Pay88 = Join-Path $Rows '_work\payload-88'
+$Pay85 = Join-Path $Rows '_work\payload-85'
+$Pay83 = Join-Path $Rows '_work\payload-83'
+$BrowsersRoot = Join-Path $env:LOCALAPPDATA 'BrowserAI\browsers'
+function New-RigEnvironment([string] $Out) {
+    $temp = Join-Path $Out 'temp'; $registry = Join-Path $Out 'registry'
+    New-Item -ItemType Directory -Force -Path $temp, $registry | Out-Null
+    @{
+        PLAYWRIGHT_BROWSERS_PATH = $BrowsersRoot
+        PLAYWRIGHT_SKIP_BROWSER_GC = '1'
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
+        PWTEST_SERVER_REGISTRY = $registry
+        TEMP = $temp
+        TMP = $temp
+    }
+}
+function Read-Markers([string] $Out) {
+    $lines = foreach ($d in 'chromium-1259', 'firefox-1588', 'chromium-1254', 'firefox-1573') {
+        $dir = Join-Path $BrowsersRoot $d
+        $m = Get-ChildItem -LiteralPath $dir -Force -File | Where-Object { $_.Name -in 'DEPENDENCIES_VALIDATED', 'INSTALLATION_COMPLETE' } |
+            ForEach-Object { "$($_.Name) mtime $($_.LastWriteTimeUtc.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'))" }
+        "$d : $(@($m) -join '; ')"
+    }
+    Set-Content -LiteralPath $Out -Value (@("read $([DateTime]::UtcNow.ToString('o'))") + $lines) -Encoding utf8NoBOM
+}

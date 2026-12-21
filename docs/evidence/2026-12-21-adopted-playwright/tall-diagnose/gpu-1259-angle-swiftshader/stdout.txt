@@ -1,0 +1,32 @@
+{
+ "version": "160.0.8195.19",
+ "extra": [
+  "--use-angle=swiftshader"
+ ],
+ "devices": [
+  "Google Inc. (Google)/ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0) driver SwANGLE 5.0.0"
+ ],
+ "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+ "glImplementationParts": "(gl=egl-angle,angle=swiftshader)",
+ "displayType": "ANGLE_SWIFTSHADER",
+ "featureStatus": {
+  "2d_canvas": "enabled",
+  "direct_rendering_display_compositor": "disabled_off_ok",
+  "gpu_compositing": "enabled",
+  "multiple_raster_threads": "enabled_on",
+  "opengl": "enabled_on",
+  "rasterization": "enabled",
+  "skia_graphite": "enabled_on",
+  "trees_in_viz": "disabled_off",
+  "video_decode": "enabled",
+  "video_encode": "enabled",
+  "webgl": "enabled",
+  "webgpu": "unavailable_software",
+  "webnn": "disabled_off"
+ },
+ "screenshot": {
+  "ms": 1057,
+  "bytes": 736897,
+  "file": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\gpu-1259-angle-swiftshader\\rig\\tall-16400.png"
+ }
+}

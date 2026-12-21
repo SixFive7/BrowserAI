@@ -1,0 +1,9 @@
+# PURPOSE: re-verification row 21: upstream's install-browser of the @playwright/mcp 0.0.88 payload into four new, empty scratch roots (Chromium and Firefox, twice each), timed and summed on disk; no browser is started and the shared browsers root is not read or written
+. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
+$measure = Join-Path $Rows 'run\Measure-Provisioning.ps1'
+$out = Join-Path $Rows 'out\provisioning'
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+foreach ($run in 'chromium-1', 'firefox-1', 'chromium-2', 'firefox-2') {
+    $family = $run.Split('-')[0]
+    & $measure -Family $family -Root (Join-Path $Rows "_work\prov\root-$run") -Temp (Join-Path $Rows "_work\prov\tmp-$run") -Payload $Pay88 -OutJson (Join-Path $out "$run.json")
+}

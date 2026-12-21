@@ -1,0 +1,93 @@
+{
+  "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-85\\node\\node.exe",
+  "arguments": [
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\run\\tall-raw.mjs",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-85",
+    "chromium",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall\\chromium85-lifetime\\rig",
+    "16384,50000",
+    "lifetime"
+  ],
+  "started": "2026-12-21T10:10:11.8907817Z",
+  "ended": "2026-12-21T10:10:22.8905731Z",
+  "seconds": 11.0,
+  "finished": true,
+  "exitCode": 0,
+  "rootPid": 81824,
+  "leftInJobWhenClosed": 0,
+  "processesSeen": [
+    {
+      "pid": 62904,
+      "created": "2026-12-21T10:10:13.0164812Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 94680,
+      "created": "2026-12-21T10:10:12.9122023Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 81824,
+      "created": "2026-12-21T10:10:11.8976238Z",
+      "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-85\\node\\node.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 103872,
+      "created": "2026-12-21T10:10:13.3324480Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 59584,
+      "created": "2026-12-21T10:10:12.6758981Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 97532,
+      "created": "2026-12-21T10:10:13.3362441Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 101152,
+      "created": "2026-12-21T10:10:12.0981393Z",
+      "exe": "C:\\Windows\\System32\\conhost.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 99488,
+      "created": "2026-12-21T10:10:12.5882449Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 54256,
+      "created": "2026-12-21T10:10:12.6356941Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 94232,
+      "created": "2026-12-21T10:10:12.9230376Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 95460,
+      "created": "2026-12-21T10:10:12.0834403Z",
+      "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-85\\node\\node.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 39648,
+      "created": "2026-12-21T10:10:12.9442491Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1254\\chrome-win64\\chrome.exe",
+      "stillRunning": false
+    }
+  ],
+  "stillRunningAfter": 0
+}

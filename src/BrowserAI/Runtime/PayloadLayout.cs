@@ -59,24 +59,12 @@ internal sealed class PayloadLayout(string? root = null)
     public string BrowsersManifest =>
         Path.Combine(Root, "mcp", "node_modules", "playwright-core", "browsers.json");
 
-    /// <summary>
-    /// <c>playwright-core</c>'s server registry, whose <c>list()</c> is the only
-    /// code upstream has that unlinks a dead browser descriptor.
-    /// </summary>
-    /// <remarks>
-    /// <b>Deliberately not one of the three <see cref="Verify"/> names.</b>
-    /// A payload missing this module costs the prune that
-    /// <see cref="ServerRegistryReap"/> starts at a session close, and a prune
-    /// nobody asked for must never be a reason a session refuses to open -- so its
-    /// absence is a record in the process log and nothing more. <b>It is also an
-    /// internal module and not a documented entry point</b> (the package's
-    /// <c>exports</c> map names four subpaths and this is not one of them, which
-    /// only gates a require by package name and not the absolute one used here),
-    /// so a rename upstream is exactly what the re-verification row keyed on the
-    /// <c>playwright-core</c> version is for.
-    /// </remarks>
-    public string ServerRegistryModule =>
-        Path.Combine(Root, "mcp", "node_modules", "playwright-core", "lib", "serverRegistry.js");
+    // ⚠️ DELETED 2026-12-21: `ServerRegistryModule`, playwright-core's
+    // lib/serverRegistry.js, whose `list()` the registry reaper required by absolute
+    // path after every close to unlink the descriptors of browsers that had gone.
+    // @playwright/mcp 0.0.88 writes no descriptor for a browser BrowserAI starts, so
+    // the reaper went, and `ServerRegistryResidue` removes in C# what older versions
+    // left, reading no module of the payload.
 
     // ⚠️ DELETED 2026-10-08: `ToolVerdicts`, the payload's copy of
     // tool-verdicts.json, which a build target copied in from the repository root

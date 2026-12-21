@@ -240,6 +240,12 @@ internal sealed class CatchUpTests
     /// files saved by name, a download, and BrowserAI's own record.
     /// </para>
     /// <para>
+    /// <b>Two videos since 2026-12-21</b>, the WebM Firefox records and the MP4
+    /// Chromium records: <c>@playwright/mcp</c> 0.0.88 names a Chromium video
+    /// <c>video-&lt;moment&gt;.mp4</c> where it wrote <c>.webm</c> before, and an MP4
+    /// read as a file saved under a name of the caller's choosing until that day.
+    /// </para>
+    /// <para>
     /// <b>Twelve screenshots, because ten are named by path</b> and the rest by
     /// count, so a session holding hundreds does not make the answer longer than a
     /// client hands a model whole. The lock file is the control: it holds a process
@@ -298,6 +304,7 @@ internal sealed class CatchUpTests
 
         var pdf = await write(Path.Combine(SessionLayout.OutputFolderName, "page-2026-10-04T14-02-22-372Z.pdf"), "%PDF");
         var video = await write(Path.Combine(SessionLayout.OutputFolderName, "video-2026-10-04T14-02-21-399Z.webm"), "webm");
+        var chromiumVideo = await write(Path.Combine(SessionLayout.OutputFolderName, "video-2026-12-21T09-02-21-399Z.mp4"), "mp4");
         var download = await write(Path.Combine(SessionLayout.OutputFolderName, "q371-sample.txt"), "downloaded");
         var evaluation = await write(Path.Combine(SessionLayout.OutputFolderName, "evaluation.json"), "{\"ls\":1}");
         var inFlight = await write(Path.Combine(SessionLayout.DownloadsFolderName, "0f1e2d3c-4b5a"), "downloading");
@@ -333,7 +340,7 @@ internal sealed class CatchUpTests
         expect($"⚠️ SENSITIVE: '{console}' is a log a browser tool wrote ({Sizes.Describe(sizeOf(console))}). It holds what the pages wrote to their console, or the addresses they requested, with any token in them, in clear text. Treat the file as a secret and delete it when you are done.");
         expect($"⚠️ SENSITIVE: {string.Join(", ", images.Take(10).Select(image => $"'{image}'"))} and 2 more are images: screenshots, or pictures a page served ({Sizes.Describe(images.Sum(sizeOf))}). They show whatever was on the pages. Treat the files as secrets and delete them when you are done.");
         expect($"⚠️ SENSITIVE: '{pdf}' is a PDF: a page saved as one, or one a page served ({Sizes.Describe(sizeOf(pdf))}). It holds the page as printed. Treat the file as a secret and delete it when you are done.");
-        expect($"⚠️ SENSITIVE: '{video}' is a video the browser recorded ({Sizes.Describe(sizeOf(video))}). It shows everything the pages showed while it recorded. Treat the file as a secret and delete it when you are done.");
+        expect($"⚠️ SENSITIVE: '{video}' and '{chromiumVideo}' are videos the browser recorded ({Sizes.Describe(sizeOf(video) + sizeOf(chromiumVideo))}). They show everything the pages showed while they recorded. Treat the files as secrets and delete them when you are done.");
         expect($"⚠️ SENSITIVE: '{evaluation}' and '{download}' are files saved under names a call or a page chose: downloads, or tools' answers saved with 'filename' ({Sizes.Describe(sizeOf(evaluation) + sizeOf(download))}). They hold whatever the pages served or the tools returned, and a saved request holds its headers, cookies and tokens included, in clear text. Treat the files as secrets and delete them when you are done.");
         expect($"⚠️ SENSITIVE: '{inFlight}' is a file the browser downloaded ({Sizes.Describe(sizeOf(inFlight))}). It holds whatever the page served. Treat the file as a secret and delete it when you are done.");
 

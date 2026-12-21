@@ -22,6 +22,12 @@ Options:
                                         (or cwd if no roots are configured)
                                         only, and navigation to file:// URLs is
                                         blocked.
+  --bind [name]                         bind the browser, so that the Playwright
+                                        dashboard and other Playwright clients
+                                        can connect to it. The optional name is
+                                        the name of the browser for these
+                                        clients, it defaults to the name of the
+                                        MCP client.
   --blocked-origins <origins>           semicolon-separated list of origins to
                                         block the browser from requesting.
                                         Blocklist is evaluated before allowlist.
@@ -38,11 +44,19 @@ Options:
   --caps <caps>                         comma-separated list of additional
                                         capabilities to enable, possible values:
                                         vision, pdf, devtools.
-  --cdp-endpoint <endpoint>             CDP endpoint to connect to.
+  --cdp-endpoint <endpoint>             CDP endpoint to connect to. Also a URL
+                                        such as remote-debugging://chrome, or
+                                        extension://chrome/Default to connect to
+                                        a browser profile with the Playwright
+                                        Extension.
   --cdp-header <headers...>             CDP headers to send with the connect
                                         request, multiple can be specified.
   --cdp-timeout <timeout>               timeout in milliseconds for connecting
                                         to CDP endpoint, defaults to 30000ms
+  --close-tabs-on-disconnect            only with --extension: close the tabs of
+                                        the session when the client disconnects,
+                                        also the tabs that the user picked for
+                                        it.
   --codegen <lang>                      specify the language to use for code
                                         generation, possible values:
                                         "typescript", "python", "java",
@@ -112,6 +126,17 @@ Options:
                                         --extension.
   --no-tab-group                        do not group controlled tabs when using
                                         --extension.
+  --session-name <name>                 name of the session. With --extension,
+                                        it is the title of the tab group for
+                                        controlled tabs.
+  --resume-session                      only with --extension and a token:
+                                        resume the only free gray tab group with
+                                        the title given by --session-name,
+                                        otherwise start with a blank tab.
+  --session-color <color>               color of the session: blue, red, yellow,
+                                        green, pink, purple, cyan or orange.
+                                        With --extension, it is the color of the
+                                        tab group for controlled tabs.
   --no-webmcp                           do not collect or expose the tools that
                                         a page registers through the WebMCP API.
   --output-dir <path>                   path to the directory for automatically
@@ -127,8 +152,7 @@ Options:
   --profile-dir-name <name>             name of the profile directory in the
                                         user data dir to connect to with
                                         --extension, for example "Profile 1".
-                                        Defaults to the last used profile that
-                                        has the extension installed.
+                                        Defaults to "Default".
   --proxy-bypass <bypass>               comma-separated domains to bypass proxy,
                                         for example
                                         ".com,chromium.org,.domain.com"

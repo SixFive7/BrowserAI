@@ -1,0 +1,65 @@
+# 2026-12-21: what the provisioned trees hold, read for re-verification rows 10 and 21: the marker
+# files in each component of each fresh root and in the real browsers root, and the file lists of
+# the Chromium and Firefox trees of the two payloads compared name by name with their sizes. A new
+# file. Read only: it lists directories and writes under the output folder.
+# Usage: python -I tree-reads.py <fresh roots folder> <real browsers root> <output dir>
+import os, re, sys
+from datetime import datetime, timezone
+
+fresh, real, out = sys.argv[1], sys.argv[2], sys.argv[3]
+os.makedirs(out, exist_ok=False)
+MARKERS = ('INSTALLATION_COMPLETE', 'DEPENDENCIES_VALIDATED')
+
+def stamp(path):
+    return datetime.fromtimestamp(os.path.getmtime(path), timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+
+def files(root):
+    found = {}
+    for d, _, names in os.walk(root):
+        for n in names:
+            p = os.path.join(d, n)
+            key = os.path.relpath(p, root).replace('\\', '/')
+            key = re.sub(r'^(chrome-win64/)\d+\.\d+\.\d+\.\d+\.manifest$', r'\1<version>.manifest', key)
+            found[key] = os.path.getsize(p)
+    return found
+
+with open(os.path.join(out, 'markers.txt'), 'w', encoding='utf-8', newline='\n') as f:
+    f.write(f"read {datetime.now(timezone.utc).isoformat()}\n")
+    for root in sorted(os.listdir(fresh)):
+        if not root.startswith('root-'):
+            continue
+        base = os.path.join(fresh, root)
+        f.write(f"\n== fresh root {root}\n")
+        for component in sorted(os.listdir(base)):
+            full = os.path.join(base, component)
+            if not os.path.isdir(full) or component == '.links':
+                continue
+            listing = files(full)
+            marks = [f"{m} {stamp(os.path.join(full, m))}" for m in MARKERS if os.path.exists(os.path.join(full, m))]
+            f.write(f"  {component}: {len(listing)} files, {sum(listing.values())} B; markers: {'; '.join(marks) or 'none'}\n")
+    f.write("\n== the real browsers root, components of the two payloads\n")
+    for component in ('chromium-1254', 'chromium-1259', 'firefox-1573', 'firefox-1588', 'ffmpeg-1013', 'winldd-1007'):
+        full = os.path.join(real, component)
+        marks = [f"{m} {stamp(os.path.join(full, m))}" for m in MARKERS if os.path.exists(os.path.join(full, m))]
+        top = sorted(os.listdir(full))
+        f.write(f"  {component}: top level {', '.join(top)}; markers: {'; '.join(marks) or 'none'}\n")
+
+def compare(name, old_root, new_root, label_old, label_new):
+    a, b = files(old_root), files(new_root)
+    with open(os.path.join(out, name), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f"{label_old}: {len(a)} files, {sum(a.values())} B\n{label_new}: {len(b)} files, {sum(b.values())} B\n")
+        f.write(f"difference: {len(b) - len(a)} files, {sum(b.values()) - sum(a.values())} B\n\n")
+        f.write("only in the old tree: " + (', '.join(sorted(set(a) - set(b))) or 'none') + "\n")
+        f.write("only in the new tree: " + (', '.join(f"{k} ({b[k]} B)" for k in sorted(set(b) - set(a))) or 'none') + "\n\n")
+        rows = sorted(((b.get(k, 0) - a.get(k, 0)), k) for k in set(a) | set(b))
+        f.write("the ten largest changes, new minus old, in bytes:\n")
+        for delta, k in sorted(rows, key=lambda r: -abs(r[0]))[:10]:
+            f.write(f"  {delta:+12d}  {k}  ({a.get(k, '-')} -> {b.get(k, '-')})\n")
+
+compare('chromium-tree.txt', os.path.join(real, 'chromium-1254', 'chrome-win64'),
+        os.path.join(fresh, 'root-chromium-1', 'chromium-1259', 'chrome-win64'),
+        'chromium-1254/chrome-win64 in the real root', 'chromium-1259/chrome-win64 in the first fresh root')
+compare('firefox-tree.txt', os.path.join(real, 'firefox-1573'),
+        os.path.join(fresh, 'root-firefox-1', 'firefox-1588'),
+        'firefox-1573 in the real root', 'firefox-1588 in the first fresh root')
+print('written', out)

@@ -1,0 +1,33 @@
+URL: https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1573/firefox-win64.zip
+HTTP/1.1 307 Temporary Redirect
+Date: Mon, 21 Dec 2026 10:04:32 GMT
+Content-Type: text/html
+Content-Length: 0
+Connection: keep-alive
+Location: https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/firefox/1573/firefox-win64.zip
+x-azure-ref: 20261221T100432Z-1865764d7f6nztznhC1MRS9fbs00000019t0000000003rup
+X-Cache: CONFIG_NOCACHE
+
+HTTP/1.1 200 OK
+Connection: keep-alive
+Content-Length: 132237464
+Content-Type: application/octet-stream
+Cache-Control: public, max-age=259200
+ETag: "0x8865F73E74AFB2B4B3808D0E3F9E99B11F3BC0848BBDA5120B8E5D5A89988C24"
+Last-Modified: Wed, 04 Nov 2026 21:42:54 GMT
+X-Ms-ApiVersion: Distribute 1.2
+X-Ms-Region: prod-weu-z1
+Content-Disposition: attachment; filename=firefox-win64.zip; filename*=UTF-8''firefox-win64.zip
+Via: 1.1 varnish, 1.1 varnish
+Accept-Ranges: bytes
+Age: 161745
+Date: Mon, 21 Dec 2026 10:04:32 GMT
+X-Served-By: cache-ams-eham8680048-AMS, cache-rtm-ehrd2290024-RTM
+X-Cache: HIT, MISS
+X-Cache-Hits: 4, 0
+X-Timer: S1797847472.457507,VS0,VE2
+X-CID: 3
+X-OSID: 3
+x-rewritten-path: /DSDownloadAPI/Download.ashx/dscdnstatic/playwright/playwright/builds/firefox/1573/firefox-win64.zip
+X-CCC: NL
+

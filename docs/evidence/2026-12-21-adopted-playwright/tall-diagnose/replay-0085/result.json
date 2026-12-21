@@ -1,0 +1,36 @@
+[
+  {
+    "height": 16384,
+    "file": {
+      "isError": false,
+      "ms": 764,
+      "text": "### Result\n- [Screenshot of full page](C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\replay-0085\\output\\tall-16384.png)",
+      "exists": true,
+      "bytes": 680204,
+      "path": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\replay-0085\\output\\tall-16384.png"
+    },
+    "inline": {
+      "isError": false,
+      "ms": 701,
+      "imageBase64Length": 906940,
+      "text": "### Result\n- [Screenshot of full page](C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\replay-0085\\output\\page-2026-12-21T10-18-27-562Z.png)"
+    }
+  },
+  {
+    "height": 16385,
+    "file": {
+      "isError": false,
+      "ms": 726,
+      "text": "### Result\n- [Screenshot of full page](C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\replay-0085\\output\\tall-16385.png)",
+      "exists": true,
+      "bytes": 680204,
+      "path": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\replay-0085\\output\\tall-16385.png"
+    },
+    "inline": {
+      "isError": false,
+      "ms": 681,
+      "imageBase64Length": 906940,
+      "text": "### Result\n- [Screenshot of full page](C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\tall-diagnose\\replay-0085\\output\\page-2026-12-21T10-18-29-078Z.png)"
+    }
+  }
+]

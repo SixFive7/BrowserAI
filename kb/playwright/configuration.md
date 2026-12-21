@@ -562,6 +562,26 @@ reaches the wire unless the response is `_raw`.
 > cannot contain a brace. Re-establish by calling the tool and looking at the
 > first line. `[FLOATS]`
 
+**`playwright-core` 1.67 adds one switch to every Chromium launch and two
+variables to every Firefox launch** -- read 2026-12-21 @ 1.67.0-alpha-2026-12-17
+against 1.66.0-alpha-2026-11-09. Chromium starts with
+`--optimization-guide-performance-class=8`, from
+[microsoft/playwright#44014](https://github.com/microsoft/playwright/pull/44014),
+merged 2026-11-09 for #43992: of the Chrome for Testing browser processes the
+census caught, all ten that 1.67 started carried it, one of them 158 driven by
+the 0.0.88 payload, and none of the seven that 1.66 started, one of them 160
+driven by the 0.0.85 payload, so it rides `playwright-core` and not the
+browser. It is one of two changes to the module that builds the switches; the
+other adds `SuppressFullscreenFromUnfocusedView` to `disabledFeatures`, from
+#44315 for #44288. Firefox starts with `MOZ_REMOTE_SETTINGS_DISABLED=1` and
+`MOZ_REMOTE_SETTINGS_DEVTOOLS=1` beside `MOZ_DISABLE_SAFE_MODE_KEY=1`, from
+[microsoft/playwright#44672](https://github.com/microsoft/playwright/pull/44672),
+merged 2026-12-11, whose code remark cites #29601: read out of the started Firefox's own environment with no
+`MOZ_` variable in node's, against `MOZ_DISABLE_SAFE_MODE_KEY=1` alone under
+1.66. Both variables come before the caller's environment in the object that
+builds it, so a caller's own value wins
+([the batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
+
 ## Browser provisioning
 
 **Downloads retry 5 times, rotating mirrors** --
@@ -702,16 +722,49 @@ matters more than it did: `browserai_init` has offered `browser: "firefox"` sinc
 2026-08-19, so this cost is now paid on a caller's cold start and not only by
 the suite. [HAZARDS](../../HAZARDS.md#hazard-index) carries the row.
 
+*Corrected 2026-12-21 @ `playwright-core` 1.67.0-alpha-2026-12-17 (previously
+"**`winldd` dependency validation is a permanent no-op for Chromium.**" and "If
+upstream ever fixes the directory name, Chromium starts validating on cold start
+too -- a latency regression from a one-character fix."):* **1.67 runs no host
+validation for Chromium at all**, so the regression above can no longer arrive by
+the directory name. The `chromium` and `chromium-headless-shell` entries of the
+registry carry no `_validateHostRequirements`, and nor do `ffmpeg` and `winldd`,
+which carried `() => Promise.resolve()` in 1.66;
+`_validateHostRequirementsForExecutableIfNeeded` returns before the marker when
+an entry has none, so no `DEPENDENCIES_VALIDATED` is written beside them. Counted
+over the two `coreBundle.js` files, 1.66.0-alpha-2026-11-09 against 1.67:
+`"chrome-win"` 2 and 0, `"chrome-win64"` 1 and 1, `DEPENDENCIES_VALIDATED` 1 and
+1, `_validateHostRequirements` 18 and 9. Firefox's entry is unchanged and still
+checks `["firefox"]`, so its monthly cost stands, and its 39 binaries and +329 ms
+were not re-measured. A fresh 1.67 install wrote the marker for `firefox-1588`
+alone ([the batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
+What would bring a Chromium cost back is an entry that carries the check again,
+and [re-verification row 10](../re-verification.md) watches for it.
+
 ## Environment, merge order and startup output
 
 **The merge order is config file → environment → CLI**, and `@playwright/mcp`
-reads **48** `PLAYWRIGHT_MCP_*` variables in its config env mapping -- `BROWSER`,
+reads **53** `PLAYWRIGHT_MCP_*` variables in its config env mapping -- `BROWSER`,
 `HEADLESS`, `USER_DATA_DIR`, `EXECUTABLE_PATH`, `OUTPUT_DIR`, `ISOLATED`,
-`CONFIG`, `SECRETS_FILE`, `STORAGE_STATE`, `CAPS` and 38 more. **The real total
-is 51**: `PLAYWRIGHT_MCP_PING_TIMEOUT_MS`, `PLAYWRIGHT_MCP_EXTENSION_TOKEN` and
+`CONFIG`, `SECRETS_FILE`, `STORAGE_STATE`, `CAPS` and 43 more. **The real total
+is 56**: `PLAYWRIGHT_MCP_PING_TIMEOUT_MS`, `PLAYWRIGHT_MCP_EXTENSION_TOKEN` and
 `PLAYWRIGHT_MCP_PROFILE_DIR_NAME` are read *outside* that mapping. An allowlist
 test must derive the count from the resolved bundle and never carry a literal.
 The figure is [re-verification row 17](../re-verification.md)'s.
+
+⚠️ **`Corrected 2026-12-21 @ playwright-core 1.67.0-alpha-2026-12-17 (previously
+"reads **48** ... and 38 more ... **The real total is 51**")`.** Re-measured with
+the same predicate and the previous bundle as the positive control, the
+`coreBundle.js` of the `@playwright/mcp` 0.0.85 payload, which returned
+**48 + 3 = 51** as this paragraph recorded; the bundle that ships returns
+**53 + 3 = 56**. `@playwright/mcp` 0.0.88 added `PLAYWRIGHT_MCP_BIND`,
+`PLAYWRIGHT_MCP_SESSION_NAME`, `PLAYWRIGHT_MCP_RESUME_SESSION`,
+`PLAYWRIGHT_MCP_SESSION_COLOR` and `PLAYWRIGHT_MCP_CLOSE_TABS_ON_DISCONNECT`, all
+five inside `configFromEnv`, so the outside set is unchanged at three. None of them
+reaches a child, because the allowlist does not name them, and none is refused,
+because BrowserAI writes none of the five keys. For `PLAYWRIGHT_MCP_BIND` that
+absence is what keeps a session's browser out of Playwright's server registry
+([the entry](tools-and-artifacts.md#every-launched-browser-leaves-a-descriptor-in-localappdatams-playwrightb-and-nothing-reaps-it----measured-2026-09-16)).
 
 ⚠️ **`Corrected 2026-11-17 @ playwright-core 1.66.0-alpha-2026-11-09 (previously
 "reads **43** ... and 33 more ... **The real total is 46**")`.** That figure was

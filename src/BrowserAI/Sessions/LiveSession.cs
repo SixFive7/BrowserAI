@@ -53,12 +53,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// Where the idle period, the clock and the question <i>is a browser up</i>
     /// come from. The product's own values in the product; the suite's in a rig.
     /// </param>
-    /// <param name="reap">
-    /// Playwright's own registry reaper, started detached whenever a close here
-    /// really put a browser tree down. This object does not own it: one reap
-    /// serves every session in the process, because the registry it prunes is
-    /// machine-wide and so is its log.
-    /// </param>
     /// <param name="browserExecutable">
     /// The browser's absolute executable path, which <see cref="WatchTheBrowser"/>
     /// finds the browser's main process by, or <see langword="null"/> when this build
@@ -75,12 +69,10 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         string configFile,
         bool createdHere,
         SessionEnvironment environment,
-        ServerRegistryReap reap,
         string? browserExecutable = null)
     {
         ArgumentNullException.ThrowIfNull(logging);
         ArgumentNullException.ThrowIfNull(environment);
-        ArgumentNullException.ThrowIfNull(reap);
 
         Location = location;
         Lock = sessionLock;
@@ -91,7 +83,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         Config = config;
         ConfigFile = configFile;
         CreatedHere = createdHere;
-        _reap = reap;
         _browserIsOpen = environment.BrowserIsOpen;
         _watchTheBrowser = environment.WatchTheBrowser;
         BrowserExecutable = browserExecutable;
@@ -501,7 +492,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     // d (lane c)". Every clean close takes `SessionTimes.BrowserCloseCap` since,
     // one cap with its derivation beside it, and neither name exists any more.
 
-    private readonly ServerRegistryReap _reap;
     private readonly Func<ChildConnection, bool> _browserIsOpen;
     private readonly Func<ChildConnection, string?, Action<int?>, IDisposable?> _watchTheBrowser;
     private readonly TimeProvider _clock;
@@ -567,7 +557,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
     /// <summary>This session's registration with <see cref="_inputWatch"/>, once its browser is watched.</summary>
     private IDisposable? _inputRegistration;
-    private int _reapOwed;
     private int _disposed;
 
     /// <summary>The canonicalised session directory. It is the identity.</summary>
@@ -1225,13 +1214,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             return AgentClose.NothingWasOpen;
         }
 
-        // The reap is owed now, for the reason the shutdown's close gives: the child
-        // is ended below, and a teardown that finds no job starts no reap.
-        if (TheJobHoldsABrowser())
-        {
-            Volatile.Write(ref _reapOwed, 1);
-        }
-
         var finished = BeginTheCloseInFlight();
 
         var asked = Child.AskAsync(
@@ -1357,18 +1339,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             return;
         }
 
-        // ⚠️ THE REAP IS OWED NOW, because the close below takes the browser
-        // down before the teardown looks. The teardown starts a reap only for a
-        // browser it still finds up, and a clean close leaves its descriptor in
-        // Playwright's registry all the same (a persistent profile's is never
-        // deleted on close), so without this a shutdown that closed its browsers
-        // first would stop reaping them. The kernel's count and not
-        // `BrowserIsOpen`, for the reason the teardown gives.
-        if (TheJobHoldsABrowser())
-        {
-            Volatile.Write(ref _reapOwed, 1);
-        }
-
         var finished = BeginTheCloseInFlight();
 
         try
@@ -1445,30 +1415,30 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
     /// <inheritdoc />
     /// <remarks>
-    /// The teardown, under the cause a client going away or a process shutting
-    /// down has. A <c>destroy</c> calls <see cref="TearDownAsync"/> itself, so
-    /// that the reap it starts says which of the two it was.
+    /// The teardown a client going away or a process shutting down asks for. A
+    /// <c>destroy</c> calls <see cref="TearDownAsync"/> itself, to cut a close in
+    /// flight short.
     /// </remarks>
-    public ValueTask DisposeAsync() => TearDownAsync(ServerRegistryReap.AfterTeardown);
+    public ValueTask DisposeAsync() => TearDownAsync();
 
     /// <summary>
-    /// Tears this session down, saying what for.
+    /// Tears this session down.
     /// </summary>
     /// <remarks>
-    /// <b>The cause is not decoration: it is the only thing that tells the two
-    /// paths apart in the log.</b> One method serves a destroy, a client that went
-    /// away and a process shutting down -- the work is identical -- and the reap
-    /// below is machine-wide housekeeping somebody may one day have to account
-    /// for.
+    /// One method serves a destroy, a client that went away, a process shutting
+    /// down and the resume that reopens a session; the work is identical.
+    /// ⚠️ <i>Corrected 2026-12-21 (previously it took the cause "for the reap's
+    /// record" and started Playwright's server-registry reap after a browser tree
+    /// went down)</i>: <c>@playwright/mcp</c> 0.0.88 writes no registry descriptor
+    /// for a browser BrowserAI starts, so there is nothing left to reap.
     /// </remarks>
-    /// <param name="reapCause">Which close this is, for the reap's record.</param>
     /// <param name="cutTheCloseShort">
     /// Whether a clean close in flight may be ended without waiting for it, which only
     /// a destroy asks for (<see cref="CutTheCloseShort"/>). Every other teardown waits
     /// for it, bounded by <see cref="SessionTimes.BrowserCloseCap"/>.
     /// </param>
     /// <returns>The teardown.</returns>
-    public async ValueTask TearDownAsync(string reapCause, bool cutTheCloseShort = false)
+    public async ValueTask TearDownAsync(bool cutTheCloseShort = false)
     {
         // Before the one-shot guard, so a destroy that meets a teardown already
         // waiting on a close still lets that teardown go on.
@@ -1515,35 +1485,10 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         // know about.
         await WaitForTheCloseInFlightAsync().ConfigureAwait(false);
 
-        // ⚠️ READ BEFORE THE CHILD GOES, because afterwards there is no job to
-        // ask. More than the child's own processes in it means a browser tree is
-        // about to die, and therefore that a descriptor in Playwright's registry
-        // is about to become one nothing else will ever unlink -- see the reap
-        // below. Corrected 2026-10-03 (previously "More than the node child in
-        // it"): a console host shares the job with node, so the count against
-        // one started a reap for every session, browser or not.
-        //
-        // ⚠️ THE KERNEL'S COUNT AND NOT `BrowserIsOpen`, because the reap is
-        // a real process run against a real registry: a double that says a
-        // browser is up has written no descriptor, and the in-process rig must
-        // never start a reaper on the strength of one.
-        var browserWasUp = TheJobHoldsABrowser() || Volatile.Read(ref _reapOwed) is 1;
-
         // The child next. Disposing it closes the child's stdin, which is
         // upstream's own graceful teardown path, and then closes the job handle,
         // which is what guarantees no browser is left behind.
         await Child.DisposeAsync().ConfigureAwait(false);
-
-        // ⚠️ STARTED, NOT AWAITED, and this is the one line of T7 in a teardown.
-        // A destroy awaits this method before it answers its caller, so awaiting
-        // a reap here would put upstream's quadratic `list()` -- 2.4 minutes on
-        // this machine's backlog the first time -- in front of a caller's answer.
-        // It is started after the child so that the descriptor it is meant to
-        // collect is already dead, and it can neither throw nor block.
-        if (browserWasUp)
-        {
-            _reap.Start(reapCause);
-        }
 
         await Lock.DisposeAsync().ConfigureAwait(false);
 
@@ -1888,7 +1833,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         }
 
         var before = ProcessesInTheJob();
-        var browserWasUp = TheJobHoldsABrowser();
 
         // A visible window's close says nobody had used the window either (E2, F4).
         var idle = new SessionClosure(SessionCloseCause.Idle, _clock.GetUtcNow(), Idle?.Period)
@@ -1928,15 +1872,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             await Child.DisposeAsync().ConfigureAwait(false);
 
             await SettleAsync(Lock, row, SessionStore.Successful, failure: null).ConfigureAwait(false);
-
-            // ⚠️ AFTER the teardown and never before it: a browser tree was up and is
-            // now dead, so upstream's registry holds a descriptor nothing else will
-            // ever unlink. Asked of the kernel's count for the reason the teardown
-            // gives: a double's browser wrote no descriptor.
-            if (browserWasUp)
-            {
-                _reap.Start(ServerRegistryReap.AfterIdleClose);
-            }
 
             return new BrowserCloseResult(before, ProcessesInTheJob());
         }
@@ -1998,23 +1933,6 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         catch (OperationCanceledException)
         {
             IdleLog.IdleCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap);
-        }
-    }
-
-    /// <summary>
-    /// Whether the kernel counts a browser in the child's job, for the reap: a
-    /// double's browser wrote no descriptor, so this never asks the seam.
-    /// </summary>
-    /// <returns>Whether processes beyond the child's own are in the job, or false once it cannot be read.</returns>
-    private bool TheJobHoldsABrowser()
-    {
-        try
-        {
-            return Child.HoldsMoreThanItsOwnProcesses();
-        }
-        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception or ObjectDisposedException)
-        {
-            return false;
         }
     }
 

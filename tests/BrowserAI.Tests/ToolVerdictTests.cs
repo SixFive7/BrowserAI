@@ -459,8 +459,8 @@ internal sealed class ToolVerdictTests
     }
 
     /// <summary>
-    /// Every argument refusal names an argument its tool's schema has, is dated and says
-    /// what ends it, and a model is told of it twice: on the tool and on the switch.
+    /// Every argument refusal names an argument its tool's schema has and is dated, and a
+    /// model is told of it twice: on the tool and on the switch.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -528,6 +528,75 @@ internal sealed class ToolVerdictTests
         var argument = doctored.Find("browser_tabs")!.Refusals!.Single().Argument;
 
         await Assert.That(carriers.ContainsKey(argument)).IsFalse();
+    }
+
+    /// <summary>
+    /// A refusal that names nothing to end it loads, and stands for good.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21 with the maintainer's 228 b</b>, in his words verbatim:
+    /// <i>"228*"</i>. Upstream closed microsoft/playwright#44199 as not planned on
+    /// 2026-11-20, so the refusal of an isolated context in a capture session has no
+    /// release to wait for, and its row carries no <c>until</c>. An <c>until</c> that is
+    /// there and empty is still refused, among the malformed shapes.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARefusalThatNamesNoEndLoadsAndStandsForGood()
+    {
+        var document = await RepositoryVerdicts.DocumentAsync();
+        Refusing(document, new JsonArray(ARefusal("until", null)));
+
+        var loaded = ToolVerdicts.Parse(Encoding.UTF8.GetBytes(document.ToJsonString()), "a-refusal-with-no-end.json");
+
+        await Assert.That(loaded.Find(NeverATool)!.Refusals!.Single().Until).IsNull();
+    }
+
+    /// <summary>
+    /// The refusal of an isolated context in a capture session stands for good, and its
+    /// words and its tool's note send the model to tracing.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's 228 b, 2026-12-21, in his words verbatim: <i>"228*"</i>.</b>
+    /// Playwright will not give an isolated context an archive of its own, and its tracing
+    /// records each isolated context into a trace of its own, which
+    /// <c>IsolatedContextTracingTests</c> measures through the published server.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheIsolatedContextRefusalStandsForGoodAndSendsTheModelToTracing()
+    {
+        var row = RepositoryVerdicts.Committed.Find("browser_tabs")!;
+        var refusal = row.Refusals!.Single();
+
+        await Assert.That(refusal.Until).IsNull();
+        await Assert.That(refusal.Refusal).Contains("browser_start_tracing");
+        await Assert.That(row.Note!).Contains("browser_start_tracing");
+    }
+
+    /// <summary>
+    /// <c>browser_route</c>'s note says what each way of answering a request does,
+    /// <c>@playwright/mcp</c> 0.0.88's three included.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21.</b> 0.0.88 gave the tool <c>upstream</c>, which fetches the
+    /// response from another server, <c>abort</c>, which fails the request, and
+    /// <c>bodyFile</c>, which answers from a file the child must be allowed to read: one
+    /// inside the session's output folder, which <c>RouteBodyFileTests</c> measures
+    /// through the published server.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheRouteNoteSaysWhatEachWayOfAnsweringARequestDoes()
+    {
+        var note = RepositoryVerdicts.Committed.Find("browser_route")!.Note!;
+
+        foreach (var argument in (string[])["upstream", "abort", "bodyFile", "browser_unroute"])
+        {
+            await Assert.That(note).Contains(argument);
+        }
+
+        await Assert.That(note).Contains("output");
     }
 
     /// <summary>Each per-run switch's description, as <c>browserai_init</c> gives it to a model.</summary>
@@ -771,7 +840,7 @@ internal sealed class ToolVerdictTests
         ("an argument refusal turned on by a setting that is not a switch", file => Refusing(file, new JsonArray(ARefusal("while", "viewport")))),
         ("an argument refusal with no words for the caller", file => Refusing(file, new JsonArray(ARefusal("refusal", string.Empty)))),
         ("an argument refusal with no date", file => Refusing(file, new JsonArray(ARefusal("since", null)))),
-        ("an argument refusal that says nothing of what ends it", file => Refusing(file, new JsonArray(ARefusal("until", null)))),
+        ("an argument refusal whose end is an empty string", file => Refusing(file, new JsonArray(ARefusal("until", string.Empty)))),
         ("an argument refusal whose exceptions are not strings", file => Refusing(file, new JsonArray(ARefusal("except", new JsonArray(5))))),
     ];
 

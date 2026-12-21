@@ -1,0 +1,110 @@
+{
+  "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88\\node\\node.exe",
+  "arguments": [
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\wt\\playwright\\docs\\probes\\2026-10-13-blank-page\\go.mjs",
+    "--script",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\blank-page\\issue-0088\\issue-restore\\restore.mjs",
+    "--go",
+    "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\out\\blank-page\\issue-0088\\issue-restore\\go.txt"
+  ],
+  "started": "2026-12-21T10:05:03.3010170Z",
+  "ended": "2026-12-21T10:05:39.0635961Z",
+  "seconds": 35.76,
+  "finished": true,
+  "exitCode": 0,
+  "rootPid": 104280,
+  "leftInJobWhenClosed": 0,
+  "processesSeen": [
+    {
+      "pid": 28428,
+      "created": "2026-12-21T10:05:09.4817406Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 54436,
+      "created": "2026-12-21T10:05:11.8440866Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 3676,
+      "created": "2026-12-21T10:05:10.0574892Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 26016,
+      "created": "2026-12-21T10:05:08.8204716Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 34580,
+      "created": "2026-12-21T10:05:06.1580140Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 14420,
+      "created": "2026-12-21T10:05:04.3711212Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 104084,
+      "created": "2026-12-21T10:05:06.3182265Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 101748,
+      "created": "2026-12-21T10:05:09.4659331Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 73244,
+      "created": "2026-12-21T10:05:06.5427724Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 33720,
+      "created": "2026-12-21T10:05:07.7826181Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 58176,
+      "created": "2026-12-21T10:05:03.3175919Z",
+      "exe": "C:\\Windows\\System32\\conhost.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 11748,
+      "created": "2026-12-21T10:05:04.4115203Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 18184,
+      "created": "2026-12-21T10:05:09.8834090Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 104280,
+      "created": "2026-12-21T10:05:03.3032550Z",
+      "exe": "C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261221\\playwright\\evidence\\rows-88\\_work\\payload-88\\node\\node.exe",
+      "stillRunning": false
+    },
+    {
+      "pid": 64992,
+      "created": "2026-12-21T10:05:08.8537841Z",
+      "exe": "%USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe",
+      "stillRunning": false
+    }
+  ],
+  "stillRunningAfter": 0
+}

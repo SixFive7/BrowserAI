@@ -1,0 +1,18 @@
+# PURPOSE: re-verification rows 190 and 197, the controls: the same full-page PNG screenshots of tall local pages on the raw @playwright/mcp 0.0.85 child with its own Chrome for Testing 158 (chromium-1254), the lifetime site at 16,384 (16,400) and 50,000 px and the behave site at 16,384 and 16,385 px, then each payload with the other's Chrome for Testing at 16,400 px, headless, one browser at a time
+. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
+$chrome1254 = Join-Path $BrowsersRoot 'chromium-1254\chrome-win64\chrome.exe'
+$chrome1259 = Join-Path $BrowsersRoot 'chromium-1259\chrome-win64\chrome.exe'
+$arms = @(
+    @{ Name = 'chromium85-lifetime'; Payload = $Pay85; Site = 'lifetime'; Heights = '16384,50000'; Executable = $null },
+    @{ Name = 'chromium85-behave'; Payload = $Pay85; Site = 'behave'; Heights = '16384,16385'; Executable = $null },
+    @{ Name = 'cross-0088-on-1254'; Payload = $Pay88; Site = 'lifetime'; Heights = '16384'; Executable = $chrome1254 },
+    @{ Name = 'cross-0085-on-1259'; Payload = $Pay85; Site = 'lifetime'; Heights = '16384'; Executable = $chrome1259 }
+)
+foreach ($arm in $arms) {
+    $out = Join-Path $Rows "out\tall\$($arm.Name)"
+    $rigEnv = New-RigEnvironment $out
+    $arguments = @((Join-Path $Rows 'run\tall-raw.mjs'), $arm.Payload, 'chromium', (Join-Path $out 'rig'), $arm.Heights, $arm.Site)
+    if ($arm.Executable) { $arguments += $arm.Executable }
+    & $RunInJob -Exe (Join-Path $arm.Payload 'node\node.exe') -Arguments $arguments -OutDir $out -Environment $rigEnv -TimeoutSeconds 600
+}
+Read-Markers (Join-Path $Rows 'out\markers-after-tall-controls.txt')

@@ -3,13 +3,13 @@
   "_regenerate": "pwsh -File build/Update-UpstreamSnapshots.ps1 -Accept",
   "_before_you_accept_a_change": "UPSTREAM-REVIEW.md. Accepting a diff here is adopting an upstream version.",
   "resolvedFrom": {
-    "@playwright/mcp": "0.0.85",
-    "playwright-core": "1.66.0-alpha-2026-11-09",
-    "node": "v26.13.1"
+    "@playwright/mcp": "0.0.88",
+    "playwright-core": "1.67.0-alpha-2026-12-17",
+    "node": "v26.15.1"
   },
   "serverInfo": {
     "name": "Playwright",
-    "version": "1.66.0-alpha-2026-11-09"
+    "version": "1.67.0-alpha-2026-12-17"
   },
   "serverCapabilities": {
     "tools": {
@@ -175,9 +175,8 @@
     "browser_webmcp_call"
   ],
   "artifactPrefixes": {
-    "_what_this_is": "The artifact generator prefixes, read out of the resolved bundle source. A generated artifact is named `<prefix>-<timestamp>.<ext>`, and BrowserAI routes by prefix (see ARCHITECTURE.md, section Artifacts). The empty prefix is the traces template, which supplies its own suggestedFilename. A prefix appearing here with no folder in ArtifactRouting, or a folder with no prefix here, fails the build.",
+    "_what_this_is": "The artifact generator prefixes, read out of the resolved bundle source. A generated artifact is named `<prefix>-<timestamp>.<ext>`. Nothing in BrowserAI routes by prefix since 2026-08-26: the list is recorded so that a prefix upstream adds or drops is a diff to adjudicate. Traces have no template since @playwright/mcp 0.0.88, which writes them into the traces folder of its output folder without one.",
     "prefixes": [
-      "",
       "annotations",
       "console",
       "download",
@@ -192,12 +191,6 @@
       "video"
     ],
     "templates": [
-      {
-        "expression": "\"\"",
-        "prefixes": [
-          ""
-        ]
-      },
       {
         "expression": "\"console\"",
         "prefixes": [
@@ -310,7 +303,7 @@
   "tools": [
     {
       "name": "browser_close",
-      "description": "Close the page",
+      "description": "Close the browser and all open tabs.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -371,7 +364,7 @@
     },
     {
       "name": "browser_console_messages",
-      "description": "Returns all console messages",
+      "description": "Returns all console messages of the page and of its service workers",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -803,6 +796,15 @@
           "filename": {
             "description": "File name to save the result to. Relative file names are resolved against the workspace root. If not provided, result is returned as text.",
             "type": "string"
+          },
+          "format": {
+            "description": "Result format: \"json\" uses JSON.stringify, \"string\" uses String, and \"default\" (the default) uses JSON for JSON-compatible values and JavaScript inspection otherwise. Applies to both inline and file results, regardless of filename extension.",
+            "type": "string",
+            "enum": [
+              "json",
+              "string",
+              "default"
+            ]
           }
         },
         "required": [
@@ -1286,7 +1288,7 @@
     },
     {
       "name": "browser_network_requests",
-      "description": "Returns a numbered list of network requests since loading the page. Use browser_network_request with the number to get full details.",
+      "description": "Returns a numbered list of up to 1000 most recent network requests of the page and of its service workers since loading the page. Use browser_network_request with the number to get full details.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1301,7 +1303,7 @@
             "type": "string"
           },
           "all": {
-            "description": "Return all network requests since the beginning of the session, not just since the last navigation. Defaults to false.",
+            "description": "Include retained network requests from earlier navigations, not just since the last navigation. Defaults to false.",
             "type": "boolean"
           },
           "filename": {
@@ -1444,7 +1446,7 @@
     },
     {
       "name": "browser_route",
-      "description": "Set up a route to mock network requests matching a URL pattern",
+      "description": "Set up a route to mock, abort or modify network requests matching a URL pattern",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1452,6 +1454,47 @@
           "pattern": {
             "type": "string",
             "description": "URL pattern to match (e.g., \"**/api/users\", \"**/*.{png,jpg}\")"
+          },
+          "resourceType": {
+            "description": "Only handle requests of this resource type",
+            "type": "string",
+            "enum": [
+              "document",
+              "stylesheet",
+              "image",
+              "media",
+              "font",
+              "script",
+              "texttrack",
+              "xhr",
+              "fetch",
+              "eventsource",
+              "manifest",
+              "beacon",
+              "ping",
+              "cspreport",
+              "other"
+            ]
+          },
+          "abort": {
+            "description": "Abort matching requests with this error code, \"failed\" is the generic one",
+            "type": "string",
+            "enum": [
+              "failed",
+              "aborted",
+              "accessdenied",
+              "addressunreachable",
+              "blockedbyclient",
+              "blockedbyresponse",
+              "connectionaborted",
+              "connectionclosed",
+              "connectionfailed",
+              "connectionrefused",
+              "connectionreset",
+              "internetdisconnected",
+              "namenotresolved",
+              "timedout"
+            ]
           },
           "status": {
             "description": "HTTP status code to return (default: 200)",
@@ -1461,12 +1504,16 @@
             "description": "Response body (text or JSON string)",
             "type": "string"
           },
+          "bodyFile": {
+            "description": "Path to a file with the response body, read again for each request. Content-Type follows the file extension. Relative file names are resolved against the workspace root.",
+            "type": "string"
+          },
           "contentType": {
             "description": "Content-Type header (e.g., \"application/json\", \"text/html\")",
             "type": "string"
           },
           "headers": {
-            "description": "Headers to add in \"Name: Value\" format",
+            "description": "Headers to add in \"Name: Value\" format: to the response when it is mocked, to the request otherwise",
             "type": "array",
             "items": {
               "type": "string"
@@ -1474,6 +1521,14 @@
           },
           "removeHeaders": {
             "description": "Comma-separated list of header names to remove from request",
+            "type": "string"
+          },
+          "allowOrigin": {
+            "description": "Access-Control-Allow-Origin header to set on the response, \"*\" or an origin like \"https://example.com\". Applies to mocked, upstream and real responses.",
+            "type": "string"
+          },
+          "upstream": {
+            "description": "Absolute http(s) URL to fetch the response from, in place of the requested URL",
             "type": "string"
           }
         },
@@ -1591,6 +1646,10 @@
               "css",
               "device"
             ]
+          },
+          "omitBackground": {
+            "description": "When true, hides the default white background, so that png and webp screenshots can be transparent. Does not remove CSS backgrounds. Not applicable to jpeg. Not supported in Firefox.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2085,7 +2144,7 @@
         "type": "object",
         "properties": {
           "filename": {
-            "description": "File name to save the video to. Relative file names are resolved against the workspace root. If not specified, the video is saved into the output directory as `video-{timestamp}.webm`.",
+            "description": "File name to save the video to. Relative file names are resolved against the workspace root. The extension selects the format: `.webm` records VP9 video, `.mp4` records AV1 video and works in Chromium only. If not specified, the video is saved into the output directory as `video-{timestamp}.mp4` in Chromium, and as `video-{timestamp}.webm` in other browsers and in the extension mode.",
             "type": "string"
           },
           "size": {

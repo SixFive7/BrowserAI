@@ -1,0 +1,17 @@
+# Print one line per height and capture from a tall-raw.mjs result.json (read only).
+import json, sys, re
+for path in sys.argv[1:]:
+    j = json.load(open(path, encoding='utf-8'))
+    print('===', path.replace('\\', '/').split('/out/')[-1], 'server', j.get('serverInfo'), 'site', j.get('site'), 'childExit', j.get('childExit'))
+    for r in j['results']:
+        m = re.search(r'scrollHeight\\\\?":(\d+)', r.get('page') or '')
+        print('  height', r['height'], 'scrollHeight', m.group(1) if m else '?', 'navigateError', r.get('navigateError'))
+        for k in ('file', 'inline'):
+            c = r.get(k)
+            if c is None:
+                print('   ', k, 'none'); continue
+            first = ''
+            if c.get('isError'):
+                t = c.get('text') or ''
+                first = ' | ' + re.sub(r'\x1b\[[0-9;]*m', '', t).splitlines()[1][:160] if len(t.splitlines()) > 1 else t[:160]
+            print('   ', k, 'isError', c.get('isError'), 'ms', c.get('ms'), 'bytes', c.get('bytes'), 'b64len', c.get('imageBase64Length'), 'exists', c.get('exists'), first)

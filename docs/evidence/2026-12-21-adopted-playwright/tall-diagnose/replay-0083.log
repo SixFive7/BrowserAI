@@ -1,0 +1,13 @@
+[
+ {
+  "h": 16384,
+  "fileErr": false,
+  "fileBytes": 680204,
+  "inlineErr": false,
+  "inlineLen": 906940
+ }
+]
+
+--- stderr ---
+
+EXIT finished=True code=0

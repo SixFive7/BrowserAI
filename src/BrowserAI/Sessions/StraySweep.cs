@@ -70,7 +70,7 @@ internal sealed class StraySweep
     private readonly SessionIndex? _index;
     private readonly string? _liveInstallRoot;
     private readonly ILogger _logger;
-    private readonly ServerRegistryReap? _reap;
+    private readonly ServerRegistryResidue? _residue;
 
     /// <summary>Creates a sweep over one set of browser executables.</summary>
     /// <param name="browserImages">
@@ -102,12 +102,17 @@ internal sealed class StraySweep
     /// derived here so that the seam is visible at the call site
     /// (<c>Program.CreateSweepAsync</c>) instead of being a fact about this file.
     /// </param>
-    /// <param name="reap">
-    /// Playwright's own registry reaper, started detached when a pass really
-    /// terminated something, or <see langword="null"/> to skip that half. It is
-    /// optional for the reason the index and the install root are: a pass that
-    /// answers a question about processes must be constructible without the
-    /// machine-wide state the other halves act on.
+    /// <param name="residue">
+    /// The removal of what older BrowserAI versions left in Playwright's server
+    /// registry, made at the end of a pass that had the gate, or
+    /// <see langword="null"/> to skip that half. It is optional for the reason the
+    /// index and the install root are: a pass that answers a question about
+    /// processes must be constructible without the machine-wide state the other
+    /// halves act on. <i>Corrected 2026-12-21 (previously "<c>reap</c>, Playwright's
+    /// own registry reaper, started detached when a pass really terminated
+    /// something"): <c>@playwright/mcp</c> 0.0.88 writes no descriptor for a
+    /// browser BrowserAI starts, so the reaper went and the files older versions
+    /// left are removed here.</i>
     /// </param>
     public StraySweep(
         IReadOnlyList<string> browserImages,
@@ -115,7 +120,7 @@ internal sealed class StraySweep
         ILogger logger,
         IReadOnlyCollection<string>? profileLockImages = null,
         string? liveInstallRoot = null,
-        ServerRegistryReap? reap = null)
+        ServerRegistryResidue? residue = null)
     {
         ArgumentNullException.ThrowIfNull(browserImages);
         ArgumentNullException.ThrowIfNull(logger);
@@ -125,7 +130,7 @@ internal sealed class StraySweep
         _index = index;
         _liveInstallRoot = liveInstallRoot;
         _logger = logger;
-        _reap = reap;
+        _residue = residue;
     }
 
     /// <summary>
@@ -294,22 +299,20 @@ internal sealed class StraySweep
                 var result = await PassAsync(clock).ConfigureAwait(false) with { GateWasAbandoned = acquisition is MutexAcquisition.AcquiredAbandoned };
                 SweepLog.Finished(_logger, result.Summary);
 
-                // ⚠️ THE FOURTH CLOSE PATH, and the one no session is left to
-                // start: a browser this pass ended belonged to a session that
-                // crashed, so its descriptor in Playwright's registry is dead and
-                // nothing else will ever unlink it. Started detached and never
-                // awaited, like the other three.
-                //
-                // ⚠️ AND SINCE 2026-10-03 ON EVERY PASS THAT HAD THE GATE, P5 a.
-                // Corrected 2026-10-03 (previously "and only when something
-                // really was terminated -- a pass that spared everything made
-                // nothing dead"). A BrowserAI its client killed made dead
-                // descriptors without any pass ending anything: the client ended
-                // the browsers, and no close path ran. The pass is the startup's
-                // one moment with the machine-wide gate, so one process reaps and
-                // every other that starts at the same moment pays an acquire and
-                // leaves. See `ServerRegistryReap.AtStartup`.
-                _reap?.Start(result.Terminated.Count is not 0 ? ServerRegistryReap.AfterSweep : ServerRegistryReap.AtStartup);
+                // ⚠️ THE FILES OLDER VERSIONS LEFT IN PLAYWRIGHT'S SERVER REGISTRY,
+                // since 2026-12-21. Corrected that day (previously this pass started
+                // Playwright's own registry reaper, detached, on every pass that had
+                // the gate, P5 a of 2026-10-03, because a client that killed BrowserAI
+                // left the descriptors of the browsers it took down). @playwright/mcp
+                // 0.0.88 writes no descriptor for a browser BrowserAI starts, so the
+                // reaper went with the closes that started it, and what is left is
+                // the files older versions wrote, which nothing else removes. Awaited
+                // inside the gate, so one background at a time reads the directory,
+                // and it never throws. See `ServerRegistryResidue`.
+                if (_residue is not null)
+                {
+                    _ = await _residue.RemoveAsync().ConfigureAwait(false);
+                }
 
                 return result;
             }

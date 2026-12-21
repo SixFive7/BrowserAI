@@ -1,0 +1,12 @@
+Downloading Firefox 162.0 (playwright firefox v1588) from https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1588/firefox-win64.zip
+Firefox 162.0 (playwright firefox v1588) downloaded to C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\_work\prov\root-firefox-1\firefox-1588
+Downloading FFmpeg (playwright ffmpeg v1013) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-win64.zip
+FFmpeg (playwright ffmpeg v1013) downloaded to C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\_work\prov\root-firefox-1\ffmpeg-1013
+Downloading Winldd (playwright winldd v1007) from https://cdn.playwright.dev/dbazure/download/playwright/builds/winldd/1007/winldd-win64.zip
+Winldd (playwright winldd v1007) downloaded to C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\_work\prov\root-firefox-1\winldd-1007
+
+--- stderr ---
+
+--- job when closed ---
+{"t":"2026-12-21T10:06:14.5131249Z","active":1,"total":79,"procs":[{"pid":24636,"ppid":86660,"created":134423211657695134,"cpuMs":62,"ws":13492224,"exe":"C:\\Windows\\System32\\conhost.exe","cmd":"\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"}]}
+left=1

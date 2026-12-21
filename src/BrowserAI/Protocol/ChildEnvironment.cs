@@ -12,12 +12,31 @@ namespace BrowserAI.Protocol;
 /// <remarks>
 /// <para>
 /// <b>It has to be an allowlist and not a strip-list.</b> Upstream reads
-/// <b>51</b> <c>PLAYWRIGHT_MCP_*</c> variables, three of them outside its own
+/// <b>56</b> <c>PLAYWRIGHT_MCP_*</c> variables, three of them outside its own
 /// config mapping, and the merge order is config file → environment → CLI -- so
 /// an inherited variable silently overrides a key BrowserAI generated, with no
 /// error anywhere. Naming what may pass makes the next variable upstream adds
 /// absent by default; naming what may not makes it present, and nothing says
 /// so.
+/// </para>
+/// <para>
+/// ⚠️ <b>Corrected 2026-12-21 @ <c>playwright-core</c>
+/// 1.67.0-alpha-2026-12-17 (previously "<b>51</b> ... variables, three of them
+/// outside its own config mapping").</b> <b>Re-measured against the resolved
+/// bundle with the previous one as the positive control</b>, the
+/// <c>coreBundle.js</c> of the <c>@playwright/mcp</c> 0.0.85 payload: it returned
+/// 48 + 3 = 51, exactly what this sentence carried, against 53 + 3 = 56 on the
+/// bundle that ships. 0.0.88 added <c>PLAYWRIGHT_MCP_BIND</c>,
+/// <c>PLAYWRIGHT_MCP_SESSION_NAME</c>, <c>PLAYWRIGHT_MCP_RESUME_SESSION</c>,
+/// <c>PLAYWRIGHT_MCP_SESSION_COLOR</c> and
+/// <c>PLAYWRIGHT_MCP_CLOSE_TABS_ON_DISCONNECT</c>, all five read <b>inside</b>
+/// <c>configFromEnv</c>, so the outside set is unchanged at three. None of the
+/// five is in <see cref="Refused"/>: this product writes no <c>bind</c>,
+/// <c>sessionName</c>, <c>resumeSession</c>, <c>sessionColor</c> or
+/// <c>closeTabsOnDisconnect</c> key, and the allowlist already makes them absent.
+/// For <c>PLAYWRIGHT_MCP_BIND</c> that absence is what keeps a session's browser
+/// out of Playwright's server registry and leaves it no pipe another program
+/// could attach through. Nothing left the set.
 /// </para>
 /// <para>
 /// ⚠️ <b>Corrected 2026-11-17 @ <c>playwright-core</c>
@@ -169,7 +188,7 @@ internal static class ChildEnvironment
     /// <para>
     /// The proxy and CA names are inherited because without them a machine behind
     /// TLS inspection cannot provision a browser at all -- first-run provisioning
-    /// downloads 217.6 MB from three hosts -- <i>corrected 2026-11-17 at chromium 1254, previously 208.8 MB; corrected 2026-10-03 at chromium 1247, previously 207.3 MB; corrected 2026-09-17, previously
+    /// downloads 331.1 MB from three hosts -- <i>corrected 2026-12-21 at chromium 1259, previously 217.6 MB; corrected 2026-11-17 at chromium 1254, previously 208.8 MB; corrected 2026-10-03 at chromium 1247, previously 207.3 MB; corrected 2026-09-17, previously
     /// "203.8 MB", and the live figure is
     /// <see cref="Runtime.BrowserProvisioner.FirstRunDownloadSizes"/> and not
     /// this sentence</i> -- and SOCKS is unsupported on that path
@@ -177,23 +196,14 @@ internal static class ChildEnvironment
     /// ([kb](../../../kb/playwright/provisioning-and-timings.md#first-run-provisioning)).
     /// </para>
     /// <para>
-    /// ⚠️ <b><c>PWTEST_SERVER_REGISTRY</c> is here as a documented test hook --
-    /// added 2026-09-24 with T7 -- and it is the only name on this list that no
-    /// machine has for its own reasons.</b> It moves the directory
-    /// <c>playwright-core</c> writes a descriptor into at every browser bind, read
-    /// first by <c>registryDirectory()</c>, and <b>nothing in this product ever
-    /// sets it</b>: forwarding is the whole of the hook. Without it the reap
-    /// <see cref="Runtime.ServerRegistryReap"/> starts and the child whose browser
-    /// wrote the descriptors would read <b>two different directories</b>, so no
-    /// test could isolate a reap and the only arm that could exist would be one
-    /// that pruned the developer's own registry -- 3,815 entries and 2.4 minutes of
-    /// it, which is precisely what the T7 probes were careful never to do. <b>What
-    /// it costs if a machine really carries it</b>: that machine's Playwright
-    /// descriptors go where it said, and BrowserAI reaps there; nothing in this
-    /// product reads the directory either way. It is <i>not</i> in
-    /// <see cref="Refused"/> for the reason <c>PLAYWRIGHT_MCP_WEBMCP</c> is not:
-    /// that list names variables that override a key the config generator writes,
-    /// and this one overrides nothing anybody here wrote.
+    /// ⚠️ <b>No upstream test hook is on this list since 2026-12-21.</b>
+    /// <i>Corrected that day (previously <c>PWTEST_SERVER_REGISTRY</c> was forwarded
+    /// here as a documented test hook, added 2026-09-24 with T7, so that the
+    /// registry reaper and the child whose browser wrote the descriptors read the
+    /// same directory and the suite could isolate a reap):</i>
+    /// <c>@playwright/mcp</c> 0.0.88 writes no descriptor for a browser BrowserAI
+    /// starts, the reaper went, and nothing is left that a child and BrowserAI must
+    /// agree on there.
     /// </para>
     /// </remarks>
     public static FrozenSet<string> InheritedWhenSet { get; } = new[]
@@ -212,10 +222,6 @@ internal static class ChildEnvironment
 
         // Egress under a corporate proxy or TLS inspection.
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "NODE_EXTRA_CA_CERTS",
-
-        // The one upstream TEST hook this product forwards, and the paragraph
-        // above says what it buys and what it cannot do.
-        Runtime.ServerRegistryReap.RegistryDirectoryVariable,
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Names set on every child, whatever this process's own value is.</summary>

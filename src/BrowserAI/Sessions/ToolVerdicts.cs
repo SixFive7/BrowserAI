@@ -80,8 +80,15 @@ internal sealed record ToolVerdict(
 /// applies it names no tool. The one row is <c>browser_tabs</c>' <c>isolatedContext</c> in a
 /// session with <c>captureNetwork</c> on, because Playwright writes every context's HTTP
 /// Archive to the one path the session gave it and the default context's write, made last,
-/// erases what an isolated context recorded. The row goes when a Playwright release fixes
-/// that, which <c>TODO.md</c> watches.
+/// erases what an isolated context recorded.
+/// </para>
+/// <para>
+/// ⚠️ <b>Corrected 2026-12-21 (previously "The row goes when a Playwright release fixes
+/// that, which <c>TODO.md</c> watches.")</b>, the maintainer's 228 b, in his words
+/// verbatim: <i>"228*"</i>. Upstream closed microsoft/playwright#44199 as not planned on
+/// 2026-11-20, so the row stands for good and carries no <c>until</c>, which the loader
+/// allows since that day, and its words send the model to <c>browser_start_tracing</c>,
+/// which records each isolated context into a trace of its own.
 /// </para>
 /// <para>
 /// <b>An argument names something when its value is a string that is neither empty nor one
@@ -96,7 +103,7 @@ internal sealed record ToolVerdict(
 /// <param name="Refusal">What a caller reads after BrowserAI's own first sentence: why, and what to do instead.</param>
 /// <param name="Why">The record of the judgement.</param>
 /// <param name="Since">The ISO date it was judged.</param>
-/// <param name="Until">What ends it.</param>
+/// <param name="Until">What ends it, or <see langword="null"/> for a refusal that stands for good.</param>
 internal sealed record ArgumentRefusal(
     string Argument,
     IReadOnlyList<string> Exempt,
@@ -104,7 +111,7 @@ internal sealed record ArgumentRefusal(
     string Refusal,
     string Why,
     string Since,
-    string Until)
+    string? Until)
 {
     /// <summary>Whether a call with these arguments, in a session with these switches, is refused.</summary>
     /// <param name="arguments">The caller's arguments.</param>
@@ -717,11 +724,29 @@ internal sealed class ToolVerdicts
                 Required(origin, where, rule, RefusalMember),
                 Required(origin, where, rule, WhyMember),
                 Required(origin, where, rule, SinceMember),
-                Required(origin, where, rule, UntilMember)));
+                Ending(origin, where, rule)));
         }
 
         return refusals;
     }
+
+    /// <summary>What ends a refusal, or <see langword="null"/> for one that stands for good.</summary>
+    /// <param name="origin">The file, for the failure.</param>
+    /// <param name="where">The refusal, for the failure.</param>
+    /// <param name="rule">The refusal.</param>
+    /// <returns>Its <c>until</c>, or <see langword="null"/> when it carries none.</returns>
+    /// <remarks>
+    /// <b>Optional since 2026-12-21, the maintainer's 228 b</b>: a refusal with no release
+    /// to wait for carries no <c>until</c> at all. One that is there and empty, or not a
+    /// string, is still a file this build cannot read, because it reads as an end nobody
+    /// wrote down.
+    /// </remarks>
+    private static string? Ending(string origin, string where, JsonElement rule) =>
+        !rule.TryGetProperty(UntilMember, out var value)
+            ? null
+            : value.ValueKind is JsonValueKind.String && value.GetString() is { Length: > 0 } text
+                ? text
+                : throw Unreadable(origin, $"{where}.{UntilMember} is there and is not a non-empty string. A refusal that stands for good carries no '{UntilMember}' at all");
 
     private static string Required(string origin, string where, JsonElement rule, string member) =>
         rule.TryGetProperty(member, out var value) && value.ValueKind is JsonValueKind.String && value.GetString() is { Length: > 0 } text

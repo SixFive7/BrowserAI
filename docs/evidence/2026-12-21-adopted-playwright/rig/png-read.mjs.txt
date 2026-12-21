@@ -1,0 +1,122 @@
+// 2026-12-21: the readers the earlier batches ran over a tall screenshot, ported from Python with
+// PIL and numpy to node with its own zlib, because the round runs Python with the standard library
+// only. Each mode prints the JSON its Python original printed, key for key:
+//   check   docs/probes/2026-10-04-lifetime/tall_check.py: which band each 100 px row shows, for the
+//           lifetime site's bands, whose colour is their index (R + 256 G, B at 128), read at x = 100
+//   repeat  docs/probes/2026-10-04-lifetime/tall_repeat.py: whether every row at or below 16,384 px
+//           is byte-identical to the row 16,384 px above it, with rows 1,000 px apart above the line
+//           as the positive control
+//   analyze docs/probes/2026-10-04-behave/analyze_tall.py, PNG only: the size from the header and
+//           decoded, and the rows (or columns) past 16,384 px identical to the ones 16,384 px before
+// Rows are compared on R, G and B, as the originals compare an image converted to RGB. A PNG that is
+// not 8-bit RGB or RGBA, or is interlaced, is refused, not guessed at.
+// Usage: node png-read.mjs <check|repeat|analyze> <file.png> [<file.png> ...]
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { inflateSync } from 'node:zlib';
+
+const SEAM = 16384;
+
+function decode(path) {
+  const buf = readFileSync(path);
+  if (buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) throw new Error(`${path} is not a PNG`);
+  let at = 8; let width = 0; let height = 0; let depth = 0; let colour = 0; let interlace = 0;
+  const idat = [];
+  while (at < buf.length) {
+    const length = buf.readUInt32BE(at); const type = buf.toString('latin1', at + 4, at + 8);
+    const data = buf.subarray(at + 8, at + 8 + length);
+    if (type === 'IHDR') { width = data.readUInt32BE(0); height = data.readUInt32BE(4); depth = data[8]; colour = data[9]; interlace = data[12]; }
+    else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    at += 12 + length;
+  }
+  if (depth !== 8 || (colour !== 2 && colour !== 6) || interlace !== 0) throw new Error(`${path}: depth ${depth}, colour type ${colour}, interlace ${interlace} is not read here`);
+  const bpp = colour === 6 ? 4 : 3;
+  const stride = width * bpp;
+  const raw = inflateSync(Buffer.concat(idat));
+  if (raw.length !== height * (stride + 1)) throw new Error(`${path}: ${raw.length} bytes inflated, ${height * (stride + 1)} expected`);
+  // Unfiltered RGB, three bytes a pixel, whatever the source carried.
+  const rgb = Buffer.allocUnsafe(width * height * 3);
+  let prev = Buffer.alloc(stride);
+  let cur = Buffer.allocUnsafe(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0; const b = prev[i]; const c = i >= bpp ? prev[i - bpp] : 0;
+      let v = line[i];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) { const p = a + b - c; const pa = Math.abs(p - a); const pb = Math.abs(p - b); const pc = Math.abs(p - c); v += (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c); }
+      else if (filter !== 0) throw new Error(`${path}: filter ${filter} on row ${y}`);
+      cur[i] = v & 0xff;
+    }
+    const base = y * width * 3;
+    for (let x = 0; x < width; x++) { rgb[base + x * 3] = cur[x * bpp]; rgb[base + x * 3 + 1] = cur[x * bpp + 1]; rgb[base + x * 3 + 2] = cur[x * bpp + 2]; }
+    const t = prev; prev = cur; cur = t;
+  }
+  return { width, height, colour, rgb };
+}
+
+const pixel = (img, x, y) => { const i = (y * img.width + x) * 3; return [img.rgb[i], img.rgb[i + 1], img.rgb[i + 2]]; };
+const rowEqual = (img, y1, y2) => img.rgb.compare(img.rgb, y1 * img.width * 3, (y1 + 1) * img.width * 3, y2 * img.width * 3, (y2 + 1) * img.width * 3) === 0;
+const columnEqual = (img, x1, x2) => { for (let y = 0; y < img.height; y++) { const a = (y * img.width + x1) * 3; const b = (y * img.width + x2) * 3; if (img.rgb[a] !== img.rgb[b] || img.rgb[a + 1] !== img.rgb[b + 1] || img.rgb[a + 2] !== img.rgb[b + 2]) return false; } return true; };
+
+function check(path, band = 100, period = 16384) {
+  const img = decode(path);
+  const decodeBand = ([r, g, b]) => (Math.abs(b - 128) > 3 ? null : r + 256 * g);
+  const rows = [];
+  for (let k = 0; k < Math.floor(img.height / band); k++) { const y = k * band + Math.floor(band / 2); rows.push([k, y, decodeBand(pixel(img, 100, y))]); }
+  const correct = rows.filter((r) => r[2] === r[0]);
+  const wrong = rows.filter((r) => r[2] !== r[0]);
+  const repeat = rows.filter((r) => r[2] !== null && r[2] !== r[0] && r[2] === Math.floor((r[1] % period) / band));
+  const fw = wrong[0];
+  const keep = new Set([0, 1, 162, 163, 164, 165, 166, 200, 327, 328, 329, 330, 400, 491, 492, 493, 494, 499]);
+  return {
+    file: path, width: img.width, height: img.height, bands_checked: rows.length, bands_correct: correct.length, bands_wrong: wrong.length,
+    wrong_that_match_a_16384_repeat: repeat.length, first_wrong: fw ? { band: fw[0], y: fw[1], shows: fw[2] } : null,
+    last_correct_y: correct.length ? Math.max(...correct.map((r) => r[1])) : null,
+    samples: rows.filter((r) => keep.has(r[0])).map(([k, y, s]) => ({ band: k, y, shows: s })),
+  };
+}
+
+function repeatRows(path) {
+  const img = decode(path);
+  let same = 0; let first = null;
+  for (let y = SEAM; y < img.height; y++) { if (rowEqual(img, y, y - SEAM)) same++; else if (first === null) first = y; }
+  let control = 0;
+  for (let y = 1000; y < Math.min(SEAM, img.height); y++) if (rowEqual(img, y, y - 1000)) control++;
+  return {
+    file: path, height: img.height, rows_at_or_below_16384: Math.max(0, img.height - SEAM), rows_identical_to_the_row_16384_above: same,
+    first_row_that_differs: first, control_rows_above_16384_identical_to_the_row_1000_above: control, control_rows_checked: Math.max(0, Math.min(SEAM, img.height) - 1000),
+    pixel_at_16383: img.height > 16383 ? pixel(img, 100, 16383) : null, pixel_at_16384: img.height > SEAM ? pixel(img, 100, SEAM) : null, pixel_at_0: pixel(img, 100, 0),
+  };
+}
+
+function analyze(path) {
+  const buf = readFileSync(path);
+  const headerWidth = buf.readUInt32BE(16); const headerHeight = buf.readUInt32BE(20);
+  const img = decode(path);
+  const out = { file: basename(path), kind: 'png', header_width: headerWidth, header_height: headerHeight, decoded_width: img.width, decoded_height: img.height };
+  if (img.height > SEAM) {
+    let same = 0; let first = null;
+    for (let y = SEAM; y < img.height; y++) { if (rowEqual(img, y, y - SEAM)) same++; else if (first === null) first = y; }
+    let near = 0;
+    const upto = Math.min(img.height, SEAM);
+    for (let y = 1000; y < upto; y++) if (rowEqual(img, y, y - 1000)) near++;
+    Object.assign(out, { rows_past_the_seam: img.height - SEAM, rows_identical_to_16384_above: same, rows_near_16384_above: same, first_row_not_repeated: first, control_rows_near_1000_above: near, control_rows_checked: Math.max(0, upto - 1000) });
+  }
+  if (img.width > SEAM) {
+    let same = 0; let first = null;
+    for (let x = SEAM; x < img.width; x++) { if (columnEqual(img, x, x - SEAM)) same++; else if (first === null) first = x; }
+    Object.assign(out, { columns_past_the_seam: img.width - SEAM, columns_identical_to_16384_left: same, columns_near_16384_left: same, first_column_not_repeated: first });
+  }
+  return out;
+}
+
+const [mode, ...files] = process.argv.slice(2);
+const run = { check, repeat: repeatRows, analyze }[mode];
+if (!run || files.length === 0) { console.error('usage: node png-read.mjs <check|repeat|analyze> <file.png> ...'); process.exit(2); }
+const results = files.map((f) => run(f));
+console.log(JSON.stringify(mode === 'analyze' ? results : (results.length === 1 ? results[0] : results), null, 1));

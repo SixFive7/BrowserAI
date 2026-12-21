@@ -70,7 +70,7 @@ export type Config = {
     contextOptions?: playwright.BrowserContextOptions;
 
     /**
-     * Chrome DevTools Protocol endpoint to connect to an existing browser instance in case of Chromium family browsers.
+     * Chrome DevTools Protocol (CDP) endpoint to connect to an existing browser instance. Works with any browser that supports CDP.
      */
     cdpEndpoint?: string;
 
@@ -105,6 +105,13 @@ export type Config = {
      * Relative paths are resolved against the config file's directory.
      */
     initScript?: string[];
+
+    /**
+     * Bind the browser, so that the Playwright dashboard and other Playwright clients,
+     * for example `playwright-cli attach`, can connect to it. Pass a string to bind the browser
+     * under that name, `true` uses the name of the MCP client. Defaults to false.
+     */
+    bind?: boolean | string;
   },
 
   /**
@@ -120,10 +127,34 @@ export type Config = {
   tabGroup?: boolean;
 
   /**
+   * Name of the session. With the extension, it is the title of the tab group for controlled tabs,
+   * which defaults to "Playwright · <client name>".
+   */
+  sessionName?: string;
+
+  /**
+   * Only with the extension and a token: resume the only free gray tab group whose title
+   * matches the explicit session name. Otherwise, start with a blank tab. Defaults to false.
+   */
+  resumeSession?: boolean;
+
+  /**
+   * Color of the session: blue, red, yellow, green, pink, purple, cyan or orange. With the extension,
+   * it is the color of the tab group for controlled tabs, which defaults to the first color that no other client uses.
+   */
+  sessionColor?: string;
+
+  /**
    * Do not activate controlled tabs or focus the browser window when using the extension.
    * Defaults to false.
    */
   background?: boolean;
+
+  /**
+   * Only with the extension: close the tabs of the session when the client disconnects.
+   * This includes the tabs that the user picked for the session. Defaults to false.
+   */
+  closeTabsOnDisconnect?: boolean;
 
   server?: {
     /**

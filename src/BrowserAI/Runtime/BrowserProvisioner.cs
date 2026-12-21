@@ -486,6 +486,17 @@ internal sealed partial class BrowserProvisioner : IDisposable
     public static IReadOnlyDictionary<string, long> FirstRunDownloadBytes { get; } =
         new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
         {
+            // ⚠️ Corrected 2026-12-21 (previously 217_612_545 for Chromium and
+            // 134_029_725 for Firefox, measured at chromium 1254 / 158.0.8127.18
+            // and firefox 1573 / 159.0). Re-measured 2026-12-21 at chromium 1259 /
+            // 160.0.8195.19 and firefox 1588 / 162.0 under playwright-core
+            // 1.67.0-alpha-2026-12-17, on the @playwright/mcp 0.0.88 roll. BOTH
+            // BROWSERS MOVED AND FFMPEG DID NOT: Chromium's archive by 113,451,574
+            // bytes and Firefox's by 2,380,814, with ffmpeg and winldd
+            // byte-identical, which is the control. The rendered figures move
+            // 217.6 MB -> 331.1 MB and 134.0 MB -> 136.4 MB. The anchor test was
+            // watched red against the old constant first.
+            //
             // ⚠️ Corrected 2026-11-17 (previously 208_824_056 for Chromium and
             // 130_935_881 for Firefox, measured at chromium 1247 / 155.0.8059.12
             // and firefox 1553 / 156.0). Re-measured 2026-11-17 at chromium 1254 /
@@ -538,8 +549,8 @@ internal sealed partial class BrowserProvisioner : IDisposable
             // docs/probes/2026-09-16-provisioning is the rig, and
             // ProvisioningTests.TheQuotedFirstRunDownloadSizeIsTheFigureTheKnowledgeBasePublishes
             // is what stops these drifting from the kb article again.
-            [ProvisionedBrowsers.Chromium] = 217_612_545,
-            [ProvisionedBrowsers.Firefox] = 134_029_725,
+            [ProvisionedBrowsers.Chromium] = 331_064_119,
+            [ProvisionedBrowsers.Firefox] = 136_410_539,
         };
 
     public static IReadOnlyDictionary<string, string> FirstRunDownloadSizes { get; } =
