@@ -458,6 +458,20 @@ internal static class PageAssets
         .app-card .head .state { margin-left: auto; font-weight: 600; }
         .app-card .actions { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
         .action { margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .switch { display: inline-flex; align-items: center; gap: 10px; font: inherit; font-weight: 600; font-size: 14px; color: var(--text); background: transparent; border: 0; padding: 4px 0; cursor: pointer; text-align: left; }
+        .switch .knob { position: relative; flex: none; width: 38px; height: 22px; border-radius: 999px; background: var(--line-strong); transition: background 0.15s; }
+        .switch .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: left 0.15s; }
+        .switch[aria-checked="true"] .knob { background: var(--accent); }
+        .switch[aria-checked="true"] .knob::after { left: 19px; }
+        .switch:hover .knob { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+        .switch:focus-visible { outline: none; }
+        .switch:focus-visible .knob { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+        .switch:disabled { opacity: 0.55; cursor: default; }
+        .setting { margin: 12px 0 10px; }
+        .setting .small { margin: 2px 0 0 48px; max-width: 720px; }
+        .settings-card { margin-bottom: 16px; }
+        .settings-card h2 { margin: 0 0 4px; font-size: 18px; }
+        .approval-line { margin: 8px 0 0; }
         .sub-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
         .sub-block h3 { font-size: 14px; margin: 0 0 4px; }
         .sub-block > p { margin: 0 0 6px; color: var(--muted); font-size: 13.5px; }

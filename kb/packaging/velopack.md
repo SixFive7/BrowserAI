@@ -1364,6 +1364,9 @@ background's first start after the update runs that pass with RegisterAI's own 3
 hook's registration waits 22 s of its 30; the uninstall hook's waits what the background's stop
 has left of its 60, and at least 7 s (`RegistrationBudget`, [the numbers](../numbers.md)). Re-read
 `run_hook`'s callers at the tag the build pins, and #303's state.
+⚠️ *Since 2026-12-21, the maintainer's 229*, every start of the background runs that pass,
+the start after an update among them, and writes the record only when it changed an entry
+([the decision](../../DECISIONS.md#the-registration-follows-browserais-settings-decided-2026-12-15-and-2026-12-21)).
 
 ### The download changes the install before any apply, and Velopack checks nothing by itself
 

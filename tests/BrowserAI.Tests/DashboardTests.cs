@@ -53,13 +53,19 @@ internal sealed class DashboardTests
         "install-now",
         "read-registration",
         "register",
-        "unregister",
         "register-in-project",
         "unregister-from-project",
         "unregister-from-a-project",
 
         // The after-update notice's dismiss, 57 a, which takes away a notice and no file.
         "dismiss-notice",
+
+        // BrowserAI's settings, since 2026-12-21: an app's switch, which removes BrowserAI's
+        // entry from that app when it is turned off and writes no file but the settings, and the
+        // switch for using its tools without asking. "unregister" went with them: a removal for
+        // all of an app's projects is its switch.
+        "set-up-in",
+        "tools-without-asking",
     ];
 
     /// <summary>

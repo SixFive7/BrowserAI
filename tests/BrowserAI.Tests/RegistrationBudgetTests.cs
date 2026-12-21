@@ -30,6 +30,11 @@ namespace BrowserAI.Tests;
 /// of the budget; and the uninstall's worst case fits with a margin.
 /// </para>
 /// <para>
+/// <i>Corrected 2026-12-21 by addition</i>: since the maintainer's 229 of 2026-12-15 every
+/// start of the background runs that pass, with the same 30 s (<see cref="SettingsRegistration"/>),
+/// and the install hook's run follows BrowserAI's settings with the install's budget.
+/// </para>
+/// <para>
 /// <b>Planted red 2026-11-18</b>, each arm against the tree before the change, with the
 /// members it calls added as stubs that keep the old behaviour; the remarks on each arm
 /// say what it read.
@@ -72,66 +77,69 @@ internal sealed class RegistrationBudgetTests
     }
 
     /// <summary>
-    /// The background's first start after an update runs the update's pass for every
-    /// client with RegisterAI's own budget, and writes the record with the update's intent.
+    /// Every start's pass gives RegisterAI its own budget, for its read and for its change, and
+    /// writes the record with the start's intent: the first start after an update is one of them.
     /// </summary>
     /// <remarks>
-    /// Red against a stub that ran nothing and wrote nothing, the update's pass as it stood
-    /// outside the hook before the change.
+    /// <para>
+    /// <i>Corrected 2026-12-21 (previously TheFirstStartAfterAnUpdateRunsThePassWithRegisterAisOwnBudgetAndWritesTheRecord,
+    /// over <c>AfterUpdateRegistration</c>, and OnlyTheStartAfterAnUpdateRunsThePass, over
+    /// <c>Program.RegistersAfterStarting</c>)</i>: since the maintainer's 229 every start of the
+    /// background makes the clients' entries follow BrowserAI's settings, so the pass the first
+    /// start after an update ran is the pass every start runs, and no start is singled out.
+    /// </para>
+    /// <para>
+    /// Red against a pass that gave its change the install's budget: its register carried
+    /// <c>--timeout 20</c>.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task TheFirstStartAfterAnUpdateRunsThePassWithRegisterAisOwnBudgetAndWritesTheRecord()
+    public async Task EveryStartsPassGivesRegisterAiItsOwnBudgetAndWritesTheRecord()
     {
-        using var install = await ScratchDirectory.CreateAsync("budget-after-update");
-        using var data = await ScratchDirectory.CreateAsync("budget-after-update-data");
+        using var install = await ScratchDirectory.CreateAsync("budget-start");
+        using var data = await ScratchDirectory.CreateAsync("budget-start-data");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi();
 
-        var passes = await AfterUpdateRegistration.RunAsync(image, tool, data.Path, "9.9.9", ScratchLogonTasks.AppId, NullLogger.Instance);
+        var outcome = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, tool, data.Path, ScratchLogonTasks.AppId, "9.9.9", NullLogger.Instance);
 
-        var call = tool.Calls.Single();
+        await Assert.That(string.Join(" ", tool.Calls.Select(call => call[0]))).IsEqualTo("status register");
 
-        await Assert.That(call[0]).IsEqualTo("register");
+        var call = tool.Calls[1];
+
         await Assert.That(FakeRegisterAi.Option(call, "--client")).IsEqualTo("all");
-        await Assert.That(FakeRegisterAi.Option(call, "--timeout")).IsEqualTo(Seconds(ProcessBounds.RegisterAiTimeout));
-        await Assert.That(tool.Waits.Single()).IsEqualTo(ProcessBounds.RegisterAiBudget);
         await Assert.That(FakeRegisterAi.Command(call)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
 
-        foreach (var pass in passes)
+        foreach (var each in tool.Calls)
+        {
+            await Assert.That(FakeRegisterAi.Option(each, "--timeout")).IsEqualTo(Seconds(ProcessBounds.RegisterAiTimeout)).Because(string.Join(' ', each));
+        }
+
+        foreach (var wait in tool.Waits)
+        {
+            await Assert.That(wait).IsEqualTo(ProcessBounds.RegisterAiBudget);
+        }
+
+        foreach (var pass in outcome.Clients)
         {
             await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Registered).Because(pass.Report.Detail);
         }
 
         var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path));
 
-        await Assert.That(written).Contains("\"intent\": \"Update\"");
+        await Assert.That(written).Contains("\"intent\": \"Start\"");
         await Assert.That(written).Contains("\"browserAiVersion\": \"9.9.9\"");
     }
 
-    /// <summary>
-    /// A background runs that pass when the task started it after an update, and at no
-    /// other start.
-    /// </summary>
-    /// <remarks>
-    /// <b>What this holds is the decision, and not the call</b>: a background started for
-    /// real would run the RegisterAI beside the test host against the person's own
-    /// clients. Red against a stub that answered no for every start.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
-    [Test]
-    public async Task OnlyTheStartAfterAnUpdateRunsThePass()
-    {
-        await Assert.That(Program.RegistersAfterStarting(BrowserAI.App.PersonStart.StartedAfterAnUpdate)).IsTrue();
-        await Assert.That(Program.RegistersAfterStarting(BrowserAI.App.PersonStart.StartedByPerson)).IsFalse();
-        await Assert.That(Program.RegistersAfterStarting(BrowserAI.App.PersonStart.StartedByTheInstaller)).IsFalse();
-        await Assert.That(Program.RegistersAfterStarting("$(Arg0)")).IsFalse();
-        await Assert.That(Program.RegistersAfterStarting(null)).IsFalse();
-    }
-
     /// <summary>The installer's log says where an update's registration went.</summary>
-    /// <remarks>Red against the mirror as it was, which wrote nothing for an update with no pass.</remarks>
+    /// <remarks>
+    /// Red against the mirror as it was, which wrote nothing for an update with no pass.
+    /// <i>Added 2026-12-21 by addition, the maintainer's 229:</i> red against the line as it was,
+    /// which named the background's first start after the update and no following of BrowserAI's
+    /// settings.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheInstallersLogSaysAnUpdatesRegistrationRunsAfterTheHook()
@@ -140,7 +148,9 @@ internal sealed class RegistrationBudgetTests
 
         VelopackStartup.Mirror(new HookOutcome([], null), RegistrationIntent.Update, "9.9.9", (_, message, _) => lines.Add(message));
 
-        await Assert.That(lines.Any(line => line.Contains("MCP registration (Update)", StringComparison.Ordinal) && line.Contains("first start after this update", StringComparison.Ordinal)))
+        await Assert.That(lines.Any(line => line.Contains("MCP registration (Update)", StringComparison.Ordinal)
+                && line.Contains("start after this update", StringComparison.Ordinal)
+                && line.Contains("follow BrowserAI's settings", StringComparison.Ordinal)))
             .IsTrue().Because(string.Join(Environment.NewLine, lines));
     }
 

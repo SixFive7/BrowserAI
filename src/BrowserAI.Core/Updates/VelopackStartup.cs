@@ -103,8 +103,10 @@ namespace BrowserAI.Updates;
 /// 174: each hook's budget is sized against Velopack's limit for it
 /// (<see cref="Registration.RegistrationBudget"/>), and <c>--veloapp-updated</c> runs no
 /// registration at all, because Velopack kills it at 15 s and offers no way to change that;
-/// the background's first start after the update runs the pass
-/// (<see cref="Registration.AfterUpdateRegistration"/>).
+/// every start of the background makes each client's entry follow BrowserAI's settings, the
+/// start after the update included (<see cref="Registration.SettingsRegistration"/>).
+/// <i>Corrected 2026-12-21 (previously "the background's first start after the update runs the
+/// pass (<c>AfterUpdateRegistration</c>)"), the maintainer's 229 of 2026-12-15.</i>
 /// </para>
 /// <para>
 /// <b><c>OnBeforeUpdate</c> deliberately registers nothing.</b> It runs as the
@@ -489,7 +491,10 @@ internal static class VelopackStartup
         // skipped the clients.
         if (intent is RegistrationIntent.Update && outcome.NotSetUp is null)
         {
-            log(VelopackLogLevel.Information, $"BrowserAI {version} -- MCP registration ({intent}): left to the background's first start after this update, which runs it with RegisterAI's own budget and writes the record.", null);
+            // Corrected 2026-12-21 (previously "left to the background's first start after this
+            // update, which runs it with RegisterAI's own budget and writes the record."): every
+            // start follows the settings, and writes the record only when it changed an entry.
+            log(VelopackLogLevel.Information, $"BrowserAI {version} -- MCP registration ({intent}): left to the background's start after this update, which makes each client's entry follow BrowserAI's settings with RegisterAI's own budget.", null);
         }
 
         // The install's folder on the user's PATH (Q294 b), in the installer's own

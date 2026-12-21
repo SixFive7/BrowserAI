@@ -350,12 +350,13 @@ internal sealed class SignInTaskTests
         await Assert.That(RegisteredCommand(tool)).IsEqualTo($"{image} | {Program.McpArgument} | {Program.DataRootArgument} | {Root}");
         await Assert.That(ActionOf(tasks.Registered[name])).IsEqualTo(SignInTask.ArgumentsFor(Root, Source));
 
-        // ⚠️ The update hook registers nothing since 2026-11-18, the maintainer's 174, and the
-        // background's first start after the update reads the settings back from what the
-        // install's hook saved.
+        // ⚠️ The update hook registers nothing since 2026-11-18, the maintainer's 174, and a
+        // start of the background reads the settings back from what the install's hook saved:
+        // every start since 2026-12-21, the maintainer's 229 (previously the first start after
+        // an update, through AfterUpdateRegistration).
         var afterUpdate = new FakeRegisterAi();
 
-        _ = await AfterUpdateRegistration.RunAsync(image, afterUpdate, data.Path, "9.9.9", ScratchLogonTasks.AppId, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        _ = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, afterUpdate, data.Path, ScratchLogonTasks.AppId, "9.9.9", Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
         await Assert.That(RegisteredCommand(afterUpdate)).IsEqualTo($"{image} | {Program.McpArgument} | {Program.DataRootArgument} | {Root}");
 
@@ -368,7 +369,7 @@ internal sealed class SignInTaskTests
         await Assert.That(plainTool.Calls).IsEmpty();
         await Assert.That(ActionOf(plainTasks.Registered[name])).IsEqualTo(SignInTask.Arguments);
 
-        _ = await AfterUpdateRegistration.RunAsync(image, plainTool, data.Path, "9.9.9", ScratchLogonTasks.AppId, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        _ = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, plainTool, data.Path, ScratchLogonTasks.AppId, "9.9.9", Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
         await Assert.That(RegisteredCommand(plainTool)).IsEqualTo($"{image} | {Program.McpArgument}");
     }

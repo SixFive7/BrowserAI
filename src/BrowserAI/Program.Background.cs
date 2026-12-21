@@ -374,7 +374,27 @@ internal static partial class Program
         holds.Target = updates;
 
         using var inbox = new CoordinatorInbox();
-        var tool = RegisterAiTool.Beside(Environment.ProcessPath);
+
+        // The clients' homes this start honours (ClientHomes, 2026-12-21): none of its own for
+        // the shipping pack; for the test pack, the ones its task's action names, without which
+        // it starts no RegisterAI at all, its page's reads included.
+        var homes = await ClientHomes.ForStartAsync(ClientHomes.In(args), installRoot, InstallLocation.AppId).ConfigureAwait(false);
+        var tool = ClientHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
+
+        // Under the registrar's own category, the hooks' too, since 2026-10-10, round 2 of the
+        // texts review, #177 (previously the background's logger): its records are numbered
+        // from 1, as BackgroundLog's are, so under the background's category Background[1]
+        // named two lines and more.
+        var registrationLogger = log.Factory.CreateLogger("BrowserAI.Registration");
+
+        // ⚠️ EVERY START FOLLOWS BROWSERAI'S SETTINGS -- 229, 2026-12-15, the maintainer's words
+        // verbatim: "229 I want registration (if enabled in the browserai settings and by
+        // default it is) to make sure the registration is re-done if need be on every install,
+        // update and launch so that it follows the settings as set in browserai." Declared
+        // before the page, so that the page is gone before the stop waits for a run under way.
+        var following = new SettingsFollower(Environment.ProcessPath, tool, paths.RootAppDir, InstallLocation.AppId, BuildVersion.Current, registrationLogger);
+
+        await using var followingScope = following.ConfigureAwait(false);
 
         // 59 b, 62 a and 65 a, 2026-10-11: what this process, each relay and each session's
         // job use, read on a thread of its own while a tab shows the figures.
@@ -394,11 +414,7 @@ internal static partial class Program
                 _ => Occasion.Ordinary,
             },
             new BackgroundPageSessions(host, roster, clock),
-            // Under the registrar's own category, the hooks' too, since 2026-10-10, round 2
-            // of the texts review, #177 (previously the background's logger): its records
-            // are numbered from 1, as BackgroundLog's are, so under the background's
-            // category Background[1] named two lines and more.
-            new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, Environment.CurrentDirectory, paths.RootAppDir), log.Factory.CreateLogger("BrowserAI.Registration")),
+            new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, Environment.CurrentDirectory, paths.RootAppDir), registrationLogger, following),
             new DesktopPageHost(backgroundLogger),
             inbox.Wake,
             clock,
@@ -433,15 +449,12 @@ internal static partial class Program
         server.Start();
         await updates.StartAsync().ConfigureAwait(false);
 
-        // ⚠️ THE UPDATE'S REGISTRATION PASS -- 174, 2026-11-18, the maintainer's words verbatim:
-        // "174 rec - also explain to me why velopack even has this limit and cehck if we cannot
-        // disable or increase that limit". The update hook runs no pass since that day, because
-        // Velopack kills it at 15 s, and the first start after the update runs it here, with
-        // RegisterAI's own budget, while the background already serves.
-        if (RegistersAfterStarting(startedBy))
-        {
-            AfterUpdateRegistration.StartInBackground(Environment.ProcessPath, tool, paths.RootAppDir, BuildVersion.Current, InstallLocation.AppId, log.Factory.CreateLogger("BrowserAI.Registration"));
-        }
+        // ⚠️ THE START'S PASS RUNS ONCE THE BACKGROUND SERVES, and nothing waits for it: a
+        // client that hangs costs a line in the log and a sentence on the setup page, never a
+        // start. It is the pass the first start after an update ran since the maintainer's 174
+        // of 2026-11-18, the update hook having none because Velopack kills it at 15 s, and since
+        // 2026-12-21 every start runs it, after an install, an update or a sign-in alike.
+        _ = following.FollowAfterStartingAsync();
 
         // The background's loop: it awaits the page's wake, and the stop cancels it.
         try
@@ -476,11 +489,6 @@ internal static partial class Program
 
         return 0;
     }
-
-    /// <summary>Whether a background started this way runs the registration pass the update hook ran until 2026-11-18.</summary>
-    /// <param name="startedBy">What <c>--started-by</c> carried, or <see langword="null"/>.</param>
-    /// <returns>Whether it does: the start after an update, and no other (the maintainer's 174).</returns>
-    internal static bool RegistersAfterStarting(string? startedBy) => startedBy is PersonStart.StartedAfterAnUpdate;
 
     /// <summary>What the task's <c>$(Arg0)</c> is at sign-in, where the Task Scheduler leaves it unexpanded.</summary>
     private const string SignInPlaceholder = "$(Arg0)";

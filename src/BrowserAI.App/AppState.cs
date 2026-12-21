@@ -18,9 +18,12 @@ namespace BrowserAI.App;
 /// what makes the window's content assertable without a window.
 /// </para>
 /// <para>
-/// ⚠️ <b>Reading is all it does.</b> A first run shows state; it does not ask,
-/// and it does not act. Every edit in this application is behind one explicit
-/// click.
+/// ⚠️ <b>Reading is all it does.</b> It reads, and the page and the report show what it
+/// read. <i>Corrected 2026-12-21 (previously "A first run shows state; it does not ask,
+/// and it does not act. Every edit in this application is behind one explicit click."),
+/// the maintainer's 229 of 2026-12-15</i>: every start of the background, the first run's
+/// included, makes each app's entry follow BrowserAI's settings without a click
+/// (<see cref="SettingsFollower"/>), and the page's switches change those settings.
 /// </para>
 /// </remarks>
 internal sealed record AppState
@@ -57,6 +60,13 @@ internal sealed record AppState
     /// and the window read the same way.
     /// </remarks>
     public required IReadOnlyList<ClientState> Clients { get; init; }
+
+    /// <summary>
+    /// BrowserAI's settings, which every start follows: which apps it keeps set up, and whether
+    /// they may use its tools without asking; or <see langword="null"/> where they were not read.
+    /// Added 2026-12-21.
+    /// </summary>
+    public RegistrationSettingsReading? Settings { get; init; }
 
     /// <summary>
     /// What the last update check in THIS session concluded, or
@@ -142,24 +152,7 @@ internal sealed record AppState
             ServerCommand = target?.Command,
             ServerRefusal = resolution.Resolved ? null : resolution.Refusal,
             Clients = [.. readings.Select(reading => ClientState.From(reading, resolution.Resolved))],
+            Settings = await RegistrationSettingsFile.In(dataRoot).ReadAsync().ConfigureAwait(false),
         };
     }
-
-    /// <summary>
-    /// Reads the whole state through the RegisterAI this install ships, the way the
-    /// window and <c>--report</c> do.
-    /// </summary>
-    /// <param name="workingDirectory">Where the search for a project registration starts.</param>
-    /// <param name="dataRoot">The data root of the process asking.</param>
-    /// <returns>What is true right now.</returns>
-    /// <remarks>
-    /// <b>The one call for a caller that only wants to show the state.</b> Each
-    /// client's <see cref="ClientState.StatusSentence"/> and
-    /// <see cref="ClientState.ShortStatus"/> are what a person reads, and
-    /// <see cref="StatusReport.ToUtf8"/> is the same state as JSON. It starts
-    /// RegisterAI once, and once more per client that has a project file at or above
-    /// <paramref name="workingDirectory"/>, so it belongs off a UI thread.
-    /// </remarks>
-    public static Task<AppState> ReadAsync(string workingDirectory, string dataRoot) =>
-        ReadAsync(RegisterAiTool.Beside(Environment.ProcessPath), workingDirectory, dataRoot);
 }

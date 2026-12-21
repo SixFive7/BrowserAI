@@ -32,16 +32,16 @@ namespace BrowserAI.Tests;
 internal sealed class RegisterAiTests
 {
     /// <summary>The top-level keys the reader takes out of every document.</summary>
-    private static readonly string[] EnvelopeKeys = ["tool", "schema", "verb", "exitCode", "error", "results"];
+    private static readonly string[] EnvelopeKeys = ["tool", "version", "schema", "verb", "exitCode", "error", "results"];
 
     /// <summary>The keys the reader takes out of an entry.</summary>
-    private static readonly string[] EntryKeys = ["state", "command", "resolvesTo"];
+    private static readonly string[] EntryKeys = ["state", "command", "resolvesTo", "toolApproval"];
 
     /// <summary>The keys the reader takes out of an advice item.</summary>
     private static readonly string[] AdviceKeys = ["code", "text", "command"];
 
     /// <summary>The action words the registrar matches on.</summary>
-    private static readonly string[] ActionWords = ["none", "added", "replaced", "removed", "refused-foreign", "refused-unreadable", "client-not-found", "failed"];
+    private static readonly string[] ActionWords = ["none", "added", "replaced", "updated", "removed", "refused-foreign", "refused-unreadable", "client-not-found", "failed"];
 
     /// <summary>The one argument that asks a RegisterAI for its version.</summary>
     private static readonly string[] VersionOnly = ["--version"];
@@ -761,6 +761,11 @@ internal sealed class RegisterAiTests
     /// <para>
     /// <b>The status run reads a scratch configuration.</b> Claude Code's entry is read
     /// from <c>CLAUDE_CONFIG_DIR</c>, set for that one child, and Codex is not asked.
+    /// </para>
+    /// <para>
+    /// <i>Added 2026-12-21 by addition, the maintainer's 231 b:</i> the reader takes RegisterAI
+    /// 0.4.0's <c>toolApproval</c>, its document's <c>version</c> and the action <c>updated</c>.
+    /// Red with RegisterAI 0.3.0 in the payload: its status result has no <c>toolApproval</c>.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>

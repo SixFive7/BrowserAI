@@ -242,7 +242,11 @@ internal sealed record PageNote(string Sentence, string? Details = null);
 /// <param name="ReadAt">When it was read.</param>
 /// <param name="State">What was read: every client's registration, and the server a registration names.</param>
 /// <param name="Failure">Why the read itself failed, as the raw text, or <see langword="null"/> when it did not.</param>
-internal sealed record RegistrationSnapshot(DateTimeOffset ReadAt, AppState? State, string? Failure = null);
+/// <param name="Settings">
+/// BrowserAI's settings, read with it: which apps it keeps set up and whether they may use its
+/// tools without asking, or <see langword="null"/> when they were not read. Added 2026-12-21.
+/// </param>
+internal sealed record RegistrationSnapshot(DateTimeOffset ReadAt, AppState? State, string? Failure = null, RegistrationSettingsReading? Settings = null);
 
 /// <summary>Why the coordinator's first tab was opened, which changes what that tab says first.</summary>
 /// <remarks>
@@ -328,4 +332,10 @@ internal sealed record PageView(
 
     /// <summary>Every release the changelog shipped in the build holds, in its order (56 a, 2026-10-11).</summary>
     public IReadOnlyList<ChangelogSection> Releases { get; init; } = [];
+
+    /// <summary>
+    /// What the last pass that made the apps' entries follow BrowserAI's settings concluded, a
+    /// start's included, or <see langword="null"/> before the first (229, 2026-12-15).
+    /// </summary>
+    public FollowOutcome? Followed { get; init; }
 }

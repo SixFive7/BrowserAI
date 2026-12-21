@@ -66,6 +66,10 @@ internal sealed partial class HouseRuleTests
         new(@"BrowserAI.Core\Coordination\BackgroundRecord.cs", "BackgroundRecord.ReadAsync", ["BackgroundRecord.PathFor", "BackgroundRecord.DirectoryName"], Keeps: "a loop of its own, bounded by BackgroundRecord.WriteBound"),
         new(@"BrowserAI\Sessions\SessionIndex.cs", "SessionIndex.FollowAsync", [".IndexDirectory", ".IndexKey"], Keeps: "a loop of its own, bounded by SessionIndex.MoveBudget"),
         new(@"BrowserAI\Relay\ToolListRecord.cs", "ToolListRecordFile.ReadAsync", ["ToolListRecordFile.PathFor", "ToolListRecordFile.DirectoryName"], Keeps: "one try, removing the record it could not replace (127 c)"),
+
+        // BrowserAI's settings, since 2026-12-21: which apps it keeps set up, and whether they
+        // may use its tools without asking (229, 231 b, 232 b).
+        new(@"BrowserAI.Core\Registration\RegistrationSettings.cs", "RegistrationSettingsFile.ReadAsync", ["RegistrationSettingsFile.FileName", "RegistrationSettingsFile.In", ".Settings.Where"], Keeps: null),
     ];
 
     /// <summary>

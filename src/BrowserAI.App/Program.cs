@@ -246,15 +246,17 @@ internal static class Program
             args = opening;
         }
 
-        var tool = RegisterAiTool.Beside(Environment.ProcessPath);
-
         // ⚠️ THE STATE IS READ ONLY WHERE IT IS SHOWN -- 2026-09-25. Reading it asks
         // every client for its registration, which starts each client's CLI; a
         // start that hands over to the coordinator, or a hidden one, shows nothing
         // and must not pay for that or start anybody's CLI. The report reads it
-        // here, and the page reads it each time a tab loads its status page.
+        // here, and the page reads it each time a tab loads its status page. Since
+        // 2026-12-21 with the client homes this start honours, which for an installed
+        // test pack are the ones its task names (ClientHomes).
         if (ReportPathFrom(args) is { Length: > 0 } report)
         {
+            var homes = await ClientHomes.ForStartAsync(ClientHomes.In(args), InstallLocation.RootAppDir, InstallLocation.AppId).ConfigureAwait(false);
+            var tool = ClientHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
             var written = await StatusReport.WriteAsync(await AppState.ReadAsync(tool, Environment.CurrentDirectory, paths.RootAppDir).ConfigureAwait(false), report).ConfigureAwait(false);
             AppLog.ReportWritten(logger, written);
             return 0;

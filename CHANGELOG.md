@@ -298,6 +298,36 @@ more* link to its detail; nothing else depends on it.
   its status page wait 30 seconds, and an uninstall gives it what stopping the background has left
   of its 60. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 174.
 
+- ✨ **Every start keeps BrowserAI set up in Claude Code and Codex the way its settings say.**
+  An install, an update and each start of BrowserAI's background read how BrowserAI is set up
+  for all of a person's projects in each app, and change an app's entry only where it differs
+  from BrowserAI's settings. An app is kept set up unless a person switches it off on the setup
+  page; switched off, BrowserAI's own entry there is removed, and no start puts it back. That
+  switch takes the place of the button that removed BrowserAI from all of an app's projects. An
+  entry another install of BrowserAI wrote is never touched. The pass runs after the background
+  has begun to serve, so no agent waits for it, and a start that finds every entry as the
+  settings say writes nothing at all. [`DECISIONS.md`](DECISIONS.md) has the decision, the
+  maintainer's 229.
+
+- ✨ **Codex may use every BrowserAI tool without asking, from the first install on.**
+  BrowserAI asks RegisterAI to set each app's entry so that the app uses BrowserAI's tools without
+  asking a person first. RegisterAI 0.4.0 sets this in Codex, and in Claude Code it sets nothing
+  yet. One switch on the setup page turns it off for every app, which takes back the approval
+  BrowserAI gave, and on again; until a person uses it, it counts as on. A project set up from
+  the page carries the same. When Codex does not keep the approval, which RegisterAI reports as
+  `codex-settings-not-set`, BrowserAI asks once, and asks again only after Codex, the setting or
+  BrowserAI has changed. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 231 b
+  and 232 b.
+
+- 🔧 **A test install sets BrowserAI up only in the Claude Code and Codex homes it was given.**
+  The install hook reads `CLAUDE_CONFIG_DIR` and `CODEX_HOME` once, as the installer's environment
+  names them, and writes them into the background's task as `--claude-config-dir` and
+  `--codex-home`, because a program the Task Scheduler starts never sees its starter's
+  environment. Only a test install and a build that is not installed honour them. Handed both,
+  its RegisterAI reads and changes the apps' entries there and nowhere else; handed fewer, it
+  starts no RegisterAI at all, for a start or for a read of the setup page. The shipping install
+  ignores both, and the suite hands every background it starts scratch homes of its own.
+
 ### Removed
 
 - 🗑️ **BrowserAI no longer clears Playwright's list of browsers, because a session's browser is not on it.**

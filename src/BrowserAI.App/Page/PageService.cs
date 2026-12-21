@@ -275,6 +275,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         _clock = clock;
         _linger = linger;
         _logger = logger;
+
+        // 229, 2026-12-15: a start's pass, and any other, is on the setup page when it ends.
+        _registrar.Followed += OnFollowed;
     }
 
     /// <summary>Whether a listener is up.</summary>
@@ -493,6 +496,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 Usage = _usage,
                 UpdatedTo = _notice is { Seen: false } waiting && string.Equals(waiting.Version, _facts.Version, StringComparison.Ordinal) ? waiting.Version : null,
                 Releases = Releases,
+                Followed = _registrar.LastFollow,
 
                 // 55 a and 70 a, 2026-10-11: the folder links carry the token of the listener up now.
                 Links = _facts.LinkScheme is { } scheme && _current is { } served ? new PageLinkContext(scheme, served.Listener.Gate.Token) : null,
@@ -555,6 +559,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             return;
         }
+
+        _registrar.Followed -= OnFollowed;
 
         Served? ending;
 
@@ -895,8 +901,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             "measure-sessions" => MeasureAsked(),
             "dismiss-notice" => Run(MarkNoticeSeenAsync()),
             "read-registration" => StartRegistrationRead(),
-            "register" or "unregister" or "register-in-project" or "unregister-from-project" or "unregister-from-a-project" =>
+            "register" or "register-in-project" or "unregister-from-project" or "unregister-from-a-project" =>
                 StartRegistration(String(request, "client"), action),
+            "set-up-in" => StartSettingChange(String(request, "client"), String(request, "on")),
+            "tools-without-asking" => StartSettingChange(null, String(request, "on")),
             _ => false,
         };
 
@@ -1623,18 +1631,22 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private async Task ReadRegistrationAsync()
     {
         RegistrationSnapshot read;
+        RegistrationSettingsReading? settings = null;
 
         try
         {
+            // The settings first: a file, read without starting anything, and never a throw.
+            settings = await _registrar.ReadSettingsAsync(CancellationToken.None).ConfigureAwait(false);
+
             var state = await _registrar.ReadAsync(CancellationToken.None).ConfigureAwait(false);
 
-            read = new RegistrationSnapshot(_clock.GetUtcNow(), state);
+            read = new RegistrationSnapshot(_clock.GetUtcNow(), state, null, settings);
         }
 #pragma warning disable CA1031 // A read that failed is a sentence on the page, never a coordinator that stops.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            read = new RegistrationSnapshot(_clock.GetUtcNow(), null, failure.Message);
+            read = new RegistrationSnapshot(_clock.GetUtcNow(), null, failure.Message, settings);
         }
 
         lock (_gate)
@@ -1669,7 +1681,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             if (_registration?.State is not { } read
                 || read.Clients.FirstOrDefault(each => string.Equals(each.Client.Key, key, StringComparison.Ordinal)) is not { } found
-                || !Offered(found, action))
+                || !Offered(found, action)
+                || (action is "register" && _registration.Settings?.Settings?.IsSetUpIn(found.Client) is not true))
             {
                 return false;
             }
@@ -1689,10 +1702,126 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         return true;
     }
 
+    /// <summary>
+    /// Starts one change of BrowserAI's settings, when the page offered it: an app's switch, by
+    /// its key, or the one switch for using every BrowserAI tool without asking.
+    /// </summary>
+    /// <remarks>
+    /// <b>The settings are written and every app's entry follows them</b>, through the same gate a
+    /// start's pass takes (<see cref="SettingsFollower"/>), so that a click and a start end in one
+    /// state. Refused like an unknown action while the settings cannot be read, for an app the
+    /// page was not shown, and for a state that is neither <c>true</c> nor <c>false</c>.
+    /// </remarks>
+    /// <param name="key">The app's key, or <see langword="null"/> for the approval switch.</param>
+    /// <param name="on">The state the switch is turned to.</param>
+    /// <returns>Whether the request was taken.</returns>
+    private bool StartSettingChange(string? key, string? on)
+    {
+        if (!bool.TryParse(on, out var turnedOn))
+        {
+            return false;
+        }
+
+        RegistrationClient? who = null;
+
+        lock (_gate)
+        {
+            if (_registration is not { State: { } read, Settings.Settings: not null })
+            {
+                return false;
+            }
+
+            if (key is not null)
+            {
+                if (read.Clients.FirstOrDefault(each => string.Equals(each.Client.Key, key, StringComparison.Ordinal)) is not { } found)
+                {
+                    return false;
+                }
+
+                who = found.Client;
+            }
+
+            if (_registering is not null)
+            {
+                return true;
+            }
+
+            _registering = who is null
+                ? "Changing whether apps may use BrowserAI's tools without asking."
+                : turnedOn ? $"Setting up BrowserAI in {who.DisplayName}." : $"Removing BrowserAI from {who.DisplayName}.";
+        }
+
+        Push();
+        _ = Task.Run(() => ChangeSettingAsync(who, turnedOn), CancellationToken.None);
+        return true;
+    }
+
+    private async Task ChangeSettingAsync(RegistrationClient? who, bool on)
+    {
+        PageNote note;
+
+        try
+        {
+            var outcome = who is null
+                ? await _registrar.ChangeSettingsAsync(settings => settings with { ToolsWithoutAsking = on ? ToolsWithoutAsking.On : ToolsWithoutAsking.Off }, CancellationToken.None).ConfigureAwait(false)
+                : await _registrar.ChangeSettingsAsync(settings => settings.With(who, on), CancellationToken.None).ConfigureAwait(false);
+
+            note = who is null ? RegistrationNotes.ForApproval(outcome, on) : RegistrationNotes.ForSwitch(outcome, who, on);
+        }
+#pragma warning disable CA1031 // A change that threw is a sentence on the page; the background keeps running.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            note = new PageNote("BrowserAI could not change its settings.", failure.Message);
+        }
+
+        // The sentence and the switch it speaks of reach the page in one state: the settings are a
+        // file, read again here without starting anything, and the entries follow in the read below.
+        var settings = await _registrar.ReadSettingsAsync(CancellationToken.None).ConfigureAwait(false);
+
+        lock (_gate)
+        {
+            _registering = null;
+            _notes[PageKind.Setup] = note;
+
+            if (_registration is { } shown)
+            {
+                _registration = shown with { Settings = settings };
+            }
+        }
+
+        Push();
+        _ = StartRegistrationRead();
+    }
+
+    /// <summary>A pass that followed the settings ended: the setup page is read again when it changed an entry.</summary>
+    private void OnFollowed()
+    {
+        if (Volatile.Read(ref _disposed) is not 0)
+        {
+            return;
+        }
+
+        bool read;
+
+        lock (_gate)
+        {
+            read = _registration is not null && _registrar.LastFollow is { Wrote: true };
+        }
+
+        if (read)
+        {
+            _ = StartRegistrationRead();
+        }
+        else
+        {
+            Push();
+        }
+    }
+
     private static bool Offered(ClientState client, string action) => action switch
     {
         "register" => client.MayRegister,
-        "unregister" => client.MayUnregister,
         "register-in-project" => client.MayRegisterInProject,
         "unregister-from-project" => client.MayUnregisterFromProject,
         "unregister-from-a-project" => client.MayUnregisterFromAProject,
@@ -1711,7 +1840,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         return action switch
         {
             "register" => $"Setting up BrowserAI in {name}.",
-            "unregister" => $"Removing BrowserAI from {name}.",
             "unregister-from-project" => $"Removing BrowserAI from the project at {client.ProjectDirectory} for {name}.",
             _ => $"Windows' folder picker is open for {name}. If it is not in front, it is behind this browser window.",
         };
@@ -1727,7 +1855,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             note = action switch
             {
                 "register" => RegistrationNotes.For(await _registrar.RegisterAsync(who, CancellationToken.None).ConfigureAwait(false), who, registering: true),
-                "unregister" => RegistrationNotes.For(await _registrar.UnregisterAsync(who, CancellationToken.None).ConfigureAwait(false), who, registering: false),
                 "unregister-from-project" => RegistrationNotes.ForProject(
                     await _registrar.UnregisterFromProjectAsync(who, client.ProjectDirectory!, CancellationToken.None).ConfigureAwait(false), who, registering: false, null),
                 "register-in-project" => await InProjectAsync(state, who, register: true).ConfigureAwait(false),

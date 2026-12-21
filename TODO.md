@@ -221,6 +221,19 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       project half's `*.snk` and `*.pfx` rules stay whatever upstream does, and so does its
       `!.vscode/mcp.json` while [github/gitignore#4735](https://github.com/github/gitignore/pull/4735)
       is open.
+- [ ] **Using every BrowserAI tool without asking, 231 b and 232 b: what RegisterAI 0.4.0
+      leaves.** Built 2026-12-21: every install, update and start of the background asks
+      RegisterAI for the approval where an app's entry for all of a person's projects differs
+      from BrowserAI's settings, and a project set up from the page carries it. RegisterAI 0.4.0,
+      read at its tag `v0.4.0`, sets it in Codex and reads it back there, and for Claude Code and
+      for every project's entry it reports no reading. A start acts on a reading and never on
+      the absence of one, so two things are not done: **Claude Code** is asked for nothing at a
+      start, and **a project's entry** written before the switch changed keeps what it had, since
+      no start writes a project's entry. **What to do:** adopt the RegisterAI release that reads
+      and sets Claude Code's approval, and run a start on scratch homes to see it asked for there
+      at the first start; for the projects, find which folders hold an entry of this install's, the
+      way the setup page's read finds one, and decide with the maintainer whether a change of the
+      switch writes each of them again.
 
 ### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
 

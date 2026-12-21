@@ -5,6 +5,7 @@ using BrowserAI.Coordination;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Logging;
+using BrowserAI.Runtime;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -160,7 +161,10 @@ internal static class HookRegistration
             intent,
             version,
             Environment.ProcessPath,
-            RegisterAiTool.Beside(Environment.ProcessPath),
+
+            // The client homes the installer named, since 2026-12-21: the test pack's hooks
+            // run RegisterAI on those homes and on no others (ClientHomes.ToolFor).
+            ClientHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed),
             new LocalAppDataPaths(overridden.DataRoot),
             RegistryUserPathStore.User,
             ScheduledTasks.Instance,
@@ -304,6 +308,16 @@ internal static class HookRegistration
 
                 RegistrationHookLog.HookRunning(logger, intent, version, imagePath ?? "<unknown>");
 
+                // THE MARKER OF AN UNINSTALL UNDER WAY, since 2026-12-21. Written before the
+                // background is asked to stop, so that neither it nor a background started
+                // while this hook runs sets up again what the lines below take out; an install
+                // takes it away first, so that an install over an uninstall that stopped part
+                // of the way follows the settings again.
+                if (located is not null)
+                {
+                    await MarkAsync(intent, located.InstallRoot, logger).ConfigureAwait(false);
+                }
+
                 // ⚠️ THE BACKGROUND STOPS FIRST, AND THROUGH ITS PIPE -- 2026-10-08, S a.
                 // An uninstall asks a running background to close every session and
                 // end, never through the task's End, which would end every browser
@@ -333,16 +347,30 @@ internal static class HookRegistration
                 // verbatim: "174 rec - also explain to me why velopack even has this limit and
                 // cehck if we cannot disable or increase that limit". Velopack kills this hook at
                 // 15 s and offers no way to change that, and a slow client could take the whole
-                // run past it, cutting off every step below. The background's first start after
-                // the update runs the pass with RegisterAI's own budget and writes the record
-                // (AfterUpdateRegistration); the install and the uninstall keep theirs here, each
-                // with a budget sized against Velopack's limit for that hook, the uninstall's by
-                // what the background's stop above has left of it.
-                if (intent is not RegistrationIntent.Update)
+                // run past it, cutting off every step below. Every start of the background makes
+                // the clients' entries follow BrowserAI's settings with RegisterAI's own budget,
+                // the first start after an update included (SettingsFollower); corrected
+                // 2026-12-21 (previously "The background's first start after the update runs the
+                // pass with RegisterAI's own budget and writes the record
+                // (AfterUpdateRegistration)"). The install and the uninstall keep theirs here,
+                // each with a budget sized against Velopack's limit for that hook, the
+                // uninstall's by what the background's stop above has left of it.
+                // THE INSTALL FOLLOWS THE SETTINGS, since 2026-12-21 (229): it registers the
+                // clients they switch on, with the approval they ask for, and leaves a client
+                // switched off to the background's first start, which removes an entry of ours
+                // there. A start reads every client first and writes only on a difference; this
+                // hook has Velopack's 30 s, so it registers in one run and reads nothing first,
+                // and the start after it repairs what this run could not finish. The uninstall
+                // takes every entry of ours out whatever the settings say, and keeps the settings.
+                if (intent is RegistrationIntent.Install)
                 {
-                    var budget = intent is RegistrationIntent.Install
-                        ? RegistrationBudget.Install
-                        : RegistrationBudget.ForUninstallAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+                    passes = await RegisterFollowingTheSettingsAsync(who, imagePath, tool, paths.RootAppDir, installed, logger).ConfigureAwait(false);
+
+                    await WriteRecordAsync(paths.RootAppDir, passes, intent, version, logger).ConfigureAwait(false);
+                }
+                else if (intent is RegistrationIntent.Uninstall)
+                {
+                    var budget = RegistrationBudget.ForUninstallAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started));
 
                     passes = await McpRegistrar.ApplyAsync(who, intent, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget).ConfigureAwait(false);
 
@@ -368,7 +396,7 @@ internal static class HookRegistration
                 // here costs this step its own sentence and nothing before it, and
                 // SignInTask.Apply never throws.
                 signIn = located is not null
-                    ? await SignInTask.ApplyAsync(intent, located, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource)).ConfigureAwait(false)
+                    ? await SignInTask.ApplyAsync(intent, located, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
                     : null;
 
                 // ⚠️ THE TOASTS' ACTIVATOR -- T, decided 2026-10-08. A click on one of
@@ -527,25 +555,100 @@ internal static class HookRegistration
         return report;
     }
 
+    /// <summary>
+    /// The install's registration: the clients the settings switch on, with the approval they
+    /// ask for, in one run with the install's budget.
+    /// </summary>
+    /// <param name="who">The clients.</param>
+    /// <param name="imagePath">The running image.</param>
+    /// <param name="tool">RegisterAI.</param>
+    /// <param name="dataRoot">The data root, where the settings are.</param>
+    /// <param name="installed">What the installer named.</param>
+    /// <param name="logger">Where the pass reports.</param>
+    /// <returns>One pass per client, in the order given.</returns>
+    private static async Task<IReadOnlyList<ClientRegistration>> RegisterFollowingTheSettingsAsync(
+        IReadOnlyList<RegistrationClient> who,
+        string? imagePath,
+        IRegisterAi tool,
+        string dataRoot,
+        InstallerSettings installed,
+        ILogger logger)
+    {
+        var reading = await RegistrationSettingsFile.In(dataRoot).ReadAsync().ConfigureAwait(false);
+
+        if (reading.Settings is not { } settings)
+        {
+            var why = reading.Unreadable ?? "BrowserAI's settings could not be read.";
+
+            RegistrationLog.SettingsUnreadable(logger, RegistrationIntent.Install, why);
+            return [.. who.Select(client => new ClientRegistration(client.Key, client.DisplayName, new RegistrationReport(RegistrationStatus.Refused, why, null, imagePath)))];
+        }
+
+        var on = who.Where(settings.IsSetUpIn).ToList();
+        var passes = await McpRegistrar.ApplyAsync(on, RegistrationIntent.Install, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: RegistrationBudget.Install, toolApproval: settings.ApprovalWord).ConfigureAwait(false);
+
+        return
+        [
+            .. who.Select(client => passes.FirstOrDefault(pass => string.Equals(pass.Key, client.Key, StringComparison.Ordinal))
+                ?? new ClientRegistration(
+                    client.Key,
+                    client.DisplayName,
+                    new RegistrationReport(
+                        RegistrationStatus.NothingToUnregister,
+                        $"BrowserAI is switched off for {client.DisplayName}, so the install did not set it up there; BrowserAI's first start removes an entry of its own there.",
+                        null,
+                        null))),
+        ];
+    }
+
+    /// <summary>Writes or takes away the marker of an uninstall under way, and never throws.</summary>
+    /// <param name="intent">Which hook is running: an uninstall writes it, an install takes it away.</param>
+    /// <param name="installRoot">The install root.</param>
+    /// <param name="logger">Where a failure is said.</param>
+    /// <returns>The write or the removal.</returns>
+    private static async Task MarkAsync(RegistrationIntent intent, string installRoot, ILogger logger)
+    {
+        var marker = SettingsRegistration.UninstallMarkerIn(installRoot);
+
+        try
+        {
+            if (intent is RegistrationIntent.Uninstall)
+            {
+                await File.WriteAllTextAsync(marker, "BrowserAI is being uninstalled from this folder. A start that finds this file sets up and removes nothing.\n").ConfigureAwait(false);
+            }
+            else if (intent is RegistrationIntent.Install)
+            {
+                await FileSystemThread.DeleteFileAsync(marker).ConfigureAwait(false);
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            RegistrationHookLog.MarkerNotChanged(logger, marker, failure);
+        }
+    }
+
     /// <summary>Writes the record of a pass into the data root, and says so in the log.</summary>
     /// <param name="root">The data root.</param>
     /// <param name="passes">One pass per client.</param>
-    /// <param name="intent">Which hook, or which start after an update, ran the pass.</param>
+    /// <param name="intent">Which hook, or which start or setting, ran the pass.</param>
     /// <param name="version">The version that ran it.</param>
     /// <param name="logger">Where the outcome is said.</param>
+    /// <param name="notKept">The approvals a client did not keep, which a start reads back, or <see langword="null"/> for none.</param>
     /// <returns>The write. Never throws: a record that cannot be written is a line in the log.</returns>
     /// <remarks>
     /// <b>Internal since 2026-11-18</b>, the maintainer's 174: the background's first start
-    /// after an update writes the record the update hook wrote until that day
-    /// (<see cref="AfterUpdateRegistration"/>).
+    /// after an update writes the record the update hook wrote until that day. <i>Corrected
+    /// 2026-12-21 (previously "(<c>AfterUpdateRegistration</c>)")</i>: since that day every
+    /// start of the background and every change of a setting on the page writes it, through
+    /// <see cref="SettingsRegistration"/>, when it ran RegisterAI to change something.
     /// </remarks>
-    internal static async Task WriteRecordAsync(string root, IReadOnlyList<ClientRegistration> passes, RegistrationIntent intent, string version, ILogger logger)
+    internal static async Task WriteRecordAsync(string root, IReadOnlyList<ClientRegistration> passes, RegistrationIntent intent, string version, ILogger logger, IReadOnlyList<ApprovalNotKept>? notKept = null)
     {
         var path = RegistrationRecord.PathFor(root);
 
         try
         {
-            _ = await RegistrationRecord.WriteAsync(root, passes, intent, version, DateTimeOffset.Now).ConfigureAwait(false);
+            _ = await RegistrationRecord.WriteAsync(root, passes, intent, version, DateTimeOffset.Now, notKept).ConfigureAwait(false);
 
             foreach (var pass in passes)
             {
@@ -632,4 +735,11 @@ internal static partial class RegistrationHookLog
     /// <param name="detail">The step's sentence, <see cref="LinkSchemeStep.Apply"/>'s.</param>
     [LoggerMessage(EventId = 5, Level = LogLevel.Information, Message = "Folder links: {Detail}")]
     public static partial void LinkScheme(ILogger logger, string detail);
+
+    /// <summary>The marker of an uninstall under way could not be written or taken away.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="marker">The marker's path.</param>
+    /// <param name="failure">Why.</param>
+    [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "The marker of an uninstall at {Marker} could not be written or taken away.")]
+    public static partial void MarkerNotChanged(ILogger logger, string marker, Exception failure);
 }

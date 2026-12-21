@@ -212,8 +212,13 @@ internal static partial class SignInTask
     /// </remarks>
     /// <param name="dataRoot">The data root the installer named, or <see langword="null"/> for the default.</param>
     /// <param name="updateSource">The update source the installer named, or <see langword="null"/> for the production feed.</param>
+    /// <param name="homes">
+    /// The client homes the installer named, or <see langword="null"/> for none: written as
+    /// <c>--claude-config-dir</c> and <c>--codex-home</c> since 2026-12-21, for the test pack
+    /// and a build that is not installed (<see cref="ClientHomes"/>).
+    /// </param>
     /// <returns>The arguments.</returns>
-    public static string ArgumentsFor(string? dataRoot, string? updateSource)
+    public static string ArgumentsFor(string? dataRoot, string? updateSource, ClientHomes? homes = null)
     {
         var arguments = BackgroundArgument;
 
@@ -225,6 +230,16 @@ internal static partial class SignInTask
         if (updateSource is { Length: > 0 })
         {
             arguments += $" {UpdateSource.Argument} \"{updateSource.TrimEnd('\\', '/')}\"";
+        }
+
+        if (homes?.ClaudeConfigDir is { Length: > 0 } claude)
+        {
+            arguments += $" {ClientHomes.ClaudeConfigDirArgument} \"{WithoutTrailingSeparators(claude)}\"";
+        }
+
+        if (homes?.CodexHome is { Length: > 0 } codex)
+        {
+            arguments += $" {ClientHomes.CodexHomeArgument} \"{WithoutTrailingSeparators(codex)}\"";
         }
 
         return arguments + " " + StartedByArgument + " $(Arg0)";
@@ -279,6 +294,23 @@ internal static partial class SignInTask
     /// <returns>The update source.</returns>
     public static string? UpdateSourceIn(string? definition) => QuotedIn(definition, SavedUpdateSource());
 
+    /// <summary>The Claude Code folder a definition's action names, or <see langword="null"/>.</summary>
+    /// <remarks>
+    /// <b>How a start handed no <c>--claude-config-dir</c> finds its install's</b>, since
+    /// 2026-12-21, the way <see cref="DataRootIn"/> finds the data root. A folder that is not
+    /// fully qualified is none.
+    /// </remarks>
+    /// <param name="definition">The task's XML, or <see langword="null"/>.</param>
+    /// <returns>The folder.</returns>
+    public static string? ClaudeConfigDirIn(string? definition) =>
+        QuotedIn(definition, SavedClaudeConfigDir()) is { } folder && Path.IsPathFullyQualified(folder) ? folder : null;
+
+    /// <summary>The Codex home a definition's action names, or <see langword="null"/>.</summary>
+    /// <param name="definition">The task's XML, or <see langword="null"/>.</param>
+    /// <returns>The folder.</returns>
+    public static string? CodexHomeIn(string? definition) =>
+        QuotedIn(definition, SavedCodexHome()) is { } folder && Path.IsPathFullyQualified(folder) ? folder : null;
+
     /// <summary>One quoted value of a definition's action, as <see cref="ArgumentsFor"/> writes it.</summary>
     /// <param name="definition">The task's XML, or <see langword="null"/>.</param>
     /// <param name="argument">The argument and its value.</param>
@@ -312,6 +344,14 @@ internal static partial class SignInTask
     /// <summary>The update source in an action's arguments, quoted as <see cref="ArgumentsFor"/> writes it.</summary>
     [GeneratedRegex(@"(^|\s)--update-source\s+""(?<value>[^""]+)""")]
     private static partial Regex SavedUpdateSource();
+
+    /// <summary>The Claude Code folder in an action's arguments, quoted as <see cref="ArgumentsFor"/> writes it.</summary>
+    [GeneratedRegex(@"(^|\s)--claude-config-dir\s+""(?<value>[^""]+)""")]
+    private static partial Regex SavedClaudeConfigDir();
+
+    /// <summary>The Codex home in an action's arguments, quoted as <see cref="ArgumentsFor"/> writes it.</summary>
+    [GeneratedRegex(@"(^|\s)--codex-home\s+""(?<value>[^""]+)""")]
+    private static partial Regex SavedCodexHome();
 
     /// <summary>
     /// The definition the hooks last wrote for an install, whether or not the scheduler

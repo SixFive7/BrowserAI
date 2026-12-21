@@ -52,16 +52,45 @@ internal static class RegistrationReader
     /// <param name="server">This install's server, absolute, or null when there is none to name.</param>
     /// <param name="workingDirectory">Where the walk for a project file starts.</param>
     /// <returns>One reading per client, in the order given. Never throws for a tool that fails.</returns>
-    public static async Task<IReadOnlyList<ClientReading>> ReadAsync(
+    public static Task<IReadOnlyList<ClientReading>> ReadAsync(
         IRegisterAi tool,
         IReadOnlyList<RegistrationClient> clients,
         string? installRoot,
         string? server,
         string workingDirectory)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
+
+        return ReadAsync(tool, clients, installRoot, server, workingDirectory, readProjects: true);
+    }
+
+    /// <summary>Reads every client's entry for all of a person's projects, and no project's.</summary>
+    /// <param name="tool">RegisterAI.</param>
+    /// <param name="clients">The clients, in the order a report lists them.</param>
+    /// <param name="installRoot">The install root an entry is judged ours under, or null.</param>
+    /// <param name="server">This install's server, absolute, or null when there is none to name.</param>
+    /// <returns>One reading per client, in the order given, with no project. Never throws for a tool that fails.</returns>
+    /// <remarks>
+    /// <b>What a start reads before it follows the settings, since 2026-12-21</b>: one status
+    /// run, and no walk for a project file, because a start changes no project's entry.
+    /// </remarks>
+    public static Task<IReadOnlyList<ClientReading>> ReadUserScopeAsync(
+        IRegisterAi tool,
+        IReadOnlyList<RegistrationClient> clients,
+        string? installRoot,
+        string? server) =>
+        ReadAsync(tool, clients, installRoot, server, workingDirectory: null, readProjects: false);
+
+    private static async Task<IReadOnlyList<ClientReading>> ReadAsync(
+        IRegisterAi tool,
+        IReadOnlyList<RegistrationClient> clients,
+        string? installRoot,
+        string? server,
+        string? workingDirectory,
+        bool readProjects)
+    {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(clients);
-        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
 
         var run = await tool.RunAsync(
             McpRegistrar.Arguments("status", clients, "user", project: null, installRoot, replace: false, pathFolder: null, server),
@@ -73,7 +102,7 @@ internal static class RegistrationReader
         foreach (var who in clients)
         {
             var result = answered ? document!.For(who.ToolId) : null;
-            var project = NearestProject(who, workingDirectory);
+            var project = readProjects && workingDirectory is { Length: > 0 } start ? NearestProject(who, start) : null;
 
             if (result is null)
             {
@@ -150,8 +179,8 @@ internal static class RegistrationReader
 
         return entry.State switch
         {
-            "ours" => new RegistrationView(scope, file, entry.Command, RegistrationOwnership.OursAndPresent, null, entry.ResolvesTo),
-            "ours-stale" => new RegistrationView(scope, file, entry.Command, RegistrationOwnership.OursAndStale, null, entry.ResolvesTo),
+            "ours" => new RegistrationView(scope, file, entry.Command, RegistrationOwnership.OursAndPresent, null, entry.ResolvesTo, entry.ToolApproval),
+            "ours-stale" => new RegistrationView(scope, file, entry.Command, RegistrationOwnership.OursAndStale, null, entry.ResolvesTo, entry.ToolApproval),
             "foreign" => new RegistrationView(scope, file, entry.Command, RegistrationOwnership.Foreign, null, entry.ResolvesTo),
             "unreadable" => new RegistrationView(
                 scope,

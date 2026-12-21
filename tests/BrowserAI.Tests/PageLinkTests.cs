@@ -236,6 +236,7 @@ internal sealed partial class PageLinkTests
     {
         using var install = await ScratchDirectory.CreateAsync("page-link-pick");
         using var project = await ScratchDirectory.CreateAsync("page-link-pick-repo");
+        using var data = await ScratchDirectory.CreateAsync("page-link-pick-data");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var server = InstalledLayout.ServerIn(install.Path);
@@ -254,8 +255,9 @@ internal sealed partial class PageLinkTests
             ],
         };
 
+        await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, "9.9.9", NullLogger.Instance);
         await using var rig = await PageRig.CreateAsync(
-            registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(state), NullLogger.Instance),
+            registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(state), NullLogger.Instance, following),
             facts: facts => facts with { LinkScheme = Scheme });
 
         var address = await rig.HandOutAsync(PageKind.Setup);

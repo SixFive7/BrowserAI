@@ -426,6 +426,33 @@ internal static class PageContent
         return html.Append('>').Append(icon is null ? string.Empty : PageIcons.Of(icon)).Append(Text(label)).Append("</button>").ToString();
     }
 
+    /// <summary>A switch that posts one action and the state a click turns it to.</summary>
+    /// <remarks>
+    /// <b>A button in the switch role</b>, added 2026-12-21 for BrowserAI's settings, so that a
+    /// screen reader says whether it is on, and the page's one click handler posts it as it posts
+    /// any button: <c>data-on</c> carries the state a click asks for, the opposite of the one it
+    /// shows. It is never a link.
+    /// </remarks>
+    /// <param name="id">Its id.</param>
+    /// <param name="action">The action it names.</param>
+    /// <param name="label">What it says.</param>
+    /// <param name="on">Whether it shows on.</param>
+    /// <param name="data">What else it posts, each as a <c>data-</c> attribute.</param>
+    /// <returns>The HTML.</returns>
+    internal static string Switch(string id, string action, string label, bool on, params (string Name, string Value)[] data)
+    {
+        var html = new StringBuilder("<button type=\"button\" id=\"").Append(Text(id)).Append("\" class=\"switch\" role=\"switch\" aria-checked=\"").Append(on ? "true" : "false")
+            .Append("\" data-action=\"").Append(Text(action)).Append('"');
+
+        foreach (var (name, value) in data)
+        {
+            _ = html.Append(" data-").Append(name).Append("=\"").Append(Text(value)).Append('"');
+        }
+
+        return html.Append(" data-on=\"").Append(on ? "false" : "true").Append("\"><span class=\"knob\" aria-hidden=\"true\"></span><span class=\"switch-label\">")
+            .Append(Text(label)).Append("</span></button>").ToString();
+    }
+
     /// <summary>A link that looks like a button.</summary>
     /// <param name="id">Its id.</param>
     /// <param name="href">Where it goes, already an attribute value.</param>

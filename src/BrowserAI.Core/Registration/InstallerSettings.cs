@@ -28,10 +28,18 @@ namespace BrowserAI.Registration;
 /// </remarks>
 /// <param name="DataRoot">The data root the installer named, or <see langword="null"/> for the default.</param>
 /// <param name="UpdateSource">The update source the installer named, or <see langword="null"/> for the production feed.</param>
-internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource)
+/// <param name="Homes">
+/// The client homes the installer named, or <see langword="null"/> for none: since 2026-12-21,
+/// written into the task's action and handed to RegisterAI by the test pack and a build that is
+/// not installed (<see cref="ClientHomes"/>). The shipping pack reads none.
+/// </param>
+internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource, ClientHomes? Homes = null)
 {
     /// <summary>The installer named nothing.</summary>
     public static InstallerSettings None { get; } = new(null, null);
+
+    /// <summary>The client homes, <see cref="ClientHomes.None"/> when none was named.</summary>
+    public ClientHomes HomesNamed => Homes ?? ClientHomes.None;
 
     /// <summary>
     /// The arguments a client's registration starts the relay with: <c>--mcp</c>, and
@@ -56,14 +64,19 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource)
     {
         var saved = installRoot is { Length: > 0 } root ? await SignInTask.SavedDefinitionAsync(root).ConfigureAwait(false) : null;
 
-        return new(StandardLocation.DataRootFor(packId, SignInTask.DataRootIn(saved)), SignInTask.UpdateSourceIn(saved));
+        return new(
+            StandardLocation.DataRootFor(packId, SignInTask.DataRootIn(saved)),
+            SignInTask.UpdateSourceIn(saved),
+            ClientHomes.For(packId, SignInTask.ClaudeConfigDirIn(saved), SignInTask.CodexHomeIn(saved)));
     }
 
     /// <summary>The arguments the install an image belongs to registers its relay with, as its hooks saved them.</summary>
     /// <remarks>
     /// <b>Shared since 2026-11-18</b> by the dashboard's Register and Repair, which had it to
     /// themselves from 2026-10-10, and the background's first start after an update, which
-    /// writes the entry the update hook wrote until that day (the maintainer's 174).
+    /// writes the entry the update hook wrote until that day (the maintainer's 174). <i>Corrected
+    /// 2026-12-21 (previously "and the background's first start after an update")</i>: every
+    /// start of the background reads it when it sets up an entry (<see cref="SettingsRegistration"/>).
     /// </remarks>
     /// <param name="imagePath">The running image.</param>
     /// <param name="packId">The pack id the install came from.</param>
@@ -116,10 +129,21 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource)
 
         var saved = installRoot is { Length: > 0 } root ? await SignInTask.SavedDefinitionAsync(root).ConfigureAwait(false) : null;
 
+        // The client homes the same way, since 2026-12-21: what the installer's environment
+        // names, and for a hook run without it, what the install wrote into its task. Both
+        // together or neither, so that a hook never names one home from the installer and the
+        // other from an older install.
+        var claude = environment(ClientHomes.ClaudeConfigDirVariable);
+        var codex = environment(ClientHomes.CodexHomeVariable);
+        var homes = claude is { Length: > 0 } || codex is { Length: > 0 }
+            ? ClientHomes.For(packId, claude, codex)
+            : ClientHomes.For(packId, SignInTask.ClaudeConfigDirIn(saved), SignInTask.CodexHomeIn(saved));
+
         return new(
             StandardLocation.DataRootFor(
                 packId,
                 environment(LocalAppDataPaths.RootVariable) is { Length: > 0 } named && Path.IsPathFullyQualified(named) ? named : SignInTask.DataRootIn(saved)),
-            environment(UpdateConfiguration.FeedVariable) is { Length: > 0 } source ? source : SignInTask.UpdateSourceIn(saved));
+            environment(UpdateConfiguration.FeedVariable) is { Length: > 0 } source ? source : SignInTask.UpdateSourceIn(saved),
+            homes);
     }
 }

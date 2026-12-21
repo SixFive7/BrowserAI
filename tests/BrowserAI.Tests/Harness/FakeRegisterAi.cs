@@ -27,6 +27,17 @@ namespace BrowserAI.Tests.Harness;
 /// process's environment; nothing is looked up on PATH, so a bare name is ours only by
 /// naming the command, and stale.
 /// </para>
+/// <para>
+/// <b>The approval is RegisterAI 0.4.0's rule, reduced, since 2026-12-21:</b> a client in
+/// <see cref="ReportsApproval"/>, Codex alone by default as at 0.4.0, holds a word for its
+/// user-scope entry in <see cref="Approvals"/> and reads <c>none</c> without one; every other
+/// client, scope, absent entry and foreign one reads nothing. A register with
+/// <c>--tool-approval approve</c> writes <c>approve</c> over any word, with <c>unset</c> takes
+/// <c>approve</c> away and nothing else, and with the option left out writes <c>approve</c>
+/// where there is none. A kept entry whose approval was written is <c>updated</c>; a client in
+/// <see cref="NotKeeping"/> keeps none of it and the run carries the advice
+/// <c>codex-settings-not-set</c>, the entry staying.
+/// </para>
 /// </remarks>
 internal sealed class FakeRegisterAi : IRegisterAi
 {
@@ -47,6 +58,21 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
     /// <summary>Clients whose write fails.</summary>
     public HashSet<string> Failing { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>Each client's user-scope approval, by client id: the word its entry holds; a client not named holds none.</summary>
+    public Dictionary<string, string> Approvals { get; } = [];
+
+    /// <summary>The clients RegisterAI reports an approval for: Codex alone, as at 0.4.0.</summary>
+    public HashSet<string> ReportsApproval { get; } = [with(StringComparer.Ordinal), "codex"];
+
+    /// <summary>Clients that keep no approval written to them: the write does not read back.</summary>
+    public HashSet<string> NotKeeping { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>Clients whose approval cannot be read back after a register: the run's <c>after</c> reads nothing.</summary>
+    public HashSet<string> ReadBackSpent { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>A real file standing in for a client's executable, by client id, where an arm needs one on disk.</summary>
+    public Dictionary<string, string> ClientPaths { get; } = [];
 
     /// <summary>A run that replaces the model's answer for every call, when set.</summary>
     public ToolRun? Answer { get; set; }
@@ -142,6 +168,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         var command = Command(arguments);
         var roots = Options(arguments, "--owned-root");
         var replace = arguments.Contains("--replace");
+        var approval = Option(arguments, "--tool-approval");
         var asked = Options(arguments, "--client");
         var clients = ClientIds
             .Where(client => asked.Count is 0 || asked.Contains("all") || asked.Contains(client))
@@ -151,7 +178,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         foreach (var client in clients)
         {
-            results.Add(Result(verb, client, scope, project, command, roots, replace));
+            results.Add(Result(verb, client, scope, project, command, roots, replace, approval));
         }
 
         // The version is the one the committed stamp names, so the fake reports the
@@ -188,11 +215,11 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return values;
     }
 
-    private JsonObject Result(string verb, string client, string scope, string project, string? command, List<string> roots, bool replace)
+    private JsonObject Result(string verb, string client, string scope, string project, string? command, List<string> roots, bool replace, string? approval)
     {
         var key = (client, scope, project);
         var missing = Missing.Contains(client);
-        var clientPath = missing ? null : $@"C:\fake\clients\{(client is "codex" ? "codex" : "claude")}.exe";
+        var clientPath = missing ? null : ClientPaths.GetValueOrDefault(client) ?? $@"C:\fake\clients\{(client is "codex" ? "codex" : "claude")}.exe";
         var config = scope is "project"
             ? (client is "codex" ? Path.Combine(project, ".codex", "config.toml") : Path.Combine(project, ".mcp.json"))
             : (client is "codex" ? @"C:\fake\profile\.codex\config.toml" : @"C:\fake\profile\.claude.json");
@@ -202,7 +229,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             : Entries.TryGetValue(key, out var entry) ? Classify(client, entry, command, roots)
             : "absent";
 
-        var before = Entry(state, Entries.GetValueOrDefault(key), client, roots);
+        var before = Entry(state, Entries.GetValueOrDefault(key), client, roots, ApprovalReading(client, scope, state));
 
         if (verb is "status")
         {
@@ -257,6 +284,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         };
 
         string? said = null;
+        var advice = new JsonArray();
 
         if (action is "added" or "replaced" or "removed" && Failing.Contains(client))
         {
@@ -271,9 +299,58 @@ internal sealed class FakeRegisterAi : IRegisterAi
         else if (action is "removed")
         {
             _ = Entries.Remove(key);
+
+            if (scope is "user")
+            {
+                _ = Approvals.Remove(client);
+            }
+        }
+
+        // RegisterAI 0.4.0's approval: written beside the entry, at user scope, for a client it
+        // reports one for, and kept or not by the client.
+        if (verb is "register" && scope is "user" && ReportsApproval.Contains(client) && action is "added" or "replaced" or "none")
+        {
+            var held = Approvals.GetValueOrDefault(client);
+            var wanted = approval switch
+            {
+                ApprovalWords.Approve => ApprovalWords.Approve,
+                ApprovalWords.Unset => held is ApprovalWords.Approve ? null : held,
+                null => held ?? ApprovalWords.Approve,
+                _ => approval,
+            };
+
+            if (!string.Equals(wanted, held, StringComparison.Ordinal))
+            {
+                if (NotKeeping.Contains(client))
+                {
+                    advice.Add(SettingsNotSet());
+                }
+                else
+                {
+                    if (wanted is null)
+                    {
+                        _ = Approvals.Remove(client);
+                    }
+                    else
+                    {
+                        Approvals[client] = wanted;
+                    }
+
+                    if (action is "none")
+                    {
+                        action = "updated";
+                    }
+                }
+            }
+
+            if (ReadBackSpent.Contains(client) && advice.Count is 0)
+            {
+                advice.Add(SettingsNotSet());
+            }
         }
 
         var afterState = Entries.TryGetValue(key, out var now) ? Classify(client, now, command, roots) : "absent";
+        var afterApproval = verb is "register" && ReadBackSpent.Contains(client) ? null : ApprovalReading(client, scope, afterState);
 
         return new JsonObject
         {
@@ -284,22 +361,37 @@ internal sealed class FakeRegisterAi : IRegisterAi
             ["config"] = config,
             ["before"] = before,
             ["action"] = action,
-            ["after"] = action is "failed" ? before.DeepClone() : Entry(afterState, Entries.GetValueOrDefault(key), client, roots),
+            ["after"] = action is "failed" ? before.DeepClone() : Entry(afterState, Entries.GetValueOrDefault(key), client, roots, afterApproval),
             ["ran"] = new JsonArray(),
             ["said"] = said,
-            ["advice"] = new JsonArray(),
+            ["advice"] = advice,
             ["manual"] = $"{(client is "codex" ? "codex" : "claude")} mcp {(verb is "register" ? "add" : "remove")} browserai",
             ["error"] = error,
         };
     }
 
-    private static JsonObject Entry(string state, string? command, string client, IReadOnlyList<string>? roots = null) => new()
+    private static JsonObject Entry(string state, string? command, string client, IReadOnlyList<string>? roots = null, string? toolApproval = null) => new()
     {
         ["state"] = state,
         ["command"] = command,
         ["args"] = new JsonArray(),
         ["env"] = new JsonArray(),
         ["resolvesTo"] = command is null ? null : Resolve(command, client, roots),
+        ["toolApproval"] = toolApproval,
+    };
+
+    /// <summary>What an entry reads about its approval, as RegisterAI 0.4.0 reports it.</summary>
+    private string? ApprovalReading(string client, string scope, string state) =>
+        scope is "user" && ReportsApproval.Contains(client) && state is "ours" or "ours-stale"
+            ? Approvals.GetValueOrDefault(client) ?? ApprovalWords.None
+            : null;
+
+    /// <summary>The advice RegisterAI 0.4.0 gives when a setting it wrote does not read back.</summary>
+    private static JsonObject SettingsNotSet() => new()
+    {
+        ["code"] = "codex-settings-not-set",
+        ["text"] = "A Codex setting that was asked for does not read back as written. The entry itself is registered.",
+        ["command"] = null,
     };
 
     private static string Classify(string client, string entry, string? command, List<string> roots)

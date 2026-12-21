@@ -54,6 +54,18 @@ internal enum RegistrationIntent
 
     /// <summary>An uninstall. The entry goes, and its absence is not a failure.</summary>
     Uninstall,
+
+    /// <summary>
+    /// A start of the background program: each client's entry is made to follow BrowserAI's
+    /// settings, and nothing that already does is written (229, 2026-12-15).
+    /// </summary>
+    Start,
+
+    /// <summary>
+    /// A person changed a setting on the page: the entries are made to follow it, the same way
+    /// a start does, and an approval that did not take before is tried again.
+    /// </summary>
+    Settings,
 }
 
 /// <summary>What one registration pass concluded.</summary>
@@ -64,6 +76,12 @@ internal enum RegistrationStatus
 
     /// <summary>An entry was already there and was deliberately left alone.</summary>
     AlreadyRegistered,
+
+    /// <summary>
+    /// An entry of ours was kept, and one of its settings was written and reads back: since
+    /// RegisterAI 0.4.0, its approval (231 b and 232 b, 2026-12-21).
+    /// </summary>
+    Updated,
 
     /// <summary>The entry was removed.</summary>
     Unregistered,
@@ -100,7 +118,19 @@ internal enum RegistrationStatus
 /// reported one. Added 2026-10-03, for the sentence after a Codex project
 /// registration, which names what its bare name finds.
 /// </param>
-internal sealed record RegistrationReport(RegistrationStatus Status, string Detail, string? ClientPath, string? Command, string? ResolvesTo = null)
+/// <param name="ToolApproval">
+/// What the entry reads about its approval afterwards, as RegisterAI reported it
+/// (<see cref="ToolEntry.ToolApproval"/>), or <see langword="null"/>. Added 2026-12-21.
+/// </param>
+/// <param name="Advice">What RegisterAI advised about the run, or <see langword="null"/> for nothing. Added 2026-12-21.</param>
+internal sealed record RegistrationReport(
+    RegistrationStatus Status,
+    string Detail,
+    string? ClientPath,
+    string? Command,
+    string? ResolvesTo = null,
+    string? ToolApproval = null,
+    IReadOnlyList<ToolAdvice>? Advice = null)
 {
     /// <summary>
     /// Whether the pass left the machine in the state it was asked for.
@@ -131,7 +161,8 @@ internal sealed record RegistrationReport(RegistrationStatus Status, string Deta
 /// </remarks>
 internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
 {
-    /// <summary>Where nothing outside BrowserAI limits the wait: the page, the status read, a folder link and the background's pass after an update.</summary>
+    /// <summary>Where nothing outside BrowserAI limits the wait: the page, the status read, a folder link and the pass every start of the background runs.</summary>
+    /// <remarks><i>Corrected 2026-12-21 (previously "and the background's pass after an update"), the maintainer's 229.</i></remarks>
     public static RegistrationBudget Unbounded { get; } = new(ProcessBounds.RegisterAiTimeout, ProcessBounds.RegisterAiBudget);
 
     /// <summary>The install hook, inside Velopack's 30 s with the sign-in task after it.</summary>
@@ -194,7 +225,10 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
 /// two client calls of ten seconds each used to be able to outlast the fifteen the
 /// update hook gets. ⚠️ <i>Since 2026-11-18, the maintainer's 174</i>: a caller passes its
 /// own <see cref="RegistrationBudget"/>, a hook one sized against Velopack's limit for it,
-/// and the update hook runs no pass at all (<see cref="AfterUpdateRegistration"/>).
+/// and the update hook runs no pass at all: every start of the background follows the
+/// settings with RegisterAI's own budget (<see cref="SettingsRegistration"/>). <i>Corrected
+/// 2026-12-21 (previously "(<c>AfterUpdateRegistration</c>)"), when that pass replaced the one
+/// the first start after an update ran.</i>
 /// </para>
 /// <para>
 /// ⚠️ <b>One behaviour changed with the switch, by the maintainer's decision Q347,
@@ -235,6 +269,7 @@ internal static class McpRegistrar
     /// <param name="replace">Whether an entry of ours that already matches is rewritten.</param>
     /// <param name="commandArguments">The arguments the command is registered with, or <see langword="null"/> for the target's own, <c>--mcp</c>.</param>
     /// <param name="budget">What the run may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/>.</param>
+    /// <param name="toolApproval">The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/> to leave it out (<see cref="RegistrationSettings.ApprovalWord"/>).</param>
     /// <returns>What happened. Never <see langword="null"/>, never throws.</returns>
     public static async Task<RegistrationReport> ApplyAsync(
         RegistrationClient who,
@@ -244,11 +279,12 @@ internal static class McpRegistrar
         ILogger logger,
         bool replace = false,
         IReadOnlyList<string>? commandArguments = null,
-        RegistrationBudget? budget = null)
+        RegistrationBudget? budget = null,
+        string? toolApproval = null)
     {
         ArgumentNullException.ThrowIfNull(who);
 
-        return (await ApplyAsync([who], intent, imagePath, tool, logger, replace, commandArguments, budget).ConfigureAwait(false))[0].Report;
+        return (await ApplyAsync([who], intent, imagePath, tool, logger, replace, commandArguments, budget, toolApproval).ConfigureAwait(false))[0].Report;
     }
 
     /// <summary>Runs one user-scope pass for several clients, with one run of RegisterAI.</summary>
@@ -260,6 +296,12 @@ internal static class McpRegistrar
     /// <param name="replace">Whether an entry of ours that already matches is rewritten.</param>
     /// <param name="commandArguments">The arguments the command is registered with, or <see langword="null"/> for the target's own, <c>--mcp</c>.</param>
     /// <param name="budget">What the run may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/>.</param>
+    /// <param name="toolApproval">
+    /// The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/>
+    /// to leave it out. Every register carries it, for every client and scope, since
+    /// 2026-12-21 (231 b and 232 b): RegisterAI takes it where it has nothing to set. An
+    /// unregister never carries it.
+    /// </param>
     /// <returns>One pass per client, in the order given. Never throws.</returns>
     public static async Task<IReadOnlyList<ClientRegistration>> ApplyAsync(
         IReadOnlyList<RegistrationClient> clients,
@@ -269,7 +311,8 @@ internal static class McpRegistrar
         ILogger logger,
         bool replace = false,
         IReadOnlyList<string>? commandArguments = null,
-        RegistrationBudget? budget = null)
+        RegistrationBudget? budget = null,
+        string? toolApproval = null)
     {
         var limit = budget ?? RegistrationBudget.Unbounded;
 
@@ -300,7 +343,7 @@ internal static class McpRegistrar
             var arguments = commandArguments ?? target.Arguments;
             var verb = intent is RegistrationIntent.Uninstall ? "unregister" : "register";
             var run = await tool.RunAsync(
-                Arguments(verb, clients, "user", project: null, target.InstallRoot, replace, pathFolder: null, command, arguments, limit.Timeout),
+                Arguments(verb, clients, "user", project: null, target.InstallRoot, replace, pathFolder: null, command, arguments, limit.Timeout, verb is "register" ? toolApproval : null),
                 limit.Wait).ConfigureAwait(false);
 
             if (!ToolDocuments.TryRead(run, out var document, out var problem))
@@ -357,6 +400,10 @@ internal static class McpRegistrar
     /// What to write, or <see langword="null"/> for this client's own spelling of the
     /// server (<see cref="RegistrationClient.ProjectCommandFor"/>).
     /// </param>
+    /// <param name="toolApproval">
+    /// The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/>
+    /// to leave it out: a project's entry carries the approval too, since 2026-12-21 (232 b).
+    /// </param>
     /// <returns>What happened. Never <see langword="null"/>, never throws.</returns>
     public static async Task<RegistrationReport> ApplyToProjectAsync(
         RegistrationClient who,
@@ -365,7 +412,8 @@ internal static class McpRegistrar
         string? imagePath,
         IRegisterAi tool,
         ILogger logger,
-        string? commandToRegister = null)
+        string? commandToRegister = null,
+        string? toolApproval = null)
     {
         ArgumentNullException.ThrowIfNull(who);
         ArgumentException.ThrowIfNullOrWhiteSpace(project);
@@ -391,7 +439,7 @@ internal static class McpRegistrar
             var pathFolder = register && IsBareName(command) ? Path.GetDirectoryName(target.Command) : null;
 
             var run = await tool.RunAsync(
-                Arguments(verb, [who], "project", project, target.InstallRoot, replace: false, pathFolder, command, target.Arguments),
+                Arguments(verb, [who], "project", project, target.InstallRoot, replace: false, pathFolder, command, target.Arguments, toolApproval: register ? toolApproval : null),
                 ToolBudget).ConfigureAwait(false);
 
             // ⚠️ A project's own advice when nothing could be read back, since 2026-10-10
@@ -433,6 +481,7 @@ internal static class McpRegistrar
     /// when registering, since 2026-10-08 (D7 a, <c>--mcp</c>), and nothing for a read.
     /// </param>
     /// <param name="timeout">RegisterAI's <c>--timeout</c>, or <see langword="null"/> for <see cref="ToolTimeout"/>.</param>
+    /// <param name="toolApproval">RegisterAI's <c>--tool-approval</c>, or <see langword="null"/> to leave it out.</param>
     /// <returns>The arguments, one element each.</returns>
     internal static List<string> Arguments(
         string verb,
@@ -444,7 +493,8 @@ internal static class McpRegistrar
         string? pathFolder,
         string? command,
         IReadOnlyList<string>? commandArguments = null,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        string? toolApproval = null)
     {
         ArgumentNullException.ThrowIfNull(clients);
 
@@ -484,6 +534,11 @@ internal static class McpRegistrar
             arguments.AddRange(["--path-folder", pathFolder]);
         }
 
+        if (toolApproval is { Length: > 0 })
+        {
+            arguments.AddRange([ApprovalWords.Option, toolApproval]);
+        }
+
         arguments.AddRange(["--timeout", (timeout ?? ToolTimeout).TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)]);
 
         if (command is { Length: > 0 })
@@ -519,12 +574,25 @@ internal static class McpRegistrar
                     RegistrationStatus.Registered,
                     $"Registered '{ServerName}' with {who.DisplayName} for this user, pointing at '{command}'. It is available in every repository and wrote no file into any of them.",
                     client,
-                    command);
+                    command,
+                    ToolApproval: result.After.ToolApproval,
+                    Advice: result.Advice);
+
+            case "updated":
+                RegistrationLog.SettingsWritten(logger, ServerName, who.DisplayName, result.After.ToolApproval ?? "<not read>");
+
+                return new RegistrationReport(
+                    RegistrationStatus.Updated,
+                    $"'{ServerName}' is registered with {who.DisplayName} at '{result.Before.Command}' and was kept, and RegisterAI changed its settings: its approval reads '{result.After.ToolApproval ?? "<not read>"}' now.",
+                    client,
+                    result.Before.Command,
+                    ToolApproval: result.After.ToolApproval,
+                    Advice: result.Advice);
 
             case "removed":
                 RegistrationLog.Unregistered(logger, ServerName);
 
-                return new RegistrationReport(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from {who.DisplayName} for this user.", client, command);
+                return new RegistrationReport(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from {who.DisplayName} for this user.", client, command, Advice: result.Advice);
 
             case "none" when intent is RegistrationIntent.Uninstall:
                 RegistrationLog.NothingToUnregister(logger, ServerName);
@@ -542,7 +610,9 @@ internal static class McpRegistrar
                     RegistrationStatus.AlreadyRegistered,
                     $"'{ServerName}' is already registered with {who.DisplayName} at '{result.Before.Command}' and was left exactly as it is.",
                     client,
-                    result.Before.Command);
+                    result.Before.Command,
+                    ToolApproval: result.After.ToolApproval,
+                    Advice: result.Advice);
 
             default:
                 return NotDone(who, intent is RegistrationIntent.Uninstall ? "unregister" : "register", result, command, arguments, logger, Foreign(who, result, command, arguments, intent is RegistrationIntent.Uninstall), removing: intent is RegistrationIntent.Uninstall);
@@ -560,7 +630,19 @@ internal static class McpRegistrar
             case "added" or "replaced":
                 RegistrationLog.Registered(logger, ServerName, command, client ?? who.Executable);
 
-                return new RegistrationReport(RegistrationStatus.Registered, $"Wrote '{file}' registering '{command}' for {who.DisplayName}.", client, command, result.After.ResolvesTo);
+                return new RegistrationReport(RegistrationStatus.Registered, $"Wrote '{file}' registering '{command}' for {who.DisplayName}.", client, command, result.After.ResolvesTo, result.After.ToolApproval, result.Advice);
+
+            case "updated":
+                RegistrationLog.SettingsWritten(logger, ServerName, who.DisplayName, result.After.ToolApproval ?? "<not read>");
+
+                return new RegistrationReport(
+                    RegistrationStatus.Updated,
+                    $"'{file}' registers '{result.Before.Command}' for {who.DisplayName}, and it was kept; RegisterAI changed its settings, and its approval reads '{result.After.ToolApproval ?? "<not read>"}' now.",
+                    client,
+                    result.Before.Command,
+                    result.Before.ResolvesTo,
+                    result.After.ToolApproval,
+                    result.Advice);
 
             case "removed":
                 RegistrationLog.Unregistered(logger, ServerName);
@@ -1001,4 +1083,91 @@ internal static partial class RegistrationLog
         Level = LogLevel.Warning,
         Message = "The MCP registration record at {Path} could not be written. The log record above is the only account of what happened.")]
     public static partial void RecordNotWritten(ILogger logger, string path, Exception failure);
+
+    /// <summary>A kept entry's settings were written, which RegisterAI does since 0.4.0 for an approval.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="server">The server's name.</param>
+    /// <param name="client">The client.</param>
+    /// <param name="approval">What its approval reads now.</param>
+    [LoggerMessage(
+        EventId = 16,
+        Level = LogLevel.Information,
+        Message = "The '{Server}' entry in {Client} was kept and its settings were written; its approval reads '{Approval}' now.")]
+    public static partial void SettingsWritten(ILogger logger, string server, string client, string approval);
+
+    /// <summary>A pass found every client's entry as the settings say, and wrote nothing.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What asked for the pass.</param>
+    [LoggerMessage(
+        EventId = 17,
+        Level = LogLevel.Information,
+        Message = "Every client's entry follows BrowserAI's settings ({Intent}), so nothing was written.")]
+    public static partial void InStep(ILogger logger, RegistrationIntent intent);
+
+    /// <summary>
+    /// A pass had nothing to write, and a client does not follow the settings: another install's
+    /// entry stands there, or its configuration could not be read or answered.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="clients">The clients that do not follow, by name.</param>
+    /// <param name="intent">What asked for the pass.</param>
+    /// <param name="why">What each of them reads.</param>
+    [LoggerMessage(
+        EventId = 23,
+        Level = LogLevel.Warning,
+        Message = "BrowserAI could not make {Clients} follow its settings ({Intent}), and nothing was written: {Why}")]
+    public static partial void NotInStep(ILogger logger, string clients, RegistrationIntent intent, string why);
+
+    /// <summary>A pass looked at no client, and why.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What asked for the pass.</param>
+    /// <param name="why">Why nothing was looked at.</param>
+    [LoggerMessage(
+        EventId = 18,
+        Level = LogLevel.Information,
+        Message = "BrowserAI's settings were not followed ({Intent}): {Why}")]
+    public static partial void NotFollowed(ILogger logger, RegistrationIntent intent, string why);
+
+    /// <summary>The settings file could not be read, so a pass changes nothing until it can.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What asked for the pass.</param>
+    /// <param name="why">Why it could not be read.</param>
+    [LoggerMessage(
+        EventId = 19,
+        Level = LogLevel.Warning,
+        Message = "BrowserAI's settings could not be read, so nothing was set up or removed ({Intent}): {Why}")]
+    public static partial void SettingsUnreadable(ILogger logger, RegistrationIntent intent, string why);
+
+    /// <summary>A build that is not installed follows nothing.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="refusal">Why it is not a target.</param>
+    [LoggerMessage(
+        EventId = 20,
+        Level = LogLevel.Debug,
+        Message = "This BrowserAI is not installed, so no client's entry is set up or removed: {Refusal}")]
+    public static partial void NotInstalledFollowsNothing(ILogger logger, string refusal);
+
+    /// <summary>A client did not keep the approval it was asked for, which is remembered.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="client">The client.</param>
+    /// <param name="clientPath">Its executable.</param>
+    /// <param name="asked">The word asked for.</param>
+    /// <param name="reads">What its entry reads now.</param>
+    /// <param name="advice">What RegisterAI advised.</param>
+    [LoggerMessage(
+        EventId = 21,
+        Level = LogLevel.Information,
+        Message = "{Client} at '{ClientPath}' did not keep the approval asked for ({Asked}), and its entry reads '{Reads}'. A start does not ask again until the client, the setting or BrowserAI changes. RegisterAI said: {Advice}")]
+    public static partial void NotKept(ILogger logger, string client, string clientPath, string asked, string reads, string advice);
+
+    /// <summary>A client that did not keep its approval was not asked again, nothing having changed.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="client">The client.</param>
+    /// <param name="clientPath">Its executable.</param>
+    /// <param name="since">When it did not keep it.</param>
+    [LoggerMessage(
+        EventId = 22,
+        Level = LogLevel.Debug,
+        Message = "{Client} at '{ClientPath}' did not keep the approval asked for on {Since}, and nothing has changed since, so it was not asked again.")]
+    public static partial void StillNotKept(ILogger logger, string client, string clientPath, DateTimeOffset since);
 }

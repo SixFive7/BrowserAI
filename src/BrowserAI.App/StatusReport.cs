@@ -40,14 +40,21 @@ internal static class StatusReport
 {
     /// <summary>The schema version this build writes and reads.</summary>
     /// <remarks>
+    /// <para>
     /// <b>3 since 2026-09-24</b>, when the window stopped being about one client:
     /// <c>clientPath</c>, <c>clientFound</c>, <c>userScope</c> and
     /// <c>projectScope</c> moved into a <c>clients</c> array, one entry per
     /// client, and nothing at the top level describes a client any more.
     /// <i>Corrected 2026-09-24 (previously <c>2</c> since 2026-09-16, when
     /// <c>apartment</c> was added; and <c>1</c> before that.)</i>
+    /// </para>
+    /// <para>
+    /// <b>4 since 2026-12-21</b> <i>(previously <c>3</c>)</i>: each scope carries what its entry
+    /// reads about asking before a tool is used, <c>toolApproval</c>, and the top level carries
+    /// BrowserAI's <c>settings</c>, which every start follows, or why they could not be read.
+    /// </para>
     /// </remarks>
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
 
     /// <summary>Writes the report.</summary>
     /// <param name="state">What to write.</param>
@@ -118,6 +125,9 @@ internal static class StatusReport
             writer.WriteString("status", state.StatusSentence());
             WriteNullable(writer, "lastUpdateCheck", state.LastUpdateCheck);
 
+            writer.WritePropertyName("settings");
+            WriteSettings(writer, state.Settings);
+
             // ⚠️ ONE ENTRY PER CLIENT -- 2026-09-24. This file is the support
             // artifact somebody attaches when they say it is not working, and
             // with two clients the useful sentence is almost always about which
@@ -171,7 +181,37 @@ internal static class StatusReport
         writer.WriteString("file", view.File);
         WriteNullable(writer, "command", view.Command);
         writer.WriteString("ownership", view.Ownership.ToString());
+        WriteNullable(writer, "toolApproval", view.ToolApproval);
         WriteNullable(writer, "unreadable", view.Unreadable);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>BrowserAI's settings as the settings file holds them, or why it could not be read, or <see langword="null"/> where it was not.</summary>
+    private static void WriteSettings(Utf8JsonWriter writer, RegistrationSettingsReading? reading)
+    {
+        if (reading is not { } read)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+
+        writer.WriteStartObject();
+
+        if (read.Settings is { } settings)
+        {
+            writer.WritePropertyName("setUpIn");
+            writer.WriteStartObject();
+
+            foreach (var who in RegistrationClient.All)
+            {
+                writer.WriteBoolean(who.Key, settings.IsSetUpIn(who));
+            }
+
+            writer.WriteEndObject();
+            writer.WriteString("toolsWithoutAsking", RegistrationSettingsFile.WordOf(settings.ToolsWithoutAsking));
+        }
+
+        WriteNullable(writer, "unreadable", read.Unreadable);
         writer.WriteEndObject();
     }
 

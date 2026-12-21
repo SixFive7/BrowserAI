@@ -376,8 +376,11 @@ internal sealed partial class RealInstallerTests
         try
         {
             // The key's own root first, then the root the key no longer names.
-            await InstallTwoRootsAndUninstall(setup, namedRootFirst.Path, namedRootSecond.Path, uninstallTheNamedRootFirst: true, logs.Path, dataRoot.Path);
-            await InstallTwoRootsAndUninstall(setup, otherRootFirst.Path, otherRootSecond.Path, uninstallTheNamedRootFirst: false, logs.Path, dataRoot.Path);
+            // The two homes the scope above names, which the installer reads once.
+            var homes = new ClientHomes(clientConfig.Path, Path.Combine(clientConfig.Path, "codex"));
+
+            await InstallTwoRootsAndUninstall(setup, namedRootFirst.Path, namedRootSecond.Path, uninstallTheNamedRootFirst: true, logs.Path, dataRoot.Path, homes);
+            await InstallTwoRootsAndUninstall(setup, otherRootFirst.Path, otherRootSecond.Path, uninstallTheNamedRootFirst: false, logs.Path, dataRoot.Path, homes);
         }
         finally
         {
@@ -414,6 +417,7 @@ internal sealed partial class RealInstallerTests
     /// <param name="uninstallTheNamedRootFirst">Whether the first uninstall is the root the key names.</param>
     /// <param name="logs">Where Velopack's own logs go.</param>
     /// <param name="dataRoot">The scratch data root the installer named, which each task's action carries.</param>
+    /// <param name="homes">The scratch client homes the installer named, which each task's action carries since 2026-12-21.</param>
     /// <returns>The assertion task.</returns>
     private static async Task InstallTwoRootsAndUninstall(
         string setup,
@@ -421,7 +425,8 @@ internal sealed partial class RealInstallerTests
         string second,
         bool uninstallTheNamedRootFirst,
         string logs,
-        string dataRoot)
+        string dataRoot,
+        ClientHomes homes)
     {
         var order = uninstallTheNamedRootFirst ? "named-first" : "other-first";
 
@@ -449,7 +454,9 @@ internal sealed partial class RealInstallerTests
         // take each off with its root. Corrected 2026-10-09 (previously "starting that
         // root's app with the sign-in argument", `--sign-in $(Arg0)`): the task starts
         // the resident background since S a.
-        var background = SignInTask.ArgumentsFor(dataRoot, updateSource: null);
+        // ⚠️ And the client homes the installer named, since 2026-12-21: the test pack's
+        // background hands exactly those to RegisterAI (ClientHomes).
+        var background = SignInTask.ArgumentsFor(dataRoot, updateSource: null, homes);
 
         await Assert.That(await SignInCommandOfAsync(first, background)).IsEqualTo(Path.Combine(first, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
         await Assert.That(await SignInCommandOfAsync(second, background)).IsEqualTo(Path.Combine(second, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
@@ -1004,7 +1011,7 @@ internal sealed partial class RealInstallerTests
         // id, under the user's own classes, starting the one executable.
         var app = Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
         var taskName = SignInTask.NameFor(ReleaseLayout.TestPackId, installRoot.Path);
-        var action = SignInTask.ArgumentsFor(dataRoot.Path, sandbox.UpdateFeed);
+        var action = SignInTask.ArgumentsFor(dataRoot.Path, sandbox.UpdateFeed, new ClientHomes(sandbox.ClaudeConfig, sandbox.CodexHome));
         var task = await StoredTaskOfAsync(taskName);
         var saved = Path.Combine(installRoot.Path, SignInTask.SavedDefinitionFileName);
         var kept = File.Exists(saved) ? StoredTask.Parse(await File.ReadAllTextAsync(saved)) : null;

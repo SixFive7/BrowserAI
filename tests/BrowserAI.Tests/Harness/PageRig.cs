@@ -338,9 +338,50 @@ internal sealed class FakeRegistration : IPageRegistration
         return State is { } state ? Task.FromResult(state) : Task.FromException<AppState>(new InvalidOperationException("The registration could not be read."));
     }
 
-    public Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken) => Act("register", who, null);
+    /// <summary>BrowserAI's settings as a read answers them, and as every change leaves them.</summary>
+    public RegistrationSettingsReading Settings { get; set; } = new(RegistrationSettings.Defaults, null);
 
-    public Task<RegistrationReport> UnregisterAsync(RegistrationClient who, CancellationToken cancellationToken) => Act("unregister", who, null);
+    /// <summary>What a change of the settings concludes, handed the settings after it; by default every app in step.</summary>
+    public Func<RegistrationSettings, FollowOutcome> Follow { get; set; } =
+        _ => new FollowOutcome(RegistrationIntent.Settings, DateTimeOffset.UnixEpoch, null, [], Wrote: false);
+
+    /// <inheritdoc />
+    public event Action? Followed;
+
+    /// <inheritdoc />
+    public FollowOutcome? LastFollow { get; set; }
+
+    /// <summary>Raises <see cref="Followed"/>, as a start's pass does when it ends.</summary>
+    /// <param name="outcome">What the pass concluded.</param>
+    public void RaiseFollowed(FollowOutcome outcome)
+    {
+        LastFollow = outcome;
+        Followed?.Invoke();
+    }
+
+    public Task<RegistrationSettingsReading> ReadSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(Settings);
+
+    public Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        if (Settings.Settings is not { } current)
+        {
+            return Task.FromResult(new FollowOutcome(RegistrationIntent.Settings, DateTimeOffset.UnixEpoch, Settings.Unreadable, [], Wrote: false));
+        }
+
+        var next = change(current);
+
+        Settings = new RegistrationSettingsReading(next, null);
+        Actions.Enqueue(("settings", string.Empty, null));
+
+        var outcome = Follow(next);
+
+        RaiseFollowed(outcome);
+        return Task.FromResult(outcome);
+    }
+
+    public Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken) => Act("register", who, null);
 
     public Task<RegistrationReport> RegisterInProjectAsync(RegistrationClient who, string folder, string command, CancellationToken cancellationToken) =>
         Act("register-in-project", who, folder);

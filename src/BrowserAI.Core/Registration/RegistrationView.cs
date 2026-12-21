@@ -99,10 +99,17 @@ internal enum RegistrationOwnership
 /// The file <paramref name="Command"/> resolves to, the way its client resolves it,
 /// when RegisterAI found one. Added 2026-10-03.
 /// </param>
+/// <param name="ToolApproval">
+/// What the entry reads about its approval, RegisterAI's <c>toolApproval</c>
+/// (<see cref="ToolEntry.ToolApproval"/>): <c>approve</c>, <c>none</c>, another word as the
+/// client has it, or <see langword="null"/> where it is not handled or not known. Added
+/// 2026-12-21, for the page's reading of each client (231 b and 232 b).
+/// </param>
 internal sealed record RegistrationView(
     RegistrationScope Scope,
     string File,
     string? Command,
     RegistrationOwnership Ownership,
     string? Unreadable,
-    string? ResolvesTo = null);
+    string? ResolvesTo = null,
+    string? ToolApproval = null);

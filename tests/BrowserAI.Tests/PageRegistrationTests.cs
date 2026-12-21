@@ -58,6 +58,10 @@ internal sealed class PageRegistrationTests
     /// rendering found the window's first run saying every client had been
     /// registered whatever had happened; the tab says what each client has, read.
     /// </para>
+    /// <para>
+    /// <i>Added 2026-12-21 by addition, the maintainer's 229:</i> each app's card carries its
+    /// switch. Red against a page without it: the card carried none.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -73,6 +77,7 @@ internal sealed class PageRegistrationTests
             RegistrationClient.ClaudeCode,
             server,
             RegistrationOwnership.OursAndPresent,
+            toolApproval: ApprovalWords.Approve,
             projectDirectory: project.Path,
             projectScope: new RegistrationView(
                 RegistrationScope.Project,
@@ -104,8 +109,19 @@ internal sealed class PageRegistrationTests
 
         // The set-up button's label follows the state, and each names its app.
         await Assert.That(html).Contains(Button("register", "claude-code", "Set up again for all my Claude Code projects"));
-        await Assert.That(html).Contains(Button("unregister", "claude-code", "Remove BrowserAI from Claude Code"));
         await Assert.That(html).Contains(Button("unregister-from-project", "claude-code", "Remove BrowserAI from that project for Claude Code"));
+
+        // ⚠️ Each app's switch, and the one for asking, since 2026-12-21 (229, 231 b, 232 b):
+        // removing BrowserAI from all of an app's projects is that app's switch turned off, so no
+        // button does it, and what an entry reads about asking is on its app's card. Planted red
+        // against the page without the switches.
+        await Assert.That(html).Contains(SwitchOf("set-up-in", "Keep BrowserAI set up for all my Claude Code projects", on: true, "claude-code"));
+        await Assert.That(html).Contains(SwitchOf("set-up-in", "Keep BrowserAI set up for all my Codex projects", on: true, "codex"));
+        await Assert.That(html).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: true, client: null));
+        await Assert.That(html).Contains(PageContent.Text(SetupContent.ApprovalCovers));
+        await Assert.That(html).Contains(PageContent.Text("Claude Code may use every BrowserAI tool without asking."));
+        await Assert.That(html).DoesNotContain("Codex may use every BrowserAI tool");
+        await Assert.That(html).DoesNotContain("data-action=\"unregister\"");
         await Assert.That(html).Contains(PageContent.Text(RegistrationClient.ClaudeCode.ProjectFileIn(project.Path)));
         await Assert.That(html).Contains(Button("register", "codex", "Set up for all my Codex projects"));
         await Assert.That(html).Contains(Button("register-in-project", "codex", "Set up in a project for Codex"));
@@ -133,6 +149,41 @@ internal sealed class PageRegistrationTests
             await Assert.That(label).Contains(named.DisplayName).Because($"{action} for {client}");
             await Assert.That(RegistrationClient.All.Count(each => label.Contains(each.DisplayName, StringComparison.Ordinal))).IsEqualTo(1);
         }
+
+        // And every app's switch, while the one for asking names none.
+        var switches = Switches(html).ToList();
+
+        await Assert.That(switches.Count).IsEqualTo(RegistrationClient.All.Count + 1);
+
+        foreach (var (action, client, label) in switches)
+        {
+            if (action is "tools-without-asking")
+            {
+                await Assert.That(client).IsEmpty();
+                await Assert.That(RegistrationClient.All.Count(each => label.Contains(each.DisplayName, StringComparison.Ordinal))).IsEqualTo(0);
+                continue;
+            }
+
+            var named = RegistrationClient.All.Single(each => string.Equals(each.Key, client, StringComparison.Ordinal));
+
+            await Assert.That(label).Contains(named.DisplayName).Because($"{action} for {client}");
+            await Assert.That(RegistrationClient.All.Count(each => label.Contains(each.DisplayName, StringComparison.Ordinal))).IsEqualTo(1);
+        }
+
+        // An app switched off offers no set-up for all its projects, and its switch shows off.
+        registration.Settings = new RegistrationSettingsReading(RegistrationSettings.Defaults.With(RegistrationClient.Codex, on: false), null);
+
+        await Assert.That((await rig.ActAsync("""{"action":"read-registration"}""")).Status).IsEqualTo(204);
+
+        html = await StateContainingAsync(stream, "Each start of BrowserAI leaves it out of Codex");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(html!).Contains(SwitchOf("set-up-in", "Keep BrowserAI set up for all my Codex projects", on: false, "codex"));
+        await Assert.That(html).DoesNotContain("data-action=\"register\" data-client=\"codex\"");
+        await Assert.That(html).Contains(Button("register", "claude-code", "Set up again for all my Claude Code projects"));
+        await Assert.That(html).Contains(Button("register-in-project", "codex", "Set up in a project for Codex"));
+
+        registration.Settings = new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
 
         // A foreign entry and an unreadable one offer nothing for that client.
         registration.State = StateFor(
@@ -176,12 +227,15 @@ internal sealed class PageRegistrationTests
     /// <i>"One plain sentence, with the raw text, or Codex's own first error line,
     /// under "Show details"."</i> The registrar's text carries RegisterAI's error, what
     /// the client printed and the command to run by hand.
+    /// <i>Added 2026-12-21 by addition, the maintainer's 229:</i> a set-up for all the projects of
+    /// an app switched off is refused. Red against a page that ran it: the request was taken.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task AButtonRunsTheRegistrarForItsClientAndAFailureIsOneSentenceWithDetails()
     {
         using var install = await ScratchDirectory.CreateAsync("page-registration-click");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-click-data");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var server = InstalledLayout.ServerIn(install.Path);
@@ -197,7 +251,8 @@ internal sealed class PageRegistrationTests
                 ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent),
             ]);
 
-        await using var rig = await PageRig.CreateAsync(registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(state), NullLogger.Instance));
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
 
         var address = await rig.HandOutAsync(PageKind.Setup);
 
@@ -228,11 +283,13 @@ internal sealed class PageRegistrationTests
         await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
         await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(server);
 
-        // Claude Code, removed: Codex's entry is not touched.
-        await Assert.That((await rig.ActAsync("""{"action":"unregister","client":"claude-code"}""")).Status).IsEqualTo(204);
-        await Assert.That(await StateContainingAsync(stream, "BrowserAI is no longer set up in Claude Code.")).IsNotNull();
+        // Claude Code, switched off: its entry is removed, Codex's is not touched, and the
+        // switch is kept in BrowserAI's settings for every start after it.
+        await Assert.That((await rig.ActAsync("""{"action":"set-up-in","client":"claude-code","on":"false"}""")).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, "BrowserAI is no longer set up in Claude Code, and no start of BrowserAI sets it up again.")).IsNotNull();
         await Assert.That(tool.UserEntry("claude-code")).IsNull();
         await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        await Assert.That((await following.Settings.ReadAsync()).Settings!.IsSetUpIn(RegistrationClient.ClaudeCode)).IsFalse();
 
         // A failure: one sentence, and the registrar's text under Show details.
         tool.Failing.Add("codex");
@@ -249,16 +306,22 @@ internal sealed class PageRegistrationTests
         // request with no client are refused like an unknown action, and run nothing.
         var calls = tool.Calls.Count;
 
+        // A removal for all of an app's projects is its switch, so "unregister" is no action any
+        // more (2026-12-21), and a set-up for an app switched off is not offered.
         string[] refused =
         [
             """{"action":"register","client":"cursor"}""",
             """{"action":"unregister","client":"codex"}""",
             """{"action":"unregister-from-project","client":"claude-code"}""",
             """{"action":"register"}""",
-            """{"action":"register","client":"claude-code","command":"calc.exe"}""",
+            """{"action":"register","client":"claude-code"}""",
+            """{"action":"set-up-in","client":"cursor","on":"true"}""",
+            """{"action":"set-up-in","client":"codex","on":"maybe"}""",
+            """{"action":"tools-without-asking"}""",
+            """{"action":"register","client":"codex","command":"calc.exe"}""",
         ];
 
-        foreach (var body in refused.Take(4))
+        foreach (var body in refused[..^1])
         {
             var answer = await rig.ActAsync(body);
 
@@ -271,8 +334,8 @@ internal sealed class PageRegistrationTests
         // A command sent with a register is not read: the registrar composes the one it writes.
         tool.Failing.Clear();
 
-        await Assert.That((await rig.ActAsync(refused[4])).Status).IsEqualTo(204);
-        await Assert.That(await StateContainingAsync(stream, "BrowserAI is set up for all your Claude Code projects.")).IsNotNull();
+        await Assert.That((await rig.ActAsync(refused[^1])).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, "BrowserAI is set up for all your Codex projects.")).IsNotNull();
         await Assert.That(FakeRegisterAi.Command(tool.Calls[^1])).IsEqualTo(server);
     }
 
@@ -299,6 +362,7 @@ internal sealed class PageRegistrationTests
     public async Task AProjectFolderComesFromWindowsPickerAndOnlyOurEntryIsRemovedFromIt()
     {
         using var install = await ScratchDirectory.CreateAsync("page-registration-pick");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-pick-data");
         using var project = await ScratchDirectory.CreateAsync("page-registration-pick-repo");
         using var elsewhere = await ScratchDirectory.CreateAsync("page-registration-pick-other");
 
@@ -321,7 +385,8 @@ internal sealed class PageRegistrationTests
                 ClientFor(RegistrationClient.Codex, server, RegistrationOwnership.OursAndPresent),
             ]);
 
-        await using var rig = await PageRig.CreateAsync(registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(state), NullLogger.Instance));
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
 
         var address = await rig.HandOutAsync(PageKind.Setup);
 
@@ -415,6 +480,7 @@ internal sealed class PageRegistrationTests
     public async Task WhileThePickerIsOpenThePageSaysSoAndRunsNoOtherRegistration()
     {
         using var install = await ScratchDirectory.CreateAsync("page-registration-open");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-open-data");
         using var project = await ScratchDirectory.CreateAsync("page-registration-open-repo");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
@@ -429,7 +495,8 @@ internal sealed class PageRegistrationTests
                 ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent),
             ]);
 
-        await using var rig = await PageRig.CreateAsync(registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(state), NullLogger.Instance));
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
 
         var address = await rig.HandOutAsync(PageKind.Setup);
 
@@ -484,6 +551,250 @@ internal sealed class PageRegistrationTests
     }
 
     /// <summary>
+    /// Each switch is followed at once: the one for asking takes back or asks for the approval in
+    /// every app whose entry differs, and a project set up from the page carries what it says;
+    /// an app's own switch removes or sets up its entry, and a start after it keeps that.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The maintainer's words of 2026-12-21, verbatim:</b> <i>"231 I want this true for
+    /// everything RegisterAI registers. All mcp servers all tools, all projects."</i> A project
+    /// set up from the page is the one place BrowserAI writes a project's entry, so it passes the
+    /// approval too; a start changes no project's entry.
+    /// </para>
+    /// <para>
+    /// Red against a registrar whose project setup passed no approval: the project's call
+    /// carried no <c>--tool-approval</c>.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheSwitchesAreFollowedAtOnceAndAProjectSetUpCarriesTheApproval()
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-switches");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-switches-data");
+        using var project = await ScratchDirectory.CreateAsync("page-registration-switches-repo");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+
+        tool.Register("claude-code", server);
+        tool.Register("codex", server);
+        tool.Approvals["codex"] = ApprovalWords.Approve;
+
+        var state = StateFor(
+            install.Path,
+            server,
+            [
+                ClientFor(RegistrationClient.ClaudeCode, server, RegistrationOwnership.OursAndPresent),
+                ClientFor(RegistrationClient.Codex, server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Approve),
+            ]);
+
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, "Codex may use every BrowserAI tool without asking.")).IsNotNull();
+
+        // Switched off: the approval BrowserAI gave is taken back, in the app that reads it, and
+        // nothing else is run.
+        await Assert.That((await rig.ActAsync("""{"action":"tools-without-asking","on":"false"}""")).Status).IsEqualTo(204);
+
+        var html = await StateContainingAsync(stream, "BrowserAI took back the approval it gave, where it had given one.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(html!).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: false, client: null));
+
+        var taken = Changes(tool);
+
+        await Assert.That(taken.Count).IsEqualTo(1);
+        await Assert.That(FakeRegisterAi.Option(taken[0], "--client")).IsEqualTo("codex");
+        await Assert.That(FakeRegisterAi.Option(taken[0], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Unset);
+        await Assert.That(tool.Approvals.ContainsKey("codex")).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(following.Settings.Where)).Contains("\"toolsWithoutAsking\": \"off\"");
+
+        // A project set up from the page while it is off carries the word that takes an approval away.
+        rig.Host.Pick = FolderPick.Of(project.Path);
+
+        await Assert.That((await rig.ActAsync("""{"action":"register-in-project","client":"codex"}""")).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, RegistrationClient.Codex.ProjectHint)).IsNotNull();
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], "--scope")).IsEqualTo("project");
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Unset);
+
+        // Switched on: asked for again where the entry differs, and a project set up after it carries it.
+        await Assert.That((await rig.ActAsync("""{"action":"tools-without-asking","on":"true"}""")).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, "Every app BrowserAI is set up in may use its tools without asking")).IsNotNull();
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], "--client")).IsEqualTo("codex");
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Approve);
+        await Assert.That(tool.Approvals.GetValueOrDefault("codex")).IsEqualTo(ApprovalWords.Approve);
+
+        await Assert.That((await rig.ActAsync("""{"action":"register-in-project","client":"claude-code"}""")).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, RegistrationClient.ClaudeCode.ProjectHint)).IsNotNull();
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], "--client")).IsEqualTo("claude-code");
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], "--scope")).IsEqualTo("project");
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Approve);
+
+        // An app switched off loses its entry, a start after it leaves it out, and switched on
+        // again it is set up with the approval.
+        await Assert.That((await rig.ActAsync("""{"action":"set-up-in","client":"codex","on":"false"}""")).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, "BrowserAI is no longer set up in Codex, and no start of BrowserAI sets it up again.")).IsNotNull();
+        await Assert.That(tool.UserEntry("codex")).IsNull();
+
+        var changes = Changes(tool).Count;
+        var start = await following.FollowAsync(RegistrationIntent.Start);
+
+        await Assert.That(start.Wrote).IsFalse();
+        await Assert.That(Changes(tool).Count).IsEqualTo(changes);
+
+        await Assert.That((await rig.ActAsync("""{"action":"set-up-in","client":"codex","on":"true"}""")).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, "BrowserAI is set up for all your Codex projects, and each start of BrowserAI keeps it that way.")).IsNotNull();
+        await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Approve);
+    }
+
+    /// <summary>
+    /// The state that says what a switch did shows the switch turned, also when the entries had
+    /// nothing to change.
+    /// </summary>
+    /// <remarks>
+    /// Red against a page that said it before it read the settings again: the state with the
+    /// sentence still showed the switch as it was.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheStateThatSaysWhatASwitchDidShowsItTurned()
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-turned");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-turned-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+
+        // Claude Code set up, whose approval RegisterAI 0.4.0 does not read, and Codex with no entry.
+        tool.Register("claude-code", server);
+
+        var state = StateFor(
+            install.Path,
+            server,
+            [
+                ClientFor(RegistrationClient.ClaudeCode, server, RegistrationOwnership.OursAndPresent),
+                ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent),
+            ]);
+
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, "Keep BrowserAI set up for all my Codex projects")).IsNotNull();
+
+        // Codex switched off, with no entry to remove.
+        await Assert.That((await rig.ActAsync("""{"action":"set-up-in","client":"codex","on":"false"}""")).Status).IsEqualTo(204);
+
+        var html = await StateContainingAsync(stream, "BrowserAI was not set up in Codex, and no start of BrowserAI sets it up now.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(html!).Contains(SwitchOf("set-up-in", "Keep BrowserAI set up for all my Codex projects", on: false, "codex"));
+
+        // The approval switched off, with no approval to take back.
+        await Assert.That((await rig.ActAsync("""{"action":"tools-without-asking","on":"false"}""")).Status).IsEqualTo(204);
+
+        html = await StateContainingAsync(stream, "BrowserAI took back the approval it gave, where it had given one.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(html!).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: false, client: null));
+        await Assert.That(Changes(tool)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A start's pass that could not make the apps follow the settings is said on the page, as
+    /// it ends, with its reason under Show details; a pass that could is not.
+    /// </summary>
+    /// <remarks>
+    /// <b>A start is never held up by its pass</b>, so what it could not do is a page state and a
+    /// line in the log. Red against a page that did not listen for the pass's end: the state
+    /// streamed after it carried no sentence about it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AStartsPassThatCouldNotFollowTheSettingsIsSaidOnThePage()
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-followed");
+
+        _ = await InstalledLayout.CreateAsync(install.Path);
+
+        var server = InstalledLayout.ServerIn(install.Path);
+        var registration = new FakeRegistration
+        {
+            State = StateFor(
+                install.Path,
+                server,
+                [
+                    ClientFor(RegistrationClient.ClaudeCode, server, RegistrationOwnership.OursAndPresent),
+                    ClientFor(RegistrationClient.Codex, server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.None),
+                ]),
+        };
+
+        await using var rig = await PageRig.CreateAsync(registration: registration);
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+
+        var html = await StateContainingAsync(stream, "Codex's entry for BrowserAI sets no approval, so Codex asks as its own settings say.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(html!).Contains(PageContent.Text("RegisterAI does not report whether Claude Code asks before it uses a BrowserAI tool."));
+        await Assert.That(html).DoesNotContain("did not make the apps follow these settings");
+
+        registration.RaiseFollowed(new FollowOutcome(RegistrationIntent.Start, DateTimeOffset.Now, "BrowserAI is stopping, so nothing was set up or removed.", [], Wrote: false));
+
+        html = await StateContainingAsync(stream, "BrowserAI did not make the apps follow these settings.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(html!).Contains("<summary id=\"d-followed-s\">Show details</summary><pre>BrowserAI is stopping, so nothing was set up or removed.</pre>");
+    }
+
+    /// <summary>
+    /// What an app's entry reads about asking is one sentence on its card for an entry of this
+    /// install's, and none for an app with no such entry or none found.
+    /// </summary>
+    /// <remarks>
+    /// The four readings are RegisterAI 0.4.0's: <c>approve</c>, <c>none</c>, another word of the
+    /// app's own, and nothing reported. Red against a sentence that took any word for an approval.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnEntrysApprovalReadingIsOneSentenceOnItsCard()
+    {
+        const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
+
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Approve)))
+            .IsEqualTo("Codex may use every BrowserAI tool without asking.");
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndStale, toolApproval: ApprovalWords.None)))
+            .IsEqualTo("Codex's entry for BrowserAI sets no approval, so Codex asks as its own settings say.");
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndPresent, toolApproval: "prompt")))
+            .IsEqualTo("Codex's entry for BrowserAI sets its approval to 'prompt', a word of Codex's own.");
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.ClaudeCode, Server, RegistrationOwnership.OursAndPresent)))
+            .IsEqualTo("RegisterAI does not report whether Claude Code asks before it uses a BrowserAI tool.");
+
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent, toolApproval: ApprovalWords.Approve))).IsNull();
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, @"D:\else\current\BrowserAI.exe", RegistrationOwnership.Foreign, toolApproval: ApprovalWords.Approve))).IsNull();
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndPresent, clientPath: null, toolApproval: ApprovalWords.Approve))).IsNull();
+    }
+
+    /// <summary>
     /// Register and Repair write the arguments the install itself registers with: the
     /// data root an install made with <c>BROWSERAI_ROOT</c> names, read from the
     /// definition its hooks saved, so a repair keeps it; an install that named none
@@ -499,6 +810,7 @@ internal sealed class PageRegistrationTests
     public async Task RegisterAndRepairKeepTheDataRootTheInstallRegistersWith()
     {
         using var install = await ScratchDirectory.CreateAsync("page-registration-root");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-root-data");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var server = InstalledLayout.ServerIn(install.Path);
@@ -515,7 +827,8 @@ internal sealed class PageRegistrationTests
                 ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent),
             ]);
 
-        await using var rig = await PageRig.CreateAsync(registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(state), NullLogger.Instance));
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
 
         var address = await rig.HandOutAsync(PageKind.Setup);
 
@@ -628,6 +941,24 @@ internal sealed class PageRegistrationTests
         System.Text.RegularExpressions.Regex.Matches(html, "<button type=\"button\" id=\"[^\"]*\" class=\"[^\"]*\" data-action=\"(?<action>[a-z-]+)\" data-client=\"(?<client>[a-z-]+)\">(?<label>[^<]*)</button>")
             .Select(match => (match.Groups["action"].Value, match.Groups["client"].Value, match.Groups["label"].Value));
 
+    /// <summary>The end of one switch as <see cref="PageContent.Switch"/> writes it: whether it shows on, its action, its app's key, the state a click asks for and its label.</summary>
+    private static string SwitchOf(string action, string label, bool on, string? client) =>
+        $" aria-checked=\"{(on ? "true" : "false")}\" data-action=\"{action}\"{(client is null ? string.Empty : $" data-client=\"{client}\"")} data-on=\"{(on ? "false" : "true")}\">"
+        + $"<span class=\"knob\" aria-hidden=\"true\"></span><span class=\"switch-label\">{PageContent.Text(label)}</span></button>";
+
+    /// <summary>Every switch in a fragment: its action, its app's key or nothing, and its label.</summary>
+    private static IEnumerable<(string Action, string Client, string Label)> Switches(string html) =>
+        System.Text.RegularExpressions.Regex.Matches(html, "<button type=\"button\" id=\"[^\"]*\" class=\"switch\" role=\"switch\" aria-checked=\"(true|false)\" data-action=\"(?<action>[a-z-]+)\"( data-client=\"(?<client>[a-z-]+)\")? data-on=\"(true|false)\"><span class=\"knob\" aria-hidden=\"true\"></span><span class=\"switch-label\">(?<label>[^<]*)</span></button>")
+            .Select(match => (match.Groups["action"].Value, match.Groups["client"].Value, match.Groups["label"].Value));
+
+    /// <summary>The background's follower of the settings, over a fake RegisterAI and a scratch data root.</summary>
+    private static SettingsFollower FollowerFor(FakeRegisterAi tool, string image, string dataRoot) =>
+        new(image, tool, dataRoot, ScratchLogonTasks.AppId, "9.9.9", NullLogger.Instance);
+
+    /// <summary>The product's registrar over a fake RegisterAI, reading a state the arm built, with every change through the follower.</summary>
+    private static RegisterAiPageRegistration RegistrarFor(FakeRegisterAi tool, string image, AppState state, SettingsFollower following) =>
+        new(tool, image, () => Task.FromResult(state), NullLogger.Instance, following);
+
     /// <summary>Reads states off a stream until one carries the text.</summary>
     private static async Task<string?> StateContainingAsync(RawEventStream stream, string text)
     {
@@ -680,6 +1011,7 @@ internal sealed class PageRegistrationTests
         string? registered,
         RegistrationOwnership ownership,
         string? clientPath = @"C:\double\client.exe",
+        string? toolApproval = null,
         string? projectDirectory = null,
         RegistrationView? projectScope = null) =>
         new()
@@ -687,7 +1019,7 @@ internal sealed class PageRegistrationTests
             Client = who,
             ClientPath = clientPath,
             ServerComposed = true,
-            UserScope = new RegistrationView(RegistrationScope.User, "<constructed>", registered, ownership, null),
+            UserScope = new RegistrationView(RegistrationScope.User, "<constructed>", registered, ownership, null, ToolApproval: toolApproval),
             ProjectDirectory = projectDirectory,
             ProjectScope = projectScope,
         };

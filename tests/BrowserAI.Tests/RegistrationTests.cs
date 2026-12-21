@@ -523,7 +523,7 @@ internal sealed class RegistrationTests
         // file still carries: two outcomes cannot be summarised by one word, and
         // a boolean is the only honest reduction of them.
         await Assert.That(written).Contains("\"isWhatWasAskedFor\": true");
-        await Assert.That(written).Contains("\"schemaVersion\": 2");
+        await Assert.That(written).Contains("\"schemaVersion\": 3");
     }
 
     /// <summary>

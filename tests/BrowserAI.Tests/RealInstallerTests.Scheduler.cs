@@ -906,8 +906,8 @@ internal sealed partial class RealInstallerTests
         /// <summary>The task the install hook registers.</summary>
         public string TaskName => SignInTask.NameFor(ReleaseLayout.TestPackId, InstallRoot);
 
-        /// <summary>The task's action, as the install hook writes it from the installer's settings.</summary>
-        public string TaskAction => SignInTask.ArgumentsFor(DataRoot, Feed);
+        /// <summary>The task's action, as the install hook writes it from the installer's settings, the client homes included since 2026-12-21.</summary>
+        public string TaskAction => SignInTask.ArgumentsFor(DataRoot, Feed, new ClientHomes(ClaudeConfig, CodexHome));
 
         /// <summary>The background's pipe, for this install and this data root.</summary>
         public string Pipe => BackgroundPipe.NameFor(InstallRoot, DataRoot);

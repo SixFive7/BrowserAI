@@ -1007,6 +1007,20 @@ newest and a pin. What it cannot see is the client: which opening a real session
 takes is read in the client's own logs, with
 [the rig](docs/probes/2026-10-08-protocol-pin/README.md).
 
+⚠️ **Every background the suite starts is handed scratch client homes, and a test install
+handed none starts no RegisterAI -- *added 2026-12-21*.** Since the maintainer's 229 every
+start of the background makes the apps' entries follow BrowserAI's settings, and a read of the
+setup page runs RegisterAI's `status`. `Harness/PublishedBackground` hands each background it
+starts `--claude-config-dir` and `--codex-home`, two folders under the run's scratch root made
+once per run, the first seeded through `OnboardedClientConfig.SeedAsync` as every scratch
+configuration the suite hands Claude Code is. The published slice is not installed, so its
+start's pass sets nothing up, and a read of its setup page reads both apps there.
+`ClientHomesTests` holds the product's half: a test install handed fewer than both homes starts
+no RegisterAI for a start or a page read, one handed both hands RegisterAI exactly those, and
+the shipping install ignores both. **What no test reads is a person's own files**, so whether a
+run left them as they were is read by hand: the entries for BrowserAI in `.claude.json`,
+`.claude/settings.json` and `.codex/config.toml`, before the run and after it.
+
 
 ## The background's stop, its record and a background that is a process of its own
 

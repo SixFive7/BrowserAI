@@ -15,24 +15,38 @@ namespace BrowserAI.App.Page;
 /// </remarks>
 internal interface IPageRegistration
 {
+    /// <summary>Raised after each pass that made the entries follow the settings, a start's included.</summary>
+    event Action? Followed;
+
+    /// <summary>What the last pass that made the entries follow the settings concluded, or <see langword="null"/> before the first.</summary>
+    FollowOutcome? LastFollow { get; }
+
     /// <summary>Reads every client's registration, and the server a registration names.</summary>
     /// <param name="cancellationToken">Ends the read.</param>
     /// <returns>What is true now.</returns>
     Task<AppState> ReadAsync(CancellationToken cancellationToken);
 
-    /// <summary>Registers one client for all the person's projects, rewriting an entry of ours.</summary>
+    /// <summary>Reads BrowserAI's settings: which apps it keeps set up, and whether they may use its tools without asking.</summary>
+    /// <param name="cancellationToken">Ends the read.</param>
+    /// <returns>The settings, or why they could not be read.</returns>
+    Task<RegistrationSettingsReading> ReadSettingsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Changes BrowserAI's settings and makes every app's entry follow them.</summary>
+    /// <param name="change">What the person changed.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>What the pass concluded.</returns>
+    Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sets one client up for all the person's projects, rewriting an entry of ours, and turns
+    /// its switch on.
+    /// </summary>
     /// <param name="who">The client.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
     /// <returns>What the pass concluded.</returns>
     Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken);
 
-    /// <summary>Removes one client's registration for all the person's projects.</summary>
-    /// <param name="who">The client.</param>
-    /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>What the pass concluded.</returns>
-    Task<RegistrationReport> UnregisterAsync(RegistrationClient who, CancellationToken cancellationToken);
-
-    /// <summary>Registers one client in one project folder.</summary>
+    /// <summary>Registers one client in one project folder, with the approval the settings say.</summary>
     /// <param name="who">The client.</param>
     /// <param name="folder">The project folder a person picked.</param>
     /// <param name="command">The command the project entry names.</param>
@@ -54,8 +68,8 @@ internal interface IPageRegistration
 /// <remarks>
 /// <para>
 /// <b>Every call is the one the configuration window made, moved off a click
-/// handler.</b> <see cref="McpRegistrar.ApplyAsync(RegistrationClient, RegistrationIntent, string?, IRegisterAi, ILogger, bool, IReadOnlyList{string}?, RegistrationBudget?)"/>
-/// and <see cref="McpRegistrar.ApplyToProjectAsync(RegistrationClient, bool, string, string?, IRegisterAi, ILogger, string?)"/>
+/// handler.</b> <see cref="McpRegistrar.ApplyAsync(RegistrationClient, RegistrationIntent, string?, IRegisterAi, ILogger, bool, IReadOnlyList{string}?, RegistrationBudget?, string?)"/>
+/// and <see cref="McpRegistrar.ApplyToProjectAsync(RegistrationClient, bool, string, string?, IRegisterAi, ILogger, string?, string?)"/>
 /// start RegisterAI and wait for it within <see cref="McpRegistrar.ToolBudget"/>, and
 /// each is awaited, so no request thread of Kestrel's that the page is waiting on
 /// waits for RegisterAI. <i>Corrected 2026-10-11 (previously "so each runs on the thread
@@ -69,6 +83,13 @@ internal interface IPageRegistration
 /// person who clicks it wants the product's version back.
 /// </para>
 /// <para>
+/// <b>Every change goes through the background's <see cref="SettingsFollower"/> since
+/// 2026-12-21</b>, so that a start's pass and a click never run RegisterAI at once, a set-up
+/// turns its app's switch on, and every register carries the approval the settings say, for
+/// all projects and in one (231 b and 232 b). A removal for all of an app's projects is its
+/// switch turned off, which every later start follows, so the page has no other.
+/// </para>
+/// <para>
 /// <b>The image path and the read are handed in</b>, the seam the window's session
 /// had since Q289 b, so the suite drives the real registrar against an in-process
 /// RegisterAI, a scratch install and a state it built. The product passes
@@ -79,8 +100,19 @@ internal interface IPageRegistration
 /// <param name="imagePath">This process's own image, which every registration is judged from.</param>
 /// <param name="read">Reads every client's registration; it starts RegisterAI, and is awaited.</param>
 /// <param name="logger">Where the registrar reports.</param>
-internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? imagePath, Func<Task<AppState>> read, ILogger logger) : IPageRegistration
+/// <param name="following">The background's follower of the settings, whose gate every change takes.</param>
+internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? imagePath, Func<Task<AppState>> read, ILogger logger, SettingsFollower following) : IPageRegistration
 {
+    /// <inheritdoc />
+    public event Action? Followed
+    {
+        add => following.Changed += value;
+        remove => following.Changed -= value;
+    }
+
+    /// <inheritdoc />
+    public FollowOutcome? LastFollow => following.Last;
+
     /// <inheritdoc />
     public async Task<AppState> ReadAsync(CancellationToken cancellationToken)
     {
@@ -89,32 +121,55 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
     }
 
     /// <inheritdoc />
-    public async Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken)
+    public async Task<RegistrationSettingsReading> ReadSettingsAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return await McpRegistrar.ApplyAsync(who, RegistrationIntent.Install, imagePath, tool, logger, replace: true, await RelayArgumentsAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        return await following.Settings.ReadAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public async Task<RegistrationReport> UnregisterAsync(RegistrationClient who, CancellationToken cancellationToken)
+    public async Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return await McpRegistrar.ApplyAsync(who, RegistrationIntent.Uninstall, imagePath, tool, logger).ConfigureAwait(false);
+        return await following.ChangeAsync(change).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(who);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return await following.RunAsync(
+            settings => settings.With(who, on: true),
+            async settings => await McpRegistrar.ApplyAsync(who, RegistrationIntent.Install, imagePath, tool, logger, replace: true, await RelayArgumentsAsync().ConfigureAwait(false), toolApproval: settings.ApprovalWord).ConfigureAwait(false),
+            why => Refused(why)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async Task<RegistrationReport> RegisterInProjectAsync(RegistrationClient who, string folder, string command, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return await McpRegistrar.ApplyToProjectAsync(who, register: true, folder, imagePath, tool, logger, command).ConfigureAwait(false);
+
+        return await following.RunAsync(
+            change: null,
+            async settings => await McpRegistrar.ApplyToProjectAsync(who, register: true, folder, imagePath, tool, logger, command, settings.ApprovalWord).ConfigureAwait(false),
+            why => Refused(why)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async Task<RegistrationReport> UnregisterFromProjectAsync(RegistrationClient who, string folder, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return await McpRegistrar.ApplyToProjectAsync(who, register: false, folder, imagePath, tool, logger).ConfigureAwait(false);
+
+        return await following.RunAsync(
+            change: null,
+            async _ => await McpRegistrar.ApplyToProjectAsync(who, register: false, folder, imagePath, tool, logger).ConfigureAwait(false),
+            why => Refused(why)).ConfigureAwait(false);
     }
+
+    /// <summary>A change that did not run, as the page reports one that failed.</summary>
+    private static RegistrationReport Refused(string why) => new(RegistrationStatus.Failed, why, null, null);
 
     /// <summary>The arguments this install registers its relay with, read as its hooks wrote them.</summary>
     /// <remarks>
@@ -169,7 +224,7 @@ internal static class RegistrationNotes
 
         return report.Status switch
         {
-            RegistrationStatus.Registered => new PageNote($"BrowserAI is set up for all your {app} projects. {who.RestartHint}", report.Detail),
+            RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote($"BrowserAI is set up for all your {app} projects. {who.RestartHint}", report.Detail),
             RegistrationStatus.Unregistered => new PageNote($"BrowserAI is no longer set up in {app}. {who.RestartHint}", report.Detail),
             RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up for all your {app} projects, so nothing changed.", report.Detail),
             RegistrationStatus.NothingToUnregister => new PageNote($"BrowserAI was not set up in {app}, so nothing was removed.", report.Detail),
@@ -199,7 +254,7 @@ internal static class RegistrationNotes
 
         return report.Status switch
         {
-            RegistrationStatus.Registered => new PageNote(
+            RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote(
                 $"BrowserAI is set up in that project for {app}." + (note is { Length: > 0 } said ? " " + said : string.Empty) + " " + who.ProjectHint + " " + who.RestartHint,
                 report.Detail),
             RegistrationStatus.Unregistered => new PageNote($"BrowserAI is no longer set up in that project for {app}. {who.RestartHint}", report.Detail),
@@ -209,6 +264,77 @@ internal static class RegistrationNotes
                 ? $"BrowserAI could not set itself up in that project for {app}."
                 : $"BrowserAI could not remove itself from that project for {app}."),
         };
+    }
+
+    /// <summary>The note after an app's switch was turned on or off.</summary>
+    /// <param name="outcome">What the pass that followed the change concluded.</param>
+    /// <param name="who">The app.</param>
+    /// <param name="on">Whether the switch was turned on.</param>
+    /// <returns>The note.</returns>
+    /// <remarks>
+    /// <b>Each sentence says what a start does from now on</b>, since the switch is what every
+    /// start follows (229, 2026-12-15), and what was done now. The build's wording, for his review.
+    /// </remarks>
+    public static PageNote ForSwitch(FollowOutcome outcome, RegistrationClient who, bool on)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(who);
+
+        var app = who.DisplayName;
+
+        if (outcome.NotFollowed is { } why)
+        {
+            return new PageNote($"BrowserAI did not change how {app} is set up now.", why);
+        }
+
+        if (outcome.For(who.Key)?.Report is not { } report)
+        {
+            return new PageNote($"BrowserAI did not change how {app} is set up now.");
+        }
+
+        return (on, report.Status) switch
+        {
+            (true, RegistrationStatus.Registered or RegistrationStatus.Updated) => new PageNote($"BrowserAI is set up for all your {app} projects, and each start of BrowserAI keeps it that way. {who.RestartHint}", report.Detail),
+            (true, RegistrationStatus.AlreadyRegistered) => new PageNote($"BrowserAI was already set up for all your {app} projects, and each start of BrowserAI keeps it that way.", report.Detail),
+            (true, RegistrationStatus.ClientNotFound) => new PageNote($"{app} was not found on this PC. The first start of BrowserAI that finds it sets BrowserAI up in it.", report.Detail),
+            (false, RegistrationStatus.Unregistered) => new PageNote($"BrowserAI is no longer set up in {app}, and no start of BrowserAI sets it up again. {who.RestartHint}", report.Detail),
+            (false, RegistrationStatus.NothingToUnregister) => new PageNote($"BrowserAI was not set up in {app}, and no start of BrowserAI sets it up now.", report.Detail),
+            (false, RegistrationStatus.ClientNotFound) => new PageNote($"{app} was not found on this PC, and no start of BrowserAI sets it up there now.", report.Detail),
+            _ => NotDone(report, who, on ? $"BrowserAI could not set itself up in {app}." : $"BrowserAI could not remove itself from {app}."),
+        };
+    }
+
+    /// <summary>The note after the switch for using every BrowserAI tool without asking was turned on or off.</summary>
+    /// <param name="outcome">What the pass that followed the change concluded.</param>
+    /// <param name="on">Whether the switch was turned on.</param>
+    /// <returns>The note.</returns>
+    /// <remarks>
+    /// <b>It names no app and claims nothing for one</b>: RegisterAI sets an approval where it
+    /// can, and what each entry reads afterwards is on its app's card (231 b and 232 b). The
+    /// build's wording, for his review.
+    /// </remarks>
+    public static PageNote ForApproval(FollowOutcome outcome, bool on)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        if (outcome.NotFollowed is { } why)
+        {
+            return new PageNote("BrowserAI did not change any app's setup now.", why);
+        }
+
+        var sentence = on
+            ? "Every app BrowserAI is set up in may use its tools without asking, wherever RegisterAI can set that. Each app's card says what its entry reads now."
+            : "BrowserAI took back the approval it gave, where it had given one. Each app's card says what its entry reads now.";
+        var failed = outcome.Clients.Where(client => !client.Report.IsWhatWasAskedFor).ToList();
+
+        if (failed.Count > 0)
+        {
+            sentence += " " + string.Join(" ", failed.Select(client => $"BrowserAI could not change it in {client.DisplayName}."));
+        }
+
+        var details = string.Join("\n", outcome.Clients.Select(client => client.Report.Detail).Where(detail => detail.Length > 0));
+
+        return new PageNote(sentence, details.Length > 0 ? details : null);
     }
 
     /// <summary>The note after a pass that did not do what was asked.</summary>

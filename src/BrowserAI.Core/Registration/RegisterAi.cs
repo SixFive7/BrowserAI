@@ -272,7 +272,15 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 /// <param name="State">absent, ours, ours-stale, foreign, unreadable or unknown.</param>
 /// <param name="Command">The command the entry names.</param>
 /// <param name="ResolvesTo">The file that command resolves to.</param>
-internal sealed record ToolEntry(string State, string? Command, string? ResolvesTo);
+/// <param name="ToolApproval">
+/// Whether the client runs the server's tools without asking, in RegisterAI's one word for
+/// every client: <c>approve</c>, <c>none</c> when the entry has no approval line, another word
+/// as the client has it, or <see langword="null"/> where this RegisterAI does not handle that
+/// client or scope, where there is no entry, and where it could not be read. <i>Added
+/// 2026-12-21 for RegisterAI 0.4.0, 231 b and 232 b; a RegisterAI before 0.4.0 writes no such
+/// member, which reads as <see langword="null"/>.</i>
+/// </param>
+internal sealed record ToolEntry(string State, string? Command, string? ResolvesTo, string? ToolApproval = null);
 
 /// <summary>A condition RegisterAI tells the caller about.</summary>
 /// <param name="Code">The published code.</param>
@@ -308,7 +316,8 @@ internal sealed record ToolResult(
 /// <param name="ExitCode">The exit code it states.</param>
 /// <param name="Error">Why the whole run failed, or null.</param>
 /// <param name="Results">One per client.</param>
-internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, IReadOnlyList<ToolResult> Results)
+/// <param name="Version">The RegisterAI version that wrote it, or <see langword="null"/>.</param>
+internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, IReadOnlyList<ToolResult> Results, string? Version = null)
 {
     /// <summary>The result for one client, or null when the document carries none.</summary>
     /// <param name="client">The client's id.</param>
@@ -340,7 +349,7 @@ internal static class ToolDocuments
     public const int Schema = 1;
 
     /// <summary>The keys every result carries that this reader needs, by verb.</summary>
-    public static IReadOnlyList<string> StatusResultKeys { get; } = ["client", "clientPath", "config", "state", "command", "resolvesTo", "advice", "error"];
+    public static IReadOnlyList<string> StatusResultKeys { get; } = ["client", "clientPath", "config", "state", "command", "resolvesTo", "toolApproval", "advice", "error"];
 
     /// <summary>The keys every register and unregister result carries that this reader needs.</summary>
     public static IReadOnlyList<string> ChangeResultKeys { get; } = ["client", "clientPath", "config", "before", "action", "after", "said", "advice", "manual", "error"];
@@ -398,7 +407,8 @@ internal static class ToolDocuments
                 Text(root, "verb"),
                 exitCode,
                 Text(root, "error"),
-                [.. root.GetProperty("results").EnumerateArray().Select(Result)]);
+                [.. root.GetProperty("results").EnumerateArray().Select(Result)],
+                Text(root, "version"));
             problem = string.Empty;
 
             return true;
@@ -433,7 +443,7 @@ internal static class ToolDocuments
     }
 
     private static ToolEntry Entry(JsonElement entry) =>
-        new(Text(entry, "state") ?? "unknown", Text(entry, "command"), Text(entry, "resolvesTo"));
+        new(Text(entry, "state") ?? "unknown", Text(entry, "command"), Text(entry, "resolvesTo"), Text(entry, "toolApproval"));
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;

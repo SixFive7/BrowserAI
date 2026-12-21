@@ -28,6 +28,14 @@ namespace BrowserAI.App.Page;
 /// <i>"in a project"</i>, because two products in one estate describing one mechanism
 /// differently is how a person learns it twice.
 /// </para>
+/// <para>
+/// <b>BrowserAI's settings are here since 2026-12-21</b>, the maintainer's 229, 231 b and 232 b:
+/// each app's card has its switch, which every start of BrowserAI follows, and what its entry
+/// reads about asking; one switch above the cards says whether apps may use every BrowserAI tool
+/// without asking, and what it covers. A removal for all of an app's projects is that app's
+/// switch turned off, so no button does it any more, and a set-up button is offered while the
+/// switch is on. The build's design and wording, for his review.
+/// </para>
 /// </remarks>
 internal static class SetupContent
 {
@@ -67,9 +75,13 @@ internal static class SetupContent
                 _ = html.Append("<p class=\"small read-at\">").Append(PageContent.Text($"Read at {PageWords.ClockToTheSecond(read.ReadAt)}."))
                     .Append(' ').Append(PageContent.Button("b-read-registration", "read-registration", "Read again", "btn quiet", "refresh")).Append("</p>\n");
 
+                var settings = read.Settings?.Settings;
+
+                _ = html.Append(SettingsCard(read.Settings, view.Followed, offerActions: view.Registering is null));
+
                 foreach (var client in state.Clients)
                 {
-                    _ = html.Append(AppCard(client, offerActions: view.Registering is null));
+                    _ = html.Append(AppCard(client, settings, offerActions: view.Registering is null));
                 }
 
                 break;
@@ -111,8 +123,83 @@ internal static class SetupContent
         };
     }
 
-    /// <summary>One app's card: its state, its buttons, its project setup and its details.</summary>
-    private static string AppCard(ClientState client, bool offerActions)
+    /// <summary>The sentence under the approval switch, which says what it covers.</summary>
+    /// <remarks>
+    /// <b>It names no app and no app's own setting</b> (231 b and 232 b): RegisterAI sets the
+    /// approval in every app where it has one to set, and each card says what its entry reads.
+    /// </remarks>
+    public const string ApprovalCovers =
+        "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects and in each project you set up from this page, wherever RegisterAI can set it. Switched off, BrowserAI takes back the approval it gave. A project set up before a change keeps what it was set up with until you set it up again.";
+
+    /// <summary>What an app's entry reads about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no entry of this install's.</summary>
+    /// <param name="client">The app's state.</param>
+    /// <returns>The sentence.</returns>
+    /// <remarks>
+    /// <b>RegisterAI's reading, in the page's words</b>: <c>approve</c>, no setting at all, another
+    /// word the app itself uses, or nothing reported. The build's wording, for his review.
+    /// </remarks>
+    public static string? ApprovalSentence(ClientState client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        if (!client.ClientFound || client.UserScope.Ownership is not (RegistrationOwnership.OursAndPresent or RegistrationOwnership.OursAndStale))
+        {
+            return null;
+        }
+
+        var app = client.Client.DisplayName;
+
+        return client.UserScope.ToolApproval switch
+        {
+            ApprovalWords.Approve => $"{app} may use every BrowserAI tool without asking.",
+            ApprovalWords.None => $"{app}'s entry for BrowserAI sets no approval, so {app} asks as its own settings say.",
+            { Length: > 0 } word => $"{app}'s entry for BrowserAI sets its approval to '{word}', a word of {app}'s own.",
+            _ => $"RegisterAI does not report whether {app} asks before it uses a BrowserAI tool.",
+        };
+    }
+
+    /// <summary>The switch for using every BrowserAI tool without asking, and what the last pass that followed the settings could not do.</summary>
+    private static string SettingsCard(RegistrationSettingsReading? reading, FollowOutcome? followed, bool offerActions)
+    {
+        var html = new StringBuilder("<section class=\"card settings-card\" id=\"settings\"><h2>Using BrowserAI's tools</h2>\n");
+
+        if (reading is { Settings: { } settings })
+        {
+            var on = settings.ToolsWithoutAsking is not ToolsWithoutAsking.Off;
+            var label = "Let apps use every BrowserAI tool without asking";
+
+            _ = html.Append("<div class=\"setting\">")
+                .Append(offerActions ? PageContent.Switch("b-tools-without-asking", "tools-without-asking", label, on) : "<p>" + PageContent.Text(label + (on ? ": on." : ": off.")) + "</p>")
+                .Append("<p class=\"small\">").Append(PageContent.Text(ApprovalCovers)).Append("</p></div>\n");
+        }
+        else
+        {
+            _ = html.Append("<p>BrowserAI's settings could not be read, so they cannot be changed here, and no start of BrowserAI sets anything up or removes anything until they can.</p>\n");
+            PageContent.AppendDetails(html, "d-settings", reading?.Unreadable);
+        }
+
+        if (followed is not null)
+        {
+            var at = PageWords.ClockToTheSecond(followed.At);
+            var failed = followed.Clients.Where(client => !client.Report.IsWhatWasAskedFor).ToList();
+
+            if (followed.NotFollowed is { } why)
+            {
+                _ = html.Append("<p class=\"small\">").Append(PageContent.Text($"At {at}, BrowserAI did not make the apps follow these settings.")).Append("</p>");
+                PageContent.AppendDetails(html, "d-followed", why);
+            }
+            else if (failed.Count > 0)
+            {
+                _ = html.Append("<p class=\"small\">").Append(PageContent.Text($"At {at}, BrowserAI could not make {string.Join(" and ", failed.Select(client => client.DisplayName))} follow these settings.")).Append("</p>");
+                PageContent.AppendDetails(html, "d-followed", string.Join("\n", failed.Select(client => client.Report.Detail)));
+            }
+        }
+
+        return html.Append("</section>\n").ToString();
+    }
+
+    /// <summary>One app's card: its state, its switch, its buttons, its project setup and its details.</summary>
+    private static string AppCard(ClientState client, RegistrationSettings? settings, bool offerActions)
     {
         var who = client.Client;
         var name = who.DisplayName;
@@ -120,6 +207,24 @@ internal static class SetupContent
             .Append("<div class=\"head\">").Append(PageContent.Badge(who.Key is "codex" ? KnownClients.Codex : KnownClients.ClaudeCode))
             .Append("<h2>").Append(PageContent.Text(name)).Append("</h2>").Append(PageParts.SetupLine(client)).Append("</div>\n")
             .Append("<p>").Append(PageContent.Text(Sentence(client))).Append("</p>\n");
+
+        if (ApprovalSentence(client) is { } approval)
+        {
+            _ = html.Append("<p class=\"approval-line\">").Append(PageContent.Text(approval)).Append("</p>\n");
+        }
+
+        if (settings is not null)
+        {
+            var on = settings.IsSetUpIn(who);
+            var label = $"Keep BrowserAI set up for all my {name} projects";
+            var what = on
+                ? $"Each start of BrowserAI sets it up again when its own entry is missing or out of date. Switch it off to remove BrowserAI's entry from {name}."
+                : $"Each start of BrowserAI leaves it out of {name}, and removes an entry of its own there. Switch it on to set it up.";
+
+            _ = html.Append("<div class=\"setting\">")
+                .Append(offerActions ? PageContent.Switch("b-set-up-in-" + who.Key, "set-up-in", label, on, ("client", who.Key)) : "<p>" + PageContent.Text(label + (on ? ": on." : ": off.")) + "</p>")
+                .Append("<p class=\"small\">").Append(PageContent.Text(what)).Append("</p></div>\n");
+        }
 
         if (client.ClientFound)
         {
@@ -136,7 +241,8 @@ internal static class SetupContent
         {
             var buttons = new StringBuilder();
 
-            if (client.MayRegister)
+            // Offered while the app's switch is on: switched off, the switch is how it is set up.
+            if (client.MayRegister && settings?.IsSetUpIn(who) is true)
             {
                 var (label, what) = client.UserScope.Ownership switch
                 {
@@ -146,11 +252,6 @@ internal static class SetupContent
                 };
 
                 _ = buttons.Append(Action("register", who.Key, label, what, client.UserScope.Ownership is RegistrationOwnership.OursAndStale or RegistrationOwnership.Absent ? "btn primary" : "btn"));
-            }
-
-            if (client.MayUnregister)
-            {
-                _ = buttons.Append(Action("unregister", who.Key, $"Remove BrowserAI from {name}", "Removes that entry. BrowserAI stays installed, and your sessions are untouched.", "btn"));
             }
 
             if (buttons.Length > 0)

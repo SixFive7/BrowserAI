@@ -210,7 +210,7 @@ internal sealed record RegistrationClient
         ToolId = "codex",
         Executable = "codex.exe",
         RestartHint =
-            "Codex does not pick up this change in a conversation that is already open. Start a new conversation to use it.",
+            "Codex does not pick up this change in a conversation that is already open; a new conversation does.",
         ProjectHint =
             "Codex reads a project's own configuration only in a project you have trusted, so this entry does nothing in a folder Codex has not been trusted in.",
         ProjectFileName = Path.Combine(".codex", "config.toml"),
