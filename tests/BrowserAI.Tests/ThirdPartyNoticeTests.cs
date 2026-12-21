@@ -114,12 +114,13 @@ internal sealed class ThirdPartyNoticeTests
         // commit 92d6a1c. The MCP SDK's moved 2026-08-16 -> 2026-11-17 with the
         // 2.2.0 -> 2.4.0 bump, its LICENSE byte-identical at the new nuspec's
         // commit 4cbf42ef, 12,227 bytes with SHA-256 7c6a686d..., so only the
-        // stamp moved. **The version
+        // stamp moved; and 2026-11-17 -> 2026-12-21 with the 2.4.0 -> 2.5.0
+        // bump, byte-identical again at commit 4e4544d1. **The version
         // placeholder is what makes this bite** -- the date alone would let a
         // re-stamp with no re-fetch look identical to a real one, which is
         // exactly what the remarks above are about.
         ("Velopack", ["Velopack {0} - MIT", "Retrieved 2026-10-03 against Velopack {0}."]),
-        ("ModelContextProtocol", ["ModelContextProtocol {0} and", "Retrieved 2026-11-17 against ModelContextProtocol {0}."]),
+        ("ModelContextProtocol", ["ModelContextProtocol {0} and", "Retrieved 2026-12-21 against ModelContextProtocol {0}."]),
         ("ModelContextProtocol.Core", ["ModelContextProtocol.Core {0} - Apache-2.0"]),
     ];
 

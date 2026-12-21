@@ -57,18 +57,20 @@ more* link to its detail; nothing else depends on it.
 
 - ⬆️ **BrowserAI is built with .NET 11, up from .NET 10.0.12.**
   The maintainer moved the whole tree to the new major on 2026-11-17. The executable carries the
-  11.0.0 runtime, compiled in ahead of time as before, so nothing has to be installed beside it,
-  and the logging libraries it links moved to 11.0.0 with it. The suite's own TUnit moved to
-  1.86.0 and its CsWin32 to 0.3.371 in the same re-resolve, and neither reaches an installed
-  BrowserAI.
+  11.0.1 runtime, compiled in ahead of time as before, so nothing has to be installed beside it,
+  and the logging libraries it links are at 11.0.1 with it. The suite's own TUnit is at 1.95.9
+  and its CsWin32 at 0.3.382, and neither reaches an installed BrowserAI.
 
-- ⬆️ **BrowserAI speaks MCP through ModelContextProtocol 2.4.0, up from 2.2.0.**
+- ⬆️ **BrowserAI speaks MCP through ModelContextProtocol 2.5.0, up from 2.2.0.**
   When a client cancels a browser call, the SDK now tells the browser's server itself. Until this
   release it never did, because of a defect upstream fixed in 2.4.0, and BrowserAI sent that
   notification on its own; that send is gone, so the browser's server still hears of a
-  cancellation exactly once. Nothing else in the three releases between reaches a BrowserAI
-  session: the rest is OAuth, HTTP transports and a new skills extension, which BrowserAI does not
-  use.
+  cancellation exactly once. The SDK is built for .NET 11 since 2.5.0, and BrowserAI links that
+  build. Two rare answers change shape, read in the source and reached by no test: a request sent
+  ahead of the handshake whose text is not valid UTF-8 is no longer answered with an internal
+  error, and a null result now goes out as one in the one place BrowserAI can write it. The rest
+  of the five releases between is OAuth, HTTP transports and a new skills extension, which
+  BrowserAI does not use.
 
 - ⬆️ **SQLite 3.54.1 is compiled into BrowserAI, up from 3.54.0.**
   Its source was checked against the hash sqlite.org publishes. The point release fixes a possible
