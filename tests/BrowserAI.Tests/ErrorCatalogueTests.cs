@@ -2180,6 +2180,24 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(ThePageCouldNotBeEstablishedRowIsEmittedByATabListingNothingCanRead))]
     [DependsOn(nameof(ThePageToolAbandonmentRowIsEmittedByAPageToolThatNeverAnswers))]
     [DependsOn(nameof(TheArgumentRefusalRowIsEmittedByAnIsolatedTabInASessionThatCapturesItsTraffic))]
+
+    // ⚠️ Added 2026-12-21: the ten arms below match rows and were not named here,
+    // so the census passed only while they happened to finish first. A run with
+    // --maximum-parallel-tests 1 started the census before the first four and read
+    // BrowserNotInstalled, DirectoryOnANetworkPath,
+    // DirectorySpelledInTheDeviceNamespace, InstallIsBroken and ToolHasNoVerdict as
+    // never triggered, with all four arms green after it; the other six had run
+    // before it by chance.
+    [DependsOn(nameof(EveryDoorRefusesANetworkPathAndTheDeviceNamespaceWhileAnAliasIsTakenAsWhatItNames))]
+    [DependsOn(nameof(TheMissingVerdictAndTheUnrecognisedArgumentRowsAreEmittedByRealCalls))]
+    [DependsOn(nameof(TheInstallIsBrokenRowIsEmittedByASessionChildWhoseListDiffers))]
+    [DependsOn(nameof(TheBrowserNotInstalledRowIsEmittedByABrowserCallWhoseInstallFailed))]
+    [DependsOn(nameof(TheBrowserRuntimeRowForAChildThatListsNothingEndsItsReasonAndNamesNoType))]
+    [DependsOn(nameof(TheScreenshotRowIsEmittedByAChromiumScreenshotPastItsLimit))]
+    [DependsOn(nameof(TheMaintenanceRowIsEmittedByAnInitThatMeetsARunningReinstall))]
+    [DependsOn(nameof(TheFirstRowsNameARecoveryToolAndEveryToolTheyNameIsAdvertised))]
+    [DependsOn(nameof(ARefusalEchoesNoControlCharacterAndNamesNoCSharpParameter))]
+    [DependsOn(nameof(ADirectoryWithNoRoomLeftForItsOutputFolderIsRefusedAtTheDoorRatherThanAtLaunch))]
     public async Task EveryRowInTheCatalogueWasTriggeredBySomethingAbove()
     {
         // The census, and the reason the catalogue is a type and not a set of
