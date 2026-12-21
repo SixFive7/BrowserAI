@@ -1,0 +1,39 @@
+# The lines of the four debug logs these runs kept that match the regular expression
+# ToolSearch|[Tt]ool search|deferred|Dynamic tool loading, each behind the name of its run, in file order. A selection,
+# not a file the client wrote; the whole logs are named in ../left-out.sha256.
+suite-ccq-aa7a99844f 2026-12-21T08:52:37.712Z [DEBUG] [ToolSearch:optimistic] mode=tst, ENABLE_TOOL_SEARCH=undefined, result=true
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.273Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.275Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.327Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.328Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.592Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.592Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.781Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-aa7a99844f 2026-12-21T08:52:38.782Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-aa7a99844f 2026-12-21T08:52:44.041Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-aa7a99844f 2026-12-21T08:52:44.042Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-8db3869b03 2026-12-21T09:06:15.160Z [DEBUG] [ToolSearch:optimistic] mode=tst, ENABLE_TOOL_SEARCH=undefined, result=true
+suite-ccq-8db3869b03 2026-12-21T09:06:15.671Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-8db3869b03 2026-12-21T09:06:15.673Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-8db3869b03 2026-12-21T09:06:15.725Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-8db3869b03 2026-12-21T09:06:15.725Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-8db3869b03 2026-12-21T09:06:16.001Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-8db3869b03 2026-12-21T09:06:16.002Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-8db3869b03 2026-12-21T09:06:16.187Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-8db3869b03 2026-12-21T09:06:16.187Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-8db3869b03 2026-12-21T09:06:21.433Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-8db3869b03 2026-12-21T09:06:21.434Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:11.011Z [DEBUG] [ToolSearch:optimistic] mode=tst, ENABLE_TOOL_SEARCH=undefined, result=true
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:11.702Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:11.707Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:11.789Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:11.790Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:11.849Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:11.850Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:12.075Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:12.075Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:17.319Z [DEBUG] Tool search disabled: ToolSearchTool is not available (may have been disallowed via disallowedTools).
+suite-ccq-a9f70d7e5d 2026-12-21T09:07:17.320Z [DEBUG] Dynamic tool loading: 0/0 deferred tools included
+suite-cts-12505a83f0 2026-12-21T10:26:27.204Z [DEBUG] [ToolSearch:optimistic] mode=tst, ENABLE_TOOL_SEARCH=undefined, result=true
+suite-cts-12505a83f0 2026-12-21T10:26:27.744Z [DEBUG] Dynamic tool loading: 0/84 deferred tools included
+suite-cts-12505a83f0 2026-12-21T10:26:27.785Z [DEBUG] Dynamic tool loading: 0/84 deferred tools included

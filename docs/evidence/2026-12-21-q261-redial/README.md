@@ -97,3 +97,52 @@ server's stderr logs.
 **Re-establish it** the way [the kb entry](../../../kb/mcp/protocol.md#what-q261s-refusal-does-at-the-other-end----measured-2026-09-24)
 says, with `CLAUDE_CONFIG_DIR` and `CODEX_HOME` in scratch. Never against the real client
 configuration or the default data root.
+
+## An eighth run, with the client's built-in tools on
+
+*Added 2026-12-21*, to settle what turned tool search off in the runs above. The directory
+`toolsearch/` holds one more run of the same harness, at 10:26:27Z, through a copy of the
+arm made for it and never committed: the arm's environment and arguments, the stub's
+`ANTHROPIC_BASE_URL` of `http://127.0.0.1:<port>` among them, without `--tools ""` and with
+`--debug-file`, one scripted call, and a shim that never ends the server, so there is one
+connection and no re-dial. The client was 2.1.353 again, `cc_version=2.1.353.08f` in its
+debug log, and the server the published slice at 2.0.1-alpha.0.142.
+
+- [`suite-cts-12505a83f0.wire.jsonl`](toolsearch/suite-cts-12505a83f0.wire.jsonl) is its
+  wire record, as taken: `server/discover`, `initialize`, `notifications/initialized`,
+  `tools/list` 2 ms after it, and the scripted `tools/call` of `browserai_list` 135 ms
+  after the list's answer, answered 3 ms later.
+- [`debug-lines.txt`](toolsearch/debug-lines.txt) is every line on tool search in the four
+  debug logs these runs kept, the three held runs' and this one's. All four carry
+  `[ToolSearch:optimistic] mode=tst, ENABLE_TOOL_SEARCH=undefined, result=true`, so the
+  stub's base URL did not turn tool search off at 2.1.353. The held runs then log
+  *Tool search disabled: ToolSearchTool is not available (may have been disallowed via
+  disallowedTools)* and `Dynamic tool loading: 0/0 deferred tools included`, which is
+  `--tools ""` at work; this run logs `Dynamic tool loading: 0/84 deferred tools included`,
+  twice.
+- [`tools-offered.txt`](toolsearch/tools-offered.txt) is what every captured request of
+  those four runs offered the model, read out of the request bodies by a script. Each
+  request of the held runs offers 73 tools with a definition, BrowserAI's 72 and a
+  `DeferredToolPlaceholder`. Both requests of this run offer 14, `ToolSearch` among them
+  and none of BrowserAI's, and name BrowserAI's 72 in a message with the role system, by
+  name alone.
+- [`deferred-tools.txt`](toolsearch/deferred-tools.txt) is that paragraph of the message,
+  as sent: twelve of the client's own tools and BrowserAI's 72, *available via
+  ToolSearch*, with *calling them directly will fail with InputValidationError*. The
+  stub's script called `browserai_list` with no search before it, and the call went out,
+  was answered, and its result reached the model in the second request, not marked as an
+  error.
+- **Left out**, with their digests in [`left-out.sha256`](left-out.sha256) under
+  `suite-cts-12505a83f0/`: the run's debug log, 54,709 bytes; its two request bodies,
+  271,438 bytes in all; the stub's events log and its standard output and error; the
+  shim's launches log; the server's stderr log; and the registration file. All of them
+  but the stub's two outputs carry this machine's paths, and the debug log its name.
+  [`originals.sha256`](originals.sha256) gives the wire record's SHA-256 and byte count as
+  taken.
+
+**One run, not repeated.** Not run: a session against Anthropic's own host, a model that
+searches before it calls, the terminal UI, the VS Code extension's stream-json transport, a
+re-dialled connection with tool search on, and `ENABLE_TOOL_SEARCH` set either way.
+**Re-establish it** by running the arm's harness without `--tools ""` and with
+`--debug-file`, then reading the debug log's `ToolSearch` lines and the tools the stub's
+first captured request offers.

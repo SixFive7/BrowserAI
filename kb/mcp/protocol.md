@@ -1152,6 +1152,25 @@ fed is [Q254 and Q261](../../DECISIONS.md#the-update-lane-the-sessions-that-hold
 > and what the client did hold either way; what the model was shown before it
 > searched does not.
 >
+> ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, the 2.1.288 reading above
+> kept as measured.* **At 2.1.353 a custom `ANTHROPIC_BASE_URL` left tool search on, and
+> `--tools ""` is what turned it off in the held runs of that day.** One run of the real
+> Claude Code arm's harness without `--tools ""`, against a local model stub at
+> `http://127.0.0.1:<port>`, logged
+> `[ToolSearch:optimistic] mode=tst, ENABLE_TOOL_SEARCH=undefined, result=true` and
+> `Dynamic tool loading: 0/84 deferred tools included`, and both of its requests offered
+> 14 tools, `ToolSearch` among them and none of BrowserAI's, and named BrowserAI's 72 by
+> name alone. The three held runs log the same `result=true` line and then
+> *Tool search disabled: ToolSearchTool is not available*, with all 72 definitions in
+> every request. The capture of 2026-11-17 at 2.1.326, against a local base URL too, had
+> found tool search on by default
+> ([the description limit](#what-2kb-each-means----measured-2026-08-18--claude-code-21234)).
+> The stub's scripted call, made with no search before it, was sent and answered, and
+> its result reached the model. One run, not repeated; a session against Anthropic's
+> own host, a model that searches first and a re-dialled connection with tool search on
+> were not run.
+> [Evidence](../../docs/evidence/2026-12-21-q261-redial/README.md#an-eighth-run-with-the-clients-built-in-tools-on).
+>
 > ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, the readings of this
 > section kept as measured.* **On the one path measured at 2.1.353, the re-launched
 > server is still sent no `tools/list` before the first call, and the client lists
@@ -1395,6 +1414,13 @@ session against Anthropic's own API is offered the deferred tools' names until a
 ToolSearch call loads them ([the client](#the-client-claude-code)). The wire, the
 retries and what each client did hold either way.
 
+⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, the 2.1.288 reading above kept
+as measured.* At 2.1.353 a custom `ANTHROPIC_BASE_URL` did not turn tool search off in
+one run of the real Claude Code arm's harness without `--tools ""`, against a stub at
+`http://127.0.0.1:<port>`;
+[the addition under the re-launch section](#claude-code-re-launches-a-dead-server-transparently-and-never-re-lists-its-tools)
+has the run. This section's runs were not repeated with tool search on.
+
 **The shapes measured beside it, all with the stand-in, 3 of 3 each:**
 
 | What the updating server does | Claude Code | Codex |
@@ -1444,6 +1470,15 @@ deferred tools' names until a ToolSearch call loads them
 ([the client](#the-client-claude-code)). The frames, the refusal and the retry
 are the wire's and hold either way; how the refusal reads to a model that had to
 search for the tool first was not measured.
+
+⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, the 2.1.288 reading above kept
+as measured.* At 2.1.353 a custom `ANTHROPIC_BASE_URL` did not turn tool search off: in
+the held runs of 2026-12-21 the arm's `--tools ""` did, and one run without it was
+offered `ToolSearch` and BrowserAI's 72 tools by name alone
+([the addition under the re-launch section](#claude-code-re-launches-a-dead-server-transparently-and-never-re-lists-its-tools)).
+Its scripted call, made with no search before it, was answered and its result reached
+the model; how the refusal reads to a model that had to search for the tool first is
+still not measured.
 
 ### The refusal fires on exactly the connection it was designed for, 3/3
 
