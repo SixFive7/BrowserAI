@@ -50,7 +50,9 @@ lines lacked the one that build logs there; its last line says when that line wa
 Every file is kept whole, with two replacements: the rig's folder under the user profile
 is `<rig>`, and the rest of the user profile's path is `~`, in each spelling of a
 backslash the file carries. [`originals.sha256`](originals.sha256) holds the SHA-256, byte
-count and scratch path of every file as it was read before the replacement.
+count and scratch path of every file as it was read before the replacement. Line endings
+are this repository's, LF: the fourteen readings and the two rig logs were written with
+CRLF, and their digests are of the files as written.
 
 Left out: the pictures of the page, which show the profile's path; the BrowserAI session's
 page snapshots; the two data roots and the four scratch homes, whose files the readings
