@@ -71,6 +71,13 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>Clients that keep no approval written to them: the write does not read back.</summary>
     public HashSet<string> NotKeeping { get; } = [with(StringComparer.Ordinal)];
 
+    /// <summary>
+    /// The advice a client in <see cref="NotKeeping"/> gives in place of 0.4.0's
+    /// <c>codex-settings-not-set</c>, by client id: RegisterAI's candidate of 0.5.0 advises
+    /// <c>claude-settings-not-set</c> when a deny rule of the person's stays.
+    /// </summary>
+    public Dictionary<string, JsonObject> NotKeptAdvice { get; } = [with(StringComparer.Ordinal)];
+
     /// <summary>Clients whose approval cannot be read back after a register: the run's <c>after</c> reads nothing.</summary>
     public HashSet<string> ReadBackSpent { get; } = [with(StringComparer.Ordinal)];
 
@@ -326,7 +333,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             {
                 if (NotKeeping.Contains(client))
                 {
-                    advice.Add(SettingsNotSet());
+                    advice.Add(NotKeptAdvice.TryGetValue(client, out var own) ? (JsonObject)own.DeepClone() : SettingsNotSet());
                 }
                 else
                 {

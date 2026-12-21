@@ -178,6 +178,17 @@ internal static class SettingsRegistration
                 {
                     RegistrationLog.NotInStep(logger, string.Join(" and ", unfollowed.Select(client => client.DisplayName)), intent, string.Join(" ", unfollowed.Select(client => client.Report.Detail)));
                 }
+                else if (plan.Carried.Count > 0)
+                {
+                    // Held back by what a client did not keep, which is not following the settings:
+                    // the line says what it reads, since 2026-12-21, and never that every entry follows.
+                    if (logger.IsEnabled(LogLevel.Information))
+                    {
+                        var held = string.Join("; ", plan.Carried.Select(each => NotKeptReading(each, readings)));
+
+                        RegistrationLog.InStepButNotKept(logger, intent, held);
+                    }
+                }
                 else
                 {
                     RegistrationLog.InStep(logger, intent);
@@ -360,6 +371,10 @@ internal static class SettingsRegistration
         .. readings.Select(reading => passes.FirstOrDefault(pass => string.Equals(pass.Key, reading.Client.Key, StringComparison.Ordinal))
             ?? new ClientRegistration(reading.Client.Key, reading.Client.DisplayName, left[reading.Client.Key])),
     ];
+
+    /// <summary>What a client that did not keep its approval was asked for and reads, for the log.</summary>
+    private static string NotKeptReading(ApprovalNotKept notKept, IReadOnlyList<ClientReading> readings) =>
+        $"{readings.First(reading => string.Equals(reading.Client.Key, notKept.Key, StringComparison.Ordinal)).Client.DisplayName} did not keep the approval asked for ({notKept.Asked ?? "the option left out"}), and its entry reads '{notKept.Reads ?? "nothing"}'";
 
     /// <summary>What RegisterAI advised, joined, for the log.</summary>
     private static string Advised(RegistrationReport report) =>

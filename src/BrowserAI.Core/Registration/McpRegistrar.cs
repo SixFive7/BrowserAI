@@ -1118,6 +1118,24 @@ internal static partial class RegistrationLog
         Message = "BrowserAI could not make {Clients} follow its settings ({Intent}), and nothing was written: {Why}")]
     public static partial void NotInStep(ILogger logger, string clients, RegistrationIntent intent, string why);
 
+    /// <summary>
+    /// A pass had nothing to write, and a client's entry still reads what it read when it did not
+    /// keep the approval asked for, which a start does not ask for again.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21</b>, in place of <see cref="InStep"/> for such a pass, which said every
+    /// client's entry followed the settings at each start after a deny rule of the person's had
+    /// kept Claude Code from taking the approval. Logged once a pass, as that line was.
+    /// </remarks>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What asked for the pass.</param>
+    /// <param name="notKept">What each such client was asked for and reads.</param>
+    [LoggerMessage(
+        EventId = 24,
+        Level = LogLevel.Information,
+        Message = "Nothing was written ({Intent}): {NotKept}. A start does not ask again until the client, the setting or BrowserAI changes, and every other client's entry follows BrowserAI's settings.")]
+    public static partial void InStepButNotKept(ILogger logger, RegistrationIntent intent, string notKept);
+
     /// <summary>A pass looked at no client, and why.</summary>
     /// <param name="logger">The logger.</param>
     /// <param name="intent">What asked for the pass.</param>

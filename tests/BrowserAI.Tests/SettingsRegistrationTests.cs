@@ -390,6 +390,69 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
+    /// A start after a client did not keep the approval says in its one line what that client's
+    /// entry reads against what was asked, and never that every client's entry follows.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21, from RegisterAI's candidate of 0.5.0</b>: with a deny rule of the
+    /// person's in Claude Code's settings, a register that passes <c>approve</c> leaves the rule,
+    /// reads <c>deny</c> and advises <c>claude-settings-not-set</c>, in the words below. Red
+    /// against the pass that logged every client's entry as following the settings at each start
+    /// after it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AStartAfterAnApprovalWasNotKeptSaysWhatTheEntryReadsAndNeverThatEveryEntryFollows()
+    {
+        const string Advice = "A deny rule in 'C:\\fake\\profile\\.claude\\settings.json' covers this server, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.";
+
+        using var install = await ScratchDirectory.CreateAsync("follow-refused");
+        using var data = await ScratchDirectory.CreateAsync("follow-refused-data");
+        using var clients = await ScratchDirectory.CreateAsync("follow-refused-clients");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var claude = Path.Combine(clients.Path, "claude.exe");
+        var tool = new FakeRegisterAi();
+
+        // Never started: the fake reads its size and its time, as the memory does.
+        await File.WriteAllTextAsync(claude, "a Claude Code whose settings refuse BrowserAI's tools");
+
+        tool.ClientPaths["claude-code"] = claude;
+        tool.Register("claude-code", server);
+        tool.Register("codex", server);
+        tool.ReportsApproval.Add("claude-code");
+        tool.Approvals["claude-code"] = ApprovalWords.Deny;
+        tool.Approvals["codex"] = ApprovalWords.Approve;
+        tool.NotKeeping.Add("claude-code");
+        tool.NotKeptAdvice["claude-code"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["code"] = "claude-settings-not-set",
+            ["text"] = Advice,
+            ["command"] = null,
+        };
+
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults with { ToolsWithoutAsking = ToolsWithoutAsking.On });
+
+        using var first = new CapturingLoggerProvider();
+
+        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, first.CreateLogger("BrowserAI.Registration"));
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status register");
+        await Assert.That(tool.Approvals["claude-code"]).IsEqualTo(ApprovalWords.Deny);
+        await Assert.That(first.Logged("did not keep the approval asked for (approve), and its entry reads 'deny'. A start does not ask again until the client, the setting or BrowserAI changes. RegisterAI said: " + Advice)).IsTrue();
+
+        using var second = new CapturingLoggerProvider();
+        var calls = tool.Calls.Count;
+        var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, second.CreateLogger("BrowserAI.Registration"));
+
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
+        await Assert.That(outcome.Wrote).IsFalse();
+        await Assert.That(second.Logged(InStepLine)).IsFalse();
+        await Assert.That(second.Logged("Nothing was written (Start): Claude Code did not keep the approval asked for (approve), and its entry reads 'deny'. A start does not ask again until the client, the setting or BrowserAI changes, and every other client's entry follows BrowserAI's settings.")).IsTrue();
+    }
+
+    /// <summary>
     /// An approval RegisterAI could not read back after its run is remembered by what the entry
     /// read before it, which is what the next start reads when the write did not take.
     /// </summary>

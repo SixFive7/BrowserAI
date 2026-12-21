@@ -80,6 +80,12 @@ internal static class PageParts
     }
 
     /// <summary>How an app is set up, in a few words, with the class its icon is drawn with.</summary>
+    /// <remarks>
+    /// <b>An entry whose tools a rule in the app's own settings refuses reads as refused</b>, added
+    /// 2026-12-21 from RegisterAI's candidate of 0.5.0, which reads <c>deny</c> for Claude Code
+    /// where a deny rule of the person's covers the server. It is the person's rule, so it does
+    /// not count as needing them (<see cref="NeedsYou"/>). The build's wording, for his review.
+    /// </remarks>
     /// <param name="client">The app's state as the last read found it.</param>
     /// <returns>The words, the state's class and its icon.</returns>
     public static (string Words, string Class, string Icon) SetupOf(ClientState client)
@@ -91,6 +97,7 @@ internal static class PageParts
             : client.UserScope.Unreadable is not null ? ("Setup unknown", "warn", "warn")
             : client.UserScope.Ownership switch
             {
+                RegistrationOwnership.OursAndPresent when client.UserScope.ToolApproval is ApprovalWords.Deny => ("Set up, its tools refused", "warn", "warn"),
                 RegistrationOwnership.OursAndPresent => ("Set up for all your projects", "ok", "checkCircle"),
                 RegistrationOwnership.OursAndStale => ("Needs repair", "warn", "warn"),
                 RegistrationOwnership.Foreign => ("Another BrowserAI is set up", "warn", "warn"),

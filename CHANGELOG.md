@@ -317,7 +317,9 @@ more* link to its detail; nothing else depends on it.
   the page carries the same. When Codex does not keep the approval, which RegisterAI reports as
   `codex-settings-not-set`, BrowserAI asks once, and asks again only after Codex, the setting or
   BrowserAI has changed. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 231 b
-  and 232 b.
+  and 232 b. Where a rule in an app's own settings refuses BrowserAI's tools, the setup page says
+  that the app offers none of them and that the rule is the person's to take out, and BrowserAI
+  leaves it; each later start logs what the app's entry reads against what was asked.
 
 - 🔧 **A test install sets BrowserAI up only in the Claude Code and Codex homes it was given.**
   The install hook reads `CLAUDE_CONFIG_DIR` and `CODEX_HOME` once, as the installer's environment

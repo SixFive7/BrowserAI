@@ -143,6 +143,13 @@ internal static class ApprovalWords
 
     /// <summary>The entry has no approval line.</summary>
     public const string None = "none";
+
+    /// <summary>
+    /// A rule in the client's own settings refuses the server's tools: RegisterAI's reading of a
+    /// rule that is the person's, which a register leaves as it is. Added 2026-12-21, from
+    /// RegisterAI's candidate of 0.5.0, which reads it for Claude Code.
+    /// </summary>
+    public const string Deny = "deny";
 }
 
 /// <summary>What reading the settings found.</summary>

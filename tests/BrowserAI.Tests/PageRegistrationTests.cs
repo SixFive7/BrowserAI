@@ -795,6 +795,42 @@ internal sealed class PageRegistrationTests
     }
 
     /// <summary>
+    /// An entry of this install's whose tools a rule in the app's own settings refuses is said to
+    /// offer none of them, in the card's head, its sentence and its approval line, and the rule is
+    /// said to be the person's to take out.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21, from RegisterAI's candidate of 0.5.0</b>, which reads <c>deny</c> for
+    /// Claude Code when a deny rule in the person's settings covers the server, and advises that
+    /// the rule is a person's and stays. Red against the card that read it as set up, said every
+    /// new conversation could use BrowserAI, and called the word one of the app's own.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnEntryWhoseToolsARuleOfThePersonsRefusesIsSaidToOfferNoneOfThem()
+    {
+        const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
+
+        var refused = ClientFor(RegistrationClient.ClaudeCode, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Deny);
+
+        // All three at once, so that a red run names each part that reads it wrong.
+        using (Assert.Multiple())
+        {
+            await Assert.That(PageParts.SetupOf(refused)).IsEqualTo(("Set up, its tools refused", "warn", "warn"));
+            await Assert.That(SetupContent.Sentence(refused))
+                .IsEqualTo("BrowserAI is set up for all your Claude Code projects, but Claude Code offers none of its tools.");
+            await Assert.That(SetupContent.ApprovalSentence(refused))
+                .IsEqualTo("A rule in Claude Code's own settings refuses every BrowserAI tool. BrowserAI leaves your own rules as they are, so take it out there to use BrowserAI in Claude Code.");
+        }
+
+        // Any other word leaves the card as it was.
+        var asking = ClientFor(RegistrationClient.ClaudeCode, Server, RegistrationOwnership.OursAndPresent, toolApproval: "ask");
+
+        await Assert.That(PageParts.SetupOf(asking)).IsEqualTo(("Set up for all your projects", "ok", "checkCircle"));
+        await Assert.That(SetupContent.Sentence(asking)).IsEqualTo("Every new Claude Code conversation can use BrowserAI, in any folder.");
+    }
+
+    /// <summary>
     /// Register and Repair write the arguments the install itself registers with: the
     /// data root an install made with <c>BROWSERAI_ROOT</c> names, read from the
     /// definition its hooks saved, so a repair keeps it; an install that named none

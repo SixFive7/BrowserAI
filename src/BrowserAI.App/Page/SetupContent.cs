@@ -116,6 +116,7 @@ internal static class SetupContent
 
         return client.UserScope.Ownership switch
         {
+            RegistrationOwnership.OursAndPresent when client.UserScope.ToolApproval is ApprovalWords.Deny => $"BrowserAI is set up for all your {app} projects, but {app} offers none of its tools.",
             RegistrationOwnership.OursAndPresent => $"Every new {app} conversation can use BrowserAI, in any folder.",
             RegistrationOwnership.OursAndStale => $"{app} is set up to start a file that is not this install's BrowserAI, so it cannot reach BrowserAI. Repair it to point it at this install.",
             RegistrationOwnership.Foreign => $"Another BrowserAI is set up in {app}, at {client.UserScope.Command}. Nothing here changes it.",
@@ -137,6 +138,9 @@ internal static class SetupContent
     /// <remarks>
     /// <b>RegisterAI's reading, in the page's words</b>: <c>approve</c>, no setting at all, another
     /// word the app itself uses, or nothing reported. The build's wording, for his review.
+    /// ⚠️ <i>Added 2026-12-21 by addition</i>: <c>deny</c>, which RegisterAI's candidate of 0.5.0
+    /// reads for Claude Code where a deny rule in the person's settings covers the server, and
+    /// which a register leaves as it is, is said to be a rule of theirs that refuses every tool.
     /// </remarks>
     public static string? ApprovalSentence(ClientState client)
     {
@@ -153,6 +157,7 @@ internal static class SetupContent
         {
             ApprovalWords.Approve => $"{app} may use every BrowserAI tool without asking.",
             ApprovalWords.None => $"{app}'s entry for BrowserAI sets no approval, so {app} asks as its own settings say.",
+            ApprovalWords.Deny => $"A rule in {app}'s own settings refuses every BrowserAI tool. BrowserAI leaves your own rules as they are, so take it out there to use BrowserAI in {app}.",
             { Length: > 0 } word => $"{app}'s entry for BrowserAI sets its approval to '{word}', a word of {app}'s own.",
             _ => $"RegisterAI does not report whether {app} asks before it uses a BrowserAI tool.",
         };
