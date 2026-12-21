@@ -346,8 +346,15 @@ internal static partial class Program
         await using var windowScope = window.ConfigureAwait(false);
 
         // The only stray sweep in the product, once, before this process holds a
-        // session (the design, risk 5).
-        StraySweep.StartInBackground(() => CreateSweepAsync(paths, installRoot ?? paths.RootAppDir, log.Factory), logger);
+        // session (the design, risk 5). And after it, since 2026-12-21, the prune of
+        // the browser revisions older than this build's that neither the installed
+        // BrowserAI nor a running browser uses: the maintainer's 218 a, in his words
+        // verbatim, "218 *". Over this background's own browsers root, at every start,
+        // in every BrowserAI, the suite's included.
+        StraySweep.StartInBackground(
+            () => CreateSweepAsync(paths, installRoot ?? paths.RootAppDir, log.Factory),
+            logger,
+            afterwards: () => RevisionPrune.AtStartAsync(paths.BrowsersDirectory, new PayloadLayout(), StandardLocation.InstallRoot, log.Factory.CreateLogger("BrowserAI.Prune")));
 
         // The toasts read the holds once a second, and the update core raises the
         // toasts: each needs the other, so the toasts are handed the holds through

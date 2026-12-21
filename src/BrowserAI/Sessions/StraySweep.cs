@@ -157,10 +157,19 @@ internal sealed class StraySweep
     /// words verbatim: "Never block a worker anywhere."</i> The pass awaits its gate and its
     /// reads since that day, and a thread of its own cannot await.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>And what the start does after the pass, since 2026-12-21</b>: the prune of
+    /// the browser revisions older than this build's, the maintainer's 218 a
+    /// (<see cref="Runtime.RevisionPrune.AtStartAsync"/>). It waits for the pass, whatever
+    /// the pass found or threw, so a browser the pass ended no longer holds its revision,
+    /// and its own failures are its own to log; a throw that still reaches this boundary
+    /// is reported as the sweep's failure is, and goes no further.
+    /// </para>
     /// </remarks>
     /// <param name="create">Produces the sweep, inside the pass's catch.</param>
     /// <param name="logger">Where a failure is reported.</param>
-    public static void StartInBackground(Func<Task<StraySweep>> create, ILogger logger)
+    /// <param name="afterwards">What runs once the pass is over, or <see langword="null"/> for nothing.</param>
+    public static void StartInBackground(Func<Task<StraySweep>> create, ILogger logger, Func<Task>? afterwards = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentNullException.ThrowIfNull(logger);
@@ -178,17 +187,41 @@ internal sealed class StraySweep
             catch (Exception failure)
 #pragma warning restore CA1031
             {
-                try
-                {
-                    SweepLog.Failed(logger, failure);
-                }
-#pragma warning disable CA1031 // A logger that throws must not defeat the catch-all that was reporting through it.
-                catch (Exception)
+                Report(logger, failure);
+            }
+
+            if (afterwards is null)
+            {
+                return;
+            }
+
+            try
+            {
+                await afterwards().ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // The same boundary: nothing the start does after the pass may end the process either.
+            catch (Exception failure)
 #pragma warning restore CA1031
-                {
-                }
+            {
+                Report(logger, failure);
             }
         });
+    }
+
+    /// <summary>Reports a failure at the boundary, through a logger that may itself throw.</summary>
+    /// <param name="logger">Where it goes.</param>
+    /// <param name="failure">What happened.</param>
+    private static void Report(ILogger logger, Exception failure)
+    {
+        try
+        {
+            SweepLog.Failed(logger, failure);
+        }
+#pragma warning disable CA1031 // A logger that throws must not defeat the catch-all that was reporting through it.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 
     /// <summary>Runs one pass, waiting for nothing.</summary>

@@ -32,8 +32,14 @@ namespace BrowserAI.Runtime;
 /// </param>
 internal sealed class PayloadLayout(string? root = null)
 {
+    /// <summary>
+    /// The payload directory's name beside the binary, which is also its name in an
+    /// installed BrowserAI's <c>current</c> folder (<see cref="InstalledRevisions"/>).
+    /// </summary>
+    public const string DirectoryName = "payload";
+
     /// <summary>The payload directory.</summary>
-    public string Root { get; } = root ?? Path.Combine(AppContext.BaseDirectory, "payload");
+    public string Root { get; } = root ?? Path.Combine(AppContext.BaseDirectory, DirectoryName);
 
     /// <summary>The bundled Node runtime. The only executable BrowserAI starts.</summary>
     public string NodeExecutable => Path.Combine(Root, "node", "node.exe");

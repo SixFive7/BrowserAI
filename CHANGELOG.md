@@ -297,6 +297,16 @@ more* link to its detail; nothing else depends on it.
   ended by force leaves none. BrowserAI's own closes write it, and the setting's description now
   says in one sentence that only a proper close does.
 
+- 🔧 **Each start of the background removes the browser copies older than the ones it uses.**
+  BrowserAI removed an old browser copy only right after it had downloaded a new one, so a copy a
+  browser still ran from at that moment, and every old copy on a machine that already had the new
+  browser, stayed until the next new browser came. Now the background also removes them each time
+  it starts, every copy older than its own that no running browser uses. It keeps the copies the
+  installed BrowserAI uses, because a test run and a build of the source share that folder with
+  it, and any copy newer than its own; the removal after a download keeps them too, where it used
+  to remove every copy but its own. While it cannot read which browsers the installed BrowserAI
+  needs, it removes none. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 218.
+
 - ✅ **The gate-driver arms run under the Store's PowerShell, and what it starts stays in their job.**
   Windows refuses to start a packaged app such as the Store's PowerShell 7.7 inside a job, so
   the four arms that run the PowerShell gate drivers were red on a machine whose PowerShell came

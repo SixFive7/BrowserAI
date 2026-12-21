@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Protocol;
 using BrowserAI.Sessions;
@@ -675,8 +676,24 @@ internal sealed partial class BrowserProvisioner : IDisposable
         // the payload. An object initialiser still replaces it, which is what
         // makes it a seam.
         StartInstaller = (browser, root) => NodeInstallerRun.StartAsync(_payload, browser, root);
-        PruneRevisions = async browser => _ = await RevisionPrune.RunAsync(BrowsersDirectory, await ManifestAsync().ConfigureAwait(false), _logger, familyAlreadyHeld: browser).ConfigureAwait(false);
+        PruneRevisions = async browser => _ = await RevisionPrune.RunAsync(
+            BrowsersDirectory,
+            await ManifestAsync().ConfigureAwait(false),
+            await InstalledRevisions.ReadAsync(InstallRoot).ConfigureAwait(false),
+            _logger,
+            familyAlreadyHeld: browser).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Where the installed BrowserAI is, whose browsers the prune after a provision keeps.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21 with the maintainer's 218 a</b>, in his words verbatim:
+    /// <i>"218 *"</i>. Production's is the standard folder, the only one the shipping
+    /// install may be in; the suite points it at a scratch folder whose manifest it wrote,
+    /// so a test of what is kept does not read what this machine has installed.
+    /// </remarks>
+    public string InstallRoot { get; init; } = StandardLocation.InstallRoot;
 
     /// <summary>
     /// How the installer is started, so the suite can drive the state machine and
@@ -1652,9 +1669,11 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 if (result.Succeeded)
                 {
                     // §A: PLAYWRIGHT_SKIP_BROWSER_GC=1 is mandated, so pruning old
-                    // revisions is BrowserAI's job. Here and not at startup
-                    // because this is the one moment the answer can have changed --
-                    // a revision becomes superseded when a new one lands.
+                    // revisions is BrowserAI's job. Here because this is the moment
+                    // a revision becomes superseded, when a new one lands, and since
+                    // 2026-12-21 at every start of the background as well (218 a;
+                    // previously "Here and not at startup because this is the one
+                    // moment the answer can have changed"): see RevisionPrune.
                     await PruneAsync(browser).ConfigureAwait(false);
                 }
 
