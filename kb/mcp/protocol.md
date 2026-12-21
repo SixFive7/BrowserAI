@@ -1484,6 +1484,77 @@ notification, because it costs one frame and a client that honours it is helped,
 and the refusal's wording now says *do not assume it refreshed anything* and no
 longer promises a refresh.
 
+⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, against the published
+slice at 2.0.1-alpha.0.130 and 2.0.1-alpha.0.135, whose product source is the
+same:* **at 2.1.353 the notification makes the client list on the re-dialled
+connection, and the refusal still reaches the model, once.** The runs of
+2026-09-24 above stay as measured at 2.1.281.
+
+- **Up to the call, the order is the one above, with `server/discover` first.**
+  The re-dialled connection sends `server/discover`, `initialize`,
+  `notifications/initialized` and `tools/call`, and no `tools/list` before that
+  call, 6/6, read off the shim's wire log.
+- **A `tools/list` follows the notification within 2 ms**, 6/6, and the client's
+  debug log carries `Received tools/list_changed notification, refreshing tools`
+  once in each of the three runs that kept one, where the runs above carry it 0
+  times.
+- **Held idle 5.2 s before the retry, the connection is listed a second time 1.0 s
+  after its handshake**, 3/3, which the debug log carries as
+  `Synthesized tools refetch (no notification received)`, 1001 ms after its
+  `Connection established` line. The three runs that were not held carried their
+  last frame 41 to 118 ms after the handshake, and one `tools/list` each.
+- **The refusal is still what reaches the model.** In the three held runs the
+  model was handed the refusal once, as an `is_error` `tool_result`, and the
+  retry's ordinary answer after it, read out of the request bodies the stub
+  captured, 3/3. In the other three the re-dialled relay logged its refusal of
+  call 1 and the retry was answered on the wire, 3/3; what the model was handed
+  was not kept. The list arrives after the call it would have had to precede, so
+  the retry is what recovers the turn, as at 2.1.281.
+- **The capability gate read at 2.1.288 does not stop it.** Re-verification row
+  153's addition of 2026-10-03 reads the notification as ignored from any server
+  that does not declare `capabilities.tools.listChanged`. BrowserAI still declares
+  `"tools":{}`: read off the `initialize` answer of the published
+  2.0.1-alpha.0.135 started with `--mcp` on 2026-12-21, which a relay answers from
+  `BrowserProxy.CallerFacingOptions` whatever else it is started with. That
+  binary was built against ModelContextProtocol 2.5.0, the version its publish
+  resolved where the lock file names 2.4.0, and the SDK code that builds the
+  capabilities reads the same at both tags. So on this path 2.1.353 acts on the
+  notification without the capability; any other path was not measured.
+
+**How they were taken, and why not with `cc-q261.sh`.** That script cannot start
+today's product as written: it names `BrowserAI.Server.exe` in a
+`net10.0-windows` publish folder, starts the server with no arguments where the
+one `BrowserAI.exe` serves a client only under `--mcp` and as a relay to a
+background, and keeps the server off the real data root through
+`BROWSERAI_ROOT`, which no running BrowserAI reads since 2026-10-08. So the six
+runs went through the harness of
+`ClientReconnectTests.ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough`,
+which starts a background of its own over a scratch data root and drives this
+rig's `shim.js` and `apistub.js`. The three runs that were not held are that arm
+while it still held the number of `tools/list` on the re-dialled connection to 0,
+at 07:55Z and 08:01Z, `suite-cc-84c4944449b`, `suite-cc-3c0c8cfba5e` and
+`suite-cc-5924615d464`, against 2.0.1-alpha.0.130; each went red on that number,
+as a fourth did at 08:17Z whose records were swept before they were read. The
+three held runs, at 08:52Z, 09:06Z and 09:07Z, `suite-ccq-aa7a99844f`,
+`suite-ccq-8db3869b03` and `suite-ccq-a9f70d7e5d`, against 2.0.1-alpha.0.135, are
+the same arm with this rig's hold added, `STUB_WAITFILE` with
+`STUB_WAITBEFORE=3`, and `--debug-file` passed, never committed: the go file was
+written 5.1 s after the stub received the request of the turn that emits the
+retry, the stub waited 5214 to 5231 ms, and the wire shows 5.25 to 5.26 s between the
+refusal's answer and the retry. A fourth held run, at 09:06Z, is not counted: the
+next test host swept the suite's scratch folder before its records were read.
+**Only the held runs name the client's version in their own records**,
+`cc_version=2.1.353` in the debug log; the other three record none, and the
+client binary all six ran was written as 2.1.353 on 2026-12-18 and not changed
+since, read beside `claude --version` with scratch configuration folders. The
+records were read and are not kept in this tree.
+
+**Re-establish it** by running that arm, which holds the order up to the call on
+every run where Claude Code is installed; for the rest, add the hold above to its
+stub, pass `--debug-file`, and read `<run>.wire.jsonl`, `<run>.requests.jsonl`
+and the debug log. **Never against the real client configuration or the default
+app root.**
+
 ### A Codex thread lists before it calls, so it never meets the refusal, 3/3
 
 **`initialize`, `notifications/initialized`, `tools/list`, `tools/call`** -- in

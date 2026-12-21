@@ -124,6 +124,13 @@ more* link to its detail; nothing else depends on it.
   explained. The run that starts a client now names the files it keeps the client's output in,
   and the message reads those.
 
+- ✅ **The real Claude Code arm allows the tool list Claude Code 2.1.353 asks for after the notification.**
+  The arm held that a Claude Code whose BrowserAI was replaced mid-session never asks the new one
+  for its tool list. Claude Code 2.1.353 asks for it within two milliseconds of the list-changed
+  notification BrowserAI sends with its refusal, so the arm went red. It now holds that no tool
+  list is asked for before the first call, which is the case the refusal exists for, and allows
+  any that follow. The refusal still reaches the model once, and the retry still goes through.
+
 - ✅ **The suite waits for a published background's record as well as its pipe before it starts a relay.**
   A background takes its pipe a moment before it writes its record. A relay whose first call came
   before its first look had connected read no record and answered at once that no background ran

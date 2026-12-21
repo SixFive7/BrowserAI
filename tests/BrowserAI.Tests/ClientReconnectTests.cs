@@ -106,6 +106,21 @@ internal sealed class ClientReconnectTests
     /// mentions it.
     /// </para>
     /// <para>
+    /// ⚠️ <i>Added 2026-12-21 @ Claude Code 2.1.353 by addition:</i> <b>the client now
+    /// lists after the notification, and this arm allows it.</b> On the re-dialled
+    /// connection a <c>tools/list</c> follows the notification within 2 ms, 3/3 in this
+    /// arm's own runs and 3/3 with the connection held idle 5.2 s before the retry, and in
+    /// those three a second one follows 1.0 s after the handshake, which the client's
+    /// debug log calls <i>"Synthesized tools refetch (no notification received)"</i>.
+    /// Until that day the arm held the number of <c>tools/list</c> on the re-dialled
+    /// connection to 0, and at 2.1.353 it went red on a list that comes after the
+    /// refusal. It holds since that no <c>tools/list</c> comes before the connection's
+    /// first <c>tools/call</c>, which is the condition the refusal exists for, and allows
+    /// any number after it, so nothing it holds depends on how long the connection stays
+    /// open: the build's choice, for his review. The runs are in
+    /// <c>kb/mcp/protocol.md</c>, beside the 2.1.281 ones.
+    /// </para>
+    /// <para>
     /// ⚠️ <i>Added 2026-10-13 by addition, the maintainer's 127 c:</i> <b>the shim is each
     /// relay's parent here, and a new process at every launch</b>, so the record the first
     /// relay wrote is keyed by the first shim and the re-dialled relay finds no record of
@@ -216,8 +231,18 @@ internal sealed class ClientReconnectTests
         var second = wire.Where(frame => frame.Shim == connections[^1]).ToList();
 
         // The condition Q261 exists for, read off the wire: the re-dialled
-        // connection handshakes and calls, and never asks for a tool list.
-        await Assert.That(second.Count(frame => frame.Method == "tools/list")).IsEqualTo(0);
+        // connection handshakes and calls before it asks for a tool list.
+        // Corrected 2026-12-21 @ Claude Code 2.1.353 (previously "and never asks for
+        // a tool list", with the number of tools/list held to 0): the client lists
+        // after the notification since, so a list after the first call is allowed,
+        // in any number. Both frames go from the client to the server, so the order
+        // the shim logged them in is the order the client sent them.
+        var firstCall = second.FindIndex(frame => frame.Method == "tools/call");
+
+        await Assert.That(firstCall).IsGreaterThanOrEqualTo(0)
+            .Because("the re-dialled connection has to call BrowserAI for this arm to be about anything");
+        await Assert.That(second.Take(firstCall).Count(frame => frame.Method == "tools/list")).IsEqualTo(0)
+            .Because("the refusal is for a connection that calls before it lists, and a re-dialled connection that listed first would leave every claim below about nothing");
         await Assert.That(second.Any(frame => frame.Method == "initialize")).IsTrue();
         await Assert.That(second.Count(frame => frame.Method == "notifications/tools/list_changed")).IsEqualTo(1);
 
