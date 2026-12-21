@@ -152,7 +152,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                 // the two reads held a thread for as long as RegisterAI ran. No job, because
                 // what RegisterAI's clients start, a client's own updater among them, must keep
                 // running after it has gone, as it did.
-                process = JobLauncher.StartOutsideAnyJob(Executable, arguments, Path.GetDirectoryName(Executable)!, block);
+                process = await JobLauncher.StartOutsideAnyJob(Executable, arguments, Path.GetDirectoryName(Executable)!, block).ConfigureAwait(false);
             }
             catch (System.ComponentModel.Win32Exception failure)
             {

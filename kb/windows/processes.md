@@ -2985,6 +2985,39 @@ registration was answered *"gave no answer: it did not finish in time and was st
 run it again at below-normal priority, with nothing on the screen and nothing outside the rig's
 own job acted on.
 
+## A text file named `.exe` handed to `CreateProcessW` puts a dialog on the screen and holds the call until the dialog is closed -- measured 2026-12-21
+
+**Seen once on 2026-12-21 on Windows 11 Pro 10.0.26300, and not repeated.** A control of an arm
+being written handed RegisterAI's runner, `RegisterAiTool`, a text file named `RegisterAI.exe`,
+and the runner started it through `JobLauncher.StartOutsideAnyJob`: `CreateProcessW` with no job,
+no suspended start and an attribute list naming the three pipe ends. Windows put up its dialog
+*"Unsupported 16-Bit Application"*, a `#32770` of 427 by 205 at 546,406, at 10:12:27.517Z, on the
+desktop the person at the machine was using, owned by the test host that made the call, and the
+call did not return. It returned once the dialog was closed by a message posted to that one window,
+at about 10:16:10Z, 3 min 43 s after it appeared; the suite's window watch named the dialog and
+failed the run.
+
+**So a start of a file that is not a program can wait for a person**, and the caller holds what it
+holds for as long: RegisterAI's runner holds the page's read or the background's pass. `[FLOATS]` for
+the Windows build. Not measured: whether `SetErrorMode` or a thread's error mode keeps the dialog
+away, and whether a start into a job shows it. `HeadedUserAgentTests.AKeptAnswerIsUsedForTheBuildItWasAskedOfAndNoOther`
+started a text file named `chrome.exe` into a job through `JobLauncher.Start` from 2026-10-04 to
+this day, and the record of the two-shell gate on `d89b780f` names no test red, which a dialog
+would have made one through the window watch; so a start into a job showed none there, by that
+record, and why is not established.
+
+**What BrowserAI does with it**, since the same day: every way into `JobLauncher` reads the file's
+PE header first and refuses a file that is there and declares neither the Windows subsystem (2) nor
+the console subsystem (3), with `ERROR_BAD_EXE_FORMAT` and its path, before anything is created; a
+file that is not there and an app execution alias, whose contents cannot be opened, are left to
+`CreateProcessW` (`JobLauncher.WhyNotAProgramAsync`, and see
+[the hazard index](../../HAZARDS.md#hazard-index)).
+
+**How to re-establish it:** on a machine nobody is using, start a text file renamed `.exe` through
+`CreateProcessW` with no job and no suspended start, and read the time the call takes against the
+dialog's appearance and its close. The suite does not, since the refusal, and no run may do it on a
+desktop a person is using, because the dialog is put on it.
+
 ## The Win32 interop surface
 
 **`NtQueryInformationProcess` reads a parent PID in ~0.77 µs/call**, against

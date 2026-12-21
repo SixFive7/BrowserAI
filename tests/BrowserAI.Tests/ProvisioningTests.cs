@@ -216,7 +216,7 @@ internal sealed partial class ProvisioningTests
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
         {
-            StartInstaller = (_, _) => FakeInstaller.ExitingCleanWithoutTheMarker(directory),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.ExitingCleanWithoutTheMarker(directory)),
         };
 
         var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
@@ -294,7 +294,7 @@ internal sealed partial class ProvisioningTests
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
         {
-            StartInstaller = (_, _) => FakeInstaller.Failing(directory, said),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.Failing(directory, said)),
         };
 
         var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
@@ -372,7 +372,7 @@ internal sealed partial class ProvisioningTests
                 Poll = TimeSpan.FromMilliseconds(20),
             })
         {
-            StartInstaller = (_, _) => started = FakeInstaller.Hanging(),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.Hanging()),
         };
 
         var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
@@ -494,7 +494,7 @@ internal sealed partial class ProvisioningTests
                 Clock = clock,
             })
         {
-            StartInstaller = (_, _) => started = FakeInstaller.SucceedingWhenReleased(directory, release.Task),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.SucceedingWhenReleased(directory, release.Task)),
 
             // ⚠️ THE LOCKSTEP. The product asks what the root weighs; answering
             // is where the clock moves. Every answer is one byte more than the
@@ -583,7 +583,7 @@ internal sealed partial class ProvisioningTests
                 Clock = clock,
             })
         {
-            StartInstaller = (_, _) => started = FakeInstaller.Hanging(),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.Hanging()),
 
             WeighBrowsersRoot = (_, previous) =>
             {
@@ -697,7 +697,7 @@ internal sealed partial class ProvisioningTests
                 Poll = TimeSpan.FromMilliseconds(20),
             })
         {
-            StartInstaller = (_, _) => started = FakeInstaller.StallingInExtraction(directory),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.StallingInExtraction(directory)),
         };
 
         var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
@@ -730,7 +730,7 @@ internal sealed partial class ProvisioningTests
             StartInstaller = (_, _) =>
             {
                 _ = Interlocked.Increment(ref starts);
-                return FakeInstaller.Succeeding(directory, TimeSpan.FromMilliseconds(300));
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.FromMilliseconds(300)));
             },
         };
 
@@ -739,7 +739,7 @@ internal sealed partial class ProvisioningTests
             StartInstaller = (_, _) =>
             {
                 _ = Interlocked.Increment(ref starts);
-                return FakeInstaller.Succeeding(directory, TimeSpan.FromMilliseconds(300));
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.FromMilliseconds(300)));
             },
         };
 
@@ -806,7 +806,7 @@ internal sealed partial class ProvisioningTests
             StartInstaller = (_, _) =>
             {
                 _ = Interlocked.Increment(ref starts);
-                return FakeInstaller.Succeeding(directory, TimeSpan.Zero);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero));
             },
         };
 
@@ -899,7 +899,7 @@ internal sealed partial class ProvisioningTests
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
         {
-            StartInstaller = (_, _) => FakeInstaller.Succeeding(directory, TimeSpan.Zero),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero)),
         };
 
         var claim = await ProvisioningClaim.TakeAsync(root, SessionManager.DefaultBrowser);
@@ -1137,7 +1137,7 @@ internal sealed partial class ProvisioningTests
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
         {
-            StartInstaller = (_, _) => FakeInstaller.Succeeding(directory, TimeSpan.Zero),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero)),
             PruneRevisions = _ => Task.CompletedTask,
         };
 

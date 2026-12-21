@@ -674,7 +674,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         // Assigned here and not as a property initialiser, which cannot see
         // the payload. An object initialiser still replaces it, which is what
         // makes it a seam.
-        StartInstaller = (browser, root) => new NodeInstallerRun(_payload, browser, root);
+        StartInstaller = (browser, root) => NodeInstallerRun.StartAsync(_payload, browser, root);
         PruneRevisions = async browser => _ = await RevisionPrune.RunAsync(BrowsersDirectory, await ManifestAsync().ConfigureAwait(false), _logger, familyAlreadyHeld: browser).ConfigureAwait(false);
     }
 
@@ -695,8 +695,14 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// separately</b> against an empty browsers root through the published
     /// binary -- so this cannot become the only path anybody exercises.
     /// </para>
+    /// <para>
+    /// <b>It answers a task since 2026-12-21</b> (previously
+    /// <c>Func&lt;string, string, IInstallerRun&gt;</c>, run whole on the file-system thread),
+    /// when the launch came to read the header of the file it starts, which is asynchronous.
+    /// The real installer makes its download folder on that thread and starts off it.
+    /// </para>
     /// </remarks>
-    public Func<string, string, IInstallerRun> StartInstaller { get; init; }
+    public Func<string, string, Task<IInstallerRun>> StartInstaller { get; init; }
 
     /// <summary>
     /// What a successful provision does about superseded revisions, so the suite
@@ -1819,9 +1825,11 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
         ProvisioningLog.Downloading(_logger, browser, revision.Revision, BrowsersDirectory);
 
-        // Started on the file-system thread, the maintainer's 80 b and 81 c: the real
-        // installer empties and makes its download folder before it starts.
-        using var run = await FileSystemThread.RunAsync(() => StartInstaller(browser, BrowsersDirectory)).ConfigureAwait(false);
+        // The real installer empties and makes its download folder on the file-system
+        // thread, the maintainer's 80 b and 81 c, before it starts, and starts off it.
+        // Corrected 2026-12-21 (previously "Started on the file-system thread"), when
+        // the start came to read the header of the file it starts, which is asynchronous.
+        using var run = await StartInstaller(browser, BrowsersDirectory).ConfigureAwait(false);
 
         var failure = await WatchAsync(run, browser, directory, deadline, phase).ConfigureAwait(false);
 
@@ -2329,24 +2337,43 @@ internal sealed class NodeInstallerRun : IInstallerRun
     private readonly StringBuilder _output = new();
     private int _disposed;
 
+    private NodeInstallerRun(JobObject job, LaunchedProcess process)
+    {
+        _job = job;
+        _process = process;
+
+        Pump(_process.StandardOutput);
+        Pump(_process.StandardError);
+    }
+
     /// <summary>Starts the installer.</summary>
+    /// <remarks>
+    /// <b>Its download folder is emptied and made on the file-system thread</b>, the
+    /// maintainer's 80 b and 81 c, and the installer is started off it. <i>Corrected
+    /// 2026-12-21 (previously a constructor the provisioner ran whole on that thread)</i>,
+    /// when the start came to read the header of the file it starts, which is asynchronous.
+    /// </remarks>
     /// <param name="payload">Where <c>node.exe</c> and <c>cli.js</c> live.</param>
     /// <param name="browser">The family to install.</param>
     /// <param name="browsersDirectory">The absolute browsers root.</param>
-    public NodeInstallerRun(PayloadLayout payload, string browser, string browsersDirectory)
+    /// <returns>The running installer.</returns>
+    public static async Task<IInstallerRun> StartAsync(PayloadLayout payload, string browser, string browsersDirectory)
     {
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(browsersDirectory);
-        payload.Verify();
 
-        var downloads = DownloadDirectory(browsersDirectory, browser);
+        var downloads = await FileSystemThread.RunAsync(() =>
+        {
+            payload.Verify();
+            return DownloadDirectory(browsersDirectory, browser);
+        }).ConfigureAwait(false);
 
-        _job = JobObject.CreateKillOnClose();
+        var job = JobObject.CreateKillOnClose();
 
         try
         {
-            _process = JobLauncher.Start(
-                _job,
+            var process = await JobLauncher.Start(
+                job,
                 payload.NodeExecutable,
                 [
                     payload.PlaywrightMcpCli,
@@ -2396,16 +2423,15 @@ internal sealed class NodeInstallerRun : IInstallerRun
                     // only TMP is set.
                     new KeyValuePair<string, string>("TEMP", downloads),
                     new KeyValuePair<string, string>("TMP", downloads),
-                ]));
+                ])).ConfigureAwait(false);
+
+            return new NodeInstallerRun(job, process);
         }
         catch
         {
-            _job.Dispose();
+            job.Dispose();
             throw;
         }
-
-        Pump(_process.StandardOutput);
-        Pump(_process.StandardError);
     }
 
     /// <summary>
@@ -2425,8 +2451,9 @@ internal sealed class NodeInstallerRun : IInstallerRun
     /// <para>
     /// ⚠️ <b>PER FAMILY, and that is what makes emptying it safe.</b> The
     /// provisioning mutex is keyed on the family, so a chromium install and a
-    /// firefox install run at once by design -- and this constructor runs
-    /// <i>before</i> the child starts, which is before upstream's
+    /// firefox install run at once by design -- and this runs
+    /// <i>before</i> the child starts (<i>previously "this constructor runs", corrected
+    /// 2026-12-21 when the start became <c>StartAsync</c></i>), which is before upstream's
     /// <c>__dirlock</c> is taken, so a shared directory would have the second
     /// installer delete the first one's archive mid-download. On Windows that
     /// delete would in fact fail on the open handle and the archive would

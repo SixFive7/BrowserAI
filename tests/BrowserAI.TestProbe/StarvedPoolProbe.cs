@@ -202,8 +202,8 @@ internal static class StarvedPoolProbe
 
         var probe = Environment.ProcessPath!;
         var environment = ChildEnvironment.Build();
-        using var quiet = JobLauncher.Start(job, probe, ["quiet"], Environment.CurrentDirectory, environment);
-        using var loud = JobLauncher.Start(job, probe, ["say", "the loud child"], Environment.CurrentDirectory, environment);
+        using var quiet = await JobLauncher.Start(job, probe, ["quiet"], Environment.CurrentDirectory, environment);
+        using var loud = await JobLauncher.Start(job, probe, ["say", "the loud child"], Environment.CurrentDirectory, environment);
 
         // The quiet child's read is pending for as long as this path runs: a read that
         // parks a worker parks the only one there is.

@@ -71,7 +71,7 @@ internal static class CloseRelayProbe
             }
         }
 
-        using var child = global::BrowserAI.Interop.JobLauncher.StartOutsideAnyJob(command, arguments, Environment.CurrentDirectory, environment);
+        using var child = await global::BrowserAI.Interop.JobLauncher.StartOutsideAnyJob(command, arguments, Environment.CurrentDirectory, environment);
         using var channel = global::BrowserAI.Protocol.StdioChannel.OpenStandardStreams();
 
         var down = CopyAsync(child.StandardOutput, channel.Output);

@@ -155,7 +155,7 @@ internal sealed class InstallerLockTests
         // a thread, and held until it has gone, so its creation time is read off the
         // live process and its exit is waited for. Since 2026-10-11, decision 54
         // (previously Process.Start with its two streams read to their ends).
-        using var child = BrowserAI.Interop.JobLauncher.StartOutsideAnyJob(
+        using var child = await BrowserAI.Interop.JobLauncher.StartOutsideAnyJob(
             Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             ["/d", "/c", "exit 0"],
             Environment.CurrentDirectory,

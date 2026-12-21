@@ -288,7 +288,7 @@ internal static class HeadedUserAgent
             _ = await FileSystemThread.CreateDirectoryAsync(profile).ConfigureAwait(false);
 
             using var job = JobObject.CreateKillOnClose();
-            using var process = JobLauncher.Start(
+            using var process = await JobLauncher.Start(
                 job,
                 executable,
                 [
@@ -308,7 +308,7 @@ internal static class HeadedUserAgent
                 [
                     new KeyValuePair<string, string>("TEMP", profile),
                     new KeyValuePair<string, string>("TMP", profile),
-                ]));
+                ])).ConfigureAwait(false);
 
             var output = ReadAllAsync(process.StandardOutput);
             var errors = ReadAllAsync(process.StandardError);

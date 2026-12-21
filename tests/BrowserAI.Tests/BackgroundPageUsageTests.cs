@@ -38,8 +38,8 @@ internal sealed class BackgroundPageUsageTests
         var directory = Path.Combine(scratch.Path, "session");
 
         using var job = JobObject.CreateKillOnClose();
-        using var server = JobLauncher.Start(job, system, ["/d", "/q", "/k", "rem", "server"], scratch.Path, ChildEnvironment.Build());
-        using var browser = JobLauncher.Start(job, browserImage, ["/d", "/q", "/k", "rem", "browser"], scratch.Path, ChildEnvironment.Build());
+        using var server = await JobLauncher.Start(job, system, ["/d", "/q", "/k", "rem", "server"], scratch.Path, ChildEnvironment.Build());
+        using var browser = await JobLauncher.Start(job, browserImage, ["/d", "/q", "/k", "rem", "browser"], scratch.Path, ChildEnvironment.Build());
         using var reader = new BackgroundPageUsage(() => [(directory, job)], () => [], browsers);
 
         var reading = await reader.ReadAsync();

@@ -412,6 +412,14 @@ more* link to its detail; nothing else depends on it.
   folder, where the walk finds no project file; a `--report` started from a folder under the
   profile made the same read.
 
+- 🐛 **BrowserAI no longer starts a file that is not a program.**
+  Each program it starts, RegisterAI, Node or a browser, is read first, and a file whose header
+  does not declare a Windows program is refused with its path. Windows answered such a file with
+  its "Unsupported 16-Bit Application" dialog on the screen of the person at the machine, and the
+  start waited until somebody closed it, which held the setup page or the start of the background
+  program for as long. A file of the install that is not a program comes from a download or an
+  update cut short.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

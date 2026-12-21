@@ -158,10 +158,14 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
             // run at all, and a tree that is already complete below. That pairing
             // is the assertion: a rig which is not ABOUT provisioning must not be
             // able to start one by accident, and this is what turns that from a
-            // hope into a failure with a name on it.
-            StartInstaller = installer ?? ((browser, browsersRoot) =>
-                throw new InvalidOperationException(
-                    $"A rig with no installer of its own tried to provision '{browser}' into '{browsersRoot}'. Its browsers root is pre-seeded as complete, so reaching this line means something asked for a download that no assertion in this test is about.")),
+            // hope into a failure with a name on it. A rig's installer is handed over as
+            // a completed task since 2026-12-21, when the product's own start became
+            // asynchronous.
+            StartInstaller = installer is { } fake
+                ? (browser, browsersRoot) => Task.FromResult(fake(browser, browsersRoot))
+                : (browser, browsersRoot) =>
+                    throw new InvalidOperationException(
+                        $"A rig with no installer of its own tried to provision '{browser}' into '{browsersRoot}'. Its browsers root is pre-seeded as complete, so reaching this line means something asked for a download that no assertion in this test is about."),
         };
 
         // The state a developer's machine is in, and the state every step

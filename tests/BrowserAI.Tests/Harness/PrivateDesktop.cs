@@ -109,7 +109,7 @@ internal sealed partial class PrivateDesktop : IDisposable
         string workingDirectory,
         IReadOnlyDictionary<string, string> environment)
     {
-        var launched = JobLauncher.Start(job, command, arguments, workingDirectory, environment, StartupName);
+        var launched = await JobLauncher.Start(job, command, arguments, workingDirectory, environment, StartupName);
 
         // Written where the NEXT run can read it, as every other launch in the
         // suite does: the job contains the child while this run is alive, and the

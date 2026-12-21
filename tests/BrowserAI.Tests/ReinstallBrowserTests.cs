@@ -267,7 +267,7 @@ internal sealed class ReinstallBrowserTests
             StartInstaller = (_, installRoot) =>
             {
                 Interlocked.Increment(ref installs);
-                return FakeInstaller.Succeeding(Path.Combine(installRoot, RigSessionEnvironment.ChromiumDirectoryName), TimeSpan.Zero);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(Path.Combine(installRoot, RigSessionEnvironment.ChromiumDirectoryName), TimeSpan.Zero));
             },
             PruneRevisions = _ => Task.CompletedTask,
         };

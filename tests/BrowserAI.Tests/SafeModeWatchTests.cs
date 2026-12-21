@@ -186,7 +186,7 @@ internal sealed class SafeModeWatchTests
 
         // /d: no AutoRun commands; /q: no echo; /k rem: run a comment and stay,
         // reading a standard input nothing writes to.
-        using var control = JobLauncher.Start(job, image, ["/d", "/q", "/k", "rem", planted], scratch.Path, ChildEnvironment.Build());
+        using var control = await JobLauncher.Start(job, image, ["/d", "/q", "/k", "rem", planted], scratch.Path, ChildEnvironment.Build());
 
         var found = new SafeModeScan(context, [scratch.Path], [planted]).Poll();
         var real = new SafeModeScan(context, [scratch.Path], SafeModeWatch.Switches).Poll();

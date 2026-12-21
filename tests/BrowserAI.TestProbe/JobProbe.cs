@@ -152,7 +152,7 @@ internal static partial class JobProbe
             PostJoin(port, plant.ReportedStranger);
         }
 
-        using var process = JobLauncher.Start(job, command, arguments, outputDirectory, ChildEnvironment.Build());
+        using var process = await JobLauncher.Start(job, command, arguments, outputDirectory, ChildEnvironment.Build());
 
         // ⚠️ Recorded, not discarded, and that is the whole difference
         // between a diagnosable failure and a three-minute mystery. This used to

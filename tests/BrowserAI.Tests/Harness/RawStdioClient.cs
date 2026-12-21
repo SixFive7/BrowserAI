@@ -242,7 +242,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
                 relayArguments = [.. arguments, BrowserAI.Coordination.BackgroundPipe.PipeArgument, pipe];
             }
 
-            var process = JobLauncher.Start(job, command, relayArguments, workingDirectory, environment);
+            var process = await JobLauncher.Start(job, command, relayArguments, workingDirectory, environment);
 
             return new RawStdioClient(job, process, perExchange ?? TestDefaults.BrowserHang, background, pipe, record, backgroundError, backgroundPump);
         }

@@ -70,7 +70,7 @@ internal sealed class DirectStdioClientTransport : IClientTransport
     public string Name { get; }
 
     /// <inheritdoc />
-    public Task<ITransport> ConnectAsync(CancellationToken cancellationToken = default)
+    public async Task<ITransport> ConnectAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -85,7 +85,7 @@ internal sealed class DirectStdioClientTransport : IClientTransport
 
         try
         {
-            process = JobLauncher.Start(
+            process = await JobLauncher.Start(
                 job,
                 _options.Command,
                 _options.Arguments,
@@ -98,15 +98,14 @@ internal sealed class DirectStdioClientTransport : IClientTransport
                 // The complete block, replacing ours and not merging into
                 // it. JobLauncher builds it from exactly these entries and
                 // nothing else, so an allowlist here is a policy that holds.
-                _options.Environment);
+                _options.Environment).ConfigureAwait(false);
 
             if (logger is not null)
             {
                 TransportLog.ChildStarted(logger, Name, _options.Command, process.Id, _options.WorkingDirectory);
             }
 
-            return Task.FromResult<ITransport>(
-                new ChildProcessSession(job, process, _options.StandardErrorLines, Name, _options.ShutdownTimeout, _loggerFactory));
+            return new ChildProcessSession(job, process, _options.StandardErrorLines, Name, _options.ShutdownTimeout, _loggerFactory);
         }
         catch (Exception ex)
         {

@@ -1057,7 +1057,7 @@ internal sealed partial class RealInstallerTests
                 {
                     // /d: no AutoRun commands; /q: no echo; /k: stay, reading a standard
                     // input the launcher holds and nothing writes to.
-                    var process = JobLauncher.Start(job, install.UpdateExe, ["/d", "/q", "/k"], install.InstallRoot, PublishedSlice.InheritedEnvironment());
+                    var process = await JobLauncher.Start(job, install.UpdateExe, ["/d", "/q", "/k"], install.InstallRoot, PublishedSlice.InheritedEnvironment());
 
                     return new StandInUpdater(install.InstallRoot, job, process);
                 }

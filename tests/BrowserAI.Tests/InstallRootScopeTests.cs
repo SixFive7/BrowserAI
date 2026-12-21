@@ -349,7 +349,7 @@ internal sealed class InstallRootScopeTests
         // deleted, which starts serving and never exits on its own.
         using var job = JobObject.CreateKillOnClose();
 
-        using var process = JobLauncher.Start(job, PublishedSlice.Executable, arguments, outside.Path, environment);
+        using var process = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, outside.Path, environment);
 
         var logs = Path.Combine(outside.Path, "logs");
         var said = string.Empty;

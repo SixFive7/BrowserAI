@@ -89,7 +89,7 @@ internal static partial class ClientProbe
         // --mcp since 2026-10-08: the one executable serves a client only under it.
         // And the background's pipe since 2026-10-09, the seam every published relay
         // of the suite is given its background through.
-        var process = JobLauncher.Start(
+        var process = await JobLauncher.Start(
             job,
             browserAi,
             [global::BrowserAI.Program.McpArgument, global::BrowserAI.Coordination.BackgroundPipe.PipeArgument, backgroundPipe],

@@ -183,7 +183,7 @@ internal sealed class RevisionPruneTests
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
         {
-            StartInstaller = (_, _) => FakeInstaller.Succeeding(current, TimeSpan.Zero),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(current, TimeSpan.Zero)),
         };
 
         var status = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);
@@ -217,7 +217,7 @@ internal sealed class RevisionPruneTests
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
         {
-            StartInstaller = (_, _) => FakeInstaller.Succeeding(current, TimeSpan.Zero),
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(current, TimeSpan.Zero)),
 
             // The prune runs INSIDE the install path's catch-all, which turns any
             // exception into a Failed status. Without a catch of its own, a disk

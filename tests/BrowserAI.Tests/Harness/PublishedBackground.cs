@@ -154,7 +154,7 @@ internal static class PublishedBackground
 
         arguments.AddRange([Registration.ClientHomes.ClaudeConfigDirArgument, claude, Registration.ClientHomes.CodexHomeArgument, codex]);
 
-        var background = JobLauncher.Start(job, PublishedSlice.Executable, arguments, workingDirectory, environment);
+        var background = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, workingDirectory, environment);
 
         _ = PumpAsync(background.StandardOutput, into: null, stamp: false);
         var standardErrorPump = PumpAsync(background.StandardError, standardError, stampEachLine);

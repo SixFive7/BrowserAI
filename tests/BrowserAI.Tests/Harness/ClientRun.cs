@@ -107,7 +107,7 @@ internal sealed class ClientRun : IDisposable
 
         try
         {
-            var process = JobLauncher.Start(job, executable, arguments, workingDirectory, block);
+            var process = await JobLauncher.Start(job, executable, arguments, workingDirectory, block);
 
             // Written where the NEXT run can read it, as JobObjectScope does: the job is
             // what contains this process while this run is alive, and the record is what

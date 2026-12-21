@@ -90,6 +90,13 @@ namespace BrowserAI.Interop;
 /// <c>PROC_THREAD_ATTRIBUTE_HANDLE_LIST</c> makes the inherited set exact and
 /// not ambient; see <see cref="ProcessAttributeList"/> for what that closed.
 /// </para>
+/// <para>
+/// ⚠️ <b>Every way in reads the file it is to start before it creates anything, since
+/// 2026-12-21</b>, and refuses one that is there and is not a Windows program
+/// (<see cref="WhyNotAProgramAsync"/>): handed a text file, <c>CreateProcessW</c> put a dialog
+/// on the screen of the person at the machine and did not return until it was closed. The
+/// read is asynchronous, so the three ways in return a task and keep their names.
+/// </para>
 /// </remarks>
 internal static partial class JobLauncher
 {
@@ -111,6 +118,10 @@ internal static partial class JobLauncher
     private const uint StartFUseShowWindow = 0x00000001;
     private const ushort ShowNoActivate = 4;
     private const int ErrorInsufficientBuffer = 122;
+
+    // ERROR_BAD_EXE_FORMAT, the code CreateProcessW itself gives a file that is not a
+    // valid Windows program, and the one a refusal before it carries.
+    private const int ErrorBadExeFormat = 193;
 
     // ProcThreadAttributeJobList = 13, marked as a thread-creation attribute:
     // 13 | PROC_THREAD_ATTRIBUTE_INPUT (0x00020000).
@@ -152,8 +163,11 @@ internal static partial class JobLauncher
     /// </para>
     /// </param>
     /// <returns>The running child, with its three streams.</returns>
-    /// <exception cref="Win32Exception">Windows refused some step of the launch, named in the message.</exception>
-    public static LaunchedProcess Start(
+    /// <exception cref="Win32Exception">
+    /// Windows refused some step of the launch, named in the message; or the file is not a
+    /// Windows program, <c>ERROR_BAD_EXE_FORMAT</c> naming it, and nothing was created.
+    /// </exception>
+    public static async Task<LaunchedProcess> Start(
         JobObject job,
         string command,
         IReadOnlyList<string> arguments,
@@ -163,7 +177,7 @@ internal static partial class JobLauncher
     {
         ArgumentNullException.ThrowIfNull(job);
 
-        return StartCore(job, command, arguments, workingDirectory, environment, desktop);
+        return await StartCore(job, command, arguments, workingDirectory, environment, desktop).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -183,15 +197,18 @@ internal static partial class JobLauncher
     /// <param name="workingDirectory">The child's working directory. Required, never inherited.</param>
     /// <param name="environment">The child's complete environment block. It replaces ours instead of adding to it.</param>
     /// <returns>The running child, with its three streams.</returns>
-    /// <exception cref="Win32Exception">Windows refused some step of the launch, named in the message.</exception>
-    public static LaunchedProcess StartOutsideAnyJob(
+    /// <exception cref="Win32Exception">
+    /// Windows refused some step of the launch, named in the message; or the file is not a
+    /// Windows program, <c>ERROR_BAD_EXE_FORMAT</c> naming it, and nothing was created.
+    /// </exception>
+    public static Task<LaunchedProcess> StartOutsideAnyJob(
         string command,
         IReadOnlyList<string> arguments,
         string workingDirectory,
         IReadOnlyDictionary<string, string> environment) =>
         StartCore(null, command, arguments, workingDirectory, environment, desktop: null);
 
-    private static LaunchedProcess StartCore(
+    private static async Task<LaunchedProcess> StartCore(
         JobObject? job,
         string command,
         IReadOnlyList<string> arguments,
@@ -200,6 +217,13 @@ internal static partial class JobLauncher
         string? desktop)
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        // ⚠️ BEFORE THE OTHER ARGUMENTS ARE READ, and before anything is created. A file
+        // that is not a program is refused here, and because the checks below come after
+        // it, an arm that hands a file and no environment holds the refusal with nothing
+        // able to reach CreateProcessW, whichever way the read answers.
+        await RefuseWhatIsNotAProgramAsync(command).ConfigureAwait(false);
+
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(workingDirectory);
         ArgumentNullException.ThrowIfNull(environment);
@@ -436,6 +460,71 @@ internal static partial class JobLauncher
     }
 
     /// <summary>
+    /// Why the file at <paramref name="command"/> may not be started, or
+    /// <see langword="null"/> when it may: a file that is there and is not a Windows program
+    /// is refused.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ⚠️ <b>Added 2026-12-21.</b> Handed a text file named <c>RegisterAI.exe</c> outside any
+    /// job, <c>CreateProcessW</c> put Windows' dialog <i>"Unsupported 16-Bit Application"</i>
+    /// on the screen of the person at the machine, owned by the process that made the call,
+    /// and did not return until the dialog was closed, 3 min 43 s later
+    /// ([kb](../../../kb/windows/processes.md#a-text-file-named-exe-handed-to-createprocessw-puts-a-dialog-on-the-screen-and-holds-the-call-until-the-dialog-is-closed----measured-2026-12-21)).
+    /// So the file's own PE header is read first (<see cref="Runtime.PeSubsystem.OfAsync"/>),
+    /// and only a header that declares the Windows subsystem (2) or the console subsystem (3)
+    /// is started.
+    /// </para>
+    /// <para>
+    /// <b>Two files with no header that can be read are left to <c>CreateProcessW</c></b>,
+    /// which answers them as it did before this: a file that is not there, with its own
+    /// error, and an app execution alias (<see cref="IsAppExecutionAlias"/>), which cannot be
+    /// opened for its contents and starts the packaged program it names.
+    /// </para>
+    /// <para>
+    /// <b>What it leaves open is a swap between the read and the start</b>: a file replaced
+    /// after its header was read is started as it is then. A handle that denies writes and
+    /// deletes, held from the read to the start, would close it; the hazard index has the row.
+    /// </para>
+    /// </remarks>
+    /// <param name="command">The executable's absolute path.</param>
+    /// <returns>The sentence a refusal carries, or <see langword="null"/>.</returns>
+    internal static async Task<string?> WhyNotAProgramAsync(string command)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+
+        var subsystem = await Runtime.PeSubsystem.OfAsync(command).ConfigureAwait(false);
+
+        if (subsystem is Runtime.PeSubsystem.WindowsGui or Runtime.PeSubsystem.WindowsCui)
+        {
+            return null;
+        }
+
+        if (subsystem is null && (!File.Exists(command) || IsAppExecutionAlias(command)))
+        {
+            return null;
+        }
+
+        var found = subsystem is { } declared
+            ? $"its PE header declares subsystem {declared.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            : "no PE header could be read from it";
+
+        return $"'{command}' was not started, because {found}: only a Windows program, whose header declares subsystem 2 or 3, is started.";
+    }
+
+    /// <summary>Refuses a file that is not a Windows program, before anything is created.</summary>
+    /// <param name="command">The executable's absolute path.</param>
+    /// <returns>The task.</returns>
+    /// <exception cref="Win32Exception"><c>ERROR_BAD_EXE_FORMAT</c>, naming the file.</exception>
+    private static async Task RefuseWhatIsNotAProgramAsync(string command)
+    {
+        if (await WhyNotAProgramAsync(command).ConfigureAwait(false) is { } why)
+        {
+            throw new Win32Exception(ErrorBadExeFormat, why);
+        }
+    }
+
+    /// <summary>
     /// Puts a suspended packaged child in its job and lets its first thread run, or ends
     /// it before it ran when either step is refused.
     /// </summary>
@@ -515,8 +604,11 @@ internal static partial class JobLauncher
     /// <param name="workingDirectory">The child's working directory. Required, never inherited.</param>
     /// <param name="environment">The child's complete environment block. It replaces ours instead of adding to it.</param>
     /// <returns>The running child, held open to be waited on.</returns>
-    /// <exception cref="Win32Exception">Windows refused some step of the launch, named in the message.</exception>
-    public static JobMember StartInJob(
+    /// <exception cref="Win32Exception">
+    /// Windows refused some step of the launch, named in the message; or the file is not a
+    /// Windows program, <c>ERROR_BAD_EXE_FORMAT</c> naming it, and nothing was created.
+    /// </exception>
+    public static async Task<JobMember> StartInJob(
         JobObject job,
         string command,
         IReadOnlyList<string> arguments,
@@ -525,6 +617,10 @@ internal static partial class JobLauncher
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(command);
+
+        // Before the other arguments are read, for the reason StartCore gives.
+        await RefuseWhatIsNotAProgramAsync(command).ConfigureAwait(false);
+
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(workingDirectory);
         ArgumentNullException.ThrowIfNull(environment);

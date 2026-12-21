@@ -316,7 +316,7 @@ internal sealed class LinkStartTests
         List<string> arguments = [BrowserAI.Registration.LinkScheme.LinkArgument, $"browserai:open-folder?folder=data&t={token}", BackgroundPipe.PipeArgument, pipe, BrowserAI.App.Program.DataRootArgument, root.Path];
 
         using var job = JobObject.CreateKillOnClose();
-        using var process = JobLauncher.Start(job, PublishedSlice.Executable, arguments, root.Path, PublishedSlice.InheritedEnvironment());
+        using var process = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, root.Path, PublishedSlice.InheritedEnvironment());
 
         await Assert.That(await process.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
         await Assert.That(process.TryReadExitCode()).IsEqualTo(1);

@@ -73,7 +73,7 @@ internal sealed class JobObjectScope : IDisposable
     /// <returns>The started process. The scope owns it.</returns>
     public async Task<LaunchedProcess> LaunchWithAsync(string command, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments)
     {
-        var process = JobLauncher.Start(_job, command, arguments, workingDirectory, environment);
+        var process = await JobLauncher.Start(_job, command, arguments, workingDirectory, environment);
         _started.Add(process);
 
         // Written where the NEXT run can read it. The job object above is what

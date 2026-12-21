@@ -270,7 +270,7 @@ internal sealed partial class OrphanedConsoleStart : IAsyncDisposable
         // ⚠️ KEPT, AND THE KEEPING IS THE MECHANISM, as in the console shape: the
         // process handle inside is what keeps the launcher's pid answering
         // OpenProcess once it has exited, and its three pipes are the product's.
-        _handingOn = BrowserAI.Interop.JobLauncher.Start(
+        _handingOn = await BrowserAI.Interop.JobLauncher.Start(
             _job,
             Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe"),
             ["launch-suspended-handing-on", _executable, report, .. arguments, BrowserAiPaths.DataRootArgument, _appRoot],

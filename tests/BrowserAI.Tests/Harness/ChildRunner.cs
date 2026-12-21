@@ -68,7 +68,7 @@ internal static class ChildRunner
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
-        using var process = JobLauncher.StartOutsideAnyJob(Resolve(command), [.. arguments], workingDirectory, EnvironmentWith(changes));
+        using var process = await JobLauncher.StartOutsideAnyJob(Resolve(command), [.. arguments], workingDirectory, EnvironmentWith(changes));
 
         // Started outside a job object, so the spawn record is what names it if this
         // run is killed while it is running.
