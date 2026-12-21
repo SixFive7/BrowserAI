@@ -557,11 +557,106 @@ the first browser call and not during startup, so it cannot reach a startup time
 > server that is still starting a second in misses that turn, whatever the
 > startup timeout says. The runs and the rig:
 > [the batch](../../docs/evidence/2026-10-03-codex-default-timeouts/README.md).
+>
+> *Added 2026-12-21 by addition:* at codex-cli 0.178.0-alpha.5 a server that had not
+> answered within the 30 s was started a second time and reported failed at
+> 60.03 to 60.06 s, and a call was given up at 300 s, measured to the end:
+> [the measurement](#a-start-made-twice-and-a-call-given-up-at-300-s----measured-2026-12-21).
+> The readings above stand for 0.155 and 0.160.
 
 **Re-establish** by pointing a stdio driver at the published server, writing
 `initialize` and timing the first framed answer, then `tools/list`; and by reading
 `codex mcp add --help` for the option set. The probe is
 `.work/startup-probe.mjs` in the batch that produced this entry.
+
+### A start made twice, and a call given up at 300 s -- measured 2026-12-21
+
+codex-cli **0.178.0-alpha.5**, and **0.179.0-alpha.5.1** for the progress arm alone,
+Windows 11 Pro 10.0.26300, through `codex app-server` and `mcpServer/tool/call`
+against stand-in stdio servers that answer late, never BrowserAI: five runs on
+2026-12-21 between 05:44Z and 05:56Z, each with an app-server of its own and a scratch
+`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE`, no window and no model
+turn. The [rig](../../docs/probes/2026-12-21-codex-time-limits/README.md), and
+[the runs](../../docs/evidence/2026-12-21-codex-time-limits/README.md) with the line each
+figure below rests on.
+
+| Set in the server's table | The stand-in | What Codex did, at 0.178.0-alpha.5 unless named |
+|---|---|---|
+| nothing | answers a call after 330 s | failed the call at **300.014 s**, *"timed out awaiting tools/call after 300s"*, and sent the server `notifications/cancelled` for it, which arrived 300.013 s after the call had |
+| `tool_timeout_sec = 700` | the same | delivered the answer at 330.003 s |
+| `tool_timeout_sec = 5` | answers a call after 12 s | failed it at 5.018 s and 5.003 s and sent the cancellation, 2 of 2 |
+| nothing | answers `initialize` after 45 s | started it **twice** and reported it `failed` at **60.056, 60.060 and 60.031 s**, 3 of 3, in its own words still *"timed out after 30 seconds"*; in the one run that timed the two starts, the second came 30.026 s after the first |
+| `startup_timeout_sec = 4` | answers `initialize` after 9 s | the same with 4 s: a second start 4.022 s after the first, `failed` at 8.043 s, *"timed out after 4 seconds"* |
+| `startup_timeout_sec = 60` | answers `initialize` after 45 s | `ready` at 45.122 s and 45.247 s, one start each, 2 of 2 |
+| `tool_timeout_sec = 5` | answers a call after 12 s, with a `notifications/progress` every second under the call's own `progressToken` | failed it at 5.004 s, and at 5.011 s at 0.179.0-alpha.5.1, against 5.012 s and 5.003 s for the same limit with no progress |
+| `tool_timeout_sec = 20` | the same, with the same progress | delivered the answer at 12.003 s, and at 12.006 s at 0.179.0-alpha.5.1 |
+
+A call's figure is the probe's, from its `mcpServer/tool/call` to the answer; a start's
+is Codex's own `durationMs`. Two controls ran beside them: a stand-in answering a call
+after 2 s was answered at 2.015 s and 2.002 s, and with nothing set a call answered
+after 15 s was delivered at 15.015 s.
+
+**A server that refuses `server/discover` and never finishes its handshake fails at
+twice its startup limit, 60 s by default.** Codex starts it, gives the start
+`startup_timeout_sec`, starts it again, and reports it failed when the second start has
+waited as long. Its message names one wait, and so does its answer to a call made after
+the failure, *"timed out handshaking with MCP server after 29.9999996s"*. A stand-in that
+logs its process id and a heartbeat every 0.25 s shows the two processes: the second
+started 30.026 s after the first, and the first logged its last heartbeat 0.143 s before
+the second started, and none after. At 0.155 and 0.160 a server answering after 35 s
+was started once and failed at 30.0 s, one launch in each stand-in log of
+[that batch](../../docs/evidence/2026-10-03-codex-default-timeouts/README.md)'s
+`runs-app/A35-*` runs, so the second start is new since 0.160.
+
+**The first start opens with `server/discover`, and the second with `initialize`
+alone.** Every stand-in of these runs, whose entries set no `env`, was sent
+`server/discover` before `initialize` at its first start, 20 of 20, and answered it with
+`-32601`, and each of the four second starts was sent `initialize` alone. Codex 0.161.0
+and 0.159.0-alpha.12.1 opened with `initialize` and sent no `server/discover`
+[on 2026-10-08](#what-a-stdio-server-can-see-of-the-client-that-started-it----measured-2026-10-08),
+and [the section on the new opening request](#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08)
+says what a Codex in its modern mode would do with BrowserAI's `-32022`. What
+0.178.0-alpha.5 does with that answer was not measured here.
+
+**A call is given up at 300 s, measured to the end**, where 2026-10-03 and 2026-10-04
+read the figure in the source and delivered calls of 75 s and 90 s. The cancellation
+names the call's id and the reason *"MCP request cancelled by caller"*, as the one at a
+5 s limit does. No call held up to 90 s was cancelled,
+[below](#a-held-call-both-clients-wait-for-it-and-deliver-it), and a call held past the
+limit is.
+
+**Progress does not move a call's limit.** Codex put `progressToken` 1 in the call's
+`_meta`, and a stand-in that sent `notifications/progress` with it every second failed at
+the same 5 s as one that sent nothing, at both versions; with 20 s set it completed. It
+was measured against a limit set to 5 s and not against the default, and the stand-in
+records the end of its progress loop and not each notification, so what Codex did with
+them is not in the record.
+
+**Both keys are honoured per server, up and down**: 60 s let a 45 s start through, 700 s
+a 330 s call, and 5 s and 4 s cut a call and a start short.
+
+**BrowserAI sets neither key.** Nothing under `src/` writes one, and RegisterAI registers
+BrowserAI with Codex through `codex mcp add`
+([below](#how-long-browserais-registration-with-codex-takes----measured-2026-11-17)),
+which took no flag for either at 0.155.0-alpha.9.2, above. So BrowserAI's server has
+Codex's defaults: 30 s for each start and 300 s for a call, which the relay's two 150 s
+bounds are half of ([the numbers index](../numbers.md#the-clients-limits----clientlimits)).
+Its longest first call is the first-run browser download, which
+[the provisioning entry](../playwright/provisioning-and-timings.md#first-run-provisioning)
+measures.
+
+**Not established:** a server that answers during its second start, which no run made,
+so whether a late second start comes up ready is not known; a server that answers
+`server/discover` otherwise, BrowserAI's `-32022` among them, so whether such a server is
+started a second time at all is not known; `codex exec`, the terminal
+UI and a model turn, since only `mcpServer/tool/call` was driven; the default limits at
+0.179.0-alpha.5.1, where only the progress arm ran; why the second start skips
+`server/discover`; and the binary's path and digest, which the runs did not record.
+
+**Re-establish** with [the rig](../../docs/probes/2026-12-21-codex-time-limits/README.md):
+`probe.py` twice, with 15 and with 330 as its third argument, then `probe_progress.py`
+and `probe_overlap.py`, each into a scratch folder of its own, about eight minutes in
+all, and compare each `out.txt` with the batch's.
 
 ## How long BrowserAI's registration with Codex takes -- measured 2026-11-17
 
@@ -1789,6 +1884,10 @@ receives them; read in its binary, a stdio call is abandoned after 30 minutes wi
 answer, and the default hard limit is 100,000,000 ms. **Codex** shows the call as in
 progress, and the model then reads "Wall time: 90.02 seconds" ahead of the output; its
 default tool timeout is 300 s (`rmcp_client.rs:104` at 0.155, `:106` at 0.160).
+*Added 2026-12-21 by addition:* measured to the end at codex-cli 0.178.0-alpha.5, where a
+call held 330 s was given up at 300.014 s and the server was then sent
+`notifications/cancelled` for it,
+[above](#a-start-made-twice-and-a-call-given-up-at-300-s----measured-2026-12-21).
 
 ### What the model is shown when a held call fails
 

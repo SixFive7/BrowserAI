@@ -1,0 +1,9 @@
+    0.076 codex-cli 0.178.0-alpha.5
+    0.656 thread started
+    0.656 startup {"threadId": "01a2972a-7c31-7971-a2aa-c7f0c4fa18ed", "name": "slow4", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.656 startup {"threadId": "01a2972a-7c31-7971-a2aa-c7f0c4fa18ed", "name": "slow", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    8.695 startup {"threadId": "01a2972a-7c31-7971-a2aa-c7f0c4fa18ed", "name": "slow4", "environmentId": null, "status": "failed", "durationMs": 8043, "error": "MCP client for `slow4` timed out after 4 seconds. Add or adjust `startup_timeout_sec` in your config.toml:\n[mcp_servers.slow4]\nstartup_timeout_sec = XX", "
+    8.697 RESULT slow4: 0.001 s {"code": -32603, "message": "failed to get client: MCP startup failed: timed out handshaking with MCP server after 3.9999997s: deadline has elapsed"}
+   60.683 startup {"threadId": "01a2972a-7c31-7971-a2aa-c7f0c4fa18ed", "name": "slow", "environmentId": null, "status": "failed", "durationMs": 60031, "error": "MCP client for `slow` timed out after 30 seconds. Add or adjust `startup_timeout_sec` in your config.toml:\n[mcp_servers.slow]\nstartup_timeout_sec = XX", "f
+   60.684 RESULT slow: 0.001 s {"code": -32603, "message": "failed to get client: MCP startup failed: timed out handshaking with MCP server after 29.9999988s: deadline has elapsed"}
+   60.748 app-server exit 0

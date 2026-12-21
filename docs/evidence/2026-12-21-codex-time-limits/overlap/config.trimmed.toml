@@ -1,0 +1,9 @@
+[mcp_servers.slow]
+command = '<python>'
+args = ['-I', '<rig>\stand_in_alive.py', '<out>\slow.log', '45', '0']
+
+[mcp_servers.slow4]
+command = '<python>'
+args = ['-I', '<rig>\stand_in_alive.py', '<out>\slow4.log', '9', '0']
+startup_timeout_sec = 4
+

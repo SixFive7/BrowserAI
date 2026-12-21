@@ -38,7 +38,10 @@ internal static class ClientLimits
 {
     /// <summary>
     /// Codex's default limit on one tool call: 300 s, read in its source at 0.155 and
-    /// 0.160 (<c>rmcp_client.rs:104</c> and <c>:106</c>) and never measured to the end.
+    /// 0.160 (<c>rmcp_client.rs:104</c> and <c>:106</c>), and measured to the end at
+    /// 0.178.0-alpha.5 on 2026-12-21, where a call held 330 s was given up at 300.014 s
+    /// and the server was then sent <c>notifications/cancelled</c> for it.
+    /// <i>Corrected 2026-12-21 (previously "and never measured to the end").</i>
     /// </summary>
     public static TimeSpan CodexToolCall { get; } = TimeSpan.FromSeconds(300);
 
@@ -56,8 +59,12 @@ internal static class ClientLimits
     public static TimeSpan StricterToolCall { get; } = CodexToolCall < ClaudeCodeToolCall ? CodexToolCall : ClaudeCodeToolCall;
 
     /// <summary>
-    /// Codex's default limit on a server's start, from its launch to the answer to
-    /// <c>initialize</c>: 30 s, measured at 0.155 and 0.160 on 2026-10-03.
+    /// Codex's default limit on each start of a server, from its launch to the answer to
+    /// <c>initialize</c>: 30 s, measured at 0.155 and 0.160 on 2026-10-03. At
+    /// 0.178.0-alpha.5, measured on 2026-12-21, a server that refused <c>server/discover</c>
+    /// and had not answered within it was started a second time and reported failed at
+    /// 60.03 to 60.06 s, so one that never answers fails at twice this.
+    /// <i>Corrected 2026-12-21 (previously "on a server's start").</i>
     /// </summary>
     public static TimeSpan CodexStartup { get; } = TimeSpan.FromSeconds(30);
 

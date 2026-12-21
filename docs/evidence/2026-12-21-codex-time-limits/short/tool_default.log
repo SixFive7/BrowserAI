@@ -1,0 +1,8 @@
+    0.000 started
+    0.001 received server/discover id=0 
+    0.026 received initialize id=1 
+    0.027 answered initialize
+    0.028 received notifications/initialized id=None 
+    0.029 received tools/list id=2 
+    0.044 received tools/call id=3 
+   15.046 answered tools/call

@@ -1,0 +1,12 @@
+    0.068 codex-cli 0.178.0-alpha.5
+    0.625 thread started
+    0.625 startup {"threadId": "01a29725-32e2-7923-968a-98a583950e1b", "name": "progress20", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.625 startup {"threadId": "01a29725-32e2-7923-968a-98a583950e1b", "name": "progress5", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.625 startup {"threadId": "01a29725-32e2-7923-968a-98a583950e1b", "name": "silent5", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.721 startup {"threadId": "01a29725-32e2-7923-968a-98a583950e1b", "name": "silent5", "environmentId": null, "status": "ready", "durationMs": 100, "error": null, "failureReason": null}
+    0.729 startup {"threadId": "01a29725-32e2-7923-968a-98a583950e1b", "name": "progress5", "environmentId": null, "status": "ready", "durationMs": 107, "error": null, "failureReason": null}
+    0.729 startup {"threadId": "01a29725-32e2-7923-968a-98a583950e1b", "name": "progress20", "environmentId": null, "status": "ready", "durationMs": 108, "error": null, "failureReason": null}
+    5.734 RESULT progress5: 5.004 s {"code": -32603, "message": "tool call failed for `progress5/wait`: timed out awaiting tools/call after 5s"}
+    5.734 RESULT silent5: 5.012 s {"code": -32603, "message": "tool call failed for `silent5/wait`: timed out awaiting tools/call after 5s"}
+   12.733 RESULT progress20: 12.003 s {"content": [{"type": "text", "text": "done"}]}
+   13.980 app-server exit 0

@@ -1,0 +1,10 @@
+    0.000 started
+    0.001 received server/discover id=0 
+    0.002 received initialize id=1 
+    0.002 answered initialize
+    0.003 received notifications/initialized id=None 
+    0.003 received tools/list id=2 
+    0.005 received tools/call id=3 
+    0.005 call params {"_meta": {"threadId": "01a29725-32e2-7923-968a-98a583950e1b", "progressToken": 1}, "name": "wait", "arguments": {}}
+   11.011 progress sent
+   12.007 answered tools/call

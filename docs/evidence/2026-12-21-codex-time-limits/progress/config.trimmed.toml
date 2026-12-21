@@ -1,0 +1,15 @@
+[mcp_servers.progress5]
+command = '<python>'
+args = ['-I', '<rig>\stand_in_progress.py', '<out>\progress5.log', '0', '12']
+tool_timeout_sec = 5
+
+[mcp_servers.silent5]
+command = '<python>'
+args = ['-I', '<rig>\stand_in.py', '<out>\silent5.log', '0', '12']
+tool_timeout_sec = 5
+
+[mcp_servers.progress20]
+command = '<python>'
+args = ['-I', '<rig>\stand_in_progress.py', '<out>\progress20.log', '0', '12']
+tool_timeout_sec = 20
+
