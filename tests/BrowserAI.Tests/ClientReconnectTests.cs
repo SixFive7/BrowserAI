@@ -82,6 +82,30 @@ internal sealed class ClientReconnectTests
         Path.Combine(RepositoryLayout.Root.FullName, "docs", "probes", "2026-09-24-q261");
 
     /// <summary>
+    /// The <c>--timeout</c> the Codex registration arm hands RegisterAI for its own
+    /// <c>register --replace</c>: the suite's hang detector, the maintainer's 171.
+    /// </summary>
+    private static TimeSpan SandboxTimeout { get; } = TestDefaults.ProcessHang;
+
+    /// <summary>
+    /// How long that arm waits for the same run: RegisterAI's own limit and one more
+    /// <see cref="McpRegistrar.ToolTimeout"/>, so that RegisterAI's limit ends the run
+    /// first.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21, the build's choice, for his review</b> (previously the wait
+    /// was <see cref="TestDefaults.ProcessHang"/> as well, so the two limits fell in the
+    /// same instant). A RegisterAI that BrowserAI ends at its wait while RegisterAI is
+    /// starting a client leaves that client suspended for good, a row of the hazard
+    /// index. RegisterAI 0.3.0 stops the client it is running at its limit and waits up
+    /// to five seconds more for that client's output, read in its source on 2026-12-21,
+    /// so the room left past its limit is a whole product <c>--timeout</c>, more than the
+    /// product leaves its own calls: the shape of the suite's second ask which clients
+    /// are installed, <c>SuiteEnvironment.SecondAskWait</c>.
+    /// </remarks>
+    private static TimeSpan SandboxWait { get; } = SandboxTimeout + McpRegistrar.ToolTimeout;
+
+    /// <summary>
     /// A real Claude Code whose server exited mid-session meets the refusal once,
     /// and the retry it asks for succeeds.
     /// </summary>
@@ -468,6 +492,12 @@ internal sealed class ClientReconnectTests
     {
         var codex = await SuiteEnvironment.RequireCodexCommandLineAsync();
 
+        // Held before anything is started: RegisterAI's own limit ends the arm's
+        // registration before this process stops waiting for it.
+        await Assert.That(SandboxWait - SandboxTimeout)
+            .IsGreaterThan(McpRegistrar.ToolBudget - McpRegistrar.ToolTimeout)
+            .Because("a RegisterAI this arm stops while it starts Codex can leave Codex suspended, so RegisterAI's own --timeout has to end the run first, with more room than the product leaves");
+
         PublishedSlice.EnsureFresh();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
@@ -545,15 +575,19 @@ internal sealed class ClientReconnectTests
         // change never committed: with no --timeout the action read "failed", Codex
         // stopped while writing the entry, 30.9 s into the arm; with the ten minutes, the
         // same four slow runs read "replaced".
+        //
+        // ⚠️ AND THIS PROCESS WAITS PAST THAT BUDGET, since 2026-12-21 (previously
+        // TestDefaults.ProcessHang for both, so the two limits fell in the same instant):
+        // SandboxWait says why.
         var sandboxed = await tool.RunAsync(
             [
                 "register", "--name", McpRegistrar.ServerName, "--client", RegistrationClient.Codex.ToolId, "--scope", "user",
                 "--owned-root", install, "--replace",
-                "--timeout", TestDefaults.ProcessHang.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
+                "--timeout", SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
                 "--", server, RegistrationTarget.McpArgument, BrowserAiPaths.DataRootArgument, appRoot,
                 BrowserAI.Coordination.BackgroundPipe.PipeArgument, background.Pipe,
             ],
-            TestDefaults.ProcessHang);
+            SandboxWait);
 
         await Assert.That(ToolDocuments.TryRead(sandboxed, out var rewritten, out var problem)).IsTrue().Because(problem);
         await Assert.That(rewritten!.For(RegistrationClient.Codex.ToolId)!.Action).IsEqualTo("replaced")
