@@ -401,6 +401,17 @@ more* link to its detail; nothing else depends on it.
   page was not the committed one at those two line ends. The stamp writes line feeds now, and
   a test stamps a copy and refuses a carriage return in it.
 
+- 🐛 **The setup page no longer reads a person's own Codex settings as a project's.**
+  To show how a project is set up, the page looks for each app's project file in the nearest
+  folder at or above the one BrowserAI runs in, and Codex's is `.codex\config.toml`. From a
+  folder under the user profile that walk reached the profile folder itself, whose
+  `.codex\config.toml` is the person's own Codex settings, and RegisterAI's read of that
+  "project" ran Codex in the person's own home; it changed nothing there. The walk now passes
+  over the profile and every folder whose `.claude` or `.codex` is where an app keeps its own
+  settings, and goes on upward. A background the Task Scheduler starts runs in the Windows
+  folder, where the walk finds no project file; a `--report` started from a folder under the
+  profile made the same read.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

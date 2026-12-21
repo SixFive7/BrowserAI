@@ -47,6 +47,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>Where the fake says it is.</summary>
     public string Executable { get; set; } = @"C:\fake\current\payload\registerai\RegisterAI.exe";
 
+    /// <summary>The variables the fake says each run is handed: none, unless an arm names the clients' homes.</summary>
+    public IReadOnlyDictionary<string, string> Variables { get; set; } = new Dictionary<string, string>();
+
     /// <summary>Every entry, by client id, scope and project (empty for user scope): the command it names.</summary>
     public Dictionary<(string Client, string Scope, string Project), string> Entries { get; } = [];
 

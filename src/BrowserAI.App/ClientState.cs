@@ -305,7 +305,8 @@ internal sealed record ClientState
     /// </remarks>
     /// <param name="who">The client whose file is looked for.</param>
     /// <param name="start">Where to start looking.</param>
+    /// <param name="homes">The homes RegisterAI's runs read, whose folders are never a project (<see cref="HomesInUse"/>).</param>
     /// <returns>The folder, or <see langword="null"/> when there is no such file.</returns>
-    public static string? NearestProject(RegistrationClient who, string start) =>
-        RegistrationReader.NearestProject(who, start);
+    public static string? NearestProject(RegistrationClient who, string start, HomesInUse homes) =>
+        RegistrationReader.NearestProject(who, start, homes);
 }

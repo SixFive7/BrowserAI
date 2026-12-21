@@ -731,7 +731,11 @@ after both runs, and its `tmp\arg0-windows` folder carries a write time of 11:28
 scratch home holding only a `config.toml`, `codex mcp list --json` made
 `tmp\arg0-windows` and changed nothing else. The installed background started on
 2026-12-14 logged `cwd=C:\WINDOWS\system32`, where the Task Scheduler started it and the walk
-finds no project file.
+finds no project file. ⚠️ *Added 2026-12-21 by addition:* the walk passes over the user profile
+and every folder whose `.claude` or `.codex` is a home RegisterAI's runs read since a change of
+the same day (`HomesInUse`), so a page read from a folder under the profile reads no project in
+the person's own `.codex`; the runs above were made with the build before it, and
+[the hazard index](../../HAZARDS.md#hazard-index) has the row.
 
 **How long it took, on this machine.** From the background's process creation to the line
 its pass logged at its end: 2.12 s and 1.93 s for the first start, both registrations

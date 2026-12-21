@@ -142,13 +142,14 @@ internal static class PublishedBackground
         // never in the person's own; its start's pass sets nothing up, because a build that is not
         // installed is never registered. Before this, a page read there ran the published RegisterAI
         // on whatever homes the background's environment named, and on the person's own where it
-        // named none. The page's read of a project is another matter: it walks up from the working
+        // named none. The page's read of a project walks up from the working directory and passes
+        // over the user profile and every folder whose .claude or .codex is a home RegisterAI's
+        // runs read (HomesInUse), so from a folder under the profile it reads no project in the
+        // person's own .codex. Corrected 2026-12-21 (previously "it walks up from the working
         // directory, and from a folder under the user profile it reaches the person's own
         // .codex\config.toml, which Codex reads as the project file of the profile folder. That read
-        // is RegisterAI's status, which runs Codex with that folder as its home: it changes no
-        // entry, Codex writes in its own tmp folder there, and the page offers to remove a project's
-        // entry only when the entry is this program's own. A background started here runs in the
-        // folder its arm hands it, and from one under the user profile a page read gets there too.
+        // is RegisterAI's status, which runs Codex with that folder as its home"), when the walk
+        // was made to pass those folders over.
         var (claude, codex) = await ClientHomesAsync();
 
         arguments.AddRange([Registration.ClientHomes.ClaudeConfigDirArgument, claude, Registration.ClientHomes.CodexHomeArgument, codex]);

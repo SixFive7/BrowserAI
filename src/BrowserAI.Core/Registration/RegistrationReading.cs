@@ -98,11 +98,12 @@ internal static class RegistrationReader
 
         var answered = ToolDocuments.TryRead(run, out var document, out var problem);
         var readings = new List<ClientReading>(clients.Count);
+        var homes = HomesInUse.Of(tool);
 
         foreach (var who in clients)
         {
             var result = answered ? document!.For(who.ToolId) : null;
-            var project = readProjects && workingDirectory is { Length: > 0 } start ? NearestProject(who, start) : null;
+            var project = readProjects && workingDirectory is { Length: > 0 } start ? NearestProject(who, start, homes) : null;
 
             if (result is null)
             {
@@ -132,18 +133,31 @@ internal static class RegistrationReader
 
     /// <summary>
     /// The nearest folder at or above a starting point that carries this client's
-    /// project file, or <see langword="null"/>.
+    /// project file, or <see langword="null"/>, never one that holds a client's own settings.
     /// </summary>
+    /// <remarks>
+    /// ⚠️ <b>The profile, and every folder whose <c>.claude</c> or <c>.codex</c> is a home in
+    /// use, are passed over, since 2026-12-21</b> (<see cref="HomesInUse"/>): the profile
+    /// folder's <c>.codex\config.toml</c> is the person's own Codex settings, and reading it as a
+    /// project's ran Codex with the person's own home.
+    /// </remarks>
     /// <param name="who">The client, whose file is looked for.</param>
     /// <param name="start">Where the walk starts.</param>
+    /// <param name="homes">The homes RegisterAI's runs read, whose folders are passed over.</param>
     /// <returns>The folder, or null.</returns>
-    public static string? NearestProject(RegistrationClient who, string start)
+    public static string? NearestProject(RegistrationClient who, string start, HomesInUse homes)
     {
         ArgumentNullException.ThrowIfNull(who);
         ArgumentException.ThrowIfNullOrWhiteSpace(start);
+        ArgumentNullException.ThrowIfNull(homes);
 
         for (var directory = new DirectoryInfo(start); directory is not null; directory = directory.Parent)
         {
+            if (homes.HoldsAClientsOwnSettings(directory.FullName))
+            {
+                continue;
+            }
+
             if (File.Exists(who.ProjectFileIn(directory.FullName)))
             {
                 return directory.FullName;

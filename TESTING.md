@@ -1015,17 +1015,22 @@ starts `--claude-config-dir` and `--codex-home`, two folders under the run's scr
 once per run, the first seeded through `OnboardedClientConfig.SeedAsync` as every scratch
 configuration the suite hands Claude Code is. The published slice is not installed, so its
 start's pass sets nothing up, and a read of its setup page reads both apps' user scope there. Its
-read of a project walks up from the background's working directory, and from a folder under the
-user profile it reaches a person's own `.codex\config.toml`, which Codex reads as the project
-file of the profile folder: that read is RegisterAI's `status`, which runs Codex with that folder
-as its home. It changes no entry, Codex writes in its own `tmp` folder there
-([measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)),
+read of a project walks up from the background's working directory and passes over the user
+profile and every folder whose `.claude` or `.codex` is a home RegisterAI's runs read
+(`HomesInUse`), so from a folder under the profile it goes past the person's own
+`.codex\config.toml` and reads no project there. *Corrected 2026-12-21 (previously "and from a
+folder under the user profile it reaches a person's own `.codex\config.toml`, which Codex reads
+as the project file of the profile folder: that read is RegisterAI's `status`, which runs Codex
+with that folder as its home. It changes no entry, Codex writes in its own `tmp` folder there,
 and the page offers to remove a project's entry only when the entry is this program's own. A
 background the suite starts runs in the folder its arm hands it, and from one under the user
-profile a page read gets there too.
+profile a page read gets there too")*, when the walk was made to pass those folders over: two
+rigs of that day had run Codex with the person's own home that way
+([measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)).
 `ClientHomesTests` holds the product's half: a test install handed fewer than both homes starts
-no RegisterAI for a start or a page read, one handed both hands RegisterAI exactly those, and
-the shipping install ignores both. **What no test reads is a person's own files**, so whether a
+no RegisterAI for a start or a page read, one handed both hands RegisterAI exactly those, the
+shipping install ignores both, and a page read from under a home's folder asks about no project
+there. **What no test reads is a person's own files**, so whether a
 run left them as they were is read by hand: the entries for BrowserAI in `.claude.json`,
 `.claude/settings.json` and `.codex/config.toml`, before the run and after it.
 

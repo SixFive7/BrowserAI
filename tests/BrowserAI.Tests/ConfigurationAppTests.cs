@@ -280,6 +280,10 @@ internal sealed class ConfigurationAppTests
 
         var deep = Directory.CreateDirectory(Path.Combine(scratch.Path, "a", "b", "c"));
 
+        // A profile that is no folder on the walk, so that nothing on it is passed over
+        // (HomesInUse); ClientHomesTests holds the folders that are.
+        var homes = HomesInUse.Of(new Dictionary<string, string>(), _ => null, Path.Combine(scratch.Path, "not-the-profile"));
+
         // ⚠️ THE WALK DOES NOT STOP AT THE SCRATCH ROOT, and asserting that it
         // finds NOTHING here would be asserting something about the machine:
         // this scratch tree lives inside a repository that has a `.mcp.json` of
@@ -287,7 +291,7 @@ internal sealed class ConfigurationAppTests
         // What is asserted is the property the walk has -- the NEAREST file
         // wins -- which is machine-independent, and that nothing inside the
         // scratch tree is claimed before anything is planted there.
-        var above = ClientState.NearestProject(RegistrationClient.ClaudeCode, deep.FullName);
+        var above = ClientState.NearestProject(RegistrationClient.ClaudeCode, deep.FullName, homes);
 
         if (above is not null)
         {
@@ -298,7 +302,7 @@ internal sealed class ConfigurationAppTests
             RegistrationClient.ClaudeCode.ProjectFileIn(Path.Combine(scratch.Path, "a")),
             "{ \"mcpServers\": { \"browserai\": { \"command\": \"x\" } } }");
 
-        var found = ClientState.NearestProject(RegistrationClient.ClaudeCode, deep.FullName);
+        var found = ClientState.NearestProject(RegistrationClient.ClaudeCode, deep.FullName, homes);
 
         await Assert.That(found).IsEqualTo(Path.Combine(scratch.Path, "a"));
 
@@ -306,7 +310,7 @@ internal sealed class ConfigurationAppTests
         // client's project registration is not a project registration for the
         // other -- which is the thing a shared marker would get wrong in a
         // repository that registers only one of them.
-        await Assert.That(ClientState.NearestProject(RegistrationClient.Codex, deep.FullName))
+        await Assert.That(ClientState.NearestProject(RegistrationClient.Codex, deep.FullName, homes))
             .IsNotEqualTo(Path.Combine(scratch.Path, "a"));
 
         Directory.CreateDirectory(Path.Combine(scratch.Path, "a", "b", ".codex"));
@@ -314,7 +318,7 @@ internal sealed class ConfigurationAppTests
             RegistrationClient.Codex.ProjectFileIn(Path.Combine(scratch.Path, "a", "b")),
             "[mcp_servers.browserai]\ncommand = \"x\"\n");
 
-        await Assert.That(ClientState.NearestProject(RegistrationClient.Codex, deep.FullName))
+        await Assert.That(ClientState.NearestProject(RegistrationClient.Codex, deep.FullName, homes))
             .IsEqualTo(Path.Combine(scratch.Path, "a", "b"));
     }
 
