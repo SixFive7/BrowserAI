@@ -320,6 +320,15 @@ internal sealed class AppBinaryTests
     /// and exits; the one side effect is a line in the machine-wide process log,
     /// which every other arm that starts a product child also writes.
     /// </para>
+    /// <para>
+    /// <b>It reads every client in scratch homes it names, since 2026-12-21.</b> The
+    /// start is handed <c>--claude-config-dir</c> and <c>--codex-home</c>, and the
+    /// child's environment names two other scratch folders, so the arm also holds that
+    /// the report's start honours the homes it is handed: each client found names a
+    /// file under the home the arm named. Red on 2026-12-21 against the arm without the
+    /// two arguments, when both clients were read in the folders the child's
+    /// environment named.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -336,17 +345,33 @@ internal sealed class AppBinaryTests
 
         var report = Path.Combine(output.Path, "report.json");
 
-        // ⚠️ CODEX_HOME ON THE CHILD, AND ONLY ON THE CHILD -- 2026-09-24. Since
-        // the window reads every client, `--report` runs `codex mcp list --json`,
-        // which reads whichever configuration CODEX_HOME names. Reading the
-        // maintainer's own is not something an arm should do, and starting his
-        // CLI against it is how a file nobody meant to touch acquires a log
-        // directory. Set on the child's environment and never on this process's,
-        // so no other arm inherits it and this file needs no [NotInParallel].
+        // ⚠️ BOTH CLIENT HOMES, AS THE PRODUCT'S OWN ARGUMENTS -- 2026-12-21. `--report`
+        // reads every client through RegisterAI, which reads Claude Code's .claude.json
+        // in the folder CLAUDE_CONFIG_DIR names, else in the user profile, and runs
+        // `codex mcp list --json` in the home CODEX_HOME names. A build that is not
+        // installed hands RegisterAI the homes its arguments name (ClientHomes), so
+        // the arm names two scratch folders there; and the child's environment names
+        // two other scratch folders, so that a start which dropped the arguments reads
+        // those and never the person's own. Corrected 2026-12-21 (previously "CODEX_HOME
+        // ON THE CHILD, AND ONLY ON THE CHILD -- 2026-09-24", which left Claude Code's
+        // folder to this host's environment: a run whose host named none had RegisterAI
+        // read the person's own .claude.json). Set on the child's environment and never
+        // on this process's, so no other arm inherits it and this file needs no
+        // [NotInParallel].
         var environment = PublishedSlice.InheritedEnvironment();
+        var inherited = Path.Combine(output.Path, "inherited");
 
+        environment[RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(Path.Combine(inherited, "claude"));
         environment[RegistrationTests.CodexHomeVariable] =
-            Directory.CreateDirectory(Path.Combine(output.Path, "codex")).FullName;
+            Directory.CreateDirectory(Path.Combine(inherited, "codex")).FullName;
+
+        var claudeHome = await OnboardedClientConfig.SeedAsync(Path.Combine(output.Path, "claude"));
+        var codexHome = Directory.CreateDirectory(Path.Combine(output.Path, "codex")).FullName;
+        string[] homes =
+        [
+            BrowserAI.Registration.ClientHomes.ClaudeConfigDirArgument, claudeHome,
+            BrowserAI.Registration.ClientHomes.CodexHomeArgument, codexHome,
+        ];
 
         // ⚠️ ON A PRIVATE DESKTOP SINCE 2026-09-24, Q278 (previously Process.Start
         // with CreateNoWindow = true). This is a Windows-subsystem binary, where
@@ -359,7 +384,7 @@ internal sealed class AppBinaryTests
         using var process = await desktop.LaunchAsync(
             job,
             PublishedSlice.AppExecutable,
-            ["--report", report],
+            ["--report", report, .. homes],
             Environment.CurrentDirectory,
             environment);
 
@@ -380,6 +405,29 @@ internal sealed class AppBinaryTests
             .IsEqualTo(StatusReport.SchemaVersion);
 
         await Assert.That(document.RootElement.GetProperty("apartment").GetString()).IsEqualTo("STA");
+
+        // Each client this machine has was read in the home the arm named, and the report names
+        // the file RegisterAI read.
+        List<string> elsewhere = [];
+
+        foreach (var client in document.RootElement.GetProperty("clients").EnumerateArray())
+        {
+            if (!client.GetProperty("clientFound").GetBoolean())
+            {
+                continue;
+            }
+
+            var key = client.GetProperty("key").GetString();
+            var file = client.GetProperty("userScope").GetProperty("file").GetString();
+            var home = key == BrowserAI.Registration.RegistrationClient.ClaudeCode.Key ? claudeHome : codexHome;
+
+            if (file is null || !file.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                elsewhere.Add($"{key} was read in '{file}', and the arm named '{home}'");
+            }
+        }
+
+        await Assert.That(string.Join("; ", elsewhere)).IsEmpty();
     }
 
     /// <summary>
