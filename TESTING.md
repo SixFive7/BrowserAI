@@ -1393,6 +1393,33 @@ shows a window through the probe's `window-show` mode, and requires exit 10, the
 class in the child's console and in its `windows` row, and nothing of that class in
 the parent's own reading. A watch that stopped seeing would fail it.
 
+### A run that cannot tell whether a client is installed fails
+
+**Added 2026-12-21, the build's choice, for his review.** The real-client arms need
+Claude Code or Codex, and the suite asks the payload's RegisterAI which of them is
+installed, one `status` per run. Until that day a question that ran out of time read
+as *not installed*: on 2026-11-18 it ran out in both halves of the gate at `d89b780f`,
+with the machine's commit charge at 87.6 to 90.0 % of its limit, and the four
+real-client arms skipped as though the clients were absent
+([the README's record of that gate](README.md#status)).
+
+**The answer has three values now.** The first ask is the product's own, its
+`--timeout` and its wait. One that runs out of time is asked once more, with twice
+that `--timeout` and a wait a whole product `--timeout` past it, so that RegisterAI's
+own limit ends the run first and its answer still names every client it found. A
+client RegisterAI looked for and did not find reads `ABSENT` and its arms skip, as
+before. When no answer can be read, or the answer has no result for a client, that
+client reads **`UNKNOWN`**: an arm that needs it fails in every mode, and the
+session's end fails the run with a sentence naming it, whether or not any arm asked.
+A payload with no RegisterAI in it still reads `ABSENT`, with the path it looked at.
+
+`SuiteCoverageTests.AClientQuestionThatRunsOutOfTimeIsAskedOnceMoreWithALongerLimit`
+and `SuiteCoverageTests.AClientQuestionWithNoAnswerCannotTellAndOneThatFindsNoClientIsAnAbsence`
+drive `SuiteEnvironment.FindClientsAsync` against a RegisterAI that answers from a
+script, and `SuiteCoverageTests.ARunThatCouldNotTellWhetherAClientIsInstalledFailsInEveryModeAndSaysWhich`
+holds the refusal and the row's word; each was watched red against the two answers
+of before.
+
 ### The run states the publish freshness it established
 
 **Added 2026-08-30, and it exists because a check that is silent on success

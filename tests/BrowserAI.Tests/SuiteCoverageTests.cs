@@ -213,7 +213,7 @@ internal static class SuiteCoverage
         // what this run held.
         await InstallerLock.ReleaseAsync();
 
-        RefuseWhatThisRunsOwnReadingsForbid();
+        RefuseWhatThisRunsOwnReadingsForbid(await SuiteEnvironment.RefusalForWhatThisRunCouldNotTellAsync());
     }
 
     /// <summary>
@@ -222,6 +222,12 @@ internal static class SuiteCoverage
     /// saw a Firefox of its own start in safe mode.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <b>Four refusals since 2026-12-21 (previously three)</b>, the build's choice, for
+    /// his review: a run that could not tell whether a client is installed, because
+    /// RegisterAI was asked and gave no answer that could be read, fails in every mode.
+    /// See <see cref="SuiteEnvironment.CouldNotTellRefusal"/>.
+    /// </para>
     /// <para>
     /// ⚠️ <b>Three refusals since 2026-10-03 (previously two)</b>, when Q312 b added
     /// <see cref="SafeModeWatch"/>; the paragraph below is about the first two and
@@ -273,10 +279,11 @@ internal static class SuiteCoverage
     /// and not unqualified.
     /// </para>
     /// </remarks>
+    /// <param name="couldNotTell">The sentence for what the run could not tell, or <see langword="null"/>.</param>
     /// <exception cref="InvalidOperationException">
     /// The run's own filter reading or its own window watch forbids it.
     /// </exception>
-    private static void RefuseWhatThisRunsOwnReadingsForbid()
+    private static void RefuseWhatThisRunsOwnReadingsForbid(string? couldNotTell)
     {
         var refusals = new List<string>();
 
@@ -295,6 +302,13 @@ internal static class SuiteCoverage
         if (SafeModeWatch.Refusal(SafeModeWatch.Reading) is { } safeMode)
         {
             refusals.Add(safeMode);
+        }
+
+        // THE FOURTH, since 2026-12-21: a run that could not tell whether a client is
+        // installed fails in every mode. See SuiteEnvironment.CouldNotTellRefusal.
+        if (couldNotTell is not null)
+        {
+            refusals.Add(couldNotTell);
         }
 
         if (refusals.Count is not 0)
@@ -343,6 +357,227 @@ internal sealed partial class SuiteCoverageTests
         // must not be treated as one, in either mode.
         await Assert.That(SuiteEnvironment.Decide(CapabilityState.Partial, isReleaseRun: false)).IsEqualTo(CapabilityVerdict.Fail);
         await Assert.That(SuiteEnvironment.Decide(CapabilityState.Partial, isReleaseRun: true)).IsEqualTo(CapabilityVerdict.Fail);
+
+        // A client RegisterAI was asked about and gave no answer for, since 2026-12-21, the
+        // build's choice, for his review: not known to be absent, so never a skip, in
+        // either mode.
+        await Assert.That(SuiteEnvironment.Decide(CapabilityState.Unknown, isReleaseRun: false)).IsEqualTo(CapabilityVerdict.Fail);
+        await Assert.That(SuiteEnvironment.Decide(CapabilityState.Unknown, isReleaseRun: true)).IsEqualTo(CapabilityVerdict.Fail);
+    }
+
+    /// <summary>
+    /// A run that could not tell whether a client is installed fails in every mode and
+    /// says which, and no other state fails it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-21, the build's choice, for his review.</b> On 2026-11-18 the
+    /// suite's question to RegisterAI ran out of time in both halves of the gate at
+    /// d89b780f, the answer read as "not installed", and the four real-client arms skipped as
+    /// though the clients were absent. A question that gets no answer now fails the tests
+    /// that need a client, and the run with them, whether or not any test asked.
+    /// </para>
+    /// <para>
+    /// <b>In-process and pure</b>, for <see cref="SuiteEnvironment.Decide"/>'s reason: the
+    /// live refusal can only pass on a machine whose RegisterAI answers.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARunThatCouldNotTellWhetherAClientIsInstalledFailsInEveryModeAndSaysWhich()
+    {
+        const string Witness = @"claude.exe, could not tell: RegisterAI at 'C:\scripted\RegisterAI.exe' was asked twice";
+
+        var refusal = SuiteEnvironment.CouldNotTellRefusal(
+        [
+            (SuiteCapability.PublishedSlice, CapabilityState.Present, string.Empty),
+            (SuiteCapability.ClientCommandLine, CapabilityState.Unknown, Witness),
+            (SuiteCapability.CodexCommandLine, CapabilityState.AbsentAsAWhole, string.Empty),
+        ]);
+
+        await Assert.That(refusal).IsNotNull();
+        await Assert.That(refusal!).Contains("client CLI");
+        await Assert.That(refusal).Contains(Witness);
+        await Assert.That(refusal).DoesNotContain("Codex CLI").Because("a client that was found absent is not one the run could not tell about");
+
+        foreach (var state in new[] { CapabilityState.Present, CapabilityState.AbsentAsAWhole, CapabilityState.Partial })
+        {
+            await Assert.That(SuiteEnvironment.CouldNotTellRefusal([(SuiteCapability.ClientCommandLine, state, "a witness")]))
+                .IsNull()
+                .Because($"{state} is an answer, and the run has its own verdict for it");
+        }
+
+        // And the coverage block's row says it in a word of its own, as wide as the others.
+        await Assert.That(SuiteEnvironment.StateWord(CapabilityState.Unknown)).IsEqualTo("UNKNOWN");
+        await Assert.That(SuiteEnvironment.StateWord(CapabilityState.Partial)).IsEqualTo("PARTIAL");
+
+        foreach (var state in Enum.GetValues<CapabilityState>())
+        {
+            await Assert.That(SuiteEnvironment.StateWord(state).Length).IsEqualTo(SuiteEnvironment.StateWord(CapabilityState.Present).Length);
+        }
+    }
+
+    /// <summary>
+    /// The suite's question which clients are installed is asked once more with a longer
+    /// limit when the first ask runs out of time, and the second ask's answer is the one the
+    /// run goes by.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21, the build's choice, for his review.</b> The first ask is the
+    /// product's own, its <c>--timeout</c> and its wait; the second hands RegisterAI a longer
+    /// <c>--timeout</c> and waits further past it than the product does, so that RegisterAI's
+    /// own limit ends the run first. Driven against a RegisterAI that answers from a script.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientQuestionThatRunsOutOfTimeIsAskedOnceMoreWithALongerLimit()
+    {
+        var tool = new ScriptedRegisterAi(
+            TimedOutRun,
+            StatusAnswer((ClaudeId, ScriptedClaude, null), (CodexId, null, "Codex was not found on this machine.")));
+
+        var found = await SuiteEnvironment.FindClientsAsync(tool);
+
+        await Assert.That(tool.Calls.Count).IsEqualTo(2).Because("the first ask ran out of time and the question is asked once more");
+        await Assert.That(FakeRegisterAi.Option(tool.Calls[0].Arguments, "--timeout")).IsEqualTo(WholeSeconds(Registration.McpRegistrar.ToolTimeout));
+        await Assert.That(tool.Calls[0].Budget).IsEqualTo(Registration.McpRegistrar.ToolBudget);
+        await Assert.That(FakeRegisterAi.Option(tool.Calls[1].Arguments, "--timeout")).IsEqualTo(WholeSeconds(SuiteEnvironment.SecondAskTimeout));
+        await Assert.That(tool.Calls[1].Budget).IsEqualTo(SuiteEnvironment.SecondAskWait);
+
+        // Longer, and with more room past RegisterAI's own limit than the product leaves.
+        await Assert.That(SuiteEnvironment.SecondAskTimeout).IsGreaterThan(Registration.McpRegistrar.ToolTimeout);
+        await Assert.That(SuiteEnvironment.SecondAskWait - SuiteEnvironment.SecondAskTimeout)
+            .IsGreaterThan(Registration.McpRegistrar.ToolBudget - Registration.McpRegistrar.ToolTimeout);
+
+        await Assert.That(found.Claude.State).IsEqualTo(CapabilityState.Present);
+        await Assert.That(found.Claude.Path).IsEqualTo(ScriptedClaude);
+        await Assert.That(found.Claude.Why).Contains("second").Because("the coverage block says when the answer took a second ask");
+        await Assert.That(found.Codex.State).IsEqualTo(CapabilityState.AbsentAsAWhole);
+        await Assert.That(found.Codex.Why).IsEqualTo("Codex was not found on this machine.");
+    }
+
+    /// <summary>
+    /// A question that gets no answer it can read cannot tell, and an answer that finds no
+    /// client is that client's absence, asked once.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21, the build's choice, for his review.</b> Until then every one of
+    /// the first three cases below read as a client that is not installed.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientQuestionWithNoAnswerCannotTellAndOneThatFindsNoClientIsAnAbsence()
+    {
+        // Out of time twice: nobody can say.
+        var twice = new ScriptedRegisterAi(TimedOutRun, TimedOutRun);
+        var outOfTime = await SuiteEnvironment.FindClientsAsync(twice);
+
+        await Assert.That(twice.Calls.Count).IsEqualTo(2);
+        await Assert.That(outOfTime.Claude.State).IsEqualTo(CapabilityState.Unknown);
+        await Assert.That(outOfTime.Codex.State).IsEqualTo(CapabilityState.Unknown);
+        await Assert.That(outOfTime.Claude.Why).Contains("asked twice");
+
+        // Not started at all: asked once, since a longer limit does not start it either.
+        var unstarted = new ScriptedRegisterAi(new Registration.ToolRun(null, string.Empty, string.Empty, TimedOut: false, Failure: "Access is denied."));
+        var refused = await SuiteEnvironment.FindClientsAsync(unstarted);
+
+        await Assert.That(unstarted.Calls.Count).IsEqualTo(1);
+        await Assert.That(refused.Claude.State).IsEqualTo(CapabilityState.Unknown);
+        await Assert.That(refused.Claude.Why).Contains("Access is denied.");
+
+        // An answer with no result for a client says nothing of that client.
+        var half = new ScriptedRegisterAi(StatusAnswer((ClaudeId, ScriptedClaude, null)));
+        var oneOfTwo = await SuiteEnvironment.FindClientsAsync(half);
+
+        await Assert.That(oneOfTwo.Claude.State).IsEqualTo(CapabilityState.Present);
+        await Assert.That(oneOfTwo.Codex.State).IsEqualTo(CapabilityState.Unknown);
+
+        // An answer that finds neither: both absent, and never asked again.
+        var neither = new ScriptedRegisterAi(StatusAnswer((ClaudeId, null, "Claude Code was not found."), (CodexId, null, "Codex was not found.")));
+        var absent = await SuiteEnvironment.FindClientsAsync(neither);
+
+        await Assert.That(neither.Calls.Count).IsEqualTo(1);
+        await Assert.That(absent.Claude.State).IsEqualTo(CapabilityState.AbsentAsAWhole);
+        await Assert.That(absent.Claude.Why).IsEqualTo("Claude Code was not found.");
+        await Assert.That(absent.Codex.State).IsEqualTo(CapabilityState.AbsentAsAWhole);
+
+        // And one that finds both, once, with nothing to say beside the paths.
+        var both = new ScriptedRegisterAi(StatusAnswer((ClaudeId, ScriptedClaude, null), (CodexId, ScriptedCodex, null)));
+        var present = await SuiteEnvironment.FindClientsAsync(both);
+
+        await Assert.That(both.Calls.Count).IsEqualTo(1);
+        await Assert.That(present.Claude).IsEqualTo(new ClientAnswer(ScriptedClaude, string.Empty, Told: true));
+        await Assert.That(present.Codex).IsEqualTo(new ClientAnswer(ScriptedCodex, string.Empty, Told: true));
+    }
+
+    /// <summary>Claude Code's id in a RegisterAI document.</summary>
+    private static string ClaudeId => Registration.RegistrationClient.ClaudeCode.ToolId;
+
+    /// <summary>Codex's id in a RegisterAI document.</summary>
+    private static string CodexId => Registration.RegistrationClient.Codex.ToolId;
+
+    /// <summary>Where the scripted RegisterAI says Claude Code is.</summary>
+    private const string ScriptedClaude = @"C:\scripted\claude.exe";
+
+    /// <summary>Where the scripted RegisterAI says Codex is.</summary>
+    private const string ScriptedCodex = @"C:\scripted\codex.exe";
+
+    /// <summary>A run of RegisterAI that the wait stopped.</summary>
+    private static Registration.ToolRun TimedOutRun { get; } = new(null, string.Empty, string.Empty, TimedOut: true, Failure: null);
+
+    /// <summary>A schema-1 status document, one result per client given.</summary>
+    /// <param name="results">Each client's id, path and error.</param>
+    /// <returns>The run that printed it.</returns>
+    private static Registration.ToolRun StatusAnswer(params (string Client, string? Path, string? Error)[] results) =>
+        new(
+            0,
+            new System.Text.Json.Nodes.JsonObject
+            {
+                ["tool"] = "registerai",
+                ["schema"] = Registration.ToolDocuments.Schema,
+                ["verb"] = "status",
+                ["exitCode"] = 0,
+                ["results"] = new System.Text.Json.Nodes.JsonArray(
+                [
+                    .. results.Select(result => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["client"] = result.Client,
+                        ["clientPath"] = result.Path,
+                        ["state"] = "absent",
+                        ["error"] = result.Error,
+                    }),
+                ]),
+            }.ToJsonString(),
+            string.Empty,
+            TimedOut: false,
+            Failure: null);
+
+    /// <summary>A span as RegisterAI's <c>--timeout</c> takes it.</summary>
+    /// <param name="span">The span.</param>
+    /// <returns>Its whole seconds.</returns>
+    private static string WholeSeconds(TimeSpan span) => span.TotalSeconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>RegisterAI as a list of runs, one per call, that records every call.</summary>
+    /// <param name="runs">What each call answers, in order.</param>
+    private sealed class ScriptedRegisterAi(params Registration.ToolRun[] runs) : Registration.IRegisterAi
+    {
+        private readonly Queue<Registration.ToolRun> _runs = new(runs);
+
+        /// <inheritdoc/>
+        public string Executable => @"C:\scripted\RegisterAI.exe";
+
+        /// <inheritdoc/>
+        public IReadOnlyDictionary<string, string> Variables { get; } = new Dictionary<string, string>();
+
+        /// <summary>Every call: its command line and how long it would have been waited for.</summary>
+        public List<(IReadOnlyList<string> Arguments, TimeSpan Budget)> Calls { get; } = [];
+
+        /// <inheritdoc/>
+        public Task<Registration.ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
+        {
+            Calls.Add((arguments, budget));
+            return Task.FromResult(_runs.Dequeue());
+        }
     }
 
     /// <summary>
@@ -436,12 +671,7 @@ internal sealed partial class SuiteCoverageTests
         {
             var state = await SuiteEnvironment.StateOfAsync(capability);
 
-            await Assert.That(summary).Contains(state switch
-            {
-                CapabilityState.Present => "PRESENT",
-                CapabilityState.AbsentAsAWhole => "ABSENT",
-                _ => "PARTIAL",
-            });
+            await Assert.That(summary).Contains(SuiteEnvironment.StateWord(state).Trim());
         }
     }
 

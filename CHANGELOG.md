@@ -110,6 +110,14 @@ more* link to its detail; nothing else depends on it.
   one gate run RegisterAI answered "failed" 46.8 seconds into the arm. The arm now passes the same
   ten minutes, and quotes RegisterAI's document when it is red.
 
+- ✅ **A test run asks again which clients are installed when the first question runs out of time.**
+  The suite asks RegisterAI which clients are installed, and until now a question that ran out of
+  time read as "not installed": on 2026-11-18 that skipped the four real-client arms in both
+  halves of a gate. Such a question is now asked once more with a longer limit, and
+  a run that still gets no answer fails the arms that need a client and the run as a whole, and
+  its coverage block reads UNKNOWN. A client RegisterAI looks for and does not find still reads
+  as absent, and its arms skip.
+
 - ✅ **The suite waits for a published background's record as well as its pipe before it starts a relay.**
   A background takes its pipe a moment before it writes its record. A relay whose first call came
   before its first look had connected read no record and answered at once that no background ran

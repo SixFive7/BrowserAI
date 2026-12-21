@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using BrowserAI.Registration;
@@ -342,7 +343,7 @@ internal static class SuiteEnvironment
     /// </remarks>
     /// <returns>The path, or <see langword="null"/>.</returns>
     /// <returns>The path, or <see langword="null"/> when RegisterAI finds no Claude Code.</returns>
-    public static async Task<string?> ClientExecutableAsync() => (await ClientsRegisterAiFinds.Value).Claude;
+    public static async Task<string?> ClientExecutableAsync() => (await ClientsRegisterAiFinds.Value).Claude.Path;
 
     /// <summary>
     /// The Codex CLI, or a skip.
@@ -367,7 +368,7 @@ internal static class SuiteEnvironment
     /// </remarks>
     /// <returns>The path, or <see langword="null"/>.</returns>
     /// <returns>The path, or <see langword="null"/> when RegisterAI finds no Codex.</returns>
-    public static async Task<string?> CodexExecutableAsync() => (await ClientsRegisterAiFinds.Value).Codex;
+    public static async Task<string?> CodexExecutableAsync() => (await ClientsRegisterAiFinds.Value).Codex.Path;
 
     /// <summary>
     /// Both clients, as the payload's RegisterAI finds them: one <c>status</c> run per
@@ -385,16 +386,55 @@ internal static class SuiteEnvironment
     /// child to a scratch folder, and no variable of this process moves. A payload with
     /// no RegisterAI finds no client, and the witness says why.
     /// </para>
+    /// <para>
+    /// <b>Three answers since 2026-12-21, and not two</b>: found, not found, and could not
+    /// tell, the build's choice, for his review. Until then a question that ran out of time
+    /// read as "not installed", and on 2026-11-18 that skipped the four real-client arms in
+    /// both halves of the gate at d89b780f. See <see cref="FindClientsAsync"/>.
+    /// </para>
     /// </remarks>
-    private static readonly Lazy<Task<(string? Claude, string? Codex, string Why)>> ClientsRegisterAiFinds = new(AskRegisterAiAsync);
+    private static readonly Lazy<Task<ClientsFound>> ClientsRegisterAiFinds = new(AskRegisterAiAsync);
 
-    private static async Task<(string? Claude, string? Codex, string Why)> AskRegisterAiAsync()
+    /// <summary>RegisterAI's <c>--timeout</c> when the question is asked a second time.</summary>
+    /// <remarks>
+    /// Twice the product's own, which is the first ask's: the clients' paths come out of a
+    /// search of files that no limit cuts short, so what the second ask buys is time for
+    /// Codex's list, the one client run a status makes.
+    /// </remarks>
+    internal static TimeSpan SecondAskTimeout { get; } = McpRegistrar.ToolTimeout * 2;
+
+    /// <summary>How long the second ask is waited for.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A whole product <c>--timeout</c> past RegisterAI's own</b>, where the product
+    /// waits two seconds past it. RegisterAI 0.3.0, read in its source on 2026-12-21,
+    /// spends one clock over the whole run, asks the clients one after the other, and past
+    /// its limit stops the client it is running and waits up to five seconds more for that
+    /// client's output, so a wait two seconds past the limit can end RegisterAI before it
+    /// answers. With this margin RegisterAI's own limit ends the run first, and its answer
+    /// still names every client it found. It also leaves about a whole product
+    /// <c>--timeout</c>, less RegisterAI's own start, between the last moment RegisterAI
+    /// may start a client and the end of this wait, which is where a wait that ends
+    /// RegisterAI leaves a client suspended (HAZARDS.md, the row on a RegisterAI ended at
+    /// BrowserAI's wait).
+    /// </para>
+    /// <para>
+    /// <b>Both asks together stay well inside the five minutes a hook is given</b>,
+    /// <c>DefaultHookTimeout</c> in TUnit's documentation for 1.87, which this suite does
+    /// not change: in a run with no client arm, the coverage block at the session's end is
+    /// what asks the question.
+    /// </para>
+    /// </remarks>
+    internal static TimeSpan SecondAskWait { get; } = SecondAskTimeout + McpRegistrar.ToolTimeout;
+
+    private static async Task<ClientsFound> AskRegisterAiAsync()
     {
         var exe = RepositoryPayload.RegisterAi;
 
         if (!File.Exists(exe))
         {
-            return (null, null, $"the payload's RegisterAI, which finds the clients, is not at '{exe}'");
+            var missing = new ClientAnswer(null, $"the payload's RegisterAI, which finds the clients, is not at '{exe}'", Told: true);
+            return new ClientsFound(missing, missing);
         }
 
         // ⚠️ AS COMPOSED AND NEVER SWEPT. Corrected 2026-10-03 (previously
@@ -405,7 +445,6 @@ internal static class SuiteEnvironment
         // ScratchRoot.PathAsComposed exists to prevent, and
         // SuiteCoverageTests.AChildTestHostLeavesItsParentsScratchAlone holds it.
         var homes = Path.Combine(ScratchRoot.PathAsComposed, $"client-search-{Guid.NewGuid():N}");
-        ToolRun run;
 
         try
         {
@@ -417,25 +456,79 @@ internal static class SuiteEnvironment
                     ["CODEX_HOME"] = Directory.CreateDirectory(Path.Combine(homes, "codex")).FullName,
                 });
 
-            run = await tool.RunAsync(
-                McpRegistrar.Arguments("status", RegistrationClient.All, "user", project: null, ownedRoot: null, replace: false, pathFolder: null, command: null),
-                McpRegistrar.ToolBudget);
+            return await FindClientsAsync(tool);
         }
         finally
         {
             _ = ScratchDirectory.RemoveTree(homes);
         }
+    }
+
+    /// <summary>
+    /// Asks RegisterAI's status which clients are installed, and asks once more with a
+    /// longer limit when the first ask runs out of time.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The first ask is the product's</b>, its <c>--timeout</c> and its wait, so that a
+    /// client is found here the way the product finds it and an ordinary run costs what it
+    /// did. The second is asked only when the first ran out of time, with
+    /// <see cref="SecondAskTimeout"/> and <see cref="SecondAskWait"/>.
+    /// </para>
+    /// <para>
+    /// <b>Could not tell</b> is any ask that leaves no document this build can read, and a
+    /// document that carries no result for a client. A document that names no path for a
+    /// client is the client's absence, and is never asked again.
+    /// </para>
+    /// </remarks>
+    /// <param name="tool">RegisterAI.</param>
+    /// <returns>What it said of each client.</returns>
+    internal static async Task<ClientsFound> FindClientsAsync(IRegisterAi tool)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+
+        var first = await tool.RunAsync(StatusArguments(McpRegistrar.ToolTimeout), McpRegistrar.ToolBudget);
+        var run = first;
+        var how = string.Empty;
+
+        if (first.TimedOut)
+        {
+            run = await tool.RunAsync(StatusArguments(SecondAskTimeout), SecondAskWait);
+            how = $"the first ask did not finish within {Seconds(McpRegistrar.ToolBudget)} and was stopped, and the second, given {Seconds(SecondAskWait)}, answered";
+        }
 
         if (!ToolDocuments.TryRead(run, out var document, out var problem))
         {
-            return (null, null, $"RegisterAI at '{exe}' could not be asked: {problem}");
+            var unknown = new ClientAnswer(
+                null,
+                first.TimedOut
+                    ? $"RegisterAI at '{tool.Executable}' was asked twice: the first ask did not finish within {Seconds(McpRegistrar.ToolBudget)} and was stopped, and when it was asked again with {Seconds(SecondAskWait)}, {problem}"
+                    : $"RegisterAI at '{tool.Executable}' could not be asked: {problem}",
+                Told: false);
+
+            return new ClientsFound(unknown, unknown);
         }
 
-        return (
-            document!.For(RegistrationClient.ClaudeCode.ToolId)?.ClientPath,
-            document.For(RegistrationClient.Codex.ToolId)?.ClientPath,
-            string.Join(" ", document.Results.Where(result => result.ClientPath is null).Select(result => result.Error ?? $"{result.Client} was not found.")));
+        return new ClientsFound(answerFor(RegistrationClient.ClaudeCode), answerFor(RegistrationClient.Codex));
+
+        ClientAnswer answerFor(RegistrationClient client) => document!.For(client.ToolId) switch
+        {
+            null => new ClientAnswer(null, $"RegisterAI at '{tool.Executable}' answered with no result for {client.ToolId}", Told: false),
+            { ClientPath: { } path } => new ClientAnswer(path, how, Told: true),
+            var result => new ClientAnswer(null, result.Error ?? $"{client.ToolId} was not found.", Told: true),
+        };
     }
+
+    /// <summary>The status command line for both clients, with a <c>--timeout</c>.</summary>
+    /// <param name="timeout">RegisterAI's <c>--timeout</c>.</param>
+    /// <returns>The arguments.</returns>
+    private static List<string> StatusArguments(TimeSpan timeout) =>
+        McpRegistrar.Arguments("status", RegistrationClient.All, "user", project: null, ownedRoot: null, replace: false, pathFolder: null, command: null, timeout: timeout);
+
+    /// <summary>A span in whole seconds, for a sentence.</summary>
+    /// <param name="span">The span.</param>
+    /// <returns>The words.</returns>
+    private static string Seconds(TimeSpan span) => $"{span.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)} s";
 
     /// <summary>
     /// Whether the repository payload is available, recording its absence
@@ -483,7 +576,9 @@ internal static class SuiteEnvironment
 
         foreach (var capability in All)
         {
-            if (!await IsPresentAsync(capability))
+            // Not an unknown one, since 2026-12-21: nobody established that it is absent,
+            // and the run fails for it on its own.
+            if (await StateOfAsync(capability) is not (CapabilityState.Present or CapabilityState.Unknown))
             {
                 absent.Add(capability);
             }
@@ -521,21 +616,25 @@ internal static class SuiteEnvironment
         _ = report.Append(rule).Append('\n');
 
         var degraded = 0;
+        var unknown = new List<SuiteCapability>();
 
         foreach (var capability in All)
         {
             var state = await StateOfAsync(capability);
             var tests = DegradedTests(capability);
-            degraded += tests.Count;
+
+            if (state is CapabilityState.Unknown)
+            {
+                unknown.Add(capability);
+            }
+            else
+            {
+                degraded += tests.Count;
+            }
 
             _ = report.Append("  ")
                 .Append(Title(capability).PadRight(20))
-                .Append(state switch
-                {
-                    CapabilityState.Present => "PRESENT",
-                    CapabilityState.AbsentAsAWhole => "ABSENT ",
-                    _ => "PARTIAL",
-                })
+                .Append(StateWord(state))
                 .Append("  ")
                 .Append(await WitnessForAsync(capability))
                 .Append('\n');
@@ -549,7 +648,7 @@ internal static class SuiteEnvironment
                 _ = report.Append("      ")
                     .Append(tests.Count)
                     .Append(tests.Count is 1 ? " test " : " tests ")
-                    .Append(IsReleaseRun ? "FAILED for want of it: " : "skipped: ")
+                    .Append(Decide(state, IsReleaseRun) is CapabilityVerdict.Fail ? "FAILED for want of it: " : "skipped: ")
                     .Append(string.Join(", ", tests))
                     .Append('\n');
             }
@@ -672,6 +771,18 @@ internal static class SuiteEnvironment
 
         var absent = (await AbsentAsync()).Count;
 
+        // Since 2026-12-21, the build's choice, for his review: a capability RegisterAI
+        // was asked about and gave no answer for fails the run, which SuiteCoverage
+        // raises after this block is written.
+        if (unknown.Count is not 0)
+        {
+            _ = report.Append("  UNKNOWN: this run could not tell whether the ")
+                .Append(string.Join(" or the ", unknown.Select(Title)))
+                .Append(" is installed, so it FAILS in every\n")
+                .Append("      run, release or not. RegisterAI gave no answer that could be read; the row\n")
+                .Append("      above says why. A skip would have said not installed, which nobody established.\n");
+        }
+
         if (degraded is not 0 && IsReleaseRun)
         {
             _ = report.Append("  ⚠️  DEGRADED RELEASE RUN: ").Append(degraded)
@@ -693,7 +804,7 @@ internal static class SuiteEnvironment
                 .Append(" capability above is ABSENT and no test in this run asked for it.\n")
                 .Append("      Nothing was degraded, and nothing here proves it could have been exercised.\n");
         }
-        else
+        else if (unknown.Count is 0)
         {
             _ = report.Append("  This run exercised every layer. No test took a degraded path.\n");
         }
@@ -717,8 +828,64 @@ internal static class SuiteEnvironment
     {
         CapabilityState.Present => CapabilityVerdict.Proceed,
         CapabilityState.Partial => CapabilityVerdict.Fail,
-        _ => isReleaseRun ? CapabilityVerdict.Fail : CapabilityVerdict.Skip,
+
+        // Since 2026-12-21, the build's choice, for his review: an answer nobody got is
+        // not an absence, so a test that needs the capability fails in either mode.
+        CapabilityState.Unknown => CapabilityVerdict.Fail,
+        CapabilityState.AbsentAsAWhole => isReleaseRun ? CapabilityVerdict.Fail : CapabilityVerdict.Skip,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "There is no verdict for this state."),
     };
+
+    /// <summary>The word the coverage block prints for a state, every one the same width.</summary>
+    /// <param name="state">The state.</param>
+    /// <returns>The word.</returns>
+    public static string StateWord(CapabilityState state) => state switch
+    {
+        CapabilityState.Present => "PRESENT",
+        CapabilityState.AbsentAsAWhole => "ABSENT ",
+        CapabilityState.Partial => "PARTIAL",
+        CapabilityState.Unknown => "UNKNOWN",
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "There is no word for this state."),
+    };
+
+    /// <summary>
+    /// The sentence that fails a run for every capability it could not tell the state of,
+    /// as a pure function of the readings, or <see langword="null"/> when there is none.
+    /// </summary>
+    /// <remarks>
+    /// Pure for <see cref="Decide"/>'s reason: the live run can only ever pass it on a
+    /// machine whose RegisterAI answers, and a refusal nothing exercises is the dead
+    /// mechanism this type exists to prevent.
+    /// </remarks>
+    /// <param name="readings">Each capability's state, and the witness the coverage block prints for it.</param>
+    /// <returns>The sentence, or <see langword="null"/>.</returns>
+    public static string? CouldNotTellRefusal(IEnumerable<(SuiteCapability Capability, CapabilityState State, string Witness)> readings)
+    {
+        ArgumentNullException.ThrowIfNull(readings);
+
+        var unknown = readings.Where(reading => reading.State is CapabilityState.Unknown).ToList();
+
+        return unknown.Count is 0
+            ? null
+            : $"This run could not tell whether the {string.Join(" or the ", unknown.Select(reading => Title(reading.Capability)))} is installed, so it fails in every run, release or not: "
+                + "a skip would have said that it is not installed, which nobody established. "
+                + string.Join(" ", unknown.Select(reading => $"{Capitalised(Title(reading.Capability))}: {reading.Witness}."));
+    }
+
+    /// <summary>The refusal above, over this run's own readings.</summary>
+    /// <returns>The sentence, or <see langword="null"/>.</returns>
+    public static async Task<string?> RefusalForWhatThisRunCouldNotTellAsync()
+    {
+        var readings = new List<(SuiteCapability Capability, CapabilityState State, string Witness)>();
+
+        foreach (var capability in All)
+        {
+            var state = await StateOfAsync(capability);
+            readings.Add((capability, state, state is CapabilityState.Unknown ? await WitnessForAsync(capability) : string.Empty));
+        }
+
+        return CouldNotTellRefusal(readings);
+    }
 
     /// <summary>
     /// What this run's environment declared it expects to be absent, or
@@ -899,16 +1066,16 @@ internal static class SuiteEnvironment
         // No Partial state exists for this one: an executable is either on the
         // search path or it is not, and there is no half-installed shape a
         // directory could be in that would mean anything.
-        SuiteCapability.ClientCommandLine => await ClientExecutableAsync() is not null
-            ? CapabilityState.Present
-            : CapabilityState.AbsentAsAWhole,
+        //
+        // AND A THIRD ANSWER SINCE 2026-12-21, the build's choice, for his review:
+        // Unknown, when RegisterAI was asked and no answer could be read, which fails
+        // every test that needs the client and the run itself. See FindClientsAsync.
+        SuiteCapability.ClientCommandLine => (await ClientsRegisterAiFinds.Value).Claude.State,
 
         // Same reasoning as the line above, and the same absence of a Partial
         // state: the product's own four-place discovery either answers with a
         // path or it does not.
-        SuiteCapability.CodexCommandLine => await CodexExecutableAsync() is not null
-            ? CapabilityState.Present
-            : CapabilityState.AbsentAsAWhole,
+        SuiteCapability.CodexCommandLine => (await ClientsRegisterAiFinds.Value).Codex.State,
 
         // No Partial state for this one either. An installer packed under
         // another id is not a half-installed capability -- it is somebody else's
@@ -1023,7 +1190,7 @@ internal static class SuiteEnvironment
             case CapabilityVerdict.Fail:
                 await RefuseAPartialInstallationAsync(capability, state);
                 Record(capability, test);
-                throw new InvalidOperationException(await RefusalForAsync(capability));
+                throw new InvalidOperationException(state is CapabilityState.Unknown ? await CouldNotTellAsync(capability) : await RefusalForAsync(capability));
 
             default:
                 Record(capability, test);
@@ -1040,6 +1207,11 @@ internal static class SuiteEnvironment
                 $"{Title(capability)}: {await WitnessForAsync(capability)}. The directory exists and what must be inside it does not, which is a broken build rather than a clean clone -- so this is a failure in every run, release or not. {RemedyFor(capability)}");
         }
     }
+
+    // Since 2026-12-21, the build's choice, for his review: what a test that needs a
+    // capability nobody could tell the state of fails with.
+    private static async Task<string> CouldNotTellAsync(SuiteCapability capability) =>
+        $"{Capitalised(Title(capability))}: {await WitnessForAsync(capability)}. This run could not tell whether it is installed, so this test fails in every run, release or not: a skip would have said that it is not installed, which nobody established.";
 
     private static void Record(SuiteCapability capability, string test) =>
         Degradations.GetOrAdd(capability, _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal))[NameOf(test)] = 0;
@@ -1092,8 +1264,8 @@ internal static class SuiteEnvironment
         SuiteCapability.RepositoryPayload => Path.Combine(RepositoryPayload.Layout.Root, "payload.json"),
         SuiteCapability.ProvisionedChromium => BrowserAiPaths.ExpectedChromiumExecutable,
         SuiteCapability.ProvisionedFirefox => BrowserAiPaths.FirefoxExecutable,
-        SuiteCapability.ClientCommandLine => await ClientExecutableAsync() ?? $"{RegistrationClient.ClaudeCode.Executable}, not found: {(await ClientsRegisterAiFinds.Value).Why}",
-        SuiteCapability.CodexCommandLine => await CodexExecutableAsync() ?? $"{RegistrationClient.Codex.Executable}, not found: {(await ClientsRegisterAiFinds.Value).Why}",
+        SuiteCapability.ClientCommandLine => WitnessOf(RegistrationClient.ClaudeCode, (await ClientsRegisterAiFinds.Value).Claude),
+        SuiteCapability.CodexCommandLine => WitnessOf(RegistrationClient.Codex, (await ClientsRegisterAiFinds.Value).Codex),
         SuiteCapability.ReleaseInstaller => string.Join(
             "; ",
             new[]
@@ -1107,6 +1279,17 @@ internal static class SuiteEnvironment
             : $"git could not answer for {RepositoryLayout.Root.FullName} (not on PATH, or this is an export rather than a checkout)",
         SuiteCapability.ShippingRelease => ShippingRelease() ?? Path.Combine(ReleaseLayout.Directory, $"{ReleaseLayout.PackId}-<version>-full.nupkg, at the top of the directory and not under test-pack"),
         _ => PackagedRelease() ?? Path.Combine(ReleaseLayout.Directory, $"{ReleaseLayout.PackId}-<version>-full.nupkg"),
+    };
+
+    /// <summary>What the coverage block and a refusal say of a client.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="answer">What RegisterAI said of it.</param>
+    /// <returns>The witness.</returns>
+    private static string WitnessOf(RegistrationClient client, ClientAnswer answer) => answer switch
+    {
+        { Path: { } path } => answer.Why.Length is 0 ? path : $"{path} ({answer.Why})",
+        { Told: true } => $"{client.Executable}, not found: {answer.Why}",
+        _ => $"{client.Executable}, could not tell: {answer.Why}",
     };
 
     private static string RemedyFor(SuiteCapability capability) => capability switch
@@ -1135,7 +1318,33 @@ internal enum CapabilityState
 
     /// <summary>The directory is there and what must be inside it is not.</summary>
     Partial,
+
+    /// <summary>
+    /// The run asked and got no answer, so it cannot say whether the capability is there.
+    /// Only the two client capabilities can be in it: RegisterAI is asked for them.
+    /// </summary>
+    Unknown,
 }
+
+/// <summary>What RegisterAI's status said of one client.</summary>
+/// <param name="Path">The executable RegisterAI would run, when it found one.</param>
+/// <param name="Why">
+/// What the witness says beside it: RegisterAI's own sentence when it found none, why no
+/// answer could be read when there was none, and how the answer was had when it took a
+/// second ask; empty when one ask found the client.
+/// </param>
+/// <param name="Told">Whether there was an answer for this client at all.</param>
+internal sealed record ClientAnswer(string? Path, string Why, bool Told)
+{
+    /// <summary>The capability's state: found, absent, or not known.</summary>
+    public CapabilityState State =>
+        Path is not null ? CapabilityState.Present : Told ? CapabilityState.AbsentAsAWhole : CapabilityState.Unknown;
+}
+
+/// <summary>Both clients, as one status of RegisterAI's answered for them.</summary>
+/// <param name="Claude">What it said of Claude Code.</param>
+/// <param name="Codex">What it said of Codex.</param>
+internal sealed record ClientsFound(ClientAnswer Claude, ClientAnswer Codex);
 
 /// <summary>What a guard must do about a capability.</summary>
 internal enum CapabilityVerdict
