@@ -23,7 +23,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// ⚠️ <b>NO FILE THAT IS NOT A PROGRAM REACHES <c>CreateProcessW</c> HERE, WHATEVER THE
 /// LAUNCHER DOES.</b> Each way in is handed no environment, and every way reads the file
-/// before it reads its other arguments, so a launcher that refuses the file throws the
+/// before any argument but the job and the file itself, so a launcher that refuses the file throws the
 /// refusal and one that lets it through throws <see cref="ArgumentNullException"/> at the
 /// environment, both before anything is created. That is how these arms were planted red,
 /// with the refusal taken out, and it needs no seam in the product.
