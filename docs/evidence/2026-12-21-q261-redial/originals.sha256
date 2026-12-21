@@ -1,4 +1,5 @@
-# SHA-256, byte count and name of every file kept here, as taken; each copy here is the same bytes
+# SHA-256, byte count and name of every record kept here, as taken; each copy here is the same bytes.
+# The three other files under toolsearch/ were read out of files listed in left-out.sha256.
 3c45adbf9d163906cb428234af6d87fdbed4f45786d4f11f49fdcf779b3ee7fa  2637  suite-cc-84c4944449b.wire.jsonl
 dbcf302dbb68e220b9f07ff1c022a72e6f7380d04b422f64674b828f3aec41c5  2637  suite-cc-3c0c8cfba5e.wire.jsonl
 71c286b0e8c631eb612000a1ba0590cb43707c88126b5f1af80b746367bc436c  2627  suite-cc-5924615d464.wire.jsonl
