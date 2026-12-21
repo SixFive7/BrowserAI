@@ -3,6 +3,7 @@
 
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
+using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -499,6 +500,42 @@ internal sealed class SettingsRegistrationTests
 
         await Assert.That(tool.Calls).IsEmpty();
         await Assert.That(stopping.NotFollowed).Contains("stopping");
+    }
+
+    /// <summary>
+    /// A build that is not installed sets up and removes nothing at its start, and starts no
+    /// RegisterAI to read either. A background the suite starts from the published slice is such
+    /// a build, so its start's pass leaves every app's settings alone, the person's own included.
+    /// </summary>
+    /// <remarks>
+    /// Red against a pass that read the apps before it judged the image: RegisterAI was asked
+    /// for their status from a folder that is no install.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABuildThatIsNotInstalledFollowsNothingAndStartsNoRegisterAi()
+    {
+        using var build = await ScratchDirectory.CreateAsync("follow-not-installed");
+        using var data = await ScratchDirectory.CreateAsync("follow-not-installed-data");
+
+        // Where a publish puts the one executable, which is no install's current folder.
+        var image = Path.Combine(build.Path, "publish", RegistrationTarget.AppFileName);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(image)!);
+        await InstalledLayout.WritePortableExecutableAsync(image, PeSubsystem.WindowsGui);
+
+        var tool = new FakeRegisterAi();
+
+        using var log = new CapturingLoggerProvider();
+
+        var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, log.CreateLogger("BrowserAI.Registration"));
+
+        await Assert.That(tool.Calls).IsEmpty();
+        await Assert.That(outcome.Wrote).IsFalse();
+        await Assert.That(outcome.NotFollowed).Contains("is not inside a 'current' directory");
+        await Assert.That(log.Logged("This BrowserAI is not installed, so no client's entry is set up or removed")).IsTrue();
+        await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsFalse();
+        await Assert.That(File.Exists(RegistrationSettingsFile.In(data.Path).Where)).IsFalse();
     }
 
     /// <summary>
