@@ -90,7 +90,11 @@ internal static partial class ProvisioningRemediation
             return null;
         }
 
-        var rewritten = UpstreamAdvice().Replace(text, Replacement(browsersDirectory));
+        var rewritten = UpstreamAdvice().Replace(
+            text,
+            advice => ProvisionedBrowsers.SharedComponents.Contains(advice.Groups["target"].Value, StringComparer.OrdinalIgnoreCase)
+                ? SharedReplacement(browsersDirectory)
+                : Replacement(browsersDirectory));
 
         return string.Equals(rewritten, text, StringComparison.Ordinal) ? null : rewritten;
     }
@@ -114,6 +118,22 @@ internal static partial class ProvisioningRemediation
         + "If it was already downloaded and is damaged, call browserai_reinstall_browser naming the session's own browser family: an install that completed once is never re-downloaded on its own, because the marker upstream writes short-circuits the check without validating anything. "
         + "Do NOT run npx or npm: BrowserAI ships neither, and that command would fetch a different revision into a directory BrowserAI never launches from.";
 
+    /// <summary>What BrowserAI says instead when the missing executable is ffmpeg.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21 with <c>@playwright/mcp</c> 0.0.88</b>, whose
+    /// <c>browser_start_video</c> sends a failed start through
+    /// <c>throwIfExecutableMissing(error, "ffmpeg", ...)</c>, so a recording that needs
+    /// ffmpeg answers <c>FFmpeg is not installed</c> with upstream's command naming
+    /// <c>ffmpeg</c>. Neither <c>browserai_init</c> nor a family's reinstall touches
+    /// ffmpeg, which both families download beside their own trees; the reinstall of
+    /// <see cref="ProvisionedBrowsers.Shared"/> is the one that does.
+    /// </remarks>
+    /// <param name="browsersDirectory">The browsers root.</param>
+    /// <returns>The replacement clause.</returns>
+    public static string SharedReplacement(string browsersDirectory) =>
+        $"Call browserai_reinstall_browser with browser '{ProvisionedBrowsers.Shared}': it deletes {string.Join(" and ", ProvisionedBrowsers.SharedComponents)} in '{browsersDirectory}' and downloads the exact revisions this build pins, and it refuses while any session is open, naming them. "
+        + "Do NOT run npx or npm: BrowserAI ships neither, and that command would fetch a different revision into a directory BrowserAI never launches from.";
+
     /// <summary>
     /// Upstream's whole remediation clause, from <c>Run</c> to the end of the
     /// sentence.
@@ -121,8 +141,10 @@ internal static partial class ProvisioningRemediation
     /// <remarks>
     /// Anchored on the backticked command and not on the package name, so
     /// both branches of upstream's ternary are covered by one pattern and by one
-    /// triggering test.
+    /// triggering test. ⚠️ <i>Added 2026-12-21 by addition</i>: the command's target
+    /// is read as the group <c>target</c>, because a missing ffmpeg has another
+    /// repair than a missing browser (<see cref="SharedReplacement"/>).
     /// </remarks>
-    [GeneratedRegex(@"Run `[^`]*install-browser[^`]*` to install\.?", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"Run `[^`]*install-browser\s*(?<target>[^`\s]*)[^`]*` to install\.?", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex UpstreamAdvice();
 }

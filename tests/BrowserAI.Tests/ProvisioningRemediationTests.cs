@@ -75,6 +75,40 @@ internal sealed class ProvisioningRemediationTests
         await Assert.That(rewritten).Contains(@"C:\browsers");
     }
 
+    /// <summary>
+    /// A missing ffmpeg is sent to the reinstall of the shared components, which is
+    /// the one that repairs it, and never to a browser family's.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21 with <c>@playwright/mcp</c> 0.0.88</b>, whose
+    /// <c>browser_start_video</c> sends a failed start through
+    /// <c>throwIfExecutableMissing(error, "ffmpeg", ...)</c>, so a recording that needs
+    /// ffmpeg, which is a Firefox one or one saved as <c>.webm</c>, answers
+    /// <c>FFmpeg is not installed; expected executable at &lt;path&gt;. Run `npx
+    /// @playwright/mcp install-browser ffmpeg` to install</c>, read in the bundle of
+    /// <c>playwright-core</c> 1.67.0-alpha-2026-12-17. Until that day the rewrite sent it
+    /// to <c>browserai_init</c> and to a reinstall naming the session's own family,
+    /// neither of which touches ffmpeg.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AMissingFfmpegIsSentToTheReinstallOfTheSharedComponents()
+    {
+        const string FfmpegMissing =
+            @"FFmpeg is not installed; expected executable at C:\Users\someone\AppData\Local\BrowserAI\browsers\ffmpeg-1013\ffmpeg-win64.exe"
+            + ". Run `npx @playwright/mcp install-browser ffmpeg` to install";
+
+        var rewritten = ProvisioningRemediation.Rewrite(FfmpegMissing, @"C:\browsers");
+
+        await Assert.That(rewritten).IsNotNull();
+        await Assert.That(rewritten!).DoesNotContain("Run `npx");
+        await Assert.That(rewritten).Contains(@"ffmpeg-1013\ffmpeg-win64.exe");
+        await Assert.That(rewritten).Contains(SessionToolSurface.ReinstallBrowser);
+        await Assert.That(rewritten).Contains($"'{ProvisionedBrowsers.Shared}'");
+        await Assert.That(rewritten).DoesNotContain("naming the session's own browser family");
+        await Assert.That(rewritten).DoesNotContain(SessionToolSurface.Init);
+    }
+
     [Test]
     public async Task TheSkillModeSpellingIsCoveredByTheSamePattern()
     {

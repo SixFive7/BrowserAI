@@ -326,6 +326,13 @@ more* link to its detail; nothing else depends on it.
 
 ### Fixed
 
+- 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
+  The Playwright this release carries answers a video recording that cannot find ffmpeg, which
+  is a Firefox one or one saved as `.webm`, with its own advice to run an install command, and
+  BrowserAI replaced that advice with a browser's repair, which leaves ffmpeg as it is. It now
+  sends the model to `browserai_reinstall_browser` with `shared`, and that value's own text says
+  which recordings need ffmpeg.
+
 - 🐛 **A resume after a refused one no longer tells the client that created the session that it did not.**
   When a resume could not open a session, for example because something still held a Firefox
   session's profile open, the next resume opened it and said *"you are driving a session this
