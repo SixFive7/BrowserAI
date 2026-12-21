@@ -109,10 +109,24 @@ internal static class SuiteCoverage
     /// that started this run holding it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>A session hook, so no filter can deselect it</b>, and it is Q291 a in the
     /// maintainer's words: <i>"Q291 a"</i>. It waits for a live holder up to
     /// <see cref="TestDefaults.InstallerLockWait"/> and takes over from a dead one; a
     /// run that could not take it runs no installer arm. See <see cref="InstallerLock"/>.
+    /// </para>
+    /// <para>
+    /// ⚠️ <i>Added 2026-12-21 by addition:</i> <b>TUnit does not cut this hook at its
+    /// five minutes, and the wait above may run to thirty.</b> Read in TUnit's source at
+    /// 1.86.0 and at 1.95.9, and not run: a hook is given
+    /// <c>TimeoutSettings.DefaultHookTimeout</c>, five minutes unless a <c>[Timeout]</c>
+    /// says otherwise, and <c>HookTimeoutHelper</c> applies it only by cancelling the
+    /// token it hands the hook's body, which it then awaits to its end; the body
+    /// generated for a hook that takes no token calls it with none, and
+    /// <see cref="InstallerLock.TakeAsync"/> takes none. So this hook carries no
+    /// <c>[Timeout]</c>: given a token it would be cut at five minutes, and would need a
+    /// <c>[Timeout]</c> past <see cref="TestDefaults.InstallerLockWait"/>.
+    /// </para>
     /// </remarks>
     [Before(TestSession)]
     public static async Task TakeTheInstallerLock() => await InstallerLock.TakeAsync();

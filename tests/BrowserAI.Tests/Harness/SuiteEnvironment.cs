@@ -419,10 +419,16 @@ internal static class SuiteEnvironment
     /// BrowserAI's wait).
     /// </para>
     /// <para>
-    /// <b>Both asks together stay well inside the five minutes a hook is given</b>,
-    /// <c>DefaultHookTimeout</c> in TUnit's documentation for 1.87, which this suite does
-    /// not change: in a run with no client arm, the coverage block at the session's end is
-    /// what asks the question.
+    /// <b>Both asks together stay inside the five minutes TUnit gives a hook, and nothing
+    /// would cut them past it.</b> <i>Corrected 2026-12-21 (previously "Both asks together
+    /// stay well inside the five minutes a hook is given, <c>DefaultHookTimeout</c> in
+    /// TUnit's documentation for 1.87, which this suite does not change"), read in TUnit's
+    /// source at 1.86.0 and at 1.95.9, and not run:</i> the five minutes are
+    /// <c>TimeoutSettings.DefaultHookTimeout</c>, which <c>HookTimeoutHelper</c> applies
+    /// only by cancelling the token it hands the hook's body, and the body generated for a
+    /// hook that takes no token calls it with none. In a run with no client arm the
+    /// coverage block at the session's end is what asks the question, and its hook takes
+    /// none.
     /// </para>
     /// </remarks>
     internal static TimeSpan SecondAskWait { get; } = SecondAskTimeout + McpRegistrar.ToolTimeout;
