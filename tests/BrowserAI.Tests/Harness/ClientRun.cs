@@ -57,14 +57,25 @@ internal sealed class ClientRun : IDisposable
         "CODEX_HOME",
     ];
 
+    /// <summary>How much of each stream's end <see cref="SaidAsync"/> quotes, in characters.</summary>
+    private const int SaidTail = 1200;
+
     private readonly JobObject _job;
     private readonly LaunchedProcess _process;
 
-    private ClientRun(JobObject job, LaunchedProcess process)
+    private ClientRun(JobObject job, LaunchedProcess process, string standardOutputFile, string standardErrorFile)
     {
         _job = job;
         _process = process;
+        StandardOutputFile = standardOutputFile;
+        StandardErrorFile = standardErrorFile;
     }
+
+    /// <summary>The file the process's standard output is kept in, as it arrives.</summary>
+    public string StandardOutputFile { get; }
+
+    /// <summary>The file the process's standard error is kept in, as it arrives.</summary>
+    public string StandardErrorFile { get; }
 
     /// <summary>The process's pid.</summary>
     public int Id => _process.Id;
@@ -119,12 +130,14 @@ internal sealed class ClientRun : IDisposable
             // client's own complaint is the only thing that explains a run that did
             // nothing, so it is kept where a failure can quote it.
             var stem = StemOf(workingDirectory, executable);
+            var output = $"{stem}.stdout.txt";
+            var error = $"{stem}.stderr.txt";
 
-            _ = Drain(process.StandardOutput, $"{stem}.stdout.txt");
-            _ = Drain(process.StandardError, $"{stem}.stderr.txt");
+            _ = Drain(process.StandardOutput, output);
+            _ = Drain(process.StandardError, error);
             await process.StandardInput.DisposeAsync();
 
-            return new ClientRun(job, process);
+            return new ClientRun(job, process, output, error);
         }
         catch
         {
@@ -139,6 +152,38 @@ internal sealed class ClientRun : IDisposable
     /// <returns>The stem.</returns>
     public static string StemOf(string workingDirectory, string executable) =>
         Path.Combine(workingDirectory, Path.GetFileNameWithoutExtension(executable));
+
+    /// <summary>
+    /// The end of each of the process's two streams as kept so far, for a failure message
+    /// to quote: standard error first, then standard output.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-21, the build's choice, for his review</b>, when the real Claude
+    /// Code arm's message was found to look for these files in the arm's own folder, one
+    /// above the folder the client runs in and its run keeps them in, so it said
+    /// <c>&lt;no file&gt;</c> for both whatever the client had said (HAZARDS.md, the row
+    /// on that arm). The run names the files it wrote, so no caller composes them.
+    /// </para>
+    /// <para>
+    /// <b>What is there now, and no wait for more</b>: a message is composed whether or not
+    /// its assertion fails, and a stream a child of the client still holds open would hold
+    /// every green run up. A stream that is empty reads <c>&lt;empty&gt;</c>, and only a file
+    /// that is not there reads <c>&lt;no file&gt;</c>.
+    /// </para>
+    /// </remarks>
+    /// <returns>The two ends, one line each.</returns>
+    public async Task<string> SaidAsync()
+    {
+        var parts = new List<string>();
+
+        foreach (var (what, file) in new[] { ("stderr", StandardErrorFile), ("stdout", StandardOutputFile) })
+        {
+            parts.Add($"{what} ({file}): {await EndOfAsync(file)}");
+        }
+
+        return string.Join(Environment.NewLine, parts);
+    }
 
     /// <summary>Waits for the process to exit, through a wait registration that parks no thread.</summary>
     /// <param name="timeout">The hang detector.</param>
@@ -156,6 +201,23 @@ internal sealed class ClientRun : IDisposable
     {
         _job.Dispose();
         _process.Dispose();
+    }
+
+    /// <summary>The end of a kept stream, read without taking the file from the drain still writing it.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>Its last <see cref="SaidTail"/> characters, <c>&lt;empty&gt;</c>, or <c>&lt;no file&gt;</c>.</returns>
+    private static async Task<string> EndOfAsync(string file)
+    {
+        if (!File.Exists(file))
+        {
+            return "<no file>";
+        }
+
+        await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.Asynchronous);
+        using var reader = new StreamReader(stream);
+        var text = await reader.ReadToEndAsync();
+
+        return text.Length is 0 ? "<empty>" : text.Length > SaidTail ? text[^SaidTail..] : text;
     }
 
     /// <summary>Copies a stream into a file as it arrives, the file readable as it grows.</summary>

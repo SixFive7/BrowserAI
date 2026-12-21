@@ -79,6 +79,79 @@ internal sealed class ClientRunTests
         }
     }
 
+    /// <summary>
+    /// What a client said is read from the files its run kept, beside the folder the client
+    /// ran in, and a stream it left empty reads differently from a file that is not there.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-21, the build's choice, for his review.</b> The real Claude Code
+    /// arm's message looked for its client's streams in the arm's folder, one above the
+    /// folder the client ran in, and so said <c>&lt;no file&gt;</c> for both whatever the
+    /// client had said (HAZARDS.md, the row on that arm). The stand-in client here runs in a
+    /// folder below the arm's, as that client does, and says one line on standard output and
+    /// nothing on standard error.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WhatAClientSaidIsReadFromTheFilesItsRunKept()
+    {
+        using var work = await ScratchDirectory.CreateAsync("client-run-said");
+
+        var project = Directory.CreateDirectory(Path.Combine(work.Path, "proj")).FullName;
+        var words = $"the stand-in client's own words, {Guid.NewGuid():N}";
+        string said;
+
+        using (var client = await ClientRun.StartAsync(ProbePath, project, new Dictionary<string, string>(StringComparer.Ordinal), ["say", words]))
+        {
+            await Assert.That(await client.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue()
+                .Because("the stand-in client says one line and exits");
+
+            // The drain copies what the client wrote as it arrives and may still be at it a
+            // moment after the exit, so the arm waits until the file holds the line.
+            await Assert.That(await HoldsWithinAsync(client.StandardOutputFile, words, TestDefaults.ProcessHang)).IsTrue()
+                .Because($"the run keeps the client's standard output in {client.StandardOutputFile}, and the line never arrived there");
+
+            said = await client.SaidAsync();
+        }
+
+        await Assert.That(said).Contains(words).Because(said);
+        await Assert.That(said).Contains("<empty>").Because($"standard error was opened and left empty, which is not a missing file: {said}");
+        await Assert.That(said).DoesNotContain("<no file>").Because(said);
+    }
+
+    /// <summary>Whether a file holds a text within a bound, read without taking it from its writer.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="patience">The hang detector.</param>
+    /// <returns>Whether it came.</returns>
+    private static async Task<bool> HoldsWithinAsync(string file, string text, TimeSpan patience)
+    {
+        using var deadline = new CancellationTokenSource(patience);
+
+        while (true)
+        {
+            if (File.Exists(file))
+            {
+                await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.Asynchronous);
+                using var reader = new StreamReader(stream);
+
+                if ((await reader.ReadToEndAsync()).Contains(text, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+    }
+
     /// <summary>Whether a process has gone within a bound, read without parking a thread.</summary>
     /// <param name="pid">Its pid.</param>
     /// <param name="created">Its creation time.</param>

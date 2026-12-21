@@ -211,7 +211,7 @@ internal sealed class ClientReconnectTests
         // about a SECOND server, and a client that did not re-dial produces one --
         // at which point the arm would pass by asserting nothing.
         await Assert.That(connections.Count).IsEqualTo(2)
-            .Because($"the client had to re-dial BrowserAI for this arm to be about anything. What it said: {await WhatItSaidAsync(work, client)}");
+            .Because($"the client had to re-dial BrowserAI for this arm to be about anything. What it said: {await claude.SaidAsync()}");
 
         var second = wire.Where(frame => frame.Shim == connections[^1]).ToList();
 
@@ -970,25 +970,6 @@ internal sealed class ClientReconnectTests
         Dictionary<string, string> environment,
         IReadOnlyList<string> arguments) =>
         await ClientRun.StartAsync(executable, workingDirectory, environment, arguments);
-
-    /// <summary>What a child said, for a failure message.</summary>
-    /// <param name="work">The run's working directory.</param>
-    /// <param name="executable">The child whose streams to read.</param>
-    /// <returns>Its stderr and the tail of its stdout.</returns>
-    private static async Task<string> WhatItSaidAsync(DirectoryInfo work, string executable)
-    {
-        var stem = ClientRun.StemOf(work.FullName, executable);
-        var parts = new List<string>();
-
-        foreach (var (what, file) in new[] { ("stderr", $"{stem}.stderr.txt"), ("stdout", $"{stem}.stdout.txt") })
-        {
-            var text = File.Exists(file) ? await ReadSharedAsync(file) : "<no file>";
-
-            parts.Add($"{what}: {(text.Length > 1200 ? text[^1200..] : text)}");
-        }
-
-        return string.Join(Environment.NewLine, parts);
-    }
 
     /// <summary>
     /// Waits for a real client to finish, or says which one did not.

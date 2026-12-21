@@ -118,6 +118,12 @@ more* link to its detail; nothing else depends on it.
   its coverage block reads UNKNOWN. A client RegisterAI looks for and does not find still reads
   as absent, and its arms skip.
 
+- ✅ **The real Claude Code arm's failure message quotes what Claude Code said.**
+  The message looked for Claude Code's output one folder above the folder it is kept in, so it
+  said there was none whatever Claude Code had written, and a red of 2026-11-18 could not be
+  explained. The run that starts a client now names the files it keeps the client's output in,
+  and the message reads those.
+
 - ✅ **The suite waits for a published background's record as well as its pipe before it starts a relay.**
   A background takes its pipe a moment before it writes its record. A relay whose first call came
   before its first look had connected read no record and answered at once that no background ran
