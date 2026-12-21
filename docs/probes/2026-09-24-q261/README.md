@@ -5,7 +5,8 @@
 
 Establishes
 [What Q261's refusal does at the other end](../../../kb/mcp/protocol.md#what-q261s-refusal-does-at-the-other-end----measured-2026-09-24)
-and re-verification row 150. Evidence:
+and re-verification row 153 (*corrected 2026-12-21, previously "row 150", which is
+Playwright's descriptor registry*). Evidence:
 [`docs/evidence/2026-09-24-q261/`](../../evidence/2026-09-24-q261/README.md).
 
 **Why it exists.** Q261 adds a refusal and a notification, and a stub client can
