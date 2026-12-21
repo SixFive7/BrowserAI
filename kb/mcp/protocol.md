@@ -1485,9 +1485,11 @@ and the refusal's wording now says *do not assume it refreshed anything* and no
 longer promises a refresh.
 
 ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, against the published
-slice at 2.0.1-alpha.0.130 and 2.0.1-alpha.0.135, whose product source is the
-same:* **at 2.1.353 the notification makes the client list on the re-dialled
-connection, and the refusal still reaches the model, once.** The runs of
+slice at 2.0.1-alpha.0.130 and 2.0.1-alpha.0.135, between which no file under
+`src/` differs and `CHANGELOG.md`, which is compiled in, does (corrected the same
+day, previously "whose product source is the same"):* **at 2.1.353 the
+notification makes the client list on the re-dialled connection, and the refusal
+still reaches the model, once.** The runs of
 2026-09-24 above stay as measured at 2.1.281.
 
 - **Up to the call, the order is the one above, with `server/discover` first.**
@@ -1547,7 +1549,13 @@ next test host swept the suite's scratch folder before its records were read.
 `cc_version=2.1.353` in the debug log; the other three record none, and the
 client binary all six ran was written as 2.1.353 on 2026-12-18 and not changed
 since, read beside `claude --version` with scratch configuration folders. The
-records were read and are not kept in this tree.
+wire records of the six runs are kept in
+[`docs/evidence/2026-12-21-q261-redial`](../../docs/evidence/2026-12-21-q261-redial/README.md),
+with a seventh, the arm's run at 09:26Z once it allowed the list after the
+notification, which passed and is not counted above; the debug logs and the
+request bodies are left out, with their digests there. *Corrected 2026-12-21
+(previously "The records were read and are not kept in this tree."), when the
+wire records were cut into that batch.*
 
 **Re-establish it** by running that arm, which holds the order up to the call on
 every run where Claude Code is installed; for the rest, add the hold above to its
