@@ -236,6 +236,18 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       at the first start; for the projects, find which folders hold an entry of this install's, the
       way the setup page's read finds one, and decide with the maintainer whether a change of the
       switch writes each of them again.
+- [ ] **Two passes in two processes at once: the install hook's and a background's.** The gate
+      that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
+      hook's pass and the pass of a background that runs while the hook does are not held apart.
+      A reading of the code on 2026-12-21, not a run: only the setup page writes BrowserAI's
+      settings, through that gate, so no setting is lost. What such a pair can do is leave an
+      app's entry against the settings until the next start or the next change on the page,
+      where the hook read the settings before the page changed them and wrote after the page's
+      pass; and both write the registration record, the last write standing, so a remembered
+      approval that an app did not keep can be dropped and the next start asks for it once more.
+      Whether an install ever has a background's pass running beside its hook's was not
+      established. **What to do:** find when the two overlap, and where they do, hold them apart
+      across processes, with a lock of the user's taken around each pass.
 
 ### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
 
