@@ -1,0 +1,75 @@
+{
+  "label": "s2-again",
+  "at": "2026-12-21T11:26:36.9768282Z",
+  "record": {
+    "length": 1510,
+    "written": "2026-12-21T11:26:28.7279932Z",
+    "sha256": "C902E36CCE871069A607B15A4BB53A7BA1DCB4CCCED06EC8944B272B5D30ECEB"
+  },
+  "recordText": "{\r\n  \"schemaVersion\": 3,\r\n  \"when\": \"2026-12-21T12:26:28.7266441+01:00\",\r\n  \"intent\": \"Start\",\r\n  \"isWhatWasAskedFor\": true,\r\n  \"server\": \"browserai\",\r\n  \"browserAiVersion\": \"2.0.1-alpha.0.131\",\r\n  \"clients\": [\r\n    {\r\n      \"key\": \"claude-code\",\r\n      \"displayName\": \"Claude Code\",\r\n      \"scope\": \"user\",\r\n      \"outcome\": \"Registered\",\r\n      \"isWhatWasAskedFor\": true,\r\n      \"client\": \"~\\\\.local\\\\bin\\\\claude.exe\",\r\n      \"command\": \"<rig>\\\\install\\\\current\\\\BrowserAI.exe\",\r\n      \"toolApproval\": null,\r\n      \"detail\": \"Registered 'browserai' with Claude Code for this user, pointing at '<rig>\\\\install\\\\current\\\\BrowserAI.exe'. It is available in every repository and wrote no file into any of them.\"\r\n    },\r\n    {\r\n      \"key\": \"codex\",\r\n      \"displayName\": \"Codex\",\r\n      \"scope\": \"user\",\r\n      \"outcome\": \"Registered\",\r\n      \"isWhatWasAskedFor\": true,\r\n      \"client\": \"~\\\\.codex\\\\plugins\\\\.plugin-appserver\\\\codex.exe\",\r\n      \"command\": \"<rig>\\\\install\\\\current\\\\BrowserAI.exe\",\r\n      \"toolApproval\": \"approve\",\r\n      \"detail\": \"Registered 'browserai' with Codex for this user, pointing at '<rig>\\\\install\\\\current\\\\BrowserAI.exe'. It is available in every repository and wrote no file into any of them.\"\r\n    }\r\n  ],\r\n  \"approvalNotKept\": []\r\n}",
+  "settingsText": null,
+  "claudeFile": {
+    "length": 665,
+    "written": "2026-12-21T11:26:27.5616940Z",
+    "sha256": "E15964EF737AF9C1598CF4CAB680760760BCD83F221E50C1C2F453CB694EB3D9"
+  },
+  "claudeEntry": {
+    "type": "stdio",
+    "command": "<rig>\\install\\current\\BrowserAI.exe",
+    "args": [
+      "--mcp"
+    ],
+    "env": {}
+  },
+  "claudeHomeFiles": [
+    ".claude.json",
+    "settings.json"
+  ],
+  "codexFile": {
+    "length": 179,
+    "written": "2026-12-21T11:26:28.5902285Z",
+    "sha256": "FFE157A0D81C62ED8824CD8548BCAF6CD16EC628F2CE5832064BD6B7E1F2C983"
+  },
+  "codexSections": [
+    "[mcp_servers.browserai]",
+    "command = '<rig>\\install\\current\\BrowserAI.exe'",
+    "args = [\"--mcp\"]",
+    "default_tools_approval_mode = \"approve\""
+  ],
+  "codexHomeFiles": [
+    ".sandbox",
+    "skills",
+    "tmp",
+    "config.toml",
+    "goals_1.sqlite",
+    "goals_1.sqlite-shm",
+    "goals_1.sqlite-wal",
+    "installation_id",
+    "logs_2.sqlite",
+    "logs_2.sqlite-wal",
+    "memories_1.sqlite",
+    "memories_1.sqlite-shm",
+    "memories_1.sqlite-wal",
+    "queue_1.sqlite",
+    "queue_1.sqlite-shm",
+    "queue_1.sqlite-wal",
+    "state_5.sqlite",
+    "state_5.sqlite-shm",
+    "state_5.sqlite-wal"
+  ],
+  "decoyClaudeFiles": [],
+  "decoyCodexFiles": [],
+  "registrationLog": [
+    "2026-12-21T11:26:26.8797632Z  made=2026-12-21T11:26:26.8783624Z  INFO   pid=99652@134423259868043394  BrowserAI.Startup[1]  BrowserAI 2.0.1-alpha.0.131 started. pid=99652 image=<rig>\\install\\current\\BrowserAI.exe cwd=<rig>\\install sqlite=3.54.1 sqliteBuild=intended",
+    "2026-12-21T11:26:26.8805139Z  made=2026-12-21T11:26:26.8804722Z  WARN   pid=99652@134423259868043394  BrowserAI.Startup[4]  This BrowserAI was started with --data-root, so its data root is <rig>\\data, not the one under %LocalAppData%. Its browsers, session index and log are there.",
+    "2026-12-21T11:26:26.8960013Z  made=2026-12-21T11:26:26.8959429Z  INFO   pid=99652@134423259868043394  BrowserAI.Background[1]  BrowserAI's background serves \\\\.\\pipe\\BrowserAI-Background-rig2-registration; it was started with no --started-by, and its record is <rig>\\data\\background\\BrowserAI-Background-rig2-registration.json.",
+    "2026-12-21T11:26:28.7265213Z  made=2026-12-21T11:26:28.7264897Z  INFO   pid=99652@134423259868043394  BrowserAI.Registration[1]  Registered 'browserai' as a user-scoped MCP server pointing at <rig>\\install\\current\\BrowserAI.exe, using ~\\.local\\bin\\claude.exe. It is available in every repository and needs no file in any of them.",
+    "2026-12-21T11:26:28.7266026Z  made=2026-12-21T11:26:28.7265952Z  INFO   pid=99652@134423259868043394  BrowserAI.Registration[1]  Registered 'browserai' as a user-scoped MCP server pointing at <rig>\\install\\current\\BrowserAI.exe, using ~\\.codex\\plugins\\.plugin-appserver\\codex.exe. It is available in every repository and needs no file in any of them.",
+    "2026-12-21T11:26:28.7292585Z  made=2026-12-21T11:26:28.7292245Z  INFO   pid=99652@134423259868043394  BrowserAI.Registration[9]  MCP registration state is at <rig>\\data\\mcp-registration.json: claude-code=Registered",
+    "2026-12-21T11:26:28.7293294Z  made=2026-12-21T11:26:28.7293199Z  INFO   pid=99652@134423259868043394  BrowserAI.Registration[9]  MCP registration state is at <rig>\\data\\mcp-registration.json: codex=Registered",
+    "2026-12-21T11:26:36.4407531Z  made=2026-12-21T11:26:36.4400343Z  INFO   pid=102540@134423259963718094  BrowserAI.Startup[1]  BrowserAI 2.0.1-alpha.0.131 started. pid=102540 image=<rig>\\install\\current\\BrowserAI.exe cwd=<rig>\\install sqlite=3.54.1 sqliteBuild=intended",
+    "2026-12-21T11:26:36.4409955Z  made=2026-12-21T11:26:36.4409691Z  WARN   pid=102540@134423259963718094  BrowserAI.Startup[4]  This BrowserAI was started with --data-root, so its data root is <rig>\\data, not the one under %LocalAppData%. Its browsers, session index and log are there.",
+    "2026-12-21T11:26:36.4534590Z  made=2026-12-21T11:26:36.4534224Z  INFO   pid=102540@134423259963718094  BrowserAI.Background[1]  BrowserAI's background serves \\\\.\\pipe\\BrowserAI-Background-rig2-registration; it was started with no --started-by, and its record is <rig>\\data\\background\\BrowserAI-Background-rig2-registration.json.",
+    "2026-12-21T11:26:36.7134006Z  made=2026-12-21T11:26:36.7133474Z  INFO   pid=102540@134423259963718094  BrowserAI.Registration[17]  Every client's entry follows BrowserAI's settings (Start), so nothing was written."
+  ]
+}

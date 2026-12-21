@@ -1,0 +1,25 @@
+# SHA-256, byte count and path under the scratch folder of every file this batch keeps, as it was
+# read before the rig folder became <rig> and the user profile ~; the batch path follows the arrow
+0f169669ec433686b6a87f1ffa3c7e6abfa85dc6ae8c198ea702a1a5b168caab  5986  rig/s1-fresh.json -> run-1/s1-fresh.json
+d18410e4735dcfc13d99379213aab014ac3e7ff81e6bc0eaaefefc3af67b6350  7329  rig/s2-again.json -> run-1/s2-again.json
+3fcf2636ae0a56561d06079c19a278f1ba431415b464d605e54bdcf3b6a933ba  8022  rig/s2-approval-off.json -> run-1/s2-approval-off.json
+8e59618a71c275e99fffc6a6c0bb5dbdfdfa1cb0d12a89f8cf13b2d3751287c9  9371  rig/s3-after-approval-off.json -> run-1/s3-after-approval-off.json
+d79cd8ab4231f986560d8742175a39ab672a7a58a406559d8eaaf394dc60b3c1  9790  rig/s3-codex-off.json -> run-1/s3-codex-off.json
+fab37fa4973d93e2c1dca4b689ba67b22c588b93b8311a4d7936fa37b2b6f176  11139  rig/s4-after-codex-off.json -> run-1/s4-after-codex-off.json
+ca7ad8171b3d7e2e42e917184ae95ed5484ab2d896ed1672172492398dabe98f  12493  rig/s5-foreign-claude-entry.json -> run-1/s5-foreign-claude-entry.json
+bde2257b83a8e2839dca4d6222136984c02e6bd6773708a5b5a2ad8385cba15f  7018  rig/rig.log -> run-1/rig.log
+6e8ba60d8558120e13bf60d981ee4cec2b35675158a56190bf2835a28e8133ea  6002  rig2/s1-fresh.json -> run-2/s1-fresh.json
+61f5f2364de64d9d55de79a04ab71592ea0c50c9b4a81b6aabda036326df5af9  7356  rig2/s2-again.json -> run-2/s2-again.json
+048ee8d01df689f75863b19da3a91ae79703cb9e9ddf2f154c401df4b21c880b  8053  rig2/s2-approval-off.json -> run-2/s2-approval-off.json
+5962f3405a641057ab0902f451630d3696def3135b7e32d0e262a81034117413  9408  rig2/s3-after-approval-off.json -> run-2/s3-after-approval-off.json
+c9ed964aaab01643fcb95430b2b1e234fc346877b6b768e99588d8f01d8ba21c  9827  rig2/s3-codex-off.json -> run-2/s3-codex-off.json
+e9fb8e7aaee047e570149af0b61fc8dc5bbe9542e7fce46e807dc0358edd2bb3  11182  rig2/s4-after-codex-off.json -> run-2/s4-after-codex-off.json
+aeefcbc55fa77f3e5b1bacaacd227ddc026f936df02a347dd7e10feb5412c5e7  12759  rig2/s5-foreign-claude-entry.json -> run-2/s5-foreign-claude-entry.json
+cdd00625655875597d8a2bffbea3fd0bff51daedb504348700c3263fd5bca971  6714  rig2/rig.log -> run-2/rig.log
+cf809432740cbc7c04c7ee4633a5cc0f5c4c8ecfbb0645403f2b42e7c35ce414  87  versions/codex-list-3/before.txt -> codex-list/before.txt
+251591133bebfb5f4877cb7c9a84a353f1c9e9050fb2f2e8cd1d129a0b0f8416  182  versions/codex-list-3/after.txt -> codex-list/after.txt
+a333f3ce749b998f786a27aca1c6f0e4365d2b560285947c88f2d37ec94a55eb  69  versions/codex-list-3/when.txt -> codex-list/when.txt
+b3db740ed60a05784de226fedf3e6c4c93a99a8efa8329af9f1439af627b800b  391  versions/codex-list-3/list.json -> codex-list/list.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  0  versions/codex-list-3/list.err -> codex-list/list.err
+e520c519b21d4832a3ad8b510683f5b05a05241a488b4643506906114034c9db  26  versions/codex-list-3/version.txt -> codex-list/version.txt
+253fc723f4b6063e5dcf258082830b10054d8d20d0753e3c89f0bed53bc82132  84  versions/codex-list-home-3/config.toml -> codex-list/config.toml

@@ -1,0 +1,31 @@
+2026-12-21T11:26:26.243Z prepared <rig>; RegisterAI in its payload ABB2E0564E16D8103088AAF5A8E789A9FCCC48A1001B6FEEB2868D12FB731994, 0.4.0: True; BrowserAI.exe 3E8CE95F255E76209BE6C5972B43599D0E0EA62FF6F79F210C53FC97921BE580
+2026-12-21T11:26:26.833Z start s1-fresh : pid 99652 created 2026-12-21T11:26:26.8043394Z, arguments --background --pipe "\\.\pipe\BrowserAI-Background-rig2-registration" --data-root "<rig>\data" --claude-config-dir "<rig>\homes\claude" --codex-home "<rig>\homes\codex"
+2026-12-21T11:26:29.036Z start s1-fresh : pass ended after 2.4 s: 2026-12-21T11:26:28.7292585Z  made=2026-12-21T11:26:28.7292245Z  INFO   pid=99652@134423259868043394  BrowserAI.Registration[9]  MCP registration state is at <rig>\data\mcp-registration.json: claude-code=Registered
+2026-12-21T11:26:29.120Z snap s1-fresh written: record C902E36CCE871069A607B15A4BB53A7BA1DCB4CCCED06EC8944B272B5D30ECEB, claude E15964EF737AF9C1598CF4CAB680760760BCD83F221E50C1C2F453CB694EB3D9, codex FFE157A0D81C62ED8824CD8548BCAF6CD16EC628F2CE5832064BD6B7E1F2C983
+2026-12-21T11:26:35.740Z stop answered: {"result":{"stopping":true,"pid":99652},"id":1,"jsonrpc":"2.0"}
+2026-12-21T11:26:35.765Z stop: pid 99652 gone: True
+2026-12-21T11:26:36.398Z start s2-again : pid 102540 created 2026-12-21T11:26:36.3718094Z, arguments --background --pipe "\\.\pipe\BrowserAI-Background-rig2-registration" --data-root "<rig>\data" --claude-config-dir "<rig>\homes\claude" --codex-home "<rig>\homes\codex"
+2026-12-21T11:26:36.961Z start s2-again : pass ended after 0.7 s: 2026-12-21T11:26:36.7134006Z  made=2026-12-21T11:26:36.7133474Z  INFO   pid=102540@134423259963718094  BrowserAI.Registration[17]  Every client's entry follows BrowserAI's settings (Start), so nothing was written.
+2026-12-21T11:26:37.073Z snap s2-again written: record C902E36CCE871069A607B15A4BB53A7BA1DCB4CCCED06EC8944B272B5D30ECEB, claude E15964EF737AF9C1598CF4CAB680760760BCD83F221E50C1C2F453CB694EB3D9, codex FFE157A0D81C62ED8824CD8548BCAF6CD16EC628F2CE5832064BD6B7E1F2C983
+2026-12-21T11:26:37.572Z show answered 139 characters
+2026-12-21T11:27:58.826Z snap s2-approval-off written: record 0EE3A5D0A9282FEADD4157AD257027C01C7550379784B8E142DE193C66C34980, claude E15964EF737AF9C1598CF4CAB680760760BCD83F221E50C1C2F453CB694EB3D9, codex ABF071E1841105FC90754FB8157D25323FB1BE6D8C9B749FF4B01BD0447BB543
+2026-12-21T11:27:59.396Z stop answered: {"result":{"stopping":true,"pid":102540},"id":1,"jsonrpc":"2.0"}
+2026-12-21T11:27:59.424Z stop: pid 102540 gone: True
+2026-12-21T11:28:00.669Z start s3-after-approval-off : pid 14664 created 2026-12-21T11:28:00.6351714Z, arguments --background --pipe "\\.\pipe\BrowserAI-Background-rig2-registration" --data-root "<rig>\data" --claude-config-dir "<rig>\homes\claude" --codex-home "<rig>\homes\codex"
+2026-12-21T11:28:01.690Z start s3-after-approval-off : pass ended after 1.2 s: 2026-12-21T11:28:01.2509602Z  made=2026-12-21T11:28:01.2508798Z  INFO   pid=14664@134423260806351714  BrowserAI.Registration[17]  Every client's entry follows BrowserAI's settings (Start), so nothing was written.
+2026-12-21T11:28:02.019Z snap s3-after-approval-off written: record 0EE3A5D0A9282FEADD4157AD257027C01C7550379784B8E142DE193C66C34980, claude E15964EF737AF9C1598CF4CAB680760760BCD83F221E50C1C2F453CB694EB3D9, codex ABF071E1841105FC90754FB8157D25323FB1BE6D8C9B749FF4B01BD0447BB543
+2026-12-21T11:28:04.109Z show answered 138 characters
+2026-12-21T11:28:38.397Z snap s3-codex-off written: record 3C5009897AA1156DAA63DF3A65EDAB6DF491B9374E39635BD3C6857E1FD2A421, claude E15964EF737AF9C1598CF4CAB680760760BCD83F221E50C1C2F453CB694EB3D9, codex E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855
+2026-12-21T11:28:38.924Z stop answered: {"result":{"stopping":true,"pid":14664},"id":1,"jsonrpc":"2.0"}
+2026-12-21T11:28:38.959Z stop: pid 14664 gone: True
+2026-12-21T11:28:39.632Z start s4-after-codex-off : pid 65792 created 2026-12-21T11:28:39.6054690Z, arguments --background --pipe "\\.\pipe\BrowserAI-Background-rig2-registration" --data-root "<rig>\data" --claude-config-dir "<rig>\homes\claude" --codex-home "<rig>\homes\codex"
+2026-12-21T11:28:40.198Z start s4-after-codex-off : pass ended after 0.7 s: 2026-12-21T11:28:39.8916483Z  made=2026-12-21T11:28:39.8915781Z  INFO   pid=65792@134423261196054690  BrowserAI.Registration[17]  Every client's entry follows BrowserAI's settings (Start), so nothing was written.
+2026-12-21T11:28:40.310Z snap s4-after-codex-off written: record 3C5009897AA1156DAA63DF3A65EDAB6DF491B9374E39635BD3C6857E1FD2A421, claude E15964EF737AF9C1598CF4CAB680760760BCD83F221E50C1C2F453CB694EB3D9, codex E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855
+2026-12-21T11:28:40.824Z stop answered: {"result":{"stopping":true,"pid":65792},"id":1,"jsonrpc":"2.0"}
+2026-12-21T11:28:40.851Z stop: pid 65792 gone: True
+2026-12-21T11:28:48.017Z start s5-foreign-claude-entry : pid 19160 created 2026-12-21T11:28:47.9913924Z, arguments --background --pipe "\\.\pipe\BrowserAI-Background-rig2-registration" --data-root "<rig>\data" --claude-config-dir "<rig>\homes\claude" --codex-home "<rig>\homes\codex"
+2026-12-21T11:31:48.297Z start s5-foreign-claude-entry : pass ended after 180.4 s: 
+2026-12-21T11:31:48.373Z snap s5-foreign-claude-entry written: record 3C5009897AA1156DAA63DF3A65EDAB6DF491B9374E39635BD3C6857E1FD2A421, claude EDB549B242C0B8EAFF6543528EDD989C90D5F0036779FF6F6404BD061E98DDC8, codex E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855
+2026-12-21T11:31:48.896Z stop answered: {"result":{"stopping":true,"pid":19160},"id":1,"jsonrpc":"2.0"}
+2026-12-21T11:31:48.927Z stop: pid 19160 gone: True
+2026-12-21T11:33:00.000Z note: the s5 pass ended at 11:28:48.263Z with BrowserAI.Registration[23] (read from the data log); the 180.4 s above is this script waiting for an end line its list did not have.

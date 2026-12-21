@@ -1017,8 +1017,12 @@ configuration the suite hands Claude Code is. The published slice is not install
 start's pass sets nothing up, and a read of its setup page reads both apps' user scope there. Its
 read of a project walks up from the background's working directory, and from a folder under the
 user profile it reaches a person's own `.codex\config.toml`, which Codex reads as the project
-file of the profile folder: that read is RegisterAI's `status`, which changes no entry, and the
-page offers to remove a project's entry only when the entry is this program's own.
+file of the profile folder: that read is RegisterAI's `status`, which runs Codex with that folder
+as its home. It changes no entry, Codex writes in its own `tmp` folder there
+([measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)),
+and the page offers to remove a project's entry only when the entry is this program's own. A
+background the suite starts runs in the folder its arm hands it, and from one under the user
+profile a page read gets there too.
 `ClientHomesTests` holds the product's half: a test install handed fewer than both homes starts
 no RegisterAI for a start or a page read, one handed both hands RegisterAI exactly those, and
 the shipping install ignores both. **What no test reads is a person's own files**, so whether a

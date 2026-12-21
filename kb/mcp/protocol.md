@@ -662,17 +662,23 @@ all, and compare each `out.txt` with the batch's.
 
 RegisterAI **0.4.0** (`RegisterAI.exe` 3,100,160 bytes, SHA-256
 `abb2e0564e16d8103088aaf5a8e789a9fccc48a1001b6feeb2868d12fb731994`) in the payload of a
-BrowserAI published from this tree as 2.0.1-alpha.0.131, codex-cli **0.166.0-alpha.6**,
+BrowserAI built from the sources of commit `7464b1ec` before they were committed, so that it
+named itself 2.0.1-alpha.0.131; the first run's build lacked three of that commit's
+changes, the log line of a pass that could not make an app follow, Codex's sentence about
+a new conversation and the gap under a switch. codex-cli **0.166.0-alpha.6**,
 the same `~\.codex\plugins\.plugin-appserver\codex.exe` as on
 [2026-11-17](#how-long-browserais-registration-with-codex-takes----measured-2026-11-17),
 Claude Code **2.1.353** at `~\.local\bin\claude.exe`, Windows 11 Pro 10.0.26300. Two runs
-on 2026-12-21, from 11:12Z and from 11:26Z. Each step started a background from a folder
+on 2026-12-21, from 11:12Z and from 11:26Z
+([the runs](../../docs/evidence/2026-12-21-registration-approval/README.md)). Each step
+started a background from a folder
 named `current` with `--data-root`, `--claude-config-dir` and `--codex-home` naming
 scratch folders, read the two files and BrowserAI's record once the pass had logged its
 end, and stopped the background through its pipe; between steps the setup page's
 switches were turned in a BrowserAI session. Every background was started with
 `CLAUDE_CONFIG_DIR` and `CODEX_HOME` naming two other empty folders, which stayed empty,
-so the arguments named the homes. The person's own homes were named to no run.
+so the arguments named the homes. No background was handed a person's home, and the
+page's read of a project still reached one, below.
 
 | Step | Codex's `config.toml` | Claude Code's entry |
 |---|---|---|
@@ -692,15 +698,16 @@ it.** BrowserAI hands RegisterAI no `--tool-approval` while the switch has never
 used, and RegisterAI 0.4.0 then writes `approve` where the entry has no mode, as
 [its README](https://github.com/SixFive7/RegisterAI/blob/v0.4.0/README.md) says of the
 option left out. With the switch off BrowserAI hands it `unset`, which took that one line
-out, and RegisterAI reported the kept entry `Updated`, in its words *"its approval reads
-'none' now"*. Its `toolApproval` for Codex read `approve`, then `none`, then null once the
-entry was gone; for Claude Code it read null at every step, which is what 0.4.0 says it
-reads for Claude Code.
+out; RegisterAI answered with the entry kept and its settings written, which BrowserAI
+records as `Updated`. RegisterAI's `toolApproval` for Codex read `approve`, then `none`,
+then null once the entry was gone; for Claude Code it read null at every step, which is
+what 0.4.0 says it reads for Claude Code.
 
-**Claude Code got no approval of any kind.** The scratch `settings.json` held
-`{"env": {"DISABLE_AUTOUPDATER": "1"}}` and nothing else at every step. Claude Code wrote
-it at the first `claude` call, and the `autoUpdates: false` the rig had seeded into
-`.claude.json` was gone from that file; no `permissions` key was written into either file.
+**Claude Code got no approval of any kind.** The scratch `settings.json` was written once,
+at the first `claude` call, 11:13:00Z and 11:26:27Z, and read after the last step:
+`{"env": {"DISABLE_AUTOUPDATER": "1"}}` and nothing else. The `autoUpdates: false` the rig
+had seeded into `.claude.json` was gone from that file, and neither file held a
+`permissions` key.
 
 **A first registration leaves Codex's own state in its home.** After the first start the
 scratch `CODEX_HOME` also held five SQLite databases, `state_5`, `logs_2`, `goals_1`,
@@ -711,24 +718,41 @@ scope because the app-server would put its state files into the project's `.code
 folder. By their times the databases were written again at the approval change and not
 at the removal. Which of RegisterAI's runs wrote them was not traced.
 
-**How long it took, on this machine.** The first start's pass, both registrations
-included, logged its end 2.4 s after the background's process was created, in both runs;
-every start that wrote nothing, 0.7 to 1.2 s after.
+**The page's read of a project reached the person's own Codex home.** Each background
+ran in its install folder, under the user profile, and the page reads a project from the
+nearest folder at or above the working directory that holds an app's project file. For
+Codex that was the profile folder, whose `.codex\config.toml` is the person's own; for
+Claude Code the walk found no `.mcp.json`. RegisterAI reads a Codex project with
+`codex mcp list --json` and `CODEX_HOME` set to the project's `.codex`, so every page read
+of the two runs, at a load of the setup page and after a turned switch, ran Codex with the
+person's own home. That `config.toml` and its `browserai` table read the same before and
+after both runs, and its `tmp\arg0-windows` folder carries a write time of 11:28:16.726Z,
+0.56 s after the pass the second run's last switch started had written its record. In a
+scratch home holding only a `config.toml`, `codex mcp list --json` made
+`tmp\arg0-windows` and changed nothing else. The installed background started on
+2026-12-14 logged `cwd=C:\WINDOWS\system32`, where the Task Scheduler started it and the walk
+finds no project file.
+
+**How long it took, on this machine.** From the background's process creation to the line
+its pass logged at its end: 2.12 s and 1.93 s for the first start, both registrations
+included, and 0.24 to 0.62 s for the eight starts that wrote nothing.
 
 **Not established:** a Codex entry whose mode is `prompt`, `writes` or `auto`, which
 RegisterAI's README says it leaves as it is; a kept entry whose settings could not be
-read, where RegisterAI reports `codex-settings-not-set`; project scope; a Codex home a
-person is signed in to while the desktop app runs; and an install through the real
-installer, since both runs started the published program from a folder of their own.
+read, where RegisterAI reports `codex-settings-not-set`; a project's registration; a Codex
+home a person is signed in to while the desktop app runs; an install through the real
+installer, since both runs started the published program from a folder of their own; and
+how many page reads each run made, which no log records.
 
 **Re-establish it** with the published program and a payload holding RegisterAI 0.4.0:
 copy the publish into `<scratch>\install\current\`, seed `<scratch>\claude\.claude.json`
 as onboarded, and for each step start `BrowserAI.exe --background --pipe <a name of its
 own> --data-root <scratch>\data --claude-config-dir <scratch>\claude --codex-home
-<scratch>\codex`, wait for the pass's line in the data root's log, read `.claude.json`,
-`config.toml` and `mcp-registration.json`, and send `browserai/stop` on the pipe. Between
-steps send `browserai/show` with the page `setup` and turn the switches in a BrowserAI
-session. About seven minutes. Never name a real home.
+<scratch>\codex` with `C:\Windows\System32` as its working directory, where the page's
+read of a project finds no person's file. Wait for the pass's line in the data root's log,
+read `.claude.json`, `config.toml` and `mcp-registration.json`, and send `browserai/stop`
+on the pipe. Between steps send `browserai/show` with the page `setup` and turn the
+switches in a BrowserAI session. About seven minutes. Never name a real home.
 
 ## How long BrowserAI's registration with Codex takes -- measured 2026-11-17
 

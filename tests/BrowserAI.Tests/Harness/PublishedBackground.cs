@@ -145,8 +145,10 @@ internal static class PublishedBackground
         // named none. The page's read of a project is another matter: it walks up from the working
         // directory, and from a folder under the user profile it reaches the person's own
         // .codex\config.toml, which Codex reads as the project file of the profile folder. That read
-        // is RegisterAI's status, which changes no entry, and the page offers to remove a project's
-        // entry only when the entry is this program's own.
+        // is RegisterAI's status, which runs Codex with that folder as its home: it changes no
+        // entry, Codex writes in its own tmp folder there, and the page offers to remove a project's
+        // entry only when the entry is this program's own. A background started here runs in the
+        // folder its arm hands it, and from one under the user profile a page read gets there too.
         var (claude, codex) = await ClientHomesAsync();
 
         arguments.AddRange([Registration.ClientHomes.ClaudeConfigDirArgument, claude, Registration.ClientHomes.CodexHomeArgument, codex]);
