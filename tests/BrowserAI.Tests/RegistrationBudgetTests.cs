@@ -232,8 +232,7 @@ internal sealed class RegistrationBudgetTests
     /// <para>
     /// <b>The values are written out</b>, 30 s and a 32 s wait, because they are what the
     /// maintainer's 174 decided: RegisterAI 0.3.0's own default and the margin it keeps. Every
-    /// run is held, and a status read also reads the nearest project the walk from its folder
-    /// finds, which from a scratch folder under this repository is the repository's own.
+    /// run is held.
     /// </para>
     /// <para>Red against the registrar as it was: <c>--timeout 12</c> and a 14 s wait.</para>
     /// </remarks>
@@ -250,7 +249,7 @@ internal sealed class RegistrationBudgetTests
         _ = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, tool, NullLogger.Instance, replace: true);
 
         // What the status read does.
-        _ = await RegistrationReader.ReadAsync(tool, RegistrationClient.All, install.Path, InstalledLayout.ServerIn(install.Path), install.Path);
+        _ = await RegistrationReader.ReadAsync(tool, RegistrationClient.All, install.Path, InstalledLayout.ServerIn(install.Path));
 
         var verbs = tool.Calls.Select(call => call[0]).ToList();
 

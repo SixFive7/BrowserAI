@@ -52,8 +52,8 @@ internal sealed record AppState
     /// </summary>
     /// <remarks>
     /// ⚠️ <b>A list since 2026-09-24, and there is deliberately no single
-    /// <c>UserScope</c>, <c>ProjectScope</c> or <c>ClientPath</c> any more.</b>
-    /// Those three read as <i>the</i> client's and silently meant Claude Code's;
+    /// <c>UserScope</c> or <c>ClientPath</c> any more.</b>
+    /// Those read as <i>the</i> client's and silently meant Claude Code's;
     /// keeping them beside the list would be two answers to the same question,
     /// one of which is only ever right by accident. The order is
     /// <see cref="RegistrationClient.All"/>'s, so the record on disk, the report
@@ -121,17 +121,15 @@ internal sealed record AppState
 
     /// <summary>Reads the whole state.</summary>
     /// <param name="tool">RegisterAI, which reads every client's registration.</param>
-    /// <param name="workingDirectory">Where the search for a project file starts.</param>
     /// <param name="dataRoot">
     /// The data root of the process asking, which it was handed as <c>--data-root</c>
     /// or took as the default. <i>A parameter since 2026-10-08 (previously read here
     /// from <c>BROWSERAI_ROOT</c>), step 5 of the one-binary build.</i>
     /// </param>
     /// <returns>What is true right now.</returns>
-    public static async Task<AppState> ReadAsync(IRegisterAi tool, string workingDirectory, string dataRoot)
+    public static async Task<AppState> ReadAsync(IRegisterAi tool, string dataRoot)
     {
         ArgumentNullException.ThrowIfNull(tool);
-        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
 
         var installRoot = InstallLocation.RootAppDir;
@@ -141,8 +139,7 @@ internal sealed record AppState
             tool,
             RegistrationClient.All,
             installRoot ?? target?.InstallRoot,
-            target?.Command,
-            workingDirectory).ConfigureAwait(false);
+            target?.Command).ConfigureAwait(false);
 
         return new AppState
         {

@@ -3,7 +3,6 @@
 
 using System.Collections.Concurrent;
 using BrowserAI.App;
-using BrowserAI.App.Interop;
 using BrowserAI.App.Page;
 using BrowserAI.Registration;
 using BrowserAI.Relay;
@@ -293,26 +292,7 @@ internal sealed class RecordingHost : IPageHost
 {
     public ConcurrentQueue<string> Opened { get; } = new();
 
-    /// <summary>Every prompt the picker was asked with, in order.</summary>
-    public ConcurrentQueue<string> Prompts { get; } = new();
-
-    /// <summary>What the picker answers.</summary>
-    public FolderPick Pick { get; set; } = FolderPick.Cancelled;
-
-    /// <summary>
-    /// A picker nobody has answered yet: while it is set, every picker waits on it
-    /// and <see cref="Pick"/> is not read.
-    /// </summary>
-    public TaskCompletionSource<FolderPick>? Open { get; set; }
-
     public void OpenFolder(string directory) => Opened.Enqueue(directory);
-
-    public Task<FolderPick> PickFolderAsync(string prompt)
-    {
-        Prompts.Enqueue(prompt);
-        return Open is { } open ? open.Task : Task.FromResult(Pick);
-    }
-
 }
 
 /// <summary>Every client's registration, scripted, and every action recorded.</summary>
@@ -325,8 +305,11 @@ internal sealed class FakeRegistration : IPageRegistration
 
     private int _reads;
 
-    /// <summary>Every action, as its verb, the client's key and the folder when there was one.</summary>
-    public ConcurrentQueue<(string Verb, string Client, string? Folder)> Actions { get; } = new();
+    /// <summary>Every action, as its verb and the client's key.</summary>
+    public ConcurrentQueue<(string Verb, string Client)> Actions { get; } = new();
+
+    /// <summary>A set-up nobody has let go on yet: while it is set, every set-up waits on it.</summary>
+    public TaskCompletionSource? Held { get; set; }
 
     /// <summary>What every action concludes.</summary>
     public Func<RegistrationClient, RegistrationReport> Report { get; set; } =
@@ -373,7 +356,7 @@ internal sealed class FakeRegistration : IPageRegistration
         var next = change(current);
 
         Settings = new RegistrationSettingsReading(next, null);
-        Actions.Enqueue(("settings", string.Empty, null));
+        Actions.Enqueue(("settings", string.Empty));
 
         var outcome = Follow(next);
 
@@ -381,17 +364,15 @@ internal sealed class FakeRegistration : IPageRegistration
         return Task.FromResult(outcome);
     }
 
-    public Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken) => Act("register", who, null);
-
-    public Task<RegistrationReport> RegisterInProjectAsync(RegistrationClient who, string folder, string command, CancellationToken cancellationToken) =>
-        Act("register-in-project", who, folder);
-
-    public Task<RegistrationReport> UnregisterFromProjectAsync(RegistrationClient who, string folder, CancellationToken cancellationToken) =>
-        Act("unregister-from-project", who, folder);
-
-    private Task<RegistrationReport> Act(string verb, RegistrationClient who, string? folder)
+    public async Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken)
     {
-        Actions.Enqueue((verb, who.Key, folder));
-        return Task.FromResult(Report(who));
+        Actions.Enqueue(("register", who.Key));
+
+        if (Held is { } held)
+        {
+            await held.Task;
+        }
+
+        return Report(who);
     }
 }

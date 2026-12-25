@@ -9,10 +9,14 @@ using Microsoft.Win32;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Q294 b: a Codex project entry names <c>BrowserAI.Server.exe</c> alone, and the
-/// install puts its own folder on the user's PATH.
+/// Q294 b: the install puts its own folder on the user's PATH, where the project files
+/// people have find <c>BrowserAI.exe</c> by its bare name.
 /// </summary>
 /// <remarks>
+/// <i>Corrected 2026-12-25 (previously "a Codex project entry names <c>BrowserAI.Server.exe</c>
+/// alone, and the install puts its own folder on the user's PATH")</i>, when BrowserAI stopped
+/// writing project files, the maintainer's 235; the folder stays on the PATH for the files
+/// that are there.
 /// <i>Corrected 2026-10-03 (previously "and the Codex ownership check resolves the
 /// bare name the way Codex does")</i>: that check went to RegisterAI with the switch,
 /// and its arm with it; RegisterAI reports what the name finds as <c>resolvesTo</c>.
@@ -58,6 +62,10 @@ internal sealed class UserPathTests
         var appB = await InstalledLayout.CreateAsync(second.Path);
         var entryA = Path.GetDirectoryName(InstalledLayout.ServerIn(first.Path))!;
         var entryB = Path.GetDirectoryName(InstalledLayout.ServerIn(second.Path))!;
+
+        // The name existing project files give, BrowserAI.exe alone, is found in that folder, so
+        // they keep working (235, 2026-12-25).
+        await Assert.That(File.Exists(Path.Combine(entryA, "BrowserAI.exe"))).IsTrue();
 
         var store = new ScratchUserPath { Value = new UserPathValue(Theirs, RegistryValueKind.ExpandString) };
 
@@ -184,63 +192,6 @@ internal sealed class UserPathTests
         {
             Registry.CurrentUser.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false);
         }
-    }
-
-    /// <summary>
-    /// A project entry names the server alone for both clients, whatever the PATH finds,
-    /// and the sentence after it says what the name finds.
-    /// </summary>
-    /// <remarks>
-    /// <b>Claude Code too since 2026-10-10</b>, the maintainer's 30 that day: its entry took
-    /// the bare name, and its sentence is Codex's in its own words. <b>Planted red
-    /// 2026-10-10</b> against Claude Code's <c>${LOCALAPPDATA}</c> spelling and its missing
-    /// sentence. <i>Previously <c>ACodexProjectEntryNamesTheServerAloneAndSaysWhatItFinds</c>,
-    /// which held Claude Code's spelling unchanged.</i>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
-    [Test]
-    public async Task AProjectEntryNamesTheServerAloneForBothClientsAndSaysWhatItFinds()
-    {
-        const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
-        const string Other = @"D:\elsewhere\current\BrowserAI.exe";
-
-        // Never an absolute path, wherever the install is.
-        await Assert.That(RegistrationClient.Codex.ProjectCommandFor(Server, Path.GetDirectoryName(Path.GetDirectoryName(Server))).Command)
-            .IsEqualTo(RegistrationTarget.AppFileName);
-        await Assert.That(RegistrationClient.Codex.ProjectCommandFor(Other, @"D:\elsewhere").Command)
-            .IsEqualTo(RegistrationTarget.AppFileName);
-
-        // The sentence after it, from what RegisterAI says the name finds.
-        var here = RegistrationClient.Codex.ProjectNoteAfter(Server, Server);
-        var elsewhere = RegistrationClient.Codex.ProjectNoteAfter(Server, Other);
-        var nowhere = RegistrationClient.Codex.ProjectNoteAfter(Server, null);
-
-        await Assert.That(here!).Contains("finds this install");
-
-        // ⚠️ Without the restart since the texts polish of 2026-10-10, page #90
-        // (previously "A Codex that was already running before BrowserAI was installed
-        // may need to be restarted to see it."): the page's Codex section says it, without
-        // the hedge. And the other ending says what follows.
-        await Assert.That(here!).DoesNotContain("restarted");
-        await Assert.That(elsewhere!).Contains(Other);
-        await Assert.That(elsewhere!).EndsWith("which is not this install, so Codex starts that one.");
-        await Assert.That(nowhere!).Contains("No folder on your PATH holds one yet");
-
-        // Claude Code: the same name, and the same three endings in its own words.
-        await Assert.That(RegistrationClient.ClaudeCode.ProjectCommandFor(Server, Path.GetDirectoryName(Path.GetDirectoryName(Server))).Command)
-            .IsEqualTo(RegistrationTarget.AppFileName);
-        await Assert.That(RegistrationClient.ClaudeCode.ProjectCommandFor(Other, @"D:\elsewhere").Command)
-            .IsEqualTo(RegistrationTarget.AppFileName);
-
-        var claudeHere = RegistrationClient.ClaudeCode.ProjectNoteAfter(Server, Server);
-        var claudeElsewhere = RegistrationClient.ClaudeCode.ProjectNoteAfter(Server, Other);
-        var claudeNowhere = RegistrationClient.ClaudeCode.ProjectNoteAfter(Server, null);
-
-        await Assert.That(claudeHere!).StartsWith("The entry names BrowserAI.exe with --mcp and no folder, so the same file is right on every developer's PC; Claude Code finds it on the PATH it was started with.");
-        await Assert.That(claudeHere!).EndsWith("It finds this install.");
-        await Assert.That(claudeElsewhere!).EndsWith($"The first one on your PATH is '{Other}', which is not this install, so Claude Code starts that one.");
-        await Assert.That(claudeNowhere!).Contains("No folder on your PATH holds one yet");
-        await Assert.That(claudeHere!).DoesNotContain("Codex");
     }
 
     /// <summary>One hook pass, the way the hook runs it, against a scratch PATH.</summary>

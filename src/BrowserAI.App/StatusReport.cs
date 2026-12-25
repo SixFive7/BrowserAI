@@ -49,9 +49,12 @@ internal static class StatusReport
     /// <c>apartment</c> was added; and <c>1</c> before that.)</i>
     /// </para>
     /// <para>
-    /// <b>4 since 2026-12-21</b> <i>(previously <c>3</c>)</i>: each scope carries what its entry
+    /// <b>4 since 2026-12-21</b> <i>(previously <c>3</c>)</i>: a client's entry carries what it
     /// reads about asking before a tool is used, <c>toolApproval</c>, and the top level carries
     /// BrowserAI's <c>settings</c>, which every start follows, or why they could not be read.
+    /// <i>Since 2026-12-25, before any release carried 4</i>, a client carries no
+    /// <c>projectDirectory</c>, no <c>projectScope</c> and no word for its scope: BrowserAI looks
+    /// for no project (the maintainer's 235).
     /// </para>
     /// </remarks>
     public const int SchemaVersion = 4;
@@ -103,19 +106,21 @@ internal static class StatusReport
             writer.WriteString("version", state.Version);
             writer.WriteString("writtenAt", DateTimeOffset.Now.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
 
-            // ⚠️ THE APARTMENT OF THE THREAD THE SHELL'S CALLS RUN ON, AND IT IS
-            // NOT COSMETIC. The folder picker's BIF_NEWDIALOGSTYLE silently falls
-            // back to the pre-Vista dialog on a thread that is not in a single-
-            // threaded apartment, and whether NativeAOT puts a thread in one is
-            // a question only the PUBLISHED binary answers -- the suite's own host
-            // is not this executable. Corrected 2026-10-11 (previously "THE
+            // ⚠️ THE APARTMENT OF THE THREAD THE SHELL'S CALLS RUN ON. ShellExecuteW
+            // hands a call to shell extensions that may need a single-threaded
+            // apartment, and whether NativeAOT puts a thread in one is a question
+            // only the PUBLISHED binary answers -- the suite's own host is not this
+            // executable. Corrected 2026-12-25 (previously "The folder picker's
+            // BIF_NEWDIALOGSTYLE silently falls back to the pre-Vista dialog on a
+            // thread that is not in a single-threaded apartment"), when the picker
+            // went with the setup in one project. Corrected 2026-10-11 (previously "THE
             // APARTMENT OF THE THREAD THAT RAN Main ... [STAThread] is an
             // attribute the CLR reads"): Main is asynchronous since that day,
             // the maintainer's decision 54, and [STAThread] on an asynchronous
             // Main puts no thread in the apartment, measured that day, so every
             // shell call runs on a thread that asks for one
             // (Interop/ShellInterop.OnAShellThreadAsync), and that thread's
-            // apartment is the one the picker meets.
+            // apartment is the one written here.
             writer.WriteString("apartment", shellApartment.ToString());
 
             WriteNullable(writer, "installRoot", state.InstallRoot);
@@ -145,21 +150,9 @@ internal static class StatusReport
                 WriteNullable(writer, "clientPath", client.ClientPath);
                 writer.WriteBoolean("clientFound", client.ClientFound);
                 writer.WriteString("status", client.StatusSentence());
-                WriteNullable(writer, "projectDirectory", client.ProjectDirectory);
 
                 writer.WritePropertyName("userScope");
-                WriteScope(writer, client.UserScope);
-
-                writer.WritePropertyName("projectScope");
-
-                if (client.ProjectScope is { } project)
-                {
-                    WriteScope(writer, project);
-                }
-                else
-                {
-                    writer.WriteNullValue();
-                }
+                WriteEntry(writer, client.UserScope);
 
                 writer.WriteEndObject();
             }
@@ -174,10 +167,9 @@ internal static class StatusReport
         return buffer.WrittenSpan.ToArray();
     }
 
-    private static void WriteScope(Utf8JsonWriter writer, RegistrationView view)
+    private static void WriteEntry(Utf8JsonWriter writer, RegistrationView view)
     {
         writer.WriteStartObject();
-        writer.WriteString("scope", view.Scope.ToString());
         writer.WriteString("file", view.File);
         WriteNullable(writer, "command", view.Command);
         writer.WriteString("ownership", view.Ownership.ToString());

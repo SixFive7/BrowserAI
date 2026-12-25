@@ -224,7 +224,8 @@ internal sealed class AppBinaryTests
     /// it a process draws its common controls from version 5, with no visual styles,
     /// per Microsoft's "Enabling Visual Styles"
     /// (learn.microsoft.com/windows/win32/controls/cookbook-overview, read
-    /// 2026-10-03).</i>
+    /// 2026-10-03).</i> <i>Corrected 2026-12-25: that picker went with the setup in one
+    /// project, and the dependency stays for the message boxes the file still shows.</i>
     /// </para>
     /// <para>
     /// <b>Out of the BUILT file, never out of <c>app.manifest</c>.</b> The source
@@ -295,10 +296,11 @@ internal sealed class AppBinaryTests
     /// "really does run <c>Main</c> in a single-threaded apartment"): <c>Main</c> is
     /// asynchronous since that day, the maintainer's decision 54, and <c>[STAThread]</c>
     /// on an asynchronous <c>Main</c> leaves its thread in the multithreaded apartment,
-    /// measured that day. The picker and Explorer's open run on a thread made for them
-    /// that asks for the single-threaded apartment, and the report names that thread's,
-    /// so the question this arm asks of the published binary is the same one: whether
-    /// NativeAOT gives the picker the apartment it needs.
+    /// measured that day. Explorer's open runs on a thread made for it that asks for the
+    /// single-threaded apartment, and the report names that thread's, so the question this
+    /// arm asks of the published binary is the same one: whether NativeAOT gives the shell's
+    /// calls the apartment they ask for. <i>The folder picker ran on such a thread too, until
+    /// it went on 2026-12-25 with the setup in one project.</i>
     /// </para>
     /// <para>
     /// ⚠️ <b><c>[STAThread]</c> under NativeAOT was an assumption, not a
@@ -306,7 +308,9 @@ internal sealed class AppBinaryTests
     /// wrong.</b> The folder picker's <c>BIF_NEWDIALOGSTYLE</c> silently falls
     /// back to the pre-Vista dialog on a thread that is not in one -- no error, a
     /// different window -- and the version 6 common controls a task dialog is made
-    /// of expect an STA. <i>Added 2026-09-16.</i>
+    /// of expect an STA. <i>Added 2026-09-16; both windows are gone since 2026-12-25, and
+    /// what still needs the apartment is <c>ShellExecuteW</c>, which may hand a call to a
+    /// shell extension that does.</i>
     /// </para>
     /// <para>
     /// <b>Off the PUBLISHED binary, because that is where the question is

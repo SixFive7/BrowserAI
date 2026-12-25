@@ -31,12 +31,6 @@ internal interface IRegisterAi
     /// <summary>The executable, for a sentence a person reads.</summary>
     string Executable { get; }
 
-    /// <summary>
-    /// The variables every run is given on top of this process's own: the clients' homes a
-    /// start was handed (<see cref="ClientHomes"/>), and nothing for the shipping pack.
-    /// </summary>
-    IReadOnlyDictionary<string, string> Variables { get; }
-
     /// <summary>Runs the tool once.</summary>
     /// <param name="arguments">The command line, one element per argument.</param>
     /// <param name="budget">How long it may run.</param>
@@ -83,9 +77,6 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
     /// <inheritdoc/>
     public string Executable { get; } = executable;
-
-    /// <inheritdoc/>
-    public IReadOnlyDictionary<string, string> Variables { get; } = environment ?? new Dictionary<string, string>();
 
     /// <summary>The tool an install ships, beside the image that is running.</summary>
     /// <param name="imagePath">The running image, normally <see cref="Environment.ProcessPath"/>.</param>
@@ -134,7 +125,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
             }
         }
 
-        foreach (var (name, value) in Variables)
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
         {
             block[name] = value;
         }

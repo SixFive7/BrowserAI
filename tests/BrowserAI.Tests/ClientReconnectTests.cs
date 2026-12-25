@@ -535,7 +535,7 @@ internal sealed class ClientReconnectTests
         // ⚠️ THE HOME IS PROVEN BEFORE ANYTHING IS WRITTEN: RegisterAI names the
         // configuration it reads, and a variable that did not reach it would name
         // the person's own.
-        var before = (await RegistrationReader.ReadAsync(tool, [RegistrationClient.Codex], install, server, Path.GetPathRoot(home)!))[0];
+        var before = (await RegistrationReader.ReadAsync(tool, [RegistrationClient.Codex], install, server))[0];
 
         await Assert.That(before.UserScope.File).IsEqualTo(Path.Combine(home, "config.toml"));
 
@@ -544,7 +544,7 @@ internal sealed class ClientReconnectTests
 
         await Assert.That(registered.Status).IsEqualTo(RegistrationStatus.Registered).Because(registered.Detail);
 
-        var listed = (await RegistrationReader.ReadAsync(tool, [RegistrationClient.Codex], install, server, Path.GetPathRoot(home)!))[0];
+        var listed = (await RegistrationReader.ReadAsync(tool, [RegistrationClient.Codex], install, server))[0];
 
         await Assert.That(listed.UserScope.Command).IsEqualTo(server);
         await Assert.That(listed.UserScope.Ownership).IsEqualTo(RegistrationOwnership.OursAndPresent);

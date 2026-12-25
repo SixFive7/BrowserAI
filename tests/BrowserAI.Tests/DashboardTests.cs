@@ -53,9 +53,6 @@ internal sealed class DashboardTests
         "install-now",
         "read-registration",
         "register",
-        "register-in-project",
-        "unregister-from-project",
-        "unregister-from-a-project",
 
         // The after-update notice's dismiss, 57 a, which takes away a notice and no file.
         "dismiss-notice",
@@ -819,18 +816,14 @@ internal sealed class DashboardTests
                     Client = RegistrationClient.ClaudeCode,
                     ClientPath = @"C:\Users\sam\.local\bin\claude.exe",
                     ServerComposed = true,
-                    UserScope = new RegistrationView(RegistrationScope.User, @"C:\Users\sam\.claude.json", @"C:\install\current\BrowserAI.exe", RegistrationOwnership.OursAndPresent, null),
-                    ProjectDirectory = null,
-                    ProjectScope = null,
+                    UserScope = new RegistrationView(@"C:\Users\sam\.claude.json", @"C:\install\current\BrowserAI.exe", RegistrationOwnership.OursAndPresent, null),
                 },
                 new ClientState
                 {
                     Client = RegistrationClient.Codex,
                     ClientPath = @"C:\Users\sam\.codex\codex.exe",
                     ServerComposed = true,
-                    UserScope = new RegistrationView(RegistrationScope.User, @"C:\Users\sam\.codex\config.toml", null, RegistrationOwnership.Absent, null),
-                    ProjectDirectory = null,
-                    ProjectScope = null,
+                    UserScope = new RegistrationView(@"C:\Users\sam\.codex\config.toml", null, RegistrationOwnership.Absent, null),
                 },
             ],
         };

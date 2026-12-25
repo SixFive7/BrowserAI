@@ -38,28 +38,6 @@ internal sealed record ClientState
     public required RegistrationView UserScope { get; init; }
 
     /// <summary>
-    /// The nearest project registration at or above the working directory, or
-    /// <see langword="null"/> when there is none.
-    /// </summary>
-    public required RegistrationView? ProjectScope { get; init; }
-
-    /// <summary>
-    /// Which folder <see cref="ProjectScope"/> is about, or
-    /// <see langword="null"/>.
-    /// </summary>
-    /// <remarks>
-    /// <b>Carried and not derived from the view's file path.</b> The two clients
-    /// keep their project registration at different depths --
-    /// <c>&lt;repo&gt;\.mcp.json</c> and
-    /// <c>&lt;repo&gt;\.codex\config.toml</c> -- so walking back up from the file
-    /// to the repository would be a second implementation of
-    /// <see cref="RegistrationClient.ProjectFileName"/>, free to disagree with
-    /// it. The unregister action needs the folder, and this is the folder that
-    /// was found.
-    /// </remarks>
-    public required string? ProjectDirectory { get; init; }
-
-    /// <summary>
     /// Whether this install composed a server command at all.
     /// </summary>
     /// <remarks>
@@ -226,46 +204,6 @@ internal sealed record ClientState
         && UserScope.Unreadable is null
         && UserScope.Ownership is RegistrationOwnership.OursAndPresent;
 
-    /// <summary>Whether <i>register in a project</i> is offered for this client.</summary>
-    public bool MayRegisterInProject => ClientFound && ServerComposed;
-
-    /// <summary>
-    /// Whether <i>remove from this project</i> is offered for this client.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Only when a project registration OF OURS was actually found at or
-    /// above the working directory, and that is why it is usually not offered at
-    /// all.</b> Opened from the Start Menu the working directory is the install
-    /// root, so there is no project above it and no link appears -- which is
-    /// correct: there is nothing to remove and no folder to name. Offering a
-    /// folder picker for the removal instead was considered and dropped, because
-    /// an unregister that asks a person to find the folder is an unregister that
-    /// can be pointed at the wrong one.
-    /// <i>Superseded the same day by Q289 b, the maintainer's answer verbatim
-    /// "Q289 b": the picker exists beside this link, as
-    /// <see cref="MayUnregisterFromAProject"/>, and it is safe for the reason the
-    /// drop missed -- only an entry this install wrote is ever removed, so a folder
-    /// picked by mistake loses nothing that is not ours.</i>
-    /// </remarks>
-    public bool MayUnregisterFromProject =>
-        ClientFound
-        && ProjectDirectory is { Length: > 0 }
-        && ProjectScope is { Unreadable: null } view
-        && view.Ownership is RegistrationOwnership.OursAndPresent or RegistrationOwnership.OursAndStale;
-
-    /// <summary>
-    /// Whether <i>remove from a project</i>, with a folder picker, is offered for
-    /// this client.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Q289 b, 2026-09-24.</b> Offered whenever the client is found and this
-    /// install composed a server, which is when the registrar can judge ownership at
-    /// all -- the same condition as <see cref="MayRegisterInProject"/>. What makes
-    /// a picked folder safe is the registrar's gate, not this: an entry another
-    /// install wrote is refused and reported, and a folder with none is told so.
-    /// </remarks>
-    public bool MayUnregisterFromAProject => ClientFound && ServerComposed;
-
     /// <summary>One client's whole state, from what RegisterAI said about it.</summary>
     /// <param name="reading">RegisterAI's answer about the client.</param>
     /// <param name="serverComposed">Whether this install composed a server command.</param>
@@ -286,27 +224,7 @@ internal sealed record ClientState
             ClientPath = reading.ClientPath,
             ServerComposed = serverComposed,
             UserScope = reading.UserScope,
-            ProjectDirectory = reading.ProjectDirectory,
-            ProjectScope = reading.ProjectScope,
             Unanswered = reading.Unanswered,
         };
     }
-
-    /// <summary>
-    /// The nearest folder at or above a directory carrying this client's project
-    /// registration.
-    /// </summary>
-    /// <remarks>
-    /// <b>Upward, because that is how the client finds one.</b> A person running
-    /// this from inside a repository expects it to report that repository's
-    /// file, and a person running it from the Start Menu -- whose working
-    /// directory is the install root -- expects it to report nothing, which is
-    /// what an upward walk from there answers.
-    /// </remarks>
-    /// <param name="who">The client whose file is looked for.</param>
-    /// <param name="start">Where to start looking.</param>
-    /// <param name="homes">The homes RegisterAI's runs read, whose folders are never a project (<see cref="HomesInUse"/>).</param>
-    /// <returns>The folder, or <see langword="null"/> when there is no such file.</returns>
-    public static string? NearestProject(RegistrationClient who, string start, HomesInUse homes) =>
-        RegistrationReader.NearestProject(who, start, homes);
 }

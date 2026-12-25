@@ -74,7 +74,7 @@ internal sealed class InheritedEnvironmentTests
         using var output = await ScratchDirectory.CreateAsync("environment-report");
         using var planted = Plant(token);
 
-        var state = await AppState.ReadAsync(new FakeRegisterAi(), output.Path, output.Path);
+        var state = await AppState.ReadAsync(new FakeRegisterAi(), output.Path);
         var text = await File.ReadAllTextAsync(await StatusReport.WriteAsync(state, Path.Combine(output.Path, "report.json")));
 
         await Assert.That(text).Contains("\"schemaVersion\"").Because("the report was not written at all");

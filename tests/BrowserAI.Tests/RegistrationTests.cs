@@ -162,7 +162,7 @@ internal sealed class RegistrationTests
         // What RegisterAI is handed: the command and the argument after "--", one
         // element each, so the client receives them unchanged.
         var arguments = McpRegistrar.Arguments(
-            "register", RegistrationClient.All, "user", project: null, install.Path, replace: false, pathFolder: null, target.Command, target.Arguments);
+            "register", RegistrationClient.All, install.Path, replace: false, target.Command, target.Arguments);
 
         await Assert.That(arguments.Skip(arguments.IndexOf("--") + 1)).IsEquivalentTo([app, Program.McpArgument]);
     }
@@ -268,44 +268,6 @@ internal sealed class RegistrationTests
         var shouting = shoutingResolution.Target;
         await Assert.That(shoutingResolution.Resolved).IsTrue();
         await Assert.That(shouting!.InstallRoot).IsEqualTo(shoutingInstall.Path);
-    }
-
-    // ---- What a project file is given -----------------------------------------
-
-    /// <summary>
-    /// A project file gets the bare <c>BrowserAI.exe</c> for both clients, wherever the
-    /// install that writes it is, and no sentence of its own about where that is.
-    /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's 30 of 2026-10-10, verbatim in part: <i>"So I'd like to go for
-    /// BrowserAI.exe as a bare name in both Codex and Claude code for cleanliness an beautiy
-    /// sakes. This makes a nice entry and resolves on every dev machine correctly on the
-    /// path."</i></b> A copy outside the standard folder sets nothing up since the same
-    /// day's 21, so the name finds the standard install on every developer's PC. Until that
-    /// day this arm held Claude Code's <c>${LOCALAPPDATA}/BrowserAI.app/current/BrowserAI.exe</c>
-    /// at the default location and the absolute path, with a sentence, anywhere else.
-    /// <b>Planted red 2026-10-10</b> against those two spellings.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
-    [Test]
-    public async Task TheProjectScopeCommandIsTheBareNameForBothClientsWhereverTheInstallIs()
-    {
-        var expected = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
-            StandardLocation.InstallFolderName,
-            RegistrationTarget.CurrentDirectoryName,
-            RegistrationTarget.AppFileName);
-
-        foreach (var who in RegistrationClient.All)
-        {
-            var atHome = who.ProjectCommandFor(expected, Path.GetDirectoryName(Path.GetDirectoryName(expected)));
-            var moved = who.ProjectCommandFor(@"D:\elsewhere\current\BrowserAI.exe", @"D:\elsewhere");
-
-            await Assert.That(atHome.Command).IsEqualTo(RegistrationTarget.AppFileName).Because(who.DisplayName);
-            await Assert.That(atHome.Note).IsNull().Because(who.DisplayName);
-            await Assert.That(moved.Command).IsEqualTo(RegistrationTarget.AppFileName).Because(who.DisplayName);
-            await Assert.That(moved.Note).IsNull().Because(who.DisplayName);
-        }
     }
 
     // ---- The state a person can find ---------------------------------------

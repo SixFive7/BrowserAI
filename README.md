@@ -9,7 +9,7 @@ A Windows MCP server that gives an AI agent a real browser through Playwright's 
 
 BrowserAI is a **proxy**. It ships the runtime, owns the lifecycle, and rewrites the tool surface. It does **not** reimplement Playwright, and it does not reimplement Playwright's MCP tool layer. That boundary is the single most important design constraint in this project and is spelled out in [Scope](#scope-proxy-not-implementation) below.
 
-**Windows only, and there is nothing to install alongside it.** No Node, no .NET and no Chrome on the host: the installer carries a NativeAOT single-file binary, `node.exe` and the vendored `@playwright/mcp` tree, and provisions its own Chromium on first run. One MCP registration per client, at user scope, available in every repository -- no `.mcp.json`, no hooks, no per-repository files, unless you [register it in one project](#registering-browserai-in-one-project-not-for-all-of-them). *Corrected 2026-10-12 (previously "One MCP registration, at user scope, available in every repository -- no `.mcp.json`, no hooks, no per-repository files"): the installer registers with Claude Code and with Codex, and the section on registering in one project describes a project's `.mcp.json`.*
+**Windows only, and there is nothing to install alongside it.** No Node, no .NET and no Chrome on the host: the installer carries a NativeAOT single-file binary, `node.exe` and the vendored `@playwright/mcp` tree, and provisions its own Chromium on first run. One MCP registration per client, at user scope, available in every repository -- no `.mcp.json`, no hooks, no per-repository files. *Corrected 2026-10-12 (previously "One MCP registration, at user scope, available in every repository -- no `.mcp.json`, no hooks, no per-repository files"): the installer registers with Claude Code and with Codex.* *Corrected 2026-12-25 (previously "no per-repository files, unless you register it in one project"): BrowserAI is set up for all your projects and writes no project file, and [a project file that already names it](#project-files-that-already-name-browserai) keeps working.*
 
 Why it exists, and every settled decision with the argument that settled it, is in [`DECISIONS.md`](DECISIONS.md).
 
@@ -19,7 +19,7 @@ Why it exists, and every settled decision with the argument that settled it, is 
 
 1. Download **`BrowserAI.exe`** from [the latest release](https://github.com/SixFive7/BrowserAI/releases/latest) and run it -- it is the installer. *(Named `BrowserAI-win-Setup.exe` until 2026-09-15.)* It installs **per user** into `%LocalAppData%\BrowserAI.app` and needs no elevation. Your data -- the browsers it downloads, the index of your session directories and its log -- goes in `%LocalAppData%\BrowserAI` **beside** it, and stays there across an update, a reinstall and an uninstall. Uninstalling asks before deleting it; a silent uninstall keeps it.
 2. That is the whole installation. The installer's own hook registers BrowserAI with **Claude Code and with Codex**, each through the client's own supported command -- `claude mcp add --scope user` and `codex mcp add` -- so it is available in every repository on the machine. It runs those commands through **[RegisterAI](https://github.com/SixFive7/RegisterAI)**, a small program of the same author's that the installer carries, which reads each entry back after writing it. *(RegisterAI arrives in the first release after 1.1.0.)* A client that is not installed is skipped and named in the registration record below, and the install still succeeds. The uninstaller removes both registrations again. *(Codex registration arrives in the first release after 1.1.0; 1.1.0 registers Claude Code only.)* *Added 2026-12-21, the maintainer's 229:* every start of BrowserAI's background, after an install, after an update and at each sign-in, sets BrowserAI up again in an app where its entry is missing or out of date, and takes it out of an app you switched off on the page; a start that finds everything right changes nothing. It also asks for each app to use every BrowserAI tool without asking you first, unless you switch that off on the page: RegisterAI 0.4.0 sets that for Codex, and for Claude Code it sets nothing yet, so BrowserAI asks for it there again at its first start with a RegisterAI that does.
-3. **BrowserAI's page opens in your own browser when the install finishes**, and the **BrowserAI** entry in your Start Menu opens it again in a new tab whenever you want it. It shows the installed version and where BrowserAI is installed, where its data and its logs are, whether a downloaded update is waiting, and how BrowserAI is registered with each client. A second page lists the BrowserAI running in the background, its sessions and the clients connected to it; it closes nothing. A downloaded update has a page of its own, which shows what holds it, each with its countdown, and has the button that installs it now. **For each client separately** you can register or unregister *for all your projects*, register *in a project* you choose, or remove it from a project; a project folder is chosen in Windows' own folder picker, which may open behind your browser. When a registration is already correct the register button reads *Register again*, which writes it back the way BrowserAI would, and that is the way back after editing your own copy. **It changes nothing unless you click something.** The page lives at an address on your own machine that BrowserAI makes for each run and nobody else is given, and it asks to close itself when you open a newer one. *Changed 2026-10-03 (previously "A small BrowserAI window opens when the install finishes, and there is a BrowserAI entry in your Start Menu that opens it again whenever you want it"), because the page replaces the window; and again later the same day (previously "Registration still lives in **a small BrowserAI window**, which the page's registration button opens"), when registration moved into the page and the window was deleted.* *Changed 2026-10-10 by addition (previously "a second page listing every BrowserAI server running from this install with the sessions it holds, from which you can close the ones you pick. An update a server has already downloaded is offered there with a button that installs it"): since 2026-10-08 the second page lists the one BrowserAI running in the background, with every session it holds, and each client connected to it, and it closes nothing, because a client's BrowserAI ends with the client and the background is ended from its own task or when you sign out. A downloaded update has a page of its own, which shows what holds it, each with a countdown, and installs it from its install button, which reads "Install BrowserAI <version> now".* *Corrected 2026-10-10, round 2 of the texts review (previously "installs it from its "Install now" button"): "Install now" is the heading over the button and the name of the toast's button.* *Corrected in the sentence itself later the same day, after the texts review (previously "where its data and its logs are, an update check, how BrowserAI is registered with each client, and a second page listing every BrowserAI server running from this install with the sessions it holds, from which you can close the ones you pick. An update a server has already downloaded is offered there with a button that installs it"): the background checks for updates by itself, so the page offers no check, and since the maintainer's 17 a the second page offers no close.* *Changed 2026-10-11 by addition, the maintainer's "40-46 your recommendations":* the page opens on a home that says first whatever needs you and then what runs now, each conversation in Claude Code or Codex with the browsers it opened, and its cards for the update, for Claude Code and Codex, for the session folders and for this install each lead to a page of its own with a way back. The conversations page draws every conversation, BrowserAI and every browser session as a map joined by lines, or as a list in a narrow window or on a crowded day, and it and the home follow every change as it happens. *Changed 2026-10-13 by addition:* the map is drawn however many conversations and sessions there are, and the page grows longer for them and never wider; only a narrow window shows the list. On the page an app is *set up* where it was *registered*: the buttons read *Set up for all my Claude Code projects*, *Set up again for all my Claude Code projects*, *Repair the Claude Code setup*, *Remove BrowserAI from Claude Code*, *Set up in a project for Claude Code* and *Remove from a project for Claude Code*, and the same for Codex. The page deletes nothing: the storage page shows each session folder's size with a button that opens it. *Changed 2026-12-21 by addition, the maintainer's 229, 231 and 232:* an app's card has a switch, *Keep BrowserAI set up for all my Claude Code projects* and the same for Codex, in place of the button that removed BrowserAI from it, and one switch, *Let apps use every BrowserAI tool without asking*, covers every app BrowserAI is set up in; each card says what its entry allows.
+3. **BrowserAI's page opens in your own browser when the install finishes**, and the **BrowserAI** entry in your Start Menu opens it again in a new tab whenever you want it. It shows the installed version and where BrowserAI is installed, where its data and its logs are, whether a downloaded update is waiting, and how BrowserAI is registered with each client. A second page lists the BrowserAI running in the background, its sessions and the clients connected to it; it closes nothing. A downloaded update has a page of its own, which shows what holds it, each with its countdown, and has the button that installs it now. **For each client separately** you can register or unregister it *for all your projects*. When a registration is already correct the register button reads *Register again*, which writes it back the way BrowserAI would, and that is the way back after editing your own copy. **It changes nothing unless you click something.** The page lives at an address on your own machine that BrowserAI makes for each run and nobody else is given, and it asks to close itself when you open a newer one. *Changed 2026-10-03 (previously "A small BrowserAI window opens when the install finishes, and there is a BrowserAI entry in your Start Menu that opens it again whenever you want it"), because the page replaces the window; and again later the same day (previously "Registration still lives in **a small BrowserAI window**, which the page's registration button opens"), when registration moved into the page and the window was deleted.* *Changed 2026-10-10 by addition (previously "a second page listing every BrowserAI server running from this install with the sessions it holds, from which you can close the ones you pick. An update a server has already downloaded is offered there with a button that installs it"): since 2026-10-08 the second page lists the one BrowserAI running in the background, with every session it holds, and each client connected to it, and it closes nothing, because a client's BrowserAI ends with the client and the background is ended from its own task or when you sign out. A downloaded update has a page of its own, which shows what holds it, each with a countdown, and installs it from its install button, which reads "Install BrowserAI <version> now".* *Corrected 2026-10-10, round 2 of the texts review (previously "installs it from its "Install now" button"): "Install now" is the heading over the button and the name of the toast's button.* *Corrected in the sentence itself later the same day, after the texts review (previously "where its data and its logs are, an update check, how BrowserAI is registered with each client, and a second page listing every BrowserAI server running from this install with the sessions it holds, from which you can close the ones you pick. An update a server has already downloaded is offered there with a button that installs it"): the background checks for updates by itself, so the page offers no check, and since the maintainer's 17 a the second page offers no close.* *Changed 2026-10-11 by addition, the maintainer's "40-46 your recommendations":* the page opens on a home that says first whatever needs you and then what runs now, each conversation in Claude Code or Codex with the browsers it opened, and its cards for the update, for Claude Code and Codex, for the session folders and for this install each lead to a page of its own with a way back. The conversations page draws every conversation, BrowserAI and every browser session as a map joined by lines, or as a list in a narrow window or on a crowded day, and it and the home follow every change as it happens. *Changed 2026-10-13 by addition:* the map is drawn however many conversations and sessions there are, and the page grows longer for them and never wider; only a narrow window shows the list. On the page an app is *set up* where it was *registered*: the buttons read *Set up for all my Claude Code projects*, *Set up again for all my Claude Code projects*, *Repair the Claude Code setup*, *Remove BrowserAI from Claude Code*, *Set up in a project for Claude Code* and *Remove from a project for Claude Code*, and the same for Codex. The page deletes nothing: the storage page shows each session folder's size with a button that opens it. *Changed 2026-12-21 by addition, the maintainer's 229, 231 and 232:* an app's card has a switch, *Keep BrowserAI set up for all my Claude Code projects* and the same for Codex, in place of the button that removed BrowserAI from it, and one switch, *Let apps use every BrowserAI tool without asking*, covers every app BrowserAI is set up in; each card says what its entry allows. *Changed 2026-12-25 by addition, the maintainer's [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25) (previously "register *in a project* you choose, or remove it from a project; a project folder is chosen in Windows' own folder picker, which may open behind your browser"):* the two *in a project* buttons named above are gone, and BrowserAI is set up for all your projects or not at all; [a project file that already names it](#project-files-that-already-name-browserai) keeps working.
 4. Restart the client so it picks up the new server. **Claude Code reads its MCP configuration when a session starts, so sessions you already have open will not see BrowserAI until they are restarted.** **Codex does not pick the change up in a thread that is already open; start a new thread.**
 
 **If registration did not happen** -- a client was not found, or it is neither Claude Code nor Codex -- BrowserAI writes `mcp-registration.json` into its data root, `%LocalAppData%\BrowserAI` unless the install was made with another *(which since 2026-10-10 only the suite's test install can be)*, with one entry per client carrying the exact command to run by hand. For an install made with no data root of its own they are these:
@@ -44,8 +44,9 @@ and Codex start, with `--mcp`, and what opens the page described in step 3 when 
 it yourself, with no argument. *Changed 2026-10-08 (previously the paragraph below, written
 2026-09-15): the two programs are one file again.* A registration that names
 `BrowserAI.Server.exe` is repaired by the next update, which registers the new command;
-a project file that names it has to be registered again from the page, because nothing
-rewrites a file in your repositories.
+a project file that names it needs `BrowserAI.exe` with `--mcp` put in its place by hand,
+because nothing rewrites a file in your repositories. *(Corrected 2026-12-25 (previously "has to
+be registered again from the page"), [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).)*
 
 *The paragraph as it stood from 2026-09-15 until 2026-10-08, set off as a quotation on 2026-10-10:*
 
@@ -79,71 +80,27 @@ measured on 2026-10-10 and reported upstream as
 [#1087](https://github.com/velopack/velopack/pull/1087); [the hazard row](HAZARDS.md#hazard-index)
 has the rest.
 
-### Registering BrowserAI in one project, not for all of them
+### Project files that already name BrowserAI
 
-The page's **Set up in a project for Claude Code** *(Register in a project for Claude Code until 2026-10-11)* asks for a folder in Windows'
-folder picker and writes a `.mcp.json` at its root *(the window's **Register in a
-project...** until 2026-10-03, when the page took registration over)* -- the file Claude Code reads for project-scoped servers.
-**It is meant to be committed**: a teammate who clones the repository is then
-offered BrowserAI without configuring anything, and **Claude Code will ask each
-of them to approve the server once**, the first time they open a session there.
-The command written into it is the bare
-`BrowserAI.exe` with the argument `--mcp`, which Claude Code finds on the PATH it
-was started with, where the installer puts BrowserAI's own `current` folder, so it is
-right on every teammate's machine and not just on the one that wrote it. A Claude Code
-that was already running when BrowserAI was installed does not find it in a project
-until it is restarted. *Corrected 2026-10-10, the maintainer's 30 (previously "portable
--- `${LOCALAPPDATA}/BrowserAI.app/current/BrowserAI.exe` with the argument `--mcp`,
-which Claude Code expands on each machine --"), measured that day with Claude Code
-2.1.296 ([kb](kb/mcp/protocol.md#claude-code-finds-a-bare-name-in-a-project-entry-on-the-path-it-was-started-with----measured-2026-10-10)).* *(Until 2026-10-08 it named
-`BrowserAI.Server.exe`, which no build ships any more; a project file that still
-names it needs registering again.)* *(Corrected 2026-10-10 (previously "If you installed BrowserAI somewhere other than
-the default location, the entry gets that absolute path instead and the page tells you
-why."): a shipping install is only ever at the default location since that day.)*
+BrowserAI sets itself up for **all** your projects and writes no file in any of them. Up to 2.0.0
+its page could also set it up in one project, which wrote a `.mcp.json` for Claude Code or a
+`.codex\config.toml` for Codex; the maintainer's
+[235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25) removed that on 2026-12-25.
 
-**For Codex, the same button writes `.codex\config.toml` in the folder you choose**, by
-running `codex mcp add` with `CODEX_HOME` pointed at that `.codex` folder, so the
-file is Codex's own. ⚠️ **Codex reads a project's own configuration only in a
-project you have trusted**, so the entry does nothing in a folder Codex has not been
-told to trust. A Codex running with full access trusts a project itself when it opens its
-first thread there, and writes that into your own Codex configuration, measured on
-2026-10-10 ([kb](kb/mcp/protocol.md#codex-expands-nothing-in-a-servers-command-and-finds-a-bare-name-on-the-servers-path----measured-2026-09-24)). *(Added 2026-10-10.)* **The entry names `BrowserAI.exe` with `--mcp` and no folder** *(`BrowserAI.Server.exe`
-until 2026-10-08)*, because
-Codex expands no variable in a server's command -- measured: none of four spellings of
-`LOCALAPPDATA` started anything in 48 attempts -- so the portable spelling above does
-not work there. Codex finds the name on your PATH instead, and **the installer puts
-BrowserAI's own `current` folder on your user PATH** and the uninstaller takes it off
-again, so the same committed file serves every machine with BrowserAI installed.
-⚠️ **Restart Codex after installing BrowserAI**: a Codex that was already running
-keeps the PATH it started with and will not find the server until it is started again.
-Both are measured: a Codex started after the install found the server 3 of 3 through
-the suite's test installer on 2026-09-25, and 24 of 24 with a stand-in at codex-cli
-0.162.0-alpha.2 on 2026-10-10; one started before it found it 0 of 3 and 0 of 6
-([kb](kb/mcp/protocol.md#codex-expands-nothing-in-a-servers-command-and-finds-a-bare-name-on-the-servers-path----measured-2026-09-24)).
-*Corrected 2026-10-10 (previously "Both follow from how Codex builds a server's
-environment, read in its source, and neither has been measured end to end.").*
-*(Until 2026-09-24 the entry carried this machine's absolute path, which was right on
-the machine that wrote it and on no other.)*
+**Such a file keeps working.** It names `BrowserAI.exe` with `--mcp` and no folder, and the app
+finds that name on the PATH: the installer puts BrowserAI's own `current` folder on your user PATH
+and the uninstaller takes it off again. An app that was already running when BrowserAI was
+installed keeps the PATH it started with and finds it after a restart (measured for
+[Claude Code](kb/mcp/protocol.md#claude-code-finds-a-bare-name-in-a-project-entry-on-the-path-it-was-started-with----measured-2026-10-10)
+and for [Codex](kb/mcp/protocol.md#codex-expands-nothing-in-a-servers-command-and-finds-a-bare-name-on-the-servers-path----measured-2026-09-24)).
+Codex reads a project's own file only in a project you have trusted.
 
-**Removing a project registration is on the page too**: each client offers
-*Remove from a project*, which asks for the project folder and removes BrowserAI's
-entry from that folder's own `.mcp.json` or `.codex\config.toml`. When BrowserAI was
-started from a terminal inside a repository, each client with a registration of ours
-at or above that folder also offers *Remove BrowserAI from that project*, naming the
-file. Started from the Start Menu, BrowserAI starts in its own install folder and finds
-none, so only the first button appears. *(The window's links until 2026-10-03.)* Neither removes another install's entry: one
-found in the folder you pick is reported and left alone.
-
-**When a registration or a removal in a project cannot be done**, the page says what
-happened and gives what fixes that project's own file: the entry to put into it, written
-the way the registration would have written it, or that BrowserAI's `browserai` entry is
-to be deleted from it. *Changed 2026-10-10 (previously a registration in a project that
-was not done offered the line that registers BrowserAI for all your projects, with
-`${LOCALAPPDATA}` left for your shell to expand, and a removal the line that adds it).*
-
-This is an addition, not a replacement: registering for **all** your
-projects is still one entry in your own configuration with no file in any
-repository, and that is still what the installer does for you.
+**To take BrowserAI out of a project**, delete its entry from the file by hand: in `.mcp.json` the
+entry `"browserai"` inside `"mcpServers"`, and in `.codex\config.toml` the table
+`[mcp_servers.browserai]` with the lines under it. The app then uses the entry for all your
+projects, if BrowserAI is set up there. **A file that names `BrowserAI.Server.exe`**, written
+before 2026-10-08, starts nothing any more: put `BrowserAI.exe` with the argument `--mcp` there,
+or delete the entry.
 
 **A redirected user profile is not supported, and BrowserAI refuses it by design instead of half-working on it.** If `%LocalAppData%` resolves onto a UNC path or a mapped network drive -- a roaming or folder-redirected profile -- startup refuses the app root and says so by name; and a session directory on a network path is refused at the door for the same reason, in every spelling, including a drive letter that only resolves to a share once the filesystem is asked. The refusal is deliberate and not a restriction that can be lifted by asking: the session record is a SQLite database in WAL mode, whose shared-memory index has only ever been established on a local volume, and a refusal that names the path is a better answer than storage whose guarantees nobody has measured where you put it.
 

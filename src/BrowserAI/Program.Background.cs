@@ -421,7 +421,7 @@ internal static partial class Program
                 _ => Occasion.Ordinary,
             },
             new BackgroundPageSessions(host, roster, clock),
-            new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, Environment.CurrentDirectory, paths.RootAppDir), registrationLogger, following),
+            new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, paths.RootAppDir), registrationLogger, following),
             new DesktopPageHost(backgroundLogger),
             inbox.Wake,
             clock,

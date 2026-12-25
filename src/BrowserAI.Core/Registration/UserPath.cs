@@ -136,6 +136,11 @@ internal sealed record UserPathReport(UserPathChange Change, string Entry, strin
 /// there.
 /// </para>
 /// <para>
+/// ⚠️ <b>The entry stays although BrowserAI writes no project file since 2026-12-25</b>, the
+/// maintainer's 235: the project files people already have name <c>BrowserAI.exe</c> alone, in
+/// Codex and in Claude Code, and they keep working only while this folder is on the PATH.
+/// </para>
+/// <para>
 /// <b>Each install root adds and removes only its own entry</b>, spelled as the
 /// absolute path of its own <c>current\</c> folder and matched exactly: the suite's
 /// test pack, installed under a scratch root, can never touch the real install's

@@ -68,15 +68,15 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `src/BrowserAI.App/Page/`: the listener, its gate and its token, the
       coordinator's minute, the newest tab winning, the status page with its
       update and registration sections, the sessions page, the `--sessions` entry
-      point, and registration for both clients at both scopes through RegisterAI;
+      point, and registration for both clients through RegisterAI;
       the configuration window is deleted, which closed the link-hole row in
       [the hazard index](HAZARDS.md#hazard-index) and is what Q319 b held a
-      release for. **What is left**: a look at the folder picker's focus on the
-      real desktop, which the coordinator opens with no owner window and which
-      may come up behind the browser (Q311), with a topmost owner if the look
-      calls for one; whether Chromium closes the tab a real Start Menu click
-      opened, once a newer one replaces it, which no run here can open; and the
-      trace viewer link on the sessions page (Q317 c). *Added 2026-10-04:
+      release for. **What is left**: whether Chromium closes the tab a real Start
+      Menu click opened, once a newer one replaces it, which no run here can
+      open; and the trace viewer link on the sessions page (Q317 c). *Corrected
+      2026-12-25 (previously also "a look at the folder picker's focus on the
+      real desktop"), when the picker went with the setup in one project,
+      [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).* *Added 2026-10-04:
       a close for one session the host keeps, from the sessions page, for which
       the host has no verb; the page offers none for the host itself.*
 - [ ] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
@@ -224,18 +224,16 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 - [ ] **Using every BrowserAI tool without asking, 231 b and 232 b: what RegisterAI 0.4.0
       leaves.** Built 2026-12-21: every install, update and start of the background asks
       RegisterAI for the approval where an app's entry for all of a person's projects differs
-      from BrowserAI's settings, and a project set up from the page carries it. RegisterAI 0.4.0,
-      read at its tag `v0.4.0`, sets it in Codex and reads it back there, and for Claude Code and
-      for every project's entry it reports no reading, which two runs on scratch homes
+      from BrowserAI's settings. RegisterAI 0.4.0,
+      read at its tag `v0.4.0`, sets it in Codex and reads it back there, and for Claude Code
+      it reports no reading, which two runs on scratch homes
       [measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)
       for Codex and Claude Code at user scope. A start acts on a reading and never on
-      the absence of one, so two things are not done: **Claude Code** is asked for nothing at a
-      start, and **a project's entry** written before the switch changed keeps what it had, since
-      no start writes a project's entry. **What to do:** adopt the RegisterAI release that reads
-      and sets Claude Code's approval, and run a start on scratch homes to see it asked for there
-      at the first start; for the projects, find which folders hold an entry of this install's, the
-      way the setup page's read finds one, and decide with the maintainer whether a change of the
-      switch writes each of them again.
+      the absence of one, so **Claude Code** is asked for nothing at a start. **What to do:** adopt
+      the RegisterAI release that reads and sets Claude Code's approval, and run a start on scratch
+      homes to see it asked for there at the first start. *Corrected 2026-12-25 (previously also a
+      project's entry, which keeps the approval it was written with): BrowserAI writes no project
+      entry since that day, [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).*
 - [ ] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.

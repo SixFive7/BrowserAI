@@ -45,21 +45,6 @@ internal interface IPageRegistration
     /// <param name="cancellationToken">Ends the wait.</param>
     /// <returns>What the pass concluded.</returns>
     Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken);
-
-    /// <summary>Registers one client in one project folder, with the approval the settings say.</summary>
-    /// <param name="who">The client.</param>
-    /// <param name="folder">The project folder a person picked.</param>
-    /// <param name="command">The command the project entry names.</param>
-    /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>What the pass concluded.</returns>
-    Task<RegistrationReport> RegisterInProjectAsync(RegistrationClient who, string folder, string command, CancellationToken cancellationToken);
-
-    /// <summary>Removes one client's entry of ours from one project folder.</summary>
-    /// <param name="who">The client.</param>
-    /// <param name="folder">The project folder.</param>
-    /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>What the pass concluded.</returns>
-    Task<RegistrationReport> UnregisterFromProjectAsync(RegistrationClient who, string folder, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -69,9 +54,8 @@ internal interface IPageRegistration
 /// <para>
 /// <b>Every call is the one the configuration window made, moved off a click
 /// handler.</b> <see cref="McpRegistrar.ApplyAsync(RegistrationClient, RegistrationIntent, string?, IRegisterAi, ILogger, bool, IReadOnlyList{string}?, RegistrationBudget?, string?)"/>
-/// and <see cref="McpRegistrar.ApplyToProjectAsync(RegistrationClient, bool, string, string?, IRegisterAi, ILogger, string?, string?)"/>
-/// start RegisterAI and wait for it within <see cref="McpRegistrar.ToolBudget"/>, and
-/// each is awaited, so no request thread of Kestrel's that the page is waiting on
+/// starts RegisterAI and waits for it within <see cref="McpRegistrar.ToolBudget"/>, and
+/// it is awaited, so no request thread of Kestrel's that the page is waiting on
 /// waits for RegisterAI. <i>Corrected 2026-10-11 (previously "so each runs on the thread
 /// pool and never on a request thread"), the maintainer's decision 54, in his words
 /// verbatim: "Never block a worker anywhere."</i> The calls held a pool thread for as
@@ -85,15 +69,19 @@ internal interface IPageRegistration
 /// <para>
 /// <b>Every change goes through the background's <see cref="SettingsFollower"/> since
 /// 2026-12-21</b>, so that a start's pass and a click never run RegisterAI at once, a set-up
-/// turns its app's switch on, and every register carries the approval the settings say, for
-/// all projects and in one (231 b and 232 b). A removal for all of an app's projects is its
-/// switch turned off, which every later start follows, so the page has no other.
+/// turns its app's switch on, and every register carries the approval the settings say (231 b
+/// and 232 b). A removal is an app's switch turned off, which every later start follows, so
+/// the page has no other.
+/// </para>
+/// <para>
+/// <b>Until 2026-12-25 the page also set BrowserAI up in one project, and removed it from
+/// one</b>, which the maintainer's 235 took away. BrowserAI writes no project file since.
 /// </para>
 /// <para>
 /// <b>The image path and the read are handed in</b>, the seam the window's session
 /// had since Q289 b, so the suite drives the real registrar against an in-process
 /// RegisterAI, a scratch install and a state it built. The product passes
-/// <c>Environment.ProcessPath</c> and <see cref="AppState.ReadAsync(IRegisterAi, string, string)"/>.
+/// <c>Environment.ProcessPath</c> and <see cref="AppState.ReadAsync(IRegisterAi, string)"/>.
 /// </para>
 /// </remarks>
 /// <param name="tool">RegisterAI.</param>
@@ -146,28 +134,6 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
             why => Refused(why)).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
-    public async Task<RegistrationReport> RegisterInProjectAsync(RegistrationClient who, string folder, string command, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return await following.RunAsync(
-            change: null,
-            async settings => await McpRegistrar.ApplyToProjectAsync(who, register: true, folder, imagePath, tool, logger, command, settings.ApprovalWord).ConfigureAwait(false),
-            why => Refused(why)).ConfigureAwait(false);
-    }
-
-    /// <inheritdoc />
-    public async Task<RegistrationReport> UnregisterFromProjectAsync(RegistrationClient who, string folder, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return await following.RunAsync(
-            change: null,
-            async _ => await McpRegistrar.ApplyToProjectAsync(who, register: false, folder, imagePath, tool, logger).ConfigureAwait(false),
-            why => Refused(why)).ConfigureAwait(false);
-    }
-
     /// <summary>A change that did not run, as the page reports one that failed.</summary>
     private static RegistrationReport Refused(string why) => new(RegistrationStatus.Failed, why, null, null);
 
@@ -196,8 +162,8 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
 /// </para>
 /// <para>
 /// <b>Moved from the configuration window with the window's deletion</b>, where
-/// the same sentences were its notes; the restart and project hints are the
-/// client's own members, as they were there.
+/// the same sentences were its notes; the restart hint is the client's own member, as it
+/// was there.
 /// </para>
 /// <para>
 /// <b>Every note is the page's own sentence since 2026-10-11</b>, the maintainer's 42 a:
@@ -229,40 +195,6 @@ internal static class RegistrationNotes
             RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up for all your {app} projects, so nothing changed.", report.Detail),
             RegistrationStatus.NothingToUnregister => new PageNote($"BrowserAI was not set up in {app}, so nothing was removed.", report.Detail),
             _ => NotDone(report, who, registering ? $"BrowserAI could not set itself up in {app}." : $"BrowserAI could not remove itself from {app}."),
-        };
-    }
-
-    /// <summary>The note after a project registration or removal.</summary>
-    /// <param name="report">What the pass concluded.</param>
-    /// <param name="who">The client.</param>
-    /// <param name="registering">Whether it was a register.</param>
-    /// <param name="note">
-    /// The client's own sentence about what a project entry names: its
-    /// <see cref="ProjectCommand.Note"/>, or else what
-    /// <see cref="RegistrationClient.ProjectNoteAfter"/> makes of the file RegisterAI
-    /// said the entry resolves to; <see langword="null"/> when there is neither. For
-    /// Codex it is where Q314 b's sentence lives: a Codex that was already running
-    /// before BrowserAI was installed may need to be restarted to find the server.
-    /// </param>
-    /// <returns>The note.</returns>
-    public static PageNote ForProject(RegistrationReport report, RegistrationClient who, bool registering, string? note)
-    {
-        ArgumentNullException.ThrowIfNull(report);
-        ArgumentNullException.ThrowIfNull(who);
-
-        var app = who.DisplayName;
-
-        return report.Status switch
-        {
-            RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote(
-                $"BrowserAI is set up in that project for {app}." + (note is { Length: > 0 } said ? " " + said : string.Empty) + " " + who.ProjectHint + " " + who.RestartHint,
-                report.Detail),
-            RegistrationStatus.Unregistered => new PageNote($"BrowserAI is no longer set up in that project for {app}. {who.RestartHint}", report.Detail),
-            RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up in that project for {app}, so nothing changed.", report.Detail),
-            RegistrationStatus.NothingToUnregister => new PageNote($"BrowserAI was not set up in that project for {app}, so nothing was removed.", report.Detail),
-            _ => NotDone(report, who, registering
-                ? $"BrowserAI could not set itself up in that project for {app}."
-                : $"BrowserAI could not remove itself from that project for {app}."),
         };
     }
 

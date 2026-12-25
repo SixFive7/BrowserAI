@@ -359,8 +359,8 @@ more* link to its detail; nothing else depends on it.
   BrowserAI asks RegisterAI to set each app's entry so that the app uses BrowserAI's tools without
   asking a person first. RegisterAI 0.4.0 sets this in Codex, and in Claude Code it sets nothing
   yet. One switch on the setup page turns it off for every app, which takes back the approval
-  BrowserAI gave, and on again; until a person uses it, it counts as on. A project set up from
-  the page carries the same. When Codex does not keep the approval, which RegisterAI reports as
+  BrowserAI gave, and on again; until a person uses it, it counts as on.
+  When Codex does not keep the approval, which RegisterAI reports as
   `codex-settings-not-set`, BrowserAI asks once, and asks again only after Codex, the setting or
   BrowserAI has changed. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 231 b
   and 232 b. Where a rule in an app's own settings refuses BrowserAI's tools, the setup page says
@@ -377,6 +377,15 @@ more* link to its detail; nothing else depends on it.
   ignores both, and the suite hands every background it starts scratch homes of its own.
 
 ### Removed
+
+- 🗑️ **The setup page no longer sets BrowserAI up in one project: it is set up for all your projects.**
+  For Claude Code and for Codex the buttons that wrote a project's `.mcp.json` or
+  `.codex\config.toml` and took BrowserAI out of one are gone, with Windows' folder picker that
+  asked for the folder, what the page said about a project it found, and the project fields of
+  the `--report` file. **A project file you already have keeps working**, because BrowserAI's own
+  folder stays on your PATH, where the app finds the `BrowserAI.exe` that the file names.
+  [README](README.md#project-files-that-already-name-browserai) says how to take BrowserAI out of
+  such a file by hand. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 235.
 
 - 🗑️ **BrowserAI no longer clears Playwright's list of browsers, because a session's browser is not on it.**
   Up to `@playwright/mcp` 0.0.85 Playwright wrote a file for every browser it started into a
@@ -450,15 +459,12 @@ more* link to its detail; nothing else depends on it.
   a test stamps a copy and refuses a carriage return in it.
 
 - 🐛 **The setup page no longer reads a person's own Codex settings as a project's.**
-  To show how a project is set up, the page looks for each app's project file in the nearest
+  To show how a project was set up, the page looked for each app's project file in the nearest
   folder at or above the one BrowserAI runs in, and Codex's is `.codex\config.toml`. From a
   folder under the user profile that walk reached the profile folder itself, whose
   `.codex\config.toml` is the person's own Codex settings, and RegisterAI's read of that
-  "project" ran Codex in the person's own home; it changed nothing there. The walk now passes
-  over the profile and every folder whose `.claude` or `.codex` is where an app keeps its own
-  settings, and goes on upward. A background the Task Scheduler starts runs in the Windows
-  folder, where the walk finds no project file; a `--report` started from a folder under the
-  profile made the same read.
+  "project" ran Codex in the person's own home; it changed nothing there. The page and
+  `--report` look for no project file any more, because the setup in one project is removed.
 
 - 🐛 **BrowserAI no longer starts a file that is not a program in place of RegisterAI, Node or a browser.**
   Each of them is read first, and a file whose header does not declare a Windows program is

@@ -810,9 +810,6 @@ internal sealed class SettingsRegistrationTests
         public string Executable => Inner.Executable;
 
         /// <inheritdoc/>
-        public IReadOnlyDictionary<string, string> Variables => Inner.Variables;
-
-        /// <inheritdoc/>
         public async Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
         {
             var now = Interlocked.Increment(ref _running);

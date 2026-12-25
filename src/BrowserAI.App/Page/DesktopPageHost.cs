@@ -7,8 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The page's desktop in the product: Explorer and Windows' folder picker, each on a
-/// thread of its own.
+/// The page's desktop in the product: Explorer, on a thread of its own.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,14 +20,6 @@ namespace BrowserAI.App.Page;
 /// on each wake)</i>: <c>Main</c> is asynchronous since that day, no thread of the
 /// background waits in a loop of its own, and an asynchronous <c>Main</c> is not given
 /// the apartment <c>[STAThread]</c> asks for.
-/// </para>
-/// <para>
-/// <b>The folder picker gets a thread of its own, Q311</b>, a single-threaded
-/// apartment as <see cref="ShellInterop.PickFolder"/> requires, because it is modal
-/// and waits for a person: on a shared thread it would hold everything else that thread
-/// does for as long as the picker is open. It has no owner window, so by Windows' focus
-/// rules it may open behind the browser; the page says so while it is open, and looking
-/// at that on the real desktop is in TODO.md.
 /// </para>
 /// <para>
 /// <b>Nothing here may run in the suite</b>: every call opens something on the
@@ -46,35 +37,6 @@ internal sealed partial class DesktopPageHost(ILogger logger) : IPageHost
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted,
             TaskScheduler.Default);
-
-    /// <inheritdoc />
-    public Task<FolderPick> PickFolderAsync(string prompt)
-    {
-        var picked = new TaskCompletionSource<FolderPick>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                picked.SetResult(ShellInterop.PickFolder(0, prompt));
-            }
-#pragma warning disable CA1031 // A picker that threw is a sentence on the page, and the background keeps serving.
-            catch (Exception failure)
-#pragma warning restore CA1031
-            {
-                DesktopLog.Failed(logger, failure);
-                picked.SetResult(FolderPick.Broke(failure.Message));
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "the page's folder picker",
-        };
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-
-        return picked.Task;
-    }
 
     /// <summary>The desktop's own records.</summary>
     private static partial class DesktopLog

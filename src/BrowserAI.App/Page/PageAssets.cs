@@ -37,8 +37,7 @@ namespace BrowserAI.App.Page;
 /// fold has finished (57 a). <i>Corrected 2026-10-12 (previously "seven things"), when the
 /// last two arrived.</i>
 /// ⚠️ <i>And a tenth since 2026-10-12, by addition, 73 b</i>: on a page drawn with folder
-/// links it puts the body's <c>data-link-hint</c> as one line under the page's first one,
-/// and on the setup page below the group of rows that holds it (117 b, 2026-10-12).
+/// links it puts the body's <c>data-link-hint</c> as one line under the page's first one.
 /// A folder link is an ordinary link the browser follows, and the script does nothing for it.
 /// </para>
 /// <para>
@@ -472,9 +471,6 @@ internal static class PageAssets
         .settings-card { margin-bottom: 16px; }
         .settings-card h2 { margin: 0 0 4px; font-size: 18px; }
         .approval-line { margin: 8px 0 0; }
-        .sub-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-        .sub-block h3 { font-size: 14px; margin: 0 0 4px; }
-        .sub-block > p { margin: 0 0 6px; color: var(--muted); font-size: 13.5px; }
         details.trouble, details.more-info { margin-top: 12px; }
         details.trouble summary, details.more-info summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         details.trouble pre, details.more-info pre { font-size: 12px; background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 8px 0 0; }
@@ -677,9 +673,7 @@ internal static class PageAssets
             const line = document.createElement('p');
             line.className = 'link-hint';
             line.textContent = words;
-            // 117 b, 2026-10-12: on the setup page the first link is a project's picker, and
-            // the line goes below that project's group of rows, not between them.
-            const anchor = first.closest('.actions') || first.closest('.btn-row, p.action, td') || first;
+            const anchor = first.closest('.btn-row, td') || first;
             if (anchor.tagName === 'TD') { anchor.appendChild(line); } else { anchor.after(line); }
           };
 

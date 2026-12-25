@@ -5,7 +5,6 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using BrowserAI.App.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
 using BrowserAI.Updates;
@@ -27,12 +26,6 @@ internal interface IPageHost
     /// <summary>Opens a folder in Explorer.</summary>
     /// <param name="directory">The folder.</param>
     void OpenFolder(string directory);
-
-    /// <summary>Asks the person for a folder through Windows' own picker, Q311.</summary>
-    /// <param name="prompt">What the picker says the folder is for.</param>
-    /// <returns>What the person chose, or that they chose nothing.</returns>
-    Task<FolderPick> PickFolderAsync(string prompt);
-
 }
 
 /// <summary>What the page reads of the background's sessions and the clients connected to it.</summary>
@@ -901,8 +894,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             "measure-sessions" => MeasureAsked(),
             "dismiss-notice" => Run(MarkNoticeSeenAsync()),
             "read-registration" => StartRegistrationRead(),
-            "register" or "register-in-project" or "unregister-from-project" or "unregister-from-a-project" =>
-                StartRegistration(String(request, "client"), action),
+            "register" => StartRegistration(String(request, "client")),
             "set-up-in" => StartSettingChange(String(request, "client"), String(request, "on")),
             "tools-without-asking" => StartSettingChange(null, String(request, "on")),
             _ => false,
@@ -1464,24 +1456,15 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     /// <summary>
     /// A folder link a link start asks about: whether it carries the token of the listener
-    /// up now, and the folder it opens, or the picker's sentence and what the choice does.
+    /// up now, and the folder it opens.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>55 a, 70 a and 75 a, the maintainer's words of 2026-10-11 verbatim: <i>"55 a"</i>,
-    /// <i>"70 a"</i> and <i>"75 a"</i>.</b> The link carries the page's own token, which is
-    /// compared in constant time with the listener's, and names what it opens the way the
-    /// buttons did: <c>install</c>, <c>data</c> or <c>logs</c>, a session's opaque name, or an
-    /// app's key and an action the page offered it. A path is never taken from a link, so a
-    /// link another page drew opens nothing without the token, and nothing but BrowserAI's
-    /// own folders with it.
-    /// </para>
-    /// <para>
-    /// <b>A picker holds the setup the way the button's did</b>: the setup page says it is
-    /// open, no other setup action starts, and the choice runs the registration it was asked
-    /// for. The link start shows the picker, so it comes to the front, and the setup page
-    /// says so with no warning that it may be behind.
-    /// </para>
+    /// <b>55 a and 70 a, the maintainer's words of 2026-10-11 verbatim: <i>"55 a"</i> and
+    /// <i>"70 a"</i>.</b> The link carries the page's own token, which is compared in constant
+    /// time with the listener's, and names what it opens the way the buttons did:
+    /// <c>install</c>, <c>data</c> or <c>logs</c>, or a session's opaque name. A path is never
+    /// taken from a link, so a link another page drew opens nothing without the token, and
+    /// nothing but BrowserAI's own folders with it.
     /// </remarks>
     /// <param name="ask">What the link asks for.</param>
     /// <returns>The answer.</returns>
@@ -1502,33 +1485,28 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 "This link does not carry the key of the page BrowserAI serves now, so it opens nothing: it comes from a tab of a BrowserAI that has stopped since, or from another page.");
         }
 
-        switch (ask.Verb)
+        if (ask.Verb is LinkVerb.OpenFolder)
         {
-            case LinkVerb.OpenFolder:
-                if (FolderOf(ask.Folder) is not { Length: > 0 } directory)
-                {
-                    return new LinkAnswer.Refused("This link names no folder of BrowserAI's, so it opens nothing.");
-                }
+            if (FolderOf(ask.Folder) is not { Length: > 0 } directory)
+            {
+                return new LinkAnswer.Refused("This link names no folder of BrowserAI's, so it opens nothing.");
+            }
 
-                // Made on the file-system thread, the maintainer's 81 c, as the button's was.
-                _ = await FileSystemThread.CreateDirectoryAsync(directory).ConfigureAwait(false);
-                return new LinkAnswer.Open(directory);
-
-            case LinkVerb.OpenSession:
-                string? folder;
-
-                lock (_gate)
-                {
-                    folder = ask.Session is null ? null : _snapshot.SessionById(ask.Session)?.Directory ?? _folders?.ById(ask.Session)?.Directory;
-                }
-
-                return folder is null
-                    ? new LinkAnswer.Refused("This link names no session BrowserAI knows of now, so it opens nothing.")
-                    : new LinkAnswer.Open(folder);
-
-            default:
-                return PickFor(ask);
+            // Made on the file-system thread, the maintainer's 81 c, as the button's was.
+            _ = await FileSystemThread.CreateDirectoryAsync(directory).ConfigureAwait(false);
+            return new LinkAnswer.Open(directory);
         }
+
+        string? folder;
+
+        lock (_gate)
+        {
+            folder = ask.Session is null ? null : _snapshot.SessionById(ask.Session)?.Directory ?? _folders?.ById(ask.Session)?.Directory;
+        }
+
+        return folder is null
+            ? new LinkAnswer.Refused("This link names no session BrowserAI knows of now, so it opens nothing.")
+            : new LinkAnswer.Open(folder);
     }
 
     /// <summary>The folder one of the page's folder names stands for, or <see langword="null"/>.</summary>
@@ -1541,74 +1519,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         "logs" => _facts.LogDirectory,
         _ => null,
     };
-
-    /// <summary>
-    /// A link to Windows' folder picker: the setup action is held as the button's was, and
-    /// the link start is handed the picker's sentence and what follows the choice (75 a).
-    /// </summary>
-    /// <param name="ask">The link.</param>
-    /// <returns>The picker, or why there is none.</returns>
-    private LinkAnswer PickFor(LinkAsk ask)
-    {
-        AppState state;
-        ClientState client;
-
-        lock (_gate)
-        {
-            if (_registration?.State is not { } read
-                || read.Clients.FirstOrDefault(each => string.Equals(each.Client.Key, ask.Client, StringComparison.Ordinal)) is not { } found
-                || ask.Action is not { } action
-                || PageLinks.VerbOf(action) is not LinkVerb.Pick
-                || !Offered(found, action))
-            {
-                return new LinkAnswer.Refused("The setup page offers no such setup now, so no folder picker opens. Reload the page to see what it offers.");
-            }
-
-            if (_registering is not null)
-            {
-                return new LinkAnswer.Refused("Another setup is running, so no folder picker opens.");
-            }
-
-            state = read;
-            client = found;
-            _registering = $"Windows' folder picker is open for {found.Client.DisplayName}.";
-        }
-
-        Push();
-
-        var register = string.Equals(ask.Action, "register-in-project", StringComparison.Ordinal);
-
-        return new LinkAnswer.Pick(PromptFor(client.Client, register), async picked =>
-        {
-            PageNote? note;
-
-            try
-            {
-                note = await AfterThePickAsync(state, client.Client, register, picked).ConfigureAwait(false);
-            }
-#pragma warning disable CA1031 // A registration that threw is a sentence on the page; the background keeps running.
-            catch (Exception failure)
-#pragma warning restore CA1031
-            {
-                note = new PageNote($"BrowserAI could not finish that request for {client.Client.DisplayName}.", failure.Message);
-            }
-
-            lock (_gate)
-            {
-                _registering = null;
-
-                if (note is not null)
-                {
-                    _notes[PageKind.Setup] = note;
-                }
-            }
-
-            Push();
-            _ = StartRegistrationRead();
-
-            return note?.Sentence ?? "No folder was chosen, so nothing changed.";
-        });
-    }
 
     /// <summary>Reads every client's registration again, unless a read is already running.</summary>
     /// <returns>Always <see langword="true"/>: the request was taken.</returns>
@@ -1659,30 +1569,25 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     }
 
     /// <summary>
-    /// Starts one registration action for one client, when the page offered it for
-    /// that client in the state it last read.
+    /// Sets one client up again, when the page offered it for that client in the state it
+    /// last read.
     /// </summary>
     /// <remarks>
-    /// <b>The client is named by its key and nothing else, and the folder never comes
-    /// from the page</b>: a project folder is the one the client's own read found, or
-    /// one a person picks in Windows' picker, which the coordinator opens (Q311). An
-    /// action the page did not offer for that client is refused like an unknown one,
-    /// and one action runs at a time; the page offers no button while it does.
+    /// <b>The client is named by its key and nothing else.</b> A set-up the page did not offer
+    /// for that client is refused like an unknown action, and one runs at a time; the page
+    /// offers no button while it does.
     /// </remarks>
     /// <param name="key">The client's key.</param>
-    /// <param name="action">The action.</param>
     /// <returns>Whether the request was taken.</returns>
-    private bool StartRegistration(string? key, string action)
+    private bool StartRegistration(string? key)
     {
-        AppState state;
-        ClientState client;
+        RegistrationClient who;
 
         lock (_gate)
         {
             if (_registration?.State is not { } read
-                || read.Clients.FirstOrDefault(each => string.Equals(each.Client.Key, key, StringComparison.Ordinal)) is not { } found
-                || !Offered(found, action)
-                || (action is "register" && _registration.Settings?.Settings?.IsSetUpIn(found.Client) is not true))
+                || read.Clients.FirstOrDefault(each => string.Equals(each.Client.Key, key, StringComparison.Ordinal)) is not { MayRegister: true } found
+                || _registration.Settings?.Settings?.IsSetUpIn(found.Client) is not true)
             {
                 return false;
             }
@@ -1692,13 +1597,15 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 return true;
             }
 
-            state = read;
-            client = found;
-            _registering = Working(found, action);
+            who = found.Client;
+
+            // Corrected 2026-10-11 (previously "Registering BrowserAI with {name}."), the
+            // maintainer's 42 a: an app is set up.
+            _registering = $"Setting up BrowserAI in {who.DisplayName}.";
         }
 
         Push();
-        _ = Task.Run(() => RegisterAsync(state, client, action), CancellationToken.None);
+        _ = Task.Run(() => RegisterAsync(who), CancellationToken.None);
         return true;
     }
 
@@ -1819,47 +1726,13 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    private static bool Offered(ClientState client, string action) => action switch
+    private async Task RegisterAsync(RegistrationClient who)
     {
-        "register" => client.MayRegister,
-        "register-in-project" => client.MayRegisterInProject,
-        "unregister-from-project" => client.MayUnregisterFromProject,
-        "unregister-from-a-project" => client.MayUnregisterFromAProject,
-        _ => false,
-    };
-
-    /// <summary>What the setup page says while one action runs.</summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-11 (previously "Registering BrowserAI with {name}.")</i>, the
-    /// maintainer's 42 a: an app is set up.
-    /// </remarks>
-    private static string Working(ClientState client, string action)
-    {
-        var name = client.Client.DisplayName;
-
-        return action switch
-        {
-            "register" => $"Setting up BrowserAI in {name}.",
-            "unregister-from-project" => $"Removing BrowserAI from the project at {client.ProjectDirectory} for {name}.",
-            _ => $"Windows' folder picker is open for {name}. If it is not in front, it is behind this browser window.",
-        };
-    }
-
-    private async Task RegisterAsync(AppState state, ClientState client, string action)
-    {
-        var who = client.Client;
-        PageNote? note;
+        PageNote note;
 
         try
         {
-            note = action switch
-            {
-                "register" => RegistrationNotes.For(await _registrar.RegisterAsync(who, CancellationToken.None).ConfigureAwait(false), who, registering: true),
-                "unregister-from-project" => RegistrationNotes.ForProject(
-                    await _registrar.UnregisterFromProjectAsync(who, client.ProjectDirectory!, CancellationToken.None).ConfigureAwait(false), who, registering: false, null),
-                "register-in-project" => await InProjectAsync(state, who, register: true).ConfigureAwait(false),
-                _ => await InProjectAsync(state, who, register: false).ConfigureAwait(false),
-            };
+            note = RegistrationNotes.For(await _registrar.RegisterAsync(who, CancellationToken.None).ConfigureAwait(false), who, registering: true);
         }
 #pragma warning disable CA1031 // A registration that threw is a sentence on the page; the coordinator keeps running.
         catch (Exception failure)
@@ -1872,66 +1745,12 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             _registering = null;
 
-            // A picker closed without a choice changes nothing and says nothing. The note
-            // is the setup page's, where the buttons are since 2026-10-11 (40 a).
-            if (note is not null)
-            {
-                _notes[PageKind.Setup] = note;
-            }
+            // The note is the setup page's, where the buttons are since 2026-10-11 (40 a).
+            _notes[PageKind.Setup] = note;
         }
 
         Push();
         _ = StartRegistrationRead();
-    }
-
-    private async Task<PageNote?> InProjectAsync(AppState state, RegistrationClient who, bool register) =>
-        await AfterThePickAsync(state, who, register, await _host.PickFolderAsync(PromptFor(who, register)).ConfigureAwait(false)).ConfigureAwait(false);
-
-    /// <summary>What Windows' folder picker says the folder is for, for the button and the link alike.</summary>
-    /// <param name="who">The app.</param>
-    /// <param name="register">Whether the folder is set up, or BrowserAI is removed from it.</param>
-    /// <returns>The sentence.</returns>
-    private static string PromptFor(RegistrationClient who, bool register) =>
-        // Corrected 2026-10-11 (previously "Choose the folder to register BrowserAI in for
-        // ..."), 42 a: the picker says what the button said.
-        register
-            ? $"Choose the folder to set up BrowserAI in for {who.DisplayName}. A {who.ProjectFileName} is written under it, to be committed with the project."
-            : $"Choose the project folder to remove BrowserAI from for {who.DisplayName}. Only an entry this install wrote in its {who.ProjectFileName} is removed.";
-
-    /// <summary>What the folder chosen in the picker does: the project setup, or its removal (75 a shares it with the button).</summary>
-    /// <param name="state">The registration the page last read.</param>
-    /// <param name="who">The app.</param>
-    /// <param name="register">Whether the folder is set up, or BrowserAI is removed from it.</param>
-    /// <param name="picked">What the picker came back with.</param>
-    /// <returns>The setup page's note, or <see langword="null"/> when nothing was chosen.</returns>
-    private async Task<PageNote?> AfterThePickAsync(AppState state, RegistrationClient who, bool register, FolderPick picked)
-    {
-        if (picked.Outcome is FolderPickOutcome.Failed)
-        {
-            return new PageNote("The folder that was chosen could not be used, so nothing was changed.", picked.Reason);
-        }
-
-        if (picked.Outcome is not FolderPickOutcome.Picked || picked.Path is not { Length: > 0 } folder)
-        {
-            return null;
-        }
-
-        if (!register)
-        {
-            return RegistrationNotes.ForProject(
-                await _registrar.UnregisterFromProjectAsync(who, folder, CancellationToken.None).ConfigureAwait(false), who, registering: false, null);
-        }
-
-        // The client decides what a project file says (Q294 b): Claude Code's entry is
-        // the portable spelling, Codex's the bare server name found on the PATH. Codex's
-        // sentence names what that name finds, which is RegisterAI's answer about the
-        // entry it just wrote, and it is where Q314 b's restart sentence is.
-        var server = state.ServerCommand ?? string.Empty;
-        var project = who.ProjectCommandFor(server, state.InstallRoot);
-        var report = await _registrar.RegisterInProjectAsync(who, folder, project.Command, CancellationToken.None).ConfigureAwait(false);
-        var note = project.Note ?? (server.Length > 0 ? who.ProjectNoteAfter(server, report.ResolvesTo) : null);
-
-        return RegistrationNotes.ForProject(report, who, registering: true, note);
     }
 
     /// <summary>What the listener of this data root last remembered, or nothing where it cannot be read.</summary>

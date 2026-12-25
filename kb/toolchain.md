@@ -764,7 +764,8 @@ is deleted with the configuration window, and the folder picker runs on a thread
 of its own that asks for the apartment itself, which
 `HouseRuleTests.EveryFolderPickerRunsOnAThreadThatAsksForASingleThreadedApartment`
 holds. Explorer is still opened on the coordinator's own thread, which is
-`Main`'s.* *Corrected 2026-10-11 by addition: `Main` is asynchronous since the
+`Main`'s.* *Added 2026-12-25 by addition: the folder picker, its thread and that arm are deleted
+with the setup in one project, [235](../DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).* *Corrected 2026-10-11 by addition: `Main` is asynchronous since the
 maintainer's decision 54, and `[STAThread]` on an asynchronous `Main` puts its thread
 in no single-threaded apartment ([measured that day](#stathread-on-an-asynchronous-main-leaves-its-thread-in-the-multithreaded-apartment----measured-2026-10-11)),
 so Explorer is opened on a thread made for it that asks for one, and the report's
@@ -845,7 +846,9 @@ along with `longPathAware`, `PerMonitorV2` and `asInvoker`. *Corrected 2026-10-0
 by addition: the class is `AppBinaryTests` since the window was deleted, and with
 `TaskDialogIndirect` gone the dependency stays for the folder picker, which draws
 its controls with visual styles only from version 6; `app.manifest` says so in
-place.*
+place.* *Added 2026-12-25 by addition: the folder picker is deleted, [235](../DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25), and the dependency
+stays for the message boxes of `Interop/UserPrompt.cs`; what they look like without it was not
+measured.*
 
 **The control is the server**, which carries a manifest of its own and declares no
 common controls: a reader that had stopped finding resources reports every

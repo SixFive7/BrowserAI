@@ -447,8 +447,9 @@ internal sealed partial class BuildConfigurationTests
     }
 
     /// <summary>
-    /// The one executable declares the version 6 common controls, which the
-    /// folder picker it opens is drawn with.
+    /// The one executable declares the version 6 common controls. <i>Corrected 2026-12-25
+    /// (previously ", which the folder picker it opens is drawn with"), when the picker went;
+    /// its manifest says what the dependency stays for.</i>
     /// </summary>
     /// <remarks>
     /// <para>

@@ -582,9 +582,6 @@ internal sealed partial class SuiteCoverageTests
         /// <inheritdoc/>
         public string Executable => @"C:\scripted\RegisterAI.exe";
 
-        /// <inheritdoc/>
-        public IReadOnlyDictionary<string, string> Variables { get; } = new Dictionary<string, string>();
-
         /// <summary>Every call: its command line and how long it would have been waited for.</summary>
         public List<(IReadOnlyList<string> Arguments, TimeSpan Budget)> Calls { get; } = [];
 

@@ -65,17 +65,6 @@ internal static class PageContent
     public const string FirstRunSentence =
         "Below is how Claude Code and Codex are set up now. A Claude Code conversation that was already open sees BrowserAI only after it is started again, and Codex sees it only in a new conversation.";
 
-    /// <summary>Q314 b: what the Codex card says about a Codex that predates the install.</summary>
-    public const string CodexStartedBeforeTheInstall =
-        "A Codex that was already running when BrowserAI was installed does not find BrowserAI in a project until it is restarted.";
-
-    /// <summary>
-    /// The maintainer's 30, 2026-10-10: what the Claude Code card says about a Claude Code
-    /// that predates the install, now that its project entry names the bare name too.
-    /// </summary>
-    public const string ClaudeStartedBeforeTheInstall =
-        "A Claude Code that was already running when BrowserAI was installed does not find BrowserAI in a project until it is restarted.";
-
     /// <summary>The whole document for one request.</summary>
     /// <param name="view">What is true now.</param>
     /// <param name="kind">Which page.</param>
@@ -167,7 +156,8 @@ internal static class PageContent
     /// restarts (69 d with b), so the question comes once. <i>Corrected 2026-10-12 by the
     /// reader's pass (previously "Allow it always, and folders open at once from then on."):
     /// on the setup page the first link opens the picker, not a folder, and one answer covers
-    /// every link of the scheme.</i>
+    /// every link of the scheme.</i> <i>Added 2026-12-25 by addition: the setup page draws no
+    /// link since that day, when its pickers went with the setup in one project (235).</i>
     /// </para>
     /// <para>
     /// ⚠️ <b>123 c, the maintainer's words of 2026-10-12 verbatim: <i>"123 your
@@ -395,10 +385,9 @@ internal static class PageContent
 
     /// <summary>A button that posts one action, or the folder link it is on a page that draws links.</summary>
     /// <remarks>
-    /// <b>55 a, 70 a and 75 a, 2026-10-11</b>: a button that opens a folder, <c>open-folder</c>
-    /// and <c>open-session</c>, and one that opens Windows' folder picker for a setup, is drawn
-    /// as a <c>browserai:</c> link carrying the page's token while the page is drawn with links
-    /// (<see cref="PageLinks.Use"/>), and keeps its id, its look and its label. Every page
+    /// <b>55 a and 70 a, 2026-10-11</b>: a button that opens a folder, <c>open-folder</c> and
+    /// <c>open-session</c>, is drawn as a <c>browserai:</c> link carrying the page's token while
+    /// the page is drawn with links (<see cref="PageLinks.Use"/>), and keeps its id, its look and its label. Every page
     /// draws these controls through here, so no composer knows a control is a link.
     /// </remarks>
     /// <param name="id">Its id.</param>

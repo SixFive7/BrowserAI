@@ -38,6 +38,10 @@ namespace BrowserAI.Tests.Harness;
 /// <see cref="NotKeeping"/> keeps none of it and the run carries the advice
 /// <c>codex-settings-not-set</c>, the entry staying.
 /// </para>
+/// <para>
+/// <b>User scope alone since 2026-12-25</b>, when BrowserAI's setup in one project went (235):
+/// a run that names another scope, or a project, throws, because no BrowserAI makes one.
+/// </para>
 /// </remarks>
 internal sealed class FakeRegisterAi : IRegisterAi
 {
@@ -47,11 +51,8 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>Where the fake says it is.</summary>
     public string Executable { get; set; } = @"C:\fake\current\payload\registerai\RegisterAI.exe";
 
-    /// <summary>The variables the fake says each run is handed: none, unless an arm names the clients' homes.</summary>
-    public IReadOnlyDictionary<string, string> Variables { get; set; } = new Dictionary<string, string>();
-
-    /// <summary>Every entry, by client id, scope and project (empty for user scope): the command it names.</summary>
-    public Dictionary<(string Client, string Scope, string Project), string> Entries { get; } = [];
+    /// <summary>Every client's user-scope entry, by client id: the command it names.</summary>
+    private readonly Dictionary<string, string> _entries = [with(StringComparer.Ordinal)];
 
     /// <summary>Clients whose executable is not found.</summary>
     public HashSet<string> Missing { get; } = [with(StringComparer.Ordinal)];
@@ -102,18 +103,12 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>The user-scope entry a client has, or null.</summary>
     /// <param name="client">The client id.</param>
     /// <returns>The command.</returns>
-    public string? UserEntry(string client) => Entries.GetValueOrDefault((client, "user", string.Empty));
+    public string? UserEntry(string client) => _entries.GetValueOrDefault(client);
 
     /// <summary>Gives a client a user-scope entry, as somebody would have registered it.</summary>
     /// <param name="client">The client id.</param>
     /// <param name="command">The command.</param>
-    public void Register(string client, string command) => Entries[(client, "user", string.Empty)] = command;
-
-    /// <summary>Gives a client a project entry.</summary>
-    /// <param name="client">The client id.</param>
-    /// <param name="project">The project folder.</param>
-    /// <param name="command">The command.</param>
-    public void RegisterIn(string client, string project, string command) => Entries[(client, "project", project)] = command;
+    public void Register(string client, string command) => _entries[client] = command;
 
     /// <summary>The value of one option in a recorded call, or null.</summary>
     /// <param name="call">The call.</param>
@@ -173,8 +168,12 @@ internal sealed class FakeRegisterAi : IRegisterAi
         }
 
         var verb = arguments[0];
-        var scope = Option(arguments, "--scope") ?? "user";
-        var project = Option(arguments, "--project") ?? string.Empty;
+
+        if (Option(arguments, "--scope") is not "user" || arguments.Contains("--project") || arguments.Contains("--path-folder"))
+        {
+            throw new InvalidOperationException($"BrowserAI registers at user scope and nowhere else, and this run asks for another: {string.Join(' ', arguments)}");
+        }
+
         var command = Command(arguments);
         var roots = Options(arguments, "--owned-root");
         var replace = arguments.Contains("--replace");
@@ -188,7 +187,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         foreach (var client in clients)
         {
-            results.Add(Result(verb, client, scope, project, command, roots, replace, approval));
+            results.Add(Result(verb, client, command, roots, replace, approval));
         }
 
         // The version is the one the committed stamp names, so the fake reports the
@@ -225,29 +224,26 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return values;
     }
 
-    private JsonObject Result(string verb, string client, string scope, string project, string? command, List<string> roots, bool replace, string? approval)
+    private JsonObject Result(string verb, string client, string? command, List<string> roots, bool replace, string? approval)
     {
-        var key = (client, scope, project);
         var missing = Missing.Contains(client);
         var clientPath = missing ? null : ClientPaths.GetValueOrDefault(client) ?? $@"C:\fake\clients\{(client is "codex" ? "codex" : "claude")}.exe";
-        var config = scope is "project"
-            ? (client is "codex" ? Path.Combine(project, ".codex", "config.toml") : Path.Combine(project, ".mcp.json"))
-            : (client is "codex" ? @"C:\fake\profile\.codex\config.toml" : @"C:\fake\profile\.claude.json");
+        var config = client is "codex" ? @"C:\fake\profile\.codex\config.toml" : @"C:\fake\profile\.claude.json";
 
         var state = missing && client is "codex" ? "unknown"
             : Unreadable.Contains(client) ? "unreadable"
-            : Entries.TryGetValue(key, out var entry) ? Classify(client, entry, command, roots)
+            : _entries.TryGetValue(client, out var entry) ? Classify(client, entry, command, roots)
             : "absent";
 
-        var before = Entry(state, Entries.GetValueOrDefault(key), client, roots, ApprovalReading(client, scope, state));
+        var before = Entry(state, _entries.GetValueOrDefault(client), client, ApprovalReading(client, state));
 
         if (verb is "status")
         {
             var status = new JsonObject
             {
                 ["client"] = client,
-                ["scope"] = scope,
-                ["project"] = scope is "project" ? project : null,
+                ["scope"] = "user",
+                ["project"] = null,
                 ["clientPath"] = clientPath,
                 ["config"] = config,
             };
@@ -274,7 +270,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             (_, "unreadable") => "refused-unreadable",
             ("register", "absent") => "added",
             ("register", "ours") => replace ? "replaced" : "none",
-            ("register", "ours-stale") => string.Equals(Entries[key], command, StringComparison.OrdinalIgnoreCase) && !replace ? "none" : "replaced",
+            ("register", "ours-stale") => string.Equals(_entries[client], command, StringComparison.OrdinalIgnoreCase) && !replace ? "none" : "replaced",
             (_, "foreign") => "refused-foreign",
             ("unregister", "absent") => "none",
             _ => "removed",
@@ -289,7 +285,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         {
             "client-not-found" => $"{(client is "codex" ? "codex.exe" : "claude.exe")} was not found on PATH, so nothing was run.",
             "refused-unreadable" => $"'{config}' is not readable JSON, so what is registered there is unknown. Nothing was changed.",
-            "refused-foreign" => $"The entry names '{Entries.GetValueOrDefault(key)}', which is not under an owned root and is not the command given. Nothing was changed.",
+            "refused-foreign" => $"The entry names '{_entries.GetValueOrDefault(client)}', which is not under an owned root and is not the command given. Nothing was changed.",
             _ => null,
         };
 
@@ -304,21 +300,18 @@ internal sealed class FakeRegisterAi : IRegisterAi
         }
         else if (action is "added" or "replaced")
         {
-            Entries[key] = command!;
+            _entries[client] = command!;
         }
         else if (action is "removed")
         {
-            _ = Entries.Remove(key);
+            _ = _entries.Remove(client);
 
-            if (scope is "user")
-            {
-                _ = Approvals.Remove(client);
-            }
+            _ = Approvals.Remove(client);
         }
 
-        // RegisterAI 0.4.0's approval: written beside the entry, at user scope, for a client it
-        // reports one for, and kept or not by the client.
-        if (verb is "register" && scope is "user" && ReportsApproval.Contains(client) && action is "added" or "replaced" or "none")
+        // RegisterAI 0.4.0's approval: written beside the entry for a client it reports one
+        // for, and kept or not by the client.
+        if (verb is "register" && ReportsApproval.Contains(client) && action is "added" or "replaced" or "none")
         {
             var held = Approvals.GetValueOrDefault(client);
             var wanted = approval switch
@@ -359,19 +352,19 @@ internal sealed class FakeRegisterAi : IRegisterAi
             }
         }
 
-        var afterState = Entries.TryGetValue(key, out var now) ? Classify(client, now, command, roots) : "absent";
-        var afterApproval = verb is "register" && ReadBackSpent.Contains(client) ? null : ApprovalReading(client, scope, afterState);
+        var afterState = _entries.TryGetValue(client, out var now) ? Classify(client, now, command, roots) : "absent";
+        var afterApproval = verb is "register" && ReadBackSpent.Contains(client) ? null : ApprovalReading(client, afterState);
 
         return new JsonObject
         {
             ["client"] = client,
-            ["scope"] = scope,
-            ["project"] = scope is "project" ? project : null,
+            ["scope"] = "user",
+            ["project"] = null,
             ["clientPath"] = clientPath,
             ["config"] = config,
             ["before"] = before,
             ["action"] = action,
-            ["after"] = action is "failed" ? before.DeepClone() : Entry(afterState, Entries.GetValueOrDefault(key), client, roots, afterApproval),
+            ["after"] = action is "failed" ? before.DeepClone() : Entry(afterState, _entries.GetValueOrDefault(client), client, afterApproval),
             ["ran"] = new JsonArray(),
             ["said"] = said,
             ["advice"] = advice,
@@ -380,19 +373,19 @@ internal sealed class FakeRegisterAi : IRegisterAi
         };
     }
 
-    private static JsonObject Entry(string state, string? command, string client, IReadOnlyList<string>? roots = null, string? toolApproval = null) => new()
+    private static JsonObject Entry(string state, string? command, string client, string? toolApproval) => new()
     {
         ["state"] = state,
         ["command"] = command,
         ["args"] = new JsonArray(),
         ["env"] = new JsonArray(),
-        ["resolvesTo"] = command is null ? null : Resolve(command, client, roots),
+        ["resolvesTo"] = command is null ? null : Resolve(command, client),
         ["toolApproval"] = toolApproval,
     };
 
     /// <summary>What an entry reads about its approval, as RegisterAI 0.4.0 reports it.</summary>
-    private string? ApprovalReading(string client, string scope, string state) =>
-        scope is "user" && ReportsApproval.Contains(client) && state is "ours" or "ours-stale"
+    private string? ApprovalReading(string client, string state) =>
+        ReportsApproval.Contains(client) && state is "ours" or "ours-stale"
             ? Approvals.GetValueOrDefault(client) ?? ApprovalWords.None
             : null;
 
@@ -406,7 +399,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
     private static string Classify(string client, string entry, string? command, List<string> roots)
     {
-        var resolved = Resolve(entry, client, roots);
+        var resolved = Resolve(entry, client);
         var namesCommand = command is not null && string.Equals(entry, command, StringComparison.OrdinalIgnoreCase);
         var underRoot = resolved is not null && roots.Any(root =>
             resolved.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
@@ -420,23 +413,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
     }
 
     /// <summary>What a command names, the way RegisterAI resolves it.</summary>
-    /// <remarks>
-    /// <b>A bare name resolves into an owned root's <c>current\</c> since 2026-10-10</b>, which
-    /// stands in for the folder the installer puts on the user's PATH (Q294 b): RegisterAI
-    /// finds a bare name on the PATH a new program gets, and the fake has no PATH of its own.
-    /// It mattered once Claude Code's project entry took the bare name too, the maintainer's
-    /// 30 that day; before, a bare entry read as stale here and no arm read one back.
-    /// </remarks>
-    private static string? Resolve(string command, string client, IReadOnlyList<string>? roots = null)
+    private static string? Resolve(string command, string client)
     {
         var text = command;
-
-        if (roots is { Count: > 0 } && text.Length > 0 && text.IndexOfAny(['\\', '/', ':']) < 0)
-        {
-            return roots
-                .Select(root => Path.Combine(root, RegistrationTarget.CurrentDirectoryName, text))
-                .FirstOrDefault(File.Exists);
-        }
 
         if (client is "claude-code" && text.Contains("${", StringComparison.Ordinal))
         {

@@ -113,11 +113,6 @@ internal enum RegistrationStatus
 /// </param>
 /// <param name="ClientPath">The client executable that was used, when one was found.</param>
 /// <param name="Command">The path that was, or would have been, registered.</param>
-/// <param name="ResolvesTo">
-/// The file the entry resolves to afterwards, as RegisterAI reported it, when it
-/// reported one. Added 2026-10-03, for the sentence after a Codex project
-/// registration, which names what its bare name finds.
-/// </param>
 /// <param name="ToolApproval">
 /// What the entry reads about its approval afterwards, as RegisterAI reported it
 /// (<see cref="ToolEntry.ToolApproval"/>), or <see langword="null"/>. Added 2026-12-21.
@@ -128,7 +123,6 @@ internal sealed record RegistrationReport(
     string Detail,
     string? ClientPath,
     string? Command,
-    string? ResolvesTo = null,
     string? ToolApproval = null,
     IReadOnlyList<ToolAdvice>? Advice = null)
 {
@@ -161,7 +155,7 @@ internal sealed record RegistrationReport(
 /// </remarks>
 internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
 {
-    /// <summary>Where nothing outside BrowserAI limits the wait: the page, the status read, a folder link and the pass every start of the background runs.</summary>
+    /// <summary>Where nothing outside BrowserAI limits the wait: the page, the status read and the pass every start of the background runs.</summary>
     /// <remarks><i>Corrected 2026-12-21 (previously "and the background's pass after an update"), the maintainer's 229.</i></remarks>
     public static RegistrationBudget Unbounded { get; } = new(ProcessBounds.RegisterAiTimeout, ProcessBounds.RegisterAiBudget);
 
@@ -298,9 +292,9 @@ internal static class McpRegistrar
     /// <param name="budget">What the run may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/>.</param>
     /// <param name="toolApproval">
     /// The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/>
-    /// to leave it out. Every register carries it, for every client and scope, since
-    /// 2026-12-21 (231 b and 232 b): RegisterAI takes it where it has nothing to set. An
-    /// unregister never carries it.
+    /// to leave it out. Every register carries it, for every client, since 2026-12-21 (231 b
+    /// and 232 b): RegisterAI takes it where it has nothing to set. An unregister never
+    /// carries it.
     /// </param>
     /// <returns>One pass per client, in the order given. Never throws.</returns>
     public static async Task<IReadOnlyList<ClientRegistration>> ApplyAsync(
@@ -343,7 +337,7 @@ internal static class McpRegistrar
             var arguments = commandArguments ?? target.Arguments;
             var verb = intent is RegistrationIntent.Uninstall ? "unregister" : "register";
             var run = await tool.RunAsync(
-                Arguments(verb, clients, "user", project: null, target.InstallRoot, replace, pathFolder: null, command, arguments, limit.Timeout, verb is "register" ? toolApproval : null),
+                Arguments(verb, clients, target.InstallRoot, replace, command, arguments, limit.Timeout, verb is "register" ? toolApproval : null),
                 limit.Wait).ConfigureAwait(false);
 
             if (!ToolDocuments.TryRead(run, out var document, out var problem))
@@ -389,92 +383,11 @@ internal static class McpRegistrar
         }
     }
 
-    /// <summary>One pass against a repository's own configuration, in either direction, through RegisterAI.</summary>
-    /// <param name="who">The client to write to.</param>
-    /// <param name="register">Whether to add or to remove.</param>
-    /// <param name="project">The repository root.</param>
-    /// <param name="imagePath">This process's own image, which decides what may be registered.</param>
-    /// <param name="tool">RegisterAI.</param>
-    /// <param name="logger">Where the pass reports.</param>
-    /// <param name="commandToRegister">
-    /// What to write, or <see langword="null"/> for this client's own spelling of the
-    /// server (<see cref="RegistrationClient.ProjectCommandFor"/>).
-    /// </param>
-    /// <param name="toolApproval">
-    /// The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/>
-    /// to leave it out: a project's entry carries the approval too, since 2026-12-21 (232 b).
-    /// </param>
-    /// <returns>What happened. Never <see langword="null"/>, never throws.</returns>
-    public static async Task<RegistrationReport> ApplyToProjectAsync(
-        RegistrationClient who,
-        bool register,
-        string project,
-        string? imagePath,
-        IRegisterAi tool,
-        ILogger logger,
-        string? commandToRegister = null,
-        string? toolApproval = null)
-    {
-        ArgumentNullException.ThrowIfNull(who);
-        ArgumentException.ThrowIfNullOrWhiteSpace(project);
-        ArgumentNullException.ThrowIfNull(tool);
-        ArgumentNullException.ThrowIfNull(logger);
-
-        try
-        {
-            var resolution = await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false);
-
-            if (resolution.Target is not { } target)
-            {
-                RegistrationLog.Refused(logger, resolution.Refusal);
-                return new RegistrationReport(RegistrationStatus.Refused, resolution.Refusal, null, imagePath);
-            }
-
-            var command = commandToRegister is { Length: > 0 } spelled ? spelled : who.ProjectCommandFor(target.Command, target.InstallRoot).Command;
-            var verb = register ? "register" : "unregister";
-
-            // A bare name is found through the PATH, so RegisterAI is told which
-            // folder that has to be: the install's current\, which the hooks put on
-            // the user's PATH (Q294 b).
-            var pathFolder = register && IsBareName(command) ? Path.GetDirectoryName(target.Command) : null;
-
-            var run = await tool.RunAsync(
-                Arguments(verb, [who], "project", project, target.InstallRoot, replace: false, pathFolder, command, target.Arguments, toolApproval: register ? toolApproval : null),
-                ToolBudget).ConfigureAwait(false);
-
-            // ⚠️ A project's own advice when nothing could be read back, since 2026-10-10
-            // (previously ToolFailed, which offers the user-scope lines).
-            if (!ToolDocuments.TryRead(run, out var document, out var problem))
-            {
-                return ProjectNotDone(who, register, project, who.ProjectFileIn(project), $"RegisterAI at '{tool.Executable}' gave no answer: {problem}.", command, target.Arguments, logger);
-            }
-
-            return document!.For(who.ToolId) is { } result
-                ? ProjectReport(who, register, project, result, command, target.Arguments, logger)
-                : ProjectNotDone(who, register, project, who.ProjectFileIn(project), $"RegisterAI at '{tool.Executable}' gave no answer: its answer carried nothing about {who.DisplayName}.", command, target.Arguments, logger);
-        }
-#pragma warning disable CA1031 // Same boundary as Apply: a registration failure is a report, never an exception into a click handler.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            RegistrationLog.PassFailed(logger, failure);
-
-            return new RegistrationReport(
-                RegistrationStatus.Failed,
-                $"The project registration pass threw: {failure.Message}. Nothing in '{project}' was changed by BrowserAI.",
-                null,
-                imagePath);
-        }
-    }
-
     /// <summary>The command line one run is given.</summary>
     /// <param name="verb">status, register or unregister.</param>
     /// <param name="clients">The clients asked about.</param>
-    /// <param name="scope">user or project.</param>
-    /// <param name="project">The repository, for project scope.</param>
     /// <param name="ownedRoot">The install root under which an entry is ours, or null.</param>
     /// <param name="replace">Whether an entry of ours that already matches is rewritten.</param>
-    /// <param name="pathFolder">The folder a bare command is found in, or null.</param>
     /// <param name="command">The server's command, or null.</param>
     /// <param name="commandArguments">
     /// What the command is started with, after it: <see cref="RegistrationTarget.Arguments"/>
@@ -482,15 +395,12 @@ internal static class McpRegistrar
     /// </param>
     /// <param name="timeout">RegisterAI's <c>--timeout</c>, or <see langword="null"/> for <see cref="ToolTimeout"/>.</param>
     /// <param name="toolApproval">RegisterAI's <c>--tool-approval</c>, or <see langword="null"/> to leave it out.</param>
-    /// <returns>The arguments, one element each.</returns>
+    /// <returns>The arguments, one element each, always for the user scope: BrowserAI sets up no single project (235, 2026-12-25).</returns>
     internal static List<string> Arguments(
         string verb,
         IReadOnlyList<RegistrationClient> clients,
-        string scope,
-        string? project,
         string? ownedRoot,
         bool replace,
-        string? pathFolder,
         string? command,
         IReadOnlyList<string>? commandArguments = null,
         TimeSpan? timeout = null,
@@ -512,12 +422,7 @@ internal static class McpRegistrar
             }
         }
 
-        arguments.AddRange(["--scope", scope]);
-
-        if (project is { Length: > 0 })
-        {
-            arguments.AddRange(["--project", project]);
-        }
+        arguments.AddRange(["--scope", "user"]);
 
         if (ownedRoot is { Length: > 0 })
         {
@@ -527,11 +432,6 @@ internal static class McpRegistrar
         if (replace)
         {
             arguments.Add("--replace");
-        }
-
-        if (pathFolder is { Length: > 0 })
-        {
-            arguments.AddRange(["--path-folder", pathFolder]);
         }
 
         if (toolApproval is { Length: > 0 })
@@ -548,12 +448,6 @@ internal static class McpRegistrar
 
         return arguments;
     }
-
-    /// <summary>Whether a command is a file name with no folder, which a client finds through PATH.</summary>
-    /// <param name="command">The command.</param>
-    /// <returns>Whether it names no folder at all.</returns>
-    internal static bool IsBareName(string command) =>
-        command.Length > 0 && command.IndexOfAny(['\\', '/', ':']) < 0;
 
     /// <summary>What one client's user-scope result amounts to, in BrowserAI's words.</summary>
     private static RegistrationReport UserReport(RegistrationClient who, RegistrationIntent intent, ToolResult result, string command, IReadOnlyList<string> arguments, ILogger logger)
@@ -619,139 +513,11 @@ internal static class McpRegistrar
         }
     }
 
-    /// <summary>What one client's project-scope result amounts to, in BrowserAI's words.</summary>
-    private static RegistrationReport ProjectReport(RegistrationClient who, bool register, string project, ToolResult result, string command, IReadOnlyList<string> arguments, ILogger logger)
-    {
-        var client = result.ClientPath;
-        var file = result.Config ?? who.ProjectFileIn(project);
-
-        switch (result.Action)
-        {
-            case "added" or "replaced":
-                RegistrationLog.Registered(logger, ServerName, command, client ?? who.Executable);
-
-                return new RegistrationReport(RegistrationStatus.Registered, $"Wrote '{file}' registering '{command}' for {who.DisplayName}.", client, command, result.After.ResolvesTo, result.After.ToolApproval, result.Advice);
-
-            case "updated":
-                RegistrationLog.SettingsWritten(logger, ServerName, who.DisplayName, result.After.ToolApproval ?? "<not read>");
-
-                return new RegistrationReport(
-                    RegistrationStatus.Updated,
-                    $"'{file}' registers '{result.Before.Command}' for {who.DisplayName}, and it was kept; RegisterAI changed its settings, and its approval reads '{result.After.ToolApproval ?? "<not read>"}' now.",
-                    client,
-                    result.Before.Command,
-                    result.Before.ResolvesTo,
-                    result.After.ToolApproval,
-                    result.Advice);
-
-            case "removed":
-                RegistrationLog.Unregistered(logger, ServerName);
-
-                return new RegistrationReport(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from '{file}' for {who.DisplayName}.", client, command);
-
-            case "none" when !register:
-                RegistrationLog.NothingToUnregister(logger, ServerName);
-
-                return new RegistrationReport(
-                    RegistrationStatus.NothingToUnregister,
-                    $"There is no '{ServerName}' registered in '{project}' for {who.DisplayName} to remove.",
-                    client,
-                    command);
-
-            case "none":
-                RegistrationLog.AlreadyRegistered(logger, ServerName, command);
-
-                return new RegistrationReport(
-                    RegistrationStatus.AlreadyRegistered,
-                    $"'{file}' already registers '{result.Before.Command}' for {who.DisplayName}, and it was left exactly as it is.",
-                    client,
-                    result.Before.Command,
-                    result.Before.ResolvesTo);
-
-            case "refused-foreign" or "refused-unreadable":
-                return NotDone(who, register ? "register in a project" : "unregister from a project", result, command, arguments, logger, Foreign(who, result, command, arguments, !register, inProject: file));
-
-            case "client-not-found":
-                return ProjectNotDone(who, register, project, file, $"{result.Error ?? $"{who.Executable} was not found."}", command, arguments, logger, RegistrationStatus.ClientNotFound);
-
-            default:
-                return ProjectNotDone(
-                    who,
-                    register,
-                    project,
-                    file,
-                    $"{result.Error ?? "RegisterAI reported the change as not done."}{(result.Said is { Length: > 0 } words ? $" What {who.Executable} printed: {words}" : string.Empty)}",
-                    command,
-                    arguments,
-                    logger);
-        }
-    }
-
-    /// <summary>A project registration or removal that was not done, with what fixes that project's own file by hand.</summary>
+    /// <summary>The refusals, the missing client and the failure.</summary>
     /// <remarks>
-    /// ⚠️ <b>The project's own advice, since 2026-10-10</b>, of the maintainer's 21 that day,
-    /// verbatim: <i>"21 refusing installing into a non-standard folder so the project
-    /// specific setups always resolve on every dev's pc."</i> <i>Previously</i> a removal
-    /// that was not done was told the line that adds BrowserAI, and a registration the
-    /// user-scope <c>claude mcp add</c> line, with <c>${LOCALAPPDATA}</c> left for the shell to
-    /// expand, which registers BrowserAI for every repository and leaves the project as it
-    /// was. A registration is told the entry to put into the project's file, written as the
-    /// registration would have written it; a removal, to delete the <c>browserai</c> entry
-    /// from it.
-    /// </remarks>
-    /// <param name="who">The client.</param>
-    /// <param name="register">Whether it was a registration.</param>
-    /// <param name="project">The project folder.</param>
-    /// <param name="file">The project's file for the client.</param>
-    /// <param name="said">What happened, in RegisterAI's or the client's own words where there are any.</param>
-    /// <param name="command">The command the entry names.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <param name="logger">Where the pass reports.</param>
-    /// <param name="status">What the pass concluded: a failure, or no client found.</param>
-    /// <returns>The report.</returns>
-    private static RegistrationReport ProjectNotDone(
-        RegistrationClient who,
-        bool register,
-        string project,
-        string file,
-        string said,
-        string command,
-        IReadOnlyList<string> arguments,
-        ILogger logger,
-        RegistrationStatus status = RegistrationStatus.Failed)
-    {
-        if (register)
-        {
-            var entry = who.ProjectEntryFor(command, arguments);
-
-            RegistrationLog.ProjectNotRegistered(logger, project, who.Executable, said, file, entry);
-
-            return new RegistrationReport(
-                status,
-                $"BrowserAI could not register itself in '{project}' for {who.DisplayName}. {said} To add it by hand, put this entry into '{file}': {entry}",
-                null,
-                command);
-        }
-
-        RegistrationLog.ProjectNotUnregistered(logger, file, who.Executable, said);
-
-        return new RegistrationReport(
-            status,
-            $"BrowserAI could not remove itself from '{file}' for {who.DisplayName}. {said} To remove it by hand, delete the '{ServerName}' entry from that file.",
-            null,
-            command);
-    }
-
-    /// <summary>The refusals, the missing client and the failure, which read the same at either scope.</summary>
-    /// <remarks>
-    /// ⚠️ <b>A removal at user scope is told the line that removes the entry, since
-    /// 2026-10-10</b>, round 2 of the texts review: the dashboard's Unregister and the
-    /// uninstall hook were given the line that registers BrowserAI, so following it put
-    /// back what they had asked to remove. A project's removal keeps its line, which waits
-    /// with the maintainer's answer on project registrations. ⚠️ <i>Answered 2026-10-10 by
-    /// his 21, later that day</i>: a project's own failures and its missing client go to
-    /// <see cref="ProjectNotDone"/>, which names the project's file, and only its refusals
-    /// still come here.
+    /// ⚠️ <b>A removal is told the line that removes the entry, since 2026-10-10</b>, round 2
+    /// of the texts review: the dashboard's Unregister and the uninstall hook were given the
+    /// line that registers BrowserAI, so following it put back what they had asked to remove.
     /// </remarks>
     private static RegistrationReport NotDone(RegistrationClient who, string verb, ToolResult result, string command, IReadOnlyList<string> arguments, ILogger logger, string foreign, bool removing = false)
     {
@@ -824,26 +590,14 @@ internal static class McpRegistrar
     /// spelled with the other install's command, so following it put the other entry
     /// back). Found while the texts review's #138 and #139 were fixed.
     /// </remarks>
-    /// <remarks>
-    /// ⚠️ <b>In a project, what fixes that project, since 2026-10-10</b>, round 2 of the
-    /// texts review, #166 (previously the user-scope line for every scope, so following it
-    /// after a refusal in a project registered this install for every repository and left
-    /// the project as it was). The project's own line, and its data root, wait with the
-    /// maintainer's answer on project registrations; the page's button is the fix there now.
-    /// <i>Answered later that day by his 21</i>: a project's entry carries no data root, so
-    /// that it resolves on every developer's PC, and a project's failures name the
-    /// entry to put into its file (<see cref="ProjectNotDone"/>).
-    /// </remarks>
-    private static string Foreign(RegistrationClient who, ToolResult result, string command, IReadOnlyList<string> arguments, bool removing, string? inProject = null)
+    private static string Foreign(RegistrationClient who, ToolResult result, string command, IReadOnlyList<string> arguments, bool removing)
     {
         var advice = removing
             ? "That entry belongs to the other install, and removing it is for that install to do."
-            : inProject is { Length: > 0 } file
-                ? $"If this install is the one you want, remove the other install's 'browserai' entry from '{file}' and register this one in that project again, with BrowserAI's page: Register in a project for {who.DisplayName}."
-                // The texts polish, 2026-10-10, page #168 (previously "unregister the other
-                // and register this one"): how, and the add line alone fails while the other
-                // entry stands.
-                : $"If this install is the one you want, remove the other entry with {who.ManualRemoveCommand} and then register this one: {who.ManualCommandFor(command, arguments)}";
+            // The texts polish, 2026-10-10, page #168 (previously "unregister the other and
+            // register this one"): how, and the add line alone fails while the other entry
+            // stands.
+            : $"If this install is the one you want, remove the other entry with {who.ManualRemoveCommand} and then register this one: {who.ManualCommandFor(command, arguments)}";
 
         return $"Another BrowserAI is registered at '{result.Before.Command ?? "<an entry with no local command>"}', which is not under this install root. "
             + $"Nothing was changed: BrowserAI never adopts, overwrites or removes a '{ServerName}' entry it did not write. "
@@ -855,7 +609,7 @@ internal static class McpRegistrar
     {
         var said = $"RegisterAI at '{tool.Executable}' gave no answer: {problem}.";
 
-        // As NotDone: a removal at user scope is told the line that removes the entry.
+        // As NotDone: a removal is told the line that removes the entry.
         if (removing)
         {
             RegistrationLog.RemovalFailed(logger, who.DisplayName, said, who.ManualRemoveCommand);
@@ -995,32 +749,6 @@ internal static partial class RegistrationLog
         Level = LogLevel.Error,
         Message = "BrowserAI could not unregister itself from {Client}. {Said} The client may still point at BrowserAI. To remove it by hand, run: {Manual}")]
     public static partial void RemovalFailed(ILogger logger, string client, string said, string manual);
-
-    /// <summary>A registration in a project that was not done, with the entry that adds it by hand.</summary>
-    /// <remarks><b>Added 2026-10-10</b>, when a project's failure was given the user-scope add line.</remarks>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="project">The project folder.</param>
-    /// <param name="client">The client's executable.</param>
-    /// <param name="said">What happened, in its own words where it had any.</param>
-    /// <param name="file">The project's file.</param>
-    /// <param name="entry">The entry to put into it.</param>
-    [LoggerMessage(
-        EventId = 14,
-        Level = LogLevel.Error,
-        Message = "BrowserAI could not register itself in '{Project}' through {Client}. {Said} To add it by hand, put this entry into '{File}': {Entry}")]
-    public static partial void ProjectNotRegistered(ILogger logger, string project, string client, string said, string file, string entry);
-
-    /// <summary>A removal from a project that was not done.</summary>
-    /// <remarks><b>Added 2026-10-10</b>, when a project's failed removal was given the line that adds BrowserAI.</remarks>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="file">The project's file.</param>
-    /// <param name="client">The client's executable.</param>
-    /// <param name="said">What happened, in its own words where it had any.</param>
-    [LoggerMessage(
-        EventId = 15,
-        Level = LogLevel.Error,
-        Message = "BrowserAI could not remove itself from '{File}' through {Client}. {Said} To remove it by hand, delete the 'browserai' entry from that file.")]
-    public static partial void ProjectNotUnregistered(ILogger logger, string file, string client, string said);
 
     /// <summary>BrowserAI refused to register the path it was given.</summary>
     /// <param name="logger">Where to write.</param>

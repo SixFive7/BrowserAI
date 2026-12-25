@@ -386,7 +386,8 @@ internal static class HookRegistration
                 // that entry off; another install root's entry is never touched. After
                 // the record, so a failure here cannot cost the registration its
                 // account; before the data root's question, which is the one step that
-                // may wait for a human.
+                // may wait for a human. Added 2026-12-25 by addition: BrowserAI writes no
+                // project file any more (235), and this stays for the ones people have.
                 pathEntry = ChangeThePath(intent, located, userPath, logger);
 
                 // ⚠️ THE PER-USER LOGON TASK -- Q282 a, 2026-09-25. The install and

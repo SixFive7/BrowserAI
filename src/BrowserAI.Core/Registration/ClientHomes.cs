@@ -166,91 +166,6 @@ internal sealed record ClientHomes(string? ClaudeConfigDir, string? CodexHome)
     }
 }
 
-/// <summary>
-/// The folders a run of RegisterAI reads each client's own settings in, and the profile they
-/// default under: what decides which folder is never read as a project's.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>Each home is what RegisterAI's child sees</b>: the variable the tool hands it
-/// (<see cref="IRegisterAi.Variables"/>), else this process's, which the child inherits, else
-/// the client's own default, <c>%USERPROFILE%\.claude</c> and <c>%USERPROFILE%\.codex</c>.
-/// </para>
-/// <para>
-/// ⚠️ <b>A FOLDER WHOSE PROJECT FILE IS A CLIENT'S OWN SETTINGS IS NOT A PROJECT, since
-/// 2026-12-21.</b> Codex's project file is <c>.codex\config.toml</c>, so under the profile the
-/// walk for a project reached the profile folder, whose <c>.codex\config.toml</c> is the
-/// person's own Codex settings, and RegisterAI's read of that project ran Codex with the
-/// person's own home: two rigs of that day did it from a background started under the profile.
-/// The walk skips the profile and every folder whose <c>.codex</c> or <c>.claude</c> is a home
-/// in use, for both clients, and goes on upward.
-/// </para>
-/// </remarks>
-/// <param name="Profile">The user profile.</param>
-/// <param name="ClaudeConfigDir">Claude Code's configuration folder in use.</param>
-/// <param name="CodexHome">Codex's home in use.</param>
-internal sealed record HomesInUse(string Profile, string ClaudeConfigDir, string CodexHome)
-{
-    /// <summary>The homes a run of this RegisterAI reads, on this machine.</summary>
-    /// <param name="tool">RegisterAI.</param>
-    /// <returns>The homes.</returns>
-    public static HomesInUse Of(IRegisterAi tool)
-    {
-        ArgumentNullException.ThrowIfNull(tool);
-
-        return Of(tool.Variables, Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify));
-    }
-
-    /// <summary>The homes a run reads, from what it is handed, what it inherits and the profile.</summary>
-    /// <param name="handed">The variables the run is handed.</param>
-    /// <param name="inherited">A variable of the process that starts it, or <see langword="null"/>.</param>
-    /// <param name="profile">The user profile.</param>
-    /// <returns>The homes.</returns>
-    public static HomesInUse Of(IReadOnlyDictionary<string, string> handed, Func<string, string?> inherited, string profile)
-    {
-        ArgumentNullException.ThrowIfNull(handed);
-        ArgumentNullException.ThrowIfNull(inherited);
-        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
-
-        string home(string variable, string folder) =>
-            handed.TryGetValue(variable, out var given) && given is { Length: > 0 } ? given
-            : inherited(variable) is { Length: > 0 } own ? own
-            : Path.Combine(profile, folder);
-
-        return new(profile, home(ClientHomes.ClaudeConfigDirVariable, ".claude"), home(ClientHomes.CodexHomeVariable, ".codex"));
-    }
-
-    /// <summary>
-    /// Whether a folder is the profile, or one whose <c>.claude</c> or <c>.codex</c> is a home in
-    /// use: a folder whose project file would be a client's own settings.
-    /// </summary>
-    /// <param name="folder">The folder, fully qualified.</param>
-    /// <returns>Whether no walk for a project answers it.</returns>
-    public bool HoldsAClientsOwnSettings(string folder)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-
-        return Same(folder, Profile)
-            || Same(Path.Combine(folder, ".claude"), ClaudeConfigDir)
-            || Same(Path.Combine(folder, ".codex"), CodexHome);
-    }
-
-    private static bool Same(string one, string other) =>
-        string.Equals(Normal(one), Normal(other), StringComparison.OrdinalIgnoreCase);
-
-    private static string Normal(string path)
-    {
-        try
-        {
-            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        }
-        catch (ArgumentException)
-        {
-            return path;
-        }
-    }
-}
-
 /// <summary>A RegisterAI that is never started, and says why each time it is asked.</summary>
 /// <param name="executable">Where RegisterAI would have been, for a sentence a person reads.</param>
 /// <param name="why">Why it is not started.</param>
@@ -258,9 +173,6 @@ internal sealed class RefusingRegisterAi(string executable, string why) : IRegis
 {
     /// <inheritdoc/>
     public string Executable { get; } = executable;
-
-    /// <inheritdoc/>
-    public IReadOnlyDictionary<string, string> Variables { get; } = new Dictionary<string, string>();
 
     /// <summary>Why it is not started.</summary>
     public string Why { get; } = why;

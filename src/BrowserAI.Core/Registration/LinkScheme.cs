@@ -16,9 +16,8 @@ namespace BrowserAI.Registration;
 /// <i>"72 a"</i>.</b> A folder button on the page is a <c>browserai:</c> link. The browser
 /// hands it to Windows, Windows starts the command registered here, and the process it starts
 /// may bring a window to the front, which the background the Task Scheduler started may not:
-/// measured on 2026-10-11 in his Firefox 157.0.1 with a scratch profile, where a folder and the
-/// folder picker came to the front only when the link's own process opened them
-/// (<c>kb/windows/loopback-page.md</c>).
+/// measured on 2026-10-11 in his Firefox 157.0.1 with a scratch profile, where a folder came to
+/// the front only when the link's own process opened it (<c>kb/windows/loopback-page.md</c>).
 /// </para>
 /// <para>
 /// ⚠️ <b>Only the shipping pack is <see cref="ShippingScheme"/></b>, and every other pack gets a

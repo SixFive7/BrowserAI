@@ -530,7 +530,7 @@ internal static class SuiteEnvironment
     /// <param name="timeout">RegisterAI's <c>--timeout</c>.</param>
     /// <returns>The arguments.</returns>
     private static List<string> StatusArguments(TimeSpan timeout) =>
-        McpRegistrar.Arguments("status", RegistrationClient.All, "user", project: null, ownedRoot: null, replace: false, pathFolder: null, command: null, timeout: timeout);
+        McpRegistrar.Arguments("status", RegistrationClient.All, ownedRoot: null, replace: false, command: null, timeout: timeout);
 
     /// <summary>A span in whole seconds, for a sentence.</summary>
     /// <param name="span">The span.</param>

@@ -4,7 +4,6 @@
 using System.Collections.Concurrent;
 using System.Text;
 using BrowserAI.App;
-using BrowserAI.App.Interop;
 using BrowserAI.App.Page;
 using BrowserAI.Coordination;
 using BrowserAI.Interop;
@@ -15,16 +14,15 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The start Windows makes for a folder link: it asks the background over the pipe, opens the
-/// folder or shows the picker itself, and with no background writes one line and does nothing.
+/// folder itself, and with no background writes one line and does nothing.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>55 a, 71 a and 75 a, the maintainer's words of 2026-10-11 verbatim: <i>"55 a"</i>,
-/// <i>"71 a"</i> and <i>"75 a"</i>.</b> The in-process arms drive <see cref="LinkStart"/>
+/// <b>55 a and 71 a, the maintainer's words of 2026-10-11 verbatim: <i>"55 a"</i> and
+/// <i>"71 a"</i>.</b> The in-process arms drive <see cref="LinkStart"/>
 /// against the product's own <see cref="BrowserAI.Background.BackgroundServer"/> on a pipe of the arm's
 /// (<see cref="BackgroundServerRig"/>), with the verbs and the desktop stood in for: no arm opens
-/// Explorer or a picker, which are <c>LinkDesktop.Windows</c> in the product and banned in
-/// the suite. The last arm starts the published binary for a link with no background, which
+/// Explorer, which is <c>LinkDesktop.Windows</c> in the product and banned in the suite. The last arm starts the published binary for a link with no background, which
 /// opens nothing by design.
 /// </para>
 /// </remarks>
@@ -49,7 +47,6 @@ internal sealed class LinkStartTests
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();
-        await Assert.That(desktop.Prompts).IsEmpty();
         await Assert.That(logs.Records.Count).IsEqualTo(1);
         await Assert.That(logs.Records[0].Message).Contains("no background answered");
         await Assert.That(logs.Records[0].Message).Contains("open-folder 'data'");
@@ -142,8 +139,8 @@ internal sealed class LinkStartTests
     }
 
     /// <summary>
-    /// An answer that names neither a folder nor a picker is logged as what it was, an answer,
-    /// and not as a refusal; nothing is opened and nothing is shown.
+    /// An answer that names no folder is logged as what it was, an answer, and not as a
+    /// refusal; nothing is opened.
     /// </summary>
     /// <remarks>
     /// <b>Added 2026-10-12, from the reader's pass over the folder links' texts.</b> The product's
@@ -152,7 +149,7 @@ internal sealed class LinkStartTests
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AnAnswerNamingNeitherAFolderNorAPickerIsLoggedAsAnAnswerAndNotAsARefusal()
+    public async Task AnAnswerNamingNoFolderIsLoggedAsAnAnswerAndNotAsARefusal()
     {
         var pipe = PublishedBackground.NewPipeName();
 
@@ -189,64 +186,10 @@ internal sealed class LinkStartTests
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();
-        await Assert.That(desktop.Prompts).IsEmpty();
         await Assert.That(logs.Records.Count).IsEqualTo(1);
         await Assert.That(logs.Records[0].EventId.Id).IsEqualTo(7);
-        await Assert.That(logs.Records[0].Message).Contains("answered a folder link with neither a folder to open nor a picker to show");
+        await Assert.That(logs.Records[0].Message).Contains("answered a folder link with no folder to open");
         await Assert.That(logs.Records[0].Message).DoesNotContain("refused");
-    }
-
-    /// <summary>
-    /// A link to Windows' folder picker: the link start shows the picker with the background's
-    /// sentence, and the choice goes back on the same connection, which the background acts on;
-    /// a choice of nothing goes back as nothing chosen, and a link start that goes with its
-    /// picker open leaves the background with nothing chosen.
-    /// </summary>
-    /// <remarks>
-    /// <b>75 a</b>: <i>"the link's own program opens the folder or the picker itself. For the
-    /// picker it holds the line to the background open, and sends the chosen folder back."</i>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
-    [Test]
-    public async Task APickIsShownByTheLinkStartAndItsChoiceGoesBackOnTheSameConnection()
-    {
-        var chosen = new ConcurrentQueue<FolderPick>();
-        var verbs = new FakeBackgroundVerbs
-        {
-            Link = _ => Task.FromResult<LinkAnswer>(new LinkAnswer.Pick("Choose the folder to set up BrowserAI in for Codex.", picked =>
-            {
-                chosen.Enqueue(picked);
-                return Task.FromResult(picked.Outcome is FolderPickOutcome.Picked ? "BrowserAI is set up in that project for Codex." : "No folder was chosen, so nothing changed.");
-            })),
-        };
-
-        await using var background = await BackgroundServerRig.StartAsync(verbs: verbs);
-        using var logs = new CapturingLoggerProvider();
-
-        var link = $"{Scheme}:pick?action=register-in-project&client=codex&t={PageGate.NewToken()}";
-        var desktop = new RecordingDesktop { Pick = FolderPick.Of(@"C:\Code\docs-site") };
-
-        await Assert.That(await LinkStart.RunAsync(link, Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"))).IsEqualTo(0);
-        await Assert.That(desktop.Prompts.ToList()).IsEquivalentTo(["Choose the folder to set up BrowserAI in for Codex."]);
-        await Assert.That(chosen.TryDequeue(out var first)).IsTrue();
-        await Assert.That(first.Path).IsEqualTo(@"C:\Code\docs-site");
-        await Assert.That(logs.Logged("BrowserAI is set up in that project for Codex.")).IsTrue();
-
-        // Nothing chosen goes back as nothing chosen.
-        desktop.Pick = FolderPick.Cancelled;
-
-        await Assert.That(await LinkStart.RunAsync(link, Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"))).IsEqualTo(0);
-        await Assert.That(chosen.TryDequeue(out var second)).IsTrue();
-        await Assert.That(second.Outcome).IsEqualTo(FolderPickOutcome.Cancelled);
-
-        // A link start that goes with its picker open: the connection closes, and the
-        // background is told nothing was chosen.
-        desktop.Fails = true;
-
-        await Assert.That(async () => await LinkStart.RunAsync(link, Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"))).Throws<InvalidOperationException>();
-        await BackgroundServerRig.WaitUntilAsync(() => !chosen.IsEmpty, "the background was never told that the gone link start chose nothing");
-        await Assert.That(chosen.TryDequeue(out var third)).IsTrue();
-        await Assert.That(third.Outcome).IsEqualTo(FolderPickOutcome.Cancelled);
     }
 
     /// <summary>
@@ -343,18 +286,10 @@ internal sealed class LinkStartTests
         return await reader.ReadToEndAsync();
     }
 
-    /// <summary>A desktop that records what it was asked to open and to pick, and opens nothing.</summary>
+    /// <summary>A desktop that records what it was asked to open, and opens nothing.</summary>
     private sealed class RecordingDesktop
     {
         public ConcurrentQueue<string> Opened { get; } = new();
-
-        public ConcurrentQueue<string> Prompts { get; } = new();
-
-        /// <summary>What the picker answers.</summary>
-        public FolderPick Pick { get; set; } = FolderPick.Cancelled;
-
-        /// <summary>Whether the picker throws, as a link start that goes with its picker open does.</summary>
-        public bool Fails { get; set; }
 
         /// <summary>What the shell answers a folder it is asked to open.</summary>
         public bool Opens { get; set; } = true;
@@ -364,11 +299,6 @@ internal sealed class LinkStartTests
             {
                 Opened.Enqueue(directory);
                 return Task.FromResult(Opens);
-            },
-            prompt =>
-            {
-                Prompts.Enqueue(prompt);
-                return Fails ? throw new InvalidOperationException("The link start went with its picker open.") : Task.FromResult(Pick);
             });
     }
 }

@@ -157,7 +157,7 @@ internal static class SettingsRegistration
                 return NotFollowed(intent, at, before);
             }
 
-            var readings = await RegistrationReader.ReadUserScopeAsync(tool, RegistrationClient.All, target.InstallRoot, target.Command).ConfigureAwait(false);
+            var readings = await RegistrationReader.ReadAsync(tool, RegistrationClient.All, target.InstallRoot, target.Command).ConfigureAwait(false);
 
             // A change on the page asks again; a start asks again only once something changed.
             var (recordVersion, remembered) = intent is RegistrationIntent.Start

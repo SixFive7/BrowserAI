@@ -736,7 +736,10 @@ finds no project file. ⚠️ *Added 2026-12-21 by addition:* the walk passes ov
 and every folder whose `.claude` or `.codex` is a home RegisterAI's runs read since a change of
 the same day (`HomesInUse`), so a page read from a folder under the profile reads no project in
 the person's own `.codex`; the runs above were made with the build before it, and
-[the hazard index](../../HAZARDS.md#hazard-index) has the row.
+[the hazard index](../../HAZARDS.md#hazard-index) has the row. ⚠️ *Added 2026-12-25 by addition:*
+the walk and `HomesInUse` are deleted with the setup in one project,
+[235](../../DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25), so no page read
+looks for a project's file.
 
 **How long it took, on this machine.** From the background's process creation to the line
 its pass logged at its end: 2.12 s and 1.93 s for the first start, both registrations

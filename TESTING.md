@@ -934,7 +934,7 @@ the installer's environment, where the install hook reads it once and writes
 | What | How the suite reaches it | What it cannot see |
 |---|---|---|
 | `BrowserAI.Server.exe` | The **published slice**: a real NativeAOT publish driven over stdio. `PublishedSlice.Executable` moved to this name on 2026-09-15 | Nothing new. This is the half that was always covered. *Added 2026-10-03 by addition, with option c (Q366 b):* **an installed server's road to its session host.** The published host and front are driven over the `--host` and `--relay` seams, and the front's search through the coordinator and the logon task in process with a scheduler that starts nothing; no arm runs an installed server that reaches its host through the real task, because that would start a coordinator through the scheduler from inside the suite |
-| `BrowserAI.exe`, the configuration app | Three ways, and none of them is "open the window and look". `ConfigurationAppTests` asserts each client's sentences and offers, and the `--report` file, as pure functions of an `AppState`; `AppBinaryTests` reads the PE subsystem out of both binaries, the app's embedded manifest and its main thread's apartment -- *corrected 2026-10-03 (previously "`ConfigurationAppTests` asserts every sentence, link and button as a pure function of an `AppState`; `TaskDialogLayoutTests` holds the interop structures against Microsoft's metadata and reads the PE subsystem out of both binaries"), when the window was deleted*; `RealInstallerTests` installs a real pack, starts it with `--write-address`, and asserts that its page answers at the address it was handed, that it shows no top-level window of its own and no console window, and that it exits 0 a minute after its last tab -- *corrected 2026-10-03 (previously "asserts the window's **shape** -- one visible top-level window, class `#32770`, no console window, exit 0 on `WM_CLOSE`"), when a start began opening a browser tab and no window*. **And the browser tab, added 2026-10-03, three ways more, none of which opens anything on the screen**: `PageListenerTests` from raw sockets against the listener and its gate; `PageServiceTests` over raw HTTP and raw event streams, with the update machinery, the servers and the desktop replaced and the minute moved on a clock the arm drives; `PageRegistrationTests` the same way, with the product's registrar over an in-process RegisterAI and a folder picker that opens nothing; and `PageBrowserTests` in a headless Chromium and Firefox driven through a BrowserAI session. The suite's own banned-symbol list refuses the three shell calls that would open a tab, Explorer or a folder picker | **That Windows draws it correctly.** Nothing here can see a layout, a truncation or an icon. The maintainer looking at it once is the only thing that can, and that is stated and not implied |
+| `BrowserAI.exe`, the configuration app | Three ways, and none of them is "open the window and look". `ConfigurationAppTests` asserts each client's sentences and offers, and the `--report` file, as pure functions of an `AppState`; `AppBinaryTests` reads the PE subsystem out of both binaries, the app's embedded manifest and its main thread's apartment -- *corrected 2026-10-03 (previously "`ConfigurationAppTests` asserts every sentence, link and button as a pure function of an `AppState`; `TaskDialogLayoutTests` holds the interop structures against Microsoft's metadata and reads the PE subsystem out of both binaries"), when the window was deleted*; `RealInstallerTests` installs a real pack, starts it with `--write-address`, and asserts that its page answers at the address it was handed, that it shows no top-level window of its own and no console window, and that it exits 0 a minute after its last tab -- *corrected 2026-10-03 (previously "asserts the window's **shape** -- one visible top-level window, class `#32770`, no console window, exit 0 on `WM_CLOSE`"), when a start began opening a browser tab and no window*. **And the browser tab, added 2026-10-03, three ways more, none of which opens anything on the screen**: `PageListenerTests` from raw sockets against the listener and its gate; `PageServiceTests` over raw HTTP and raw event streams, with the update machinery, the servers and the desktop replaced and the minute moved on a clock the arm drives; `PageRegistrationTests` the same way, with the product's registrar over an in-process RegisterAI; and `PageBrowserTests` in a headless Chromium and Firefox driven through a BrowserAI session. The suite's own banned-symbol list refuses the shell calls that would open a tab or Explorer. *Corrected 2026-12-25 (previously also a folder picker, the one the arms replaced and the one the list refused), [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25)* | **That Windows draws it correctly.** Nothing here can see a layout, a truncation or an icon. The maintainer looking at it once is the only thing that can, and that is stated and not implied |
 | `BrowserAI.Core` | Directly, through `InternalsVisibleTo`. Its types are `internal` and the suite asserts on them exactly as it did when they were in the server | Nothing new |
 
 ⚠️ **The `--report` path exists because of the second row.** A window application
@@ -1018,23 +1018,16 @@ setup page runs RegisterAI's `status`. `Harness/PublishedBackground` hands each 
 starts `--claude-config-dir` and `--codex-home`, two folders under the run's scratch root made
 once per run, the first seeded through `OnboardedClientConfig.SeedAsync` as every scratch
 configuration the suite hands Claude Code is. The published slice is not installed, so its
-start's pass sets nothing up, and a read of its setup page reads both apps' user scope there. Its
-read of a project walks up from the background's working directory and passes over the user
-profile and every folder whose `.claude` or `.codex` is a home RegisterAI's runs read
-(`HomesInUse`), so from a folder under the profile it goes past the person's own
-`.codex\config.toml` and reads no project there. *Corrected 2026-12-21 (previously "and from a
-folder under the user profile it reaches a person's own `.codex\config.toml`, which Codex reads
-as the project file of the profile folder: that read is RegisterAI's `status`, which runs Codex
-with that folder as its home. It changes no entry, Codex writes in its own `tmp` folder there,
-and the page offers to remove a project's entry only when the entry is this program's own. A
-background the suite starts runs in the folder its arm hands it, and from one under the user
-profile a page read gets there too")*, when the walk was made to pass those folders over: two
-rigs of that day had run Codex with the person's own home that way
-([measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)).
+start's pass sets nothing up, and a read of its setup page reads both apps' user scope there. It
+reads no project's file, wherever it runs. *Corrected 2026-12-25 (previously a walk up from the
+background's working directory that passed over the user profile and every folder whose `.claude`
+or `.codex` is a home RegisterAI's runs read), when the setup in one project went, [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25): before
+the walk was made to pass those folders over, on 2026-12-21, two rigs of that day had run Codex
+with the person's own home that way
+([measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)).*
 `ClientHomesTests` holds the product's half: a test install handed fewer than both homes starts
-no RegisterAI for a start or a page read, one handed both hands RegisterAI exactly those, the
-shipping install ignores both, and a page read from under a home's folder asks about no project
-there. **What no test reads is a person's own files**, so whether a
+no RegisterAI for a start or a page read, one handed both hands RegisterAI exactly those, and the
+shipping install ignores both. **What no test reads is a person's own files**, so whether a
 run left them as they were is read by hand: the entries for BrowserAI in `.claude.json`,
 `.claude/settings.json` and `.codex/config.toml`, before the run and after it.
 

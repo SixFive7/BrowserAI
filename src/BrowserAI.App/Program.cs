@@ -135,10 +135,8 @@ internal static class Program
     /// <b>Awaited from the one executable's asynchronous <c>Main</c>, since 2026-10-11</b>,
     /// the maintainer's decision 54, in his words verbatim: <i>"Never block a worker
     /// anywhere."</i> Every call that wants a single-threaded apartment makes a thread that
-    /// asks for one: the shell's folder picker falls back to the pre-Vista dialog on a thread
-    /// that is not in one -- silently, with no error -- so it runs on a single-threaded
-    /// thread of its own (<see cref="Page.DesktopPageHost"/>), and so do Explorer, the tab's
-    /// address and the person's box (<see cref="Interop.ShellInterop.OnAShellThreadAsync"/>).
+    /// asks for one: Explorer, the tab's address and the person's box
+    /// (<see cref="Interop.ShellInterop.OnAShellThreadAsync"/>).
     /// </para>
     /// <para>
     /// <i>Corrected 2026-10-11 (previously "Called on the one executable's main thread,
@@ -208,7 +206,7 @@ internal static class Program
             return 1;
         }
 
-        // ⚠️ A FOLDER LINK -- 55 a, 71 a and 75 a, decided 2026-10-11. Windows starts this
+        // ⚠️ A FOLDER LINK -- 55 a and 71 a, decided 2026-10-11. Windows starts this
         // program for one of the page's links: it asks the background, and opens what the
         // background answers itself, since a start the browser asked for may bring a window to
         // the front. With no background it writes one line and opens nothing, a tab least of
@@ -257,7 +255,7 @@ internal static class Program
         {
             var homes = await ClientHomes.ForStartAsync(ClientHomes.In(args), InstallLocation.RootAppDir, InstallLocation.AppId).ConfigureAwait(false);
             var tool = ClientHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
-            var written = await StatusReport.WriteAsync(await AppState.ReadAsync(tool, Environment.CurrentDirectory, paths.RootAppDir).ConfigureAwait(false), report).ConfigureAwait(false);
+            var written = await StatusReport.WriteAsync(await AppState.ReadAsync(tool, paths.RootAppDir).ConfigureAwait(false), report).ConfigureAwait(false);
             AppLog.ReportWritten(logger, written);
             return 0;
         }

@@ -24,9 +24,10 @@ namespace BrowserAI.App.Page;
 /// troubleshooting</i>.
 /// </para>
 /// <para>
-/// <b>The words about scope are OutlookAI's</b>, <i>"for all my ... projects"</i> and
-/// <i>"in a project"</i>, because two products in one estate describing one mechanism
-/// differently is how a person learns it twice.
+/// <b>The words about scope are OutlookAI's</b>, <i>"for all my ... projects"</i>, because two
+/// products in one estate describing one mechanism differently is how a person learns it
+/// twice. <i>Its words for one project were here as well until 2026-12-25, when the setup in
+/// one project went (the maintainer's 235).</i>
 /// </para>
 /// <para>
 /// <b>BrowserAI's settings are here since 2026-12-21</b>, the maintainer's 229, 231 b and 232 b:
@@ -50,7 +51,7 @@ internal static class SetupContent
             .Append(PageContent.Crumbs(view.Tab, "Claude Code and Codex"))
             .Append(PageContent.Title(
                 "Claude Code and Codex",
-                "Your agents reach BrowserAI through these apps, and each is set up on its own. Setting one up for all your projects writes one entry in that app's own settings. A project setup writes a file in one folder, to commit with the project."));
+                "Your agents reach BrowserAI through these apps, and each is set up on its own. Setting one up for all your projects writes one entry in that app's own settings."));
 
         PageContent.AppendNote(html, view.Note);
 
@@ -130,7 +131,7 @@ internal static class SetupContent
     /// approval in every app where it has one to set, and each card says what its entry reads.
     /// </remarks>
     public const string ApprovalCovers =
-        "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects and in each project you set up from this page, wherever RegisterAI can set it. Switched off, BrowserAI takes back the approval it gave. A project set up before a change keeps what it was set up with until you set it up again.";
+        "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects, wherever RegisterAI can set it. Switched off, BrowserAI takes back the approval it gave.";
 
     /// <summary>What an app's entry reads about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no entry of this install's.</summary>
     /// <param name="client">The app's state.</param>
@@ -203,7 +204,7 @@ internal static class SetupContent
         return html.Append("</section>\n").ToString();
     }
 
-    /// <summary>One app's card: its state, its switch, its buttons, its project setup and its details.</summary>
+    /// <summary>One app's card: its state, its switch, its button and its details.</summary>
     private static string AppCard(ClientState client, RegistrationSettings? settings, bool offerActions)
     {
         var who = client.Client;
@@ -231,75 +232,19 @@ internal static class SetupContent
                 .Append("<p class=\"small\">").Append(PageContent.Text(what)).Append("</p></div>\n");
         }
 
-        if (client.ClientFound)
+        // Offered while the app's switch is on: switched off, the switch is how it is set up.
+        if (offerActions && client.MayRegister && settings?.IsSetUpIn(who) is true)
         {
-            _ = html.Append("<p class=\"small\">").Append(PageContent.Text(who.Key is "codex" ? PageContent.CodexStartedBeforeTheInstall : PageContent.ClaudeStartedBeforeTheInstall)).Append("</p>\n");
-        }
-
-        if (client.ProjectScope is { Command: { Length: > 0 } command } project && client.ProjectDirectory is { Length: > 0 } directory)
-        {
-            _ = html.Append("<p class=\"small\">The project at <code>").Append(PageContent.Text(directory)).Append("</code> names <code>").Append(PageContent.Text(command))
-                .Append("</code> in <code>").Append(PageContent.Text(project.File)).Append("</code>.</p>\n");
-        }
-
-        if (offerActions)
-        {
-            var buttons = new StringBuilder();
-
-            // Offered while the app's switch is on: switched off, the switch is how it is set up.
-            if (client.MayRegister && settings?.IsSetUpIn(who) is true)
+            var (label, what) = client.UserScope.Ownership switch
             {
-                var (label, what) = client.UserScope.Ownership switch
-                {
-                    RegistrationOwnership.OursAndStale => ($"Repair the {name} setup", "Points that entry at this install."),
-                    RegistrationOwnership.OursAndPresent => ($"Set up again for all my {name} projects", "Rewrites the entry as BrowserAI writes it, which undoes your own edits to it."),
-                    _ => ($"Set up for all my {name} projects", $"Writes one entry in your own {name} settings."),
-                };
+                RegistrationOwnership.OursAndStale => ($"Repair the {name} setup", "Points that entry at this install."),
+                RegistrationOwnership.OursAndPresent => ($"Set up again for all my {name} projects", "Rewrites the entry as BrowserAI writes it, which undoes your own edits to it."),
+                _ => ($"Set up for all my {name} projects", $"Writes one entry in your own {name} settings."),
+            };
 
-                _ = buttons.Append(Action("register", who.Key, label, what, client.UserScope.Ownership is RegistrationOwnership.OursAndStale or RegistrationOwnership.Absent ? "btn primary" : "btn"));
-            }
-
-            if (buttons.Length > 0)
-            {
-                _ = html.Append("<div class=\"actions\">").Append(buttons).Append("</div>\n");
-            }
-
-            if (client.MayRegisterInProject || client.MayUnregisterFromAProject || client.MayUnregisterFromProject)
-            {
-                _ = html.Append("<div class=\"sub-block\"><h3>In one project</h3>");
-
-                // 75 a, 2026-10-11: on a page drawn with links the folder link's own process
-                // shows the picker, and it comes to the front; a button's picker is the
-                // background's, which may stay behind, so only the buttons' page warns of it.
-                // Corrected 2026-10-12 by the reader's pass (previously "Writes or removes
-                // {file} in a folder you choose in Windows' folder picker." on a page drawn with
-                // links): each row says what it writes or removes, so no sentence leads them.
-                if (PageLinks.Current is null)
-                {
-                    _ = html.Append("<p>")
-                        .Append(PageContent.Text($"Writes or removes {who.ProjectFileName} in a folder you choose. Windows' folder picker opens, and it can appear behind this browser window."))
-                        .Append("</p>");
-                }
-
-                _ = html.Append("<div class=\"actions\">");
-
-                if (client.MayRegisterInProject)
-                {
-                    _ = html.Append(Action("register-in-project", who.Key, $"Set up in a project for {name}", $"Writes {who.ProjectFileName} in a folder you choose, to commit with the project.", "btn"));
-                }
-
-                if (client.MayUnregisterFromProject)
-                {
-                    _ = html.Append(Action("unregister-from-project", who.Key, $"Remove BrowserAI from that project for {name}", $"Edits {who.ProjectFileIn(client.ProjectDirectory!)}.", "btn"));
-                }
-
-                if (client.MayUnregisterFromAProject)
-                {
-                    _ = html.Append(Action("unregister-from-a-project", who.Key, $"Remove from a project for {name}", $"Removes BrowserAI's entry from {who.ProjectFileName} in a folder you choose. An entry another install wrote is left alone.", "btn"));
-                }
-
-                _ = html.Append("</div></div>\n");
-            }
+            _ = html.Append("<div class=\"actions\">")
+                .Append(Action("register", who.Key, label, what, client.UserScope.Ownership is RegistrationOwnership.OursAndStale or RegistrationOwnership.Absent ? "btn primary" : "btn"))
+                .Append("</div>\n");
         }
 
         return html.Append(Trouble(client)).Append("</article>\n").ToString();
@@ -309,7 +254,7 @@ internal static class SetupContent
         "<p class=\"action\">" + PageContent.Button("b-" + action + "-" + client, action, label, style, null, ("client", client))
         + " <span class=\"small\">" + PageContent.Text(what) + "</span></p>";
 
-    /// <summary>Where the app was found and what its entries start, folded (45 a).</summary>
+    /// <summary>Where the app was found and what its entry starts, folded (45 a).</summary>
     private static string Trouble(ClientState client)
     {
         var lines = new List<string>
@@ -327,11 +272,6 @@ internal static class SetupContent
         if (client.Unanswered is { Length: > 0 } unanswered)
         {
             lines.Add(unanswered);
-        }
-
-        if (client.ProjectScope is { } project)
-        {
-            lines.Add($"The project setup found: {project.File}");
         }
 
         var id = "d-trouble-" + client.Client.Key;

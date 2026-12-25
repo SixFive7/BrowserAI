@@ -3,26 +3,6 @@
 
 namespace BrowserAI.Registration;
 
-/// <summary>Which of a client's two configurations an entry is in.</summary>
-/// <remarks>
-/// <i>Moved here 2026-10-03 from <c>McpRegistryView.cs</c>, which went with the
-/// switch to RegisterAI; the type is BrowserAI's name for what RegisterAI calls a
-/// scope.</i>
-/// </remarks>
-internal enum RegistrationScope
-{
-    /// <summary>
-    /// The user's own configuration: <i>"for all my projects"</i>.
-    /// </summary>
-    User,
-
-    /// <summary>
-    /// A project's own file, committed with the repository and approved once per
-    /// project by the client.
-    /// </summary>
-    Project,
-}
-
 /// <summary>
 /// Whose registration an entry is, decided from its command and an install root.
 /// </summary>
@@ -43,7 +23,7 @@ internal enum RegistrationScope
 /// </remarks>
 internal enum RegistrationOwnership
 {
-    /// <summary>There is no entry of that name in that scope.</summary>
+    /// <summary>There is no entry of that name.</summary>
     Absent,
 
     /// <summary>
@@ -84,9 +64,12 @@ internal enum RegistrationOwnership
 }
 
 /// <summary>
-/// One scope's answer about <c>browserai</c>.
+/// A client's answer about <c>browserai</c> in the user's own configuration.
 /// </summary>
-/// <param name="Scope">Which configuration was read.</param>
+/// <remarks>
+/// <b>The user scope is the only one BrowserAI reads or writes since 2026-12-25</b>, the
+/// maintainer's 235, so this says no scope.
+/// </remarks>
 /// <param name="File">The file, whether or not it exists.</param>
 /// <param name="Command">The command the entry names, or <see langword="null"/>.</param>
 /// <param name="Ownership">Whose it is.</param>
@@ -106,7 +89,6 @@ internal enum RegistrationOwnership
 /// 2026-12-21, for the page's reading of each client (231 b and 232 b).
 /// </param>
 internal sealed record RegistrationView(
-    RegistrationScope Scope,
     string File,
     string? Command,
     RegistrationOwnership Ownership,

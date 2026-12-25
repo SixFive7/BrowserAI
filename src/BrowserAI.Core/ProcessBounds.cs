@@ -116,8 +116,7 @@ internal static class ProcessBounds
     /// <summary>
     /// The budget RegisterAI is handed for one run where nothing outside BrowserAI limits
     /// the wait, as its <c>--timeout</c>: 30 s, RegisterAI's own default. The page's
-    /// buttons, the status read, a folder link's project registration and the pass every
-    /// start of the background runs use it. The value of <c>McpRegistrar.ToolTimeout</c>.
+    /// buttons, the status read and the pass every start of the background runs use it. The value of <c>McpRegistrar.ToolTimeout</c>.
     /// <i>Corrected 2026-12-21 (previously "and the background's pass after an update use
     /// it"), the maintainer's 229.</i>
     /// </summary>
