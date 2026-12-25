@@ -251,8 +251,11 @@ def run(command, cwd, out, *, hidden=True, environment=None, timeout=600, tick=0
             pids = job.pids()
             result["maxProcesses"] = max(result["maxProcesses"], len(pids))
             for pid in pids:
-                seen = describe(pid)
-                if seen and (pid, seen["created"]) not in described:
+                # A process that ended between the list and the look has a pid and nothing else to say.
+                seen = describe(pid) or {"pid": pid, "created": None, "exe": None, "cmd": None}
+                if seen["created"] is None and pid in present:
+                    continue
+                if seen["created"] is None or (pid, seen["created"]) not in described:
                     described.add((pid, seen["created"]))
                     census.write(json.dumps({"t": utc(), **seen}) + "\n")
                     census.flush()

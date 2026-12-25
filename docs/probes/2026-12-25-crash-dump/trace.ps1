@@ -20,7 +20,16 @@ if ($Action -eq 'start') {
 }
 else {
     & logman.exe query $Name -ets *> $log
-    & logman.exe stop $Name -ets *>> $log
+    # A stop can fail and leave the trace writing for as long as the machine runs, so it is asked for
+    # until the list of traces no longer has the name.
+    for ($try = 1; $try -le 20; $try++) {
+        & logman.exe stop $Name -ets *>> $log
+        if (-not ((& logman.exe query -ets) -match [regex]::Escape($Name))) { Add-Content -LiteralPath $log -Value "stopped after $try"; exit 0 }
+        Start-Sleep -Milliseconds 500
+    }
+    Add-Content -LiteralPath $log -Value 'STILL RUNNING'
+    exit 1
 }
 
 Add-Content -LiteralPath $log -Value "exit $LASTEXITCODE"
+exit $LASTEXITCODE

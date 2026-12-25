@@ -22,7 +22,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createSocket } from 'node:dgram';
 import { createWriteStream } from 'node:fs';
-import { copyFile, mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -233,6 +233,7 @@ async function control(name, consent) {
   await watch(profile, `${name}-2-after-crash`, 20);
   await state(profile, `${name}-2-after-crash`);
   await child.end(15000);
+  await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 
 // What Chromium's net log says the browser asked for: every request's address, and every name looked up.
@@ -262,6 +263,7 @@ async function named() {
     await child.end(15000);
     reading[start] = await readNetLog(join(args.out, `netlog-${start}.json`));
   }
+  await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   outcome.named = reading;
 }
 

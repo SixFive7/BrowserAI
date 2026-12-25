@@ -22,7 +22,7 @@ import row152  # noqa: E402  (the folder is only on the path from here on)
 import run  # noqa: E402
 
 PARITY = "chromium-plain:1,chromium-window:1,chromium-window-no-automation:1,firefox-plain:1,firefox-window:1"
-ROW152 = "funnel-headed-plain,funnel-headed-auto,direct-plain,direct-auto"
+ROW152 = "funnel-headed-plain,funnel-headed-auto"
 
 
 def main():

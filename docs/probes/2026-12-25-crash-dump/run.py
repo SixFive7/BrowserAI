@@ -43,10 +43,11 @@ def lifetimes(out):
     for line in (out / "processes.jsonl").read_text(encoding="utf-8").splitlines():
         entry = json.loads(line)
         if "gone" in entry:
-            members[entry["gone"]][-1]["gone"] = datetime.datetime.fromisoformat(entry["t"])
+            if entry["gone"] in members:
+                members[entry["gone"]][-1]["gone"] = datetime.datetime.fromisoformat(entry["t"])
             continue
         kind = re.search(r"--type=([\w-]+)", entry["cmd"] or "")
-        members.setdefault(entry["pid"], []).append({"image": pathlib.PureWindowsPath(entry["exe"] or "").name, "type": kind.group(1) if kind else None, "created": datetime.datetime.fromisoformat(entry["created"]), "gone": datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)})
+        members.setdefault(entry["pid"], []).append({"image": pathlib.PureWindowsPath(entry["exe"] or "").name, "type": kind.group(1) if kind else None, "created": datetime.datetime.fromisoformat(entry["created"]) if entry["created"] else datetime.datetime.fromisoformat(entry["t"]) - datetime.timedelta(seconds=1), "gone": datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)})
     return members
 
 
@@ -87,6 +88,8 @@ def read_trace(out):
             rendering = element.find(f"{tag}RenderingInfo")
             events.append({"t": local(when).isoformat(), "provider": provider, "id": system.findtext(f"{tag}EventID"), "task": (rendering.findtext(f"{tag}Task") or "").strip() if rendering is not None else "", "what": (rendering.findtext(f"{tag}Opcode") or "").strip() if rendering is not None else "", "pid": pid, "image": found["image"], "type": found["type"], "created": found["created"].isoformat(), "data": data})
         element.clear()
+    # The decoded text is twenty times the trace and can be made again from it.
+    decoded.unlink()
     (out / "network.json").write_text(json.dumps({"machineWideEventsRead": dict(totals), "events": events}, indent=1), encoding="utf-8")
     (out / "connections.json").write_text(json.dumps(connections(events), indent=1), encoding="utf-8")
     return totals, events
@@ -143,6 +146,9 @@ def main():
     finally:
         print(elevated("stop", name, out)[-300:])
     print(json.dumps(result))
+    if "STILL RUNNING" in (out / "trace-stop.txt").read_text(encoding="utf-8", errors="replace").replace("\0", ""):
+        print(f"THE TRACE IS STILL RUNNING: stop it elevated with `logman stop {name} -ets`; it writes until then")
+        return 5
     return 3 if result["leaked"] else result["exit"] or 0
 
 

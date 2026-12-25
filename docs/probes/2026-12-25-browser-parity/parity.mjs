@@ -16,7 +16,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { EventLog, McpClient, askBackgroundToStop, delay, parseArgs, required } from '../2026-10-13-restore-stall/lib.mjs';
 import { startSite } from './site.mjs';
@@ -36,7 +36,9 @@ log.write('versions', { node: process.version, chromium: `${pins.chromium.revisi
 
 // What the plain start is given and why. Anything added here is a difference between the control and a
 // person's browser, so it is a short list: the profile has to be new and not the person's own, and
-// Firefox has to be told not to hand the address to a Firefox that is running.
+// Firefox has to be told not to hand the address to a Firefox that is running. A Chrome for Testing that
+// was never started before opens a welcome window and loads no page until somebody closes it, so the plain
+// arms get the empty file 'First Run' it leaves behind once it was closed, and no switch.
 const PLAIN = {
   chromium: (profile, addresses, more) => [`--user-data-dir=${profile}`, ...more, ...addresses],
   firefox: (profile, addresses, more) => ['-no-remote', '-profile', profile, ...more, ...addresses],
@@ -46,6 +48,8 @@ PLAIN['firefox-installed'] = PLAIN.firefox;
 const ARMS = {
   'chromium-plain': { how: 'plain', family: 'chromium' },
   'chromium-plain-h2': { how: 'plain', family: 'chromium', acceptCertificate: true },
+  'chromium-plain-no-trials': { how: 'plain', family: 'chromium', more: ['--disable-field-trial-config'] },
+  'chromium-plain-automation': { how: 'plain', family: 'chromium', more: ['--enable-automation'] },
   'chromium-window': { how: 'product', family: 'chromium', headed: true },
   'chromium-hidden': { how: 'product', family: 'chromium', headed: false },
   'firefox-plain': { how: 'plain', family: 'firefox', acceptCertificate: true },
@@ -53,7 +57,10 @@ const ARMS = {
   'firefox-window': { how: 'product', family: 'firefox', headed: true },
   'firefox-hidden': { how: 'product', family: 'firefox', headed: false },
   'chromium-window-child': { how: 'child', of: 'chromium-window', change: 'nothing' },
+  'chromium-window-h2': { how: 'child', of: 'chromium-window', change: 'with the certificate accepted' },
   'chromium-window-no-automation': { how: 'child', of: 'chromium-window', change: 'without --enable-automation' },
+  'chromium-window-no-context': { how: 'child', of: 'chromium-window', change: "without BrowserAI's context options" },
+  'firefox-window-h2': { how: 'child', of: 'firefox-window', change: 'with the certificate accepted' },
 };
 
 const environment = { ...process.env, PWTEST_SERVER_REGISTRY: join(args.scratch, 'pw-registry'), CLAUDE_CONFIG_DIR: join(args.scratch, 'client', 'claude'), CODEX_HOME: join(args.scratch, 'client', 'codex') };
@@ -82,14 +89,20 @@ async function closePlain(profile, program) {
   return 'still running, left to the job';
 }
 
+// How a browser is told to accept the certificate site.mjs made for this run: a switch in Chromium, and
+// in Firefox the file it keeps such a decision in. Returns the switches to add.
+async function acceptCertificate(family, profile) {
+  if (family === 'chromium') return [`--ignore-certificate-errors-spki-list=${site.certificate.spkiHash}`];
+  await writeFile(join(profile, 'cert_override.txt'), `# PSM Certificate Override Settings file\n# This is a generated file!  Do not edit.\nlocalhost:${site.ports.h2}:\tOID.2.16.840.1.101.3.4.2.1\t${site.certificate.fingerprint}\t\n`);
+  return [];
+}
+
 async function plain(name, arm, run) {
   const root = join(args.scratch, 'profiles', run), profile = join(root, 'profile'), program = PROGRAMS[arm.family];
   await mkdir(profile, { recursive: true });
-  const more = [];
-  if (arm.acceptCertificate) {
-    if (arm.family === 'chromium') more.push(`--ignore-certificate-errors-spki-list=${site.certificate.spkiHash}`);
-    else await writeFile(join(profile, 'cert_override.txt'), `# PSM Certificate Override Settings file\n# This is a generated file!  Do not edit.\nlocalhost:${site.ports.h2}:\tOID.2.16.840.1.101.3.4.2.1\t${site.certificate.fingerprint}\t\n`);
-  }
+  const more = [...(arm.more ?? [])];
+  if (arm.family === 'chromium') await writeFile(join(profile, 'First Run'), '');
+  if (arm.acceptCertificate) more.push(...await acceptCertificate(arm.family, profile));
   const start = (addresses) => { const list = PLAIN[arm.family](profile, addresses, more); log.write('start', { name, run, program, args: list }); return spawn(program, list, { env: process.env, stdio: 'ignore', windowsHide: false }); };
   start([site.address(run), site.background(run)]);
   const full = await site.wait(run, FULL, FULL_MS);
@@ -161,6 +174,11 @@ async function child(name, arm, run) {
     config.browser.launchOptions.args = config.browser.launchOptions.args.filter((argument) => argument !== '--enable-automation');
     if (config.browser.launchOptions.args.length !== before - 1) throw new Error('the switch to take out was not there once');
   }
+  if (arm.change === 'with the certificate accepted') {
+    await mkdir(join(root, 'profile'), { recursive: true });
+    (config.browser.launchOptions.args ??= []).push(...await acceptCertificate(config.browser.browserName, join(root, 'profile')));
+  }
+  if (arm.change === "without BrowserAI's context options") delete config.browser.contextOptions;
   await writeFile(join(root, 'config.json'), JSON.stringify(config));
   const client = new McpClient(join(payload, 'node', 'node.exe'), [join(payload, 'mcp', 'node_modules', '@playwright', 'mcp', 'cli.js'), '--config', join(root, 'config.json'), '--sandbox'], { cwd: root, stderrPath: join(args.out, `${run}.stderr.txt`), log, label: name, env: { ...environment, PLAYWRIGHT_BROWSERS_PATH: browsers, PLAYWRIGHT_SKIP_BROWSER_GC: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' } });
   await client.handshake('2025-11-25', 'parity-rig');
@@ -181,6 +199,8 @@ for (const item of args.arms.split(',')) {
     const run = `${name}-${round}`, began = Date.now();
     let outcome;
     try { outcome = await { plain, product, child }[arm.how](name, arm, run); } catch (error) { outcome = { error: String(error?.stack ?? error).slice(0, 1200) }; }
+    // A profile is made again by the next run; what it was read for is in the run's own file.
+    await rm(join(args.scratch, 'profiles', run), { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch((error) => log.write('profile-left', { run, error: String(error) }));
     outcome.seconds = Math.round((Date.now() - began) / 1000);
     const { waiting: _, ...record } = site.of(run);
     const { waiting: __, ...again } = site.of(`${run}-again`);
