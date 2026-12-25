@@ -662,10 +662,11 @@ all, and compare each `out.txt` with the batch's.
 
 RegisterAI **0.4.0** (`RegisterAI.exe` 3,100,160 bytes, SHA-256
 `abb2e0564e16d8103088aaf5a8e789a9fccc48a1001b6feeb2868d12fb731994`) in the payload of a
-BrowserAI built from the sources of commit `7464b1ec` before they were committed, so that it
-named itself 2.0.1-alpha.0.131; the first run's build lacked three of that commit's
-changes, the log line of a pass that could not make an app follow, Codex's sentence about
-a new conversation and the gap under a switch. codex-cli **0.166.0-alpha.6**,
+BrowserAI built from the sources of commit `619f46bd` before they were committed, on a tree
+that still carried `@playwright/mcp` 0.0.85, so that it named itself 2.0.1-alpha.0.131; the
+first run's build lacked three of that commit's changes, the log line of a pass that could
+not make an app follow, Codex's sentence about a new conversation and the gap under a
+switch. codex-cli **0.166.0-alpha.6**,
 the same `~\.codex\plugins\.plugin-appserver\codex.exe` as on
 [2026-11-17](#how-long-browserais-registration-with-codex-takes----measured-2026-11-17),
 Claude Code **2.1.353** at `~\.local\bin\claude.exe`, Windows 11 Pro 10.0.26300. Two runs

@@ -4,8 +4,8 @@
 # 2026-12-21 -- What BrowserAI's registration leaves in Claude Code and Codex, step by step, with RegisterAI 0.4.0
 
 **What this is.** Two runs of 2026-12-21, from 11:12Z and from 11:26Z, of a BrowserAI built
-from the sources of commit `7464b1ec` before they were committed, so that it named itself
-2.0.1-alpha.0.131, with RegisterAI 0.4.0 (`RegisterAI.exe` SHA-256
+from the sources of commit `619f46bd` before they were committed, on a tree that still carried
+`@playwright/mcp` 0.0.85, so that it named itself 2.0.1-alpha.0.131, with RegisterAI 0.4.0 (`RegisterAI.exe` SHA-256
 `abb2e0564e16d8103088aaf5a8e789a9fccc48a1001b6feeb2868d12fb731994`) in its payload,
 codex-cli 0.166.0-alpha.6 and Claude Code 2.1.353, on Windows 11 Pro 10.0.26300. The first
 run's build lacked three of that commit's changes: the log line of a pass that could not
