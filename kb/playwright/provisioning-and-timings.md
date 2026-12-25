@@ -2357,7 +2357,9 @@ send. On 2026-09-24, before the cause was known, a script sent it to every top-l
 window every 500 ms, 293 times in 300 s, while the four test classes that launch Firefox
 ran eight times over: 112 of 112 arms passed and no launch got stuck. It is one
 experiment, kept until now only in
-[that session's ledger](../../docs/ledger/2026-09-24-development-session.md).
+[that session's ledger](../../docs/ledger/2026-09-24-development-session.md). The script is
+`broadcaster.ps1` in [the rig](../../docs/probes/2026-09-25-firefox-safe-mode/README.md),
+which says how it ran.
 
 **A launch without a persistent profile should get past it, read in the
 source and not measured here**: `firefox.launch()` passes `-silent`, which

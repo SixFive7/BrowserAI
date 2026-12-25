@@ -25,6 +25,15 @@ stall from a slow start and to read what a stalled browser is doing.
 | `summary.py` | The table in the kb entry, from `results.jsonl` alone |
 | `analyze.py`, `calllog.py` | Per-run markers out of `probe.log` (whether `Browser.enable` was answered), and the Firefox call log out of a suite log's failure text |
 
+*Added 2026-12-25 by addition:* `broadcaster.ps1`, a ninth file, is older than the eight
+and none of them uses it. It sends the install hooks' `WM_SETTINGCHANGE` to every
+top-level window on an interval. On 2026-09-24 it ran as `-Seconds 300 -IntervalMs 500`
+beside `FirefoxTests`, `FirefoxSessionTests`, `PasswordPromptTests` and
+`BrowserContainmentTests`, eight runs of their 14 tests one after another, and no launch
+got stuck; the kb entry has the count. It is as it ran, with the two SPDX
+lines and the blank line under them added; as taken it was 1,112 bytes, SHA-256
+`a0c2c20e3b7559db579ebee64f5a0f3899a44f41e7d843a0ef913432b15572d0`.
+
 ## What keeps it off the rest of the machine
 
 - Every process it starts is in a job it created, with `KILL_ON_JOB_CLOSE`, and

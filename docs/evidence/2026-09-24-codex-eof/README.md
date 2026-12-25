@@ -48,9 +48,13 @@ another run names its own.
   every thread and session id, each replaced by `[cut: ...]`, and the colour codes of
   Codex's tracing line. The driver itself cuts a long line at 400 to 900 characters.
 - **Cut in `round-1.list.trimmed.json` and the script:** the home folder, as
-  `%USERPROFILE%`. The other three runs' `list.json` differ in the run's name alone and
-  are not kept.
-- [`originals.sha256`](originals.sha256) has the digest of each of the six as taken.
+  `%USERPROFILE%`.
+- [`originals.sha256`](originals.sha256) has the digest of every file here as taken, and
+  its name then. The five it lists beside the six cut ones are here byte for byte.
+- **Left out, listed in [`left-out.sha256`](left-out.sha256):** the other three runs'
+  `list.json`, equal to round 1's but for the run's name; the four `add.txt`, equal to one
+  another, two lines saying that `codex mcp add` exited 0; and four files with the run's
+  name and its two folders.
 - **Left out by directory:** the four scratch `CODEX_HOME` folders, nearly all of them
   a clone of Codex's plugin repository each. The server's own logs and the live markers
   the entry describes were under the scratch app roots and are gone, so those two
