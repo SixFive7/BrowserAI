@@ -55,6 +55,18 @@ this README, 5,510,164 bytes as cut.** The rig is a probe record at
 - **The client logs of repeat rounds**: 80 files, kept for round one.
 - **The scratch homes** of every run, each Codex home holding a clone of the
   plugin catalogue, the 127 MB copy of the server and the 60 MB test installer.
+- *Added 2026-12-25:* **the Q304 install's own data root and the scratch Claude
+  Code home its installer registered in**, `q304/data-root/` and
+  `q304/hook-claude/`, twelve small files this list did not name. They say what
+  the install, runs and uninstall already say here: the registration record of
+  the uninstall, the process log of the three servers, and a home holding the
+  one entry. Their digests are the last twelve lines of `left-out.sha256`.
+  Every other file of the run was compared with this directory by digest that
+  day: it is here, trimmed here under `originals.sha256`, named in
+  `left-out.sha256`, one of the scratch homes and copies above, a file of the
+  rig, which the probe record holds with a licence header added, or one of the
+  eighteen files git itself writes into a new repository, in the Q304 test
+  project. `q304/lock.log` is here with its line ends changed and its text the same.
 
 ## Privacy
 

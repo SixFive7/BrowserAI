@@ -255,9 +255,18 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 ### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
 
-- [ ] **`.work/firefox-launch/`**, behind Q302 and Q312.
-- [ ] **`.work/client-behaviour/`**, behind Q296 and Q304, never its 127 MB
+- [x] **`.work/firefox-launch/`**, behind Q302 and Q312.
+      *Done since 2026-10-03, which this list did not say (checked 2026-12-25 file by file,
+      by digest):* [the evidence](docs/evidence/2026-09-25-firefox-safe-mode/README.md),
+      [the rig](docs/probes/2026-09-25-firefox-safe-mode/README.md) and
+      [the kb entry](kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25).
+- [x] **`.work/client-behaviour/`**, behind Q296 and Q304, never its 127 MB
       server copy or its 62 MB installer copy.
+      *Done since 2026-10-03, which this list did not say (checked 2026-12-25 file by file,
+      by digest; twelve small files the record did not name are named in it since):*
+      [the evidence](docs/evidence/2026-09-25-client-behaviour/README.md),
+      [the rig](docs/probes/2026-09-25-client-behaviour/README.md) and
+      [the kb entry](kb/mcp/protocol.md#what-each-client-does-when-toolslist-fails-at-the-first-connection----measured-2026-09-25).
 - [ ] **`.work/window-render/`**, behind Q303 and Q307 to Q310, never images
       19a and 19b, which show the maintainer's Desktop folder names, and never
       the binary copies.
