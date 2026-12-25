@@ -376,6 +376,12 @@ more* link to its detail; nothing else depends on it.
   starts no RegisterAI at all, for a start or for a read of the setup page. The shipping install
   ignores both, and the suite hands every background it starts scratch homes of its own.
 
+- ✅ **The repository's two Claude Code hooks are plain ASCII with no byte order mark, held by a test.**
+  Both asked in their headers for a mark and for ASCII text, and nothing read either. Windows
+  PowerShell 5.1, which starts them, reads a script without a mark in the machine's own code page,
+  which changes only what is not ASCII, so in ASCII text the mark does nothing. Both hooks print
+  byte for byte what they printed before.
+
 ### Removed
 
 - 🗑️ **The setup page no longer sets BrowserAI up in one project: it is set up for all your projects.**

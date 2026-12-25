@@ -1,4 +1,4 @@
-﻿# SPDX-FileCopyrightText: 2026 Jori Huisman
+# SPDX-FileCopyrightText: 2026 Jori Huisman
 # SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 #
 # PreToolUse reminder on upstream-review.json.
@@ -13,10 +13,14 @@
 # with no decision. A hook that blocks work because of its own bug would be the same
 # class of defect this repository exists to eliminate.
 #
-# This file MUST be saved with a UTF-8 BOM. Windows PowerShell 5.x reads a BOM-less
-# .ps1 as Windows-1252 and mangles every byte above 0x7F at parse time; the JSON
-# output then fails to parse and is dropped silently while the hook still logs
-# success. Keep the body ASCII-only as a second line of defence.
+# This file is ASCII and nothing else. Windows PowerShell 5.x, which settings.json
+# starts it with, reads a .ps1 without a BOM as Windows-1252 and mangles every byte
+# above 0x7F at parse time, so the hook prints something else than the file says and
+# still exits 0. In ASCII there is no such byte, so the file carries no BOM.
+# HouseRuleTests.EveryHookScriptIsAsciiWithNoByteOrderMark holds both. Corrected
+# 2026-12-25 (previously "This file MUST be saved with a UTF-8 BOM" and "the JSON
+# output then fails to parse and is dropped silently"): run that day under 5.1 with
+# an accented letter in the text, the JSON parsed and the letter arrived as two others.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

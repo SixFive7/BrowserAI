@@ -172,7 +172,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       Added in 2.1.277: https://code.claude.com/docs/en/changelog#2-1-277
       Extended in 2.1.281: https://code.claude.com/docs/en/changelog#2-1-281
       Remaining differences: https://github.com/anthropics/claude-code/tree/main/mods/agents-md#where-it-still-differs-from-claudemd
-- [ ] **Decide whether the two hook scripts keep their UTF-8 BOM.**
+- [x] **Decide whether the two hook scripts keep their UTF-8 BOM.**
       `.claude/hooks/process-identity-reminder.ps1` and
       `.claude/hooks/upstream-review-gate.ps1` are the only 2 of the 81 tracked
       `.ps1` files saved with a BOM. Their headers require it, because Windows
@@ -181,6 +181,11 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       and both bodies are ASCII (checked 2026-09-29), so the BOM changes
       nothing today. Dropping it means rewording that header paragraph to
       require ASCII alone.
+      *Done 2026-12-25: the BOM is gone, the build's choice, for his review.* Both
+      headers ask for ASCII alone, and `HouseRuleTests.EveryHookScriptIsAsciiWithNoByteOrderMark`
+      holds every hook script to that. Run as `.claude/settings.json` starts them, under
+      Windows PowerShell 5.1.26100, both hooks print byte for byte what they printed with
+      the BOM and exit 0, and stay silent for a file they ignore.
       Added in 2.1.277: https://code.claude.com/docs/en/changelog#2-1-277
       Extended in 2.1.281: https://code.claude.com/docs/en/changelog#2-1-281
       Remaining differences: https://github.com/anthropics/claude-code/tree/main/mods/agents-md#where-it-still-differs-from-claudemd

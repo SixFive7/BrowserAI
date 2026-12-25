@@ -2525,6 +2525,81 @@ internal sealed partial class HouseRuleTests
     }
 
     /// <summary>
+    /// <b>Every hook script is plain ASCII and starts with no byte order mark.</b>
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>.claude\settings.json</c> starts the hooks with <c>powershell.exe</c>,
+    /// which is Windows PowerShell 5.x. That one reads a script without a byte order
+    /// mark as the machine's ANSI code page, so a byte above 0x7F in the text a hook
+    /// prints reaches the model as something else, or not at all, while the hook still
+    /// exits 0. In a file that is ASCII there is no such byte, and then the mark
+    /// changes nothing.
+    /// </para>
+    /// <para>
+    /// <b>Added 2026-12-25, when the mark went.</b> Until that day both headers asked
+    /// for a mark and for an ASCII body, and nothing read either. Watched red against
+    /// the two files as they stood with their marks, and against the synthetic control.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryHookScriptIsAsciiWithNoByteOrderMark()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("hook-ascii");
+
+        var marked = Path.Combine(scratch.Path, "marked.ps1");
+        var accented = Path.Combine(scratch.Path, "accented.ps1");
+        var clean = Path.Combine(scratch.Path, "clean.ps1");
+
+        await File.WriteAllBytesAsync(marked, [0xEF, 0xBB, 0xBF, .. "exit 0\n"u8]);
+        await File.WriteAllBytesAsync(accented, [.. "exit 0\n# caf"u8, 0xC3, 0xA9, .. "\n"u8]);
+        await File.WriteAllBytesAsync(clean, [.. "exit 0\n"u8]);
+
+        await Assert.That(await NotAsciiAsync(new FileInfo(marked))).Contains("byte order mark");
+        await Assert.That(await NotAsciiAsync(new FileInfo(accented))).Contains("byte 0xC3 at line 2");
+        await Assert.That(await NotAsciiAsync(new FileInfo(clean))).IsNull();
+
+        var hooks = RepositoryLayout.AllFiles
+            .Where(file => Relative(file).Replace('\\', '/').StartsWith(".claude/hooks/", StringComparison.Ordinal))
+            .ToList();
+
+        var offenders = new List<string>();
+
+        foreach (var hook in hooks)
+        {
+            if (await NotAsciiAsync(hook) is { } offence)
+            {
+                offenders.Add(offence);
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
+        await Assert.That(hooks.Count).IsGreaterThanOrEqualTo(2)
+            .Because("two hooks are committed, and a walk that reaches neither would satisfy the emptiness above");
+    }
+
+    /// <summary>What of a file is not ASCII, the first of it, or nothing.</summary>
+    /// <param name="file">The file to read.</param>
+    /// <returns>One line naming the byte and where it is, or <see langword="null"/>.</returns>
+    private static async Task<string?> NotAsciiAsync(FileInfo file)
+    {
+        var bytes = await File.ReadAllBytesAsync(file.FullName);
+
+        if (bytes is [0xEF, 0xBB, 0xBF, ..])
+        {
+            return $"{Relative(file)}: starts with a byte order mark";
+        }
+
+        var at = Array.FindIndex(bytes, static value => value > 0x7F);
+
+        return at < 0
+            ? null
+            : $"{Relative(file)}: byte 0x{bytes[at]:X2} at line {bytes.Take(at).Count(static value => value is 0x0A) + 1}. "
+                + "Windows PowerShell 5.x, which .claude/settings.json starts the hooks with, reads it as another character";
+    }
+
+    /// <summary>
     /// Whether a file is binary, and so is not this rule's to read.
     /// </summary>
     /// <remarks>
