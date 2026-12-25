@@ -352,7 +352,7 @@ is named as candidates and says so.
       both revisions, a test sends both openings to the published binary, and
       the pin offers both.
 
-- [ ] **A row of the coverage block naming the cut each release run gated, the maintainer's 146.**
+- [x] **A row of the coverage block naming the cut each release run gated, the maintainer's 146.**
       His words of 2026-10-13 verbatim: *"146 your recommendation"*, which was
       `ReleaseCutTests.AReleaseRunGatesTheStampedTaggedCommitAndTheProgramThatShips` now and
       this row later. The arm fails a release run that is not at the cut and says nothing in
@@ -362,7 +362,11 @@ is named as candidates and says so.
       not one, rendered from the reading the arm judges, the way the `publish freshness`
       row and `PublishedSlice.EnsureFresh` render one reading. **Done when** each of a cut's
       six logs names its tag, version and commit, and an arm ties the row to the arm's
-      reading.
+      reading. *Built 2026-12-25: the `release cut` row on every run, `THE CUT`, `NOT A CUT`
+      or `NOT ESTABLISHED`, with the tag, the version and the commit
+      ([Testing](TESTING.md#the-run-states-the-cut-it-gated)), tied to the arm's reading by
+      `SuiteCoverageTests.TheRunStatesTheCutItGated`. The next release's six logs are the
+      first to print it at a cut.*
 
 - [ ] **The update toast, and the sessions page it opens.** The decision is
       [Q254](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)

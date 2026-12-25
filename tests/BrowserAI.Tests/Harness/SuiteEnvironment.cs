@@ -682,6 +682,12 @@ internal static class SuiteEnvironment
             .Append(IsReleaseRun ? " is set, so a missing capability is a failure" : "=1 turns every skip below into a failure")
             .Append('\n');
 
+        // WHICH CUT THIS RUN GATED, below the row that says whether it is a release run:
+        // six green logs of a release gate did not say which tag, version and commit they
+        // had read until 2026-12-25, the maintainer's 146. The reading is the one
+        // ReleaseCutTests fails a release run by; see ReleaseCut.
+        _ = report.Append(await ReleaseCut.CoverageRowAsync()).Append('\n');
+
         // WHAT THIS RUN'S ENVIRONMENT SAID IT WOULD LACK, printed beside what it
         // actually lacked so the two can be read together. A block that reported
         // ABSENT and said nothing about whether that absence was expected is the

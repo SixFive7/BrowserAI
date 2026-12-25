@@ -888,12 +888,32 @@ this arm. The maintainer's words of 2026-10-13 verbatim: *"146 your
 recommendation"*, which was this arm now and, later, a row of the coverage block
 naming the tag, the version and the commit each release run gated, so that six green
 logs say which cut they gated; that row is
-[a TODO item](TODO.md#the-next-version).
+in every block since 2026-12-25, below -- *previously "a TODO item"*.
 
 **What it cannot see**: whether the tag is pushed, which comes after the go; whether
 the six runs were six, since each run reads only itself; and whether the lookups
 behind the drift check's stamp were taken, which is the honesty rule
 `drift-check.json` carries.
+
+### The run states the cut it gated
+
+*Added 2026-12-25 by addition, the second half of the maintainer's 146.* Every run's
+coverage block carries a **`release cut`** row under its `release run` row, in one of three
+states, and each names the tag exactly at HEAD, the version the test host was built as and
+the commit:
+
+| State | What it means |
+|---|---|
+| `THE CUT` | The arm above finds nothing wrong: the tag, the stamp, the drift check, the test host, the slice, the release publish and the full package are one release |
+| `NOT A CUT` | At least one of them is not so, which every ordinary run is; the row says how many. It fails a release run and no other |
+| `NOT ESTABLISHED` | The commit or a file of the cut could not be read, and the row says why. A release run fails on it |
+
+**The row and the arm are one reading**, `Harness/ReleaseCut`, taken once in a run: the arm
+fails with what `Problems` finds in it, and the row reads `THE CUT` exactly when that is
+nothing. `SuiteCoverageTests.TheRunStatesTheCutItGated` holds the tie over the cut and over
+every fault the arm is held to, and the block's own row against this run's reading. No
+ordinary run is a cut, so the row a release prints is driven from a stand-in and never by a
+tag in this repository.
 
 
 ## Two executables, and what each half of the suite can see

@@ -1097,6 +1097,13 @@ before this and nobody had re-read the number:*
   path, and whether this was a release run. It is printed to the run's output
   and written to `.work/suite-coverage.txt`.
 
+  ⚠️ *Added 2026-12-25 by addition, the maintainer's 146:* **the block's `release cut` row
+  names the cut the run gated**: the tag exactly at HEAD, the version the test host was
+  built as and the commit, from the reading
+  `ReleaseCutTests.AReleaseRunGatesTheStampedTaggedCommitAndTheProgramThatShips` judges.
+  Each of the six logs reads `THE CUT` with one tag, one version and one commit. A log that
+  names another gated another cut, green or not.
+
   ⚠️ **The same variable is what makes the first-run download real.** Ordinary
   runs download 331.1 MB (re-measured 2026-12-21 at chromium 1259, previously
   217.6 MB; re-measured 2026-11-17 at chromium 1254, previously 208.8 MB) from Playwright's CDN [at most once an
@@ -1114,7 +1121,8 @@ before this and nobody had re-read the number:*
   second false green.
 
 **Evidence:** total, passed, failed and skipped counts from the run's own output,
-the exit code, and the coverage block, which states what was exercised.
+the exit code, and the coverage block, which states what was exercised and, in its
+`release cut` row, which cut each of the six gated.
 
 > **Corrected 2026-08-16, on the day the first run raised it (previously: a
 > paragraph instructing a person to `ls` two paths outside the run, plus

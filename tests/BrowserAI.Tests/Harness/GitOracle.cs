@@ -141,6 +141,20 @@ internal static class GitOracle
         return exitCode is 0 && output.Trim() is { Length: > 0 } tag ? tag : null;
     }
 
+    /// <summary>The commit at HEAD, in full.</summary>
+    /// <returns>The commit, or <see langword="null"/> when git is absent or did not say.</returns>
+    public static async Task<string?> HeadAsync()
+    {
+        if (!await IsAvailableAsync())
+        {
+            return null;
+        }
+
+        var (exitCode, output, _) = await RunAsync("rev-parse", "HEAD");
+
+        return exitCode is 0 && output.Trim() is { Length: > 0 } commit ? commit : null;
+    }
+
     /// <summary>
     /// Whether anything under <paramref name="within"/> has changed since the
     /// last commit that touched <paramref name="path"/>.
