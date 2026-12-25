@@ -507,7 +507,12 @@ both in runs whose commit charge read `TIGHT` -- once in `PasswordPromptTests`, 
 own 180 s `initializeServer` timeout, and once in `FirefoxSessionTests`, whose navigate failed after 3m 01.8s
 with its text not kept. That is the stuck launch
 [provisioning and timings](kb/playwright/provisioning-and-timings.md) records, and the second is read as the
-same one from its duration alone. The install hook's new
+same one from its duration alone. *Added 2026-12-25:* its cause was found on 2026-09-25, a day later:
+[a Firefox that starts while Shift is held enters safe mode](kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25)
+and never answers Playwright. The first launch's call log is line for line that of the stall reproduced
+then; the second is still told by its duration, and by its Firefox being alive while it waited; who held
+Shift was not observed. Firefox's safe-mode key has been switched off in every browser BrowserAI starts
+since 2026-10-03, and by Playwright itself since 2026-11-17. The install hook's new
 environment broadcast was tried as a cause and one experiment did not implicate it: the four
 Firefox-launching classes ran eight times under a broadcast every 500 ms, 112 of 112 green.
 **Five are the user PATH**, in `UserPathTests` (Q294 b): each install root putting its own folder on the PATH

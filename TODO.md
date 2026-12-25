@@ -132,10 +132,13 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `PlantedProcess` has. *Done by deletion 2026-10-08: the sign-in step and
       `SignInStepTests` are deleted with the one-binary build (S a), and the task
       starts the resident background itself.*
-- [ ] **The stuck Firefox launch is explained (safe mode), and four records
+- [x] **The stuck Firefox launch is explained (safe mode), and four records
       predate the explanation**: re-verification row 34, the stuck-launch
       paragraph in `kb/playwright/provisioning-and-timings.md`, README's sentence
       about it and the HAZARDS six-run-gate row. Each is corrected by addition.
+      *Done 2026-12-25:* row 34 and the paragraph carried it since 2026-10-03, and README's
+      sentence and [the gate's row](HAZARDS.md#hazard-index) carry it since this day. The
+      gate's row says that its own reds cannot be told apart from it any more.
 - [x] **Two remarks say `firefoxUserPrefs` are written to `user.js`**, at
       `BrowserConfiguration.cs:725-731` and `FirefoxProfile.cs:87-90`; upstream
       sends them at runtime, in `Browser.enable`. *Done 2026-10-13 by the
