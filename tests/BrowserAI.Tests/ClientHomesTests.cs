@@ -287,6 +287,96 @@ internal sealed class ClientHomesTests
         await Assert.That(string.Join(", ", found)).IsEqualTo(Path.Combine("src", "BrowserAI.Core", "Registration", "ClientHomes.cs"));
     }
 
+    /// <summary>
+    /// Every RegisterAI a test makes is handed the client homes, except the four that name a
+    /// stand-in or a file that is not there; and the build script that asks a RegisterAI for its
+    /// version names both homes before it starts it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why it matters more since RegisterAI 1.0.0, 2026-12-25.</b> Until then RegisterAI's own
+    /// hand wrote no file of Claude Code's: <c>claude</c> did, in the folder
+    /// <c>CLAUDE_CONFIG_DIR</c> names. From 1.0.0 on <c>register</c> and <c>unregister</c> write
+    /// the approval rule into that folder's <c>settings.json</c> themselves, so a start of the
+    /// real one without a scratch folder reaches the person's own settings.
+    /// </para>
+    /// <para>
+    /// Red against the tree it was written in: the scan named <c>RegistrationTests.cs</c>, whose
+    /// real-client arm made its RegisterAI with no homes and relied on this process's
+    /// environment, and the script, which started <c>--version</c> with its caller's.
+    /// <b>What it cannot see</b>: a RegisterAI made some other way. <c>RegisterAiTool.Beside</c>
+    /// names no homes, and no test starts the real one through it. An installer's hooks start
+    /// one, and every arm that runs an installer names both homes in that installer's environment.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryRegisterAiTheSuiteAndTheBuildStartIsHandedBothClientHomes()
+    {
+        // The controls: an argument with a comma inside it is one argument.
+        await Assert.That(MadeWithoutHomes("new RegisterAiTool(Path.Combine(root, \"RegisterAI.exe\"))")).IsEqualTo(1);
+        await Assert.That(MadeWithoutHomes("new RegisterAiTool(Path.Combine(root, \"RegisterAI.exe\"), homes)")).IsEqualTo(0);
+
+        var found = new List<string>();
+
+        foreach (var file in RepositoryLayout.SourceFilesUnder(["tests"], ["*.cs"]))
+        {
+            if (string.Equals(file.Name, "ClientHomesTests.cs", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (MadeWithoutHomes(await RepositoryLayout.ReadCodeAsync(file)) is > 0 and var count)
+            {
+                found.Add($"{file.Name} {count}");
+            }
+        }
+
+        found.Sort(StringComparer.Ordinal);
+
+        // A probe that stands in for RegisterAI, twice, and a file that is not there, twice.
+        await Assert.That(string.Join(", ", found)).IsEqualTo("RegisterAiTests.cs 3, RegistrationBudgetTests.cs 1");
+
+        var script = await RepositoryLayout.ReadCodeAsync(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-RegisterAi.ps1")));
+        var start = script.IndexOf("& $exe", StringComparison.Ordinal);
+
+        await Assert.That(start).IsGreaterThan(0);
+        await Assert.That(script.LastIndexOf("& $exe", StringComparison.Ordinal)).IsEqualTo(start);
+
+        foreach (var variable in new[] { ClientHomes.ClaudeConfigDirVariable, ClientHomes.CodexHomeVariable })
+        {
+            await Assert.That(script.IndexOf($"$env:{variable} = Join-Path", StringComparison.Ordinal))
+                .IsBetween(0, start)
+                .Because($"build/Get-RegisterAi.ps1 names {variable} before it starts RegisterAI");
+        }
+    }
+
+    /// <summary>How often a text makes a RegisterAI with the executable alone.</summary>
+    /// <param name="code">The code.</param>
+    /// <returns>The count.</returns>
+    private static int MadeWithoutHomes(string code)
+    {
+        const string Maker = "new RegisterAiTool(";
+
+        var count = 0;
+
+        for (var at = code.IndexOf(Maker, StringComparison.Ordinal); at >= 0; at = code.IndexOf(Maker, at + 1, StringComparison.Ordinal))
+        {
+            var depth = 1;
+            var second = false;
+
+            for (var index = at + Maker.Length; index < code.Length && depth > 0; index++)
+            {
+                depth += code[index] switch { '(' => 1, ')' => -1, _ => 0 };
+                second |= depth is 1 && code[index] is ',';
+            }
+
+            count += second ? 0 : 1;
+        }
+
+        return count;
+    }
+
     /// <summary>Puts a copy of <c>cmd.exe</c> where an install keeps RegisterAI.</summary>
     /// <param name="image">The installed image, beside which RegisterAI is.</param>
     /// <returns>The copy.</returns>

@@ -595,7 +595,17 @@ internal sealed class RegisterAiTests
             .IsTrue()
             .Because($"the payload holds no '{exe}'. Run: pwsh -File build/Get-RegisterAi.ps1, or build/Build-Payload.ps1");
 
-        var described = await RunAsync(exe, ["describe"], null);
+        using var scratch = await ScratchDirectory.CreateAsync("registerai-schema");
+
+        // Both homes for each of the two starts, `describe` included since 2026-12-25,
+        // although it reads no client.
+        var homes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["CLAUDE_CONFIG_DIR"] = scratch.Path,
+            ["CODEX_HOME"] = Directory.CreateDirectory(Path.Combine(scratch.Path, "codex")).FullName,
+        };
+
+        var described = await RunAsync(exe, ["describe"], homes);
 
         using var describe = JsonDocument.Parse(described.Output);
 
@@ -632,16 +642,10 @@ internal sealed class RegisterAiTests
         await Assert.That(string.Join(", ", AdviceCodes.All.Except(codes))).IsEmpty();
 
         // A real document reads.
-        using var scratch = await ScratchDirectory.CreateAsync("registerai-schema");
-
         var run = await RunAsync(
             exe,
             ["status", "--name", McpRegistrar.ServerName, "--client", "claude-code", "--timeout", "10"],
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["CLAUDE_CONFIG_DIR"] = scratch.Path,
-                ["CODEX_HOME"] = Directory.CreateDirectory(Path.Combine(scratch.Path, "codex")).FullName,
-            });
+            homes);
 
         await Assert.That(ToolDocuments.TryRead(run, out var document, out var problem)).IsTrue().Because(problem);
         await Assert.That(document!.For(RegistrationClient.ClaudeCode.ToolId)!.Before.State).IsEqualTo("absent");
@@ -664,7 +668,7 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>Runs the payload's tool once, with no window, reading both pipes as UTF-8.</summary>
-    private static async Task<ToolRun> RunAsync(string exe, string[] arguments, IReadOnlyDictionary<string, string>? environment)
+    private static async Task<ToolRun> RunAsync(string exe, string[] arguments, Dictionary<string, string> environment)
     {
         // Through the product's launcher since 2026-10-11, decision 54, its input closed
         // at once as before, and both pipes read as UTF-8.
@@ -673,7 +677,7 @@ internal sealed class RegisterAiTests
             arguments,
             Environment.CurrentDirectory,
             TestDefaults.ProcessHang,
-            environment?.ToDictionary(pair => pair.Key, string? (pair) => pair.Value),
+            environment.ToDictionary(pair => pair.Key, string? (pair) => pair.Value),
             encoding: new UTF8Encoding(false));
 
         return new ToolRun(run.ExitCode ?? -1, run.StandardOutput, run.StandardError, TimedOut: !run.Exited, null);

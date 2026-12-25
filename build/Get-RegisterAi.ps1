@@ -44,7 +44,10 @@
       1. SHA256SUMS must carry a line for RegisterAI.exe, and the file must hash to
          it. Otherwise nothing is written.
       2. RegisterAI.exe --version must exit 0 and print a version; taken from a
-         release, it must be the release's own tag.
+         release, it must be the release's own tag. It is started with
+         CLAUDE_CONFIG_DIR and CODEX_HOME at folders under the payload's .cache,
+         since 2026-12-25: RegisterAI 1.0.0 writes Claude Code's settings.json
+         itself, and no start of it by this repository names the person's own.
       3. The file is copied to <PayloadRoot>\registerai\RegisterAI.exe, and the
          copy is hashed again.
       4. payload.json, when it exists, gains a registerai block, and the committed
@@ -193,9 +196,24 @@ Write-Host "sha256: $actual (matches $sumsName)"
 # 3. What it says it is.
 # ---------------------------------------------------------------------------
 
-$printed = (& $exe --version | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or $printed -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-    throw "$exe --version exited $LASTEXITCODE and printed '$printed', which is not a version."
+# With scratch homes for this one start, and the caller's own put back after it.
+$homes = @{ CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; CODEX_HOME = $env:CODEX_HOME }
+$env:CLAUDE_CONFIG_DIR = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'claude'
+$env:CODEX_HOME = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'codex'
+try {
+    New-Item -ItemType Directory -Force -Path $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME | Out-Null
+    $printed = (& $exe --version | Out-String).Trim()
+    $exited = $LASTEXITCODE
+}
+finally {
+    foreach ($name in $homes.Keys) {
+        if ($null -eq $homes[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+        else { Set-Item -LiteralPath "Env:$name" -Value $homes[$name] }
+    }
+}
+
+if ($exited -ne 0 -or $printed -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+    throw "$exe --version exited $exited and printed '$printed', which is not a version."
 }
 
 if ($tag -and "v$printed" -ne $tag) {

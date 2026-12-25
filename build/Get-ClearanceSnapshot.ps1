@@ -140,6 +140,19 @@
          `SuiteCoverageTests.TheClearanceNamesAToolListRecordATestHostLeftBehind`; the
          gate never passes it.
 
+     12. The permission rules about BrowserAI in ~/.claude/settings.json -- ADDED
+         2026-12-25 for RegisterAI 1.0.0, whose register writes the rule
+         `mcp__browserai__*` under `permissions.allow` in the user's own settings and
+         whose unregister takes it out. A run that starts one without a scratch
+         CLAUDE_CONFIG_DIR changes the maintainer's file, so every allow, ask and deny
+         entry that names `mcp__browserai` must come out of a run exactly as it went
+         in: a rule left behind and a rule taken away are both a difference. Those
+         entries and nothing else of the file, which holds his other rules and his
+         environment. Always the file under the profile, whatever CLAUDE_CONFIG_DIR
+         says here. `SuiteCoverageTests.
+         TheClearanceNamesEveryRuleAboutBrowserAiInClaudeCodesOwnSettings` runs the
+         script against a scratch profile and holds it.
+
     ⚠️ IT READS AND NEVER REPAIRS. A snapshot that fixed what it found would
     destroy the evidence of the run that broke it. On a difference the gate
     stops and a human looks; TESTING.md says how to clear a dangling key.
@@ -582,6 +595,52 @@ $out += Read-WhatMustBeAbsent {
     foreach ($name in $left) {
         ('  remove with: Remove-Item -LiteralPath {0}' -f (Quote (Join-Path $records $name)))
     }
+}
+
+# 12. The permission rules about BrowserAI in the user's own Claude Code settings
+# (RegisterAI 1.0.0, 2026-12-25). Read as reading 3 reads its file, with every sharing
+# mode, and printed in the file's order. A rule names the server `browserai` as
+# `mcp__browserai` or `mcp__browserai__` and more; `mcp__browserai2` is another
+# server's, and `mcp__*` names no server. Nothing else of the file is printed, a
+# parser's complaint included, since that quotes the text it stopped at.
+$claudeSettings = Join-Path $env:USERPROFILE '.claude\settings.json'
+$out += '--- ~/.claude/settings.json, the permission rules naming mcp__browserai ---'
+if (Test-Path -LiteralPath $claudeSettings) {
+    $text = $null
+    try {
+        $stream = [System.IO.File]::Open($claudeSettings, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+        try {
+            $reader = New-Object System.IO.StreamReader($stream)
+            $text = $reader.ReadToEnd()
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+    catch {
+        $out += "  UNREADABLE: $($_.Exception.Message)"
+    }
+
+    if ($null -ne $text) {
+        $parsed = $null
+        try {
+            $parsed = $text | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+            $permissions = if ($parsed -is [System.Collections.IDictionary]) { $parsed['permissions'] }
+            $rules = @(foreach ($list in 'allow', 'ask', 'deny') {
+                    $entries = if ($permissions -is [System.Collections.IDictionary]) { $permissions[$list] }
+                    foreach ($rule in @($entries)) {
+                        if ($rule -is [string] -and $rule -cmatch '^\s*mcp__browserai(__.*)?\s*$') { "  ${list}: $rule" }
+                    }
+                })
+            $out += $(if ($rules.Count -gt 0) { $rules } else { '  no rule naming mcp__browserai' })
+        }
+        catch {
+            $out += '  UNREADABLE: it is not JSON'
+        }
+    }
+}
+else {
+    $out += '  ~/.claude/settings.json ABSENT'
 }
 
 $directory = Join-Path $root '.work' 'clearance'

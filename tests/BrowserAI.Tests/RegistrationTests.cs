@@ -850,6 +850,9 @@ internal sealed class RegistrationTests
 
     // ---- The RegisterAI the payload carries, against the real clients ------
 
+    /// <summary>The rule RegisterAI writes into Claude Code's settings for this server, as JSON.</summary>
+    private const string ApprovalRule = $"\"mcp__{McpRegistrar.ServerName}__*\"";
+
     /// <summary>
     /// The RegisterAI the payload carries registers BrowserAI with the real Claude Code
     /// and the real Codex, leaves a matching entry alone on an update and on a second
@@ -884,13 +887,24 @@ internal sealed class RegistrationTests
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var server = InstalledLayout.ServerIn(install.Path);
-        var tool = new RegisterAiTool(RepositoryPayload.RegisterAi);
         var (logger, _) = Capture();
 
         using (await PointTheClientAtAsync(config.Path))
         {
             var claudeFile = Path.Combine(config.Path, ConfigFileName);
-            var codexFile = Path.Combine(Environment.GetEnvironmentVariable(CodexHomeVariable)!, "config.toml");
+            var claudeSettings = Path.Combine(config.Path, "settings.json");
+            var codexHome = Environment.GetEnvironmentVariable(CodexHomeVariable)!;
+            var codexFile = Path.Combine(codexHome, "config.toml");
+
+            // Both homes in RegisterAI's own environment too, since 2026-12-25 (previously
+            // through this process's alone): RegisterAI 1.0.0 writes settings.json itself.
+            var tool = new RegisterAiTool(
+                RepositoryPayload.RegisterAi,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(config.Path),
+                    [CodexHomeVariable] = codexHome,
+                });
 
             foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Install, image, tool, logger))
             {
@@ -899,6 +913,9 @@ internal sealed class RegistrationTests
 
             await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains(server.Replace(@"\", @"\\", StringComparison.Ordinal));
             await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains("[mcp_servers.browserai]");
+
+            // The approval of Claude Code's half, since RegisterAI 1.0.0.
+            await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
 
             // Q347 a, against the real clients: an update and a second install leave
             // an entry of ours that already names this server exactly as it is.
@@ -912,6 +929,7 @@ internal sealed class RegistrationTests
 
             await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeFile), $"\"{McpRegistrar.ServerName}\"")).IsEqualTo(1);
             await Assert.That(Occurrences(await File.ReadAllTextAsync(codexFile), "[mcp_servers.browserai]")).IsEqualTo(1);
+            await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
 
             foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
             {
@@ -920,6 +938,7 @@ internal sealed class RegistrationTests
 
             await Assert.That(await File.ReadAllTextAsync(claudeFile)).DoesNotContain($"\"{McpRegistrar.ServerName}\"");
             await Assert.That(await File.ReadAllTextAsync(codexFile)).DoesNotContain("[mcp_servers.browserai]");
+            await Assert.That(await File.ReadAllTextAsync(claudeSettings)).DoesNotContain(ApprovalRule);
 
             foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
             {
