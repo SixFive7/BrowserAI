@@ -426,9 +426,10 @@ internal static class SuiteEnvironment
     /// source at 1.86.0 and at 1.95.9, and not run:</i> the five minutes are
     /// <c>TimeoutSettings.DefaultHookTimeout</c>, which <c>HookTimeoutHelper</c> applies
     /// only by cancelling the token it hands the hook's body, and the body generated for a
-    /// hook that takes no token calls it with none. In a run with no client arm the
-    /// coverage block at the session's end is what asks the question, and its hook takes
-    /// none.
+    /// hook that takes no token calls it with none. <i>Added 2026-12-25 by addition:</i>
+    /// 1.95.10 carries the files both facts were read in byte for byte. In a run with no
+    /// client arm the coverage block at the session's end is what asks the question, and
+    /// its hook takes none.
     /// </para>
     /// </remarks>
     internal static TimeSpan SecondAskWait { get; } = SecondAskTimeout + McpRegistrar.ToolTimeout;

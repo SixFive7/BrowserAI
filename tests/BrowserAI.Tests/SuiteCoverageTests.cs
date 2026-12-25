@@ -125,7 +125,9 @@ internal static class SuiteCoverage
     /// generated for a hook that takes no token calls it with none, and
     /// <see cref="InstallerLock.TakeAsync"/> takes none. So this hook carries no
     /// <c>[Timeout]</c>: given a token it would be cut at five minutes, and would need a
-    /// <c>[Timeout]</c> past <see cref="TestDefaults.InstallerLockWait"/>.
+    /// <c>[Timeout]</c> past <see cref="TestDefaults.InstallerLockWait"/>. <i>Added
+    /// 2026-12-25 by addition:</i> 1.95.10 carries the files this was read in byte for
+    /// byte.
     /// </para>
     /// </remarks>
     [Before(TestSession)]

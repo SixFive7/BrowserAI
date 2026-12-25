@@ -62,7 +62,7 @@ more* link to its detail; nothing else depends on it.
 - ⬆️ **BrowserAI is built with .NET 11, up from .NET 10.0.12.**
   The maintainer moved the whole tree to the new major on 2026-11-17. The executable carries the
   11.0.1 runtime, compiled in ahead of time as before, so nothing has to be installed beside it,
-  and the logging libraries it links are at 11.0.1 with it. The suite's own TUnit is at 1.95.9
+  and the logging libraries it links are at 11.0.1 with it. The suite's own TUnit is at 1.95.10
   and its CsWin32 at 0.3.382, and neither reaches an installed BrowserAI.
 
 - ⬆️ **BrowserAI speaks MCP through ModelContextProtocol 2.5.0, up from 2.2.0.**
