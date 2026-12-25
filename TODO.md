@@ -267,10 +267,16 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [the evidence](docs/evidence/2026-09-25-client-behaviour/README.md),
       [the rig](docs/probes/2026-09-25-client-behaviour/README.md) and
       [the kb entry](kb/mcp/protocol.md#what-each-client-does-when-toolslist-fails-at-the-first-connection----measured-2026-09-25).
-- [ ] **`.work/window-render/`**, behind Q303 and Q307 to Q310, never images
+- [x] **`.work/window-render/`**, behind Q303 and Q307 to Q310, never images
       19a and 19b, which show the maintainer's Desktop folder names, and never
       the binary copies.
-- [ ] **The Q308 downgrade facts**, which only the ledger holds.
+      *Done 2026-12-25:* [the evidence](docs/evidence/2026-09-25-window-render/README.md),
+      [the rig](docs/probes/2026-09-25-window-render/README.md) and
+      [the kb entry](kb/windows/detection.md#a-window-on-a-desktop-nobody-sees-is-drawn-in-full-and-a-task-dialog-too-tall-for-its-screen-scrolls-its-buttons-away----measured-2026-09-25).
+- [x] **The Q308 downgrade facts**, which only the ledger holds.
+      *Done 2026-12-25, measured again at Velopack 1.2.161:*
+      [the kb entry](kb/packaging/velopack.md#what-a-check-offers-one-feed-at-a-time----measured-2026-12-25),
+      with [a rig](docs/probes/2026-12-25-feed-offer/README.md) and re-verification row 235.
 
 ### Standing and unchanged
 

@@ -1,0 +1,44 @@
+[01:10:17.641] station=WinSta0 desktop=BrowserAI-render-19-folder-pickers-9dd0d50e8374415d8d5a507628542dab
+[01:10:17.669] launched pid=39028 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\i
+[01:10:18.104] dialog=0x3E0E6C title='BrowserAI'
+[01:10:19.614] click id=130 posted=True
+[01:10:19.831] modal=0x8F24C4 title='Browse For Folder' owner=0x3E0E6C
+[01:10:22.416] shot C:\Source\SixFive7\BrowserAI\.work\window-render\images\19a-picker-register-in-project-claude.png: flags=2 window=653x743 frame=639x736 dpi=96
+  child 0x8325AE class=Static visible=True style=0x50020000 rect=(1776,934)-(2383,973) 607x39 text='Choose the folder to register BrowserAI in for Claude Code. A .mcp.json is written under it, to be committed with the project.'
+  child 0x43235E class=Static visible=False style=0x48020000 rect=(1776,980)-(2064,1128) 288x148 text=''
+  child 0xE82370 class=SHBrowseForFolder ShellNameSpace Control visible=True style=0x56800000 rect=(1776,980)-(2383,1580) 607x600 text='Choose the folder to register BrowserAI in for Claude Code. A .mcp.json is written under it, to be committed with the project.'
+  child 0x7B0D8E class=Static visible=False style=0x40000000 rect=(1777,981)-(1777,981) 0x0 text='Choose the folder to register BrowserAI in for Claude Code. A .mcp.json is written under it, to be committed with the project.'
+  child 0x342576 class=SysTreeView32 visible=True style=0x56214E29 rect=(1777,981)-(2382,1579) 605x598 text='Navigation Pane'
+  child 0x2E0E9C class=Static visible=False style=0x48020000 rect=(1776,1563)-(1821,1576) 45x13 text='&Folder:'
+  child 0x47240A class=Edit visible=False style=0x48010080 rect=(1829,1557)-(2384,1580) 555x23 text='<cut>'
+  child 0x5F2422 class=Static visible=False style=0x48020000 rect=(1776,1563)-(2383,1586) 607x23 text='To view subfolders, click the symbol next to a folder.'
+  child 0x3F2428 class=Button visible=True style=0x50010000 rect=(1776,1593)-(1881,1616) 105x23 text='&Make New Folder'
+  child 0x5621DA class=Button visible=True style=0x50010001 rect=(2227,1593)-(2302,1616) 75x23 text='OK'
+  child 0x2B257C class=Button visible=True style=0x50010000 rect=(2308,1593)-(2383,1616) 75x23 text='Cancel'
+  child 0x872384 class=ScrollBar visible=True style=0x56020014 rect=(2381,1610)-(2398,1627) 17x17 text=''
+[01:10:22.424] IDCANCEL posted to modal=True
+[01:10:22.528] modal closed
+[01:10:23.345] click id=151 posted=True
+[01:10:23.559] modal=0x882384 title='Browse For Folder' owner=0x3E0E6C
+[01:10:26.126] shot C:\Source\SixFive7\BrowserAI\.work\window-render\images\19b-picker-remove-from-a-project-codex.png: flags=2 window=653x743 frame=639x736 dpi=96
+  child 0x2C257C class=Static visible=True style=0x50020000 rect=(1776,934)-(2383,973) 607x39 text='Choose the project folder to remove BrowserAI from for Codex. Only an entry this install wrote in its .codex\config.toml is removed.'
+  child 0x5721DA class=Static visible=False style=0x48020000 rect=(1776,980)-(2064,1128) 288x148 text=''
+  child 0x44235E class=SHBrowseForFolder ShellNameSpace Control visible=True style=0x56800000 rect=(1776,980)-(2383,1580) 607x600 text='Choose the project folder to remove BrowserAI from for Codex. Only an entry this install wrote in its .codex\config.toml is removed.'
+  child 0x8425AE class=Static visible=False style=0x40000000 rect=(1777,981)-(1777,981) 0x0 text='Choose the project folder to remove BrowserAI from for Codex. Only an entry this install wrote in its .codex\config.toml is removed.'
+  child 0x12B2114 class=SysTreeView32 visible=True style=0x56214E29 rect=(1777,981)-(2382,1579) 605x598 text='Navigation Pane'
+  child 0x402428 class=Static visible=False style=0x48020000 rect=(1776,1563)-(1821,1576) 45x13 text='&Folder:'
+  child 0x602422 class=Edit visible=False style=0x48010080 rect=(1829,1557)-(2384,1580) 555x23 text='<cut>'
+  child 0x48240A class=Static visible=False style=0x48020000 rect=(1776,1563)-(2383,1586) 607x23 text='To view subfolders, click the symbol next to a folder.'
+  child 0x2F0E9C class=Button visible=True style=0x50010000 rect=(1776,1593)-(1881,1616) 105x23 text='&Make New Folder'
+  child 0xE92370 class=Button visible=True style=0x50010001 rect=(2227,1593)-(2302,1616) 75x23 text='OK'
+  child 0x7C0D8E class=Button visible=True style=0x50010000 rect=(2308,1593)-(2383,1616) 75x23 text='Cancel'
+  child 0x352576 class=ScrollBar visible=True style=0x56020014 rect=(2381,1610)-(2398,1627) 17x17 text=''
+[01:10:26.130] IDCANCEL posted to modal=True
+[01:10:26.232] modal closed
+[01:10:27.108] shot C:\Source\SixFive7\BrowserAI\.work\window-render\images\19c-after-pickers-cancelled.png: flags=2 window=556x783 frame=542x776 dpi=96
+[01:10:27.110] WM_CLOSE posted=True
+[01:10:27.169] after close wait=exited
+[01:10:27.170] exit code 0 (0x0)
+[01:10:27.171] job: total processes 3, still active 0
+[01:10:27.679] desktop BrowserAI-render-19-folder-pickers-9dd0d50e8374415d8d5a507628542dab is gone (OpenDesktopW error 2)
+[01:10:27.681] render desktops remaining in WinSta0: 0

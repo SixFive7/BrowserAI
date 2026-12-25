@@ -1,0 +1,44 @@
+[01:08:28.696] station=WinSta0 desktop=BrowserAI-render-06-stale-registrations-b3adf43f0cb64c4a90d55680589d8464
+[01:08:28.721] launched pid=63792 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\i
+[01:08:29.149] dialog=0x732132 title='BrowserAI'
+[01:08:30.666] window dpi=96 monitor dpi=96 rect=(1634,588)-(2190,1461) 556x873
+[01:08:30.741] shot C:\Source\SixFive7\BrowserAI\.work\window-render\images\06-stale-registrations.png: flags=2 window=556x873 frame=542x866 dpi=96
+  child 0x350E2C class=DirectUIHWND visible=True style=0x56000000 rect=(1642,619)-(2182,1453) 540x834 text=''
+  child 0x2624CA class=CtrlNotifySink visible=False style=0x46000000 rect=(1642,619)-(1642,619) 0x0 text=''
+  child 0xDA2370 class=ScrollBar visible=False style=0x50000001 rect=(1642,619)-(1642,619) 0x0 text=''
+  child 0x262576 class=CtrlNotifySink visible=False style=0x46000000 rect=(1642,619)-(1642,619) 0x0 text=''
+  child 0x11D241A class=ScrollBar visible=False style=0x50000000 rect=(1642,619)-(1642,619) 0x0 text=''
+  child 0x2825F4 class=CtrlNotifySink visible=False style=0x46000000 rect=(1694,686)-(1694,686) 0x0 text=''
+  child 0x64136E class=ScrollBar visible=False style=0x50000001 rect=(1694,686)-(1694,686) 0x0 text=''
+  child 0x11C2114 class=CtrlNotifySink visible=False style=0x46000000 rect=(1694,686)-(1694,686) 0x0 text=''
+  child 0x3D2434 class=ScrollBar visible=False style=0x50000000 rect=(1694,686)-(1694,686) 0x0 text=''
+  child 0x2F0E9A class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,686)-(2172,836) 478x150 text=''
+  child 0x541896 class=SysLink visible=True style=0x50000001 rect=(1694,686)-(2172,836) 478x150 text='Installed in <a href="folder:C:\Source\SixFive7\BrowserAI\.work\window-render\i">C:\Source\SixFive7\BrowserAI\.work\window-render\i</a>\nBrowsers, sessions and logs in <a href="folder:C:\Source\SixFive7\BrowserAI\.work\window-render\d\06">C:\Source\SixFive7\BrowserAI\.work\window-render\d\06</a>\nServer: C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.Server.exe\n\nClaude Code: Registered with Claude Code to the wrong binary: the entry names 'C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe', which is not the MCP server. Register again to repair it.\nCodex: Registered with Codex, but the entry names 'C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.Server.old.exe', which is not there any more. Register again to repair it.'
+  child 0x380FE2 class=CtrlNotifySink visible=False style=0x46000000 rect=(1694,696)-(1694,696) 0x0 text=''
+  child 0x660D78 class=SysLink visible=False style=0x50000001 rect=(1694,696)-(1694,696) 0x0 text=''
+  child 0x350E6C class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,851)-(2172,908) 478x57 text=''
+  child 0xDD21AA class=Button visible=True style=0x5000200E rect=(1694,851)-(2172,908) 478x57 text='Check for updates'
+  child 0x4721DA class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,908)-(2172,980) 478x72 text=''
+  child 0x1D257C class=Button visible=True style=0x5000200E rect=(1694,908)-(2172,980) 478x72 text='Repair the Claude Code registration'
+  child 0x290C94 class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,980)-(2172,1037) 478x57 text=''
+  child 0x8618AC class=Button visible=True style=0x5000200E rect=(1694,980)-(2172,1037) 478x57 text='Register in a project for Claude Code...'
+  child 0x382210 class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,1037)-(2172,1109) 478x72 text=''
+  child 0x6C0D8E class=Button visible=True style=0x5000200E rect=(1694,1037)-(2172,1109) 478x72 text='Remove from a project for Claude Code...'
+  child 0x372578 class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,1109)-(2172,1181) 478x72 text=''
+  child 0x792384 class=Button visible=True style=0x5000200E rect=(1694,1109)-(2172,1181) 478x72 text='Repair the Codex registration'
+  child 0x6B2484 class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,1181)-(2172,1238) 478x57 text=''
+  child 0x740346 class=Button visible=True style=0x5000200E rect=(1694,1181)-(2172,1238) 478x57 text='Register in a project for Codex...'
+  child 0x61237C class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,1238)-(2172,1310) 478x72 text=''
+  child 0x3522B2 class=Button visible=True style=0x5000200E rect=(1694,1238)-(2172,1310) 478x72 text='Remove from a project for Codex...'
+  child 0x4F0CB4 class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,1310)-(2172,1367) 478x57 text=''
+  child 0x4921F8 class=Button visible=True style=0x5000200E rect=(1694,1310)-(2172,1367) 478x57 text='Open logs'
+  child 0x292552 class=CtrlNotifySink visible=True style=0x56000000 rect=(2104,1386)-(2172,1409) 68x23 text=''
+  child 0x7825AE class=Button visible=True style=0x50000001 rect=(2104,1386)-(2172,1409) 68x23 text='&Close'
+  child 0x7A255A class=CtrlNotifySink visible=True style=0x56000000 rect=(1652,1429)-(2172,1444) 520x15 text=''
+  child 0xDA144C class=SysLink visible=True style=0x50000001 rect=(1652,1429)-(2172,1444) 520x15 text='<a href="https://github.com/SixFive7/BrowserAI#readme">How BrowserAI works</a>'
+[01:08:30.750] WM_CLOSE posted=True
+[01:08:30.788] after close wait=exited
+[01:08:30.789] exit code 0 (0x0)
+[01:08:30.790] job: total processes 3, still active 0
+[01:08:31.300] desktop BrowserAI-render-06-stale-registrations-b3adf43f0cb64c4a90d55680589d8464 is gone (OpenDesktopW error 2)
+[01:08:31.303] render desktops remaining in WinSta0: 0

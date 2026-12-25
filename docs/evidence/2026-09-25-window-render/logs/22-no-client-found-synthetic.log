@@ -1,0 +1,32 @@
+[01:13:41.390] station=WinSta0 desktop=BrowserAI-render-22-no-client-found-synthetic-dbcf95727eb14f26b6de9a95e7510464
+[01:13:41.416] launched pid=46860 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\bin\synth\Synth.exe args=[no-client-found C:\Source\SixFive7\BrowserAI\.work\window-render\synth\lib C:\Source\SixFive7\BrowserAI\.work\window-render\i C:\Source\SixFive7\BrowserAI\.work\window-render\d\22 C:\Source\SixFive7\BrowserAI\.work\window-render\c\22] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\i
+[01:13:41.741] dialog=0x800D8E title='BrowserAI'
+[01:13:43.760] window dpi=96 monitor dpi=96 rect=(1634,812)-(2190,1238) 556x426
+[01:13:43.827] shot C:\Source\SixFive7\BrowserAI\.work\window-render\images\22-no-client-found-synthetic.png: flags=2 window=556x426 frame=542x419 dpi=96
+  child 0x4C240A class=DirectUIHWND visible=True style=0x56000000 rect=(1642,843)-(2182,1230) 540x387 text=''
+  child 0x642422 class=CtrlNotifySink visible=False style=0x46000000 rect=(1642,843)-(1642,843) 0x0 text=''
+  child 0x711806 class=ScrollBar visible=False style=0x50000001 rect=(1642,843)-(1642,843) 0x0 text=''
+  child 0x330E9C class=CtrlNotifySink visible=False style=0x46000000 rect=(1642,843)-(1642,843) 0x0 text=''
+  child 0x442428 class=ScrollBar visible=False style=0x50000000 rect=(1642,843)-(1642,843) 0x0 text=''
+  child 0x9624C4 class=CtrlNotifySink visible=False style=0x46000000 rect=(1694,910)-(1694,910) 0x0 text=''
+  child 0x3F232C class=ScrollBar visible=False style=0x50000001 rect=(1694,910)-(1694,910) 0x0 text=''
+  child 0xED2370 class=CtrlNotifySink visible=False style=0x46000000 rect=(1694,910)-(1694,910) 0x0 text=''
+  child 0x5921F8 class=ScrollBar visible=False style=0x50000000 rect=(1694,910)-(1694,910) 0x0 text=''
+  child 0x4522B2 class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,910)-(2172,1015) 478x105 text=''
+  child 0x12E2114 class=SysLink visible=True style=0x50000001 rect=(1694,910)-(2172,1015) 478x105 text='Installed in <a href="folder:C:\Source\SixFive7\BrowserAI\.work\window-render\i">C:\Source\SixFive7\BrowserAI\.work\window-render\i</a>\nBrowsers, sessions and logs in <a href="folder:C:\Source\SixFive7\BrowserAI\.work\window-render\d\22">C:\Source\SixFive7\BrowserAI\.work\window-render\d\22</a>\nServer: C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.Server.exe\n\nClaude Code: Claude Code was not found on this machine, so BrowserAI has not been registered with it.\nCodex: Codex was not found on this machine, so BrowserAI has not been registered with it.'
+  child 0x1C126A class=CtrlNotifySink visible=False style=0x46000000 rect=(1694,920)-(1694,920) 0x0 text=''
+  child 0x2F257C class=SysLink visible=False style=0x50000001 rect=(1694,920)-(1694,920) 0x0 text=''
+  child 0x8725AE class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,1030)-(2172,1087) 478x57 text=''
+  child 0x4A0CC8 class=Button visible=True style=0x5000200E rect=(1694,1030)-(2172,1087) 478x57 text='Check for updates'
+  child 0x5A21DA class=CtrlNotifySink visible=True style=0x56000000 rect=(1694,1087)-(2172,1144) 478x57 text=''
+  child 0x135241A class=Button visible=True style=0x5000200E rect=(1694,1087)-(2172,1144) 478x57 text='Open logs'
+  child 0x4A0FE2 class=CtrlNotifySink visible=True style=0x56000000 rect=(2104,1163)-(2172,1186) 68x23 text=''
+  child 0x5B2322 class=Button visible=True style=0x50000001 rect=(2104,1163)-(2172,1186) 68x23 text='&Close'
+  child 0x3924CA class=CtrlNotifySink visible=True style=0x56000000 rect=(1652,1206)-(2172,1221) 520x15 text=''
+  child 0x4825F4 class=SysLink visible=True style=0x50000001 rect=(1652,1206)-(2172,1221) 520x15 text='<a href="https://github.com/SixFive7/BrowserAI#readme">How BrowserAI works</a>'
+[01:13:43.834] WM_CLOSE posted=True
+[01:13:43.871] after close wait=exited
+[01:13:43.871] exit code 0 (0x0)
+[01:13:43.872] job: total processes 1, still active 0
+[01:13:44.375] desktop BrowserAI-render-22-no-client-found-synthetic-dbcf95727eb14f26b6de9a95e7510464 is gone (OpenDesktopW error 2)
+[01:13:44.377] render desktops remaining in WinSta0: 0

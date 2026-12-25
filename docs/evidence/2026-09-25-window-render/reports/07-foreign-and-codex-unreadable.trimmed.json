@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 3,
+  "product": "BrowserAI",
+  "version": "1.1.1-alpha.0.127",
+  "writtenAt": "2026-09-25T01:08:35.2079004+02:00",
+  "apartment": "STA",
+  "installRoot": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\i",
+  "dataRoot": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\d\\07",
+  "serverCommand": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\i\\current\\BrowserAI.Server.exe",
+  "serverRefusal": null,
+  "status": "Another BrowserAI is registered with Claude Code at 'D:\\Tools\\BrowserAI.app\\current\\BrowserAI.Server.exe'. Nothing here will change it. '%USERPROFILE%\\.codex\\plugins\\.plugin-appserver\\codex.exe mcp list --json' could not be read (it exited 1), so what is registered in Codex is unknown. This is not the same as nothing being registered.",
+  "lastUpdateCheck": null,
+  "clients": [
+    {
+      "key": "claude-code",
+      "displayName": "Claude Code",
+      "clientPath": "%USERPROFILE%\\.local\\bin\\claude.exe",
+      "clientFound": true,
+      "status": "Another BrowserAI is registered with Claude Code at 'D:\\Tools\\BrowserAI.app\\current\\BrowserAI.Server.exe'. Nothing here will change it.",
+      "projectDirectory": "C:\\Source\\SixFive7\\BrowserAI",
+      "userScope": {
+        "scope": "User",
+        "file": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\c\\07\\.claude.json",
+        "command": "D:\\Tools\\BrowserAI.app\\current\\BrowserAI.Server.exe",
+        "ownership": "Foreign",
+        "unreadable": null
+      },
+      "projectScope": {
+        "scope": "Project",
+        "file": "C:\\Source\\SixFive7\\BrowserAI\\.mcp.json",
+        "command": null,
+        "ownership": "Absent",
+        "unreadable": null
+      }
+    },
+    {
+      "key": "codex",
+      "displayName": "Codex",
+      "clientPath": "%USERPROFILE%\\.codex\\plugins\\.plugin-appserver\\codex.exe",
+      "clientFound": true,
+      "status": "'%USERPROFILE%\\.codex\\plugins\\.plugin-appserver\\codex.exe mcp list --json' could not be read (it exited 1), so what is registered in Codex is unknown. This is not the same as nothing being registered.",
+      "projectDirectory": null,
+      "userScope": {
+        "scope": "User",
+        "file": "CODEX_HOME's own config.toml",
+        "command": null,
+        "ownership": "Absent",
+        "unreadable": "'%USERPROFILE%\\.codex\\plugins\\.plugin-appserver\\codex.exe mcp list --json' could not be read (it exited 1), so what is registered in Codex is unknown. This is not the same as nothing being registered."
+      },
+      "projectScope": null
+    }
+  ]
+}

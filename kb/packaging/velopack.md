@@ -434,6 +434,56 @@ during the forward update. Rollback fires the same obsolete/updated/restarted
 hooks; from the app's view it is an ordinary update. `restartArgs` pass through,
 but **the relaunched app does not inherit the caller's stdio.** `[FLOATS]`
 
+### What a check offers, one feed at a time -- measured 2026-12-25
+
+`[FLOATS]` on Velopack **1.2.161**, .NET 11.0.1. `CheckForUpdatesAsync` against a folder feed,
+with everything held still but the feed and `AllowVersionDowngrade`: 16 cells, three runs,
+the same answers and the same log lines each time.
+
+| Installed | The feed's full releases | Option off | Option on |
+|---|---|---|---|
+| 2.0.0 | 2.1.0 | 2.1.0 | 2.1.0 |
+| 2.0.0 | 2.0.0 | nothing | nothing |
+| 2.0.0 | 1.1.0 | nothing | ⚠️ **1.1.0, `IsDowngrade`** |
+| 2.0.0 | 1.0.0 and 1.1.0 | nothing | ⚠️ **1.1.0, `IsDowngrade`** |
+| 2.0.0 | 1.1.0 and 2.1.0 | 2.1.0 | 2.1.0 |
+| 2.1.0-alpha.0.5 | 2.0.0 | nothing | ⚠️ **2.0.0, `IsDowngrade`** |
+| 2.0.0 | a manifest that lists nothing | nothing | nothing |
+| 2.0.0 | no manifest and no package | nothing | nothing |
+
+**The option alone decides it.** The check takes the feed's highest full release and compares
+it with the installed version; a lower one is offered whenever the option is on, with no
+deltas, and the only thing that tells it from an update is `UpdateInfo.IsDowngrade`
+(`UpdateManager.cs:139-155` at the tag, read the same day). Eight runs at 1.2.158 on 2026-09-25
+found the same, and their rig was not kept.
+
+**So BrowserAI goes back by itself when the feed does.** `VelopackUpdateClient` sets the option,
+on purpose, since `928843a` of 2026-08-16: it is the client half of the rollback above. The feed is
+the release GitHub calls *Latest*, so an installed BrowserAI is offered an older version when
+
+- a release is republished as a rollback, `New-Release.ps1 -RollbackRepublish`, which is what it is for;
+- *Latest* moves back by hand: a newer release deleted, made a draft or marked a pre-release;
+- a new release for an older line becomes *Latest*, which GitHub does by default.
+
+A pre-release build, the table's sixth row, checks a folder and never the release feed, by
+BrowserAI's own rule (`BackgroundUpdates`), so the feed cannot take it back.
+What is offered is then downloaded, staged and installed as any other version is, and since 2026-10-10 the
+update page and the toast say that it is older. That it stays on is the maintainer's Q308 a
+([`DECISIONS.md`](../../DECISIONS.md)), and [the hazard index](../../HAZARDS.md#hazard-index)
+carries it as an open row.
+
+⚠️ **A folder with nothing in it answers as an up-to-date one does.** With no
+`releases.win.json` and no package the check returns nothing and throws nothing; what tells the
+two apart is Velopack's own log, a warning, `No local feed found at '...', will search for *.nupkg
+in directory '...'`, and then `No remote full releases found.` A person sees *up to date*: the
+configuration window of 2026-09-25 said so
+([the picture](../../docs/evidence/2026-09-25-window-render/images/13b-update-empty-directory-feed-reads-up-to-date.png)).
+This is a local folder; [a feed over HTTP has no such fallback](#nothing-anywhere-reads-releases-or-assetschanneljson-from-a-release----measured-2026-09-23).
+
+**How to re-establish it:** build and run
+[`docs/probes/2026-12-25-feed-offer`](../../docs/probes/2026-12-25-feed-offer/README.md), which
+installs nothing and reaches no network, and compare its 16 lines with the table.
+
 ## The update lane, end to end against a real feed
 
 Everything here was run while building

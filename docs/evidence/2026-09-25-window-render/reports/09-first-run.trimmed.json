@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 3,
+  "product": "BrowserAI",
+  "version": "1.1.1-alpha.0.127",
+  "writtenAt": "2026-09-25T01:08:42.1917152+02:00",
+  "apartment": "STA",
+  "installRoot": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\i",
+  "dataRoot": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\d\\09",
+  "serverCommand": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\i\\current\\BrowserAI.Server.exe",
+  "serverRefusal": null,
+  "status": "Registered for all your Claude Code projects. Registered for all your Codex projects.",
+  "lastUpdateCheck": null,
+  "clients": [
+    {
+      "key": "claude-code",
+      "displayName": "Claude Code",
+      "clientPath": "%USERPROFILE%\\.local\\bin\\claude.exe",
+      "clientFound": true,
+      "status": "Registered for all your Claude Code projects.",
+      "projectDirectory": "C:\\Source\\SixFive7\\BrowserAI",
+      "userScope": {
+        "scope": "User",
+        "file": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\c\\09\\.claude.json",
+        "command": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\i\\current\\BrowserAI.Server.exe",
+        "ownership": "OursAndPresent",
+        "unreadable": null
+      },
+      "projectScope": {
+        "scope": "Project",
+        "file": "C:\\Source\\SixFive7\\BrowserAI\\.mcp.json",
+        "command": null,
+        "ownership": "Absent",
+        "unreadable": null
+      }
+    },
+    {
+      "key": "codex",
+      "displayName": "Codex",
+      "clientPath": "%USERPROFILE%\\.codex\\plugins\\.plugin-appserver\\codex.exe",
+      "clientFound": true,
+      "status": "Registered for all your Codex projects.",
+      "projectDirectory": null,
+      "userScope": {
+        "scope": "User",
+        "file": "CODEX_HOME's own config.toml",
+        "command": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\i\\current\\BrowserAI.Server.exe",
+        "ownership": "OursAndPresent",
+        "unreadable": null
+      },
+      "projectScope": null
+    }
+  ]
+}

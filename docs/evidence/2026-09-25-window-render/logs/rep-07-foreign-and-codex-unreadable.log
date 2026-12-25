@@ -1,0 +1,7 @@
+[01:08:35.034] station=WinSta0 desktop=BrowserAI-render-rep-07-foreign-and-codex-unreadable-1c6e0c72f2d3422bae9403dde51f9bdc
+[01:08:35.062] launched pid=81472 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[--report C:\Source\SixFive7\BrowserAI\.work\window-render\reports\07-foreign-and-codex-unreadable.json] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\i
+[01:08:35.229] waitexit=exited
+[01:08:35.229] exit code 0 (0x0)
+[01:08:35.230] job: total processes 3, still active 0
+[01:08:35.737] desktop BrowserAI-render-rep-07-foreign-and-codex-unreadable-1c6e0c72f2d3422bae9403dde51f9bdc is gone (OpenDesktopW error 2)
+[01:08:35.739] render desktops remaining in WinSta0: 0

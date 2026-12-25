@@ -1,0 +1,7 @@
+[01:08:27.675] station=WinSta0 desktop=BrowserAI-render-rep-05-everything-registered-9561c38e24ae401b88ca8d38925eeaa1
+[01:08:27.704] launched pid=5304 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[--report C:\Source\SixFive7\BrowserAI\.work\window-render\reports\05-everything-registered.json] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\p\05\myrepo
+[01:08:28.010] waitexit=exited
+[01:08:28.011] exit code 0 (0x0)
+[01:08:28.012] job: total processes 5, still active 0
+[01:08:28.520] desktop BrowserAI-render-rep-05-everything-registered-9561c38e24ae401b88ca8d38925eeaa1 is gone (OpenDesktopW error 2)
+[01:08:28.522] render desktops remaining in WinSta0: 0

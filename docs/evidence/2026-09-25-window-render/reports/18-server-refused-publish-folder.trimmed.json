@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 3,
+  "product": "BrowserAI",
+  "version": "1.1.1-alpha.0.130",
+  "writtenAt": "2026-09-25T01:10:16.9420226+02:00",
+  "apartment": "STA",
+  "installRoot": null,
+  "dataRoot": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\d\\18",
+  "serverCommand": null,
+  "serverRefusal": "'C:\\Source\\SixFive7\\BrowserAI\\src\\BrowserAI.App\\bin\\Release\\net10.0-windows\\win-x64\\publish\\BrowserAI.exe' is not inside a 'current' directory, so it is not the binary an installed BrowserAI serves stdio from. The execution stub sits beside that directory, is compiled as a Windows-subsystem binary and exits in 59 ms without waiting -- a client registered against it sees its MCP server die at the handshake. Nothing is registered.",
+  "status": "Not registered for your Claude Code projects. Not registered for your Codex projects.",
+  "lastUpdateCheck": null,
+  "clients": [
+    {
+      "key": "claude-code",
+      "displayName": "Claude Code",
+      "clientPath": "%USERPROFILE%\\.local\\bin\\claude.exe",
+      "clientFound": true,
+      "status": "Not registered for your Claude Code projects.",
+      "projectDirectory": "C:\\Source\\SixFive7\\BrowserAI",
+      "userScope": {
+        "scope": "User",
+        "file": "C:\\Source\\SixFive7\\BrowserAI\\.work\\window-render\\c\\18\\.claude.json",
+        "command": null,
+        "ownership": "Absent",
+        "unreadable": null
+      },
+      "projectScope": {
+        "scope": "Project",
+        "file": "C:\\Source\\SixFive7\\BrowserAI\\.mcp.json",
+        "command": null,
+        "ownership": "Absent",
+        "unreadable": null
+      }
+    },
+    {
+      "key": "codex",
+      "displayName": "Codex",
+      "clientPath": "%USERPROFILE%\\.codex\\plugins\\.plugin-appserver\\codex.exe",
+      "clientFound": true,
+      "status": "Not registered for your Codex projects.",
+      "projectDirectory": null,
+      "userScope": {
+        "scope": "User",
+        "file": "CODEX_HOME's own config.toml",
+        "command": null,
+        "ownership": "Absent",
+        "unreadable": null
+      },
+      "projectScope": null
+    }
+  ]
+}

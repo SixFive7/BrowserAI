@@ -1,0 +1,11 @@
+Error: failed to load bootstrap configuration
+
+Caused by:
+    0: C:\Source\SixFive7\BrowserAI\.work\window-render\x\07\config.toml:1:23: unclosed table, expected `]`
+    1: TOML parse error at line 1, column 23
+         |
+       1 | [mcp_servers.browserai
+         |                       ^
+       unclosed table, expected `]`
+       
+exit=1

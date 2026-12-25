@@ -289,6 +289,16 @@ spellings `ProcessSelection` keys on, by a search that found two of them on line
 `observe.ps1`, the positive control: it starts Codex by the path it is given, and Codex starts
 the stand-ins. **It adds nothing to what the scan would flag.**
 
+*Added 2026-12-25.* **Forty-eight**, counted as its subdirectories, when
+[`2026-09-25-window-render`](2026-09-25-window-render/README.md) arrived from the scratch folder
+it had stood in since 2026-09-25, and
+[`2026-12-25-feed-offer`](2026-12-25-feed-offer/README.md) with the measurement of what an update
+check offers. Their four code files carry none of the eight spellings `ProcessSelection` keys
+on, by a search that found two of them in `observe.ps1`, the positive control, so the scan has
+nothing to read in them and they were not put to the scan: the first knows its window by the
+process id it started, and the second starts nothing. **They add nothing to what the scan would
+flag.**
+
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
 call `GetProcessesByName`, over a literal watch list, which is *matching and
@@ -378,3 +388,5 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-10-13-restore-stall`](2026-10-13-restore-stall/README.md) | A session resumed through BrowserAI after the local server of its last page ended: how often and how long its first start waits, in Firefox and in Chromium, beside a resume whose server still answers, and where a stalled start waits, read from Playwright's protocol log and Firefox's own logs in a replay of the profile it started from. Written 2026-10-13 and not yet run. ⚠️ *Added 2026-10-13 by addition:* run the same day, three measuring batches and two of replays, with [the evidence](../evidence/2026-10-13-restore-stall/README.md) | |
 | [`2026-10-13-blank-page`](2026-10-13-blank-page/README.md) | A Firefox profile resumed with Playwright's blank page kept, the maintainer's 161: which tab Firefox selects, when each reopened tab is listed, whether closing the blank page leaves the reopened tabs and a context that answers, and what the next resume reopens; and the reproduction for the report to Playwright, through `playwright-core` alone, with the report's two scripts run as written, [microsoft/playwright#43341](https://github.com/microsoft/playwright/issues/43341) ([evidence](../evidence/2026-10-13-blank-page/README.md)) | |
 | [`2026-12-21-codex-time-limits`](2026-12-21-codex-time-limits/README.md) | Codex's limits through `codex app-server` against stand-ins that answer late: a call held past the default limit and the cancellation that follows it, both limits raised and lowered, progress against a set limit, and a server slow to start, started twice, with a heartbeat that tells the two starts apart | |
+| [`2026-09-25-window-render`](2026-09-25-window-render/README.md) | A program's window drawn on a private desktop: started there in a job, drawn with `PrintWindow`, pressed and closed by message, with every child window listed; and the 24 states of the configuration window it was written for, deleted on 2026-10-03 | |
+| [`2026-12-25-feed-offer`](2026-12-25-feed-offer/README.md) | What Velopack's update check offers an installed version, one folder feed at a time, with `AllowVersionDowngrade` off and on: a newer, an equal and an older release, a pre-release above the latest one, an empty manifest and no manifest | |

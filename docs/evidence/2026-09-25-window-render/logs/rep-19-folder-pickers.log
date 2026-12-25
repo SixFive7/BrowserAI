@@ -1,0 +1,7 @@
+[01:10:27.824] station=WinSta0 desktop=BrowserAI-render-rep-19-folder-pickers-dc94b433c3f949f48a5c164c1b6f4c0f
+[01:10:27.850] launched pid=103124 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[--report C:\Source\SixFive7\BrowserAI\.work\window-render\reports\19-folder-pickers.json] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\i
+[01:10:28.007] waitexit=exited
+[01:10:28.007] exit code 0 (0x0)
+[01:10:28.008] job: total processes 3, still active 0
+[01:10:28.512] desktop BrowserAI-render-rep-19-folder-pickers-dc94b433c3f949f48a5c164c1b6f4c0f is gone (OpenDesktopW error 2)
+[01:10:28.514] render desktops remaining in WinSta0: 0

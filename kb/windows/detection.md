@@ -1215,6 +1215,34 @@ consequence for a launch flag is measured in
 > machine is exactly as blind as it was; what changed is that a green run says
 > so.
 
+## A window on a desktop nobody sees is drawn in full, and a task dialog too tall for its screen scrolls its buttons away -- measured 2026-09-25
+
+**Drawing.** BrowserAI's configuration window, a task dialog, was started 25 times on a
+private desktop, one made with `CreateDesktopW` and never switched to, and drawn there with
+`PrintWindow` and `PW_RENDERFULLCONTENT` from a thread attached to that desktop. **All 27
+pictures came out whole at the first try**, two folder pickers among them, with nothing on
+the person's screen, and no desktop was left behind after any of the 46 runs of the pass.
+Buttons answered to posted messages: `TDM_CLICK_BUTTON` for the dialog, `IDCANCEL` for a
+picker. The dialog's DPI read 96, its monitor's, in each of the 17 runs that asked; no other
+scale was drawn. `[MACHINE]`
+
+**Overflow.** A task dialog with 40 two-line command links, 57 px each, stopped growing at
+488x2105 px, grew a scroll bar down its right side, and **put its own *Close* button and
+footer into the part that scrolls**: the button lay at y 2442 to 2465 and the footer at 2485
+to 2500, under a window that ended at y 2112. A person has to scroll past every link to reach
+the button; the title bar's own close button stays. Why it stopped at that height is not
+established, because no log of the pass names the screen's size. `[MACHINE]`
+
+**It bears on any window made of command links.** At 96 dpi the product's own pages were
+419 px tall with 2 links and 1,199 px with 12. The window itself was deleted on 2026-10-03
+(`9a98fc2b`), so nothing in BrowserAI shows this today.
+
+**How to re-establish it:** the tool in
+[`docs/probes/2026-09-25-window-render`](../../docs/probes/2026-09-25-window-render/README.md),
+on any program that opens a task dialog; for the overflow, one with more command links than
+the screen has room for. The pictures and every window's rectangles are in
+[the batch](../../docs/evidence/2026-09-25-window-render/README.md).
+
 ## Named mutexes and lock files
 
 Windows and .NET facts about cross-process locking, and the design lessons that
