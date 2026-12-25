@@ -389,19 +389,28 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `tests/`, and it names a path under `src/BrowserAI/Artifacts/` once the anchor is
       dropped, which is the control. The note at the marker says so. #4735 was closed unmerged
       by the stale bot on 2026-11-21, so `!.vscode/mcp.json` stays.
-- [ ] **Using every BrowserAI tool without asking, 231 b and 232 b: what RegisterAI 0.4.0
-      leaves.** Built 2026-12-21: every install, update and start of the background asks
-      RegisterAI for the approval where an app's entry for all of a person's projects differs
-      from BrowserAI's settings. RegisterAI 0.4.0,
-      read at its tag `v0.4.0`, sets it in Codex and reads it back there, and for Claude Code
-      it reports no reading, which two runs on scratch homes
-      [measured](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)
-      for Codex and Claude Code at user scope. A start acts on a reading and never on
-      the absence of one, so **Claude Code** is asked for nothing at a start. **What to do:** adopt
-      the RegisterAI release that reads and sets Claude Code's approval, and run a start on scratch
-      homes to see it asked for there at the first start. *Corrected 2026-12-25 (previously also a
-      project's entry, which keeps the approval it was written with): BrowserAI writes no project
-      entry since that day, [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).*
+- [ ] **RegisterAI 1.0.0 into the payload, which the code already reads for.** 231 b and 232 b
+      ask for every BrowserAI tool to be usable without asking in every app, and RegisterAI
+      0.4.0 did that in Codex alone. Since 2026-12-25 BrowserAI reads schema 2 and no other,
+      and reads, says and follows the approval RegisterAI 1.0.0 keeps in Claude Code's
+      `settings.json`. That release was not out that day, and more may change before it is: its
+      contract, changelog and code were read at its commit `693f41c`. **Until it is in the payload
+      every run of the suite is red**, because the payload's 0.4.0 writes schema 1. Red in a
+      filtered run of 2026-12-25 with 0.4.0, and green the same day with a build of that commit in
+      a scratch copy's payload: the session's end, which cannot tell whether the clients are
+      installed; `ThePayloadsRegisterAiWritesTheSchemaThisReaderReads`;
+      `ATestPackHandedBothHomesHandsExactlyThoseToRegisterAi`;
+      `ThePayloadsRegisterAiRegistersBrowserAiWithBothRealClients`;
+      `ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough`;
+      `ARealCodexThreadListsAtFirstConnectAndIsNeverRefused`;
+      `ABrowserAiRegisteredInCodexServesACallAndLeavesNothingThatHoldsAnUpdate`; and
+      `InstallingTwiceOverOneRootLeavesTheDataRootByteIdentical`. **What to do:** once 1.0.0 is
+      released, compare its changelog and its `describe` with what `RegisterAi.cs` reads and with
+      the suite's own `FakeClaudeSettings`, take it through [the review](UPSTREAM-REVIEW.md) like
+      any upstream, build the payload with it, run those arms, and measure on scratch homes what
+      it does with a rule of the person's and with a file it cannot use, into
+      [the kb](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)
+      beside 0.4.0's.
 - [x] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.

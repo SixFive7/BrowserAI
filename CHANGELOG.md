@@ -109,6 +109,13 @@ more* link to its detail; nothing else depends on it.
   browser call holds the session before they step to it, because a call lets go of the countdown
   only after its answer is sent.
 
+- ✅ **A gate sees a rule about BrowserAI left in Claude Code's own settings, or taken away.**
+  From 1.0.0 on RegisterAI writes that rule itself, in the folder `CLAUDE_CONFIG_DIR` names, else
+  in the person's own. The snapshot either side of every gate run lists the `allow`, `ask` and `deny`
+  rules of `~/.claude/settings.json` that name BrowserAI, and nothing else of that file, and a
+  difference stops the gate. A test holds every RegisterAI the suite or a build script starts to
+  scratch folders for both apps; one arm and the payload's build script named none.
+
 - ✅ **The RegisterAI payload arm signs its one GitHub API read in with the token `gh` holds.**
   Unsigned, the read counted against the 60 calls an hour GitHub gives one address, and in one
   gate run that hour was spent before the arm's call. The arm asks `gh auth token` and hands the
@@ -368,17 +375,25 @@ more* link to its detail; nothing else depends on it.
   settings say writes nothing at all. [`DECISIONS.md`](DECISIONS.md) has the decision, the
   maintainer's 229.
 
-- ✨ **Codex may use every BrowserAI tool without asking, from the first install on.**
-  BrowserAI asks RegisterAI to set each app's entry so that the app uses BrowserAI's tools without
-  asking a person first. RegisterAI 0.4.0 sets this in Codex, and in Claude Code it sets nothing
-  yet. One switch on the setup page turns it off for every app, which takes back the approval
-  BrowserAI gave, and on again; until a person uses it, it counts as on.
-  When Codex does not keep the approval, which RegisterAI reports as
-  `codex-settings-not-set`, BrowserAI asks once, and asks again only after Codex, the setting or
-  BrowserAI has changed. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 231 b
-  and 232 b. Where a rule in an app's own settings refuses BrowserAI's tools, the setup page says
-  that the app offers none of them and that the rule is the person's to take out, and BrowserAI
-  leaves it; each later start logs what the app's entry reads against what was asked.
+- ✨ **Claude Code and Codex may use every BrowserAI tool without asking, from the first install on.**
+  An install, an update and each start of BrowserAI give the approval where an app's own settings
+  give none. For Claude Code, BrowserAI writes one rule, `mcp__browserai__*`, under
+  `permissions.allow` in your own `settings.json`, which is in `.claude` in your user folder or in
+  the folder `CLAUDE_CONFIG_DIR` names, and leaves the rest of that file as it was. For Codex it
+  sets one line of BrowserAI's own entry. The rule goes out again with BrowserAI's entry, when you
+  switch Claude Code off on the setup page and when you uninstall BrowserAI.
+
+  One switch on the setup page, *Let apps use every BrowserAI tool without asking*, takes the
+  approval back from both apps while BrowserAI stays set up there, also one you wrote yourself,
+  and gives it again, which takes out an `ask` rule you wrote for BrowserAI alone. Until you use
+  that switch, it counts as on and takes out nothing of yours.
+
+  A rule of your own that refuses BrowserAI's tools, or that makes Claude Code ask before every
+  server's, wins, and BrowserAI leaves it there. The setup page says for each app what its
+  settings say now. When `settings.json` could not be read or written, the page says that with
+  the reason, and each start of BrowserAI tries again; when Codex does not keep the approval,
+  BrowserAI asks once, and again only after Codex, the setting or BrowserAI has changed.
+  [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 231 b and 232 b.
 
 - 🔧 **A test install sets BrowserAI up only in the Claude Code and Codex homes it was given.**
   The install hook reads `CLAUDE_CONFIG_DIR` and `CODEX_HOME` once, as the installer's environment

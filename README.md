@@ -98,7 +98,7 @@ Codex reads a project's own file only in a project you have trusted.
 **Claude Code approves by the server's name**, so while BrowserAI is set up in Claude Code for all
 your projects, its approval covers the `browserai` of such a file as well, and Claude Code asks
 before that file's tools again once BrowserAI is taken out. *Added 2026-12-25, from RegisterAI's
-own description of 1.0.0; not measured here.*
+own description of that approval; not measured here.*
 
 **To take BrowserAI out of a project**, delete its entry from the file by hand: in `.mcp.json` the
 entry `"browserai"` inside `"mcpServers"`, and in `.codex\config.toml` the table
