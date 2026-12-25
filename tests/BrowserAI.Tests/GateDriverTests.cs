@@ -471,6 +471,7 @@ internal sealed class GateDriverTests
 
         await CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", driver), Path.Combine(build, driver));
         await CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1"), Path.Combine(build, "Clearance-Of-This-Tree.ps1"));
+        await CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ScratchProcesses.ps1"), Path.Combine(build, "Get-ScratchProcesses.ps1"));
         await WriteStandInsAsync(build);
 
         // The lock and the test pack as the arm above has them, and a snapshot that is the

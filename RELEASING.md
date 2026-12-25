@@ -870,7 +870,10 @@ gate ran `claude mcp get`, which can write the file the gate exists to prove
 untouched.* ⚠️ *Added 2026-09-24 by addition, Q292: each client's reading is
 its `browserai` entry and nothing else of its file -- the maintainer's words
 verbatim: "Q292 a - Same for claude code". The Codex reading hashed the whole
-`config.toml`, which the Codex desktop app rewrites when it starts.* They are two files and not one for the reason
+`config.toml`, which the Codex desktop app rewrites when it starts.* ⚠️ *Added 2026-12-25
+by addition: it also names, as things that must be absent, a task of any test pack, a
+process running from the suite's scratch folder and the suite's own Start Menu shortcut
+([Testing](TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)).* They are two files and not one for the reason
 [Testing](TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)
 gives: a shared wrapper would run one instrument twice. Ordinary work uses the
 ordinary pair beside them, which is one run per shell and does **not** set the

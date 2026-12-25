@@ -31,6 +31,10 @@
       4. %TEMP%\velopack_BrowserAI.app -- present means an apply was interrupted.
       5. The Start Menu shortcut, by length and SHA-256, because Velopack names
          it after the pack TITLE and removes shortcuts by target.
+         AND THE SUITE'S OWN MUST BE ABSENT since 2026-12-25: the test pack is titled
+         `BrowserAI (suite)`, its uninstall removes that shortcut, and a test host ended
+         in the middle of a real-installer arm leaves it in the Start Menu.
+         `SuiteCoverageTests.TheClearanceNamesTheSuitesOwnShortcutLeftBehind` holds it.
       6. ~\.codex\config.toml -- ADDED 2026-09-24 with the Codex half of
          registration. The hooks register with Codex now, and `codex mcp add`
          has no scope flag: it writes whichever configuration CODEX_HOME names,
@@ -79,6 +83,23 @@
          and the SHA-256 of its stored definition, which must not move, and every
          `BrowserAI.app.test` task, of which there must be none.
          `SuiteCoverageTests.TheClearanceNamesATestPackTaskLeftBehind` holds it.
+         EVERY ID THAT EXTENDS THE SHIPPING ONE since 2026-12-25 (previously
+         `BrowserAI.app.test *`, with a space, which a task of an id such as
+         `BrowserAI.app.test.planted` does not match): a task whose name begins
+         `BrowserAI.app.` is a test pack's, whatever its id, and must be absent. The
+         shipping install's begins `BrowserAI.app sign-in` and is never among them.
+         AND NO PROCESS MAY RUN FROM THE SUITE'S SCRATCH FOLDER since 2026-12-25. The
+         Task Scheduler starts the background of a scratch install, so it is in no job
+         of the suite and outlives a test host that is ended, with the node and the
+         browser it started. Every process whose full image path lies under
+         %LOCALAPPDATA%\BrowserAI-test-scratch is named with its pid, its creation time
+         and that path, selected by the path and never by an image name, in
+         `build/Get-ScratchProcesses.ps1`; a process whose path Windows does not give
+         this user, an elevated one, is not seen. A run under way has such processes of
+         its own, so this reading says something only under the lock that keeps other
+         runs away, which is where a gate driver takes it.
+         `SuiteCoverageTests.TheClearanceNamesAProcessLeftRunningFromTheScratchFolder`
+         holds it.
 
       9. The toasts' activator under HKCU\Software\Classes -- ADDED 2026-10-10 with
          the maintainer's 9 a. The install and update hooks register a COM class for
@@ -233,6 +254,14 @@ else {
     $out += 'StartMenu BrowserAI.lnk ABSENT'
 }
 
+# The suite's own, which Velopack names after the test pack's title.
+$suiteShortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\BrowserAI (suite).lnk'
+$suiteShortcutLeft = Test-Path -LiteralPath $suiteShortcut
+$out += ('StartMenu BrowserAI (suite).lnk: ' + $(if ($suiteShortcutLeft) { 'PRESENT <<< MUST BE ABSENT' } else { 'ABSENT' }))
+if ($suiteShortcutLeft) {
+    $out += ('  remove with: Remove-Item -LiteralPath {0}' -f (Quote $suiteShortcut))
+}
+
 # 6. The Codex registration: the browserai entry of ~/.codex/config.toml and
 # nothing else in that file (Q292 a). The whole file was hashed until
 # 2026-09-24, and the Codex desktop app rewrites it when it starts, so a gate
@@ -365,8 +394,9 @@ else {
 # the root's key, and the uninstall hook removes it; the suite's test pack runs
 # those hooks from scratch roots in every gate. So the real install's task, if
 # there is one, must come out of a run byte-identical, and no task under the test
-# pack's id may be left. Read through the scheduler's own COM object, which only
-# reads here; each task by name and the SHA-256 of the definition it stores.
+# pack's id may be left, nor under any other id that extends the shipping one, which
+# is how a planted build derives its own. Read through the scheduler's own COM object,
+# which only reads here; each task by name and the SHA-256 of the definition it stores.
 $out += '--- Task Scheduler root folder, the sign-in tasks ---'
 try {
     $scheduler = New-Object -ComObject Schedule.Service
@@ -380,11 +410,22 @@ try {
         $digest = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::Unicode.GetBytes([string] $task.Xml)))
         $out += ('  {0} sha256={1}' -f $task.Name, $digest)
     }
-    $testTasks = @($all | Where-Object { $_.Name -like 'BrowserAI.app.test *' } | Sort-Object Name)
-    $out += '  BrowserAI.app.test tasks: ' + $(if ($testTasks.Count -gt 0) { ($testTasks.Name -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
+    $testTasks = @($all | Where-Object { $_.Name -like 'BrowserAI.app.*' } | Sort-Object Name)
+    $out += '  tasks of a test pack, BrowserAI.app.*: ' + $(if ($testTasks.Count -gt 0) { ($testTasks.Name -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
     foreach ($task in $testTasks) {
         $out += ('  remove with: Unregister-ScheduledTask -TaskPath ''\'' -TaskName {0} -Confirm:$false' -f (Quote $task.Name))
     }
+}
+catch {
+    $out += "  UNREADABLE: $($_.Exception.Message)"
+}
+
+# And what such a task starts: a process running from the suite's scratch folder. The
+# listing is a script of its own, because it reads processes and this one compares the
+# names of tasks and files, and NeverByImageNameTests refuses the two in one file.
+$out += '--- processes running from %LOCALAPPDATA%\BrowserAI-test-scratch ---'
+try {
+    $out += @(& (Join-Path $PSScriptRoot 'Get-ScratchProcesses.ps1'))
 }
 catch {
     $out += "  UNREADABLE: $($_.Exception.Message)"

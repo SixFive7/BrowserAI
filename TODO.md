@@ -133,9 +133,12 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 ### Small fixes, ready once decided or scheduled
 
-- [ ] **Clearance reading 8 matches two task-name patterns only**,
+- [x] **Clearance reading 8 matches two task-name patterns only**,
       `BrowserAI.app sign-in *` and `BrowserAI.app.test *`, so a leftover
-      `BrowserAI.app.test.planted` task passes unseen.
+      `BrowserAI.app.test.planted` task passes unseen. *Done 2026-12-25: every task
+      whose name begins `BrowserAI.app.` must be absent, and the snapshot also names a
+      process left running from the suite's scratch folder and the suite's own Start
+      Menu shortcut ([Testing](TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)).*
 - [x] **`SignInStepTests`' stand-ins lack the scan-visible wait** that
       `PlantedProcess` has. *Done by deletion 2026-10-08: the sign-in step and
       `SignInStepTests` are deleted with the one-binary build (S a), and the task

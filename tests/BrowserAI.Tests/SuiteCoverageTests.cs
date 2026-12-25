@@ -2344,6 +2344,14 @@ internal sealed partial class SuiteCoverageTests
     /// <c>finally</c>. The second snapshot, after the removal, is the positive control
     /// for the first: a reading that could only ever print a name would pass that half.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>And a task under an id that extends the test pack's, since 2026-12-25</b>, which is
+    /// how a planted build derives one: <c>BrowserAI.app.test.planted</c> was in a gate's
+    /// <c>Releases\test-pack</c> on 2026-09-25, and the pattern this reading had, the test pack's
+    /// id and a space, passed its task unseen. Watched red against that pattern, which named the
+    /// first task and not the second. The shipping install's own task is in the scheduler of a
+    /// machine that has one, and is never on this line.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -2351,33 +2359,54 @@ internal sealed partial class SuiteCoverageTests
     {
         using var root = await ScratchDirectory.CreateAsync("clearance-task");
 
-        var name = BrowserAI.Registration.SignInTask.NameFor(ReleaseLayout.TestPackId, root.Path);
+        string[] names =
+        [
+            BrowserAI.Registration.SignInTask.NameFor(ReleaseLayout.TestPackId, root.Path),
+            BrowserAI.Registration.SignInTask.NameFor($"{ReleaseLayout.TestPackId}.planted", root.Path),
+        ];
         var definition = BrowserAI.Registration.SignInTask.DefinitionFor(
             Path.Combine(root.Path, "current", "BrowserAI.exe"),
             BrowserAI.Interop.NamedPipes.CurrentUserSid(),
             root.Path);
 
-        string left;
+        string flag;
+        List<string> removals;
 
         try
         {
-            var registered = await BrowserAI.Registration.ScheduledTasks.Instance.RegisterAsync(name, definition);
+            foreach (var name in names)
+            {
+                // Nothing of this name is there: its root is a folder this arm just made.
+                var registered = await BrowserAI.Registration.ScheduledTasks.Instance.RegisterAsync(name, definition);
 
-            await Assert.That(registered.Change).IsEqualTo(BrowserAI.Registration.TaskChange.Registered).Because(registered.Detail);
+                await Assert.That(registered.Change).IsEqualTo(BrowserAI.Registration.TaskChange.Registered).Because(registered.Detail);
+            }
 
-            left = await TaskReadingAsync();
+            (flag, removals) = await TaskReadingAsync();
         }
         finally
         {
-            _ = await BrowserAI.Registration.ScheduledTasks.Instance.RemoveAsync(name);
+            foreach (var name in names)
+            {
+                _ = await BrowserAI.Registration.ScheduledTasks.Instance.RemoveAsync(name);
+            }
         }
 
-        await Assert.That(left).Contains(name);
-        await Assert.That(left).Contains("MUST BE ABSENT");
+        await Assert.That(flag).Contains("MUST BE ABSENT");
+        await Assert.That(flag).DoesNotContain($"{ReleaseLayout.PackId} sign-in ").Because("the shipping install's own task is never a test pack's");
 
-        var gone = await TaskReadingAsync();
+        foreach (var name in names)
+        {
+            await Assert.That(flag).Contains(name);
+            await Assert.That(removals).Contains($@"  remove with: Unregister-ScheduledTask -TaskPath '\' -TaskName '{name}' -Confirm:$false");
+        }
 
-        await Assert.That(gone).DoesNotContain(name);
+        var (gone, _) = await TaskReadingAsync();
+
+        foreach (var name in names)
+        {
+            await Assert.That(gone).DoesNotContain(name);
+        }
     }
 
     /// <summary>
@@ -2559,25 +2588,16 @@ internal sealed partial class SuiteCoverageTests
         }
     }
 
-    /// <summary>Runs the clearance script and returns its test-pack task line.</summary>
-    /// <returns>The line.</returns>
-    private static async Task<string> TaskReadingAsync()
+    /// <summary>Runs the clearance script and returns its line on the test packs' tasks and the removal lines under it.</summary>
+    /// <returns>The line, and one removal line per task.</returns>
+    private static async Task<(string Flag, List<string> Removals)> TaskReadingAsync()
     {
-        var tag = $"suite-task-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
+        var lines = await SnapshotAsync("suite-task");
+        var at = lines.FindIndex(line => line.StartsWith("  tasks of a test pack, BrowserAI.app.*: ", StringComparison.Ordinal));
 
-        await RunTheClearanceScriptAsync(["-Tag", tag]);
+        await Assert.That(at).IsGreaterThan(0).Because(string.Join("\n", lines));
 
-        try
-        {
-            var lines = await File.ReadAllLinesAsync(snapshot);
-
-            return lines.Single(line => line.StartsWith($"  {ReleaseLayout.TestPackId} tasks: ", StringComparison.Ordinal));
-        }
-        finally
-        {
-            File.Delete(snapshot);
-        }
+        return (lines[at], [.. lines.Skip(at + 1).TakeWhile(line => line.StartsWith("  remove with: ", StringComparison.Ordinal))]);
     }
 
     /// <summary>A <c>.claude.json</c> carrying a BrowserAI entry among other things.</summary>

@@ -436,6 +436,26 @@ entry of the user PATH under the suite's scratch folder is one of those readings
 `GateDriverTests.ADriverRunsNothingWhileTheUserPathHoldsAnEntryUnderTheSuitesScratchFolder`
 holds all four drivers over the real script, run beside each one over a scratch key.
 
+*Added 2026-12-25 by addition:* **three more of the things a run can leave behind are
+readings, each marked `MUST BE ABSENT` with a `remove with:` line.**
+
+- **A task of any test pack.** Every logon task whose name begins `BrowserAI.app.` is one,
+  whatever the id a pack was given, `BrowserAI.app.test.planted` included; the shipping
+  install's begins `BrowserAI.app sign-in` and is never among them. *Previously
+  `BrowserAI.app.test *`, with a space, which a derived id does not match.*
+  `SuiteCoverageTests.TheClearanceNamesATestPackTaskLeftBehind` plants one of each.
+- **A process running from `%LOCALAPPDATA%\BrowserAI-test-scratch`**, where the
+  real-installer arms install. The Task Scheduler starts the background of such an install,
+  so it is in no job of the suite and outlives a test host that is ended. The reading gives
+  its pid, its creation time and its path, and chooses it by that path
+  (`build/Get-ScratchProcesses.ps1`); its removal line ends the pid only while both still
+  match. `SuiteCoverageTests.TheClearanceNamesAProcessLeftRunningFromTheScratchFolder`
+  leaves one and runs that line. **It says something only under the installer lock**, which
+  a driver holds from before its first snapshot to its end: a snapshot taken by hand while a
+  run is under way names that run's own processes.
+- **The suite's own Start Menu shortcut, `BrowserAI (suite).lnk`**, which its uninstall
+  removes. `SuiteCoverageTests.TheClearanceNamesTheSuitesOwnShortcutLeftBehind` holds it.
+
 ⚠️ **Between two runs, wait for `.work\test-scratch` to be released, not
 for the first run to report.** *Added 2026-09-15.* A test host that has printed
 its summary has not necessarily let go: on the 2026-09-15 release gate, **137
