@@ -378,7 +378,7 @@ internal sealed class RegistrationBudgetTests
         using var scratch = await ScratchDirectory.CreateAsync("budget-drain");
 
         var documentPath = Path.Combine(scratch.Path, "document.json");
-        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
+        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":2,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
         var probe = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
         var hold = (drain * 2).TotalSeconds.ToString(CultureInfo.InvariantCulture);

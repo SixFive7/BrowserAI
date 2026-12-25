@@ -8,8 +8,8 @@ namespace BrowserAI.Tests.Harness;
 
 /// <summary>
 /// RegisterAI in process: it reads the command line BrowserAI builds, decides the way
-/// RegisterAI decides, keeps the entries in memory, and answers with a schema-1
-/// document. Every call is recorded.
+/// RegisterAI decides, keeps the entries in memory, and answers with a document
+/// of RegisterAI 1.0.0's schema, 2. Every call is recorded.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -40,7 +40,8 @@ namespace BrowserAI.Tests.Harness;
 /// </para>
 /// <para>
 /// <b>User scope alone since 2026-12-25</b>, when BrowserAI's setup in one project went (235):
-/// a run that names another scope, or a project, throws, because no BrowserAI makes one.
+/// a run that names another scope, or a project, throws, because no BrowserAI makes one. The
+/// documents carry no <c>project</c> and no <c>path</c>, the two keys schema 2 took away.
 /// </para>
 /// </remarks>
 internal sealed class FakeRegisterAi : IRegisterAi
@@ -203,7 +204,6 @@ internal sealed class FakeRegisterAi : IRegisterAi
             ["error"] = null,
             ["server"] = new JsonObject { ["name"] = Option(arguments, "--name"), ["command"] = command, ["args"] = new JsonArray(), ["env"] = new JsonArray() },
             ["results"] = results,
-            ["path"] = null,
         };
 
         return new ToolRun(0, document.ToJsonString(), string.Empty, TimedOut: false, null);
@@ -243,7 +243,6 @@ internal sealed class FakeRegisterAi : IRegisterAi
             {
                 ["client"] = client,
                 ["scope"] = "user",
-                ["project"] = null,
                 ["clientPath"] = clientPath,
                 ["config"] = config,
             };
@@ -359,7 +358,6 @@ internal sealed class FakeRegisterAi : IRegisterAi
         {
             ["client"] = client,
             ["scope"] = "user",
-            ["project"] = null,
             ["clientPath"] = clientPath,
             ["config"] = config,
             ["before"] = before,

@@ -541,7 +541,7 @@ internal sealed partial class SuiteCoverageTests
     /// <summary>A run of RegisterAI that the wait stopped.</summary>
     private static Registration.ToolRun TimedOutRun { get; } = new(null, string.Empty, string.Empty, TimedOut: true, Failure: null);
 
-    /// <summary>A schema-1 status document, one result per client given.</summary>
+    /// <summary>A status document in the schema the reader reads, one result per client given.</summary>
     /// <param name="results">Each client's id, path and error.</param>
     /// <returns>The run that printed it.</returns>
     private static Registration.ToolRun StatusAnswer(params (string Client, string? Path, string? Error)[] results) =>

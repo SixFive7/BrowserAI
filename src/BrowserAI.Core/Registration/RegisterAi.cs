@@ -362,9 +362,13 @@ internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, I
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Schema 1 is the contract.</b> RegisterAI publishes it with <c>describe</c> and
-/// promises a new number for any key or word it renames or removes; new keys can
-/// arrive within a number, so everything not read here is ignored.
+/// <b>Schema 2 is the contract, and the only one read.</b> RegisterAI publishes it with
+/// <c>describe</c> and promises a new number for any key or word it renames or removes; new
+/// keys can arrive within a number, so everything not read here is ignored. The payload
+/// carries one RegisterAI, so a second number would be read for a program no install has.
+/// <i>Corrected 2026-12-25 (previously "Schema 1 is the contract."), for RegisterAI 1.0.0</i>,
+/// which took away the keys <c>project</c> and <c>path</c> and the words of the setup in one
+/// project and of the PATH; no key or word read here was among them.
 /// <c>RegisterAiTests.ThePayloadsRegisterAiWritesTheSchemaThisReaderReads</c> holds the
 /// shipped tool to it (Q350 a).
 /// </para>
@@ -376,7 +380,7 @@ internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, I
 internal static class ToolDocuments
 {
     /// <summary>The schema number this reader was written for.</summary>
-    public const int Schema = 1;
+    public const int Schema = 2;
 
     /// <summary>The keys every result carries that this reader needs, by verb.</summary>
     public static IReadOnlyList<string> StatusResultKeys { get; } = ["client", "clientPath", "config", "state", "command", "resolvesTo", "toolApproval", "advice", "error"];

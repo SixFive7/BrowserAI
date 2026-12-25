@@ -360,7 +360,7 @@ internal sealed class RegisterAiTests
         using var scratch = await ScratchDirectory.CreateAsync("registerai-lingering");
 
         var documentPath = Path.Combine(scratch.Path, "document.json");
-        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
+        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":2,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
         var probe = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
         var hold = (ProcessBounds.RegisterAiOutputDrain * 2).TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -393,11 +393,11 @@ internal sealed class RegisterAiTests
             new RegisterAiTool(Path.Combine(install.Path, "current", "payload", "registerai", "RegisterAI.exe")),
             new FakeRegisterAi { Answer = new ToolRun(null, string.Empty, string.Empty, TimedOut: true, null) },
             new FakeRegisterAi { Answer = new ToolRun(0, "not a document", "a warning", TimedOut: false, null) },
-            new FakeRegisterAi { Answer = new ToolRun(0, """{"tool":"registerai","schema":2,"exitCode":0,"results":[]}""", string.Empty, TimedOut: false, null) },
-            new FakeRegisterAi { Answer = new ToolRun(2, """{"tool":"registerai","schema":1,"verb":"register","exitCode":2,"error":"--frob is not an option.","results":[]}""", string.Empty, TimedOut: false, null) },
+            new FakeRegisterAi { Answer = new ToolRun(0, """{"tool":"registerai","schema":1,"exitCode":0,"results":[]}""", string.Empty, TimedOut: false, null) },
+            new FakeRegisterAi { Answer = new ToolRun(2, """{"tool":"registerai","schema":2,"verb":"register","exitCode":2,"error":"--frob is not an option.","results":[]}""", string.Empty, TimedOut: false, null) },
         ];
 
-        string[] reasons = ["is not there", "did not finish in time", "printed no document BrowserAI could read", "writes schema 2", "did not understand"];
+        string[] reasons = ["is not there", "did not finish in time", "printed no document BrowserAI could read", "writes schema 1, and this BrowserAI reads schema 2", "did not understand"];
 
         for (var index = 0; index < tools.Length; index++)
         {
@@ -639,11 +639,11 @@ internal sealed class RegisterAiTests
         await Assert.That(document!.For(RegistrationClient.ClaudeCode.ToolId)!.Before.State).IsEqualTo("absent");
 
         // The control: the same document under another schema number is refused.
-        var bumped = run with { Output = run.Output.Replace("\"schema\": 1", "\"schema\": 2", StringComparison.Ordinal) };
+        var bumped = run with { Output = run.Output.Replace($"\"schema\": {ToolDocuments.Schema}", $"\"schema\": {ToolDocuments.Schema + 1}", StringComparison.Ordinal) };
 
         await Assert.That(bumped.Output).IsNotEqualTo(run.Output);
         await Assert.That(ToolDocuments.TryRead(bumped, out _, out var refusal)).IsFalse();
-        await Assert.That(refusal).Contains("schema 2");
+        await Assert.That(refusal).Contains($"schema {ToolDocuments.Schema + 1}");
     }
 
     private static List<string> Required(JsonElement schema) =>
