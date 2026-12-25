@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
 using BrowserAI.Protocol;
@@ -168,10 +169,11 @@ internal static partial class JobProbe
         // is what says whether a bound is too tight or whether something is
         // broken, and it cannot be reconstructed from the runs that failed.
         var readyClock = Stopwatch.StartNew();
+        JsonNode childReport;
 
         try
         {
-            await WaitForFileAsync(readyFile, readyPatience);
+            childReport = await WaitForChildReportAsync(readyFile, readyPatience);
         }
         catch (TimeoutException failure)
         {
@@ -221,7 +223,7 @@ internal static partial class JobProbe
         // The plant of 95 c: one member of the walk ended between the second membership list
         // and its row, and held open past its exit, which is what a Chromium helper that
         // retires during the walk is while its parent still holds it.
-        using var ended = plant.EndsOneMember ? await EndOneMemberAsync(job, walk, readyFile, readyPatience) : null;
+        using var ended = plant.EndsOneMember ? await EndOneMemberAsync(job, walk, childReport, readyPatience) : null;
 
         var rows = new JsonArray();
         var escapees = 0;
@@ -276,7 +278,7 @@ internal static partial class JobProbe
                     ["pid"] = ended.ProcessId,
                     ["createdFileTime"] = ended.CreatedFileTime,
                 },
-            ["childReport"] = await ReadChildReportAsync(readyFile),
+            ["childReport"] = childReport,
         };
 
         await File.WriteAllTextAsync(Path.Combine(outputDirectory, "report.json"), report.ToJsonString(), new UTF8Encoding(false));
@@ -452,20 +454,6 @@ internal static partial class JobProbe
         return (0, (int)information.ProcessId);
     }
 
-    private static async Task<JsonNode?> ReadChildReportAsync(string readyFile)
-    {
-        try
-        {
-            return JsonNode.Parse(await File.ReadAllTextAsync(readyFile));
-        }
-#pragma warning disable CA1031 // A missing or malformed child report is reported as absent; the walk is the real evidence.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return null;
-        }
-    }
-
     /// <summary>
     /// Drains one of the child's pipes into a file beside the report.
     /// </summary>
@@ -579,14 +567,13 @@ internal static partial class JobProbe
     /// </remarks>
     /// <param name="job">The launcher's job.</param>
     /// <param name="walk">The walk the member must be part of.</param>
-    /// <param name="readyFile">The child's report, which names its grandchildren.</param>
+    /// <param name="childReport">The child's report, which names its grandchildren.</param>
     /// <param name="patience">How long the exit is waited for: the host's budget.</param>
     /// <returns>The ended member, still open.</returns>
-    private static async Task<EndedMember> EndOneMemberAsync(JobObject job, List<ProcessEntry> walk, string readyFile, TimeSpan patience)
+    private static async Task<EndedMember> EndOneMemberAsync(JobObject job, List<ProcessEntry> walk, JsonNode childReport, TimeSpan patience)
     {
-        var childReport = await ReadChildReportAsync(readyFile);
-        var named = childReport?["grandchildPids"]?.AsArray().FirstOrDefault()
-            ?? throw new InvalidOperationException($"The child's report at '{readyFile}' names no grandchild, so the plant has nothing to end.");
+        var named = childReport["grandchildPids"]?.AsArray().FirstOrDefault()
+            ?? throw new InvalidOperationException($"The child's report names no grandchild, so the plant has nothing to end: {childReport.ToJsonString()}");
         var processId = (int)named;
         var victim = walk.Find(entry => entry.ProcessId == processId);
 
@@ -634,21 +621,50 @@ internal static partial class JobProbe
         }
     }
 
-    private static async Task WaitForFileAsync(string path, TimeSpan patience)
+    /// <summary>Waits for the report the child writes once its own tree is up, and reads it.</summary>
+    /// <remarks>
+    /// <b>The report, and not the file, since 2026-12-25</b> (<i>previously a wait for the file
+    /// to exist, and a read about a second later that answered nothing for a file it could not
+    /// read</i>). A file exists before its writer has written it: PowerShell's
+    /// <c>Set-Content</c> makes it before the pipeline hands it anything. In a full run of that
+    /// day the arm over the gate drivers' PowerShell got no report that way and failed on the
+    /// missing value with no reason said. A file that never reads as a report runs the patience
+    /// out, and what the last read said is in the message.
+    /// </remarks>
+    /// <param name="path">The file the child writes.</param>
+    /// <param name="patience">How long the child gets.</param>
+    /// <returns>The report.</returns>
+    /// <exception cref="TimeoutException">No report could be read within the patience.</exception>
+    private static async Task<JsonNode> WaitForChildReportAsync(string path, TimeSpan patience)
     {
         var deadline = Stopwatch.StartNew();
+        string? unread = null;
 
         while (deadline.Elapsed < patience)
         {
             if (File.Exists(path))
             {
-                return;
+                try
+                {
+                    if (JsonNode.Parse(await File.ReadAllTextAsync(path)) is { } report)
+                    {
+                        return report;
+                    }
+
+                    unread = "it holds a JSON null";
+                }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    unread = failure.Message;
+                }
             }
 
             await Task.Delay(25);
         }
 
-        throw new TimeoutException($"The child never wrote '{path}'.");
+        throw new TimeoutException(unread is null
+            ? $"The child never wrote '{path}'."
+            : $"The child made '{path}', and it never read as a report: {unread}");
     }
 
     private static nint AssociateCompletionPort(JobObject job)

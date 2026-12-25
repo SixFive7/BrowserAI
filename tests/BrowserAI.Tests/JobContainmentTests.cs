@@ -365,6 +365,14 @@ internal sealed class JobContainmentTests
     /// could not reach fails the arm and never passes it vacuously.
     /// </para>
     /// <para>
+    /// <b>PowerShell makes the ready file empty before it starts its child and writes it 3 s
+    /// after</b>, since 2026-12-25, so every run of this arm meets a report that exists before
+    /// it is written. <c>Set-Content</c> leaves that gap by itself, and in a full run of that day
+    /// the launcher read the file inside it, reported no child and the arm failed on the missing
+    /// value. The launcher as it was reads once the tree has been still for a second, inside
+    /// the 3 s, and both arms were watched red against it.
+    /// </para>
+    /// <para>
     /// <b>Whatever PowerShell the search path names</b>, the way <c>GateDriverTests</c> runs
     /// the drivers: where that PowerShell is not packaged the launch is an ordinary one, held
     /// to the same claim.
@@ -387,7 +395,7 @@ internal sealed class JobContainmentTests
         var start = how is "process-start"
             ? $"$psi = [System.Diagnostics.ProcessStartInfo]::new('{ProbePath}'); $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.ArgumentList.Add('registerai-holder'); $psi.ArgumentList.Add('{hold}'); $p = [System.Diagnostics.Process]::Start($psi)"
             : $"$p = Start-Process -FilePath '{ProbePath}' -ArgumentList 'registerai-holder','{hold}' -NoNewWindow -PassThru";
-        var script = $"{start}; @{{ pwshPid = $PID; childPid = $p.Id }} | ConvertTo-Json -Compress | Set-Content -LiteralPath '{{ready}}' -NoNewline; $p.WaitForExit()";
+        var script = $"[System.IO.File]::WriteAllText('{{ready}}', ''); {start}; Start-Sleep -Seconds 3; @{{ pwshPid = $PID; childPid = $p.Id }} | ConvertTo-Json -Compress | Set-Content -LiteralPath '{{ready}}' -NoNewline; $p.WaitForExit()";
 
         var report = await RunAsync($"job-pwsh-{how}", shell!, ["-NoProfile", "-NonInteractive", "-Command", script], expectedMinimumProcesses: 3);
         var child = report["childReport"]!;
