@@ -198,7 +198,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       122, 127's window time, 140, 141, 152 and 163 to 166"):* every other row is
       re-taken, and rows 5 and 66 are stamped with it, from
       [`docs/evidence/2026-10-03-reverify-0.0.83`](docs/evidence/2026-10-03-reverify-0.0.83/README.md).
-- [ ] **Re-sync the upstream half of `.gitignore`, the part copied from github/gitignore's
+- [x] **Re-sync the upstream half of `.gitignore`, the part copied from github/gitignore's
       `VisualStudio.gitignore`.** Added 2026-11-17 by the maintainer's 175 a, in his words
       verbatim: *"175 a"*, which asked for this item and left the re-sync itself for later
       (option b was to do it that day). The note at `.gitignore`'s BrowserAI marker says the
@@ -221,6 +221,12 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       project half's `*.snk` and `*.pfx` rules stay whatever upstream does, and so does its
       `!.vscode/mcp.json` while [github/gitignore#4735](https://github.com/github/gitignore/pull/4735)
       is open.
+      *Done 2026-12-25 against upstream's HEAD `2dd7806f` of 2026-12-11, whose file has not
+      moved since the six changes above.* The two `artifacts` rules are anchored again with
+      their comment, `git check-ignore -v` names none of the tracked files under `src/` and
+      `tests/`, and it names a path under `src/BrowserAI/Artifacts/` once the anchor is
+      dropped, which is the control. The note at the marker says so. #4735 was closed unmerged
+      by the stale bot on 2026-11-21, so `!.vscode/mcp.json` stays.
 - [ ] **Using every BrowserAI tool without asking, 231 b and 232 b: what RegisterAI 0.4.0
       leaves.** Built 2026-12-21: every install, update and start of the background asks
       RegisterAI for the approval where an app's entry for all of a person's projects differs
