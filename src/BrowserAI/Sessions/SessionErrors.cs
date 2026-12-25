@@ -114,6 +114,20 @@ internal static class SessionErrors
     /// would reach the model.
     /// </para>
     /// <para>
+    /// ⚠️ <i>Added 2026-12-25 by addition, measured 2026-12-21 @ Claude Code
+    /// 2.1.353, the 2.1.281 reading above kept as measured:</i> on a re-dialled
+    /// connection the client now asks for the list within 2 ms of the
+    /// notification, 6/6 through <c>claude -p</c>, and only after the call this
+    /// sentence answers, which still arrives before any list, 6/6. The sentence
+    /// reached the model once as an <c>is_error</c> <c>tool_result</c> and the
+    /// retry was answered, 3/3 in the held runs. Whether its <i>do not assume it
+    /// refreshed anything</i> now understates what happens is open, which is the
+    /// risk re-verification row 153 names: whether the model is then shown the
+    /// list the client fetched was not measured, because both servers were the
+    /// same build. The runs are in <c>kb/mcp/protocol.md</c> and their wire
+    /// records in <c>docs/evidence/2026-12-21-q261-redial</c>.
+    /// </para>
+    /// <para>
     /// ⚠️ <b>It fires ONCE per connection and is never a wall.</b> A second call
     /// with no list behind it is forwarded normally. That is deliberate: refusing
     /// until a list arrives turns a working session into a failing one for as long

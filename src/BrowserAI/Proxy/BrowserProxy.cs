@@ -564,6 +564,18 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// a refresh. The retry itself was forwarded and answered 3/3.
     /// </para>
     /// <para>
+    /// ⚠️ <i>Added 2026-12-25 by addition, measured 2026-12-21 @ Claude Code
+    /// 2.1.353, the 2.1.281 reading above kept as measured:</i> on the same path
+    /// the client now asks for the list within 2 ms of the notification, 6/6
+    /// through <c>claude -p</c>, against this server's <c>"tools":{}</c>, and on a
+    /// connection held idle a second time 1.0 s after its handshake, 3/3. The call
+    /// still arrives before any list, 6/6, so the refusal still fires once and is
+    /// still what reaches the model, 3/3 in the held runs. Whether the model is
+    /// then shown the list the client fetched was not measured, because both
+    /// servers were the same build. The runs are in <c>kb/mcp/protocol.md</c> and
+    /// their wire records in <c>docs/evidence/2026-12-21-q261-redial</c>.
+    /// </para>
+    /// <para>
     /// <b>Three directions were dropped and the reasons are in
     /// <see cref="SessionErrors.ToolListPredatesThisServer"/>.</b> The
     /// notification alone moves Claude Code and is ignored by Codex; refusing
