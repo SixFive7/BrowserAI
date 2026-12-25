@@ -304,11 +304,13 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 /// <param name="ResolvesTo">The file that command resolves to.</param>
 /// <param name="ToolApproval">
 /// Whether the client runs the server's tools without asking, in RegisterAI's one word for
-/// every client: <c>approve</c>, <c>none</c> when the entry has no approval line, another word
-/// as the client has it, or <see langword="null"/> where this RegisterAI does not handle that
-/// client or scope, where there is no entry, and where it could not be read. <i>Added
-/// 2026-12-21 for RegisterAI 0.4.0, 231 b and 232 b; a RegisterAI before 0.4.0 writes no such
-/// member, which reads as <see langword="null"/>.</i>
+/// every client: <c>approve</c>, <c>none</c> when its settings say nothing, <c>ask</c> or
+/// <c>deny</c> when a rule of the person's makes it ask or refuses them, another word as the
+/// client has it, or <see langword="null"/> where there is no entry of the caller's and where
+/// the client's settings could not be read. <i>Added 2026-12-21 for RegisterAI 0.4.0, 231 b and
+/// 232 b. Corrected 2026-12-25 (previously also "where this RegisterAI does not handle that
+/// client or scope"), for RegisterAI 1.0.0</i>, which reads it for both clients: Claude Code's is
+/// a permission rule in the user's settings.json, and a project's or a managed rule is not read.
 /// </param>
 internal sealed record ToolEntry(string State, string? Command, string? ResolvesTo, string? ToolApproval = null);
 
@@ -317,6 +319,29 @@ internal sealed record ToolEntry(string State, string? Command, string? Resolves
 /// <param name="Text">RegisterAI's sentence.</param>
 /// <param name="Command">A command a person can run about it, or null.</param>
 internal sealed record ToolAdvice(string Code, string Text, string? Command);
+
+/// <summary>The advice codes BrowserAI acts on, which are RegisterAI's own words.</summary>
+/// <remarks>
+/// Added 2026-12-25 for RegisterAI 1.0.0. <c>RegisterAiTests.ThePayloadsRegisterAiWritesTheSchemaThisReaderReads</c>
+/// holds each to what the shipped tool publishes.
+/// </remarks>
+internal static class AdviceCodes
+{
+    /// <summary>Claude Code's approval does not read as asked: its settings.json could not be read or written, or a rule of the person's wins. Also when an unregister could not take the rule out.</summary>
+    public const string ClaudeSettingsNotSet = "claude-settings-not-set";
+
+    /// <summary>A Codex setting that was asked for does not read back.</summary>
+    public const string CodexSettingsNotSet = "codex-settings-not-set";
+
+    /// <summary>Claude Code sees the change in a session started after it.</summary>
+    public const string ClaudeRestartSession = "claude-restart-session";
+
+    /// <summary>Codex sees the change in a thread started after it.</summary>
+    public const string CodexNewThread = "codex-new-thread";
+
+    /// <summary>Every code above.</summary>
+    public static IReadOnlyList<string> All { get; } = [ClaudeSettingsNotSet, CodexSettingsNotSet, ClaudeRestartSession, CodexNewThread];
+}
 
 /// <summary>What RegisterAI found and did for one client.</summary>
 /// <param name="Client">The client's id: <c>claude-code</c> or <c>codex</c>.</param>

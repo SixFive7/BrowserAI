@@ -82,7 +82,7 @@ internal static class SetupContent
 
                 foreach (var client in state.Clients)
                 {
-                    _ = html.Append(AppCard(client, settings, offerActions: view.Registering is null));
+                    _ = html.Append(AppCard(client, settings, view.Followed, offerActions: view.Registering is null));
                 }
 
                 break;
@@ -128,13 +128,18 @@ internal static class SetupContent
     /// <summary>The sentence under the approval switch, which says what it covers.</summary>
     /// <remarks>
     /// <b>It names no app and no app's own setting</b> (231 b and 232 b): RegisterAI sets the
-    /// approval in every app where it has one to set, and each card says what its entry reads.
+    /// approval in every app, and each card says what its settings say. <i>Corrected 2026-12-25
+    /// (previously "..., wherever RegisterAI can set it. Switched off, BrowserAI takes back the
+    /// approval it gave."), for RegisterAI 1.0.0</i>, which sets it in Claude Code too, and which
+    /// takes out an approval of the whole server that a person wrote as well.
     /// </remarks>
     public const string ApprovalCovers =
-        "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects, wherever RegisterAI can set it. Switched off, BrowserAI takes back the approval it gave.";
+        "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects. A rule of your own in an app's settings can still refuse them or make the app ask. Switched off, BrowserAI takes the approval out of each app's settings, also one you wrote there.";
 
     /// <summary>What an app's entry reads about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no entry of this install's.</summary>
     /// <param name="client">The app's state.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
+    /// <param name="report">What the last pass that followed the settings concluded for the app, or <see langword="null"/>.</param>
     /// <returns>The sentence.</returns>
     /// <remarks>
     /// <b>RegisterAI's reading, in the page's words</b>: <c>approve</c>, no setting at all, another
@@ -142,8 +147,12 @@ internal static class SetupContent
     /// ⚠️ <i>Added 2026-12-21 by addition</i>: <c>deny</c>, which RegisterAI's candidate of 0.5.0
     /// reads for Claude Code where a deny rule in the person's settings covers the server, and
     /// which a register leaves as it is, is said to be a rule of theirs that refuses every tool.
+    /// ⚠️ <i>Added 2026-12-25 by addition, for RegisterAI 1.0.0</i>: <c>ask</c> is a rule of theirs as
+    /// well, nothing reported means the app's settings could not be read, and where the last pass
+    /// could not set the approval or take it out, the sentence says that and points at the details,
+    /// which carry RegisterAI's own words (<see cref="NotAsAsked"/>).
     /// </remarks>
-    public static string? ApprovalSentence(ClientState client)
+    public static string? ApprovalSentence(ClientState client, RegistrationSettings? settings, RegistrationReport? report)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -153,16 +162,32 @@ internal static class SetupContent
         }
 
         var app = client.Client.DisplayName;
+        var below = NotAsAsked(client, settings, report) is not null;
+        const string Why = " The details below say why.";
 
         return client.UserScope.ToolApproval switch
         {
+            ApprovalWords.Approve when below => $"{app} still uses every BrowserAI tool without asking, because BrowserAI could not take its approval out of {app}'s settings.{Why}",
             ApprovalWords.Approve => $"{app} may use every BrowserAI tool without asking.",
-            ApprovalWords.None => $"{app}'s entry for BrowserAI sets no approval, so {app} asks as its own settings say.",
-            ApprovalWords.Deny => $"A rule in {app}'s own settings refuses every BrowserAI tool. BrowserAI leaves your own rules as they are, so take it out there to use BrowserAI in {app}.",
+            ApprovalWords.None when below => $"BrowserAI could not set its approval in {app}'s settings, so {app} asks as its own settings say.{Why}",
+            ApprovalWords.None => $"{app}'s settings give BrowserAI no approval, so {app} asks as its own settings say.",
+            ApprovalWords.Ask => $"A rule in {app}'s own settings makes {app} ask before every BrowserAI tool.{(settings?.ToolsWithoutAsking is ToolsWithoutAsking.Off ? string.Empty : " Take it out there to use them without asking.")}",
+            ApprovalWords.Deny => $"A rule in {app}'s own settings refuses every BrowserAI tool. BrowserAI never takes such a rule out, so take it out there to use BrowserAI in {app}.",
             { Length: > 0 } word => $"{app}'s entry for BrowserAI sets its approval to '{word}', a word of {app}'s own.",
-            _ => $"RegisterAI does not report whether {app} asks before it uses a BrowserAI tool.",
+            _ => $"BrowserAI could not read whether {app} asks before it uses a BrowserAI tool.{(below ? Why : string.Empty)}",
         };
     }
+
+    /// <summary>
+    /// What RegisterAI said in the last pass about an app's approval that is still not as the
+    /// switch says, or <see langword="null"/> when it said nothing or the app follows it now.
+    /// </summary>
+    /// <param name="client">The app's state, read after that pass or before it.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
+    /// <param name="report">What the pass concluded for the app, or <see langword="null"/>.</param>
+    /// <returns>RegisterAI's words.</returns>
+    private static string? NotAsAsked(ClientState client, RegistrationSettings? settings, RegistrationReport? report) =>
+        settings?.ApprovalDiffers(client.UserScope.ToolApproval) is true ? report?.ApprovalAdvice : null;
 
     /// <summary>The switch for using every BrowserAI tool without asking, and what the last pass that followed the settings could not do.</summary>
     private static string SettingsCard(RegistrationSettingsReading? reading, FollowOutcome? followed, bool offerActions)
@@ -205,16 +230,24 @@ internal static class SetupContent
     }
 
     /// <summary>One app's card: its state, its switch, its button and its details.</summary>
-    private static string AppCard(ClientState client, RegistrationSettings? settings, bool offerActions)
+    /// <param name="client">The app's state.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
+    /// <param name="followed">The last pass that followed the settings, or <see langword="null"/>.</param>
+    /// <param name="offerActions">Whether its controls are offered.</param>
+    /// <returns>The HTML.</returns>
+    internal static string AppCard(ClientState client, RegistrationSettings? settings, FollowOutcome? followed, bool offerActions)
     {
+        ArgumentNullException.ThrowIfNull(client);
+
         var who = client.Client;
+        var report = followed?.For(who.Key)?.Report;
         var name = who.DisplayName;
         var html = new StringBuilder("<article class=\"card app-card\" id=\"client-").Append(PageContent.Text(who.Key)).Append("\">")
             .Append("<div class=\"head\">").Append(PageContent.Badge(who.Key is "codex" ? KnownClients.Codex : KnownClients.ClaudeCode))
             .Append("<h2>").Append(PageContent.Text(name)).Append("</h2>").Append(PageParts.SetupLine(client)).Append("</div>\n")
             .Append("<p>").Append(PageContent.Text(Sentence(client))).Append("</p>\n");
 
-        if (ApprovalSentence(client) is { } approval)
+        if (ApprovalSentence(client, settings, report) is { } approval)
         {
             _ = html.Append("<p class=\"approval-line\">").Append(PageContent.Text(approval)).Append("</p>\n");
         }
@@ -247,15 +280,19 @@ internal static class SetupContent
                 .Append("</div>\n");
         }
 
-        return html.Append(Trouble(client)).Append("</article>\n").ToString();
+        var said = NotAsAsked(client, settings, report) is { } words
+            ? $"RegisterAI said at {PageWords.ClockToTheSecond(followed!.At)}: {words}"
+            : null;
+
+        return html.Append(Trouble(client, said)).Append("</article>\n").ToString();
     }
 
     private static string Action(string action, string client, string label, string what, string style) =>
         "<p class=\"action\">" + PageContent.Button("b-" + action + "-" + client, action, label, style, null, ("client", client))
         + " <span class=\"small\">" + PageContent.Text(what) + "</span></p>";
 
-    /// <summary>Where the app was found and what its entry starts, folded (45 a).</summary>
-    private static string Trouble(ClientState client)
+    /// <summary>Where the app was found, what its entry starts, and what RegisterAI said about its approval, folded (45 a).</summary>
+    private static string Trouble(ClientState client, string? approval)
     {
         var lines = new List<string>
         {
@@ -263,6 +300,11 @@ internal static class SetupContent
             $"Its settings: {client.UserScope.File}",
             client.UserScope.Command is { Length: > 0 } command ? $"Its entry for BrowserAI starts: {command}" : "Its settings have no entry for BrowserAI.",
         };
+
+        if (approval is not null)
+        {
+            lines.Add(approval);
+        }
 
         if (client.UserScope.Unreadable is { Length: > 0 } unreadable)
         {

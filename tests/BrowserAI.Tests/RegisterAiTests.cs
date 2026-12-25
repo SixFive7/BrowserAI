@@ -72,6 +72,9 @@ internal sealed class RegisterAiTests
 
         tool.Register("claude-code", server);
 
+        // Its approval is there too, since 2026-12-25: RegisterAI 1.0.0 writes one where there is none.
+        tool.Claude.Allows = true;
+
         foreach (var intent in new[] { RegistrationIntent.Install, RegistrationIntent.Update })
         {
             var report = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, intent, image, tool, logger);
@@ -622,6 +625,11 @@ internal sealed class RegisterAiTests
 
         await Assert.That(string.Join(", ", ActionWords.Except(actions))).IsEmpty();
         await Assert.That(string.Join(", ", StateWords.Except(states))).IsEmpty();
+
+        // And the advice it acts on, since 2026-12-25 and RegisterAI 1.0.0.
+        var codes = root.GetProperty("advice").EnumerateArray().Select(word => word.GetProperty("name").GetString()).ToList();
+
+        await Assert.That(string.Join(", ", AdviceCodes.All.Except(codes))).IsEmpty();
 
         // A real document reads.
         using var scratch = await ScratchDirectory.CreateAsync("registerai-schema");

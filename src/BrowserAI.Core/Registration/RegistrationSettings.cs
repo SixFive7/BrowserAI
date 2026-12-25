@@ -95,17 +95,19 @@ internal sealed record RegistrationSettings
     /// ask for.
     /// </summary>
     /// <param name="reads">
-    /// RegisterAI's <c>toolApproval</c>: <c>approve</c>, <c>none</c> when the entry has no
-    /// approval line, another word as the client has it, or <see langword="null"/> where
-    /// RegisterAI does not handle that client or scope, or could not read it.
+    /// RegisterAI's <c>toolApproval</c> for an entry of this install's: <c>approve</c>,
+    /// <c>none</c> when the client's settings say nothing, another word as the client has it, or
+    /// <see langword="null"/> where RegisterAI could not read them.
     /// </param>
     /// <returns>
-    /// Whether it differs: <c>none</c> under on or never used, another word under on, and
-    /// <c>approve</c> under off. <see langword="null"/> never differs.
+    /// Whether it differs: <c>none</c> under on or never used, another word under on,
+    /// <c>approve</c> under off, and <see langword="null"/> always, so that a pass asks RegisterAI
+    /// and gets its reason. <i>Corrected 2026-12-25 (previously "null never differs")</i>:
+    /// RegisterAI 0.4.0 read nothing for Claude Code at all, and 1.0.0 reads both clients.
     /// </returns>
     public bool ApprovalDiffers(string? reads) => reads switch
     {
-        null => false,
+        null => true,
         ApprovalWords.None => ToolsWithoutAsking is not ToolsWithoutAsking.Off,
         ApprovalWords.Approve => ToolsWithoutAsking is ToolsWithoutAsking.Off,
         _ => ToolsWithoutAsking is ToolsWithoutAsking.On,
@@ -126,9 +128,11 @@ internal sealed record RegistrationSettings
 
 /// <summary>The words RegisterAI's <c>--tool-approval</c> takes and its <c>toolApproval</c> reads.</summary>
 /// <remarks>
-/// <b>RegisterAI's own words, from its contract at 0.4.0</b>: <c>approve</c> and <c>unset</c>
-/// for the option, and <c>approve</c>, <c>none</c> or another word of the client's for what an
-/// entry reads. None of them is one client's own option.
+/// <b>RegisterAI's own words, from its contract at 1.0.0</b>, read at its commit 693f41c:
+/// <c>approve</c> and <c>unset</c> for the option, and <c>approve</c>, <c>none</c>, <c>ask</c>,
+/// <c>deny</c> or another word of the client's for what an entry reads. None of them is one
+/// client's own option. <i>Corrected 2026-12-25 (previously "from its contract at 0.4.0", without
+/// <c>ask</c> and <c>deny</c>).</i>
 /// </remarks>
 internal static class ApprovalWords
 {
@@ -141,15 +145,24 @@ internal static class ApprovalWords
     /// <summary>An approval is taken away, and nothing else is.</summary>
     public const string Unset = "unset";
 
-    /// <summary>The entry has no approval line.</summary>
+    /// <summary>The client's settings say nothing about the server.</summary>
     public const string None = "none";
 
     /// <summary>
     /// A rule in the client's own settings refuses the server's tools: RegisterAI's reading of a
-    /// rule that is the person's, which a register leaves as it is. Added 2026-12-21, from
-    /// RegisterAI's candidate of 0.5.0, which reads it for Claude Code.
+    /// rule that is the person's, which a register leaves as it is and which wins over an
+    /// approval. Added 2026-12-21, from RegisterAI's candidate of 0.5.0, which reads it for
+    /// Claude Code.
     /// </summary>
     public const string Deny = "deny";
+
+    /// <summary>
+    /// A rule in the client's own settings makes it ask before each of the server's tools, and wins
+    /// over an approval. RegisterAI takes one that names the server alone out under
+    /// <see cref="Approve"/>, and leaves one that covers other servers as well. Added 2026-12-25,
+    /// from RegisterAI 1.0.0, which reads it for Claude Code.
+    /// </summary>
+    public const string Ask = "ask";
 }
 
 /// <summary>What reading the settings found.</summary>

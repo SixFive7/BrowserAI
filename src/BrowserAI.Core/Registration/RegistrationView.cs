@@ -84,9 +84,10 @@ internal enum RegistrationOwnership
 /// </param>
 /// <param name="ToolApproval">
 /// What the entry reads about its approval, RegisterAI's <c>toolApproval</c>
-/// (<see cref="ToolEntry.ToolApproval"/>): <c>approve</c>, <c>none</c>, another word as the
-/// client has it, or <see langword="null"/> where it is not handled or not known. Added
-/// 2026-12-21, for the page's reading of each client (231 b and 232 b).
+/// (<see cref="ToolEntry.ToolApproval"/>): <c>approve</c>, <c>none</c>, <c>ask</c>, <c>deny</c>,
+/// another word as the client has it, or <see langword="null"/> where there is no entry of this
+/// install's or its client's settings could not be read. Added 2026-12-21, for the page's reading
+/// of each client (231 b and 232 b).
 /// </param>
 internal sealed record RegistrationView(
     string File,

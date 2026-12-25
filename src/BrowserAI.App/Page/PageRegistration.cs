@@ -190,10 +190,10 @@ internal static class RegistrationNotes
 
         return report.Status switch
         {
-            RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote($"BrowserAI is set up for all your {app} projects. {who.RestartHint}", report.Detail),
-            RegistrationStatus.Unregistered => new PageNote($"BrowserAI is no longer set up in {app}. {who.RestartHint}", report.Detail),
-            RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up for all your {app} projects, so nothing changed.", report.Detail),
-            RegistrationStatus.NothingToUnregister => new PageNote($"BrowserAI was not set up in {app}, so nothing was removed.", report.Detail),
+            RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote($"BrowserAI is set up for all your {app} projects.{After(report, who)}", report.Detail),
+            RegistrationStatus.Unregistered => new PageNote($"BrowserAI is no longer set up in {app}.{After(report, who)}", report.Detail),
+            RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up for all your {app} projects, so nothing changed.{After(report, who)}", report.Detail),
+            RegistrationStatus.NothingToUnregister => new PageNote($"BrowserAI was not set up in {app}, so nothing was removed.{After(report, who)}", report.Detail),
             _ => NotDone(report, who, registering ? $"BrowserAI could not set itself up in {app}." : $"BrowserAI could not remove itself from {app}."),
         };
     }
@@ -226,11 +226,11 @@ internal static class RegistrationNotes
 
         return (on, report.Status) switch
         {
-            (true, RegistrationStatus.Registered or RegistrationStatus.Updated) => new PageNote($"BrowserAI is set up for all your {app} projects, and each start of BrowserAI keeps it that way. {who.RestartHint}", report.Detail),
-            (true, RegistrationStatus.AlreadyRegistered) => new PageNote($"BrowserAI was already set up for all your {app} projects, and each start of BrowserAI keeps it that way.", report.Detail),
+            (true, RegistrationStatus.Registered or RegistrationStatus.Updated) => new PageNote($"BrowserAI is set up for all your {app} projects, and each start of BrowserAI keeps it that way.{After(report, who)}", report.Detail),
+            (true, RegistrationStatus.AlreadyRegistered) => new PageNote($"BrowserAI was already set up for all your {app} projects, and each start of BrowserAI keeps it that way.{After(report, who)}", report.Detail),
             (true, RegistrationStatus.ClientNotFound) => new PageNote($"{app} was not found on this PC. The first start of BrowserAI that finds it sets BrowserAI up in it.", report.Detail),
-            (false, RegistrationStatus.Unregistered) => new PageNote($"BrowserAI is no longer set up in {app}, and no start of BrowserAI sets it up again. {who.RestartHint}", report.Detail),
-            (false, RegistrationStatus.NothingToUnregister) => new PageNote($"BrowserAI was not set up in {app}, and no start of BrowserAI sets it up now.", report.Detail),
+            (false, RegistrationStatus.Unregistered) => new PageNote($"BrowserAI is no longer set up in {app}, and no start of BrowserAI sets it up again.{After(report, who)}", report.Detail),
+            (false, RegistrationStatus.NothingToUnregister) => new PageNote($"BrowserAI was not set up in {app}, and no start of BrowserAI sets it up now.{After(report, who)}", report.Detail),
             (false, RegistrationStatus.ClientNotFound) => new PageNote($"{app} was not found on this PC, and no start of BrowserAI sets it up there now.", report.Detail),
             _ => NotDone(report, who, on ? $"BrowserAI could not set itself up in {app}." : $"BrowserAI could not remove itself from {app}."),
         };
@@ -241,9 +241,12 @@ internal static class RegistrationNotes
     /// <param name="on">Whether the switch was turned on.</param>
     /// <returns>The note.</returns>
     /// <remarks>
-    /// <b>It names no app and claims nothing for one</b>: RegisterAI sets an approval where it
-    /// can, and what each entry reads afterwards is on its app's card (231 b and 232 b). The
-    /// build's wording, for his review.
+    /// <b>It names only an app whose approval is not as the switch says</b>, with what kept it so,
+    /// and what each app's settings say afterwards is on its card (231 b and 232 b). The build's
+    /// wording, for his review. <i>Corrected 2026-12-25 (previously "It names no app and claims
+    /// nothing for one": the approval was said to hold "wherever RegisterAI can set that", and to
+    /// be taken back "where it had given one")</i>, for RegisterAI 1.0.0, which sets it in both apps
+    /// and says where it could not.
     /// </remarks>
     public static PageNote ForApproval(FollowOutcome outcome, bool on)
     {
@@ -255,19 +258,48 @@ internal static class RegistrationNotes
         }
 
         var sentence = on
-            ? "Every app BrowserAI is set up in may use its tools without asking, wherever RegisterAI can set that. Each app's card says what its entry reads now."
-            : "BrowserAI took back the approval it gave, where it had given one. Each app's card says what its entry reads now.";
-        var failed = outcome.Clients.Where(client => !client.Report.IsWhatWasAskedFor).ToList();
+            ? "Every app BrowserAI is set up in may use its tools without asking, unless a rule in that app's own settings says otherwise."
+            : "BrowserAI took its approval out of every app's settings that had one.";
 
-        if (failed.Count > 0)
+        foreach (var client in outcome.Clients)
         {
-            sentence += " " + string.Join(" ", failed.Select(client => $"BrowserAI could not change it in {client.DisplayName}."));
+            sentence += !client.Report.IsWhatWasAskedFor
+                ? $" BrowserAI could not change it in {client.DisplayName}."
+                : NotAsAsked(client.Report, client.DisplayName, removing: !on, "it", "there");
         }
+
+        sentence += " Each app's card says what holds there now.";
 
         var details = string.Join("\n", outcome.Clients.Select(client => client.Report.Detail).Where(detail => detail.Length > 0));
 
         return new PageNote(sentence, details.Length > 0 ? details : null);
     }
+
+    /// <summary>
+    /// What follows the sentence about an app's setup: when the app sees the change, where it needs
+    /// a new conversation, and what kept its approval from being as asked. Each with a space before it.
+    /// </summary>
+    private static string After(RegistrationReport report, RegistrationClient who) =>
+        (report.NeedsANewConversation ? " " + who.RestartHint : string.Empty)
+        + NotAsAsked(
+            report,
+            who.DisplayName,
+            removing: report.Status is RegistrationStatus.Unregistered or RegistrationStatus.NothingToUnregister || report.ToolApproval is ApprovalWords.Approve,
+            "its approval",
+            "over its approval");
+
+    /// <summary>What kept an app's approval from being as asked, in one sentence with a space before it; empty when nothing did.</summary>
+    /// <param name="report">What the pass concluded for the app.</param>
+    /// <param name="app">The app's name.</param>
+    /// <param name="removing">Whether the approval was to be taken out.</param>
+    /// <param name="approval">What the approval is called in the sentence before.</param>
+    /// <param name="wins">What a rule of the person's wins over, or where.</param>
+    private static string NotAsAsked(RegistrationReport report, string app, bool removing, string approval, string wins) =>
+        report.ApprovalAdvice is null ? string.Empty
+        : removing && (report.ToolApproval is not null || report.Status is RegistrationStatus.Unregistered or RegistrationStatus.NothingToUnregister) ? $" BrowserAI could not take {approval} out of {app}'s settings."
+        : report.ToolApproval is null ? $" BrowserAI could not read whether {app} asks before it uses a BrowserAI tool."
+        : report.ToolApproval is ApprovalWords.Ask or ApprovalWords.Deny ? $" A rule in {app}'s own settings wins {wins}."
+        : $" BrowserAI could not set {approval} in {app}'s settings.";
 
     /// <summary>The note after a pass that did not do what was asked.</summary>
     /// <remarks><i>Corrected 2026-10-11 (previously "... was not found on this machine, ..."), the page's word for it.</i></remarks>

@@ -502,12 +502,13 @@ internal sealed class PageRegistrationTests
         tool.Register("claude-code", server);
         tool.Register("codex", server);
         tool.Approvals["codex"] = ApprovalWords.Approve;
+        tool.Claude.Allows = true;
 
         var state = StateFor(
             install.Path,
             server,
             [
-                ClientFor(RegistrationClient.ClaudeCode, server, RegistrationOwnership.OursAndPresent),
+                ClientFor(RegistrationClient.ClaudeCode, server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Approve),
                 ClientFor(RegistrationClient.Codex, server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Approve),
             ]);
 
@@ -521,11 +522,10 @@ internal sealed class PageRegistrationTests
         _ = await PageRig.GetAsync(address);
         await Assert.That(await StateContainingAsync(stream, "Codex may use every BrowserAI tool without asking.")).IsNotNull();
 
-        // Switched off: the approval BrowserAI gave is taken back, in the app that reads it, and
-        // nothing else is run.
+        // Switched off: the approval is taken out of both apps' settings, in one run.
         await Assert.That((await rig.ActAsync("""{"action":"tools-without-asking","on":"false"}""")).Status).IsEqualTo(204);
 
-        var html = await StateContainingAsync(stream, "BrowserAI took back the approval it gave, where it had given one.");
+        var html = await StateContainingAsync(stream, "BrowserAI took its approval out of every app's settings that had one.");
 
         await Assert.That(html).IsNotNull();
         await Assert.That(html!).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: false, client: null));
@@ -533,17 +533,19 @@ internal sealed class PageRegistrationTests
         var taken = Changes(tool);
 
         await Assert.That(taken.Count).IsEqualTo(1);
-        await Assert.That(FakeRegisterAi.Option(taken[0], "--client")).IsEqualTo("codex");
+        await Assert.That(FakeRegisterAi.Option(taken[0], "--client")).IsEqualTo("all");
         await Assert.That(FakeRegisterAi.Option(taken[0], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Unset);
         await Assert.That(tool.Approvals.ContainsKey("codex")).IsFalse();
+        await Assert.That(tool.Claude.Allows).IsFalse();
         await Assert.That(await File.ReadAllTextAsync(following.Settings.Where)).Contains("\"toolsWithoutAsking\": \"off\"");
 
         // Switched on: asked for again where the entry differs.
         await Assert.That((await rig.ActAsync("""{"action":"tools-without-asking","on":"true"}""")).Status).IsEqualTo(204);
-        await Assert.That(await StateContainingAsync(stream, "Every app BrowserAI is set up in may use its tools without asking")).IsNotNull();
-        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], "--client")).IsEqualTo("codex");
+        await Assert.That(await StateContainingAsync(stream, "Every app BrowserAI is set up in may use its tools without asking, unless a rule in that app's own settings says otherwise.")).IsNotNull();
+        await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], "--client")).IsEqualTo("all");
         await Assert.That(FakeRegisterAi.Option(Changes(tool)[^1], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Approve);
         await Assert.That(tool.Approvals.GetValueOrDefault("codex")).IsEqualTo(ApprovalWords.Approve);
+        await Assert.That(tool.Claude.Word).IsEqualTo(ApprovalWords.Approve);
 
         // An app switched off loses its entry, a start after it leaves it out, and switched on
         // again it is set up with the approval.
@@ -582,14 +584,14 @@ internal sealed class PageRegistrationTests
         var server = InstalledLayout.ServerIn(install.Path);
         var tool = new FakeRegisterAi();
 
-        // Claude Code set up, whose approval RegisterAI 0.4.0 does not read, and Codex with no entry.
-        tool.Register("claude-code", server);
+        // Neither app has an entry and Claude Code is switched off, so no switch has anything to change.
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With(RegistrationClient.ClaudeCode, on: false));
 
         var state = StateFor(
             install.Path,
             server,
             [
-                ClientFor(RegistrationClient.ClaudeCode, server, RegistrationOwnership.OursAndPresent),
+                ClientFor(RegistrationClient.ClaudeCode, null, RegistrationOwnership.Absent),
                 ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent),
             ]);
 
@@ -614,7 +616,7 @@ internal sealed class PageRegistrationTests
         // The approval switched off, with no approval to take back.
         await Assert.That((await rig.ActAsync("""{"action":"tools-without-asking","on":"false"}""")).Status).IsEqualTo(204);
 
-        html = await StateContainingAsync(stream, "BrowserAI took back the approval it gave, where it had given one.");
+        html = await StateContainingAsync(stream, "BrowserAI took its approval out of every app's settings that had one.");
 
         await Assert.That(html).IsNotNull();
         await Assert.That(html!).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: false, client: null));
@@ -658,10 +660,10 @@ internal sealed class PageRegistrationTests
 
         _ = await PageRig.GetAsync(address);
 
-        var html = await StateContainingAsync(stream, "Codex's entry for BrowserAI sets no approval, so Codex asks as its own settings say.");
+        var html = await StateContainingAsync(stream, "Codex's settings give BrowserAI no approval, so Codex asks as its own settings say.");
 
         await Assert.That(html).IsNotNull();
-        await Assert.That(html!).Contains(PageContent.Text("RegisterAI does not report whether Claude Code asks before it uses a BrowserAI tool."));
+        await Assert.That(html!).Contains(PageContent.Text("BrowserAI could not read whether Claude Code asks before it uses a BrowserAI tool."));
         await Assert.That(html).DoesNotContain("did not make the apps follow these settings");
 
         registration.RaiseFollowed(new FollowOutcome(RegistrationIntent.Start, DateTimeOffset.Now, "BrowserAI is stopping, so nothing was set up or removed.", [], Wrote: false));
@@ -670,6 +672,16 @@ internal sealed class PageRegistrationTests
 
         await Assert.That(html).IsNotNull();
         await Assert.That(html!).Contains("<summary id=\"d-followed-s\">Show details</summary><pre>BrowserAI is stopping, so nothing was set up or removed.</pre>");
+
+        // A pass that wrote what it could and says why an approval could not be read: the card it is
+        // about points at its details, and nothing is said to have failed (2026-12-25).
+        registration.RaiseFollowed(Followed(DateTimeOffset.Now, NotSet(RegistrationStatus.AlreadyRegistered, null, "RegisterAI's own words.")));
+
+        html = await StateContainingAsync(stream, "BrowserAI could not read whether Claude Code asks before it uses a BrowserAI tool. The details below say why.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(html!).Contains(PageContent.Text("RegisterAI's own words."));
+        await Assert.That(html).DoesNotContain("follow these settings");
     }
 
     /// <summary>
@@ -677,8 +689,13 @@ internal sealed class PageRegistrationTests
     /// install's, and none for an app with no such entry or none found.
     /// </summary>
     /// <remarks>
-    /// The four readings are RegisterAI 0.4.0's: <c>approve</c>, <c>none</c>, another word of the
-    /// app's own, and nothing reported. Red against a sentence that took any word for an approval.
+    /// The readings are RegisterAI 1.0.0's, and the same words mean the same in both apps:
+    /// <c>approve</c>, <c>none</c>, <c>ask</c>, <c>deny</c>, another word of the app's own, and
+    /// nothing where the app's settings could not be read. Red against a sentence that took any
+    /// word for an approval. <i>Corrected 2026-12-25 (previously "The four readings are RegisterAI
+    /// 0.4.0's", nothing being what it said of Claude Code, whose approval it did not read)</i>:
+    /// red against the card of that day, which called <c>ask</c> a word of Claude Code's own and
+    /// said RegisterAI does not report whether it asks.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -686,18 +703,142 @@ internal sealed class PageRegistrationTests
     {
         const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
 
-        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Approve)))
-            .IsEqualTo("Codex may use every BrowserAI tool without asking.");
-        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndStale, toolApproval: ApprovalWords.None)))
-            .IsEqualTo("Codex's entry for BrowserAI sets no approval, so Codex asks as its own settings say.");
-        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndPresent, toolApproval: "prompt")))
-            .IsEqualTo("Codex's entry for BrowserAI sets its approval to 'prompt', a word of Codex's own.");
-        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.ClaudeCode, Server, RegistrationOwnership.OursAndPresent)))
-            .IsEqualTo("RegisterAI does not report whether Claude Code asks before it uses a BrowserAI tool.");
+        var off = RegistrationSettings.Defaults with { ToolsWithoutAsking = ToolsWithoutAsking.Off };
 
-        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent, toolApproval: ApprovalWords.Approve))).IsNull();
-        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, @"D:\else\current\BrowserAI.exe", RegistrationOwnership.Foreign, toolApproval: ApprovalWords.Approve))).IsNull();
-        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndPresent, clientPath: null, toolApproval: ApprovalWords.Approve))).IsNull();
+        // Each at once, so that a red run names every sentence that reads wrong.
+        using (Assert.Multiple())
+        {
+            foreach (var who in RegistrationClient.All)
+            {
+                var app = who.DisplayName;
+
+                foreach (var (word, sentence) in new (string? Word, string Sentence)[]
+                {
+                    (ApprovalWords.Approve, $"{app} may use every BrowserAI tool without asking."),
+                    (ApprovalWords.None, $"{app}'s settings give BrowserAI no approval, so {app} asks as its own settings say."),
+                    (ApprovalWords.Ask, $"A rule in {app}'s own settings makes {app} ask before every BrowserAI tool. Take it out there to use them without asking."),
+                    ("prompt", $"{app}'s entry for BrowserAI sets its approval to 'prompt', a word of {app}'s own."),
+                    (null, $"BrowserAI could not read whether {app} asks before it uses a BrowserAI tool."),
+                })
+                {
+                    await Assert.That(SetupContent.ApprovalSentence(ClientFor(who, Server, RegistrationOwnership.OursAndPresent, toolApproval: word), RegistrationSettings.Defaults, null)).IsEqualTo(sentence);
+                    await Assert.That(SetupContent.ApprovalSentence(ClientFor(who, Server, RegistrationOwnership.OursAndStale, toolApproval: word), settings: null, null)).IsEqualTo(sentence);
+                }
+
+                // Under the switch off, asking is what the person asked for, so nothing is to be taken out.
+                await Assert.That(SetupContent.ApprovalSentence(ClientFor(who, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Ask), off, null))
+                    .IsEqualTo($"A rule in {app}'s own settings makes {app} ask before every BrowserAI tool.");
+            }
+        }
+
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent, toolApproval: ApprovalWords.Approve), RegistrationSettings.Defaults, null)).IsNull();
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, @"D:\else\current\BrowserAI.exe", RegistrationOwnership.Foreign, toolApproval: ApprovalWords.Approve), RegistrationSettings.Defaults, null)).IsNull();
+        await Assert.That(SetupContent.ApprovalSentence(ClientFor(RegistrationClient.Codex, Server, RegistrationOwnership.OursAndPresent, clientPath: null, toolApproval: ApprovalWords.Approve), RegistrationSettings.Defaults, null)).IsNull();
+    }
+
+    /// <summary>
+    /// An approval the last pass could not set, take out or read is said on the app's card, with
+    /// RegisterAI's own words and the time under the card's details; an approval that reads as the
+    /// switch says is not, whatever that pass said.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, whose advice <c>claude-settings-not-set</c> says
+    /// why Claude Code's settings.json could not be read or written. Red against the card that read
+    /// only the entry's word: it gave no reason, and no detail named one.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnApprovalThatCouldNotBeSetOrTakenOutIsSaidOnTheCardWithRegisterAisWords()
+    {
+        const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
+        const string Why = "Claude Code's approval of this server's tools was not written: another program held the file for 2 s. The entry is registered as it reads.";
+
+        var at = new DateTimeOffset(2026, 12, 25, 14, 3, 22, TimeSpan.Zero);
+        var on = RegistrationSettings.Defaults;
+        var off = on with { ToolsWithoutAsking = ToolsWithoutAsking.Off };
+
+        foreach (var (settings, word, sentence, said) in new[]
+        {
+            (on, ApprovalWords.None, "BrowserAI could not set its approval in Claude Code's settings, so Claude Code asks as its own settings say. The details below say why.", true),
+            (off, ApprovalWords.Approve, "Claude Code still uses every BrowserAI tool without asking, because BrowserAI could not take its approval out of Claude Code's settings. The details below say why.", true),
+            (on, null, "BrowserAI could not read whether Claude Code asks before it uses a BrowserAI tool. The details below say why.", true),
+            (on, ApprovalWords.Approve, "Claude Code may use every BrowserAI tool without asking.", false),
+            (off, ApprovalWords.None, "Claude Code's settings give BrowserAI no approval, so Claude Code asks as its own settings say.", false),
+        })
+        {
+            var client = ClientFor(RegistrationClient.ClaudeCode, Server, RegistrationOwnership.OursAndPresent, toolApproval: word);
+            var report = NotSet(RegistrationStatus.AlreadyRegistered, word, Why);
+            var html = SetupContent.AppCard(client, settings, Followed(at, report), offerActions: true);
+
+            using (Assert.Multiple())
+            {
+                await Assert.That(SetupContent.ApprovalSentence(client, settings, report)).IsEqualTo(sentence);
+                await Assert.That(html).Contains(PageContent.Text(sentence));
+                await Assert.That(html.Contains(PageContent.Text($"RegisterAI said at {PageWords.ClockToTheSecond(at)}: {Why}"), StringComparison.Ordinal)).IsEqualTo(said).Because(sentence);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The note after a switch says where the approval was not set, was not taken out, or where a
+    /// rule of the person's wins, and asks for a new conversation only where the app needs one.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>. An open Claude Code session reads a changed
+    /// rule at its next turn, by RegisterAI's contract, so a kept entry whose approval was written
+    /// asks for no restart there, while Codex takes it in a new thread. Red against the notes that
+    /// named no app and told every changed app to be restarted.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheNoteAfterASwitchSaysWhereTheApprovalIsNotAsAsked()
+    {
+        const string Why = "RegisterAI's own words.";
+        const string On = "Every app BrowserAI is set up in may use its tools without asking, unless a rule in that app's own settings says otherwise.";
+        const string Off = "BrowserAI took its approval out of every app's settings that had one.";
+        const string Cards = " Each app's card says what holds there now.";
+
+        var at = DateTimeOffset.UnixEpoch;
+        var claude = RegistrationClient.ClaudeCode;
+
+        using (Assert.Multiple())
+        {
+            foreach (var (on, word, aside) in new[]
+            {
+                (true, ApprovalWords.None, " BrowserAI could not set it in Claude Code's settings."),
+                (true, null, " BrowserAI could not read whether Claude Code asks before it uses a BrowserAI tool."),
+                (true, ApprovalWords.Ask, " A rule in Claude Code's own settings wins there."),
+                (true, ApprovalWords.Deny, " A rule in Claude Code's own settings wins there."),
+                (false, ApprovalWords.Approve, " BrowserAI could not take it out of Claude Code's settings."),
+                (false, null, " BrowserAI could not read whether Claude Code asks before it uses a BrowserAI tool."),
+            })
+            {
+                var note = RegistrationNotes.ForApproval(Followed(at, NotSet(RegistrationStatus.AlreadyRegistered, word, Why)), on);
+
+                await Assert.That(note.Sentence).IsEqualTo((on ? On : Off) + aside + Cards);
+                await Assert.That(note.Details).Contains(Why);
+            }
+
+            // The control: nothing left undone says nothing more.
+            await Assert.That(RegistrationNotes.ForApproval(Followed(at, new RegistrationReport(RegistrationStatus.Updated, "Kept.", null, null, ApprovalWords.Approve)), on: true).Sentence).IsEqualTo(On + Cards);
+
+            // An app switched on whose approval was not set, and one switched off whose rule stayed behind.
+            await Assert.That(RegistrationNotes.ForSwitch(Followed(at, NotSet(RegistrationStatus.Registered, ApprovalWords.None, Why)), claude, on: true).Sentence)
+                .IsEqualTo($"BrowserAI is set up for all your Claude Code projects, and each start of BrowserAI keeps it that way. {claude.RestartHint} BrowserAI could not set its approval in Claude Code's settings.");
+            await Assert.That(RegistrationNotes.ForSwitch(Followed(at, NotSet(RegistrationStatus.Unregistered, null, Why)), claude, on: false).Sentence)
+                .IsEqualTo($"BrowserAI is no longer set up in Claude Code, and no start of BrowserAI sets it up again. {claude.RestartHint} BrowserAI could not take its approval out of Claude Code's settings.");
+            await Assert.That(RegistrationNotes.For(NotSet(RegistrationStatus.Registered, ApprovalWords.Deny, Why), claude, registering: true).Sentence)
+                .IsEqualTo($"BrowserAI is set up for all your Claude Code projects. {claude.RestartHint} A rule in Claude Code's own settings wins over its approval.");
+
+            // A kept entry whose approval was written: only Codex is said to need a new conversation.
+            await Assert.That(RegistrationNotes.ForSwitch(Followed(at, new RegistrationReport(RegistrationStatus.Updated, "Kept.", null, null, ApprovalWords.Approve, [])), claude, on: true).Sentence)
+                .IsEqualTo("BrowserAI is set up for all your Claude Code projects, and each start of BrowserAI keeps it that way.");
+            await Assert.That(RegistrationNotes.ForSwitch(
+                    Followed(at, new RegistrationReport(RegistrationStatus.Updated, "Kept.", null, null, ApprovalWords.Approve, [new ToolAdvice("codex-new-thread", "Start a new thread to use it.", null)]), RegistrationClient.Codex),
+                    RegistrationClient.Codex,
+                    on: true).Sentence)
+                .IsEqualTo($"BrowserAI is set up for all your Codex projects, and each start of BrowserAI keeps it that way. {RegistrationClient.Codex.RestartHint}");
+        }
     }
 
     /// <summary>
@@ -725,12 +866,12 @@ internal sealed class PageRegistrationTests
             await Assert.That(PageParts.SetupOf(refused)).IsEqualTo(("Set up, its tools refused", "warn", "warn"));
             await Assert.That(SetupContent.Sentence(refused))
                 .IsEqualTo("BrowserAI is set up for all your Claude Code projects, but Claude Code offers none of its tools.");
-            await Assert.That(SetupContent.ApprovalSentence(refused))
-                .IsEqualTo("A rule in Claude Code's own settings refuses every BrowserAI tool. BrowserAI leaves your own rules as they are, so take it out there to use BrowserAI in Claude Code.");
+            await Assert.That(SetupContent.ApprovalSentence(refused, RegistrationSettings.Defaults, null))
+                .IsEqualTo("A rule in Claude Code's own settings refuses every BrowserAI tool. BrowserAI never takes such a rule out, so take it out there to use BrowserAI in Claude Code.");
         }
 
         // Any other word leaves the card as it was.
-        var asking = ClientFor(RegistrationClient.ClaudeCode, Server, RegistrationOwnership.OursAndPresent, toolApproval: "ask");
+        var asking = ClientFor(RegistrationClient.ClaudeCode, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Ask);
 
         await Assert.That(PageParts.SetupOf(asking)).IsEqualTo(("Set up for all your projects", "ok", "checkCircle"));
         await Assert.That(SetupContent.Sentence(asking)).IsEqualTo("Every new Claude Code conversation can use BrowserAI, in any folder.");
@@ -900,6 +1041,14 @@ internal sealed class PageRegistrationTests
     /// <summary>The product's registrar over a fake RegisterAI, reading a state the arm built, with every change through the follower.</summary>
     private static RegisterAiPageRegistration RegistrarFor(FakeRegisterAi tool, string image, AppState state, SettingsFollower following) =>
         new(tool, image, () => Task.FromResult(state), NullLogger.Instance, following);
+
+    /// <summary>What a pass concluded for one app.</summary>
+    private static FollowOutcome Followed(DateTimeOffset at, RegistrationReport report, RegistrationClient? who = null) =>
+        new(RegistrationIntent.Settings, at, null, [new ClientRegistration((who ?? RegistrationClient.ClaudeCode).Key, (who ?? RegistrationClient.ClaudeCode).DisplayName, report)], Wrote: true);
+
+    /// <summary>A report of Claude Code's whose approval is not as asked, with RegisterAI's advice about it.</summary>
+    private static RegistrationReport NotSet(RegistrationStatus status, string? reads, string why) =>
+        new(status, $"What the registrar did. {why}", null, null, reads, [new ToolAdvice("claude-settings-not-set", why, null)]);
 
     /// <summary>Reads states off a stream until one carries the text.</summary>
     private static async Task<string?> StateContainingAsync(RawEventStream stream, string text)

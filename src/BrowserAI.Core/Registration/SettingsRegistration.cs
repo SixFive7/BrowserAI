@@ -61,6 +61,18 @@ internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset A
 /// registration is tried once more, at the next start.
 /// </para>
 /// <para>
+/// <b>Except where Claude Code's settings.json could not be read or written</b>, since
+/// 2026-12-25 and RegisterAI 1.0.0: another program held it for a moment, or a person repairs it,
+/// and asking again starts no client, so every start asks until it can. A rule of the person's
+/// that wins is remembered like any other approval not kept. The build's choice, for his review.
+/// </para>
+/// <para>
+/// <b>The switch turned off asks once more than the reading does</b>, since the same day: a deny
+/// or an ask rule of the person's hides an approval that stands behind it, so a change on the page
+/// under the switch off hands RegisterAI <c>unset</c> there too. A start does not, because the
+/// approval comes into sight, and is taken out, once the person's rule goes.
+/// </para>
+/// <para>
 /// <b>Every run with RegisterAI's own budget</b>, <see cref="RegistrationBudget.Unbounded"/>,
 /// and no run is ended by BrowserAI's stop: a stop only keeps the next run from starting
 /// (<see cref="SettingsFollower"/>).
@@ -166,7 +178,7 @@ internal static class SettingsRegistration
             var memory = string.Equals(recordVersion, version, StringComparison.Ordinal) ? remembered : [];
 
             var asked = settings.ApprovalWord;
-            var plan = Plan(readings, settings, memory, target.Command, logger);
+            var plan = Plan(intent, readings, settings, memory, target.Command, logger);
 
             if (plan.Register.Count is 0 && plan.Unregister.Count is 0)
             {
@@ -236,12 +248,19 @@ internal static class SettingsRegistration
                 // run, or, when RegisterAI could not read it back, the reading before it.
                 var reads = pass.Report.ToolApproval ?? readings.First(reading => string.Equals(reading.Client.Key, pass.Key, StringComparison.Ordinal)).UserScope.ToolApproval;
 
-                if (pass.Report.IsWhatWasAskedFor
-                    && settings.ApprovalDiffers(reads)
-                    && ApprovalNotKept.Of(pass.Key, asked, reads, pass.Report.ClientPath, at) is { } created)
+                if (!pass.Report.IsWhatWasAskedFor || !settings.ApprovalDiffers(reads))
                 {
-                    var advised = Advised(pass.Report);
+                    continue;
+                }
 
+                var advised = Advised(pass.Report);
+
+                if (MayPass(pass.Report))
+                {
+                    RegistrationLog.NotSet(logger, pass.DisplayName, pass.Report.ToolApproval ?? "nothing", asked ?? "the option left out", advised);
+                }
+                else if (ApprovalNotKept.Of(pass.Key, asked, reads, pass.Report.ClientPath, at) is { } created)
+                {
                     notKept.Add(created);
                     RegistrationLog.NotKept(logger, pass.DisplayName, created.ClientPath, asked ?? "the option left out", created.Reads ?? "nothing", advised);
                 }
@@ -263,7 +282,7 @@ internal static class SettingsRegistration
     }
 
     /// <summary>What each client needs, from one reading and the settings.</summary>
-    private static Planned Plan(IReadOnlyList<ClientReading> readings, RegistrationSettings settings, IReadOnlyList<ApprovalNotKept> memory, string command, ILogger logger)
+    private static Planned Plan(RegistrationIntent intent, IReadOnlyList<ClientReading> readings, RegistrationSettings settings, IReadOnlyList<ApprovalNotKept> memory, string command, ILogger logger)
     {
         var plan = new Planned([], [], [with(StringComparer.Ordinal)], []);
         var asked = settings.ApprovalWord;
@@ -325,7 +344,7 @@ internal static class SettingsRegistration
                 continue;
             }
 
-            if (!settings.ApprovalDiffers(view.ToolApproval))
+            if (!settings.ApprovalDiffers(view.ToolApproval) && !MayHideAnApproval(intent, settings, view.ToolApproval))
             {
                 plan.Left[who.Key] = new RegistrationReport(
                     RegistrationStatus.AlreadyRegistered,
@@ -381,9 +400,20 @@ internal static class SettingsRegistration
     private static string NotKeptReading(ApprovalNotKept notKept, IReadOnlyList<ClientReading> readings) =>
         $"{readings.First(reading => string.Equals(reading.Client.Key, notKept.Key, StringComparison.Ordinal)).Client.DisplayName} did not keep the approval asked for ({notKept.Asked ?? "the option left out"}), and its entry reads '{notKept.Reads ?? "nothing"}'";
 
-    /// <summary>What RegisterAI advised, joined, for the log.</summary>
+    /// <summary>What RegisterAI advised about the approval, or everything it advised where nothing was about that, for the log.</summary>
     private static string Advised(RegistrationReport report) =>
-        report.Advice is { Count: > 0 } advice ? string.Join(" ", advice.Select(item => item.Text)) : "nothing";
+        report.ApprovalAdvice ?? (report.Advice is { Count: > 0 } advice ? string.Join(" ", advice.Select(item => item.Text)) : "nothing");
+
+    /// <summary>Whether an approval that is not as asked may be so for a reason that passes: Claude Code's settings.json could not be read or written, and no rule of the person's wins there.</summary>
+    private static bool MayPass(RegistrationReport report) =>
+        report.ToolApproval is not (ApprovalWords.Ask or ApprovalWords.Deny)
+        && report.Advice?.Any(item => item.Code is AdviceCodes.ClaudeSettingsNotSet) is true;
+
+    /// <summary>Whether a rule of the person's may hide an approval the switch, turned off, has to take out.</summary>
+    private static bool MayHideAnApproval(RegistrationIntent intent, RegistrationSettings settings, string? reads) =>
+        intent is RegistrationIntent.Settings
+        && settings.ToolsWithoutAsking is ToolsWithoutAsking.Off
+        && reads is ApprovalWords.Ask or ApprovalWords.Deny;
 
     /// <summary>What a pass is to do, and what it leaves.</summary>
     private sealed record Planned(List<RegistrationClient> Register, List<RegistrationClient> Unregister, Dictionary<string, RegistrationReport> Left, List<ApprovalNotKept> Carried);

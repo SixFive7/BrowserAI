@@ -28,15 +28,20 @@ namespace BrowserAI.Tests.Harness;
 /// naming the command, and stale.
 /// </para>
 /// <para>
-/// <b>The approval is RegisterAI 0.4.0's rule, reduced, since 2026-12-21:</b> a client in
-/// <see cref="ReportsApproval"/>, Codex alone by default as at 0.4.0, holds a word for its
-/// user-scope entry in <see cref="Approvals"/> and reads <c>none</c> without one; every other
-/// client, scope, absent entry and foreign one reads nothing. A register with
-/// <c>--tool-approval approve</c> writes <c>approve</c> over any word, with <c>unset</c> takes
-/// <c>approve</c> away and nothing else, and with the option left out writes <c>approve</c>
-/// where there is none. A kept entry whose approval was written is <c>updated</c>; a client in
+/// <b>The approval is RegisterAI 1.0.0's rule, reduced, for both clients since 2026-12-25</b>
+/// (previously 0.4.0's, for Codex alone). Codex holds a word beside its entry, in
+/// <see cref="Approvals"/>, and reads <c>none</c> without one; Claude Code's is a rule in its
+/// user's settings.json, <see cref="Claude"/>. An absent entry and a foreign one read nothing.
+/// A register with <c>--tool-approval approve</c> writes the approval over any word, with
+/// <c>unset</c> takes it away and nothing else, and with the option left out writes it where
+/// there is none. A kept entry whose approval was written is <c>updated</c>. A Codex in
 /// <see cref="NotKeeping"/> keeps none of it and the run carries the advice
 /// <c>codex-settings-not-set</c>, the entry staying.
+/// </para>
+/// <para>
+/// <b>A change of an entry carries its client's advice about when it is seen</b>, as
+/// RegisterAI's does, and a kept Claude Code entry whose rule was written carries none: an open
+/// session reads the rule at its next turn.
 /// </para>
 /// <para>
 /// <b>User scope alone since 2026-12-25</b>, when BrowserAI's setup in one project went (235):
@@ -64,23 +69,16 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>Clients whose write fails.</summary>
     public HashSet<string> Failing { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Each client's user-scope approval, by client id: the word its entry holds; a client not named holds none.</summary>
+    /// <summary>Codex's approval, by its client id: the word its entry holds, or none when it is not named. Claude Code's is in <see cref="Claude"/>.</summary>
     public Dictionary<string, string> Approvals { get; } = [];
 
-    /// <summary>The clients RegisterAI reports an approval for: Codex alone, as at 0.4.0.</summary>
-    public HashSet<string> ReportsApproval { get; } = [with(StringComparer.Ordinal), "codex"];
+    /// <summary>Claude Code's user settings.json, where its approval is a rule.</summary>
+    public FakeClaudeSettings Claude { get; } = new();
 
-    /// <summary>Clients that keep no approval written to them: the write does not read back.</summary>
+    /// <summary>Codex, by its client id, where it keeps no approval written to it: the write does not read back.</summary>
     public HashSet<string> NotKeeping { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>
-    /// The advice a client in <see cref="NotKeeping"/> gives in place of 0.4.0's
-    /// <c>codex-settings-not-set</c>, by client id: RegisterAI's candidate of 0.5.0 advises
-    /// <c>claude-settings-not-set</c> when a deny rule of the person's stays.
-    /// </summary>
-    public Dictionary<string, JsonObject> NotKeptAdvice { get; } = [with(StringComparer.Ordinal)];
-
-    /// <summary>Clients whose approval cannot be read back after a register: the run's <c>after</c> reads nothing.</summary>
+    /// <summary>Codex, by its client id, where its approval cannot be read back after a register: the run's <c>after</c> reads nothing.</summary>
     public HashSet<string> ReadBackSpent { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>A real file standing in for a client's executable, by client id, where an arm needs one on disk.</summary>
@@ -235,7 +233,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             : _entries.TryGetValue(client, out var entry) ? Classify(client, entry, command, roots)
             : "absent";
 
-        var before = Entry(state, _entries.GetValueOrDefault(client), client, ApprovalReading(client, state));
+        var before = Entry(state, _entries.GetValueOrDefault(client), client, client is "claude-code" && verb is "unregister" ? null : ApprovalReading(client, state));
 
         if (verb is "status")
         {
@@ -308,9 +306,34 @@ internal sealed class FakeRegisterAi : IRegisterAi
             _ = Approvals.Remove(client);
         }
 
-        // RegisterAI 0.4.0's approval: written beside the entry for a client it reports one
-        // for, and kept or not by the client.
-        if (verb is "register" && ReportsApproval.Contains(client) && action is "added" or "replaced" or "none")
+        if (action is "added" or "replaced" or "removed")
+        {
+            advice.Add(SeenWhen(client));
+        }
+
+        // Claude Code's approval, a rule in its user's settings.json: written by a register, and
+        // taken out by an unregister, also one that finds no entry.
+        if (client is "claude-code" && verb is "register" && action is "added" or "replaced" or "none")
+        {
+            var (written, notTaken) = Claude.Register(approval);
+
+            if (written && action is "none")
+            {
+                action = "updated";
+            }
+
+            if (notTaken is not null)
+            {
+                advice.Add(notTaken);
+            }
+        }
+        else if (client is "claude-code" && verb is "unregister" && action is "removed" or "none" && Claude.Unregister() is { } stayed)
+        {
+            advice.Add(stayed);
+        }
+
+        // Codex's approval, written beside its entry, and kept or not by Codex.
+        if (client is "codex" && verb is "register" && action is "added" or "replaced" or "none")
         {
             var held = Approvals.GetValueOrDefault(client);
             var wanted = approval switch
@@ -325,7 +348,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             {
                 if (NotKeeping.Contains(client))
                 {
-                    advice.Add(NotKeptAdvice.TryGetValue(client, out var own) ? (JsonObject)own.DeepClone() : SettingsNotSet());
+                    advice.Add(SettingsNotSet());
                 }
                 else
                 {
@@ -341,18 +364,19 @@ internal sealed class FakeRegisterAi : IRegisterAi
                     if (action is "none")
                     {
                         action = "updated";
+                        advice.Add(SeenWhen(client));
                     }
                 }
             }
 
-            if (ReadBackSpent.Contains(client) && advice.Count is 0)
+            if (ReadBackSpent.Contains(client) && !advice.Any(item => item!["code"]!.GetValue<string>() is "codex-settings-not-set"))
             {
                 advice.Add(SettingsNotSet());
             }
         }
 
         var afterState = _entries.TryGetValue(client, out var now) ? Classify(client, now, command, roots) : "absent";
-        var afterApproval = verb is "register" && ReadBackSpent.Contains(client) ? null : ApprovalReading(client, afterState);
+        var afterApproval = verb is "unregister" || ReadBackSpent.Contains(client) ? null : ApprovalReading(client, afterState);
 
         return new JsonObject
         {
@@ -381,13 +405,23 @@ internal sealed class FakeRegisterAi : IRegisterAi
         ["toolApproval"] = toolApproval,
     };
 
-    /// <summary>What an entry reads about its approval, as RegisterAI 0.4.0 reports it.</summary>
+    /// <summary>What an entry reads about its approval, as RegisterAI 1.0.0 reports it.</summary>
     private string? ApprovalReading(string client, string state) =>
-        ReportsApproval.Contains(client) && state is "ours" or "ours-stale"
-            ? Approvals.GetValueOrDefault(client) ?? ApprovalWords.None
-            : null;
+        state is not ("ours" or "ours-stale") ? null
+        : client is "claude-code" ? Claude.Word
+        : Approvals.GetValueOrDefault(client) ?? ApprovalWords.None;
 
-    /// <summary>The advice RegisterAI 0.4.0 gives when a setting it wrote does not read back.</summary>
+    /// <summary>The advice a change of a client's entry carries about when the client sees it.</summary>
+    private static JsonObject SeenWhen(string client) => new()
+    {
+        ["code"] = client is "codex" ? "codex-new-thread" : "claude-restart-session",
+        ["text"] = client is "codex"
+            ? "Codex does not pick up this change in a thread that is already open. Start a new thread to use it."
+            : "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.",
+        ["command"] = null,
+    };
+
+    /// <summary>The advice RegisterAI gives when a Codex setting it wrote does not read back.</summary>
     private static JsonObject SettingsNotSet() => new()
     {
         ["code"] = "codex-settings-not-set",

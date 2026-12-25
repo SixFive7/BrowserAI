@@ -136,6 +136,25 @@ internal sealed record RegistrationReport(
     /// <see cref="RegistrationStatus.Refused"/> are wrong.
     /// </remarks>
     public bool IsWhatWasAskedFor => Status is not (RegistrationStatus.Failed or RegistrationStatus.Refused);
+
+    /// <summary>
+    /// What RegisterAI said about an approval that does not read as asked, that it could not
+    /// read, or that stayed in the client's settings after the entry went; <see langword="null"/>
+    /// when it said nothing of the kind. Added 2026-12-25, for RegisterAI 1.0.0.
+    /// </summary>
+    public string? ApprovalAdvice =>
+        Advice?.Where(item => item.Code is AdviceCodes.ClaudeSettingsNotSet or AdviceCodes.CodexSettingsNotSet).Select(item => item.Text).ToList() is { Count: > 0 } said
+            ? string.Join(" ", said)
+            : null;
+
+    /// <summary>
+    /// Whether the client sees the change only in a conversation started after it: always for an
+    /// entry written or removed, and for a kept entry whose settings changed only where
+    /// RegisterAI says so, which it does for Codex and not for Claude Code. Added 2026-12-25.
+    /// </summary>
+    public bool NeedsANewConversation =>
+        Status is RegistrationStatus.Registered or RegistrationStatus.Unregistered
+        || (Status is RegistrationStatus.Updated && Advice?.Any(item => item.Code is AdviceCodes.ClaudeRestartSession or AdviceCodes.CodexNewThread) is true);
 }
 
 /// <summary>
@@ -351,8 +370,8 @@ internal static class McpRegistrar
     /// <param name="toolApproval">
     /// The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/>
     /// to leave it out. Every register carries it, for every client, since 2026-12-21 (231 b
-    /// and 232 b): RegisterAI takes it where it has nothing to set. An unregister never
-    /// carries it.
+    /// and 232 b). An unregister never carries it: RegisterAI takes the approval it wrote out
+    /// with the entry.
     /// </param>
     /// <returns>One pass per client, in the order given. Never throws.</returns>
     public static async Task<IReadOnlyList<ClientRegistration>> ApplyAsync(
@@ -524,7 +543,7 @@ internal static class McpRegistrar
 
                 return new RegistrationReport(
                     RegistrationStatus.Registered,
-                    $"Registered '{ServerName}' with {who.DisplayName} for this user, pointing at '{command}'. It is available in every repository and wrote no file into any of them.",
+                    $"Registered '{ServerName}' with {who.DisplayName} for this user, pointing at '{command}'. It is available in every repository and wrote no file into any of them.{Said(result)}",
                     client,
                     command,
                     ToolApproval: result.After.ToolApproval,
@@ -535,7 +554,7 @@ internal static class McpRegistrar
 
                 return new RegistrationReport(
                     RegistrationStatus.Updated,
-                    $"'{ServerName}' is registered with {who.DisplayName} at '{result.Before.Command}' and was kept, and RegisterAI changed its settings: its approval reads '{result.After.ToolApproval ?? "<not read>"}' now.",
+                    $"'{ServerName}' is registered with {who.DisplayName} at '{result.Before.Command}' and was kept, and RegisterAI changed its settings: its approval reads '{result.After.ToolApproval ?? "<not read>"}' now.{Said(result)}",
                     client,
                     result.Before.Command,
                     ToolApproval: result.After.ToolApproval,
@@ -543,24 +562,28 @@ internal static class McpRegistrar
 
             case "removed":
                 RegistrationLog.Unregistered(logger, ServerName);
+                ApprovalLeft(who, result, logger);
 
-                return new RegistrationReport(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from {who.DisplayName} for this user.", client, command, Advice: result.Advice);
+                return new RegistrationReport(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from {who.DisplayName} for this user.{Said(result)}", client, command, Advice: result.Advice);
 
             case "none" when intent is RegistrationIntent.Uninstall:
                 RegistrationLog.NothingToUnregister(logger, ServerName);
+                ApprovalLeft(who, result, logger);
 
+                // RegisterAI looks for an approval it wrote also where the entry is gone already.
                 return new RegistrationReport(
                     RegistrationStatus.NothingToUnregister,
-                    $"There was no '{ServerName}' registered with {who.DisplayName} for this user to remove, which is what an uninstall of a BrowserAI somebody had already unregistered looks like.",
+                    $"There was no '{ServerName}' registered with {who.DisplayName} for this user to remove, which is what an uninstall of a BrowserAI somebody had already unregistered looks like.{Said(result)}",
                     client,
-                    command);
+                    command,
+                    Advice: result.Advice);
 
             case "none":
                 RegistrationLog.AlreadyRegistered(logger, ServerName, command);
 
                 return new RegistrationReport(
                     RegistrationStatus.AlreadyRegistered,
-                    $"'{ServerName}' is already registered with {who.DisplayName} at '{result.Before.Command}' and was left exactly as it is.",
+                    $"'{ServerName}' is already registered with {who.DisplayName} at '{result.Before.Command}' and was left exactly as it is.{Said(result)}",
                     client,
                     result.Before.Command,
                     ToolApproval: result.After.ToolApproval,
@@ -568,6 +591,19 @@ internal static class McpRegistrar
 
             default:
                 return NotDone(who, intent is RegistrationIntent.Uninstall ? "unregister" : "register", result, command, arguments, logger, Foreign(who, result, command, arguments, intent is RegistrationIntent.Uninstall), removing: intent is RegistrationIntent.Uninstall);
+        }
+    }
+
+    /// <summary>RegisterAI's own sentence about an approval that is not as asked, to follow a sentence of BrowserAI's; empty when there is none.</summary>
+    private static string Said(ToolResult result) =>
+        string.Concat(result.Advice.Where(item => item.Code is AdviceCodes.ClaudeSettingsNotSet or AdviceCodes.CodexSettingsNotSet).Select(item => " " + item.Text));
+
+    /// <summary>Logs an approval that is still in the client's settings after the entry went.</summary>
+    private static void ApprovalLeft(RegistrationClient who, ToolResult result, ILogger logger)
+    {
+        if (Said(result) is { Length: > 0 } said)
+        {
+            RegistrationLog.ApprovalLeft(logger, who.DisplayName, said.TrimStart());
         }
     }
 
@@ -963,6 +999,36 @@ internal static partial class RegistrationLog
         Level = LogLevel.Information,
         Message = "{Client} at '{ClientPath}' did not keep the approval asked for ({Asked}), and its entry reads '{Reads}'. A start does not ask again until the client, the setting or BrowserAI changes. RegisterAI said: {Advice}")]
     public static partial void NotKept(ILogger logger, string client, string clientPath, string asked, string reads, string advice);
+
+    /// <summary>A client's approval is not as asked for a reason that can pass, so the next start asks again.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>: Claude Code's settings.json was held by another
+    /// program or could not be read, beside <see cref="NotKept"/>, which is remembered.
+    /// </remarks>
+    /// <param name="logger">The logger.</param>
+    /// <param name="client">The client.</param>
+    /// <param name="reads">What its entry reads now.</param>
+    /// <param name="asked">The word asked for.</param>
+    /// <param name="advice">What RegisterAI advised.</param>
+    [LoggerMessage(
+        EventId = 25,
+        Level = LogLevel.Warning,
+        Message = "{Client}'s entry reads '{Reads}' about its approval, which is not what BrowserAI asked for ({Asked}). The next start asks again. RegisterAI said: {Advice}")]
+    public static partial void NotSet(ILogger logger, string client, string reads, string asked, string advice);
+
+    /// <summary>The entry went, and the approval RegisterAI had written for it did not.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-25 for RegisterAI 1.0.0.</b> A warning, because the client runs the tools of
+    /// any server of that name without asking while the approval stays.
+    /// </remarks>
+    /// <param name="logger">The logger.</param>
+    /// <param name="client">The client.</param>
+    /// <param name="advice">What RegisterAI advised.</param>
+    [LoggerMessage(
+        EventId = 26,
+        Level = LogLevel.Warning,
+        Message = "BrowserAI's entry in {Client} is gone, and its approval is still in {Client}'s settings. RegisterAI said: {Advice}")]
+    public static partial void ApprovalLeft(ILogger logger, string client, string advice);
 
     /// <summary>A client that did not keep its approval was not asked again, nothing having changed.</summary>
     /// <param name="logger">The logger.</param>
