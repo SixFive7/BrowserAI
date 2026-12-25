@@ -100,13 +100,21 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       browser has started (3 a), and catch_up names every sensitive file (4 a).*
       **What to do:** put each to him with its texts
       and record the answer in `DECISIONS.md`.
-- [ ] **The two reports to the Microsoft Security Response Center (Q358).**
+- [x] **The two reports to the Microsoft Security Response Center (Q358).**
       One for the dashboard WebSocket's missing `Origin` check, one for
       `--host` switching its `Host` check off; prepared and not sent. **What to
       do:** his review, then sending is his act.
-- [ ] **The three reports Q356 drafted**, to Claude Code, Codex and
+      ✅ **Both were sent on 2026-10-03**, which this box did not say until 2026-12-25; two
+      [WATCH items](#upstream-asks) wait for the answers.
+- [x] **The three reports Q356 drafted**, to Claude Code, Codex and
       `@playwright/mcp`, none posted. **What to do:** his review; posting under
       his name needs his word, as Q357 did.
+      ✅ **All three were posted on 2026-10-03**, which this box did not say until 2026-12-25:
+      [anthropics/claude-code#99238](https://github.com/anthropics/claude-code/issues/99238),
+      [a comment on openai/codex#48524](https://github.com/openai/codex/issues/48524#issuecomment-5969839400) and
+      [microsoft/playwright#43098](https://github.com/microsoft/playwright/issues/43098). The first and
+      the third were closed as fixed upstream and their [watches](#upstream-asks) ended on
+      2026-11-17; the comment is still watched.
 - [ ] **The night's own decisions, for his review.** Q356's second half --
       (c) not built, and whether the 30-second Chromium cookie window under a
       hard kill matters enough to revisit it -- and the choices the coordinator
@@ -152,13 +160,15 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       Check what the item still leaves open, then retire it with a pointer to
       what implements it.
       ✅ **Done 2026-12-21**: the item is closed where it stands, with what ended it.
-- [ ] **Delete the two superseded `worktree-agent-*` branches.**
+- [x] **Delete the two superseded `worktree-agent-*` branches.**
       `worktree-agent-a2253a433fdfeb5ea` (`2ff706b`) and
       `worktree-agent-a3b63ac364740c938` (`6460917`) each hold one commit of
       2026-08-24 that `master` carries reworded, as `1838823` and `0d4c4fb`.
       Neither has a worktree or a remote, and both still hold the instruction
       files under their old names, so merging either would conflict. Compare
       each with its reworded twin, then `git branch -D` both.
+      ✅ **Both are gone**, read 2026-12-25 with `git branch -a --list`, which names neither;
+      when they went is in no record. `1838823` and `0d4c4fb` are on `master`.
       Added in 2.1.277: https://code.claude.com/docs/en/changelog#2-1-277
       Extended in 2.1.281: https://code.claude.com/docs/en/changelog#2-1-281
       Remaining differences: https://github.com/anthropics/claude-code/tree/main/mods/agents-md#where-it-still-differs-from-claudemd
@@ -287,7 +297,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
   [bringing CI back](#continuous-integration)**, both kept on this list by the
   maintainer on 2026-09-23.
 - **The [feature-catalogue candidates](#the-next-version)**, waiting on his pick.
-- **Release 1.1.1 is not cut.** Only the maintainer drives a release. The browser
+- **No 1.1.1 was cut: 2.0.0 followed 1.1.0**, published 2026-10-13T05:37:44Z and named
+  Latest by `gh release list` on 2026-12-25. Only the maintainer drives a release.
+  *Corrected 2026-12-25 (previously "**Release 1.1.1 is not cut.** Only the maintainer
+  drives a release.").* The browser
   tab replaced the configuration window on 2026-10-03, which is what Q319 b held a
   release for. RegisterAI is no longer ahead of one: it is public since 2026-10-04 and
   the payload carries its stable release 0.3.0. *Corrected 2026-10-04 (previously
@@ -562,7 +575,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
 [review](docs/reviews/2026-08-18-adversarial-processes.md) finding 9. The
 `FILE_SHARE_DELETE` row beside it closed in the same change.
 
-- [ ] **The justification sweep's residue: 0 assumed justifications named and
+- [x] **The justification sweep's residue: 0 assumed justifications named and
       not settled.** ⚠️ ***The predicate changed on 2026-09-23 and the number did
       not: it is now ONE PER `[ASSUMED]` MARKER IN THE TREE, counted by a scan,
       and it was 27 before and after.*** *Previously the predicate was one per
@@ -576,6 +589,10 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       ASSUMED now and then start measuring and researching to get the number to 0.
       I want the rule to be that this number needs to remain zero. Add a test to
       check if it is zero."*
+
+      ✅ **Closed 2026-12-25: the scan finds none**, and
+      `RecordedCountTests.NoClaimInTheTreeIsStillMarkedAssumed` holds the tree to that on
+      every run, so a new marker is a red build and no box is needed to remember it.
 
       **All 27 are tagged in place**, each marker naming what is assumed, why it is
       load-bearing and what would settle it, in the shape `kb/` uses for `[STALE]`:
