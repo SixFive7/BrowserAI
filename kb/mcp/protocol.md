@@ -899,7 +899,9 @@ and finding 4 with `appserver.js` and `DRIVER_KILL_AFTER_MS=10000`: the driver l
 carries `APPSERVER EXIT` before `KILLING`, and the server's pid is read off its own
 start line under the scratch app root. The millisecond row above came from a copy of
 the driver that polled that pid every 100 ms after the EOF, which is one
-`setInterval` around `process.kill(pid, 0)`.
+`setInterval` around `process.kill(pid, 0)`. *Added 2026-12-25 by addition:* that copy
+and the logs of the three rounds are in
+[the evidence](../../docs/evidence/2026-09-24-codex-eof/README.md).
 
 ## Codex expands nothing in a server's command, and finds a bare name on the server's PATH -- measured 2026-09-24
 

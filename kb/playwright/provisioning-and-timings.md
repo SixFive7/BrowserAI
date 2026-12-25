@@ -2352,6 +2352,13 @@ been closed"*, and in one of the three runs with the browser exiting
 windows that had this failure logged `terminated=0`, read in the product's own
 log, which the batch does not keep).
 
+*Added 2026-12-25 by addition:* and the `WM_SETTINGCHANGE` broadcast the install hooks
+send. On 2026-09-24, before the cause was known, a script sent it to every top-level
+window every 500 ms, 293 times in 300 s, while the four test classes that launch Firefox
+ran eight times over: 112 of 112 arms passed and no launch got stuck. It is one
+experiment, kept until now only in
+[that session's ledger](../../docs/ledger/2026-09-24-development-session.md).
+
 **A launch without a persistent profile should get past it, read in the
 source and not measured here**: `firefox.launch()` passes `-silent`, which
 resolves juggler's startup promise at once (`Juggler.js:83-87`).

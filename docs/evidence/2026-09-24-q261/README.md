@@ -46,6 +46,11 @@ The rig is [`docs/probes/2026-09-24-q261`](../../probes/2026-09-24-q261/README.m
 | `CCQ7`-`CCQ9` | Claude Code | The three runs against the corrected wording | 3/3 identical, byte for byte |
 | `CXQ1`-`CXQ3` | Codex | Whether a Codex thread lists before it calls | **3/3: `initialize`, `notifications/initialized`, `tools/list`, then `tools/call`** -- the refusal never fires and no notification is ever sent |
 
+*Added 2026-12-25 by addition:* two more Claude Code runs were made and are not kept.
+`CCQ1` came first and stopped at the refusal: its script asked for no further call, and
+the rig ended the re-dialled server after that one answer as well, so it shows no retry.
+`CCQA` came last and repeats `CCQ7` to `CCQ9`: its five requests have the same byte counts.
+
 ## What is here
 
 | Path | What it holds |

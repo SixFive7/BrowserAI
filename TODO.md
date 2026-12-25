@@ -189,6 +189,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       clones carry CLAUDE.md/AGENTS.md files. `.claude/settings.json` keeps them
       out of Claude's context (`claudeMdExcludes`), but delete what is no longer
       needed.
+      *Looked through on 2026-12-25, nothing deleted:* none holds a link out of itself or
+      a commit of its own that exists nowhere else. What was worth keeping and not in the
+      tree yet is there now: [the logs of how Codex ends a server](docs/evidence/2026-09-24-codex-eof/README.md)
+      and one experiment on [the stuck Firefox launch](kb/playwright/provisioning-and-timings.md).
       Added in 2.1.277: https://code.claude.com/docs/en/changelog#2-1-277
       Extended in 2.1.281: https://code.claude.com/docs/en/changelog#2-1-281
       Remaining differences: https://github.com/anthropics/claude-code/tree/main/mods/agents-md#where-it-still-differs-from-claudemd

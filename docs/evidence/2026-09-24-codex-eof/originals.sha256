@@ -1,0 +1,7 @@
+# SHA-256, byte count and name of every file kept with a cut or under a changed name, as taken
+1b959d4860152d1fd0e5e3b94bb06519eb0c08929ac9136bf0dc38c736219263  3633  cx-eof-103201/driver.log -> runs/first.driver.trimmed.log
+dc62423b0e7d403bd9c1399ea2fccc482610a8cf9865191f539c5a4a0e1ac4df  3871  cx-eof-103339/driver.log -> runs/round-1.driver.trimmed.log
+404b9a46acae3ebeb2f82cca8d6d94ca4b09ef0b134a7099644e3d66befae1dc  3871  cx-eof-103355/driver.log -> runs/round-2.driver.trimmed.log
+e54c4e7224241a174695c369993cceeab33261cb780e7ba775954150dab78f6b  3871  cx-eof-103411/driver.log -> runs/round-3.driver.trimmed.log
+5cdd573813fe24c6162346eba5bfa5a2b3dba8f08bbb2457166ed0f44d6dbca5  544  cx-eof-103339/list.json -> runs/round-1.list.trimmed.json
+00ac2f3e21db947f79eda41f8194817836c63b3e2cd326b510737d1f8a43538d  2160  probe.sh -> rig/probe.sh.trimmed.txt
