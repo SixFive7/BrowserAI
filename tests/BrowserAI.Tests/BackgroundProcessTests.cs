@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -181,6 +182,259 @@ internal sealed class BackgroundProcessTests
         await Assert.That(TextOf(snapshot)).Contains(marker);
 
         await DestroyAsync(second, session);
+    }
+
+    /// <summary>
+    /// Every way a client ends its server costs the session nothing: the same browser is
+    /// still up, the page is the one that was left and not a copy of it, and the profile
+    /// reads back through a close and a reopen.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Q356's arm, added 2026-12-26.</b> It was owed since 2026-10-03 and one question
+    /// kept it open: whether it could be a hang detector and not a timing test. When a
+    /// client's end closed the session's browser, the arm would have raced a close against
+    /// the kill that follows the end of input by some 300 ms, and a pass would have said
+    /// which of the two was faster that day. Since 2026-10-08 nothing races: the client ends
+    /// a relay, which holds no session, and the browser is the background's. So the arm
+    /// asserts what must hold however slow the machine is, and every wait in it is for an
+    /// event, with the suite's hang detector as its bound.
+    /// </para>
+    /// <para>
+    /// <b>The three ways are what the clients do</b>, measured 2026-10-03 and again
+    /// 2026-10-08 and 2026-12-21 (kb/mcp/protocol.md): Claude Code closes the server's input
+    /// and then kills the server's tree by parent links, for a server that is still there;
+    /// Codex terminates the job it holds the server in, and sends no end of input at all.
+    /// The tree kill runs here with the input still open, which is the harsher order and the
+    /// one Claude Code used before 2.1.296.
+    /// </para>
+    /// <para>
+    /// <b>What is read, and why each.</b> The browser's pid and creation time, because a
+    /// browser that was closed and reopened restores its tabs and looks the same in a
+    /// snapshot. A value in the page's own memory, because a reload keeps the address and the
+    /// text and loses that. The number of times the site was asked for the page, which a
+    /// restore raises. And a cookie and a <c>localStorage</c> entry, both written in the last
+    /// call before the end and read out of the profile after a close and a reopen, because
+    /// Chromium writes its cookies to disk up to 30 s after they were set and only a clean
+    /// close writes them at once.
+    /// </para>
+    /// <para>
+    /// <b>The tree kill is guarded against a pid Windows used before.</b> It walks parent
+    /// links, and a process whose dead parent had the relay's pid would be reached by it.
+    /// The arm reads the machine's parent links first and takes another relay when an older
+    /// process names its pid (<see cref="BackgroundRun.StartARelayNothingElseDescendsFromAsync"/>).
+    /// </para>
+    /// <para>
+    /// <b>Watched red three times on 2026-12-26</b>, all three cases each time, against a
+    /// published slice with one thing planted in it. A background that closes the browser of a
+    /// client that went: the next client's first read is refused, because its session is not
+    /// open. A background that loads the page again in the same browser: the value is gone from
+    /// the page's memory, and the two arms above stay green, because a snapshot reads the same.
+    /// A close that kills the browser it should close: neither the cookie nor the entry reads
+    /// back.
+    /// </para>
+    /// </remarks>
+    /// <param name="end">How the first relay ends.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(ClientEnd.TreeKilled)]
+    [Arguments(ClientEnd.InputClosed)]
+    [Arguments(ClientEnd.JobTerminated)]
+    public async Task HoweverAClientEndsItsServerTheSessionsBrowserPageAndProfileAreAsTheyWere(ClientEnd end)
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+        await SuiteEnvironment.RequireProvisionedChromiumAsync();
+        PublishedSlice.EnsureFresh();
+
+        using var scratch = await ScratchDirectory.CreateAsync("client-ends-its-server");
+        using var site = LoopbackSite.Start();
+        await using var background = await BackgroundRun.StartAsync(scratch.Path);
+
+        var mark = $"LEFT-{Guid.NewGuid():N}";
+        var session = Path.Combine(scratch.Path, "kept-however-it-ends");
+
+        // ---- The first client: a page, a value in its memory, and a login's worth of profile.
+        await using var first = await background.StartARelayNothingElseDescendsFromAsync(scratch.Path);
+
+        _ = await first.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        await CallTwiceOkAsync(first, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = session,
+            ["purpose"] = "the background arm's session, kept however its client ends its server",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            [IdleSetting.ParameterName] = IdleSetting.NeverWord,
+        });
+
+        await CallOkAsync(first, "browser_navigate", new JsonObject
+        {
+            ["url"] = site.Url(KeptPage),
+            ["session"] = session,
+            ["why"] = "the suite opening a page in a session whose client is about to end its server",
+        });
+
+        var browser = background.BrowserProcess();
+
+        // The last call before the end, so nothing of it has been written by a timer.
+        var written = await CallOkAsync(first, "browser_evaluate", new JsonObject
+        {
+            ["session"] = session,
+            ["why"] = "the suite leaving a value in the page and one in each store of the profile, just before the end",
+            ["function"] = $"() => {{ window.leftByTheFirstClient = '{mark}'; localStorage.setItem('{StoredName}', '{mark}'); document.cookie = '{StoredName}={mark}; max-age=3600; path=/'; return document.cookie; }}",
+        });
+
+        await Assert.That(TextOf(written)).Contains($"{StoredName}={mark}");
+
+        // ---- The end.
+        var relay = first.ProcessId;
+        var relayCreated = ProcessIdentity.CreationTimeOf(relay);
+
+        switch (end)
+        {
+            case ClientEnd.TreeKilled:
+                await KillTheTreeAsync(relay, scratch.Path);
+                break;
+
+            case ClientEnd.InputClosed:
+                await Assert.That(await first.CloseAndWaitForExitAsync(TestDefaults.ProcessHang)).IsTrue()
+                    .Because("a relay ends on its own once its input has ended");
+                break;
+
+            case ClientEnd.JobTerminated:
+                await first.DisposeAsync();
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(end), end, "The arm knows no such end.");
+        }
+
+        await Assert.That(await ProcessIdentity.WaitUntilGoneAsync(relay, relayCreated, TestDefaults.ProcessHang)).IsTrue()
+            .Because($"the first relay, pid {relay}, was ended by {end}");
+
+        // The background has judged the end before anything is read, so a session it lets
+        // go of or a browser it closes on the way is seen here and not missed by being early.
+        var judged = await background.WaitForLineAsync($"Relay {relay.ToString(CultureInfo.InvariantCulture)}-", " disconnected; ");
+
+        await Assert.That(judged).Contains("1 session(s) are left")
+            .Because("a session whose client went with its browser up is kept (S a)");
+
+        // ---- The next client: the same browser and the same page.
+        await using var second = await background.StartRelayAsync(scratch.Path);
+
+        _ = await second.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        var left = await CallOkAsync(second, "browser_evaluate", new JsonObject
+        {
+            ["session"] = session,
+            ["why"] = "the suite's next client reading what the page still holds in memory",
+            ["function"] = "() => window.leftByTheFirstClient ?? 'the page holds no value'",
+        });
+
+        await Assert.That(TextOf(left)).Contains(mark)
+            .Because("the page is the one the first client left, with its memory, and not a reload of it");
+        await Assert.That(background.BrowserProcess()).IsEqualTo(browser)
+            .Because("the browser is the process the first client's calls started");
+        await Assert.That(site.Requests.Count(request => request.Name is KeptPage)).IsEqualTo(1)
+            .Because("the page was loaded once, by the first client");
+
+        // ---- The profile, out of the files a close leaves.
+        await CallOkAsync(second, SessionToolSurface.Close, new JsonObject
+        {
+            ["session"] = session,
+            ["why"] = "the suite closing the session, so that what is read next comes from its files",
+        });
+
+        await Assert.That(await ProcessIdentity.WaitUntilGoneAsync(browser.ProcessId, browser.Created, TestDefaults.ProcessHang)).IsTrue()
+            .Because("what is read next has to come from the profile's files and not from the browser that wrote them");
+
+        // Once: what it asks for is what the session's last run used, so nothing is held back.
+        await CallOkAsync(second, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = session,
+            ["why"] = "the suite reopening the session to read its profile back",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            [IdleSetting.ParameterName] = IdleSetting.NeverWord,
+        });
+
+        await CallOkAsync(second, "browser_navigate", new JsonObject
+        {
+            ["url"] = site.Url("read-back"),
+            ["session"] = session,
+            ["why"] = "the suite opening another page of the same origin in the reopened session",
+        });
+
+        var stored = await CallOkAsync(second, "browser_evaluate", new JsonObject
+        {
+            ["session"] = session,
+            ["why"] = "the suite reading back what the first client stored in the profile",
+            ["function"] = $"() => `cookie ${{document.cookie}} and entry ${{localStorage.getItem('{StoredName}')}}`",
+        });
+
+        await Assert.That(TextOf(stored)).Contains($"cookie {StoredName}={mark} and entry {mark}")
+            .Because("the profile reads back whole after its client ended its server");
+
+        await DestroyAsync(second, session);
+    }
+
+    /// <summary>
+    /// Makes a call that BrowserAI holds back once, twice: the first open of a session whose
+    /// browser is never closed for being idle, so that no countdown can end what the arm
+    /// reads however slow the machine is.
+    /// </summary>
+    /// <param name="client">The relay.</param>
+    /// <param name="tool">The tool.</param>
+    /// <param name="arguments">Its arguments, the same both times, which is what lets the second through.</param>
+    /// <returns>The second call's result.</returns>
+    private static async Task<JsonObject> CallTwiceOkAsync(RawStdioClient client, string tool, JsonObject arguments)
+    {
+        var held = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() });
+
+        await Assert.That((bool?)held["isError"]).IsTrue().Because($"an idle setting longer than the default is held back once: {TextOf(held)}");
+
+        return await CallOkAsync(client, tool, arguments);
+    }
+
+    /// <summary>The ways a client ends the server it started.</summary>
+    internal enum ClientEnd
+    {
+        /// <summary>The server's tree is killed by parent links with its input still open, which Claude Code does to a server that has not ended.</summary>
+        TreeKilled,
+
+        /// <summary>The server's input is closed and it ends on its own, which a server that answers Claude Code's close in time does.</summary>
+        InputClosed,
+
+        /// <summary>The job the server runs in is terminated with nothing sent first, which Codex does.</summary>
+        JobTerminated,
+    }
+
+    /// <summary>The page the first client leaves.</summary>
+    private const string KeptPage = "kept";
+
+    /// <summary>The name of the cookie and of the <c>localStorage</c> entry.</summary>
+    private const string StoredName = "browserai-kept";
+
+    /// <summary>Kills a process and what descends from it by parent links, with the command Claude Code runs.</summary>
+    /// <remarks>
+    /// The command's exit code is not asserted: it reports a descendant that ended on its own
+    /// in the meantime as a failure. What the arm needs is that the relay is gone, which it
+    /// reads from the relay's own identity.
+    /// </remarks>
+    /// <param name="processId">The process, whose handle the caller holds.</param>
+    /// <param name="workingDirectory">The command's working directory.</param>
+    /// <returns>A task that ends when the command has.</returns>
+    private static async Task KillTheTreeAsync(int processId, string workingDirectory)
+    {
+        var pid = processId.ToString(CultureInfo.InvariantCulture);
+        var kill = await ChildRunner.RunAsync(Path.Combine(Environment.SystemDirectory, "taskkill.exe"), ["/PID", pid, "/T", "/F"], workingDirectory, TestDefaults.ProcessHang);
+
+        if (!kill.Exited)
+        {
+            throw new TimeoutException($"The tree kill of pid {pid} had not ended after {TestDefaults.ProcessHang}.");
+        }
     }
 
     /// <summary>
@@ -492,6 +746,11 @@ internal sealed class BackgroundProcessTests
         string.Concat((result["content"]?.AsArray() ?? [])
             .Select(block => (string?)block?["text"] ?? string.Empty));
 
+    /// <summary>A browser process, by what tells it from a later one with its pid.</summary>
+    /// <param name="ProcessId">Its pid.</param>
+    /// <param name="Created">Its creation time, as a Windows FILETIME.</param>
+    private sealed record BrowserIdentity(int ProcessId, long Created);
+
     /// <summary>A published background in a job of the arm's own, and the relays that reach it.</summary>
     private sealed class BackgroundRun : IAsyncDisposable
     {
@@ -589,6 +848,120 @@ internal sealed class BackgroundProcessTests
                 [Program.McpArgument, BackgroundPipe.PipeArgument, Pipe],
                 workingDirectory,
                 PublishedSlice.InheritedEnvironment());
+
+        /// <summary>
+        /// Starts a relay to this background whose pid no older process names as its parent,
+        /// so a kill of its tree by parent links reaches nothing the arm did not start.
+        /// </summary>
+        /// <remarks>
+        /// Windows hands out a pid again once its process has gone, and a process keeps the
+        /// pid of a parent that died. A tree kill follows that link and compares no creation
+        /// time that anything documents. The relay's handle is held from its start, so once
+        /// this has read the links nothing new can join them but the relay's own children.
+        /// </remarks>
+        /// <param name="workingDirectory">Its working directory.</param>
+        /// <returns>The relay.</returns>
+        public async Task<RawStdioClient> StartARelayNothingElseDescendsFromAsync(string workingDirectory)
+        {
+            while (true)
+            {
+                var relay = await StartRelayAsync(workingDirectory);
+                var created = ProcessIdentity.CreationTimeOf(relay.ProcessId);
+
+                if (!IsNamedByAnOlderProcess(relay.ProcessId, created))
+                {
+                    return relay;
+                }
+
+                await relay.DisposeAsync();
+            }
+        }
+
+        /// <summary>Whether a process older than the given one names it as its parent.</summary>
+        /// <param name="processId">The process.</param>
+        /// <param name="created">Its creation time.</param>
+        /// <returns>Whether one does, which means it names a process that had the pid before.</returns>
+        private static bool IsNamedByAnOlderProcess(int processId, long created)
+        {
+            foreach (var process in Process.GetProcesses())
+            {
+                using (process)
+                {
+                    if (ParentProcess.IdOfUnlessGone(process.Id) != processId)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (ProcessIdentity.CreationTimeOf(process.Id) < created)
+                        {
+                            return true;
+                        }
+                    }
+                    catch (Win32Exception)
+                    {
+                        // It ended between the two reads, so there is nothing for a kill to reach.
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The one browser process in the background's job, by pid and creation time.</summary>
+        /// <remarks>
+        /// By the full path of the browsers BrowserAI provisioned and by the two switches
+        /// that tell a browser from its renderers and utilities, never by an image name.
+        /// </remarks>
+        /// <returns>Its identity.</returns>
+        /// <exception cref="InvalidOperationException">The job holds none, or more than one.</exception>
+        public BrowserIdentity BrowserProcess()
+        {
+            var members = JobProcessIds();
+
+            var browsers = members
+                .Where(pid => ProcessCommandLine.ImagePathOf(pid)?.StartsWith(BrowserAiPaths.BrowsersDirectory, StringComparison.OrdinalIgnoreCase) is true
+                    && ProcessCommandLine.Of(pid) is { } line
+                    && line.Contains("--remote-debugging-pipe", StringComparison.Ordinal)
+                    && !line.Contains("--type=", StringComparison.Ordinal))
+                .ToList();
+
+            return browsers is [var only]
+                ? new BrowserIdentity(only, ProcessIdentity.CreationTimeOf(only))
+                : throw new InvalidOperationException($"The background's job should hold one browser and holds {browsers.Count}, among the processes {string.Join(", ", members)}.");
+        }
+
+        /// <summary>Waits until the background has written a line that carries every given text.</summary>
+        /// <param name="texts">The texts.</param>
+        /// <returns>The line.</returns>
+        /// <exception cref="TimeoutException">It had not within the suite's hang detector.</exception>
+        public async Task<string> WaitForLineAsync(params string[] texts)
+        {
+            var waited = Stopwatch.StartNew();
+
+            while (true)
+            {
+                string said;
+
+                lock (_standardError)
+                {
+                    said = _standardError.ToString();
+                }
+
+                if (said.Split('\n').FirstOrDefault(line => texts.All(text => line.Contains(text, StringComparison.Ordinal))) is { } found)
+                {
+                    return found.TrimEnd('\r');
+                }
+
+                if (waited.Elapsed > TestDefaults.ProcessHang)
+                {
+                    throw new TimeoutException($"The background had written no line with '{string.Join("' and '", texts)}' after {waited.Elapsed}. It wrote:{Environment.NewLine}{said}");
+                }
+
+                await Task.Delay(50);
+            }
+        }
 
         /// <summary>Every process in the background's job, its own included.</summary>
         /// <returns>The pids.</returns>

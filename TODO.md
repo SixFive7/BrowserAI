@@ -31,7 +31,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 ### Decided, and the work that follows
 
-- [ ] **What a client's exit costs a session, Q356: the arm that proves it.** Built
+- [x] **What a client's exit costs a session, Q356: the arm that proves it.** Built
       2026-10-03 in `9a1b921`: Chromium's
       `--enable-aggressive-domstorage-flushing` on every launch, and at the end
       of the server's input a `browser_close` on every live session at once,
@@ -46,6 +46,22 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       Q366 b, and (c) is built, see the next item. In an install the client's
       kill reaches no browser now, so the arm is owed for a server that serves
       its client itself, which is every build that is not installed.*
+      **Closed 2026-12-26: the arm can be a hang detector, and it is built.** The half the
+      sentence above left owed has no subject since 2026-10-08, because a build that is not
+      installed serves nothing itself
+      ([D11](docs/design/one-binary/README.md#d11-how-a-build-that-is-not-installed-gets-a-background)):
+      every client ends a relay, which holds no session, and the browser is the background's
+      ([S](docs/design/one-binary/README.md#s-the-background-is-resident)). So no close races
+      the kill any more, and the arm waits for events and asserts no speed.
+      `BackgroundProcessTests.HoweverAClientEndsItsServerTheSessionsBrowserPageAndProfileAreAsTheyWere`
+      ends the relay in three ways: a tree kill with its input still open, the end of its
+      input, and its job's termination. Each time it finds the same browser process, the
+      value the first client left in the page's own memory and one load of the page, and then,
+      through a close and a reopen, the cookie and the `localStorage` entry written in the
+      last call before the end. It was watched red three times: against a background that
+      closes the browser of a client that went, against one that loads the page again in the
+      same browser, which the arms before it could not see, and against a close that kills
+      the browser it should close.
 - [ ] **Option c, Q366 b and Q364: what the build of 2026-10-03 leaves.** Built
       by option c: the coordinator starts a session host in a kill-on-close job of
       its own, and the server a client starts relays its stdio to it, so a
