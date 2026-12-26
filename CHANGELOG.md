@@ -587,7 +587,8 @@ more* link to its detail; nothing else depends on it.
   call waited three minutes and then failed with a timeout. Now `browserai_resume` starts a
   Firefox session's browser itself, and its answer lists the tabs Firefox reopened, which one
   browser calls act on, and any tab that shows Firefox's error page because nothing answered
-  at its address. A Chromium session is unchanged.
+  at its address. A tab that is only just coming up is waited for, for ten seconds at most, and
+  is not listed before it has an address. A Chromium session is unchanged.
   [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 161.
 
 - 🐛 **The dashboard no longer shows an older view after a newer one.**

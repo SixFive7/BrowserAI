@@ -2764,6 +2764,15 @@ has a hole of 169.9 s, so the machine was not running programs then. It carries 
 safe mode, and it is the point at which the 2026-09-22 launch in
 [the open questions](../not-established.md) stopped.
 
+*Added later on 2026-12-26 by addition:* **one `browser_tabs` answer can hold two tab lists, and
+a tab in it can have no address.** Read in `coreBundle.js` at `playwright-core`
+1.67.0-alpha-2026-12-17: the tool reads every tab and writes the list under `### Result`; the
+answer is then built, which reads every tab again and, when the title, the address or another
+part of one's header changed in between and there is not exactly one tab, adds the new list under
+`### Open tabs`. A page counts as a tab from the moment it exists, and its address is empty until
+it shows something. Met once, in a full run that day, by a resume of a real Firefox: *Result* held
+the blank page alone, *Open tabs* the blank page and `- 1: []()`.
+
 **Re-establish** with the rig: `run.ps1 -Stage blank -Name <batch>` under the suite's lock and
 `summarize.mjs` over the batch, whose tables are the ones above.
 
