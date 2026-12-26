@@ -2413,8 +2413,9 @@ brought back the first two tabs and not the one opened between them: the session
 
 **The idle hour is real, and it was measured at its default**, which October could only force:
 nobody had touched the machine for longer than either interval needs. Firefox was left running for 200 s, longer
-than its `idleDelay` of 180 s, and then opened its first page and two tabs. It wrote no
-session file in the 60 s until the kill, and the relaunch showed none of them, 1 of 1. That
+than its `idleDelay` of 180 s, and then opened its first page and, 40 s later, two tabs. It
+wrote no session file in the 60 s from that page to the kill, and the relaunch showed none of
+them, 1 of 1. That
 shows the pause and not its length, an hour. With `idleDelay` forced to 1 s it was the same, 2
 of 2, and with both intervals at 1000 beside it the write came after 3.7 s and the tabs came
 back, 1 of 1. The listener, the idle service and the two intervals read the same at

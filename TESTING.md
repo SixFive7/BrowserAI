@@ -2161,8 +2161,8 @@ property the approval prompt never had.
 > 2026-12-26, and `upstream-review.json` holds the answers.
 > `UpstreamReviewTests.EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions`
 > holds them against the index in **both directions**, and holds each answer to
-> the versions the file says were reviewed: a bump turns red the rows that rest
-> on what moved, by number, and no others. It cannot tell whether an outcome is
+> the versions the file says were reviewed: a bump turns red the rows whose `at`
+> names what moved, by number, and no others. It cannot tell whether an outcome is
 > true, and nothing in it goes red when Windows, a client or the .NET SDK moves.
 > [How a bump is answered](UPSTREAM-REVIEW.md#the-manual-re-verification-rows)
 > is in the procedure.

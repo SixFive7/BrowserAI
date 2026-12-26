@@ -302,6 +302,7 @@ internal sealed partial class UpstreamReviewTests
     [Arguments("""{"rows":{"1":{"outcome":"run","date":"2026-12-25","at":{},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'at' names nothing it rests on")]
     [Arguments("""{"rows":{"1":{"outcome":"run","date":"2026-12-25","at":{"a":"2","A":"2","Windows":"11"},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'A' in 'at' is no upstream this file reviews")]
     [Arguments("""{"rows":{"1":OLD,"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: answered at a 1, and 2 is reviewed")]
+    [Arguments("""{"rows":{"1":{"outcome":"run","date":"2026-12-25","at":{"Chromium":"2"},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'at' names Chromium and not playwright-core")]
     [Arguments("""{"rows":{"1":OLD,"2":RUN,"3":MISSED},"carried_over":[{"upstream":"a","from":"1","to":"2","proof":"SAYS","rows":["1"]}]}""", "")]
     [Arguments("""{"rows":{"1":OLD,"2":RUN,"3":MISSED},"carried_over":[{"upstream":"a","from":"1.5","to":"2","proof":"SAYS","rows":["1"]}]}""", "carried_over a 1.5 to 2: row 1 was not answered at 1.5")]
     [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":MISSED},"carried_over":[{"upstream":"a","from":"1","to":"1.5","proof":"SAYS","rows":[]}]}""", "carried_over a 1 to 1.5: 2 is reviewed")]
@@ -380,6 +381,12 @@ internal sealed partial class UpstreamReviewTests
             faults.AddRange(at.Keys
                 .Where(thing => !reviewed.ContainsKey(thing) && !ThingsNoEntryReviews.Contains(thing))
                 .Select(thing => $"row {row.Name}: '{thing}' in 'at' is no upstream this file reviews and none of the names beside them, so nothing would compare it"));
+
+            // The provisioned browsers come with playwright-core, so an answer that names
+            // one and not that package would stand through every roll that moves them.
+            faults.AddRange(at.Keys
+                .Where(thing => thing is "Chromium" or "Firefox" && !at.ContainsKey("playwright-core"))
+                .Select(thing => $"row {row.Name}: 'at' names {thing} and not playwright-core, whose roll is what moves it"));
 
             if (TextOf(row.Value, "outcome") is "not reached")
             {

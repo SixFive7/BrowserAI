@@ -171,7 +171,7 @@ internal sealed partial class ReVerificationIndexTests
     /// gates ask.
     /// <para>
     /// <b>A test named in any cell has to exist, and that includes a manual row's.</b>
-    /// Until 2026-12-26 a row that said <i>manual</i> was passed over whole, and six
+    /// Until 2026-12-26 a row that said <i>manual</i> was passed over whole, and seven
     /// such rows named a test that had been renamed, deleted or never written, one of them
     /// as the way to check the row. Only a name that ends in <c>Tests</c>, alone or
     /// with a member, is read there, because those cells name other things in
