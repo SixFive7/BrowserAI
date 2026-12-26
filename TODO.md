@@ -399,11 +399,16 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `1.0.0-alpha.0.97`, which is never shipped, and whose stamp is in no commit.
       **Until 1.0.0 is in the payload every run of the suite is red**: with 0.4.0 there the suite
       learns from no `describe` which variables keep it away from a person's own settings, starts no
-      app and fails at the session's end, and with a preview there the arms that compare the payload
-      with the committed stamp, the drift check and the review stay red. **What to do**, once it is
+      app and fails at the session's end, and with the preview there two arms stay red, seen in the
+      full runs of 2026-12-26:
+      `RegisterAiPayloadTests.TheCommittedStampNamesTheRegisterAiThePayloadCarries`, because the
+      stamp stays 0.4.0's, and
+      `UpstreamReviewTests.EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions`,
+      because [rows 249 and 250](kb/re-verification.md) were measured with 1.0.0 and the review
+      stands at 0.4.0. **What to do**, once it is
       released: compare its contract, changelog and `describe` with what is built here, take it
-      through [the review](UPSTREAM-REVIEW.md) like any upstream, build the payload with it, run the
-      whole suite from both shells, and take
+      through [the review](UPSTREAM-REVIEW.md) like any upstream and answer rows 249 and 250 in it,
+      build the payload with it, run the whole suite from both shells, and take
       [the measured runs](kb/mcp/protocol.md#what-one-run-of-registerai-100-costs-with-three-apps----measured-2026-12-26)
       again with it. An option that leaves one app out of the default call, which RegisterAI may
       get, would replace the `status` before a `register` in `RegistrationRuns`, and nothing else.
