@@ -275,7 +275,8 @@ internal sealed class RegistrationTests
     /// <summary>
     /// The hook writes its outcome where a person looking for it will find it:
     /// in the <b>data</b> root, and nothing under the install root but the task's
-    /// saved definition, which belongs to the install.
+    /// saved definition and the file that says when the hook ended, which belong to
+    /// the install.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -370,6 +371,11 @@ internal sealed class RegistrationTests
         // uninstall hook deletes it. Anything else the hook writes under that root
         // still fails this arm. Watched red that day against a hook that saved no
         // definition, where the difference came back empty.
+        //
+        // ⚠️ Narrowed once more 2026-12-26, by one file and for the same reason:
+        // hook-ended, whose time says when Velopack is about to end every process of
+        // this install, whatever data root each one serves. It means nothing ten
+        // seconds later and it goes with the install, so nothing is lost with it.
         var afterwards = Directory
             .EnumerateFileSystemEntries(install.Path, "*", SearchOption.AllDirectories)
             .Select(entry => Path.GetRelativePath(install.Path, entry))
@@ -377,7 +383,7 @@ internal sealed class RegistrationTests
 
         afterwards.ExceptWith(before);
 
-        await Assert.That(string.Join(", ", afterwards.Order(StringComparer.Ordinal))).IsEqualTo(SignInTask.SavedDefinitionFileName);
+        await Assert.That(string.Join(", ", afterwards.Order(StringComparer.Ordinal))).IsEqualTo($"{SignInTask.SavedDefinitionFileName}, {HookEnd.FileName}");
     }
 
     /// <summary>
