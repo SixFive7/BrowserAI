@@ -395,8 +395,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       BrowserAI calls 1.0.0 that way, reads its answer and shows it, and refuses an answer without
       the keys 1.0.0 added. Its documents carry schema 1, as 0.4.0's do. *Corrected 2026-12-26
       (previously "Since 2026-12-25 BrowserAI reads schema 2 and no other", written against a
-      draft).* That release was not out that day: the calls were built against a preview,
-      `1.0.0-alpha.0.97`, which is never shipped, and whose stamp is in no commit.
+      draft).* That release was not out that day: the calls were built against previews,
+      `1.0.0-alpha.0.97` and then `1.0.0-alpha.0.98`, which are never shipped, and whose stamps
+      are in no commit. **The main branch carries 0.4.0 until 1.0.0 is taken in, and no release is
+      cut before that.**
       **Until 1.0.0 is in the payload every run of the suite is red**: with 0.4.0 there the suite
       learns from no `describe` which variables keep it away from a person's own settings, starts no
       app and fails at the session's end, and with the preview there two arms stay red, seen in the
