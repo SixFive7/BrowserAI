@@ -250,11 +250,13 @@ internal sealed record SliceRun(
         // feature, because the routing always supplied one. The answer is
         // captured whole so the test can assert on the block and not on a
         // summary of it.
-        var screenshot = await client.EnvelopeAsync("tools/call", new JsonObject
+        //
+        // Asked for again while upstream's five seconds for it run out, since 2026-12-26.
+        var screenshot = (await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
         {
             ["name"] = "browser_take_screenshot",
             ["arguments"] = new JsonObject { ["session"] = session, ["why"] = "the suite exercising this call" },
-        }).ConfigureAwait(false);
+        })).ConfigureAwait(false)).Envelope;
 
         var screenshotFile = ArtifactPathIn(screenshot, Path.Combine(session, SessionLayout.OutputFolderName));
 

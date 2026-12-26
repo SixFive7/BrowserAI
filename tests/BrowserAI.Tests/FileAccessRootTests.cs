@@ -97,16 +97,22 @@ internal sealed partial class FileAccessRootTests
             .Because($"the page never came up, so nothing below measures containment. The answer was: {TextOf(navigated)}");
 
         // ── The arm that must LAND ──────────────────────────────────────────
-        var inside = await CallAsync(client, "browser_take_screenshot", new JsonObject
+        // Asked for again while upstream's five seconds for a screenshot run out, which a full
+        // run's load can bring about, since 2026-12-26: that answer refuses no name.
+        var inside = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
         {
-            ["filename"] = "inside.png",
-            [SessionToolSurface.SessionParameter] = session,
-            [SessionToolSurface.WhyParameter] = "a plain relative name, which is what a caller is told to send",
-        });
+            ["name"] = "browser_take_screenshot",
+            ["arguments"] = new JsonObject
+            {
+                ["filename"] = "inside.png",
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "a plain relative name, which is what a caller is told to send",
+            },
+        }));
 
-        await Assert.That((bool?)inside["isError"])
+        await Assert.That((bool?)inside.Envelope["result"]?["isError"])
             .IsNotEqualTo(true)
-            .Because($"an ordinary relative filename was refused, which would make the roots a wall rather than a boundary. The answer was: {TextOf(inside)}");
+            .Because($"an ordinary relative filename was refused, which would make the roots a wall rather than a boundary: {inside.Said}");
 
         // Flat, at the output root, under the name the caller chose. Nothing
         // rewrote the argument and nothing moved the file afterwards.
@@ -170,6 +176,44 @@ internal sealed partial class FileAccessRootTests
             ["directory"] = session,
             [SessionToolSurface.WhyParameter] = "the run is over",
         });
+    }
+
+    /// <summary>
+    /// A call upstream answers with its own action timeout is asked for again until it is answered
+    /// otherwise, every answer is said, and any other error is the answer at once.
+    /// </summary>
+    /// <remarks>
+    /// Red with the first answer taken for the last. The timeout's text is held to upstream's by
+    /// <c>FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole</c>.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ACallUpstreamsTimeRanOutOnIsAskedForAgainAndNoOtherErrorIs()
+    {
+        const string TimedOut = "### Error\nTimeoutError: browserBackend.callTool: Timeout 5000ms exceeded.\nCall log:\n  - taking page screenshot";
+
+        var calls = 0;
+        var whole = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("a stand-in", () => Task.FromResult(answer(++calls < 3 ? TimedOut : "It is there.", isError: calls < 3)));
+
+        await Assert.That(calls).IsEqualTo(3);
+        await Assert.That((bool?)whole.Envelope["result"]?["isError"]).IsFalse();
+        await Assert.That(whole.Said).StartsWith("answer 1 of 3, answered after ").And.Contains("Timeout 5000ms exceeded").And.EndsWith(" s: It is there.");
+
+        calls = 0;
+
+        var refused = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("a stand-in", () => Task.FromResult(answer("File access denied", isError: ++calls > 0)));
+
+        await Assert.That(calls).IsEqualTo(1);
+        await Assert.That((bool?)refused.Envelope["result"]?["isError"]).IsTrue();
+
+        static JsonObject answer(string text, bool isError) => new()
+        {
+            ["result"] = new JsonObject
+            {
+                ["isError"] = isError,
+                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+            },
+        };
     }
 
     /// <summary>

@@ -1148,6 +1148,14 @@ week or two. if the issue becomes a problem we will see it."* So nothing watches
 question, no TODO item and no follow-up; [row 224](../re-verification.md) still says
 when the measurement above is taken again, which is a different thing.
 
+⚠️ *Added 2026-12-26 by addition*: **a Chromium's screenshot meets the same line.** In the
+opening of a full run at `@playwright/mcp` 0.0.88 and Chrome for Testing 160.0.8195.19, with
+nothing suspended and the commit charge at 75.7 %, a screenshot of a small page into the
+session's own folder was answered with the same `TimeoutError`, and its call log read *taking
+page screenshot*, *waiting for fonts to load...* and *fonts loaded*, so the time ran out in what
+comes after the fonts. With every process of the session's Chromium suspended before the call the
+answer is the same error, and the next screenshot is whole.
+
 ## Every launched browser leaves a descriptor in `%LOCALAPPDATA%\ms-playwright\b\`, and nothing reaps it -- measured 2026-09-16
 
 > ⚠️ **ENDED 2026-12-21 for a browser BrowserAI starts: `@playwright/mcp` 0.0.88 writes no

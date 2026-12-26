@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using BrowserAI.Interop;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -262,37 +261,14 @@ internal sealed partial class FirefoxSessionTests
         // upstream's TimeoutError (the hazard index). Each answer that is that timeout
         // is said and the screenshot asked for again, until another answer comes or
         // the hang detector runs out; any other answer is the one the arm judges.
-        var answers = new List<(JsonObject Envelope, TimeSpan Took)>();
-        var asking = Stopwatch.StartNew();
-        JsonObject screenshot;
-
-        while (true)
+        var asked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
         {
-            var asked = Stopwatch.StartNew();
+            ["name"] = "browser_take_screenshot",
+            ["arguments"] = new JsonObject { [SessionToolSurface.SessionParameter] = session, [SessionToolSurface.WhyParameter] = "the suite exercising this call" },
+        }));
+        var screenshot = asked.Envelope;
 
-            screenshot = await client.EnvelopeAsync("tools/call", new JsonObject
-            {
-                ["name"] = "browser_take_screenshot",
-                ["arguments"] = new JsonObject { [SessionToolSurface.SessionParameter] = session, [SessionToolSurface.WhyParameter] = "the suite exercising this call" },
-            });
-
-            var took = asked.Elapsed;
-            var timedOut = IsUpstreamsActionTimeout(screenshot);
-
-            answers.Add((screenshot, took));
-
-            // On every run and not only on a red: upstream gives a screenshot its action
-            // timeout, and a gate's report then says how close this one came to it under
-            // the gate's own load.
-            await (TestContext.Current?.OutputWriter.WriteLineAsync($"browser_take_screenshot answered in {took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms{(timedOut ? ", with upstream's action timeout, so it is asked for again" : string.Empty)}") ?? Task.CompletedTask);
-
-            if (!timedOut || asking.Elapsed > TestDefaults.ProcessHang)
-            {
-                break;
-            }
-        }
-
-        await Assert.That((bool?)screenshot["result"]?["isError"]).IsNotEqualTo(true).Because(SaidEach(answers));
+        await Assert.That((bool?)screenshot["result"]?["isError"]).IsNotEqualTo(true).Because(asked.Said);
 
         var artifact = SliceRun.ArtifactPathIn(screenshot, Path.Combine(session, SessionLayout.OutputFolderName));
 
@@ -351,7 +327,7 @@ internal sealed partial class FirefoxSessionTests
     /// does not set, and its <c>TimeoutError</c> is the answer that arm takes for a true
     /// one. Every process of the session's Firefox is suspended before the screenshot is
     /// asked for and let go once it is answered, so this holds on every run that the text
-    /// is the one <see cref="IsUpstreamsActionTimeout"/> reads, and that a session whose
+    /// is the one <see cref="AskedAgain.IsUpstreamsActionTimeout"/> reads, and that a session whose
     /// screenshot timed out takes its next one whole. A fault injected into the arm's own
     /// browser, which loads nothing, the way the investigation of that day provoked the
     /// timeout, 2 of 2
@@ -445,15 +421,15 @@ internal sealed partial class FirefoxSessionTests
 
         await (TestContext.Current?.OutputWriter.WriteLineAsync($"browser_take_screenshot with the browser held answered in {heldFor.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms") ?? Task.CompletedTask);
 
-        await Assert.That(IsUpstreamsActionTimeout(timedOut)).IsTrue()
-            .Because($"a screenshot of a browser that does not run should be answered with upstream's own action timeout, which the front-door arm asks again after; it was {Said(timedOut, heldFor)}");
+        await Assert.That(AskedAgain.IsUpstreamsActionTimeout(timedOut)).IsTrue()
+            .Because($"a screenshot of a browser that does not run should be answered with upstream's own action timeout, which the front-door arm asks again after; it was {AskedAgain.SaidIn(timedOut, heldFor)}");
 
         // ---- Asked for again with the browser running: whole.
         var again = Stopwatch.StartNew();
         var whole = await client.EnvelopeAsync("tools/call", screenshot.DeepClone());
         var tookAgain = again.Elapsed;
 
-        await Assert.That((bool?)whole["result"]?["isError"]).IsNotEqualTo(true).Because(Said(whole, tookAgain));
+        await Assert.That((bool?)whole["result"]?["isError"]).IsNotEqualTo(true).Because(AskedAgain.SaidIn(whole, tookAgain));
 
         var artifact = SliceRun.ArtifactPathIn(whole, Path.Combine(session, SessionLayout.OutputFolderName));
 
@@ -502,47 +478,6 @@ internal sealed partial class FirefoxSessionTests
 
         return await KeptOnRed.KeepAsync(rig, failure, arm);
     }
-
-    /// <summary>
-    /// What a <c>tools/call</c> envelope said, for a failure message: its text, or the
-    /// whole envelope when it carries no result, and how long the call took.
-    /// </summary>
-    /// <param name="envelope">The response envelope.</param>
-    /// <param name="took">How long the call took to be answered.</param>
-    /// <returns>The sentence.</returns>
-    private static string Said(JsonObject envelope, TimeSpan took) =>
-        $"answered after {took.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s: "
-        + (envelope["result"] is JsonObject result ? TextOf(result) : envelope.ToJsonString());
-
-    /// <summary>What every answer of a call asked for more than once said, in order, for a failure message.</summary>
-    /// <param name="answers">Each envelope with how long it took.</param>
-    /// <returns>The sentences, one per answer.</returns>
-    private static string SaidEach(List<(JsonObject Envelope, TimeSpan Took)> answers) =>
-        string.Join(
-            Environment.NewLine,
-            answers.Select((answer, index) => $"answer {(index + 1).ToString(CultureInfo.InvariantCulture)} of {answers.Count.ToString(CultureInfo.InvariantCulture)}, {Said(answer.Envelope, answer.Took)}"));
-
-    /// <summary>
-    /// Whether a <c>tools/call</c> envelope is upstream's own action timeout: an error
-    /// whose text names Playwright's <c>TimeoutError</c> of an action that ran past its
-    /// time.
-    /// </summary>
-    /// <remarks>
-    /// <b>Held to upstream's real text on every run</b> by
-    /// <see cref="AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole"/>,
-    /// which provokes the timeout with the browser suspended, so a text upstream changes
-    /// is a red there and never a screenshot this arm stops asking for again.
-    /// </remarks>
-    /// <param name="envelope">The response envelope.</param>
-    /// <returns>Whether it is that timeout.</returns>
-    private static bool IsUpstreamsActionTimeout(JsonObject envelope) =>
-        envelope["result"] is JsonObject result
-            && (bool?)result["isError"] is true
-            && UpstreamsActionTimeout().IsMatch(TextOf(result));
-
-    /// <summary>Upstream's own words for an action that ran past its time, as 0.0.83 answers a screenshot with them.</summary>
-    [GeneratedRegex(@"TimeoutError: browserBackend\.callTool: Timeout \d+ms exceeded\.")]
-    private static partial Regex UpstreamsActionTimeout();
 
     /// <summary>
     /// Every family this build provisions has a download size somebody measured.
