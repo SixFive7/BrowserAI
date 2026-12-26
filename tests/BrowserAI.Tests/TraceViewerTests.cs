@@ -84,7 +84,7 @@ internal sealed class TraceViewerTests
         await Assert.That(viewer.Header("X-Content-Type-Options")).IsEqualTo("nosniff");
         await Assert.That(viewer.Header("Referrer-Policy")).IsEqualTo("no-referrer");
         await Assert.That(viewer.Header("X-Frame-Options")).IsEqualTo("SAMEORIGIN");
-        await Assert.That(viewer.Header("Content-Security-Policy")).Contains("default-src 'none'; script-src 'self';");
+        await Assert.That(viewer.Header("Content-Security-Policy")).Contains("default-src 'none'; script-src 'self';").And.Contains("; frame-src 'self' data:;");
 
         var script = await FileAsync(address, "assets/viewer.js", route: string.Empty);
 
@@ -558,6 +558,9 @@ internal sealed class TraceViewerTests
 
             // The address bar holds the name made for the folder, and no token.
             await Assert.That(await readAsync("() => 'path parts: ' + location.pathname.split('/').length + ', secret: ' + (location.pathname.length > 50)")).Contains("path parts: 3, secret: false");
+
+            // Its frame starts on a blank page of the viewer's own, which the policy lets it show.
+            await Assert.That(await callAsync("browser_console_messages", new JsonObject { ["level"] = "error" })).DoesNotContain("frame-src");
 
             // And the page it did it on, replayed in the viewer's frame as the last action left it.
             _ = await readAsync("() => [...document.querySelectorAll('[role=tab]')].find(tab => tab.textContent.trim() === 'After').click()");

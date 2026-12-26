@@ -194,8 +194,9 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         /// <inheritdoc />
         /// <remarks>
         /// <b>What the viewer needs beyond the page's own policy</b>: styles it writes into its
-        /// markup, pictures it makes itself, its font and its service worker, and its own
-        /// frames. Nothing from anywhere else.
+        /// markup, pictures it makes itself, its font and its service worker, its own frames, and
+        /// the blank page it writes into a <c>data:</c> address and shows in a frame where an
+        /// action has no picture of the page. Nothing from anywhere else.
         /// </remarks>
         public IReadOnlyList<KeyValuePair<string, string>> Headers { get; } =
         [
@@ -204,7 +205,7 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
             new(
                 "Content-Security-Policy",
                 "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
-                + "media-src 'self' blob:; connect-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; frame-src 'self'; "
+                + "media-src 'self' blob:; connect-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; frame-src 'self' data:; "
                 + "form-action 'none'; frame-ancestors 'self'; base-uri 'none'"),
         ];
 
