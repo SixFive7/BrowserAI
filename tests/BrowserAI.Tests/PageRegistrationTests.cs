@@ -291,6 +291,10 @@ internal sealed partial class PageRegistrationTests
 
         html = await StateContainingAsync(stream, "BrowserAI could not set itself up in Codex.");
 
+        // A person's press on one app names that app and leaves none out, also with another switched off.
+        await Assert.That(FakeRegisterAi.Named(tool.Calls[^1])).IsEqualTo("codex");
+        await Assert.That(FakeRegisterAi.LeftOutOf(tool.Calls[^1])).IsEmpty();
+
         await Assert.That(html).IsNotNull();
         await Assert.That(html!).Contains("<summary id=\"d-note-s\">Show details</summary><pre>");
         await Assert.That(html).Contains(PageContent.Text("codex mcp add browserai"));
@@ -574,8 +578,9 @@ internal sealed partial class PageRegistrationTests
         var start = await following.FollowAsync(RegistrationIntent.Start);
 
         await Assert.That(start.Wrote).IsFalse();
-        await Assert.That(Changes(tool).Count).IsEqualTo(changes + 1).Because("a start registers the apps that are on, and names them, since one is off");
-        await Assert.That(FakeRegisterAi.Named(Changes(tool)[^1])).IsEqualTo("claude-code deepseek-harness");
+        await Assert.That(Changes(tool).Count).IsEqualTo(changes + 1).Because("a start registers every app but the one that is off, in one run");
+        await Assert.That(FakeRegisterAi.Named(Changes(tool)[^1])).IsEmpty();
+        await Assert.That(FakeRegisterAi.LeftOutOf(Changes(tool)[^1])).IsEqualTo("codex");
         await Assert.That(tool.UserEntry("codex")).IsNull();
 
         await Assert.That((await rig.ActAsync("""{"action":"set-up-in","client":"codex","on":"true"}""")).Status).IsEqualTo(204);
@@ -639,7 +644,87 @@ internal sealed partial class PageRegistrationTests
 
         await Assert.That(html).IsNotNull();
         await Assert.That(html!).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: false, client: null));
-        await Assert.That(Changes(tool)).IsEmpty();
+
+        // One register each, which left every app out and wrote nothing.
+        await Assert.That(string.Join(" | ", Changes(tool).Select(FakeRegisterAi.LeftOutOf))).IsEqualTo("claude-code codex deepseek-harness | claude-code codex deepseek-harness");
+        await Assert.That(Changes(tool).All(static call => call[0] is "register")).IsTrue();
+        await Assert.That(TestApps.All.All(app => tool.UserEntry(app.Key) is null)).IsTrue();
+    }
+
+    /// <summary>
+    /// A removal that failed when a switch was turned off is said at once, stands on that app's card
+    /// in RegisterAI's words with the line that makes it by hand, and is gone from the card once a
+    /// start has made it.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's 16 b of 2026-12-27</b>: BrowserAI takes the entry out itself, so what keeps
+    /// it from doing so is BrowserAI's to say. Red against runs that made no <c>unregister</c> after a
+    /// register that left the app out: the note said the entry was not removed and no card said why.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARemovalThatFailedStandsOnTheAppsCardUntilAStartHasMadeIt()
+    {
+        const string Why = "codex.exe exited 1 while removing the entry, saying: the fake client failed.";
+
+        using var install = await ScratchDirectory.CreateAsync("page-registration-removal");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-removal-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi { Failing = { "codex" } };
+
+        foreach (var app in TestApps.All)
+        {
+            tool.Register(app.Key, server);
+        }
+
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(readNow()), NullLogger.Instance, following));
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, "Keep BrowserAI set up for all my Codex projects")).IsNotNull();
+        await Assert.That((await rig.ActAsync("{\"action\":\"set-up-in\",\"client\":\"codex\",\"on\":\"false\"}")).Status).IsEqualTo(204);
+
+        var html = await StateContainingAsync(stream, "BrowserAI could not remove itself from Codex.");
+
+        await Assert.That(html).IsNotNull();
+
+        var card = CardOf(html!, "codex");
+
+        await Assert.That(card).Contains(PageContent.Text(Why));
+        await Assert.That(card).Contains("<code>codex mcp remove browserai</code>");
+        await Assert.That(card).Contains(SwitchOf("set-up-in", "Keep BrowserAI set up for all my Codex projects", on: false, "codex"));
+        await Assert.That(CardOf(html!, "claude-code")).DoesNotContain("app-said warn");
+
+        // A start that can: the entry goes, and so does what was said.
+        tool.Failing.Clear();
+
+        _ = await following.FollowAsync(RegistrationIntent.Start);
+        html = await StateContainingAsync(stream, "BrowserAI is not set up for your Codex projects.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(CardOf(html!, "codex")).DoesNotContain(PageContent.Text(Why));
+        await Assert.That(tool.UserEntry("codex")).IsNull();
+        await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(server);
+
+        // Each app as its entry reads at that moment.
+        AppState readNow() => StateFor(
+            install.Path,
+            server,
+            [.. TestApps.All.Select(app => ClientFor(app, tool.UserEntry(app.Key), tool.UserEntry(app.Key) is null ? RegistrationOwnership.Absent : RegistrationOwnership.OursAndPresent))]);
+    }
+
+    /// <summary>One app's card out of a page.</summary>
+    private static string CardOf(string html, string key)
+    {
+        var start = html.IndexOf($"id=\"client-{key}\"", StringComparison.Ordinal);
+
+        return html[start..html.IndexOf("</article>", start, StringComparison.Ordinal)];
     }
 
     /// <summary>

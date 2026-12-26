@@ -30,9 +30,14 @@ internal sealed record ClientReading(
 /// </remarks>
 internal sealed record RegistrationReadings(IReadOnlyList<ClientReading> Clients, string? Unanswered);
 
+/// <summary>The apps RegisterAI knows, by the ids its options take.</summary>
+/// <param name="Ids">The ids, in its order; empty when <paramref name="Unanswered"/> is set.</param>
+/// <param name="Unanswered">Why RegisterAI gave no answer, as a whole sentence, or <see langword="null"/> when it did.</param>
+internal sealed record KnownApps(IReadOnlyList<string> Ids, string? Unanswered);
+
 /// <summary>
-/// Reads what every app has registered, through RegisterAI's <c>status</c>, and
-/// writes nothing.
+/// Reads what every app has registered, through RegisterAI's <c>status</c>, and which apps
+/// RegisterAI knows, through its <c>describe</c>, and writes nothing.
 /// </summary>
 /// <remarks>
 /// <b>One run for every app RegisterAI knows, and no app is named in it</b>, since 2026-12-26, the
@@ -65,6 +70,22 @@ internal static class RegistrationReader
         return document!.Results.Count is 0
             ? Unanswered(tool, document.Error is { Length: > 0 } error ? $"it said {error.TrimEnd('.')}" : "its answer named no app")
             : new RegistrationReadings([.. document.Results.Select(static result => new ClientReading(result.App, result.ClientPath, ViewOf(result), result.Advice, result.Error))], null);
+    }
+
+    /// <summary>Asks RegisterAI which apps it knows, on this PC or not. It starts no app and reads no settings for it.</summary>
+    /// <param name="tool">RegisterAI.</param>
+    /// <param name="budget">What the run may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/>.</param>
+    /// <returns>The ids. Never throws for a tool that fails.</returns>
+    /// <remarks>Added 2026-12-27: only a run that leaves an app out needs it (<see cref="RegistrationRuns"/>).</remarks>
+    public static async Task<KnownApps> KnownAsync(IRegisterAi tool, RegistrationBudget? budget = null)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+
+        var run = await tool.RunAsync(["describe"], (budget ?? RegistrationBudget.Unbounded).Wait).ConfigureAwait(false);
+
+        return ToolDocuments.TryReadKnown(run, out var ids, out var problem)
+            ? new KnownApps(ids, null)
+            : new KnownApps([], $"BrowserAI could not ask RegisterAI at '{tool.Executable}' which AI apps it knows: {problem.TrimEnd('.')}.");
     }
 
     private static RegistrationReadings Unanswered(IRegisterAi tool, string problem) =>

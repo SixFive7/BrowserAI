@@ -33,6 +33,12 @@ namespace BrowserAI.Tests.Harness;
 /// among them.
 /// </para>
 /// <para>
+/// <b><c>--except-harness</c> is a register's alone</b>, since 2026-12-27: the harness it names is
+/// read and not written, its action is <c>excepted</c>, and <c>describe</c> says which ids there are.
+/// An id it does not know, the option beside <c>--harness</c> and the option on another verb are usage
+/// errors, in the shipped tool's own words, which <c>FakeRegisterAiTests</c> holds each to.
+/// </para>
+/// <para>
 /// <b>Ownership is RegisterAI's rule, reduced:</b> an entry naming exactly the command
 /// given, case aside, or naming a file under an <c>--owned-root</c>, is ours; ours and
 /// naming a file that is gone, or naming something other than the command, is stale;
@@ -65,6 +71,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
     {
         ["--name"] = true,
         ["--harness"] = true,
+        ["--except-harness"] = true,
         ["--owned-root"] = true,
         ["--replace"] = false,
         ["--tool-approval"] = true,
@@ -130,6 +137,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>A run that replaces the model's answer for every call, when set.</summary>
     public ToolRun? Answer { get; set; }
 
+    /// <summary>A run that replaces the model's answer to <c>describe</c> alone, when set.</summary>
+    public ToolRun? Described { get; set; }
+
     /// <summary>Whether every call throws, the way a defect in the runner would.</summary>
     public bool Throws { get; set; }
 
@@ -181,6 +191,16 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return string.Join(' ', Options(call, "--harness"));
     }
 
+    /// <summary>The harnesses a recorded call leaves out, by id and joined with a space; empty for a call that leaves none out.</summary>
+    /// <param name="call">The call.</param>
+    /// <returns>The ids.</returns>
+    public static string LeftOutOf(IReadOnlyList<string> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        return string.Join(' ', Options(call, "--except-harness"));
+    }
+
     /// <summary>The command after <c>--</c> in a recorded call, or null.</summary>
     /// <param name="call">The call.</param>
     /// <returns>The command.</returns>
@@ -221,6 +241,13 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         var verb = arguments[0];
 
+        if (verb is "describe")
+        {
+            return arguments.Count is 1
+                ? Described ?? new ToolRun(0, (await DescribeAsync()).ToJsonString(), string.Empty, TimedOut: false, null)
+                : throw new InvalidOperationException($"BrowserAI passes describe nothing: {string.Join(' ', arguments)}");
+        }
+
         for (var index = 1; index < arguments.Count && arguments[index] is not "--"; index++)
         {
             if (!Allowed.TryGetValue(arguments[index], out var takesValue))
@@ -234,6 +261,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         var command = Command(arguments);
         var roots = Options(arguments, "--owned-root");
         var asked = Options(arguments, "--harness");
+        var leftOut = Options(arguments, "--except-harness");
         var forAll = asked.Count is 0 || asked.Contains("all");
 
         // The version is the one the committed stamp names, so the fake reports the
@@ -251,15 +279,17 @@ internal sealed class FakeRegisterAi : IRegisterAi
             ["results"] = new JsonArray(),
         };
 
-        if (asked.Find(id => id is not "all" && !Knows.Exists(harness => harness.Id == id)) is { } unknown)
+        if (UsageError(verb, asked, leftOut) is { } misused)
         {
-            document["error"] = $"--harness {unknown} is not a harness RegisterAI knows.";
+            document["error"] = misused;
             return new ToolRun(2, document.ToJsonString(), string.Empty, TimedOut: false, null);
         }
 
         var answers = Knows
             .Where(harness => forAll || asked.Contains(harness.Id))
-            .Select(harness => Result(verb, harness, command, roots, arguments.Contains("--replace"), Option(arguments, "--tool-approval")))
+            .Select(harness => leftOut.Contains(harness.Id)
+                ? LeftOut(harness, command, roots)
+                : Result(verb, harness, command, roots, arguments.Contains("--replace"), Option(arguments, "--tool-approval")))
             .ToList();
         var code = CodeOf(verb, forAll, [.. answers.Select(static answer => answer.Code)]);
         var separator = arguments.ToList().IndexOf("--");
@@ -276,6 +306,65 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         return new ToolRun(code, document.ToJsonString(), string.Empty, TimedOut: false, null);
     }
+
+    /// <summary>Why a command line is not understood, in RegisterAI's words and in the order it looks, or <see langword="null"/>.</summary>
+    private string? UsageError(string verb, List<string> asked, List<string> leftOut)
+    {
+        var ids = Knows.ConvertAll(static harness => harness.Id);
+
+        return leftOut.Count > 0 && verb is not "register" ? $"--except-harness is not an option of {verb}. Run 'registerai help {verb}'."
+            : asked.Find(id => id is not "all" && !ids.Contains(id)) is { } unknown ? $"'{unknown}' is not a harness. Use {either([.. ids, "all"])}."
+            : leftOut.Find(id => !ids.Contains(id)) is { } stranger ? $"'{stranger}' is not a harness that can be left out. Use {either(ids)}."
+            : leftOut.Count > 0 && asked.Count > 0 ? "--except-harness leaves a harness out of a call for every harness, so it does not go with --harness. Pass one of the two."
+            : null;
+
+        static string either(List<string> words) => $"{string.Join(", ", words[..^1])} or {words[^1]}";
+    }
+
+    /// <summary>What <c>describe</c> prints, reduced to what says which harnesses there are.</summary>
+    private async Task<JsonObject> DescribeAsync() => new()
+    {
+        ["tool"] = "registerai",
+        ["version"] = await ResolvedVersions.FromRegisterAiStampAsync(),
+        ["schema"] = ToolDocuments.Schema,
+        ["verb"] = "describe",
+        ["harnesses"] = new JsonArray([.. Knows.Select(static harness => (JsonNode)new JsonObject { ["id"] = harness.Id, ["name"] = harness.Name })]),
+    };
+
+    /// <summary>A harness a register leaves out: read, and neither written nor judged, whatever is there.</summary>
+    private (JsonObject Result, int Code) LeftOut(FakeHarness harness, string? command, List<string> roots)
+    {
+        var client = harness.Id;
+        var state = StateOf(client, command, roots);
+        var place = PlaceOf(harness);
+
+        place["before"] = Entry(state, client, ApprovalReading(client, state));
+        place["action"] = "excepted";
+        place["after"] = Entry(state, client, ApprovalReading(client, state));
+        place["ran"] = new JsonArray();
+        place["said"] = null;
+        place["advice"] = new JsonArray();
+        place["manual"] = null;
+        place["error"] = null;
+
+        return (place, Missing.Contains(client) ? 5 : 0);
+    }
+
+    /// <summary>Which harness a result is about, and where its program and its entry are.</summary>
+    private JsonObject PlaceOf(FakeHarness harness) => new()
+    {
+        ["harness"] = harness.Id,
+        ["harnessName"] = harness.Name,
+        ["harnessPath"] = Missing.Contains(harness.Id) ? null : ClientPaths.GetValueOrDefault(harness.Id) ?? harness.Program,
+        ["config"] = harness.Config,
+    };
+
+    /// <summary>What a harness's entry is. Claude Code's is read from its file, which needs no program; the others are asked.</summary>
+    private string StateOf(string client, string? command, List<string> roots) =>
+        Missing.Contains(client) && client is not "claude-code" ? "unknown"
+        : Unreadable.Contains(client) ? "unreadable"
+        : _entries.TryGetValue(client, out var entry) ? Classify(client, entry, command, roots)
+        : "absent";
 
     /// <summary>The one exit code of a run: the first of 1, 4, 3, 5, 6 and 0 that applies.</summary>
     private static int CodeOf(string verb, bool forAll, IReadOnlyList<int> codes)
@@ -305,19 +394,8 @@ internal sealed class FakeRegisterAi : IRegisterAi
     {
         var client = harness.Id;
         var missing = Missing.Contains(client);
-        var place = new JsonObject
-        {
-            ["harness"] = client,
-            ["harnessName"] = harness.Name,
-            ["harnessPath"] = missing ? null : ClientPaths.GetValueOrDefault(client) ?? harness.Program,
-            ["config"] = harness.Config,
-        };
-
-        // Claude Code's entry is read from its file, which needs no program; the others are asked.
-        var state = missing && client is not "claude-code" ? "unknown"
-            : Unreadable.Contains(client) ? "unreadable"
-            : _entries.TryGetValue(client, out var entry) ? Classify(client, entry, command, roots)
-            : "absent";
+        var place = PlaceOf(harness);
+        var state = StateOf(client, command, roots);
         var before = Entry(state, client, verb is "unregister" ? null : ApprovalReading(client, state));
         var notFound = $"{Path.GetFileName(harness.Program)} was not found on PATH or in '{Path.GetDirectoryName(harness.Program)}', so {(verb is "status" ? $"what {harness.Name} has registered is not known" : $"nothing was run for {harness.Name}")}.";
         var notReadable = $"'{harness.Config}' is not readable JSON (reading stops at line 1, byte 2), so what is registered there is not known.";

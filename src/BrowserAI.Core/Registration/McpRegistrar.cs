@@ -171,15 +171,21 @@ internal sealed record RegistrationReport(
 /// </param>
 /// <param name="ChangedNothing">
 /// Whether there is nothing to say, by RegisterAI's own rule for a silent start: exit code 0 or 5,
-/// every action <c>none</c> or <c>harness-not-found</c>, and no entry left <c>ours-stale</c>.
+/// every action <c>none</c>, <c>excepted</c> or <c>harness-not-found</c>, and no entry with the action
+/// <c>none</c> left <c>ours-stale</c>.
 /// </param>
 /// <param name="Stopped">Whether nothing was changed because the caller said stop, which <paramref name="Problem"/> then words.</param>
+/// <param name="StillIn">
+/// The apps a register was told to leave out and whose entry may still be ours, by id, or
+/// <see langword="null"/>: RegisterAI read it as <c>ours</c>, <c>ours-stale</c> or <c>unreadable</c>,
+/// and a register never removes one. Added 2026-12-27.
+/// </param>
 /// <remarks>
 /// ⚠️ <b>An empty list is not a success.</b> BrowserAI knows no app by itself since 2026-12-26, so a
 /// RegisterAI that gave no answer leaves nothing to report per app, and <paramref name="Problem"/>
 /// is the only thing that tells such a pass from one in which everything is well.
 /// </remarks>
-internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Clients, string? Problem, bool ChangedNothing, bool Stopped = false)
+internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Clients, string? Problem, bool ChangedNothing, bool Stopped = false, IReadOnlyList<string>? StillIn = null)
 {
     /// <summary>Whether every app is as asked, and every app was answered about.</summary>
     public bool IsWhatWasAskedFor => IsAsAsked(Clients, Problem);
@@ -269,7 +275,7 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     /// in this budget, or <see langword="null"/> when not one whole second of it is left.
     /// </returns>
     /// <remarks>
-    /// <b>Added 2026-12-26</b>, for the install hook where a person switched an app off: up to three
+    /// <b>Added 2026-12-26</b>, for the install hook where a person switched an app off: two or three
     /// runs share the one budget that keeps the hook inside Velopack's 30 s, so what is left is never
     /// rounded up (<see cref="RegistrationRuns"/>).
     /// </remarks>
@@ -362,8 +368,8 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
 /// verbatim: <i>"I'd rather have outlookai and browserai not specify any speccific harness and just
 /// call registerai. Registerai then registers everything it supports and reports it if there is any
 /// issue."</i> One run covers every app RegisterAI knows, and what is said per app is said with the
-/// name RegisterAI answered with. Only <see cref="RegistrationRuns"/> and a click on one app's own
-/// button name an app, with an id out of such an answer. <i>Corrected 2026-12-26 (previously "One run
+/// name RegisterAI answered with. Only <see cref="RegistrationRuns"/>, for an app a person switched
+/// off, and a click on one app's own button name an app, with an id out of such an answer. <i>Corrected 2026-12-26 (previously "One run
 /// per hook, both clients in it.")</i>
 /// </para>
 /// <para>
@@ -428,6 +434,11 @@ internal static class McpRegistrar
     /// to leave it out (231 b and 232 b). An unregister never carries it: RegisterAI takes the
     /// approval it wrote out with the entry.
     /// </param>
+    /// <param name="leftOut">
+    /// The ids of the apps a register leaves out, each one RegisterAI knows, or <see langword="null"/>
+    /// for none; never beside <paramref name="apps"/>. An unregister never carries it: RegisterAI
+    /// refuses the option there. Added 2026-12-27.
+    /// </param>
     /// <returns>What the run concluded. Never <see langword="null"/>, never throws.</returns>
     public static async Task<RegistrationPass> ApplyAsync(
         IReadOnlyList<string>? apps,
@@ -438,7 +449,8 @@ internal static class McpRegistrar
         bool replace = false,
         IReadOnlyList<string>? commandArguments = null,
         RegistrationBudget? budget = null,
-        string? toolApproval = null)
+        string? toolApproval = null,
+        IReadOnlyList<string>? leftOut = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(logger);
@@ -465,7 +477,7 @@ internal static class McpRegistrar
 
             var verb = removing ? "unregister" : "register";
             var run = await tool.RunAsync(
-                Arguments(verb, apps, target.InstallRoot, replace, target.Command, commandArguments ?? target.Arguments, limit.Timeout, removing ? null : toolApproval),
+                Arguments(verb, apps, target.InstallRoot, replace, target.Command, commandArguments ?? target.Arguments, limit.Timeout, removing ? null : toolApproval, removing ? null : leftOut),
                 limit.Wait).ConfigureAwait(false);
 
             if (!ToolDocuments.TryRead(run, out var document, out var problem))
@@ -484,7 +496,8 @@ internal static class McpRegistrar
             return new RegistrationPass(
                 [.. document.Results.Select(result => new ClientRegistration(result.App.Key, result.App.DisplayName, ReportOn(result, removing, target.Command, quiet ? NullLogger.Instance : logger)))],
                 Problem: null,
-                quiet);
+                quiet,
+                StillIn: [.. document.Results.Where(static result => result.Action is LeftOutAction && result.After.State is "ours" or "ours-stale" or "unreadable").Select(static result => result.App.Key)]);
         }
 #pragma warning disable CA1031 // The hook boundary. A registration failure is a log line, a record on disk and an install that still succeeds, never an exception into the installer.
         catch (Exception failure)
@@ -508,6 +521,7 @@ internal static class McpRegistrar
     /// </param>
     /// <param name="timeout">RegisterAI's <c>--timeout</c>, or <see langword="null"/> for <see cref="ToolTimeout"/>.</param>
     /// <param name="toolApproval">RegisterAI's <c>--tool-approval</c>, or <see langword="null"/> to leave it out.</param>
+    /// <param name="leftOut">The ids of the apps a register leaves out, one <c>--except-harness</c> each, or <see langword="null"/>.</param>
     /// <returns>The arguments, one element each.</returns>
     /// <remarks>
     /// <i>Corrected 2026-12-26 (previously every run carried <c>--client all</c> or a
@@ -522,13 +536,19 @@ internal static class McpRegistrar
         string? command,
         IReadOnlyList<string>? commandArguments = null,
         TimeSpan? timeout = null,
-        string? toolApproval = null)
+        string? toolApproval = null,
+        IReadOnlyList<string>? leftOut = null)
     {
         var arguments = new List<string> { verb, "--name", ServerName };
 
         foreach (var app in apps ?? [])
         {
             arguments.AddRange(["--harness", app]);
+        }
+
+        foreach (var app in leftOut ?? [])
+        {
+            arguments.AddRange([LeaveOutOption, app]);
         }
 
         if (ownedRoot is { Length: > 0 })
@@ -560,15 +580,55 @@ internal static class McpRegistrar
     /// <param name="document">What it answered.</param>
     /// <returns>Whether it did.</returns>
     /// <remarks>
-    /// Its words: <i>"show nothing when the exit code is 0 or 5, every action is none or
-    /// harness-not-found, and no entry with action none is ours-stale"</i>.
+    /// Its words: <i>"show nothing when the exit code is 0 or 5, every action is none,
+    /// excepted or harness-not-found, and no entry with the action none is ours-stale"</i>.
+    /// <i>Corrected 2026-12-27 (previously without <c>excepted</c>)</i>, for <c>--except-harness</c>.
     /// </remarks>
     internal static bool ChangedNothing(ToolDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
 
         return document.ExitCode is 0 or 5
-            && document.Results.All(static result => result.Action is "harness-not-found" || (result.Action is "none" && result.After.State is not "ours-stale"));
+            && document.Results.All(static result => result.Action is "harness-not-found" or LeftOutAction || (result.Action is "none" && result.After.State is not "ours-stale"));
+    }
+
+    /// <summary>What RegisterAI calls an app a register was told to leave out, whatever is there: it was read, and nothing was written.</summary>
+    internal const string LeftOutAction = "excepted";
+
+    /// <summary>RegisterAI's option that leaves one app out of a register for every app, once per app: an option of <c>register</c> alone.</summary>
+    internal const string LeaveOutOption = "--except-harness";
+
+    /// <summary>An app that is switched off and that a register left out: what stands there is said, and nothing is wrong unless an entry of ours is in it.</summary>
+    /// <remarks>
+    /// <b>One of ours, and settings that could not be read, are for an <c>unregister</c></b>, whose
+    /// answer takes this one's place (<see cref="RegistrationRuns"/>); this is what is said where that
+    /// run was not made. <i>Moved here 2026-12-27 (previously in <see cref="RegistrationRuns"/>, over a
+    /// <c>status</c>).</i>
+    /// </remarks>
+    private static RegistrationReport LeftOut(ToolResult result, string command)
+    {
+        var name = result.App.DisplayName;
+
+        if (result.After.State is "ours" or "ours-stale")
+        {
+            return new RegistrationReport(RegistrationStatus.Failed, $"BrowserAI is switched off for {name}, and its entry there was not removed.", result.ClientPath, result.After.Command, Advice: result.Advice);
+        }
+
+        if (result.After.State is "unreadable")
+        {
+            return new RegistrationReport(RegistrationStatus.Failed, $"BrowserAI is switched off for {name}, and whether it has an entry of its own there is not known.", result.ClientPath, command, Advice: result.Advice);
+        }
+
+        if (result.ClientPath is not { Length: > 0 })
+        {
+            return new RegistrationReport(RegistrationStatus.ClientNotFound, $"{name} was not found, and BrowserAI is switched off for it, so nothing was changed there.", null, command);
+        }
+
+        var foreign = result.After.State is "foreign"
+            ? $" The entry named '{ServerName}' there is another BrowserAI's, at '{result.After.Command}', and was left as it is."
+            : string.Empty;
+
+        return new RegistrationReport(RegistrationStatus.NothingToUnregister, $"BrowserAI is switched off for {name} and has no entry of its own there, so nothing was changed.{foreign}", result.ClientPath, null, Advice: result.Advice);
     }
 
     /// <summary>What one app's result amounts to, in BrowserAI's words and with RegisterAI's own beside them.</summary>
@@ -583,7 +643,7 @@ internal static class McpRegistrar
         var where = result.Before.Command ?? "<an entry with no local command>";
 
         // Exit code 0 all the same, by RegisterAI's contract: the entry names a file that is not there.
-        var stale = !removing && result.After.State is "ours-stale" && result.Action is not ("failed" or "harness-not-found" or "refused-foreign" or "refused-unreadable")
+        var stale = !removing && result.After.State is "ours-stale" && result.Action is not ("failed" or "harness-not-found" or "refused-foreign" or "refused-unreadable" or LeftOutAction)
             ? $"There is no program at '{result.After.Command ?? command}', which its entry names."
             : null;
         var error = result.Error is null ? stale : stale is null ? result.Error : $"{result.Error} {stale}";
@@ -619,6 +679,9 @@ internal static class McpRegistrar
                 RegistrationLog.AlreadyRegistered(logger, ServerName, name, command);
 
                 return done(RegistrationStatus.AlreadyRegistered, $"'{ServerName}' is already registered with {name} at '{where}' and was left exactly as it is.", result.Before.Command);
+
+            case LeftOutAction:
+                return LeftOut(result, command);
 
             case "refused-foreign":
                 var foreign = Foreign(name, where, removing);

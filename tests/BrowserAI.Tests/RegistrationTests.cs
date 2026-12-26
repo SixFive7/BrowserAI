@@ -860,8 +860,9 @@ internal sealed class RegistrationTests
     /// <summary>
     /// The RegisterAI the payload carries registers BrowserAI with every real app it finds, in one
     /// run that names none; changes nothing at the next start; gives an entry as BrowserAI 2.0.0
-    /// left it its approval; takes it out of one app a person switched off and leaves it in the
-    /// others; removes it everywhere on an uninstall; and touches nothing of the person's own.
+    /// left it its approval; leaves one app a person switched off out of the run, takes its own entry
+    /// out of it and leaves another program's alone; removes it everywhere on an uninstall; and
+    /// touches nothing of the person's own.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -959,13 +960,59 @@ internal sealed class RegistrationTests
         await Assert.That(updated.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
         await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
 
-        // Codex switched off: out of Codex, by the id RegisterAI answered with, and left in the others.
-        var off = await followedAsync(RegistrationSettings.Defaults.With(TestApps.Codex.Key, on: false), RegistrationIntent.Settings);
+        // Codex switched off: left out of the run, its entry taken out after it, and left in the others.
+        var without = RegistrationSettings.Defaults.With(TestApps.Codex.Key, on: false);
+        var off = await followedAsync(without, RegistrationIntent.Settings);
 
+        await Assert.That(off.Problem).IsNull();
         await Assert.That(off.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Unregistered).Because(off.For(TestApps.Codex).Detail);
         await Assert.That(off.For(TestApps.ClaudeCode).Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
         await Assert.That(await File.ReadAllTextAsync(codexFile)).DoesNotContain("[mcp_servers.browserai]");
         await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains($"\"{McpRegistrar.ServerName}\"");
+
+        // The next start leaves it out again, writes nothing there and has nothing to say.
+        var still = await followedAsync(without, RegistrationIntent.Start);
+
+        await Assert.That(still.ChangedNothing).IsTrue().Because(still.For(TestApps.Codex).Detail);
+        await Assert.That(still.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
+        await Assert.That(await File.ReadAllTextAsync(codexFile)).DoesNotContain("[mcp_servers.browserai]");
+
+        // Another install's entry there, by RegisterAI too: named, left as it is, and still nothing to say.
+        using (var elsewhere = await ScratchDirectory.CreateAsync("registerai-live-other"))
+        {
+            var others = await InstalledLayout.CreateAsync(elsewhere.Path);
+            var theirs = await McpRegistrar.ApplyAsync([TestApps.Codex.Key], RegistrationIntent.Install, others, tool, logger);
+
+            await Assert.That(theirs.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Registered).Because(theirs.For(TestApps.Codex).Detail);
+
+            var foreign = await followedAsync(without, RegistrationIntent.Start);
+
+            await Assert.That(foreign.ChangedNothing).IsTrue().Because(foreign.For(TestApps.Codex).Detail);
+            await Assert.That(foreign.For(TestApps.Codex).Detail).Contains($"is another BrowserAI's, at '{InstalledLayout.ServerIn(elsewhere.Path)}', and was left as it is.");
+            await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains("[mcp_servers.browserai]");
+        }
+
+        // Settings of its own that cannot be read: the removal is asked for, since an entry of ours
+        // may be in them, and refused with RegisterAI's reason; the file stays as it was.
+        const string Broken = "[mcp_servers\n";
+
+        await File.WriteAllTextAsync(codexFile, Broken);
+
+        var blind = await followedAsync(without, RegistrationIntent.Start);
+
+        await Assert.That(blind.ChangedNothing).IsFalse();
+        await Assert.That(blind.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Refused).Because(blind.For(TestApps.Codex).Detail);
+        await Assert.That(blind.For(TestApps.Codex).Error).IsNotNull();
+        await Assert.That(blind.For(TestApps.ClaudeCode).Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
+        await Assert.That(await File.ReadAllTextAsync(codexFile)).IsEqualTo(Broken);
+
+        // Switched on again: set up in the run that leaves nothing out.
+        await File.WriteAllTextAsync(codexFile, string.Empty);
+
+        var on = await followedAsync(RegistrationSettings.Defaults, RegistrationIntent.Settings);
+
+        await Assert.That(on.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Registered).Because(on.For(TestApps.Codex).Detail);
+        await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains("[mcp_servers.browserai]");
 
         // An uninstall, for every app, and a second one that finds nothing.
         var removed = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Uninstall, image, tool, logger);

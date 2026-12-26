@@ -414,8 +414,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       through [the review](UPSTREAM-REVIEW.md) like any upstream and answer rows 249 and 250 in it,
       build the payload with it, run the whole suite from both shells, and take
       [the measured runs](kb/mcp/protocol.md#what-one-run-of-registerai-100-costs-with-three-apps----measured-2026-12-26)
-      again with it. An option that leaves one app out of the default call, which RegisterAI may
-      get, would replace the `status` before a `register` in `RegistrationRuns`, and nothing else.
+      again with it. *Corrected 2026-12-27 (previously with a last sentence about an option that
+      leaves one app out of the default call, which RegisterAI might get)*: it has one,
+      `register --except-harness`, and `RegistrationRuns` uses it.
 - [x] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.

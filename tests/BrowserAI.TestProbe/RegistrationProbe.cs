@@ -138,6 +138,9 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
     /// <summary>Codex's id.</summary>
     public const string Codex = "codex";
 
+    /// <summary>The version its documents say.</summary>
+    private const string Version = "9.9.9-shared-stand-in";
+
     /// <summary>The apps it knows, by id and name.</summary>
     private static readonly (string Id, string Name)[] Knows = [(ClaudeCode, "Claude Code"), (Codex, "Codex")];
 
@@ -190,7 +193,7 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
                 await File.WriteAllTextAsync(Overlap(shared), $"{who} ran {arguments[0]} beside another run");
             }
 
-            if (arguments[0] is not "status")
+            if (arguments[0] is not ("status" or "describe"))
             {
                 await File.WriteAllTextAsync(BegunBy(shared, who), arguments[0]);
                 await WhileHeldAsync();
@@ -227,7 +230,20 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
         var separator = arguments.ToList().IndexOf("--");
         var command = separator >= 0 ? arguments[separator + 1] : null;
         var asked = arguments.Where((_, index) => index > 0 && arguments[index - 1] is "--harness").ToList();
+        var leftOut = arguments.Where((_, index) => index > 0 && arguments[index - 1] is "--except-harness").ToList();
         var results = new JsonArray();
+
+        if (verb is "describe")
+        {
+            return new ToolRun(0, new JsonObject
+            {
+                ["tool"] = "registerai",
+                ["version"] = Version,
+                ["schema"] = ToolDocuments.Schema,
+                ["verb"] = verb,
+                ["harnesses"] = new JsonArray([.. Knows.Select(static app => (JsonNode)new JsonObject { ["id"] = app.Id, ["name"] = app.Name })]),
+            }.ToJsonString(), string.Empty, TimedOut: false, null);
+        }
 
         foreach (var (client, name) in Knows.Where(app => asked.Count is 0 || asked.Contains(app.Id)))
         {
@@ -247,7 +263,11 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
                 continue;
             }
 
-            if (verb is "register")
+            if (leftOut.Contains(client))
+            {
+                // Read, and not written.
+            }
+            else if (verb is "register")
             {
                 await File.WriteAllTextAsync(EntryOf(shared, client), command, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
@@ -263,7 +283,7 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
                 ["harnessPath"] = $@"C:\fake\clients\{client}.exe",
                 ["config"] = $@"C:\fake\profile\{client}",
                 ["before"] = Described(before),
-                ["action"] = (verb, before) switch { ("register", null) => "added", ("register", _) => "none", (_, null) => "none", _ => "removed" },
+                ["action"] = leftOut.Contains(client) ? "excepted" : (verb, before) switch { ("register", null) => "added", ("register", _) => "none", (_, null) => "none", _ => "removed" },
                 ["after"] = Described(await EntryAsync(shared, client)),
                 ["ran"] = new JsonArray(),
                 ["said"] = null,
@@ -276,7 +296,7 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
         var document = new JsonObject
         {
             ["tool"] = "registerai",
-            ["version"] = "9.9.9-shared-stand-in",
+            ["version"] = Version,
             ["schema"] = ToolDocuments.Schema,
             ["verb"] = verb,
             ["dryRun"] = false,

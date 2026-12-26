@@ -393,7 +393,8 @@ more* link to its detail; nothing else depends on it.
   BrowserAI does not repeat in words of its own, and the page says what RegisterAI is. When BrowserAI could not
   set itself up in an app, the home page says so too, with the way to that card. When RegisterAI
   gives no answer the page says so once and shows no card. Switch an app off there and BrowserAI
-  is taken out of that one only.
+  asks RegisterAI to leave that one out, then takes its own entry out of it. What kept that from
+  happening stands on the app's card, and the next start tries again.
 
   BrowserAI also knows DeepSeek Harness when it connects. The pages and the messages an agent
   reads call it by that name, where they would have shown the name and version of a part inside

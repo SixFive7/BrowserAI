@@ -35,7 +35,7 @@ internal sealed class RegisterAiTests
     private static readonly string[] EnvelopeKeys = ["tool", "version", "schema", "verb", "exitCode", "error", "results"];
 
     /// <summary>The action words the registrar matches on.</summary>
-    private static readonly string[] ActionWords = ["none", "added", "replaced", "updated", "removed", "refused-foreign", "refused-unreadable", "harness-not-found", "failed"];
+    private static readonly string[] ActionWords = ["none", "added", "replaced", "updated", "removed", "refused-foreign", "refused-unreadable", "harness-not-found", "failed", McpRegistrar.LeftOutAction];
 
     /// <summary>The one argument that asks a RegisterAI for its version.</summary>
     private static readonly string[] VersionOnly = ["--version"];
@@ -659,6 +659,15 @@ internal sealed class RegisterAiTests
         var codes = root.GetProperty("advice").EnumerateArray().Select(word => word.GetProperty("name").GetString()).ToList();
 
         await Assert.That(string.Join(", ", AdviceCodes.All.Except(codes))).IsEmpty();
+
+        // The apps it knows, as the runs with an app switched off read them, and the option those
+        // runs pass: one of `register` alone, since 2026-12-27 (16 b).
+        await Assert.That(ToolDocuments.TryReadKnown(described, out var ids, out var unknown)).IsTrue().Because(unknown);
+        await Assert.That(string.Join(" ", ids)).IsEqualTo(string.Join(" ", root.GetProperty("harnesses").EnumerateArray().Select(static harness => harness.GetProperty("id").GetString())));
+        await Assert.That(string.Join(" ", ids)).Contains(TestApps.Codex.Key);
+        await Assert.That(string.Join(" ", root.GetProperty("verbs").EnumerateArray()
+            .Where(static verb => verb.GetProperty("options").EnumerateArray().Any(static option => option.GetProperty("name").GetString() is McpRegistrar.LeaveOutOption))
+            .Select(static verb => verb.GetProperty("name").GetString()))).IsEqualTo("register");
 
         // A real document reads.
         var run = await RunAsync(

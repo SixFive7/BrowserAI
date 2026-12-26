@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Registration;
@@ -20,12 +19,19 @@ namespace BrowserAI.Registration;
 /// added to RegisterAI later included, and nothing is read before it.
 /// </para>
 /// <para>
-/// ⚠️ <b>The one place where an app is named</b>, and only by the ids RegisterAI's own <c>status</c>
-/// has just answered with. A <c>register</c> without a name would set up the app that is switched
-/// off, so <c>status</c> comes first: the apps that are on are registered by name, and one that is
-/// off is unregistered where it still has an entry of ours. An id in the settings that this
-/// RegisterAI does not know changes nothing, and is kept. A RegisterAI that takes one app out of
-/// the default call would replace all of this here and nowhere else.
+/// ⚠️ <b>With an app switched off, the same one <c>register</c> leaves it out</b>, since 2026-12-27,
+/// the maintainer's words, verbatim: <i>"16b"</i>, which was put to him as: <i>"`register` never
+/// removes anything. The same option only skips Codex. The app takes the entry out itself with
+/// `unregister --harness codex` when the switch goes off."</i> The option is
+/// <c>--except-harness</c>, and RegisterAI refuses the whole call over an id it does not know, so
+/// <c>describe</c> comes first and an id it does not list is not passed; the settings keep it. What an
+/// app left out still has of ours, or might have because it could not be read, an <c>unregister</c>
+/// that names it takes out once the register has ended: at every start, so that a removal that
+/// failed is made again. <i>Previously a <c>status</c> came first, and the apps that are on were
+/// registered by name.</i>
+/// </para>
+/// <para>
+/// <b>The one place where an app is named</b>, beside a person's click on one app's own button.
 /// </para>
 /// <para>
 /// <b>The install hook, every start of the background and every change on the page call this</b>.
@@ -34,6 +40,9 @@ namespace BrowserAI.Registration;
 /// </remarks>
 internal static class RegistrationRuns
 {
+    /// <summary>What a run is told that has no time left, which only the install hook's budget can cause.</summary>
+    private const string OutOfTime = "The time this set-up had ran out, so BrowserAI's next start does the rest.";
+
     /// <summary>Registers BrowserAI with every app but those a person switched off, and takes it out of those.</summary>
     /// <param name="settings">BrowserAI's settings.</param>
     /// <param name="intent">What is asking.</param>
@@ -42,7 +51,8 @@ internal static class RegistrationRuns
     /// <param name="relay">The arguments the command is registered with.</param>
     /// <param name="logger">Where the runs report.</param>
     /// <param name="within">What all the runs together may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/> each.</param>
-    /// <param name="stopped">Asked before each run that writes, after the first: why nothing more may be written, or <see langword="null"/> to go on.</param>
+    /// <param name="stopped">Asked before each run that writes, after the first run: why nothing more may be written, or <see langword="null"/> to go on.</param>
+    /// <param name="clock">What the time the runs took is read from, or <see langword="null"/> for the system's.</param>
     /// <returns>What the runs concluded, one report per app in RegisterAI's order. Never throws.</returns>
     public static async Task<RegistrationPass> RegisterAsync(
         RegistrationSettings settings,
@@ -52,159 +62,81 @@ internal static class RegistrationRuns
         IReadOnlyList<string> relay,
         ILogger logger,
         RegistrationBudget? within = null,
-        Func<string?>? stopped = null)
+        Func<string?>? stopped = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-
-        var off = settings.SwitchedOff;
-
-        return off.Count is 0
-            ? await McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: within, toolApproval: settings.ApprovalWord).ConfigureAwait(false)
-            : await WithoutAsync(off, settings, intent, imagePath, tool, relay, logger, within, stopped).ConfigureAwait(false);
-    }
-
-    /// <summary>The runs where a person switched an app off: read, register the others, and take the entry out of those that are off.</summary>
-    private static async Task<RegistrationPass> WithoutAsync(
-        IReadOnlyList<string> off,
-        RegistrationSettings settings,
-        RegistrationIntent intent,
-        string? imagePath,
-        IRegisterAi tool,
-        IReadOnlyList<string> relay,
-        ILogger logger,
-        RegistrationBudget? within,
-        Func<string?>? stopped)
-    {
         ArgumentNullException.ThrowIfNull(tool);
 
-        var started = Stopwatch.GetTimestamp();
-        var resolution = await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false);
+        var time = clock ?? TimeProvider.System;
+        var off = settings.SwitchedOff;
 
-        if (resolution.Target is not { } target)
+        if (off.Count is 0)
         {
-            RegistrationLog.Refused(logger, resolution.Refusal);
-            return RegistrationPass.NotDone(resolution.Refusal);
+            return await registerAsync(leftOut: null, within).ConfigureAwait(false);
         }
 
-        var readings = await RegistrationReader.ReadAsync(tool, target.InstallRoot, target.Command, within).ConfigureAwait(false);
+        var started = time.GetTimestamp();
 
-        if (readings.Unanswered is { } unanswered)
+        // What may not be registered at all is refused before RegisterAI is started, as the one run refuses it.
+        if ((await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false)) is { Target: null } nowhere)
+        {
+            RegistrationLog.Refused(logger, nowhere.Refusal);
+            return RegistrationPass.NotDone(nowhere.Refusal);
+        }
+
+        var known = await RegistrationReader.KnownAsync(tool, within).ConfigureAwait(false);
+
+        if (known.Unanswered is { } unanswered)
         {
             // Never the call for every app: that would set up the one that is switched off.
-            var problem = $"{unanswered} Nothing was changed, because an app is switched off in BrowserAI's settings and RegisterAI could not say which apps there are.";
+            var problem = $"{unanswered} Nothing was changed, because an app is switched off in BrowserAI's settings and RegisterAI could not be told to leave it out. BrowserAI's next start tries again.";
 
             RegistrationLog.NoAnswer(logger, intent, problem);
             return RegistrationPass.NotDone(problem);
         }
-
-        var apps = readings.Clients;
-        var leftOut = apps.Where(app => off.Contains(app.Client.Key, StringComparer.Ordinal)).ToList();
 
         if (stopped?.Invoke() is { } stop)
         {
             return RegistrationPass.StoppedBy(stop);
         }
 
-        if (!HasLeft(within, started, out var budget))
+        if (!HasLeft(within, time.GetElapsedTime(started), out var budget))
         {
             RegistrationLog.NoAnswer(logger, intent, OutOfTime);
             return RegistrationPass.NotDone(OutOfTime);
         }
 
-        if (leftOut.Count is 0)
+        var registered = await registerAsync([.. off.Where(known.Ids.Contains)], budget).ConfigureAwait(false);
+
+        if (registered.StillIn is not { Count: > 0 } still)
         {
-            return await McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: budget, toolApproval: settings.ApprovalWord).ConfigureAwait(false);
+            return registered;
         }
 
-        var reports = new Dictionary<string, RegistrationReport>(StringComparer.Ordinal);
-        var quiet = true;
-        string? unfinished = null;
-
-        if (apps.Where(app => !leftOut.Contains(app)).Select(static app => app.Client.Key).ToList() is { Count: > 0 } on)
-        {
-            var registered = await McpRegistrar.ApplyAsync(on, intent, imagePath, tool, logger, commandArguments: relay, budget: budget, toolApproval: settings.ApprovalWord).ConfigureAwait(false);
-
-            unfinished = registered.Problem;
-            quiet &= registered.ChangedNothing;
-            take(registered);
-        }
-
-        var ours = leftOut.Where(static app => app.UserScope.Ownership is RegistrationOwnership.OursAndPresent or RegistrationOwnership.OursAndStale).ToList();
-
-        foreach (var app in leftOut.Except(ours))
-        {
-            reports[app.Client.Key] = LeftAlone(app, target.Command);
-            quiet &= reports[app.Client.Key].IsWhatWasAskedFor;
-        }
-
-        if (ours.Count > 0)
-        {
-            if ((stopped?.Invoke() ?? (HasLeft(within, started, out budget) ? null : OutOfTime)) is { } notNow)
-            {
-                quiet = false;
-
-                foreach (var app in ours)
-                {
-                    reports[app.Client.Key] = new RegistrationReport(
-                        RegistrationStatus.Failed,
-                        $"BrowserAI is switched off for {app.Client.DisplayName}, and its entry there was not removed: {notNow}",
-                        app.ClientPath,
-                        app.UserScope.Command);
-                }
-            }
-            else
-            {
-                var removed = await McpRegistrar.ApplyAsync([.. ours.Select(static app => app.Client.Key)], RegistrationIntent.Uninstall, imagePath, tool, logger, budget: budget).ConfigureAwait(false);
-
-                quiet &= removed.ChangedNothing;
-                unfinished = unfinished is null ? removed.Problem : removed.Problem is null ? unfinished : $"{unfinished} {removed.Problem}";
-                take(removed);
-            }
-        }
+        var notNow = stopped?.Invoke() ?? (HasLeft(within, time.GetElapsedTime(started), out budget) ? null : OutOfTime);
+        var removed = notNow is null
+            ? await McpRegistrar.ApplyAsync(still, RegistrationIntent.Uninstall, imagePath, tool, logger, budget: budget).ConfigureAwait(false)
+            : RegistrationPass.NotDone(notNow);
 
         return new RegistrationPass(
-            [.. apps.Where(app => reports.ContainsKey(app.Client.Key)).Select(app => new ClientRegistration(app.Client.Key, app.Client.DisplayName, reports[app.Client.Key]))],
-            unfinished,
-            quiet && unfinished is null);
+            [.. registered.Clients.Select(client => still.Contains(client.Key) ? takenOut(client) : client)],
+            registered.Problem,
+            registered.ChangedNothing && removed.ChangedNothing);
 
-        void take(RegistrationPass pass)
-        {
-            foreach (var client in pass.Clients)
-            {
-                reports[client.Key] = client.Report;
-            }
-        }
+        Task<RegistrationPass> registerAsync(IReadOnlyList<string>? leftOut, RegistrationBudget? limit) =>
+            McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: limit, toolApproval: settings.ApprovalWord, leftOut: leftOut);
+
+        // The unregister's answer about the app, or, where there is none, that its entry stands and why.
+        ClientRegistration takenOut(ClientRegistration client) =>
+            removed.Clients.FirstOrDefault(answer => string.Equals(answer.Key, client.Key, StringComparison.Ordinal))
+            ?? client with { Report = client.Report with { Detail = $"{client.Report.Detail} {removed.Problem}".TrimEnd() } };
     }
-
-    /// <summary>An app that is switched off and has no entry of ours: nothing to do, and what stands there is said.</summary>
-    private static RegistrationReport LeftAlone(ClientReading app, string command)
-    {
-        var name = app.Client.DisplayName;
-
-        if (app.ClientPath is not { Length: > 0 })
-        {
-            return new RegistrationReport(RegistrationStatus.ClientNotFound, $"{name} was not found, and BrowserAI is switched off for it, so nothing was changed there.", null, command);
-        }
-
-        if (app.UserScope.Unreadable is { } unreadable)
-        {
-            return new RegistrationReport(RegistrationStatus.Refused, $"BrowserAI is switched off for {name}, and whether it has an entry of its own there is not known. {unreadable}", app.ClientPath, command, Error: app.Error);
-        }
-
-        var foreign = app.UserScope.Ownership is RegistrationOwnership.Foreign
-            ? $" The entry named '{McpRegistrar.ServerName}' there is another BrowserAI's, at '{app.UserScope.Command}', and was left as it is."
-            : string.Empty;
-
-        return new RegistrationReport(RegistrationStatus.NothingToUnregister, $"BrowserAI is switched off for {name} and has no entry of its own there, so nothing was changed.{foreign}", app.ClientPath, null);
-    }
-
-    /// <summary>What a run is told that has no time left, which only the install hook's budget can cause.</summary>
-    private const string OutOfTime = "The time this set-up had ran out, so BrowserAI's next start does the rest.";
 
     /// <summary>Whether there is time for another run, and what it may take: nothing to keep to where the runs have no limit together.</summary>
-    private static bool HasLeft(RegistrationBudget? within, long started, out RegistrationBudget? left)
+    private static bool HasLeft(RegistrationBudget? within, TimeSpan spent, out RegistrationBudget? left)
     {
-        left = within?.After(Stopwatch.GetElapsedTime(started));
+        left = within?.After(spent);
 
         return within is null || left is not null;
     }

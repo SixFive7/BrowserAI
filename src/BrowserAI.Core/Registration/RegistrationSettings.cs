@@ -70,7 +70,7 @@ internal sealed record RegistrationSettings
         _ => null,
     };
 
-    /// <summary>The apps a person switched off, by id: the only thing for which a run of RegisterAI names an app (<see cref="RegistrationRuns"/>).</summary>
+    /// <summary>The apps a person switched off, by id: the only apps a run of RegisterAI names by itself (<see cref="RegistrationRuns"/>).</summary>
     public IReadOnlyList<string> SwitchedOff => [.. SetUpIn.Where(static pair => !pair.Value).Select(static pair => pair.Key).Order(StringComparer.Ordinal)];
 
     /// <summary>Whether BrowserAI is to be set up in an app.</summary>

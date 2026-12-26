@@ -63,6 +63,17 @@ internal sealed class FakeRegisterAiTests
                         await tool.RunAsync(McpRegistrar.Arguments(verb, apps: null, install.Path, replace: false, server, ["--mcp"], toolApproval: verb is "register" ? approval : null), McpRegistrar.ToolBudget),
                         $"{verb} over {what} with {approval ?? "no word"}");
                 }
+
+                // And with apps left out, since 2026-12-27: one, and every one.
+                foreach (var leftOut in new List<string>[] { [TestApps.Codex.Key], Ids })
+                {
+                    tool = make();
+                    tool.Knows.Add(TestApps.UnheardHarness);
+
+                    await heldAsync(
+                        await tool.RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, server, ["--mcp"], toolApproval: approval, leftOut: leftOut), McpRegistrar.ToolBudget),
+                        $"register without {string.Join(" ", leftOut)} over {what} with {approval ?? "no word"}");
+                }
             }
         }
 
@@ -73,6 +84,12 @@ internal sealed class FakeRegisterAiTests
         foreach (var verb in new[] { "status", "register", "status", "unregister", "unregister" })
         {
             await heldAsync(await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments(verb, apps: null, install.Path, replace: false, server), McpRegistrar.ToolBudget), $"the second process's {verb}");
+        }
+
+        foreach (var before in new[] { "register", "unregister" })
+        {
+            _ = await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments(before, apps: null, install.Path, replace: false, server), McpRegistrar.ToolBudget);
+            await heldAsync(await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, server, leftOut: [TestApps.Codex.Key]), McpRegistrar.ToolBudget), $"the second process's register without an app, after its {before}");
         }
 
         await Assert.That(string.Join(Environment.NewLine, faults)).IsEmpty();
@@ -89,6 +106,64 @@ internal sealed class FakeRegisterAiTests
             // The exit code of the process is the one in the document, by the contract.
             await Assert.That(run.ExitCode).IsEqualTo(document.RootElement.GetProperty("exitCode").GetInt32()).Because(what);
         }
+    }
+
+    /// <summary>
+    /// What RegisterAI refuses as a usage error the stand-in refuses with the same exit code and in
+    /// the same words, and the stand-in's <c>describe</c> names the apps the way RegisterAI's does.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-27, for the maintainer's 16 b</b>: an id RegisterAI does not know, passed to
+    /// the option that leaves an app out, ends the whole call, so BrowserAI asks which it knows
+    /// first; a stand-in that let such an id through would keep a pass that never asks green. The
+    /// real one is asked in the run and changes nothing: a usage error starts no app.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WhatRegisterAiRefusesAsAUsageErrorTheStandInRefusesInTheSameWords()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var install = await ScratchDirectory.CreateAsync("fake-registerai-usage");
+
+        _ = await InstalledLayout.CreateAsync(install.Path);
+
+        var server = InstalledLayout.ServerIn(install.Path);
+        var real = (await ScratchHomes.CreateAsync(Path.Combine(install.Path, "homes"))).Tool(RepositoryPayload.RegisterAi);
+        var fake = new FakeRegisterAi();
+
+        foreach (var (verb, apps, leftOut) in new (string Verb, List<string>? Apps, List<string> LeftOut)[]
+        {
+            ("register", null, ["nonesuch"]),
+            ("register", null, ["codex", "nonesuch"]),
+            ("register", null, ["all"]),
+            ("register", ["codex"], ["claude-code"]),
+            ("register", ["nonesuch"], []),
+            ("status", null, ["codex"]),
+            ("unregister", null, ["codex"]),
+        })
+        {
+            var arguments = McpRegistrar.Arguments(verb, apps, install.Path, replace: false, server, leftOut: leftOut);
+            var (theirs, ours) = (await real.RunAsync(arguments, McpRegistrar.ToolBudget), await fake.RunAsync(arguments, McpRegistrar.ToolBudget));
+            var what = string.Join(" ", arguments);
+
+            using var refused = JsonDocument.Parse(theirs.Output);
+            using var stood = JsonDocument.Parse(ours.Output);
+
+            await Assert.That(theirs.ExitCode).IsEqualTo(2).Because(what);
+            await Assert.That(ours.ExitCode).IsEqualTo(theirs.ExitCode).Because(what);
+            await Assert.That(stood.RootElement.GetProperty("error").GetString()).IsEqualTo(refused.RootElement.GetProperty("error").GetString()).Because(what);
+        }
+
+        using var published = JsonDocument.Parse((await real.RunAsync(["describe"], McpRegistrar.ToolBudget)).Output);
+        using var described = JsonDocument.Parse((await fake.RunAsync(["describe"], McpRegistrar.ToolBudget)).Output);
+
+        await Assert.That(harnesses(described)).IsEqualTo(harnesses(published));
+        await Assert.That(described.RootElement.GetProperty("schema").GetInt32()).IsEqualTo(published.RootElement.GetProperty("schema").GetInt32());
+        await Assert.That(string.Join(", ", described.RootElement.EnumerateObject().Select(static key => key.Name).Except(published.RootElement.EnumerateObject().Select(static key => key.Name)))).IsEmpty();
+
+        static string harnesses(JsonDocument document) =>
+            string.Join(", ", document.RootElement.GetProperty("harnesses").EnumerateArray().Select(static harness => $"{harness.GetProperty("id").GetString()} {harness.GetProperty("name").GetString()}"));
     }
 
     /// <summary>

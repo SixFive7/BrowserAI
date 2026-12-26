@@ -42,7 +42,8 @@ internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset A
 /// every app, writes only what differs, and answers in under a second when nothing does, so
 /// asking it to register is asking it to look. Measured that day with three apps on one PC:
 /// 0.9 s where nothing changed, 2.8 s where it wrote all three. Where a
-/// person switched an app off, <see cref="RegistrationRuns"/> does it in more than one run.
+/// person switched an app off, <see cref="RegistrationRuns"/> asks which apps there are before it,
+/// and takes an entry of ours out of that app after it.
 /// <i>Previously a start ran <c>status</c>, judged each app here, and ran a <c>register</c> or an
 /// <c>unregister</c> for those that differed.</i>
 /// </para>

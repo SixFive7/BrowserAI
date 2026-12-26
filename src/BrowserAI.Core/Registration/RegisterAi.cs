@@ -311,7 +311,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 /// command lines and the sentence about when a change is seen).</i> RegisterAI's documents call it a
 /// harness; the page says app.
 /// </remarks>
-/// <param name="Key">RegisterAI's <c>harness</c>: the key of the settings file and of the record, and what <c>--harness</c> takes.</param>
+/// <param name="Key">RegisterAI's <c>harness</c>: the key of the settings file and of the record, and what <c>--harness</c> and <c>--except-harness</c> take.</param>
 /// <param name="DisplayName">RegisterAI's <c>harnessName</c>.</param>
 internal sealed record AiApp(string Key, string DisplayName);
 
@@ -458,6 +458,59 @@ internal static class ToolDocuments
     /// <summary>The keys of an advice.</summary>
     public static IReadOnlyList<string> AdviceKeys { get; } = ["code", "text"];
 
+    /// <summary>The key of <c>describe</c>'s document that lists the apps RegisterAI knows.</summary>
+    public const string KnownKey = "harnesses";
+
+    /// <summary>The key of an app's id in that list: what <c>--except-harness</c> takes.</summary>
+    public const string KnownIdKey = "id";
+
+    /// <summary>Reads the ids of the apps RegisterAI knows out of what <c>describe</c> printed.</summary>
+    /// <param name="run">The run.</param>
+    /// <param name="ids">The ids, in RegisterAI's order, when there is a document this build can read.</param>
+    /// <param name="problem">Why there is not, as the middle of a sentence.</param>
+    /// <returns>Whether at least one was read.</returns>
+    /// <remarks>Added 2026-12-27, for <c>register --except-harness</c>, which refuses an id RegisterAI does not know.</remarks>
+    public static bool TryReadKnown(ToolRun run, out IReadOnlyList<string> ids, out string problem)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        ids = [];
+
+        if (NotRun(run) is { } start)
+        {
+            problem = start;
+            return false;
+        }
+
+        try
+        {
+            using var parsed = JsonDocument.Parse(run.Output);
+            var root = parsed.RootElement;
+
+            if (NotRead(run, root) is { } refusal)
+            {
+                problem = refusal;
+                return false;
+            }
+
+            if (!root.TryGetProperty(KnownKey, out var known))
+            {
+                problem = Older(root, KnownKey);
+                return false;
+            }
+
+            ids = [.. known.EnumerateArray().Select(static app => app.GetProperty(KnownIdKey).GetString()!)];
+            problem = ids.Count > 0 ? string.Empty : "its answer named no app";
+
+            return ids.Count > 0;
+        }
+        catch (Exception failure) when (failure is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            problem = Unreadable(run, failure);
+            return false;
+        }
+    }
+
     /// <summary>Reads one run's output.</summary>
     /// <param name="run">The run.</param>
     /// <param name="document">The document, when there is one this build can read.</param>
@@ -469,15 +522,9 @@ internal static class ToolDocuments
 
         document = null;
 
-        if (run.Failure is { } start)
+        if (NotRun(run) is { } start)
         {
-            problem = $"it could not be started: {start}";
-            return false;
-        }
-
-        if (run.TimedOut)
-        {
-            problem = "it did not finish in time and was stopped";
+            problem = start;
             return false;
         }
 
@@ -486,20 +533,12 @@ internal static class ToolDocuments
             using var parsed = JsonDocument.Parse(run.Output);
             var root = parsed.RootElement;
 
-            if (root.ValueKind is not JsonValueKind.Object
-                || !root.TryGetProperty("tool", out var tool) || tool.ValueKind is not JsonValueKind.String || tool.GetString() is not "registerai")
+            if (NotRead(run, root) is { } refusal)
             {
-                problem = $"it exited {Describe(run.ExitCode)} and printed something that is not a RegisterAI document: {Clip(run)}";
+                problem = refusal;
                 return false;
             }
 
-            if (!root.TryGetProperty("schema", out var schema) || schema.ValueKind is not JsonValueKind.Number || schema.GetInt32() is not Schema)
-            {
-                problem = $"it writes schema {(root.TryGetProperty("schema", out var written) ? written.ToString() : "<none>")}, and this BrowserAI reads schema {Schema}";
-                return false;
-            }
-
-            var version = Text(root, "version");
             var exitCode = root.GetProperty("exitCode").GetInt32();
 
             if (exitCode is 2)
@@ -512,7 +551,7 @@ internal static class ToolDocuments
 
             if (results.Select(Missing).FirstOrDefault(static key => key is not null) is { } missing)
             {
-                problem = $"it is RegisterAI {version ?? "<of no version>"}, whose answer carries no '{missing}', and this BrowserAI needs RegisterAI {FirstVersion} or later";
+                problem = Older(root, missing);
                 return false;
             }
 
@@ -521,17 +560,44 @@ internal static class ToolDocuments
                 exitCode,
                 Text(root, "error"),
                 [.. results.Select(Result)],
-                version);
+                Text(root, "version"));
             problem = string.Empty;
 
             return true;
         }
         catch (Exception failure) when (failure is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
-            problem = $"it exited {Describe(run.ExitCode)} and printed no document BrowserAI could read ({failure.Message}): {Clip(run)}";
+            problem = Unreadable(run, failure);
             return false;
         }
     }
+
+    /// <summary>Why a run printed nothing to read, or <see langword="null"/> when it ran to an exit.</summary>
+    private static string? NotRun(ToolRun run) =>
+        run.Failure is { } start ? $"it could not be started: {start}"
+        : run.TimedOut ? "it did not finish in time and was stopped"
+        : null;
+
+    /// <summary>Why what a run printed is no document of the schema this build reads, or <see langword="null"/> when it is one.</summary>
+    private static string? NotRead(ToolRun run, JsonElement root)
+    {
+        if (root.ValueKind is not JsonValueKind.Object || Text(root, "tool") is not "registerai")
+        {
+            return $"it exited {Describe(run.ExitCode)} and printed something that is not a RegisterAI document: {Clip(run)}";
+        }
+
+        return !root.TryGetProperty("schema", out var schema) || schema.ValueKind is not JsonValueKind.Number || schema.GetInt32() is not Schema
+            ? $"it writes schema {(root.TryGetProperty("schema", out var written) ? written.ToString() : "<none>")}, and this BrowserAI reads schema {Schema}"
+            : null;
+    }
+
+    /// <summary>What is said of a RegisterAI whose answer lacks a key this build needs.</summary>
+    private static string Older(JsonElement root, string missing) =>
+        $"it is RegisterAI {Text(root, "version") ?? "<of no version>"}, whose answer carries no '{missing}', and this BrowserAI needs RegisterAI {FirstVersion} or later";
+
+    /// <summary>What is said of a run whose output could not be read.</summary>
+    private static string Unreadable(ToolRun run, Exception failure) =>
+        $"it exited {Describe(run.ExitCode)} and printed no document BrowserAI could read ({failure.Message}): {Clip(run)}";
 
     /// <summary>The first key this reader needs that a result does not carry, or <see langword="null"/> when it carries every one.</summary>
     private static string? Missing(JsonElement result)
