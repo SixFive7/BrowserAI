@@ -213,10 +213,14 @@ internal sealed class BackgroundProcessTests
     /// browser that was closed and reopened restores its tabs and looks the same in a
     /// snapshot. A value in the page's own memory, because a reload keeps the address and the
     /// text and loses that. The number of times the site was asked for the page, which a
-    /// restore raises. And a cookie and a <c>localStorage</c> entry, both written in the last
-    /// call before the end and read out of the profile after a close and a reopen, because
-    /// Chromium writes its cookies to disk up to 30 s after they were set and only a clean
-    /// close writes them at once.
+    /// restore raises. And three things out of the profile after a close and a reopen: the
+    /// cookie and the <c>localStorage</c> entry the first client wrote in its last call, which
+    /// say that nothing of the profile went with that client, and a cookie the next client
+    /// writes in the call before it closes the session, which says that the close was clean.
+    /// Chromium writes a cookie to disk up to 30 s after it was set and a clean close writes it
+    /// at once, so on a slow machine the first client's cookie may be on disk before the close
+    /// and the second one's is not. An entry is on disk about a second after it changed, so it
+    /// says nothing about the close.
     /// </para>
     /// <para>
     /// <b>The tree kill is guarded against a pid Windows used before.</b> It walks parent
@@ -225,13 +229,15 @@ internal sealed class BackgroundProcessTests
     /// process names its pid (<see cref="BackgroundRun.StartARelayNothingElseDescendsFromAsync"/>).
     /// </para>
     /// <para>
-    /// <b>Watched red three times on 2026-12-26</b>, all three cases each time, against a
+    /// <b>Watched red four times on 2026-12-26</b>, all three cases each time, against a
     /// published slice with one thing planted in it. A background that closes the browser of a
     /// client that went: the next client's first read is refused, because its session is not
     /// open. A background that loads the page again in the same browser: the value is gone from
     /// the page's memory, and the two arms above stay green, because a snapshot reads the same.
-    /// A close that kills the browser it should close: neither the cookie nor the entry reads
-    /// back.
+    /// A background that loads the page once more in a second tab: the memory is there, and the
+    /// site has been asked for the page twice.
+    /// A close that kills the browser it should close: the cookies are gone when the session is
+    /// open again, and the entry is there.
     /// </para>
     /// </remarks>
     /// <param name="end">How the first relay ends.</param>
@@ -277,7 +283,7 @@ internal sealed class BackgroundProcessTests
 
         var browser = background.BrowserProcess();
 
-        // The last call before the end, so nothing of it has been written by a timer.
+        // The last call before the end, so what it leaves is as new as it can be when the end comes.
         var written = await CallOkAsync(first, "browser_evaluate", new JsonObject
         {
             ["session"] = session,
@@ -339,7 +345,18 @@ internal sealed class BackgroundProcessTests
         await Assert.That(site.Requests.Count(request => request.Name is KeptPage)).IsEqualTo(1)
             .Because("the page was loaded once, by the first client");
 
-        // ---- The profile, out of the files a close leaves.
+        // ---- The profile, out of the files a close leaves. The cookie of this call is the one a
+        // close that is not clean loses, because the browser has had no time to write it by itself.
+        var closing = $"CLOSING-{Guid.NewGuid():N}";
+        var fresh = await CallOkAsync(second, "browser_evaluate", new JsonObject
+        {
+            ["session"] = session,
+            ["why"] = "the suite's next client setting a cookie in the call before it closes the session",
+            ["function"] = $"() => {{ document.cookie = '{ClosingName}={closing}; max-age=3600; path=/'; return document.cookie; }}",
+        });
+
+        await Assert.That(TextOf(fresh)).Contains($"{ClosingName}={closing}");
+
         await CallOkAsync(second, SessionToolSurface.Close, new JsonObject
         {
             ["session"] = session,
@@ -370,12 +387,16 @@ internal sealed class BackgroundProcessTests
         var stored = await CallOkAsync(second, "browser_evaluate", new JsonObject
         {
             ["session"] = session,
-            ["why"] = "the suite reading back what the first client stored in the profile",
-            ["function"] = $"() => `cookie ${{document.cookie}} and entry ${{localStorage.getItem('{StoredName}')}}`",
+            ["why"] = "the suite reading back what both clients stored in the profile",
+            ["function"] = $"() => `cookies ${{document.cookie}} and entry ${{localStorage.getItem('{StoredName}')}}`",
         });
 
-        await Assert.That(TextOf(stored)).Contains($"cookie {StoredName}={mark} and entry {mark}")
-            .Because("the profile reads back whole after its client ended its server");
+        await Assert.That(TextOf(stored)).Contains($"{ClosingName}={closing}")
+            .Because("the close was clean: it wrote the cookie that was set in the call before it");
+        await Assert.That(TextOf(stored)).Contains($"{StoredName}={mark}")
+            .Because("the cookie the first client set reads back after that client ended its server");
+        await Assert.That(TextOf(stored)).Contains($"and entry {mark}")
+            .Because("the entry the first client stored reads back after that client ended its server");
 
         await DestroyAsync(second, session);
     }
@@ -414,8 +435,11 @@ internal sealed class BackgroundProcessTests
     /// <summary>The page the first client leaves.</summary>
     private const string KeptPage = "kept";
 
-    /// <summary>The name of the cookie and of the <c>localStorage</c> entry.</summary>
+    /// <summary>The name of the first client's cookie and of its <c>localStorage</c> entry.</summary>
     private const string StoredName = "browserai-kept";
+
+    /// <summary>The name of the cookie the next client sets in the call before it closes the session.</summary>
+    private const string ClosingName = "browserai-closing";
 
     /// <summary>Kills a process and what descends from it by parent links, with the command Claude Code runs.</summary>
     /// <remarks>

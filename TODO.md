@@ -58,10 +58,12 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       input, and its job's termination. Each time it finds the same browser process, the
       value the first client left in the page's own memory and one load of the page, and then,
       through a close and a reopen, the cookie and the `localStorage` entry written in the
-      last call before the end. It was watched red three times: against a background that
-      closes the browser of a client that went, against one that loads the page again in the
-      same browser, which the arms before it could not see, and against a close that kills
-      the browser it should close.
+      last call before the end, and a cookie the next client set in the call before the close,
+      which only a clean close has on disk. It was watched red four times: against a
+      background that closes the browser of a client that went, against one that loads
+      the page again in the same browser, which the arms before it could not see, against
+      one that loads it once more in a second tab, and against a close that kills the
+      browser it should close.
 - [ ] **Option c, Q366 b and Q364: what the build of 2026-10-03 leaves.** Built
       by option c: the coordinator starts a session host in a kill-on-close job of
       its own, and the server a client starts relays its stdio to it, so a
