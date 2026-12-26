@@ -45,9 +45,11 @@
          it. Otherwise nothing is written.
       2. RegisterAI.exe --version must exit 0 and print a version; taken from a
          release, it must be the release's own tag. It is started with
-         CLAUDE_CONFIG_DIR, CODEX_HOME and, since 2026-12-26, DSH_HOME at folders
-         under the payload's .cache: RegisterAI 1.0.0 writes the apps' settings
-         itself, and no start of it by this repository names the person's own.
+         CLAUDE_CONFIG_DIR, CODEX_HOME and, since 2026-12-26, DSH_HOME and the
+         profile's own variables at folders under the payload's .cache:
+         RegisterAI 1.0.0 writes the apps' settings itself, an app keeps files of
+         its own in the profile, and no start of either by this repository names
+         the person's own.
       3. The file is copied to <PayloadRoot>\registerai\RegisterAI.exe, and the
          copy is hashed again.
       4. payload.json, when it exists, gains a registerai block, and the committed
@@ -198,12 +200,21 @@ Write-Host "sha256: $actual (matches $sumsName)"
 
 # With scratch homes for this one start, and the caller's own put back after it.
 # `HarnessHomesTests` holds that every app the payload's RegisterAI knows is among them.
-$homes = @{ CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; CODEX_HOME = $env:CODEX_HOME; DSH_HOME = $env:DSH_HOME }
+$homes = @{}
+foreach ($name in 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'DSH_HOME', 'USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP') {
+    $homes[$name] = [Environment]::GetEnvironmentVariable($name)
+}
 $env:CLAUDE_CONFIG_DIR = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'claude'
 $env:CODEX_HOME = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'codex'
 $env:DSH_HOME = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'dsh'
+$env:USERPROFILE = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'profile'
+$env:HOME = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'profile'
+$env:APPDATA = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'profile' 'AppData' 'Roaming'
+$env:LOCALAPPDATA = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'profile' 'AppData' 'Local'
+$env:TEMP = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'profile' 'AppData' 'Local' 'Temp'
+$env:TMP = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'profile' 'AppData' 'Local' 'Temp'
 try {
-    New-Item -ItemType Directory -Force -Path $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME, $env:DSH_HOME | Out-Null
+    New-Item -ItemType Directory -Force -Path $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME, $env:DSH_HOME, $env:APPDATA, $env:TEMP | Out-Null
     $printed = (& $exe --version | Out-String).Trim()
     $exited = $LASTEXITCODE
 }

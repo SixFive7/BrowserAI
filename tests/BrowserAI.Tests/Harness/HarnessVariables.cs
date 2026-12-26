@@ -27,6 +27,13 @@ namespace BrowserAI.Tests.Harness;
 /// <c>status</c> under a scratch folder for each variable has to name every app's file below its
 /// own folder, with no app's program started (<see cref="HoldAsync"/>).
 /// </para>
+/// <para>
+/// ⚠️ <b>And the profile's own variables beside them, for every start, since later the same day</b>
+/// (<see cref="HarnessHomes.ProfileVariables"/>): an app writes files of its own where they point, a
+/// start that only prints its help included. <see cref="FoldersIn"/> makes one scratch profile below
+/// the set's directory for all of them, and <see cref="RefuseUnlessEverythingIsMoved"/> stands in
+/// front of every client an arm starts.
+/// </para>
 /// </remarks>
 internal static partial class HarnessVariables
 {
@@ -55,7 +62,49 @@ internal static partial class HarnessVariables
         "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ALLUSERSPROFILE", "PROGRAMDATA", "PUBLIC", "SYSTEMDRIVE", "SYSTEMROOT", "WINDIR", "TEMP", "TMP",
     };
 
+    /// <summary>
+    /// The programs of the apps known on 2026-12-26, by file name, as <c>describe</c> names them:
+    /// what <see cref="RefuseUnlessEverythingIsMoved"/> takes for the start of an app.
+    /// </summary>
+    internal static IReadOnlyList<string> ProgramsKnownToday { get; } = ["claude.exe", "codex.exe", "dsh.cmd"];
+
     private static readonly Lazy<Task<IReadOnlyList<string>>> All = new(AskAsync);
+
+    /// <summary>
+    /// Refuses to start an app, or a program that is handed one to start, whose environment leaves a
+    /// folder of the person's where it is.
+    /// </summary>
+    /// <param name="executable">What is about to be started.</param>
+    /// <param name="block">Its whole environment.</param>
+    /// <param name="handed">
+    /// What the arm itself put into it, where a program that starts an app is told which one. What
+    /// is inherited does not count: a suite started from Claude Code has that client's path in it.
+    /// </param>
+    /// <exception cref="InvalidOperationException">An app would be started with a variable that names no folder below this repository's scratch.</exception>
+    internal static void RefuseUnlessEverythingIsMoved(string executable, IReadOnlyDictionary<string, string> block, IReadOnlyDictionary<string, string>? handed = null)
+    {
+        if (!StartsAnApp(executable) && handed?.Values.Any(StartsAnApp) is not true)
+        {
+            return;
+        }
+
+        var scratch = Path.Combine(RepositoryLayout.Root.FullName, ".work") + Path.DirectorySeparatorChar;
+        var folders = new Dictionary<string, string>(block, StringComparer.OrdinalIgnoreCase);
+        var left = KnownToday.Concat(HarnessHomes.ProfileVariables)
+            .Where(variable => !folders.TryGetValue(variable, out var folder) || !Path.GetFullPath(folder).StartsWith(scratch, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (left.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"'{executable}' is an AI app, or starts one, and {string.Join(", ", left)} would name folders of the person at this machine, where it writes files of its own. Nothing was started. Hand it {nameof(ScratchHomes)}.{nameof(ScratchHomes.Environment)}.");
+        }
+    }
+
+    /// <summary>Whether a text is the path of an app's program.</summary>
+    private static bool StartsAnApp(string path) =>
+        path.IndexOfAny(Path.GetInvalidPathChars()) < 0
+        && ProgramsKnownToday.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every variable, asked of the payload's RegisterAI once in a run and tried before it is handed out.</summary>
     /// <returns>The variables, by name.</returns>
@@ -165,9 +214,36 @@ internal static partial class HarnessVariables
         }
     }
 
-    /// <summary>A folder below a directory for each variable, made.</summary>
-    private static Dictionary<string, string> FoldersIn(string directory, IReadOnlyList<string> variables) =>
-        variables.ToDictionary(variable => variable, variable => Directory.CreateDirectory(Path.Combine(directory, variable)).FullName, StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// A folder below a directory for each app's variable, and one scratch profile there for the
+    /// profile's own, laid out as Windows lays one out. All of them are made.
+    /// </summary>
+    /// <param name="directory">The scratch directory.</param>
+    /// <param name="variables">The apps' variables.</param>
+    /// <returns>The folder of each variable.</returns>
+    internal static Dictionary<string, string> FoldersIn(string directory, IReadOnlyList<string> variables)
+    {
+        var folders = variables.ToDictionary(variable => variable, variable => Path.Combine(directory, variable), StringComparer.OrdinalIgnoreCase);
+        var profile = Path.Combine(directory, "profile");
+
+        foreach (var variable in HarnessHomes.ProfileVariables)
+        {
+            folders.Add(variable, variable switch
+            {
+                "APPDATA" => Path.Combine(profile, "AppData", "Roaming"),
+                "LOCALAPPDATA" => Path.Combine(profile, "AppData", "Local"),
+                "TEMP" or "TMP" => Path.Combine(profile, "AppData", "Local", "Temp"),
+                _ => profile,
+            });
+        }
+
+        foreach (var folder in folders.Values)
+        {
+            _ = Directory.CreateDirectory(folder);
+        }
+
+        return folders;
+    }
 
     /// <summary>The variable at the head of an app's <c>config</c>.</summary>
     [GeneratedRegex(@"^%(?<name>[A-Za-z_][A-Za-z0-9_]*)%\\")]

@@ -38,6 +38,13 @@ namespace BrowserAI.Registration;
 /// <b>What it cannot know is whether the set covers every app RegisterAI knows.</b> The suite holds
 /// that for every set it hands over, against the RegisterAI in the payload.
 /// </para>
+/// <para>
+/// ⚠️ <b>And the person's profile, in every set, since 2026-12-26</b> (<see cref="ProfileVariables"/>).
+/// An app keeps files of its own beside its settings and finds the profile through its environment:
+/// one started that day with its settings folder left out wrote into the person's own. The variables
+/// are the same for every app, so a set that leaves one out is refused here by name
+/// (<see cref="ToolFor"/>).
+/// </para>
 /// </remarks>
 internal sealed partial class HarnessHomes : IEquatable<HarnessHomes>
 {
@@ -49,6 +56,12 @@ internal sealed partial class HarnessHomes : IEquatable<HarnessHomes>
 
     /// <summary>What stands between two folders in <see cref="InstallerVariable"/>: a character no Windows path can hold.</summary>
     public const char Separator = '|';
+
+    /// <summary>
+    /// The variables an app finds the person's profile and its temporary files by, whatever app it
+    /// is. A set that names a folder names one for each of these as well.
+    /// </summary>
+    public static ImmutableArray<string> ProfileVariables { get; } = ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"];
 
     private HarnessHomes(ImmutableSortedDictionary<string, string> folders, string? problem)
     {
@@ -177,7 +190,8 @@ internal sealed partial class HarnessHomes : IEquatable<HarnessHomes>
     /// RegisterAI as it is for the shipping pack; RegisterAI with the folders in its environment for
     /// a test pack and a build that is not installed; and a RegisterAI that is never started
     /// (<see cref="RefusingRegisterAi"/>) for a test pack handed none, and for either when what it
-    /// was handed is no set of folders.
+    /// was handed is no set of folders or leaves the person's profile where it is
+    /// (<see cref="ProfileVariables"/>).
     /// </returns>
     public static IRegisterAi ToolFor(string? imagePath, string? packId, HarnessHomes homes)
     {
@@ -202,6 +216,13 @@ internal sealed partial class HarnessHomes : IEquatable<HarnessHomes>
             return new RefusingRegisterAi(
                 beside.Executable,
                 $"this BrowserAI is installed from the pack '{packId}' and was handed no folder for the AI apps' settings ({Argument}), so RegisterAI is not started and no app is read or changed");
+        }
+
+        if (homes.Any && ProfileVariables.Where(variable => !homes.Folders.ContainsKey(variable)).ToList() is { Count: > 0 } missing)
+        {
+            return new RefusingRegisterAi(
+                beside.Executable,
+                $"this BrowserAI was handed folders for the AI apps' settings and none for {string.Join(", ", missing)} ({Argument}), where an app keeps files of its own, so RegisterAI is not started and no app is read or changed");
         }
 
         return homes.Any ? new RegisterAiTool(beside.Executable, homes.Folders) : beside;

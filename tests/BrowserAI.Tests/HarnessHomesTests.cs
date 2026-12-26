@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text.Json;
 using BrowserAI.App;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
@@ -51,7 +52,8 @@ internal sealed class HarnessHomesTests
     /// Red against a <see cref="HarnessHomes.ToolFor"/> that handed a test pack with no folder the
     /// RegisterAI beside its image: what it made was a RegisterAI that starts. Red also against a
     /// <see cref="HarnessHomes.Of"/> that left an entry it could not use out of the set, which
-    /// handed RegisterAI every folder but that one.
+    /// handed RegisterAI every folder but that one, and against a <see cref="HarnessHomes.ToolFor"/>
+    /// that took a set without the profile's own variables.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -105,6 +107,20 @@ internal sealed class HarnessHomesTests
             await Assert.That(outcome.NotFollowed).Contains("RegisterAI is not started").Because($"handed {handed}");
             await Assert.That(outcome.Wrote).IsFalse();
             await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsFalse();
+        }
+
+        // A set that leaves one of the profile's own variables out, which every app has, is
+        // refused by that name, for the test pack and for a build that is not installed.
+        foreach (var variable in HarnessHomes.ProfileVariables)
+        {
+            var without = HarnessHomes.Of(whole.Entries.Where(entry => !entry.StartsWith(variable + "=", StringComparison.Ordinal)));
+
+            await Assert.That(without.Problem).IsNull();
+
+            foreach (var pack in new[] { TestPack, null })
+            {
+                await Assert.That((HarnessHomes.ToolFor(image, pack, without) as RefusingRegisterAi)?.Why).Contains($"none for {variable} (");
+            }
         }
 
         // A build that is not installed is not a test pack: handed none, it runs the RegisterAI
@@ -365,6 +381,81 @@ internal sealed class HarnessHomesTests
         {
             await Assert.That(Environment.GetEnvironmentVariable(variable)).IsEqualTo(Path.Combine(HomeCanaries.Root, variable));
         }
+
+        // And its programs are the ones no arm starts without the whole set.
+        using var folders = await ScratchDirectory.CreateAsync("homes-known");
+        using var described = JsonDocument.Parse(await DescribedAsync(await ScratchHomes.CreateAsync(folders.Path)));
+
+        await Assert.That(string.Join(", ", described.RootElement.GetProperty("harnesses").EnumerateArray().Select(harness => harness.GetProperty("executable").GetString()).Order(StringComparer.Ordinal)))
+            .IsEqualTo(string.Join(", ", HarnessVariables.ProgramsKnownToday.Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// Every set the suite hands over moves the person's whole profile beside the apps' settings,
+    /// and an app, or a program that is handed one to start, does not start without all of it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why, 2026-12-26.</b> An app started that day to print its help, with its settings folder
+    /// left out, wrote into the person's own. The settings folder is what <c>describe</c> names; what
+    /// an app writes beside it, it finds through the profile's variables, which are the same for all.
+    /// </para>
+    /// <para>
+    /// Red against a <see cref="HarnessVariables.FoldersIn"/> that made the apps' folders alone, and
+    /// against a <see cref="ClientRun"/> and a <see cref="RawStdioClient"/> that started what they
+    /// were given: the stand-in for the app ran.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task NoAppIsStartedWithAFolderOfThePersonsLeftWhereItIs()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("homes-nine");
+
+        var homes = await ScratchHomes.CreateAsync(scratch.Path);
+        var every = HarnessVariables.KnownToday.Concat(HarnessHomes.ProfileVariables).ToList();
+
+        await Assert.That(every.Count).IsEqualTo(9);
+
+        foreach (var variable in every)
+        {
+            await Assert.That(homes.Environment[variable]).StartsWith(scratch.Path + Path.DirectorySeparatorChar);
+            await Assert.That(Directory.Exists(homes.Environment[variable])).IsTrue();
+        }
+
+        // A stand-in under an app's name, so that a start that is not refused starts no app.
+        var app = Path.Combine(scratch.Path, HarnessVariables.ProgramsKnownToday[1]);
+        var starter = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        string[] nothing = ["/d", "/c", "exit"];
+
+        await TestFiles.CopyAsync(starter, app, overwrite: true);
+
+        foreach (var variable in every)
+        {
+            var person = homes.Environment.ToDictionary(StringComparer.OrdinalIgnoreCase);
+
+            person[variable] = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+            await Assert.That(async () => (await ClientRun.StartAsync(app, scratch.Path, person, nothing)).Dispose())
+                .Throws<InvalidOperationException>()
+                .WithMessageContaining($"{variable} would name", StringComparison.Ordinal);
+
+            await Assert.That(async () => (await ClientRun.StartAsync(starter, scratch.Path, new Dictionary<string, string>(person, StringComparer.OrdinalIgnoreCase) { ["AN_APP"] = app }, nothing)).Dispose())
+                .Throws<InvalidOperationException>()
+                .WithMessageContaining($"{variable} would name", StringComparison.Ordinal);
+
+            await Assert.That(async () => await (await RawStdioClient.StartAsync(app, nothing, scratch.Path, person)).DisposeAsync())
+                .Throws<InvalidOperationException>()
+                .WithMessageContaining($"{variable} would name", StringComparison.Ordinal);
+        }
+
+        // The controls: with the whole set the app's stand-in runs, and a program that is no app and
+        // is handed none is not held to it.
+        using var whole = await ClientRun.StartAsync(app, scratch.Path, homes.Environment, nothing);
+        using var other = await ClientRun.StartAsync(starter, scratch.Path, new Dictionary<string, string>(), nothing);
+
+        await Assert.That(await whole.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+        await Assert.That(await other.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
     }
 
     /// <summary>
@@ -443,8 +534,8 @@ internal sealed class HarnessHomesTests
     /// Red against the tree it was written in: the scan named <c>RegistrationTests.cs</c>, whose
     /// real-client arm made its RegisterAI with no folders and relied on this process's
     /// environment, and the script, which started <c>--version</c> with its caller's. Red on
-    /// 2026-12-26 against the script without DeepSeek Harness's variable, and against an arm that
-    /// made a RegisterAI with a block of its own.
+    /// 2026-12-26 against the script without DeepSeek Harness's variable, and against the script
+    /// without the profile's.
     /// <b>What it cannot see</b>: a RegisterAI made some other way. <c>RegisterAiTool.Beside</c>
     /// names no folders, and no test starts the real one through it. An installer's hooks start
     /// one, and every arm that runs an installer names the folders in that installer's environment.
@@ -498,7 +589,7 @@ internal sealed class HarnessHomesTests
         await Assert.That(start).IsGreaterThan(0);
         await Assert.That(script.LastIndexOf("& $exe", StringComparison.Ordinal)).IsEqualTo(start);
 
-        foreach (var variable in HarnessVariables.KnownToday)
+        foreach (var variable in HarnessVariables.KnownToday.Concat(HarnessHomes.ProfileVariables))
         {
             await Assert.That(script.IndexOf($"$env:{variable} = Join-Path", StringComparison.Ordinal))
                 .IsBetween(0, start)

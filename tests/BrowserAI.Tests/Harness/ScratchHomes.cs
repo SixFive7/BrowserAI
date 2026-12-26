@@ -6,8 +6,9 @@ using BrowserAI.Registration;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Scratch folders for the settings of every AI app the payload's RegisterAI knows, made below one
-/// directory: what every RegisterAI, every app and every BrowserAI the suite starts is handed.
+/// Scratch folders for the settings of every AI app the payload's RegisterAI knows, and a scratch
+/// profile for the files such an app keeps elsewhere, made below one directory: what every
+/// RegisterAI, every app and every BrowserAI the suite starts is handed.
 /// </summary>
 /// <remarks>
 /// <b>Always the whole set</b> (<see cref="HarnessVariables.AllAsync"/>), and made here alone, so an
@@ -42,14 +43,8 @@ internal sealed class ScratchHomes
     /// <returns>The set.</returns>
     public static async Task<ScratchHomes> CreateAsync(string directory)
     {
-        var entries = new List<string>();
-
-        foreach (var variable in await HarnessVariables.AllAsync())
-        {
-            entries.Add($"{variable}={Directory.CreateDirectory(Path.Combine(directory, variable)).FullName}");
-        }
-
-        var homes = new ScratchHomes(HarnessHomes.Of(entries));
+        var folders = HarnessVariables.FoldersIn(Path.GetFullPath(directory), await HarnessVariables.AllAsync());
+        var homes = new ScratchHomes(HarnessHomes.Of(folders.Select(pair => $"{pair.Key}={pair.Value}")));
 
         if (homes.Homes.Problem is { } problem)
         {

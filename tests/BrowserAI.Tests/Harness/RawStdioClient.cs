@@ -205,7 +205,9 @@ internal sealed class RawStdioClient : IAsyncDisposable
     /// <returns>The client. Dispose it to close the job and stop everything in it.</returns>
     /// <exception cref="InvalidOperationException">
     /// The command is the published <c>BrowserAI.exe</c> and the arguments name no
-    /// mode that serves stdio (<see cref="RefusalFor"/>). Nothing is started.
+    /// mode that serves stdio (<see cref="RefusalFor"/>), or it is an AI app whose environment
+    /// leaves a folder of the person's where it is
+    /// (<see cref="HarnessVariables.RefuseUnlessEverythingIsMoved"/>). Nothing is started.
     /// </exception>
     public static async Task<RawStdioClient> StartAsync(
         string command,
@@ -218,6 +220,8 @@ internal sealed class RawStdioClient : IAsyncDisposable
         {
             throw new InvalidOperationException(refusal);
         }
+
+        HarnessVariables.RefuseUnlessEverythingIsMoved(command, environment);
 
         var job = JobObject.CreateKillOnClose();
         LaunchedProcess? background = null;

@@ -136,6 +136,8 @@ internal sealed class ClientRun : IDisposable
             block[name] = value;
         }
 
+        HarnessVariables.RefuseUnlessEverythingIsMoved(executable, block, environment);
+
         var job = JobObject.CreateKillOnClose();
 
         try
