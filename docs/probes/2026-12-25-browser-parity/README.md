@@ -69,7 +69,7 @@ python -I visible.py --exe <...> --repo <tree> --data-root <...> --scratch <...>
 node own.mjs --out <new folder in scratch>      then http://localhost:47825/ in each browser, one after the other
 ```
 
-On the hidden desktop `visible.py` took 175 to 262 s on 2026-12-26, three runs, and its two time limits keep it under
+On the hidden desktop `visible.py` took 167 to 262 s on 2026-12-26, four runs, and its two time limits keep it under
 ten minutes whatever goes wrong. A person's page takes under a minute in each browser.
 
 **A plain Chromium's page can take minutes instead of seconds**, when Chromium counts it as hidden:
@@ -93,7 +93,9 @@ such a page reads is kept in `restored`. Until 2026-12-26 the rig wrote it over 
 readings. `chromium-window-resumes`, `chromium-window-resumes-lang` and `firefox-window-resumes`
 close and resume one session, or restart the payload's own child on one profile, fifteen times or
 eight, with a language and a zone of their own, and `outcome.restored` holds what the first script of
-the page read each time. The two switches `-lang` adds are the rig's, and no session carries them.
+the page read each time. `-asked` does it over a page the browser may not keep, so that the tab asks
+for it again, and `outcome.asked` holds the `Accept-Language` of each request, the first page's first.
+The switches `-lang` and `-accept` add are the rig's, and no session carries them.
 
 **Two rounds of one arm come first.** A reading that differs between them cannot tell two arms
 apart, and `compare.py` counts it as varying by itself. Extension order in Chromium's hello is one

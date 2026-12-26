@@ -71,6 +71,10 @@ const ARMS = {
   // the browser's own switches for its language.
   'chromium-window-resumes': { how: 'resumes', family: 'chromium', headed: true, times: 15 },
   'chromium-window-resumes-lang': { how: 'restarts', of: 'chromium-window-resumes', change: 'with --accept-lang and --lang', times: 15 },
+  // The same with a page the browser may not keep, so that a tab brought back asks the server for it, and once more
+  // with --accept-lang alone.
+  'chromium-window-resumes-asked': { how: 'resumes', family: 'chromium', headed: true, times: 15, more: '&fresh=1' },
+  'chromium-window-resumes-accept': { how: 'restarts', of: 'chromium-window-resumes-asked', change: 'with --accept-lang', times: 15, more: '&fresh=1' },
   'firefox-window-resumes': { how: 'resumes', family: 'firefox', headed: true, times: 8 },
   'firefox-window-h2': { how: 'child', of: 'firefox-window', change: 'with the certificate accepted' },
 };
@@ -207,7 +211,7 @@ async function tabs(name, arm, run) {
 }
 
 const FAR = { locale: 'ja-JP', timezone: 'Asia/Tokyo' };
-const resumed = (run) => { const { groups, restored } = site.of(run); return { first: { atStart: groups.atStart, later: groups.later }, restored: restored.map((page) => ({ atStart: page.groups.atStart, later: page.groups.later, times: page.times })) }; };
+const resumed = (run) => { const { groups, restored, requests } = site.of(run); return { asked: requests.filter((request) => request.path === '/').map((request) => request.values['accept-language']), first: { atStart: groups.atStart, later: groups.later }, restored: restored.map((page) => ({ atStart: page.groups.atStart, later: page.groups.later, times: page.times })) }; };
 async function resumes(name, arm, run) {
   const { call } = await browserAi();
   const directory = join(args.scratch, 'sessions', run);
@@ -215,7 +219,7 @@ async function resumes(name, arm, run) {
   const settings = { headed: arm.headed, transcript: false, captureNetwork: false, idleMinutes: 10, debug: false, ...FAR };
   await call('browserai_init', { directory, purpose: 'browser parity rig, a local page only', browser: arm.family, ...settings });
   try {
-    await call('browser_navigate', { session: directory, url: site.direct(run, '&only=identity,later'), why: 'the page the resumes bring back' });
+    await call('browser_navigate', { session: directory, url: site.direct(run, `&only=identity,later${arm.more ?? ''}`), why: 'the page the resumes bring back' });
     await keepConfig(name, join(directory, 'profile'));
     let full = await site.wait(run, ['done'], 15000);
     for (let time = 1; time <= arm.times; time++) {
@@ -231,10 +235,11 @@ async function resumes(name, arm, run) {
 async function restarts(name, arm, run) {
   const { config, start } = await childOf(name, arm, run);
   if (arm.change === 'with --accept-lang and --lang') config.browser.launchOptions.args.push(`--accept-lang=${FAR.locale}`, `--lang=${FAR.locale}`);
+  if (arm.change === 'with --accept-lang') config.browser.launchOptions.args.push(`--accept-lang=${FAR.locale}`);
   let full = true;
   for (let time = 0; time <= arm.times; time++) {
     const client = await start();
-    await client.call(...(time === 0 ? ['browser_navigate', { url: site.direct(run, '&only=identity,later') }] : ['browser_tabs', { action: 'list' }]), 120000);
+    await client.call(...(time === 0 ? ['browser_navigate', { url: site.direct(run, `&only=identity,later${arm.more ?? ''}`) }] : ['browser_tabs', { action: 'list' }]), 120000);
     full = await site.wait(run, ['done'], 15000, time) && full;
     await client.call('browser_close', {}, 60000);
     await client.end(15000);
