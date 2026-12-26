@@ -324,6 +324,16 @@ record, a client's server by the server's own log line, and what an install left
 the full path of its own folder, and it ends the background through its pipe. **It adds
 nothing to what the scan would flag.**
 
+*Added 2026-12-26.* Two more arrived with two open items of the maintainer's:
+[`2026-12-25-crash-dump`](2026-12-25-crash-dump/README.md) and
+[`2026-12-25-browser-parity`](2026-12-25-browser-parity/README.md). The first carries none of the
+eight spellings `ProcessSelection` keys on. The second carries one, `taskkill`, in `parity.mjs`
+and in `desk.py`, each call with `/PID` and the pid of a process the rig started, by a search that
+found `GetProcessesByName` on line 152 of `observe.ps1`, the positive control. Both were then put
+to the scan as well: a copy of their code files under `build/`, without the Python, which it does
+not read, and with `observe.ps1` beside them, run through `NeverByImageNameTests` on 2026-12-26,
+named `observe.ps1` and nothing else. **They add nothing to what the scan would flag.**
+
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
 call `GetProcessesByName`, over a literal watch list, which is *matching and
@@ -421,3 +431,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) | An installed BrowserAI from its sign-in task to the first answered call, with the suite's own pack in scratch: what the server a client starts answers with no background at all, what a client that starts at the same moment as the background waits for its first call, its first session and its first page, and when a Codex thread's first model request goes out and whether BrowserAI's tools are in it ([evidence](../evidence/2026-12-26-sign-in-to-first-call/README.md)) | |
 | [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) | An installed BrowserAI from its sign-in task to the first answered call, with the suite's own pack in scratch: what the server a client starts answers with no background at all, what a client that starts at the same moment as the background waits for its first call, its first session and its first page, and when a Codex thread's first model request goes out and whether BrowserAI's tools are in it. Written 2026-12-26 and not yet run as a measurement | |
 | [`2026-12-25-crash-dump`](2026-12-25-crash-dump/README.md) | What Chromium does with the minidump a crash leaves in a session's profile, the maintainer's 133 a: a session through the published server, its browser process crashed through the protocol and later its page, Crashpad's settings and database read at each step, and every network event of every process it started read by pid out of an elevated trace, with an upload to an address of its own as the control ([evidence](../evidence/2026-12-25-crash-dump/README.md)) | |
+| [`2026-12-25-browser-parity`](2026-12-25-browser-parity/README.md) | What a server and a page can tell between BrowserAI's browser and the same browser started plainly, the open item on fingerprint parity: one page and three listeners on `127.0.0.1` read every channel out of each browser in turn, a session's with a window and without, a plain start, the payload's own child with one cause taken out, and row 152's arms; one command for the part that needs a screen, and a page for a browser a person opens themselves ([evidence](../evidence/2026-12-25-browser-parity/README.md)) | |
