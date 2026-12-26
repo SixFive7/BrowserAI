@@ -153,6 +153,18 @@
          TheClearanceNamesEveryRuleAboutBrowserAiInClaudeCodesOwnSettings` runs the
          script against a scratch profile and holds it.
 
+     13. The lines about BrowserAI in DeepSeek Harness's own settings -- ADDED
+         2026-12-26 for RegisterAI 1.0.0, which BrowserAI calls without naming an app
+         since that day, so that it writes this app's settings as well. Its entry is a
+         row of ~/.dsh/cordis.patch.yml, and what the app's own pages write is in
+         ~/.dsh/profiles/desktop/cordis.patch.yml. A run that starts a RegisterAI without
+         a scratch DSH_HOME changes the maintainer's, so every line of the two that names
+         `browserai`, in any case, must come out of a run exactly as it went in. Those
+         lines and nothing else of the files, which hold his other servers and their
+         variables. Always the files under the profile, whatever DSH_HOME says here.
+         `SuiteCoverageTests.TheClearanceNamesEveryLineAboutBrowserAiInDeepSeekHarnessesOwnSettings`
+         runs the script against a scratch profile and holds it.
+
     ⚠️ IT READS AND NEVER REPAIRS. A snapshot that fixed what it found would
     destroy the evidence of the run that broke it. On a difference the gate
     stops and a human looks; TESTING.md says how to clear a dangling key.
@@ -641,6 +653,33 @@ if (Test-Path -LiteralPath $claudeSettings) {
 }
 else {
     $out += '  ~/.claude/settings.json ABSENT'
+}
+
+# 13. The lines about BrowserAI in DeepSeek Harness's own settings (RegisterAI 1.0.0,
+# 2026-12-26). Read as reading 12 reads its file, with every sharing mode, and as lines and
+# not as YAML: the app breaks a long row over several when it writes the file itself, and the
+# lines that name the server or its program are what a run can leave behind or take away.
+$out += '--- ~/.dsh, the lines naming browserai in cordis.patch.yml and profiles/desktop/cordis.patch.yml ---'
+foreach ($name in 'cordis.patch.yml', 'profiles/desktop/cordis.patch.yml') {
+    $file = Join-Path $env:USERPROFILE '.dsh' $name
+    if (-not (Test-Path -LiteralPath $file)) {
+        $out += "  ${name}: ABSENT"
+        continue
+    }
+    try {
+        $stream = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+        try {
+            $reader = New-Object System.IO.StreamReader($stream)
+            $lines = @($reader.ReadToEnd() -split '\r?\n' | Where-Object { $_ -like '*browserai*' } | ForEach-Object { "  ${name}: $($_.Trim())" })
+        }
+        finally {
+            $stream.Dispose()
+        }
+        $out += $(if ($lines.Count -gt 0) { $lines } else { "  ${name}: no line naming browserai" })
+    }
+    catch {
+        $out += "  ${name}: UNREADABLE: $($_.Exception.Message)"
+    }
 }
 
 $directory = Join-Path $root '.work' 'clearance'
