@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text.Json;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
@@ -904,6 +905,14 @@ internal sealed class RegistrationTests
         var before = await RegistrationReader.ReadAsync(tool, install.Path, server);
 
         await Assert.That(before.Unanswered).IsNull();
+
+        // Every app this RegisterAI says it knows, and not only those a run would name: without this
+        // the arm passed while every run named Claude Code and Codex, planted on 2026-12-26.
+        using (var described = JsonDocument.Parse((await tool.RunAsync(["describe"], McpRegistrar.ToolBudget)).Output))
+        {
+            await Assert.That(string.Join(", ", before.Clients.Select(static app => $"{app.Client.Key} {app.Client.DisplayName}")))
+                .IsEqualTo(string.Join(", ", described.RootElement.GetProperty("harnesses").EnumerateArray().Select(static harness => $"{harness.GetProperty("id").GetString()} {harness.GetProperty("name").GetString()}")));
+        }
 
         foreach (var app in before.Clients)
         {
