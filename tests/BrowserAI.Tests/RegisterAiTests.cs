@@ -153,7 +153,8 @@ internal sealed class RegisterAiTests
         var unreadable = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, blind, logger);
 
         await Assert.That(unreadable.Status).IsEqualTo(RegistrationStatus.Refused);
-        await Assert.That(unreadable.Detail).Contains("unknown");
+        await Assert.That(unreadable.Detail).IsEqualTo($"{unreadable.Error} BrowserAI acts on nothing it could not read.");
+        await Assert.That(unreadable.Error).EndsWith("so what is registered there is not known. Nothing was changed.");
 
         // No app: reported, and nothing is wrong with any of them.
         var bare = new FakeRegisterAi { Missing = { "claude-code", "codex", "deepseek-harness" } };
@@ -177,8 +178,19 @@ internal sealed class RegisterAiTests
 
         await Assert.That(failed.Status).IsEqualTo(RegistrationStatus.Failed);
         await Assert.That(failed.IsWhatWasAskedFor).IsFalse();
-        await Assert.That(failed.Detail).Contains("the fake client failed");
+        await Assert.That(failed.Error).IsEqualTo("claude.exe exited 1 while writing the entry, saying: the fake client failed.");
         await Assert.That(failed.Detail).Contains("claude mcp add browserai");
+
+        // What it printed stands there once: in RegisterAI's sentence, which holds 300 characters of
+        // it, and whole beside that where it was longer.
+        await Assert.That(failed.Detail.Split("the fake client failed").Length - 1).IsEqualTo(1);
+
+        failing.Printed = $"Two lines of it.\n{new string('x', 400)}, and its end.";
+
+        var longer = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, failing, logger);
+
+        await Assert.That(longer.Error).EndsWith("xxx (cut).");
+        await Assert.That(longer.Detail).Contains($" What Claude Code printed: {failing.Printed}");
     }
 
     /// <summary>

@@ -111,10 +111,10 @@ internal sealed class ConfigurationAppTests
         // nothing is offered on top of it.
         var unreadable = ours with
         {
-            UserScope = ours.UserScope with { Unreadable = "'x' is not readable JSON, so what is registered there is unknown." },
+            UserScope = ours.UserScope with { Unreadable = "'x' is not readable JSON (reading stops at line 1, byte 2), so what is registered there is not known." },
         };
 
-        await Assert.That(unreadable.StatusSentence()).Contains("unknown");
+        await Assert.That(unreadable.StatusSentence()).Contains("is not known");
         await Assert.That(unreadable.MayRegister).IsFalse();
         await Assert.That(unreadable.MayUnregister).IsFalse();
 

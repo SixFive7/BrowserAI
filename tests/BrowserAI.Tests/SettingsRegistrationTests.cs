@@ -346,7 +346,7 @@ internal sealed class SettingsRegistrationTests
 
         await Assert.That(none.ToolApproval).IsEqualTo(ApprovalWords.Approve);
         await Assert.That(none.IsWhatWasAskedFor).IsTrue();
-        await Assert.That(none.AdviceToShow.Single().Text).Contains("has no setting for that");
+        await Assert.That(none.AdviceToShow.Single().Text).Contains("has no setting per server for that");
 
         calls = tool.Calls.Count;
 
@@ -427,8 +427,8 @@ internal sealed class SettingsRegistrationTests
         var image = await InstalledLayout.CreateAsync(install.Path);
         var tool = Registered(InstalledLayout.ServerIn(install.Path));
         var why = readable
-            ? "Claude Code's approval of this server's tools was not written: another program held the file for 2 s. The entry is registered as it reads."
-            : "RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: it is not strict JSON. The entry is registered as it reads.";
+            ? "Claude Code's approval of this server's tools was not written: another program held the file for 2 s. The server's entry is not affected by that."
+            : "RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: it is not strict JSON. The server's entry is not affected by that.";
 
         tool.Approvals["codex"] = ApprovalWords.Approve;
 
@@ -485,7 +485,7 @@ internal sealed class SettingsRegistrationTests
     [Test]
     public async Task AnApprovalThatStayedBehindAfterTheEntryWentIsSaid()
     {
-        const string Stayed = "The approval mcp__browserai__* could not be taken out of '" + FakeClaudeSettings.File + "': it is read-only. Claude Code runs the tools of a server named 'browserai' without asking until it goes.";
+        const string Stayed = "RegisterAI could not make sure that the approval mcp__browserai__* is out of '" + FakeClaudeSettings.File + "': it is read-only. While it is there, Claude Code runs the tools of a server named 'browserai' without asking.";
 
         using var install = await ScratchDirectory.CreateAsync("follow-rule-stays");
         using var data = await ScratchDirectory.CreateAsync("follow-rule-stays-data");
@@ -821,7 +821,7 @@ internal sealed class SettingsRegistrationTests
 
             await Assert.That(tool.Calls.Count).IsEqualTo(start);
             await Assert.That(outcome.Wrote).IsTrue().Because($"start {start}");
-            await Assert.That(report.Error).Contains("does not read back as written");
+            await Assert.That(report.Error).Contains("does not show it afterwards");
             await Assert.That(report.IsWhatWasAskedFor).IsFalse();
             await Assert.That(report.ToolApproval).IsEqualTo(readBack ? ApprovalWords.None : null);
             await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);

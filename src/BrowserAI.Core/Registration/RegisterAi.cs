@@ -365,8 +365,14 @@ internal static class AdviceCodes
     /// <summary>The approval of the tools does not read as asked, and the text says why. Read so that the page stops saying it once a later reading agrees with the setting.</summary>
     public const string SettingsNotSet = "settings-not-set";
 
+    /// <summary>A rule outside the person's own settings wins over the approval, and the text names it. Read so that the page does not call it a rule of the person's, added 2026-12-26.</summary>
+    public const string ApprovalOverridden = "approval-overridden";
+
+    /// <summary>The entry is switched off in the app, and the text says how to switch it on. Read so that the page does not say it as well, added 2026-12-26.</summary>
+    public const string EntryDisabled = "entry-disabled";
+
     /// <summary>Every code above.</summary>
-    public static IReadOnlyList<string> All { get; } = [RestartSession, SettingsNotSet];
+    public static IReadOnlyList<string> All { get; } = [RestartSession, SettingsNotSet, ApprovalOverridden, EntryDisabled];
 }
 
 /// <summary>What RegisterAI found and did for one app.</summary>

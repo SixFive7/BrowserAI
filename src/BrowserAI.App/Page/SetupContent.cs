@@ -25,7 +25,8 @@ namespace BrowserAI.App.Page;
 /// than including the latest registerai."</i> The page's title was <i>Claude Code and Codex</i> until
 /// then. <b>What RegisterAI says about an app stands on its card, not folded</b>: its error, each
 /// advice, and the line that makes a failed change by hand. When it gives no answer there are no
-/// cards, and the page says so once.
+/// cards, and the page says so once. <b>Its sentences can name RegisterAI</b>, so the page says once,
+/// under its title, what that is; the build's wording, for his review.
 /// </para>
 /// <para>
 /// <b>42 a</b>: an app is <i>set up</i>, never <i>registered</i>, on the page. <b>45 a</b>:
@@ -60,7 +61,7 @@ internal static class SetupContent
             .Append(PageContent.Crumbs(view.Tab, PageContent.AppsTitle))
             .Append(PageContent.Title(
                 PageContent.AppsTitle,
-                "Your agents reach BrowserAI through these apps, and each is set up on its own. Setting one up for all your projects writes one entry in that app's own settings."));
+                "Your agents reach BrowserAI through these apps, and each is set up on its own. Setting one up for all your projects writes one entry in that app's own settings. BrowserAI writes those entries with RegisterAI, a small program that comes with it."));
 
         PageContent.AppendNote(html, view.Note);
 
@@ -121,8 +122,9 @@ internal static class SetupContent
     /// A reason RegisterAI gave stands under it on the card, in RegisterAI's words.
     /// </remarks>
     /// <param name="client">The app's state.</param>
+    /// <param name="told">What RegisterAI's own words on the card say already, which this leaves to them.</param>
     /// <returns>The sentence.</returns>
-    public static string Sentence(ClientState client)
+    public static string Sentence(ClientState client, Told told = default)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -140,11 +142,12 @@ internal static class SetupContent
 
         return client.UserScope.Ownership switch
         {
+            RegistrationOwnership.OursAndPresent when (client.UserScope.Enabled is false && told.SwitchedOff) || (client.UserScope.Enabled is not false && client.UserScope.ToolApproval is ApprovalWords.Deny && told.Approval) => $"BrowserAI is set up for all your {app} projects.",
             RegistrationOwnership.OursAndPresent when client.UserScope.Enabled is false => $"BrowserAI is set up for all your {app} projects, but its entry is switched off in {app}, so {app} does not start it.",
             RegistrationOwnership.OursAndPresent when client.UserScope.ToolApproval is ApprovalWords.Deny => $"BrowserAI is set up for all your {app} projects, but {app} offers none of its tools.",
             RegistrationOwnership.OursAndPresent => $"Every new {app} conversation can use BrowserAI, in any folder.",
             RegistrationOwnership.OursAndStale => $"{app} is set up to start a file that is not this install's BrowserAI, so it cannot reach BrowserAI. Repair it to point it at this install.",
-            RegistrationOwnership.Foreign => $"Another BrowserAI is set up in {app}, at {client.UserScope.Command}. Nothing here changes it.",
+            RegistrationOwnership.Foreign when !told.Foreign => $"Another BrowserAI is set up in {app}, at {client.UserScope.Command}. Nothing here changes it.",
             _ => $"BrowserAI is not set up for your {app} projects.",
         };
     }
@@ -163,6 +166,7 @@ internal static class SetupContent
     /// <summary>What an app's entry reads about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no entry of this install's.</summary>
     /// <param name="client">The app's state.</param>
     /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
+    /// <param name="told">What RegisterAI's own words on the card say already, which this leaves to them.</param>
     /// <returns>The sentence.</returns>
     /// <remarks>
     /// <b>RegisterAI's reading, in the page's words</b>: <c>approve</c>, no setting at all, another
@@ -176,8 +180,12 @@ internal static class SetupContent
     /// or take it out, and that the details said why)</i>: why is RegisterAI's sentence, which stands
     /// under this one (<see cref="Said"/>). An app that uses the tools without asking while the switch
     /// is off is said to do so: one that has no setting for it always does.
+    /// ⚠️ <i>Added 2026-12-26 by addition</i>: where RegisterAI's words on the card say why the app asks,
+    /// refuses, goes on without asking or could not be read, this says nothing, because theirs name the
+    /// rule and its file, and the rule can be an organisation's. What no approval means for the person
+    /// is not in their words, and stays.
     /// </remarks>
-    public static string? ApprovalSentence(ClientState client, RegistrationSettings? settings)
+    public static string? ApprovalSentence(ClientState client, RegistrationSettings? settings, Told told = default)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -191,6 +199,8 @@ internal static class SetupContent
 
         return client.UserScope.ToolApproval switch
         {
+            ApprovalWords.Approve when off && told.Approval => null,
+            ApprovalWords.Ask or ApprovalWords.Deny or null when told.Approval => null,
             ApprovalWords.Approve when off => $"{app} still uses every BrowserAI tool without asking, although that is switched off here.",
             ApprovalWords.Approve => $"{app} may use every BrowserAI tool without asking.",
             ApprovalWords.None => $"{app}'s settings give BrowserAI no approval, so {app} asks as its own settings say.",
@@ -216,6 +226,42 @@ internal static class SetupContent
         && (settings.IsSetUpIn(client.Client.Key)
             ? client.UserScope.Ownership is RegistrationOwnership.OursAndPresent && settings.ApprovalIsAsAsked(client.UserScope.ToolApproval)
             : client.UserScope.Ownership is RegistrationOwnership.Absent or RegistrationOwnership.Foreign);
+
+    /// <summary>What RegisterAI's own words on an app's card say already, so that the card does not say it in ours beside them.</summary>
+    /// <param name="Foreign">Whose entry it is and what it starts.</param>
+    /// <param name="SwitchedOff">That the entry is switched off in the app.</param>
+    /// <param name="Approval">Why the approval is not as asked, or could not be read.</param>
+    internal readonly record struct Told(bool Foreign, bool SwitchedOff, bool Approval);
+
+    /// <summary>Which of the card's facts stand there in RegisterAI's words.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26, when RegisterAI began to write its sentences for the person who reads
+    /// them</b>: an entry of another program, one that is switched off and a rule that wins then stood
+    /// twice on a card, in two wordings. By the codes, and never by the words, which are its own to
+    /// change.
+    /// </remarks>
+    /// <param name="client">The app's state.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
+    /// <param name="last">What was concluded last for the app, or <see langword="null"/>.</param>
+    /// <returns>What is said.</returns>
+    internal static Told ToldOn(ClientState client, RegistrationSettings? settings, AppSaid? last)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        var stands = !IsAsAsked(client, settings);
+        var error = stands && last?.Report.Error is { Length: > 0 };
+
+        return new Told(
+            Foreign: client.UserScope.Ownership is RegistrationOwnership.Foreign && error && last!.Report.Status is RegistrationStatus.Refused,
+            SwitchedOff: says(AdviceCodes.EntryDisabled),
+            Approval: (client.Error is not null && client.UserScope.ToolApproval is null)
+                || says(AdviceCodes.ApprovalOverridden)
+                || (says(AdviceCodes.SettingsNotSet) && settings?.ApprovalIsAsAsked(client.UserScope.ToolApproval) is not true));
+
+        bool says(string code) =>
+            client.Advice.Any(item => string.Equals(item.Code, code, StringComparison.Ordinal))
+            || last?.Report.Advice?.Any(item => string.Equals(item.Code, code, StringComparison.Ordinal)) is true;
+    }
 
     /// <summary>
     /// What RegisterAI says about an app, a line each: what it found when the app was read, and what
@@ -373,12 +419,13 @@ internal static class SetupContent
 
         var who = client.Client;
         var name = who.DisplayName;
+        var told = ToldOn(client, settings, last);
         var html = new StringBuilder("<article class=\"card app-card\" id=\"client-").Append(PageContent.Text(who.Key)).Append("\">")
             .Append("<div class=\"head\">").Append(PageContent.AppBadge(name))
             .Append("<h2>").Append(PageContent.Text(name)).Append("</h2>").Append(PageParts.SetupLine(client, settings, last)).Append("</div>\n")
-            .Append("<p>").Append(PageContent.Text(Sentence(client))).Append("</p>\n");
+            .Append("<p>").Append(PageContent.Text(Sentence(client, told))).Append("</p>\n");
 
-        if (ApprovalSentence(client, settings) is { } approval)
+        if (ApprovalSentence(client, settings, told) is { } approval)
         {
             _ = html.Append("<p class=\"approval-line\">").Append(PageContent.Text(approval)).Append("</p>\n");
         }

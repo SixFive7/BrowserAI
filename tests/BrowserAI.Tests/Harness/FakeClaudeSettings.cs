@@ -12,7 +12,8 @@ namespace BrowserAI.Tests.Harness;
 /// <remarks>
 /// <para>
 /// <b>Read from RegisterAI's contract and engine at 693f41c</b>, reduced to the server
-/// <c>browserai</c>: the sentences are RegisterAI's own, with a path of this fake's. A deny rule covering the server wins over an ask rule, that over an allow
+/// <c>browserai</c>: the sentences are RegisterAI's own, with a path of this fake's, <i>those of
+/// bdc7ac5 since 2026-12-26</i>, which wrote each for the person who reads it. A deny rule covering the server wins over an ask rule, that over an allow
 /// rule, and RegisterAI reports the one word that wins. A register writes the allow rule where
 /// nothing is said, over any word with <c>--tool-approval approve</c>, which also takes out an
 /// ask rule of BrowserAI's own name, and takes every allow rule for the server out with
@@ -109,7 +110,7 @@ internal sealed class FakeClaudeSettings
 
         if ((Unreadable ?? WriteProblem) is { } problem)
         {
-            return $"The approval {Rule} could not be taken out of '{File}': {problem}. Claude Code runs the tools of a server named 'browserai' without asking until it goes.";
+            return $"RegisterAI could not make sure that the approval {Rule} is out of '{File}': {problem}. While it is there, Claude Code runs the tools of a server named 'browserai' without asking.";
         }
 
         Allows = false;
@@ -120,12 +121,12 @@ internal sealed class FakeClaudeSettings
     {
         if (failed is not null)
         {
-            return $"Claude Code's approval of this server's tools was not written: {failed}. The entry is registered as it reads.";
+            return $"Claude Code's approval of this server's tools was not written: {failed}. The server's entry is not affected by that.";
         }
 
         if (Unreadable is { } unread)
         {
-            return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The entry is registered as it reads.";
+            return $"RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: {unread}. The server's entry is not affected by that.";
         }
 
         var wrote = $"RegisterAI wrote the rule {Rule} into '{File}'";

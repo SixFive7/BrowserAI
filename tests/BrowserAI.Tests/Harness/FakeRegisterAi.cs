@@ -124,6 +124,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>A real file standing in for a harness's program, by id, where an arm needs one on disk.</summary>
     public Dictionary<string, string> ClientPaths { get; } = [];
 
+    /// <summary>What a harness's command prints when it fails, which RegisterAI repeats up to 300 characters of.</summary>
+    public string Printed { get; set; } = "the fake client failed";
+
     /// <summary>A run that replaces the model's answer for every call, when set.</summary>
     public ToolRun? Answer { get; set; }
 
@@ -316,8 +319,8 @@ internal sealed class FakeRegisterAi : IRegisterAi
             : _entries.TryGetValue(client, out var entry) ? Classify(client, entry, command, roots)
             : "absent";
         var before = Entry(state, client, verb is "unregister" ? null : ApprovalReading(client, state));
-        var notFound = $"{Path.GetFileName(harness.Program)} was not found, so what {harness.Name} has registered is not known.";
-        var notReadable = $"'{harness.Config}' is not readable JSON, so what is registered there is unknown.";
+        var notFound = $"{Path.GetFileName(harness.Program)} was not found on PATH or in '{Path.GetDirectoryName(harness.Program)}', so {(verb is "status" ? $"what {harness.Name} has registered is not known" : $"nothing was run for {harness.Name}")}.";
+        var notReadable = $"'{harness.Config}' is not readable JSON (reading stops at line 1, byte 2), so what is registered there is not known.";
 
         if (verb is "status")
         {
@@ -353,9 +356,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         var (error, code) = action switch
         {
-            "harness-not-found" => ($"{notFound} Nothing was run.", 5),
+            "harness-not-found" => (notFound, 5),
             "refused-unreadable" => ($"{notReadable} Nothing was changed.", 4),
-            "refused-foreign" => ($"The entry names '{_entries.GetValueOrDefault(client)}', which is not under an owned root and is not the command given. Nothing was changed.", 3),
+            "refused-foreign" => ($"{harness.Name} has an entry named 'browserai' that starts '{_entries.GetValueOrDefault(client)}'. It is not known to belong to this server. Nothing was changed.", 3),
             _ => ((string?)null, 0),
         };
 
@@ -364,9 +367,12 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         if (action is "added" or "replaced" or "removed" && Failing.Contains(client))
         {
+            said = Printed;
+
+            var words = string.Join(' ', Printed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).TrimEnd('.');
+
+            error = $"{Path.GetFileName(harness.Program)} exited 1 while {(action is "removed" ? "removing" : "writing")} the entry, saying: {(words.Length <= 300 ? words : words[..300] + " (cut)")}.";
             action = "failed";
-            said = "the fake client failed";
-            error = $"{Path.GetFileName(harness.Program)} exited 1 while writing the entry. What it printed is in 'said'.";
             code = 1;
         }
         else if (action is "added" or "replaced")
@@ -391,7 +397,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             var (written, notTaken, problem) = client switch
             {
                 "claude-code" => Claude.Register(approval),
-                "deepseek-harness" => (false, approval is ApprovalWords.Unset ? $"{harness.Name} runs a server's tools without asking and has no setting for that, so --tool-approval unset changes nothing there." : null, false),
+                "deepseek-harness" => (false, approval is ApprovalWords.Unset ? $"{harness.Name} runs a server's tools without asking, and has no setting per server for that." : null, false),
                 _ => BesideTheEntry(client, approval),
             };
 
@@ -443,7 +449,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <returns>Whether it was written, what is not as asked, and whether that is a problem.</returns>
     private (bool Written, string? NotTaken, bool Problem) BesideTheEntry(string client, string? approval)
     {
-        const string NotSet = "A setting that was asked for does not read back as written. The entry itself is registered.";
+        const string NotSet = "Codex did not take this setting for the entry: default_tools_approval_mode should be \"approve\" and is not set: Codex took the write and does not show it afterwards, as a Codex does that does not know the setting. The server itself is registered.";
 
         var held = Approvals.GetValueOrDefault(client);
         var wanted = approval switch
@@ -515,7 +521,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         _ => $"A {harness.Name} that is running picks this change up within seconds. Start a new session to use it.",
     });
 
-    private static string SwitchedOffText(FakeHarness harness) => $"The entry is switched off in {harness.Name}, so {harness.Name} does not start this server. RegisterAI leaves it off.";
+    private static string SwitchedOffText(FakeHarness harness) => $"The entry is switched off in {harness.Name}, so {harness.Name} does not start the server. RegisterAI leaves it off; to switch it on, set enabled = true for it in '{harness.Config}'.";
 
     private static JsonObject Advice(string code, string text) => new() { ["code"] = code, ["text"] = text };
 

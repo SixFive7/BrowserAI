@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using BrowserAI.App;
 using BrowserAI.App.Page;
 using BrowserAI.Interop;
@@ -47,7 +48,7 @@ namespace BrowserAI.Tests;
 /// for one of them.
 /// </para>
 /// </remarks>
-internal sealed class PageRegistrationTests
+internal sealed partial class PageRegistrationTests
 {
     /// <summary>
     /// Each client's section says what that client has, every button names its
@@ -182,7 +183,7 @@ internal sealed class PageRegistrationTests
                 ClientFor(TestApps.ClaudeCode, @"D:\<script>alert(1)</script>\current\BrowserAI.Server.exe", RegistrationOwnership.Foreign),
                 ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndPresent) with
                 {
-                    UserScope = new RegistrationView("<constructed>", null, RegistrationOwnership.Absent, "'config.toml' is not readable TOML, so what is registered there is unknown."),
+                    UserScope = new RegistrationView("<constructed>", null, RegistrationOwnership.Absent, "What Codex has registered is not known: 'codex mcp list --json' exited 1, saying: unclosed array."),
                 },
             ]);
 
@@ -191,7 +192,7 @@ internal sealed class PageRegistrationTests
         html = await StateContainingAsync(stream, "Another BrowserAI is set up in Claude Code");
 
         await Assert.That(html).IsNotNull();
-        await Assert.That(html!).Contains("is not readable TOML");
+        await Assert.That(html!).Contains("exited 1, saying: unclosed array.");
 
         // What an app's own settings say is text.
         await Assert.That(html).Contains("&lt;script&gt;alert(1)&lt;/script&gt;");
@@ -785,7 +786,7 @@ internal sealed class PageRegistrationTests
     public async Task AnApprovalThatCouldNotBeSetOrTakenOutIsSaidOnTheCardWithRegisterAisWords()
     {
         const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
-        const string Why = "Claude Code's approval of this server's tools was not written: another program held the file for 2 s. The entry is registered as it reads.";
+        const string Why = "Claude Code's approval of this server's tools was not written: another program held the file for 2 s. The server's entry is not affected by that.";
 
         var at = new DateTimeOffset(2026, 12, 25, 14, 3, 22, TimeSpan.Zero);
         var on = RegistrationSettings.Defaults;
@@ -890,7 +891,137 @@ internal sealed class PageRegistrationTests
             var unset = NotSet(RegistrationStatus.AlreadyRegistered, ApprovalWords.Approve, "DeepSeek Harness has no setting for that.", problem: false);
 
             await Assert.That(string.Join('\n', Lines(always, off, SaidAt(at, unset), at))).IsEqualTo($"info At {clock}: DeepSeek Harness has no setting for that.");
-            await Assert.That(SetupContent.AppCard(always, off, SaidAt(at, unset), at, offerActions: true)).Contains("DeepSeek Harness still uses every BrowserAI tool without asking, although that is switched off here.");
+            await Assert.That(SetupContent.AppCard(always, off, SaidAt(at, unset), at, offerActions: true)).DoesNotContain("still uses every BrowserAI tool");
+            await Assert.That(SetupContent.AppCard(always, off, null, at, offerActions: true)).Contains("DeepSeek Harness still uses every BrowserAI tool without asking, although that is switched off here.");
+        }
+    }
+
+    /// <summary>
+    /// What RegisterAI's sentences on a card say already is not said in BrowserAI's own beside them:
+    /// whose entry it is, that it is switched off, and which rule asks or refuses. What theirs do not
+    /// say stays.
+    /// </summary>
+    /// <remarks>
+    /// Red against the card of the morning of 2026-12-26, which said each of these twice once
+    /// RegisterAI wrote its sentences for the person who reads them.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WhatRegisterAiSaysOnACardIsNotSaidInOursAsWell()
+    {
+        const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
+        const string Other = @"D:\another\BrowserAI.app\current\BrowserAI.exe";
+        const string Theirs = "RegisterAI's own words.";
+
+        var at = new DateTimeOffset(2026, 12, 26, 14, 3, 22, TimeSpan.Zero);
+        var app = TestApps.Unheard;
+        var name = app.DisplayName;
+        var on = RegistrationSettings.Defaults;
+        var off = on with { ToolsWithoutAsking = ToolsWithoutAsking.Off };
+        var refused = new RegistrationReport(RegistrationStatus.Refused, "All of it.", null, null, Error: Theirs);
+        var notSet = NotSet(RegistrationStatus.AlreadyRegistered, null, Theirs, problem: false);
+        var problem = NotSet(RegistrationStatus.AlreadyRegistered, null, Theirs);
+        var foreign = ClientFor(app, Other, RegistrationOwnership.Foreign);
+        var setUp = $"BrowserAI is set up for all your {name} projects.";
+        var works = $"Every new {name} conversation can use BrowserAI, in any folder.";
+        var faults = new List<string>();
+
+        (string What, ClientState Client, RegistrationSettings Settings, RegistrationReport? Last, string Sentence, string? Approval)[] cases =
+        [
+            ("another program's entry, refused by the last start", foreign, on, refused, $"BrowserAI is not set up for your {name} projects.", null),
+            ("another program's entry, nothing said of it", foreign, on, null, $"Another BrowserAI is set up in {name}, at {Other}. Nothing here changes it.", null),
+            ("another program's entry, in an app that is switched off", foreign, on.With(app.Key, on: false), refused, $"Another BrowserAI is set up in {name}, at {Other}. Nothing here changes it.", null),
+            ("an entry that is switched off, which the reading says", advised(ours(ApprovalWords.Approve, enabled: false), AdviceCodes.EntryDisabled), on, null, setUp, $"{name} may use every BrowserAI tool without asking."),
+            ("an entry that is switched off, nothing said of it", ours(ApprovalWords.Approve, enabled: false), on, null, $"BrowserAI is set up for all your {name} projects, but its entry is switched off in {name}, so {name} does not start it.", $"{name} may use every BrowserAI tool without asking."),
+            ("a rule that refuses, which the last set-up says", ours(ApprovalWords.Deny), on, notSet, setUp, null),
+            ("an organisation's rule that refuses, which the reading says", advised(ours(ApprovalWords.Deny), AdviceCodes.ApprovalOverridden), on, null, setUp, null),
+            ("a rule that refuses, nothing said of it", ours(ApprovalWords.Deny), on, null, $"BrowserAI is set up for all your {name} projects, but {name} offers none of its tools.", $"A rule in {name}'s own settings refuses every BrowserAI tool. BrowserAI never takes such a rule out, so take it out there to use BrowserAI in {name}."),
+            ("a rule that asks, which the last set-up says", ours(ApprovalWords.Ask), on, notSet, works, null),
+            ("an approval that could not be read, which the reading says", ours(null) with { Error = Theirs }, on, null, works, null),
+            ("an approval that could not be read, nothing said of it", ours(null), on, null, works, $"BrowserAI could not read whether {name} asks before it uses a BrowserAI tool."),
+            ("no approval, which the last set-up says", ours(ApprovalWords.None), on, problem, works, $"{name}'s settings give BrowserAI no approval, so {name} asks as its own settings say."),
+            ("an app that never asks, which the last start says", ours(ApprovalWords.Approve), off, notSet, works, null),
+            ("an app that never asks, nothing said of it", ours(ApprovalWords.Approve), off, null, works, $"{name} still uses every BrowserAI tool without asking, although that is switched off here."),
+            ("a project's rule that wins there, which the reading says", advised(ours(ApprovalWords.Approve), AdviceCodes.ApprovalOverridden), on, null, works, $"{name} may use every BrowserAI tool without asking."),
+        ];
+
+        foreach (var (what, client, settings, last, sentence, approval) in cases)
+        {
+            var card = SetupContent.AppCard(client, settings, last is null ? null : SaidAt(at, last), at, offerActions: false);
+            var expected = $"</div>\n<p>{PageContent.Text(sentence)}</p>\n{(approval is null ? string.Empty : $"<p class=\"approval-line\">{PageContent.Text(approval)}</p>\n")}";
+            var theirs = (last is not null && settings.IsSetUpIn(app.Key)) || client.Error is not null || client.Advice.Count > 0;
+
+            if (!card.Contains(expected + (theirs ? "<div class=\"app-said" : string.Empty), StringComparison.Ordinal) || card.Contains(PageContent.Text(Theirs), StringComparison.Ordinal) != theirs)
+            {
+                faults.Add($"{what}: {card[..Math.Min(card.Length, 900)]}");
+            }
+        }
+
+        await Assert.That(faults).IsEmpty().Because(string.Join(Environment.NewLine, faults));
+
+        ClientState ours(string? approval, bool? enabled = null)
+        {
+            var client = ClientFor(app, Server, RegistrationOwnership.OursAndPresent, toolApproval: approval);
+
+            return client with { UserScope = client.UserScope with { Enabled = enabled } };
+        }
+
+        static ClientState advised(ClientState client, string code) => client with { Advice = [new ToolAdvice(code, Theirs)] };
+    }
+
+    /// <summary>
+    /// The page says what RegisterAI is, once, where its name can stand in a sentence; and what
+    /// RegisterAI says of a call it did not understand, which names its options, stands folded under
+    /// the details and nowhere else on any page.
+    /// </summary>
+    /// <remarks>
+    /// RegisterAI's exit code 2 is for the program that calls it. Red against a page that wrote the
+    /// reason into the sentence, and against the title without its last sentence.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ACallRegisterAiDidNotUnderstandStandsUnderTheDetailsAndNowhereElse()
+    {
+        const string Usage = "no-such-option is not an option of this command.";
+
+        using var install = await ScratchDirectory.CreateAsync("page-registration-usage");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-usage-data");
+
+        var at = new DateTimeOffset(2026, 12, 26, 14, 3, 22, TimeSpan.Zero);
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var well = new FakeRegisterAi();
+        var usage = new FakeRegisterAi
+        {
+            Answer = new ToolRun(2, $$"""{"tool":"registerai","version":"1.0.0","schema":1,"verb":null,"dryRun":false,"exitCode":2,"error":"{{Usage}}","server":null,"results":[]}""", string.Empty, TimedOut: false, null),
+        };
+        var followed = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, usage, data.Path, ScratchLogonTasks.AppId, "9.9.9", NullLogger.Instance);
+        var note = RegistrationNotes.For(await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Settings, image, usage, NullLogger.Instance), TestApps.Codex);
+
+        await Assert.That(followed.Problem).Contains(Usage);
+        await Assert.That(note.Details).Contains(Usage);
+
+        foreach (var (reads, kept) in new[] { (await AppState.ReadAsync(usage, data.Path), "d-unanswered"), (await AppState.ReadAsync(well, data.Path), "d-problem") })
+        {
+            var view = ViewOf(ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent), new RegistrationSettingsReading(RegistrationSettings.Defaults, null), at) with
+            {
+                Followed = followed,
+                Note = note,
+                Registration = new RegistrationSnapshot(at, reads, Settings: new RegistrationSettingsReading(RegistrationSettings.Defaults, null)),
+            };
+
+            foreach (var kind in Enum.GetValues<PageKind>())
+            {
+                var html = PageContent.Fragment(view, kind, 1, Occasion.Ordinary, at);
+
+                await Assert.That(WithoutDetails().Replace(html, string.Empty)).DoesNotContain("no-such-option").Because($"{kind}, {kept}");
+
+                if (kind is PageKind.Setup)
+                {
+                    await Assert.That(html).Contains($"id=\"{kept}\"");
+                    await Assert.That(html).Contains("no-such-option");
+                    await Assert.That(html.Split("BrowserAI writes those entries with RegisterAI, a small program that comes with it.").Length - 1).IsEqualTo(1);
+                }
+            }
         }
     }
 
@@ -1410,6 +1541,9 @@ internal sealed class PageRegistrationTests
 
         return true;
     }
+
+    [GeneratedRegex("<details.*?</details>", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex WithoutDetails();
 
     /// <summary>What the page shows of one app, read at a moment.</summary>
     private static PageView ViewOf(ClientState client, RegistrationSettingsReading settings, DateTimeOffset at) =>

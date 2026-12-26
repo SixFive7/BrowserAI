@@ -627,7 +627,7 @@ internal static class McpRegistrar
                 return new RegistrationReport(RegistrationStatus.Refused, foreign, result.ClientPath, result.Before.Command, Advice: result.Advice, Error: result.Error ?? foreign);
 
             case "refused-unreadable":
-                var unreadable = $"{result.Error ?? $"{name}'s configuration could not be read."} What is registered there is unknown, and BrowserAI acts on nothing it could not read.";
+                var unreadable = $"{result.Error ?? $"{name}'s configuration could not be read, so what is registered there is not known."} BrowserAI acts on nothing it could not read.";
 
                 RegistrationLog.Refused(logger, unreadable);
                 return new RegistrationReport(RegistrationStatus.Refused, unreadable, result.ClientPath, command, Advice: result.Advice, Error: result.Error ?? unreadable);
@@ -683,7 +683,7 @@ internal static class McpRegistrar
     {
         var name = result.App.DisplayName;
         var error = result.Error ?? "RegisterAI reported the change as not done.";
-        var said = $"{error}{(result.Said is { Length: > 0 } words ? $" What {name} printed: {words}" : string.Empty)}";
+        var said = $"{error}{(result.Said is { Length: > 0 } words && !Repeats(error, words) ? $" What {name} printed: {words}" : string.Empty)}";
         var byHand = result.Manual is { Length: > 0 } line ? $" To do it by hand, run: {line}" : string.Empty;
 
         if (removing)
@@ -711,6 +711,10 @@ internal static class McpRegistrar
             Error: error,
             Manual: result.Manual);
     }
+
+    /// <summary>Whether RegisterAI's sentence carries everything the app printed already, on one line, which it does up to 300 characters of it since 2026-12-26.</summary>
+    private static bool Repeats(string error, string printed) =>
+        error.Contains(string.Join(' ', printed.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).TrimEnd('.'), StringComparison.Ordinal);
 
     /// <summary>The sentence for an entry another install wrote.</summary>
     /// <remarks>
