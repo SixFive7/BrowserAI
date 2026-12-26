@@ -10,8 +10,9 @@ and the tool list with no background at all; and when a Codex thread's first mod
 request goes out, counted from the start of the BrowserAI it started, and whether
 BrowserAI's tools are in it. It is owed to
 [the hazard index](../../../HAZARDS.md#hazard-index)'s row on a Codex thread's first turn.
-Written 2026-12-26 and run once that day over one run of the cold path, as a check of the
-rig and not as a measurement.
+Written 2026-12-26 and run that day with eight runs of each part:
+[the evidence](../../evidence/2026-12-26-sign-in-to-first-call/README.md), and
+[what was read from it](../../../kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26).
 
 **What it touches.** It installs the suite's own pack, `BrowserAI.app.test`, and
 takes it off again: through its own uninstaller, and then by name whatever that left, which

@@ -64,7 +64,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       the page again in the same browser, which the arms before it could not see, against
       one that loads it once more in a second tab, and against a close that kills the
       browser it should close.
-- [ ] **Option c, Q366 b and Q364: what the build of 2026-10-03 leaves.** Built
+- [x] **Option c, Q366 b and Q364: what the build of 2026-10-03 leaves.** Built
       by option c: the coordinator starts a session host in a kill-on-close job of
       its own, and the server a client starts relays its stdio to it, so a
       session outlives its client; see
@@ -82,9 +82,8 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       whichever is longer. *Corrected 2026-10-04 by addition: the levers are
       answered and done, Q376 a built, Q377 e and Q378 a needing no code, see
       [DECISIONS](DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it).*
-      *Added 2026-12-26 by addition:* **the arm is built, and the measurement is what is
-      left.** Three demands of the text above lost their subject on 2026-10-08: the server a
-      client starts is a relay, which starts nothing and never asks for the task, and the
+      **Closed 2026-12-26: the arm is built and the measurement is taken.** Three demands
+      of the text above lost their subject on 2026-10-08: the server a client starts is a relay, which starts nothing and never asks for the task, and the
       background is resident, so neither a tab nor a session decides how long it stays
       ([S](docs/design/one-binary/README.md#s-the-background-is-resident)); and the
       real-installer arms may start a background through the scheduler, by D14 b
@@ -94,10 +93,12 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       Claude Code that finishes to a real Codex that is closed, to a Claude Code killed in
       the middle of a turn and to a Codex that is killed, each through the server the install
       registered, and each finds in the page's own memory the value the one before it left.
-      **What to do:** take the measurement of the cold path and of a Codex thread's first
-      request with [the rig](docs/probes/2026-12-26-sign-in-to-first-call/README.md), on a
-      machine that is not busy with something else, and put what the figures mean in the
-      hazard row.
+      The first call of a client that starts at the same moment as the background was
+      answered 601 to 611 ms after the sign-in task was asked for, and a Codex thread's first
+      request carried BrowserAI's tools 24 of 24 times, by
+      [the measurement](kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26);
+      what the figures mean is in the hazard row. The machine was in use while they were
+      taken, which stands beside each of them.
 - [ ] **The browser tab, Q315 a: what is left.** Built on 2026-10-03, in
       `src/BrowserAI.App/Page/`: the listener, its gate and its token, the
       coordinator's minute, the newest tab winning, the status page with its

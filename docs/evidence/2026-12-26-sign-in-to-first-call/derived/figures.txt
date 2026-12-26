@@ -1,0 +1,29 @@
+backgrounds in the log, creation to pipe served: n=17 min=78.6 median=87.3 max=120.2
+  run 1: pipe served 136.0, connected 597.8, answered 602.1, first call after connected 4.3
+  run 2: pipe served 132.4, connected 602.3, answered 607.1, first call after connected 4.8
+  run 3: pipe served 130.5, connected 602.7, answered 607.6, first call after connected 4.9
+  run 4: pipe served 138.0, connected 598.4, answered 604.5, first call after connected 6.1
+  run 5: pipe served 137.2, connected 596.5, answered 602.2, first call after connected 5.7
+  run 6: pipe served 172.4, connected 605.3, answered 610.6, first call after connected 5.3
+  run 7: pipe served 138.6, connected 595.9, answered 600.9, first call after connected 5.0
+  run 8: pipe served 175.8, connected 597.6, answered 602.9, first call after connected 5.3
+cold: task asked to pipe served: n=8 min=130.5 median=137.6 max=175.8
+cold: pipe served to relay connected: n=8 min=421.8 median=459.9 max=472.2
+codex fast: n=16 min=171.4 median=186.6 max=320.4
+codex slow: n=8 min=1681.8 median=2339.7 max=2978.8
+offered 72 in 24 of 24
+codex servers 48
+gap between a run's two servers: n=24 min=95.1 median=114.5 max=631.0
+slow runs, by position [4, 5, 6, 7, 8, 9, 10, 11]
+start to first log line, slow runs: n=16 min=68.9 median=72.9 max=83.3
+start to first log line, fast runs: n=32 min=67.7 median=76.8 max=91.5
+with no background no call
+answer to browserai_list after the first request, with the background up: n=8 min=74.0 median=611.0 max=1818.0
+answer to browserai_list after the first request, with the task run: n=8 min=71.7 median=96.2 max=120.1
+busy %, relay alone: n=8 min=22.0 median=31.5 max=47.0
+free commit, relay alone: n=8 min=17.5 median=17.5 max=17.5
+busy %, cold path: n=8 min=33.0 median=42.5 max=51.0
+free commit, cold path: n=8 min=17.2 median=17.3 max=17.5
+busy %, codex: n=24 min=39.0 median=53.5 max=94.0
+free commit, codex: n=24 min=15.4 median=16.4 max=17.2
+busy %, slow codex [39, 40, 40, 40, 42, 45, 47, 52] fast [43, 44, 49, 53, 54, 56, 61, 62, 67, 68, 70, 72, 76, 80, 83, 94]

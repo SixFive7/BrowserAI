@@ -1,0 +1,8 @@
+== codex-default exit 0 6.3 s; server: start 112960 1798255532.2 | 
+   offered: [0] []
+== codex-600 exit 0 8.8 s; server: start 42580 1798255538.6 | 
+   offered: [0] []
+== claude-default exit 0 35.9 s; server: start 59044 1798255548.6 | 
+   offered: [] [[]]
+== claude-600 exit 0 50.9 s; server: start 110000 1798255591.2 | answered server/discover 1798255631.2 | answered initialize 1798255631.2 | answered tools/list 1798255631.2 | input ended 1798255631.5 | 
+   offered: [] [['mcp__browserai__browserai_list']]

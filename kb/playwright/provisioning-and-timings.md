@@ -2749,6 +2749,79 @@ coordinator held its pipe 79 to 103 ms after the front started, 10 of 11 runs an
 the second read-only over the installed BrowserAI's process logs; compare against
 `part3/` and `q369/fieldstarts.out`.
 
+### From the sign-in task to the first answered call -- measured 2026-12-26
+
+`[FLOATS]` on codex-cli **0.180.0-alpha.5.1** and on the payload, `@playwright/mcp` **0.0.88**
+with Chrome for Testing 160.0.8195.19; `[MACHINE]` for every time. BrowserAI
+**2.0.1-alpha.0.185**, whose product sources are those of `79f23a48`, installed from the suite's
+own pack, on Windows 11 Pro 10.0.26300. Taken 2026-12-26 from 07:04:44Z to 07:06:29Z, eight runs
+of each part. Everything it was read from:
+[`docs/evidence/2026-12-26-sign-in-to-first-call`](../../docs/evidence/2026-12-26-sign-in-to-first-call/README.md).
+**The machine was in use**: 22 to 51 % of its processor time in the first two parts and 39 to
+94 % in Codex's, with 15.4 to 17.5 GB of memory to hand out. **This build does not
+lower its own priority**, and nothing here was taken with a BrowserAI that does.
+
+**A server that starts at the same moment as the background**, which is a sign-in that reopens
+an editor. All but the first two rows count from the moment the sign-in task was asked for; the
+task was run by hand, so a sign-in's own load is not in it:
+
+| | Minimum | Median | Maximum |
+|---|--:|--:|--:|
+| No background at all: `initialize` answered, from the server's own creation | 70.5 ms | 75.3 ms | 83.3 ms |
+| No background at all: `tools/list` answered, from the same | 73.3 ms | 78.5 ms | 86.4 ms |
+| The background's process is created | 49.2 ms | 54.8 ms | 89.1 ms |
+| `initialize` answered | 72.7 ms | 77.2 ms | 78.9 ms |
+| The first call sent | 76.9 ms | 81.3 ms | 83.5 ms |
+| The background serves its pipe | 130.5 ms | 137.6 ms | 175.8 ms |
+| The relay is connected to it | 595.9 ms | 598.1 ms | 605.3 ms |
+| The first call, `browserai_list`, answered | 600.9 ms | 603.7 ms | 610.6 ms |
+| The first session open | 931.9 ms | 979.5 ms | 1,144.3 ms |
+| The first page loaded | 1,440.5 ms | 1,593.0 ms | 3,104.6 ms |
+
+**Most of the first call's wait is the relay's pause between two looks, and not the
+background's start.** The pipe was served 421.8 to 472.2 ms before the relay connected, median
+459.9 ms. A call that arrives while there is no background puts the relay's next look
+`RelayConstants.LookWhileHolding` ahead, 500 ms, a number chosen on 2026-10-08 as about one
+start through the Task Scheduler, which had been measured at 514 to 674 ms for the design before
+this one. A start takes about a quarter of that now.
+
+**Every Codex thread had BrowserAI's tools in its first model request, 24 of 24**, all 72 of
+them: eight with no background, eight with one that was up and eight with the task run in the
+same moment. Counted from the start of the server that makes the thread's calls, the request
+went out in two groups:
+
+| | Minimum | Median | Maximum |
+|---|--:|--:|--:|
+| 16 runs | 171.4 ms | 186.6 ms | 320.4 ms |
+| 8 runs in a row, the last four with no background and the first four with one | 1,681.8 ms | 2,339.7 ms | 2,978.8 ms |
+
+In the eight slow runs everything around the request was slow: Codex needed 1.0 to 2.5 s to
+start its first server, against 0.3 to 0.8 s, and timed its call to BrowserAI at 0.21 to
+0.39 s, against 0.014 to 0.023 s. BrowserAI's own start was not: 69 to 83 ms to its first
+log line, against 68 to 92 ms. **What slowed that minute is not established**; the
+processor was in use for 39 to 52 % of it, less than in most of the fast runs.
+
+**`codex exec` starts its server twice**, 24 of 24 runs by BrowserAI's own log, 95 to 631 ms
+apart, median 114.5 ms. Wherever there was a background, the later of the two is the one that
+connected to it.
+
+**The control, in which the tools are missing**: against a server that answers nothing for 40 s,
+the same Codex sent its first request with none of its tools, with
+`startup_timeout_sec = 600` as without it. Claude Code 2.1.358 left the tool out as well by
+default, and with `MCP_TIMEOUT=600000` its first request waited and carried it. One run each.
+
+**What it means for Codex's one-second grace**: the relay has answered the tool list within
+90 ms of its creation, background or not, so more than nine tenths of the second are left. How
+long the grace is at 0.180 was not measured; one second is what 0.155 and 0.160 gave. The
+design before this one took 614 to 727 ms to the same answer when it started cold
+([above](#what-a-servers-start-costs-before-its-first-answer----measured-2026-10-04)).
+
+**Re-establish it** with
+[the rig](../../docs/probes/2026-12-26-sign-in-to-first-call/README.md), which prints every
+spread above but three rows: when the pipe was served, when the relay connected and the time
+between Codex's two servers come out of the install's log, with the batch's
+`derived/figures.py.txt`, written for eight runs.
+
 ## Firefox against Chromium: the standing cost ratios
 
 ✅ **RE-ESTABLISHED 2026-10-03 at chromium 1247 (`browserVersion`
