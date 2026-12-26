@@ -113,30 +113,27 @@ internal sealed partial class RelayEngine
     /// sends no <c>clientInfo</c>, which the revision allows, is introduced with an empty
     /// name, because <c>initialize</c> requires one and an empty name is what BrowserAI reads
     /// as no name. One that names itself later, or differently, is introduced to the next
-    /// background, as one that sends a second <c>initialize</c> is.
+    /// background, as one that sends a second <c>initialize</c> is; when it does so in a
+    /// probe, the request after it is what introduces it, so the greeting and the
+    /// <c>initialize</c> behind it never name two clients.
     /// </remarks>
     /// <param name="envelope">What the request says of itself.</param>
     /// <param name="isProbe">Whether it is <c>server/discover</c>, which commits nobody.</param>
     private void Introduce(RequestEnvelope envelope, bool isProbe)
     {
-        var renamed = false;
+        _said = envelope.Client ?? _said;
 
-        if (envelope.Client is { } client)
+        if (isProbe)
         {
-            var name = Text(Member(client, "name"));
-            var version = Text(Member(client, "version"));
-
-            renamed = !string.Equals(name, _clientName, StringComparison.Ordinal) || !string.Equals(version, _clientVersion, StringComparison.Ordinal);
-            _clientName = name;
-            _clientVersion = version;
-
-            if (renamed || _introduction is null)
-            {
-                _introduction = Introduction(client.DeepClone());
-            }
+            return;
         }
 
-        if (isProbe || (_opening is Opening.PerRequest && !renamed))
+        var name = Text(Member(_said, "name"));
+        var version = Text(Member(_said, "version"));
+
+        if (_opening is Opening.PerRequest
+            && string.Equals(name, _clientName, StringComparison.Ordinal)
+            && string.Equals(version, _clientVersion, StringComparison.Ordinal))
         {
             return;
         }
@@ -147,7 +144,9 @@ internal sealed partial class RelayEngine
             RelayLog.Opened(_logger, BrowserProxy.ModernCallerProtocolVersion);
         }
 
-        _initialize = _introduction ??= Introduction(new JsonObject { ["name"] = string.Empty, ["version"] = string.Empty });
+        _clientName = name;
+        _clientVersion = version;
+        _initialize = Introduction(_said);
 
         if (!_ending)
         {
@@ -155,10 +154,13 @@ internal sealed partial class RelayEngine
         }
     }
 
-    /// <summary>The <c>initialize</c> a background is greeted with for a client that sent none.</summary>
-    private RelayFrame? _introduction;
+    /// <summary>What the client last said of itself at the later revision, a probe included.</summary>
+    private JsonObject? _said;
 
-    private static RelayFrame Introduction(JsonNode client) => RelayFrame.Read(RelayWire.Encode(new JsonRpcRequest
+    /// <summary>The <c>initialize</c> a background is greeted with for a client that sent none.</summary>
+    /// <param name="said">The client's <c>clientInfo</c>, if it sent one.</param>
+    /// <returns>The frame.</returns>
+    private static RelayFrame Introduction(JsonObject? said) => RelayFrame.Read(RelayWire.Encode(new JsonRpcRequest
     {
         Id = new RequestId(0),
         Method = RequestMethods.Initialize,
@@ -166,7 +168,7 @@ internal sealed partial class RelayEngine
         {
             ["protocolVersion"] = BrowserProxy.CallerProtocolVersion,
             ["capabilities"] = new JsonObject(),
-            ["clientInfo"] = client,
+            ["clientInfo"] = said?.DeepClone() ?? new JsonObject { ["name"] = string.Empty, ["version"] = string.Empty },
         },
     }));
 

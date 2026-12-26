@@ -179,7 +179,7 @@ internal sealed partial class RelayEngine
     private async Task OnInitializeAsync(RelayFrame frame)
     {
         _initialize = frame;
-        _introduction = null;
+        _said = null;
 
         // Whatever came before it, a probe at the later revision included.
         _opening = Opening.Handshake;

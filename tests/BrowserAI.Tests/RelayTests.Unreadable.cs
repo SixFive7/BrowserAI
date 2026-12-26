@@ -226,4 +226,94 @@ internal sealed partial class RelayTests
             await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
         }
     }
+
+    /// <summary>
+    /// A client whose <c>clientInfo</c> holds half a character is refused and can say it again;
+    /// one whose <c>clientInfo</c> has a key twice is served, and introduced to the background
+    /// in a frame that can be read.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26, for a relay that ended on the second</b>, which the SDK's own reader
+    /// takes: the relay looks the client's name up for itself, and no lookup in an object with a
+    /// key twice succeeds.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientThatSaysSomethingUnreadableOfItselfEndsNoRelay()
+    {
+        await using var rig = RelayRig.Start();
+        var background = rig.Finder.Offer();
+
+        foreach (var members in new[] { HalfAKey, HalfAValue })
+        {
+            await rig.SendAsync(NewFrame("1", "tools/list", client: client(members)));
+            var refused = await rig.NextAsync();
+
+            await Assert.That((int?)refused.Error?["code"]).IsEqualTo(-32602).Because(refused.Text);
+        }
+
+        await Assert.That(rig.Classified).IsEmpty();
+
+        await rig.SendAsync(NewFrame("2", "tools/list", client: client(AKeyTwice)));
+        await IsAtTheNewRevisionAsync(await rig.NextAsync());
+
+        var hello = await background.NextAsync();
+
+        await Assert.That(hello.Method).IsEqualTo("browserai/hello");
+        await background.SendAsync(Frames.HelloAnswer(hello.IdText!, FakeBackground.Pid));
+
+        // The SDK's own reader has to take it, as the background's does.
+        var replay = await background.NextAsync();
+        var message = JsonLines.Parse(new ReadOnlySequence<byte>(replay.Bytes)) as JsonRpcRequest;
+
+        await Assert.That(message?.Method).IsEqualTo("initialize").Because(replay.Text);
+        await Assert.That(replay.Text).Contains("\"clientInfo\":" + client(AKeyTwice));
+
+        static string client(string members) => "{\"name\":\"claude-code\",\"version\":\"2.1.358\"," + members + "}";
+    }
+
+    /// <summary>
+    /// A client that gives another name in a probe is introduced by it whole at its next
+    /// request: the greeting and the <c>initialize</c> behind it name one client.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, when the probe's name was kept and the <c>initialize</c> written
+    /// for the first name with it, so the next background was greeted by one client and
+    /// introduced to another.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientThatRenamesItselfInAProbeIsIntroducedWhole()
+    {
+        const string Other = """{"name":"codex-mcp-client","version":"0.180.0"}""";
+
+        await using var rig = RelayRig.Start();
+        var first = await ConnectedAtTheNewRevisionAsync(rig);
+
+        await rig.SendAsync(NewFrame("1", "server/discover", client: Other));
+        await IsAtTheNewRevisionAsync(await rig.NextAsync());
+
+        // The probe commits nobody, so the background that is there is the first client's.
+        await rig.SettledAsync();
+        await Assert.That(string.Join(' ', rig.Classified)).IsEqualTo(KnownClients.ClaudeCode);
+
+        await rig.SendAsync(NewFrame("2", "tools/list", client: Other));
+        await IsAtTheNewRevisionAsync(await rig.NextAsync());
+        await rig.SettledAsync();
+        await Assert.That(string.Join(' ', rig.Classified)).IsEqualTo($"{KnownClients.ClaudeCode} codex-mcp-client");
+
+        var second = rig.Finder.Offer();
+        first.GoAway();
+        await Assert.That(await first.ClosedAsync()).IsTrue();
+        await rig.StepAsync(RelayConstants.LookWhileIdle);
+
+        var hello = await second.NextAsync();
+
+        await Assert.That(Json.Text(hello.Params?["client"], "name")).IsEqualTo("codex-mcp-client");
+        await second.SendAsync(Frames.HelloAnswer(hello.IdText!, FakeBackground.Pid));
+
+        var replay = await second.NextAsync();
+
+        await Assert.That(replay.Params?["clientInfo"]?.ToJsonString()).IsEqualTo(Other).Because(replay.Text);
+    }
 }
