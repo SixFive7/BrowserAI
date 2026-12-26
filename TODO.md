@@ -100,6 +100,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       what the figures mean is in the hazard row. The machine was in use while they were
       taken, which stands beside each of them.
 - [ ] **The browser tab, Q315 a: what is left.** Built on 2026-10-03, in
+- [x] **The browser tab, Q315 a: what is left.** Built on 2026-10-03, in
       `src/BrowserAI.App/Page/`: the listener, its gate and its token, the
       coordinator's minute, the newest tab winning, the status page with its
       update and registration sections, the sessions page, the `--sessions` entry
@@ -108,7 +109,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [the hazard index](HAZARDS.md#hazard-index) and is what Q319 b held a
       release for. **What is left**: whether Chromium closes the tab a real Start
       Menu click opened, once a newer one replaces it, which no run here can
-      open. *Corrected 2026-12-26 (previously also "and the trace viewer link on
+      open. ✅ **Measured 2026-12-26 through the same hand-over a Start Menu click
+      ends in: it does, as long as no link in that tab was followed, and nothing
+      of this item is left**; the last paragraph of this item says how.
+      *Corrected 2026-12-26 (previously also "and the trace viewer link on
       the sessions page (Q317 c)"), when the link was built.* *Corrected
       2026-12-25 (previously also "a look at the folder picker's focus on the
       real desktop"), when the picker went with the setup in one project,
@@ -126,10 +130,11 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       and in Firefox, and
       [the kb](kb/playwright/tools-and-artifacts.md) says what was measured
       first.*
-      ⚠️ **The one check left, prepared 2026-12-26: three clicks by a person.** The
-      page asks to close and says a sentence when the browser refuses, and
-      `v2.0.0` does the same, so an installed 2.0.0 can answer it. In Firefox a
-      replaced tab closed both ways the suite opens one
+      **The check as it was prepared on 2026-12-26: three clicks by a person, no
+      longer needed since the measurement below.** The page asks to close and
+      says a sentence when the browser refuses, and `v2.0.0` does the same, so an
+      installed 2.0.0 can answer it. In Firefox a replaced tab closed both ways
+      the suite opens one
       ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03)).
       1. *Before*: Chrome, Edge or another Chromium browser is Windows' default
          browser, and no BrowserAI tab is open.
@@ -155,6 +160,19 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [rig](docs/probes/2026-12-25-replaced-tab/README.md)). So one tab after the
       second click and two after the third are what is expected. What only the
       clicks show is a tab that a start hands to a browser already running.
+
+      ✅ **Closed 2026-12-26, measured 2026-12-26 through the same hand-over a
+      Start Menu click ends in.** Windows ends the click in the default browser's
+      registered command, and a browser that is already running takes the address
+      over from that second start. Made on scratch profiles, with windows on a
+      desktop nobody sees: the older tab closed every time it had been left alone,
+      12 of 12 in each provisioned Chromium and 6 of 6 in the provisioned Firefox,
+      and stayed every time one of its links had been followed, 12 of 12, 12 of 12
+      and 6 of 6 ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
+      [evidence](docs/evidence/2026-12-26-replaced-tab/README.md)). So one tab
+      after the second click and two after the third are still what is expected.
+      **What was not seen**: Windows' own step from the click to that command, and
+      a Chrome, Edge or Firefox a person installed.
 - [x] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
       way a Start Menu click does, through the COM activator of the toast's
       design. **What to do:** build it after the tab, against

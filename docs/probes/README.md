@@ -343,7 +343,9 @@ The `.mjs` file carries none of the eight spellings `ProcessSelection` keys on, 
 that found line 152 of `observe.ps1`, the positive control: it ends the browser it started by
 its own handle. In the Python script the same search found one line, which assigns a file's
 name to a variable, and the script starts nothing. **They add nothing to what the scan would
-flag.**
+flag.** *Added later that day:* `handover.mjs` and `handover.py` joined the second, and the same
+search over both, with the same control, found none: the browser and every start after it are
+children of the script, and the job they are in ends them.
 
 *Added 2026-12-26.* **Forty-seven**, counted as its subdirectories, when
 [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) arrived with the requirement that
@@ -452,3 +454,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-25-replaced-tab`](2026-12-25-replaced-tab/README.md) | Whether Chromium closes a tab an address on its own command line opened once the page in it calls `window.close()`, with the page left alone and with one of its links followed first, headless | |
 | [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) | What Windows does with a process that lowers itself: which of the processor, disk and memory priorities a child inherits, what `ShellExecuteW` starts a program at, what a job's limit on the class does to a member that raises itself, to one that is there already and in a nested job, and which classes Windows takes as such a limit without a privilege, and what the Task Scheduler gives at task priorities 5 to 8 ([evidence](../evidence/2026-12-26-low-priority/README.md)) | |
 | [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) | An installed BrowserAI from its sign-in task to the first answered call, with the suite's own pack in scratch: what the server a client starts answers with no background at all, what a client that starts at the same moment as the background waits for its first call, its first session and its first page, and when a Codex thread's first model request goes out and whether BrowserAI's tools are in it. Run 2026-12-26, eight runs of each part: [the evidence](../evidence/2026-12-26-sign-in-to-first-call/README.md) | |
+| [`2026-12-25-replaced-tab`](2026-12-25-replaced-tab/README.md) | Whether a browser closes a tab once the page in it calls `window.close()`, with the page left alone and with one of its links followed first: a tab an address on Chromium's own command line opened, headless, and since 2026-12-26 a tab a second start handed to a running Chromium or Firefox, with windows on a desktop nobody sees | |

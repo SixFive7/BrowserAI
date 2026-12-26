@@ -243,7 +243,8 @@ exact `Origin`, `Sec-Fetch-Site: same-origin` and `Content-Type: application/jso
   answer to it was not read, so why is not established.
 - **A tab the shell opens for a person's start was not measured**: the suite
   cannot open one. Whether Chromium closes the tab a real start opened is for a
-  person's own browser to show.
+  person's own browser to show. *Corrected 2026-12-26 by addition: the hand-over such a
+  start ends in was measured that day, two entries below.*
 - *Added 2026-12-26 by addition.* `[FLOATS]` **Chromium closes a tab that an address on
   its own command line opened when the page in it calls `window.close()`, and keeps
   it once a link in that page was followed.** Read headless in Chrome for Testing
@@ -257,6 +258,32 @@ exact `Origin`, `Sec-Fetch-Site: same-origin` and `Content-Type: application/jso
   handed to a browser that is already up, since a second headless start on the
   same profile opened nothing in the first in five of five rounds. Rig:
   [`docs/probes/2026-12-25-replaced-tab`](../../docs/probes/2026-12-25-replaced-tab/README.md).
+- *Added 2026-12-26 by addition, the case the entry above does not show.* `[FLOATS]`
+  **A tab that a second start hands to a browser already running closes as well when the
+  page in it calls `window.close()`, in Chromium and in Firefox, and stays once a link in
+  that page was followed.** Windows ends a person's click in the command the default
+  browser registered, `chrome.exe --single-argument <address>` or
+  `firefox.exe -osint -url <address>`, and a browser that already runs on that profile
+  takes the address over from the new start. So one browser was started with a window and
+  its own new tab, on a desktop nobody sees, and every tab after that came from a second
+  start on the same profile. That start ended with exit code 0 after 85 to 196 ms, every
+  tab was shown in the one window of the first browser process, and the tab's
+  `history.length` read 1.
+
+  | Browser | Left alone: history 1, closed | A link followed: history 2, stayed |
+  |---|:-:|:-:|
+  | Chrome for Testing 160.0.8195.19 (`chromium-1259`) | 12 of 12 | 12 of 12 |
+  | Chrome for Testing 155.0.8059.12 (`chromium-1247`) | 12 of 12 | 12 of 12 |
+  | Playwright's Firefox 162.0 (`firefox-1588`) | 6 of 6 | 6 of 6 |
+
+  A closed tab said it was leaving and was not heard again for the 4.5 s it was listened
+  for; a tab that stayed ran on, and was still heard at the end of the run. **What
+  differs from the start Windows makes**: the profile on the command line, no `-osint`
+  for Firefox, the build of the browser, the program that starts it, a desktop nobody
+  sees and a page of the rig's own, listed in [the rig](../../docs/probes/2026-12-25-replaced-tab/README.md). **Not
+  seen**: Windows' own step from the click to that command. **Re-establish** with
+  `handover.py` of the rig. Evidence:
+  [`2026-12-26-replaced-tab`](../../docs/evidence/2026-12-26-replaced-tab/README.md).
 - *Added 2026-10-12 by addition, measured by the same arm since the maintainer's
   74 a.* **Both engines follow the swap**: a tab opened by the address with the
   token shows the address without it, `document.cookie` holds no token, because
