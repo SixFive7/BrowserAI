@@ -46,9 +46,9 @@ namespace BrowserAI.Updates;
 /// <c>BackgroundUpdatesTests.AFeedThatThrowsCostsThatPassAndTheNextCheckRunsAtItsTime</c>.
 /// <b>It stays a Warning, every time</b>, the build's choice, for his review: a page says
 /// when the last check began and not that it failed, so that line is the only sign that
-/// an install's updates have stopped, and the channel an install follows has had a release
-/// on it since 2026-08-17, so a 404 there is a wrong address or a release without its
-/// manifest and not an empty channel.
+/// an install's updates have stopped, and the channel an install follows is not empty:
+/// GitHub's latest release carried its manifest when it was read on 2026-12-26, so a 404
+/// there is a wrong address or a release without its manifest.
 /// </para>
 /// </remarks>
 internal sealed class UpdateFeed
