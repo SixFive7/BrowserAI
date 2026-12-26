@@ -77,22 +77,24 @@ internal sealed class HeadedUserAgentTests
         var headed = HeadedUserAgent.Headed(Hidden)!;
 
         // Joined, so the order is part of what is compared: the switch comes after
-        // BrowserAI's own six (five until 2026-10-13, 129 a).
+        // BrowserAI's own six (five until 2026-10-13, 129 a), and the session's language
+        // after both since 2026-12-26.
         static string? argumentsOf(GeneratedConfig config) =>
             JsonNode.Parse(config.Json)!["browser"]!["launchOptions"]!["args"] is JsonArray arguments
                 ? string.Join(" | ", arguments.Select(argument => (string?)argument))
                 : null;
 
         var own = string.Join(" | ", BrowserConfiguration.ChromiumArguments);
+        var language = $"{BrowserConfiguration.AcceptLanguageSwitch}{BrowserConfiguration.HostLocale}";
 
         await Assert.That(argumentsOf(BrowserConfiguration.ForSession(session, headed: false, ProvisionedBrowsers.Chromium, transcript: false, RunOptions.Default, headed)))
-            .IsEqualTo($"{own} | {HeadedUserAgent.Switch}{headed}");
+            .IsEqualTo($"{own} | {HeadedUserAgent.Switch}{headed} | {language}");
 
         await Assert.That(argumentsOf(BrowserConfiguration.ForSession(session, headed: true, ProvisionedBrowsers.Chromium, transcript: false, RunOptions.Default, headed)))
-            .IsEqualTo(own);
+            .IsEqualTo($"{own} | {language}");
 
         await Assert.That(argumentsOf(BrowserConfiguration.ForSession(session, headed: false, ProvisionedBrowsers.Chromium, transcript: false, RunOptions.Default)))
-            .IsEqualTo(own);
+            .IsEqualTo($"{own} | {language}");
 
         await Assert.That(argumentsOf(BrowserConfiguration.ForSession(session, headed: false, ProvisionedBrowsers.Firefox, transcript: false, RunOptions.Default, headed)))
             .IsNull();

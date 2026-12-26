@@ -481,6 +481,11 @@ more* link to its detail; nothing else depends on it.
   session whose default changes this way is held back once, at its next resume**: the answer names
   the old and the new time zone, and the same call sent again goes through.
 
+- 🐛 **A tab that a resume brings back to a Chromium session now asks its site in the session's language.**
+  Chromium reopens its tabs as it starts, before Playwright has passed on the session's `locale`,
+  and so a site was asked in Windows' own language and could answer in it: in 14 of 15 resumes of a
+  session with a locale of its own. BrowserAI now gives Chromium the language when it starts it.
+
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which
   is a Firefox one or one saved as `.webm`, with its own advice to run an install command, and

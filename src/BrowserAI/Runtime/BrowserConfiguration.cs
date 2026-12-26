@@ -441,6 +441,29 @@ internal static class BrowserConfiguration
     public const string WebMcpFeatureSwitch = "--enable-features=WebMCP,CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies";
 
     /// <summary>
+    /// Chromium's own switch for the languages it asks servers for and reports to pages; the
+    /// session's locale follows it on every Chromium launch, hidden or not.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>For the tabs a resume brings back.</b> Playwright gives a page the session's
+    /// <c>locale</c> once it has attached to it, and Chromium's session restore opens its tabs
+    /// before that. Measured 2026-12-26 at Chrome for Testing 160.0.8195.19: in 14 of 15
+    /// resumes the restored tab asked its server with the machine's own
+    /// <c>Accept-Language</c>. With this switch, in the payload's own child, all 15 asked in
+    /// the session's language and read it in their first script
+    /// (<see href="../../../kb/chromium/fingerprinting.md#what-came-up-beside-the-question">kb</see>).
+    /// It is the reason the user agent is a switch too, <see cref="HeadedUserAgent.Switch"/>.
+    /// </para>
+    /// <para>
+    /// <b>What it does not set</b>: the locale <c>Intl</c> formats with and the time zone,
+    /// which a restored tab's first script can still read as the browser's own, 4 of those 15.
+    /// Chromium has no switch for the zone.
+    /// </para>
+    /// </remarks>
+    public const string AcceptLanguageSwitch = "--accept-lang=";
+
+    /// <summary>
     /// The argument Playwright adds to open one blank page at launch, which a Chromium
     /// session's launch tells it to leave out.
     /// </summary>
@@ -839,6 +862,10 @@ internal static class BrowserConfiguration
     /// <c>@playwright/mcp</c> 0.0.85.</b> <see cref="WebMcpFeatureSwitch"/> turns WebMCP on, which
     /// <c>playwright-core</c> 1.66.0-alpha-2026-11-09 requires before it offers a page's tools.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>And the session's language on every launch since 2026-12-26</b>, written last and
+    /// not one of these because its value is the session's: <see cref="AcceptLanguageSwitch"/>.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<string> ChromiumArguments { get; } =
     [
@@ -1183,6 +1210,11 @@ internal static class BrowserConfiguration
                 {
                     writer.WriteStringValue(HeadedUserAgent.Switch + userAgent);
                 }
+
+                // The session's language as the browser's own, for the same reason: a
+                // tab the session restore opens asks its server before Playwright's
+                // `locale` reaches it. See AcceptLanguageSwitch.
+                writer.WriteStringValue(AcceptLanguageSwitch + request.Locale);
 
                 writer.WriteEndArray();
             }

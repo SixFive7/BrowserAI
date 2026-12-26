@@ -31,12 +31,14 @@ internal sealed class LoopbackSite : IDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly string _root;
     private readonly IReadOnlyDictionary<string, string> _bodies;
+    private readonly bool _noStore;
 
-    private LoopbackSite(HttpListener listener, string root, IReadOnlyDictionary<string, string> bodies)
+    private LoopbackSite(HttpListener listener, string root, IReadOnlyDictionary<string, string> bodies, bool noStore)
     {
         _listener = listener;
         _root = root;
         _bodies = bodies;
+        _noStore = noStore;
     }
 
     /// <summary>Binds a loopback port and starts answering.</summary>
@@ -47,8 +49,13 @@ internal sealed class LoopbackSite : IDisposable
     /// which a browser offers a secure origin, and loopback is one where a <c>data:</c> URL
     /// is not.
     /// </param>
+    /// <param name="noStore">
+    /// Whether every page is answered with <c>Cache-Control: no-store</c>, so that a browser
+    /// that reopens one asks this site for it again and does not take it from its cache.
+    /// <b>Added 2026-12-26</b> for the arm that reads the headers of a restored tab's request.
+    /// </param>
     /// <returns>The running site.</returns>
-    public static LoopbackSite Start(IReadOnlyDictionary<string, string>? bodies = null)
+    public static LoopbackSite Start(IReadOnlyDictionary<string, string>? bodies = null, bool noStore = false)
     {
         for (var port = 54_300; port < 54_400; port++)
         {
@@ -66,7 +73,7 @@ internal sealed class LoopbackSite : IDisposable
                 continue;
             }
 
-            var site = new LoopbackSite(listener, root, bodies ?? new Dictionary<string, string>(StringComparer.Ordinal));
+            var site = new LoopbackSite(listener, root, bodies ?? new Dictionary<string, string>(StringComparer.Ordinal), noStore);
             _ = Task.Run(site.ServeAsync, CancellationToken.None);
 
             return site;
@@ -131,6 +138,12 @@ internal sealed class LoopbackSite : IDisposable
 
             context.Response.ContentType = "text/html; charset=utf-8";
             context.Response.ContentLength64 = body.Length;
+
+            if (_noStore)
+            {
+                context.Response.Headers["Cache-Control"] = "no-store";
+            }
+
             await context.Response.OutputStream.WriteAsync(body);
             context.Response.Close();
         }
