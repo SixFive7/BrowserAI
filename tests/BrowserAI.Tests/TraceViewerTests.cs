@@ -520,21 +520,24 @@ internal sealed class TraceViewerTests
                 _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = tab });
             }
 
-            await followAsync(1);
+            // The viewer's own list of actions, once it is drawn: every trace here begins with a navigation.
+            async Task<string> actionsAsync()
+            {
+                var read = string.Empty;
 
-            await Assert.That(await WaitForAsync(async () => (await readAsync("() => document.body.innerText")).Contains("Navigate", StringComparison.Ordinal)))
-                .IsTrue()
-                .Because(await readAsync("() => location.href + ' ' + document.body.innerText"));
-            await Assert.That(await readAsync("() => document.body.innerText")).DoesNotContain("Click");
+                await Assert.That(await WaitForAsync(async () => (read = await readAsync("() => document.body.innerText")).Contains("Navigate", StringComparison.Ordinal))).IsTrue().Because(read);
+                return read;
+            }
+
+            await followAsync(1);
+            await Assert.That(await actionsAsync()).DoesNotContain("Click");
 
             await File.WriteAllLinesAsync(trace.Path, whole);
             _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = 0 });
             await followAsync(2);
 
-            // What the agent did, in the viewer's own list of actions.
-            await Assert.That(await WaitForAsync(async () => (await readAsync("() => document.body.innerText")).Contains("Click", StringComparison.Ordinal)))
-                .IsTrue()
-                .Because(await readAsync("() => location.href + ' ' + document.body.innerText"));
+            // Everything the agent did, and not what the viewer read the first time.
+            await Assert.That(await actionsAsync()).Contains("Click");
 
             // The address bar holds the name made for the folder, and no token.
             await Assert.That(await readAsync("() => 'path parts: ' + location.pathname.split('/').length + ', secret: ' + (location.pathname.length > 50)")).Contains("path parts: 3, secret: false");
