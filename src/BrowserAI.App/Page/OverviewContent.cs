@@ -132,12 +132,23 @@ internal static class OverviewContent
             notices.Add(string.Empty);
         }
 
-        if (view.Registration?.State is { } state)
+        if (view.Registration is { State: { } state, Settings: var settings })
         {
-            foreach (var client in state.Clients.Where(PageParts.NeedsYou))
+            foreach (var client in state.Clients)
             {
                 var app = client.Client.DisplayName;
-                var (title, text) = client.UserScope.Unreadable is not null
+                var failed = PageParts.SetupFailed(client, settings?.Settings, view.SaidOf(client.Client.Key));
+
+                if (!failed && !PageParts.NeedsYou(client))
+                {
+                    continue;
+                }
+
+                // A set-up that failed, since 2026-12-26: the app reaches no BrowserAI until it is
+                // made, and the home said "Not set up" and nothing else.
+                var (title, text) = failed
+                    ? ($"BrowserAI could not set itself up in {app}", $"{app} cannot use BrowserAI until it is set up. The next start of BrowserAI tries again.")
+                    : client.UserScope.Unreadable is not null
                     ? ($"BrowserAI cannot tell how {app} is set up", $"Until it can, BrowserAI cannot say whether {app} reaches it.")
                     : client.UserScope.Ownership is RegistrationOwnership.Foreign
                         ? ($"Another BrowserAI is set up in {app}", $"{app} starts a BrowserAI from another install, so this one is not used there.")
@@ -379,7 +390,7 @@ internal static class OverviewContent
                 foreach (var client in state.Clients)
                 {
                     _ = html.Append("<div class=\"app-row\">").Append(PageContent.AppBadge(client.Client.DisplayName))
-                        .Append("<div><b>").Append(PageContent.Text(client.Client.DisplayName)).Append("</b>").Append(PageParts.SetupLine(client)).Append("</div></div>");
+                        .Append("<div><b>").Append(PageContent.Text(client.Client.DisplayName)).Append("</b>").Append(PageParts.SetupLine(client, view.Registration.Settings?.Settings, view.SaidOf(client.Client.Key))).Append("</div></div>");
                 }
 
                 _ = html.Append("</div>\n");

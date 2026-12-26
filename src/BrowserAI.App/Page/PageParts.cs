@@ -88,8 +88,9 @@ internal static class PageParts
     /// switched off in the app itself, added 2026-12-26. The build's wording, for his review.
     /// </remarks>
     /// <param name="client">The app's state as the last read found it.</param>
+    /// <param name="failed">Whether BrowserAI tried to set itself up in it and could not (<see cref="SetupFailed"/>).</param>
     /// <returns>The words, the state's class and its icon.</returns>
-    public static (string Words, string Class, string Icon) SetupOf(ClientState client)
+    public static (string Words, string Class, string Icon) SetupOf(ClientState client, bool failed = false)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -102,16 +103,19 @@ internal static class PageParts
                 RegistrationOwnership.OursAndPresent => ("Set up for all your projects", "ok", "checkCircle"),
                 RegistrationOwnership.OursAndStale => ("Needs repair", "warn", "warn"),
                 RegistrationOwnership.Foreign => ("Another BrowserAI is set up", "warn", "warn"),
+                _ when failed => ("Setup failed", "warn", "warn"),
                 _ => ("Not set up", "missing", "minus"),
             };
     }
 
     /// <summary>An app's state in a few words, with its icon, as a line.</summary>
     /// <param name="client">The app's state.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
+    /// <param name="last">What was concluded last for it, or <see langword="null"/>.</param>
     /// <returns>The HTML.</returns>
-    public static string SetupLine(ClientState client)
+    public static string SetupLine(ClientState client, RegistrationSettings? settings, AppSaid? last)
     {
-        var (words, style, icon) = SetupOf(client);
+        var (words, style, icon) = SetupOf(client, SetupFailed(client, settings, last));
 
         return "<span class=\"state " + style + "\">" + PageIcons.Of(icon) + PageContent.Text(words) + "</span>";
     }
@@ -126,6 +130,30 @@ internal static class PageParts
         return client.ClientFound
             && (client.UserScope.Unreadable is not null
                 || client.UserScope.Ownership is RegistrationOwnership.OursAndStale or RegistrationOwnership.Foreign);
+    }
+
+    /// <summary>
+    /// Whether BrowserAI tried to set itself up in an app and could not, so that the app is here,
+    /// is to have BrowserAI and has no entry for it.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's words of 2026-12-26, verbatim:</b> <i>"Registerai then registers everything
+    /// it supports and reports it if there is any issue."</i> An approval that did not take is not one
+    /// of these, because the app reaches BrowserAI all the same, and neither is a rule of the
+    /// person's or an app they switched off: the app's own card says those.
+    /// </remarks>
+    /// <param name="client">The app's state as the last read found it.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read, and then nothing sets anything up.</param>
+    /// <param name="last">What was concluded last for the app, by a pass or by a set-up on its card, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the set-up failed and has not been made since.</returns>
+    public static bool SetupFailed(ClientState client, RegistrationSettings? settings, AppSaid? last)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        return last is { Report.Status: RegistrationStatus.Failed }
+            && client.ClientFound
+            && client.UserScope is { Unreadable: null, Ownership: RegistrationOwnership.Absent }
+            && settings?.IsSetUpIn(client.Client.Key) is true;
     }
 
     /// <summary>A session's countdown, when it has one that has not run out.</summary>

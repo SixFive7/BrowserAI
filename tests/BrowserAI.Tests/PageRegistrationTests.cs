@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Immutable;
 using BrowserAI.App;
 using BrowserAI.App.Page;
 using BrowserAI.Interop;
@@ -932,6 +933,110 @@ internal sealed class PageRegistrationTests
         await Assert.That(await StateContainingAsync(home, "BrowserAI could not read how your AI apps are set up.")).IsNotNull();
     }
 
+    /// <summary>
+    /// A set-up that failed is one notice on the home page, with the way to the app's card, and a
+    /// warning on the app's line there and on its card; and nothing else is: not an app that has
+    /// its entry by now, an approval that did not take, a rule of the person's, an app they
+    /// switched off, one that is not on this PC, or one nothing was tried for.
+    /// </summary>
+    /// <remarks>
+    /// Red against the home that read "Not set up" for it and counted nothing, seen 2026-12-26 on a
+    /// page drawn with four apps; and each direction with its condition taken out.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASetUpThatFailedIsANoticeOnTheHomePageAndNothingElseIs()
+    {
+        const string Server = @"C:\Users\someone\AppData\Local\BrowserAI.app\current\BrowserAI.exe";
+
+        var at = new DateTimeOffset(2026, 12, 26, 14, 3, 22, TimeSpan.Zero);
+        var app = TestApps.Unheard;
+        var name = app.DisplayName;
+        var failed = new RegistrationReport(RegistrationStatus.Failed, "All of it.", @"C:\quietly.exe", Server, Error: "It said no.");
+        var refused = NotSet(RegistrationStatus.Updated, ApprovalWords.None, "It did not keep it.");
+        var absent = ClientFor(app, null, RegistrationOwnership.Absent);
+        var on = RegistrationSettings.Defaults;
+        var off = on.With(app.Key, on: false);
+        var faults = new List<string>();
+
+        (string What, ClientState Client, RegistrationSettings? Settings, FollowOutcome? Pass, AppSaid? SetUp, string? Line)[] cases =
+        [
+            ("a pass that failed", absent, on, Followed(at, failed, app), null, "Setup failed"),
+            ("a set-up on its card that failed after a pass", absent, on, Followed(at, refused, app), SaidAt(at.AddMinutes(1), failed), "Setup failed"),
+            ("a set-up on its card that worked after a failed pass, not read back yet", absent, on, Followed(at, failed, app), SaidAt(at.AddMinutes(1), new RegistrationReport(RegistrationStatus.Registered, "Registered.", null, null)), null),
+            ("an entry that is there by now", ClientFor(app, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Approve), on, Followed(at, failed, app), null, null),
+            ("an approval that did not take", ClientFor(app, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.None), on, Followed(at, refused, app), null, null),
+            ("a rule of the person's that refuses the tools", ClientFor(app, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Deny), on, Followed(at, refused, app), null, null),
+            ("an app that is switched off", absent, off, Followed(at, failed, app), null, null),
+            ("settings nobody could read", absent, null, Followed(at, failed, app), null, null),
+            ("an app that is not on this PC", ClientFor(app, null, RegistrationOwnership.Absent, clientPath: null), on, Followed(at, failed, app), null, null),
+            ("an app nothing was tried for", absent, on, null, null, null),
+        ];
+
+        foreach (var (what, client, settings, pass, setUp, line) in cases)
+        {
+            var view = ViewOf(client, new RegistrationSettingsReading(settings, settings is null ? "Not JSON." : null), at) with
+            {
+                Followed = pass,
+                SetUps = setUp is null ? [] : ImmutableDictionary<string, AppSaid>.Empty.Add(app.Key, setUp),
+                Tab = 1,
+            };
+            var home = PageContent.Fragment(view, PageKind.Status, view.Tab, Occasion.Ordinary, at);
+            var card = PageContent.Fragment(view, PageKind.Setup, view.Tab, Occasion.Ordinary, at);
+            var notices = OverviewContent.NeedsYou(view);
+
+            if (line is null)
+            {
+                if (notices.Count is not 0 || home.Contains("Setup failed", StringComparison.Ordinal) || card.Contains("Setup failed", StringComparison.Ordinal))
+                {
+                    faults.Add($"{what}: said to have failed");
+                }
+
+                continue;
+            }
+
+            var state = $"<span class=\"state warn\">{PageIcons.Of("warn")}{line}</span>";
+            var expected = PageContent.Notice(
+                "warn",
+                $"BrowserAI could not set itself up in {name}",
+                $"{name} cannot use BrowserAI until it is set up. The next start of BrowserAI tries again.",
+                PageContent.LinkButton("l-notice-" + app.Key, PageContent.Route(PageKind.Setup, view.Tab), "See the setup"),
+                alert: true);
+
+            if (notices.Count is not 1 || notices[0] != expected || !home.Contains(expected, StringComparison.Ordinal))
+            {
+                faults.Add($"{what}: no such notice on the home page");
+            }
+
+            if (!home.Contains("1 thing needs you", StringComparison.Ordinal))
+            {
+                faults.Add($"{what}: not counted in the headline");
+            }
+
+            if (!home.Contains(state, StringComparison.Ordinal))
+            {
+                faults.Add($"{what}: its line on the home page does not say so");
+            }
+
+            if (!card.Contains(state, StringComparison.Ordinal))
+            {
+                faults.Add($"{what}: its card does not say so");
+            }
+        }
+
+        // Settings of the app's that nobody can read keep the notice they had: whether there is an
+        // entry is what is not known.
+        var unreadable = absent with { UserScope = absent.UserScope with { Unreadable = "Not JSON." } };
+        var kept = OverviewContent.NeedsYou(ViewOf(unreadable, new RegistrationSettingsReading(on, null), at) with { Followed = Followed(at, failed, app) });
+
+        if (kept.Count is not 1 || !kept[0].Contains($"BrowserAI cannot tell how {name} is set up", StringComparison.Ordinal))
+        {
+            faults.Add("an app whose settings nobody can read: not the notice that says so");
+        }
+
+        await Assert.That(faults).IsEmpty().Because(string.Join(Environment.NewLine, faults));
+    }
+
     /// <summary>An app nobody has heard of has a badge: its initials, or an icon where its name has no letter or digit.</summary>
     /// <remarks>Red against the badge that knew two apps and drew every other as a conversation.</remarks>
     /// <param name="name">The app's name.</param>
@@ -1305,6 +1410,27 @@ internal sealed class PageRegistrationTests
 
         return true;
     }
+
+    /// <summary>What the page shows of one app, read at a moment.</summary>
+    private static PageView ViewOf(ClientState client, RegistrationSettingsReading settings, DateTimeOffset at) =>
+        new(
+            new PageFacts
+            {
+                Version = "9.0.0",
+                InstallRoot = @"C:\Users\someone\AppData\Local\BrowserAI.app",
+                DataRoot = @"C:\data",
+                LogDirectory = @"C:\data\logs",
+                ServerCommand = null,
+                ServerArguments = [],
+                ServerRefusal = null,
+                RelayHold = RelayConstants.IdleCountdown,
+            },
+            SessionsSnapshot.Empty,
+            null)
+        {
+            Registration = new RegistrationSnapshot(at, StateFor(@"C:\Users\someone\AppData\Local\BrowserAI.app", "BrowserAI.exe", [client]), Settings: settings),
+            Now = at,
+        };
 
     /// <summary>A state carrying the given clients exactly.</summary>
     private static AppState StateFor(string installRoot, string server, IReadOnlyList<ClientState> clients) =>

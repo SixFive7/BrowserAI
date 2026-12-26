@@ -375,7 +375,7 @@ internal static class SetupContent
         var name = who.DisplayName;
         var html = new StringBuilder("<article class=\"card app-card\" id=\"client-").Append(PageContent.Text(who.Key)).Append("\">")
             .Append("<div class=\"head\">").Append(PageContent.AppBadge(name))
-            .Append("<h2>").Append(PageContent.Text(name)).Append("</h2>").Append(PageParts.SetupLine(client)).Append("</div>\n")
+            .Append("<h2>").Append(PageContent.Text(name)).Append("</h2>").Append(PageParts.SetupLine(client, settings, last)).Append("</div>\n")
             .Append("<p>").Append(PageContent.Text(Sentence(client))).Append("</p>\n");
 
         if (ApprovalSentence(client, settings) is { } approval)
