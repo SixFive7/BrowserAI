@@ -1,0 +1,182 @@
+{
+ "53796 node.exe main 2026-12-26T04:36:56.849975+00:00": {
+  "socket 127.0.0.1:53282": {
+   "first": "2026-12-26T04:36:57.213023+00:00",
+   "last": "2026-12-26T04:36:57.213023+00:00",
+   "asked: AfdConnectExWithAddress": 1
+  },
+  "tcp 127.0.0.1:53282": {
+   "first": "2026-12-26T04:36:57.213389+00:00",
+   "last": "2026-12-26T04:37:00.342860+00:00",
+   "Connection attempted.": 1,
+   "bytesSent": 177,
+   "Protocol copied data on behalf of user.": 1,
+   "bytesReceived": 242,
+   "Disconnect issued.": 1
+  },
+  "tcp 127.0.0.1:53283": {
+   "first": "2026-12-26T04:36:57.213434+00:00",
+   "last": "2026-12-26T04:37:00.343253+00:00",
+   "Connection accepted.": 1,
+   "Protocol copied data on behalf of user.": 1,
+   "bytesReceived": 177,
+   "bytesSent": 242,
+   "Disconnect issued.": 1
+  },
+  "socket 127.0.0.1:9": {
+   "first": "2026-12-26T04:36:57.323664+00:00",
+   "last": "2026-12-26T04:36:57.323664+00:00",
+   "asked: AfdConnectExWithAddress": 1
+  },
+  "tcp 127.0.0.1:9": {
+   "first": "2026-12-26T04:36:57.323751+00:00",
+   "last": "2026-12-26T04:36:57.323751+00:00",
+   "Disconnect issued.": 1
+  },
+  "udp 127.0.0.1:9": {
+   "first": "2026-12-26T04:36:57.383124+00:00",
+   "last": "2026-12-26T04:36:57.383307+00:00",
+   "asked: AfdSendToWithAddress": 2,
+   "bytesSent": 6
+  },
+  "tcp 127.0.0.1:53385": {
+   "first": "2026-12-26T04:37:03.236731+00:00",
+   "last": "2026-12-26T04:37:09.660774+00:00",
+   "Connection accepted.": 1,
+   "Protocol copied data on behalf of user.": 2,
+   "bytesReceived": 1219,
+   "bytesSent": 484,
+   "Disconnect issued.": 1
+  },
+  "tcp 127.0.0.1:53386": {
+   "first": "2026-12-26T04:37:03.282996+00:00",
+   "last": "2026-12-26T04:37:09.662383+00:00",
+   "Connection accepted.": 1,
+   "Disconnect issued.": 1
+  },
+  "tcp 127.0.0.1:61164": {
+   "first": "2026-12-26T04:37:36.734441+00:00",
+   "last": "2026-12-26T04:39:07.167320+00:00",
+   "Connection accepted.": 1,
+   "Protocol copied data on behalf of user.": 2,
+   "bytesReceived": 1219,
+   "bytesSent": 484,
+   "Disconnect issued.": 1
+  },
+  "tcp 127.0.0.1:61165": {
+   "first": "2026-12-26T04:37:36.760085+00:00",
+   "last": "2026-12-26T04:39:07.166993+00:00",
+   "Connection accepted.": 1,
+   "bytesSent": 51,
+   "Disconnect issued.": 1
+  }
+ },
+ "88340 chrome.exe utility 2026-12-26T04:37:02.103678+00:00": {
+  "socket [2001:4860:4860::8888]:443": {
+   "first": "2026-12-26T04:37:03.234763+00:00",
+   "last": "2026-12-26T04:37:03.234763+00:00",
+   "asked: AfdConnectWithAddress": 1
+  },
+  "socket 127.0.0.1:53282": {
+   "first": "2026-12-26T04:37:03.236305+00:00",
+   "last": "2026-12-26T04:37:03.282480+00:00",
+   "asked: AfdConnectWithAddress": 2
+  },
+  "tcp 127.0.0.1:53282": {
+   "first": "2026-12-26T04:37:03.236687+00:00",
+   "last": "2026-12-26T04:37:09.661134+00:00",
+   "Connection attempted.": 2,
+   "bytesSent": 1219,
+   "Protocol copied data on behalf of user.": 2,
+   "bytesReceived": 484,
+   "Disconnect issued.": 2
+  },
+  "socket <resolver>:53": {
+   "first": "2026-12-26T04:37:03.341612+00:00",
+   "last": "2026-12-26T04:37:03.342235+00:00",
+   "asked: AfdConnectWithAddress": 2
+  },
+  "udp <resolver>:53": {
+   "first": "2026-12-26T04:37:03.341645+00:00",
+   "last": "2026-12-26T04:37:03.351394+00:00",
+   "asked: AfdSendToWithAddress": 4,
+   "bytesSent": 64,
+   "bytesReceived": 217
+  },
+  "socket 142.251.155.119:443": {
+   "first": "2026-12-26T04:37:03.357945+00:00",
+   "last": "2026-12-26T04:37:03.362425+00:00",
+   "asked: AfdConnectWithAddress": 3
+  },
+  "udp 142.251.155.119:443": {
+   "first": "2026-12-26T04:37:03.359491+00:00",
+   "last": "2026-12-26T04:37:03.589054+00:00",
+   "asked: AfdSendToWithAddress": 64,
+   "bytesSent": 5190,
+   "bytesReceived": 50779
+  },
+  "tcp 142.251.155.119:443": {
+   "first": "2026-12-26T04:37:03.372653+00:00",
+   "last": "2026-12-26T04:37:09.663519+00:00",
+   "Connection attempted.": 2,
+   "bytesSent": 4024,
+   "Protocol copied data on behalf of user.": 8,
+   "bytesReceived": 10710,
+   "Disconnect issued.": 2
+  }
+ },
+ "87716 chrome.exe utility 2026-12-26T04:37:36.067875+00:00": {
+  "socket [2001:4860:4860::8888]:443": {
+   "first": "2026-12-26T04:37:36.732441+00:00",
+   "last": "2026-12-26T04:37:36.732441+00:00",
+   "asked: AfdConnectWithAddress": 1
+  },
+  "socket 127.0.0.1:53282": {
+   "first": "2026-12-26T04:37:36.734013+00:00",
+   "last": "2026-12-26T04:37:36.759655+00:00",
+   "asked: AfdConnectWithAddress": 2
+  },
+  "tcp 127.0.0.1:53282": {
+   "first": "2026-12-26T04:37:36.734401+00:00",
+   "last": "2026-12-26T04:39:07.167359+00:00",
+   "Connection attempted.": 2,
+   "bytesSent": 1219,
+   "Protocol copied data on behalf of user.": 3,
+   "bytesReceived": 535,
+   "Disconnect issued.": 2
+  },
+  "socket <resolver>:53": {
+   "first": "2026-12-26T04:37:36.868171+00:00",
+   "last": "2026-12-26T04:37:36.868730+00:00",
+   "asked: AfdConnectWithAddress": 2
+  },
+  "udp <resolver>:53": {
+   "first": "2026-12-26T04:37:36.868204+00:00",
+   "last": "2026-12-26T04:37:36.869459+00:00",
+   "asked: AfdSendToWithAddress": 4,
+   "bytesSent": 64,
+   "bytesReceived": 217
+  },
+  "socket 142.251.157.119:443": {
+   "first": "2026-12-26T04:37:36.870425+00:00",
+   "last": "2026-12-26T04:37:36.874957+00:00",
+   "asked: AfdConnectWithAddress": 4
+  },
+  "udp 142.251.157.119:443": {
+   "first": "2026-12-26T04:37:36.871982+00:00",
+   "last": "2026-12-26T04:37:36.973510+00:00",
+   "asked: AfdSendToWithAddress": 198,
+   "bytesSent": 7463,
+   "bytesReceived": 596322
+  },
+  "tcp 142.251.157.119:443": {
+   "first": "2026-12-26T04:37:36.879553+00:00",
+   "last": "2026-12-26T04:39:07.166811+00:00",
+   "Connection attempted.": 3,
+   "bytesSent": 6052,
+   "Protocol copied data on behalf of user.": 12,
+   "bytesReceived": 16067,
+   "Disconnect issued.": 3
+  }
+ }
+}

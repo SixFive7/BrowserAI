@@ -6,6 +6,8 @@
 //   product       a hidden Chromium session through the published BrowserAI: the crash settings are
 //                 read first and the run stops there when they allow an upload; then the browser
 //                 process is crashed over CDP, the session is resumed, and a page is crashed
+//   product-window
+//                 the same session with a window, which run.py keeps on the desktop nobody sees
 //   url           the payload's own child with the configuration BrowserAI wrote and an upload
 //                 address of this rig's own in CHROME_CRASHPAD_SERVER_URL, consent as Chromium set it
 //   url-consent   the same with the consent bit written into the database while the browser runs: the
@@ -100,16 +102,19 @@ async function census() {
   const text = await readFile(args.census, 'utf8').catch(() => '');
   return text.split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
 }
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+// Gone is what the census says of this process, because Windows gives a pid out again.
+const alive = (entry, all) => !all.some((line) => line.gone === entry.pid && line.t >= entry.created);
 async function handlersOf(profile) {
   const lower = profile.toLowerCase();
-  return (await census()).filter((entry) => /--type=crashpad-handler/.test(entry.cmd ?? '') && entry.cmd.toLowerCase().includes(lower))
-    .map((entry) => ({ pid: entry.pid, ppid: entry.ppid, created: entry.created, alive: alive(entry.pid), url: /--url=(\S+)/.exec(entry.cmd)?.[1] ?? null, cmd: entry.cmd }));
+  const all = await census();
+  return all.filter((entry) => /--type=crashpad-handler/.test(entry.cmd ?? '') && entry.cmd.toLowerCase().includes(lower))
+    .map((entry) => ({ pid: entry.pid, ppid: entry.ppid, created: entry.created, alive: alive(entry, all), url: /--url=(\S+)/.exec(entry.cmd)?.[1] ?? null, cmd: entry.cmd }));
 }
 async function browserOf(profile) {
   const lower = profile.toLowerCase();
-  return (await census()).filter((entry) => /chrome\.exe$/i.test(entry.exe ?? '') && !/--type=/.test(entry.cmd ?? '') && (entry.cmd ?? '').toLowerCase().replaceAll('/', '\\').includes(lower))
-    .map((entry) => ({ pid: entry.pid, created: entry.created, alive: alive(entry.pid), cmd: entry.cmd }));
+  const all = await census();
+  return all.filter((entry) => /chrome\.exe$/i.test(entry.exe ?? '') && !/--type=/.test(entry.cmd ?? '') && (entry.cmd ?? '').toLowerCase().replaceAll('/', '\\').includes(lower))
+    .map((entry) => ({ pid: entry.pid, created: entry.created, alive: alive(entry, all), cmd: entry.cmd }));
 }
 
 async function state(profile, label) {
@@ -144,7 +149,7 @@ const crashBrowser = "async (page) => { const s = await page.context().newCDPSes
 const crashPage = "async (page) => { const s = await page.context().newCDPSession(page); s.send('Page.crash').catch(() => {}); await new Promise((resolve) => setTimeout(resolve, 3000)); return 'asked'; }";
 const outcome = { stopped: null };
 
-async function product() {
+async function product(name = 'product', headed = false) {
   const pipe = `\\\\.\\pipe\\BrowserAI-Background-crash-dump-${process.pid}-${randomBytes(6).toString('hex')}`;
   const errors = createWriteStream(join(args.out, 'background.stderr.txt'));
   const background = spawn(args.exe, ['--background', '--pipe', pipe, '--data-root', args['data-root']], { cwd: args['data-root'], env: environment, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
@@ -153,10 +158,10 @@ async function product() {
   const relay = new McpClient(args.exe, ['--mcp', '--pipe', pipe, '--data-root', args['data-root']], { cwd: sessions, env: environment, stderrPath: join(args.out, 'relay.stderr.txt'), log, label: 'relay' });
   const opened = await relay.handshake('2025-11-25', 'crash-dump-rig');
   log.write('relay', { pid: relay.pid, background: background.pid, server: opened.server });
-  const directory = join(sessions, `product-${Date.now()}`);
+  const directory = join(sessions, `${name}-${Date.now()}`);
   const profile = join(directory, 'profile');
   const call = (tool, input) => relay.call(tool, input, 240000);
-  const settings = { headed: false, transcript: false, captureNetwork: false, idleMinutes: 10, debug: true };
+  const settings = { headed, transcript: false, captureNetwork: false, idleMinutes: 10, debug: true };
   try {
     for (let attempt = 0; attempt < 12; attempt++) { if (!(await call('browserai_list', { directory: sessions })).isError) break; await delay(2000); }
     const made = await call('browserai_init', { directory, purpose: 'crash dump rig, a browser that is crashed on purpose', browser: 'chromium', ...settings });
@@ -165,7 +170,7 @@ async function product() {
     await delay(5000);
     const instances = join(args['data-root'], 'instances');
     for (const folder of await readdir(instances).catch(() => [])) for (const file of await readdir(join(instances, folder)).catch(() => [])) if (/^playwright-mcp-.*\.json$/.test(file)) await copyFile(join(instances, folder, file), join(args.out, 'config.json'));
-    const before = await state(profile, 'product-1-before');
+    const before = await state(profile, `${name}-1-before`);
 
     // The gate. A dump holds memory of the browser, so nothing is crashed while anything here
     // names an address or the database allows an upload, or while no handler was found to read.
@@ -175,19 +180,19 @@ async function product() {
     }
 
     outcome.crash = await call('browser_run_code_unsafe', { session: directory, code: crashBrowser, why: 'crashing this scratch browser on purpose' });
-    await watch(profile, 'product-2-after-crash', 25);
-    await state(profile, 'product-2-after-crash');
+    await watch(profile, `${name}-2-after-crash`, 25);
+    await state(profile, `${name}-2-after-crash`);
     outcome.resume = await call('browserai_resume', { directory, why: 'the next start in the same profile', ...settings });
     outcome.next = await call('browser_navigate', { session: directory, url: `${origin}/blank`, why: 'a blank local page after the crash' });
-    await watch(profile, 'product-3-next-start', 60);
-    await state(profile, 'product-3-next-start');
+    await watch(profile, `${name}-3-next-start`, 60);
+    await state(profile, `${name}-3-next-start`);
     outcome.pageCrash = await call('browser_run_code_unsafe', { session: directory, code: crashPage, why: 'crashing this scratch page on purpose' });
-    await watch(profile, 'product-4-page-crash', 25);
-    const last = await state(profile, 'product-4-page-crash');
+    await watch(profile, `${name}-4-page-crash`, 25);
+    const last = await state(profile, `${name}-4-page-crash`);
     await mkdir(join(args.out, 'dumps'), { recursive: true });
     for (const report of last.reports) await copyFile(join(profile, 'Crashpad', 'reports', report.name), join(args.out, 'dumps', report.name));
     await call('browserai_close', { session: directory, why: 'the readings are taken' });
-    await state(profile, 'product-5-after-close');
+    await state(profile, `${name}-5-after-close`);
     outcome.destroy = await call('browserai_destroy', { directory, why: 'the readings are taken' });
     outcome.profileLeft = await stat(profile).then(() => true, () => false);
   } finally {
@@ -270,7 +275,7 @@ async function named() {
 let failed = null;
 try {
   await traceControls();
-  const arms = { product, url: () => control('url', false), 'url-consent': () => control('url-consent', true), named };
+  const arms = { product: () => product(), url: () => control('url', false), 'url-consent': () => control('url-consent', true), named, 'product-window': () => product('product-window', true) };
   for (const name of args.arms.split(',')) { if (outcome.stopped) break; await arms[name](); }
 } catch (error) { failed = String(error?.stack ?? error); log.write('failed', { failed }); }
 await writeFile(join(args.out, 'outcome.json'), JSON.stringify({ ...outcome, failed, requests }, null, 2));

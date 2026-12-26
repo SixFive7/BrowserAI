@@ -127,7 +127,7 @@ def main():
     parser.add_argument("--data-root", help="a scratch data root under the user's profile whose browsers folder holds copies of the pinned browsers")
     parser.add_argument("--scratch", help="where the sessions of the run live")
     parser.add_argument("--out", required=True, help="a new folder for everything the run writes")
-    parser.add_argument("--arms", default="product", help="names from crash.mjs, joined by commas: product, url, url-consent, named")
+    parser.add_argument("--arms", default="product", help="names from crash.mjs, joined by commas: product, product-window, url, url-consent, named")
     parser.add_argument("--config", help="the config.json of an earlier run's product arm, for the arms that need it")
     values = parser.parse_args()
     out = pathlib.Path(values.out)

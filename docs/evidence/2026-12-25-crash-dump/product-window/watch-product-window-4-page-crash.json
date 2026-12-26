@@ -1,0 +1,31 @@
+[
+  {
+    "second": 0,
+    "t": "2026-12-26T04:38:41.428Z",
+    "metadata": {
+      "bytes": 212,
+      "magic": "DAPC",
+      "records": [
+        {
+          "created": 1798259829,
+          "lastUploadAttempt": 0,
+          "uploadAttempts": 0,
+          "state": "pending",
+          "uploaded": false,
+          "uploadRequested": false
+        },
+        {
+          "created": 1798259918,
+          "lastUploadAttempt": 0,
+          "uploadAttempts": 0,
+          "state": "pending",
+          "uploaded": false,
+          "uploadRequested": false
+        }
+      ]
+    },
+    "reports": 2,
+    "handlers": 1,
+    "browsers": 1
+  }
+]

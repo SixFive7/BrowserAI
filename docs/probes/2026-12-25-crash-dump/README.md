@@ -20,7 +20,7 @@ process it started from Windows' own trace, by pid.
 | File | What it does |
 |---|---|
 | `run.py` | Starts the trace, runs `crash.mjs` in a kill-on-close job on a desktop nobody sees with [`desk.py`](../2026-12-25-browser-parity/desk.py), and stops the trace. With `--read` it reads that trace afterwards and writes `network.json`, every event of a process of the job while that process lived, and `connections.json`, those events added up per process and per address |
-| `crash.mjs` | The arms: a session through the published server, then the payload's own child with an upload address of the rig's own, the same with consent written into the database, and one with Chromium's net log on. **It stops with exit code 4 and crashes nothing** when the settings it reads first allow an upload |
+| `crash.mjs` | The arms: a hidden session through the published server, the same with a window, then the payload's own child with an upload address of the rig's own, the same with consent written into the database, and one with Chromium's net log on. **It stops with exit code 4 and crashes nothing** when the settings it reads first allow an upload |
 | `trace.ps1` | Starts and stops one event trace of TCP, UDP, Winsock and name lookups, elevated |
 
 ## What keeps it off the rest of the machine
@@ -52,7 +52,7 @@ python -I run.py ... --out <second folder> --arms url,url-consent,named --config
 
 `<scratch root>` is under the user's profile and holds `browsers\chromium-<revision>`, copied
 from a provisioned root. Each of the two takes about three minutes, most of it waiting for an
-upload that would be late, and leaves gigabytes of trace that can go once it is read. Read each
+upload that would be late, and leaves a trace of 15 to 95 MB, which can go once it is read. Read each
 dump of `<first folder>\dumps` with [`dumpsig.py`](../2026-10-13-stack-profiler/dumpsig.py), which names the
 process it was taken of.
 

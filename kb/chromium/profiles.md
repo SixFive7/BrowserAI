@@ -189,11 +189,18 @@ once before the crash and again after each step:
 
 `browserai_destroy` deleted the profile and both dumps with it.
 
+**With a window it is the same**, the session repeated on 2026-12-26 with `headed: true` on a
+desktop that was never on the screen: both dumps `pending` with no upload tried at the same five
+moments, uploads not allowed, no `--url` on any crash handler and not one event of theirs in the
+trace. The first start in a new profile ran two handlers, the second of them watching the first;
+both were gone within 2 s of the crash.
+
 **Which process crashed**, read out of each dump by
 [`dumpsig.py`](../../docs/probes/2026-10-13-stack-profiler/dumpsig.py): the first is of the
 browser process, `ptype` `browser` and the browser's own pid, 3,111,184 bytes; the second is
 of the page's renderer, `ptype` `renderer`, 1,143,488 bytes. A run an hour and a half earlier
-gave 3,112,832 and 1,141,936 bytes and the same states.
+gave 3,112,832 and 1,141,936 bytes and the same states, and the session with a window
+3,510,720 and 1,115,888.
 
 **What the processes opened**, read from Windows' own event trace of TCP, UDP, Winsock and
 name lookups, by pid and by each process's own lifetime:
@@ -203,12 +210,14 @@ name lookups, by pid and by each process's own lifetime:
   each start: the rig's own page on `127.0.0.1`; two name lookups; a probe to
   `[2001:4860:4860::8888]:443` that carries no data; and one address of Google's on port 443,
   to which it sent 6,587 bytes at the first start and 11,355 at the start after the crash,
-  in all, against a dump of 3,111,184. Over the four starts of the other arms it sent 9,285
-  to 13,603 bytes there. Chromium's own net log of two of those names the address,
+  in all, against 704,890 for the compressed dump the control below sent. Over the four starts of the other arms it sent 9,285
+  to 13,603 bytes there, and 9,214 and 13,515 over the two of the session with a window. Chromium's own net log of two of those names the address,
   `www.google.com`, and what was asked of it: `/complete/s`, `/async/newtab_ogb` and, at the
   first start, `/async/ddljson`, the new-tab page's own requests, and nothing of a crash.
 - **Windows Error Reporting took nothing either**: no `Application Error` and no `Windows
-  Error Reporting` event for the crashes, and no new report folder.
+  Error Reporting` event for the crashes, and no new report folder. Read off the Application log
+  and the report folders, and the log again on 2026-12-26: 35 events between 2026-12-25 21:00Z and
+  2026-12-26 04:41Z, none during any of the four runs. No copy of that reading is in the evidence.
 
 **Why, and the two controls that show it.** Crashpad uploads when its handler was given an
 address, and when the database allows it. The session's handler has no address: Chrome for
@@ -225,11 +234,11 @@ the rig's own on `127.0.0.1`, show the rest:
 The second is what makes the rest a finding: the same browser, crashed the same way, does
 send its dump once both conditions hold, and both the server and the trace see it.
 
-⚠️ **What this does not cover.** A dump's life past the minute after the next start was not
+⚠️ **What this does not cover.** `CrashUploadTests` below reads a hidden session only. A dump's life past the minute after the next start was not
 watched; Crashpad's own retry, every 15 minutes, runs in its upload thread, which a handler
-without an address does not start (read in the source at 160.0.8195.19, not measured). Chromium's other
-uploaders, for WebRTC logs and for JavaScript errors of its own pages, share Google's crash
-address in the binary and take no minidump; they were not provoked. Firefox was not asked:
+without an address does not start (read in the source at 160.0.8195.19, not measured). Google's crash
+address, `https://clients2.google.com/cr/report`, stands in `chrome.dll`; what else in Chromium
+sends to it was not looked at or provoked. Firefox was not asked:
 no minidump of a Firefox session is known here.
 
 **What holds it**: `CrashUploadTests` starts a real session and reads the crash handler's

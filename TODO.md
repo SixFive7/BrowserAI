@@ -577,7 +577,8 @@ is named as candidates and says so.
       ([evidence](docs/evidence/2026-11-17-adopted-playwright/README.md)).
       ⚠️ *Closed 2026-12-25 by addition:* **nothing sends it anywhere.** Crashed on the
       payload's own Chrome for Testing 160.0.8195.19 instead, through the protocol's
-      `Browser.crash` and `Page.crash`, which need no profiler. Crashpad kept both dumps as
+      `Browser.crash` and `Page.crash`, which need no profiler, in a hidden session and on
+      2026-12-26 in one with a window. Crashpad kept both dumps as
       `pending` with no upload tried, after the crash and for the minute after the next start,
       and the session's crash handlers opened no connection; given an address of the rig's own
       and the database's consent, the same browser did send its dump
