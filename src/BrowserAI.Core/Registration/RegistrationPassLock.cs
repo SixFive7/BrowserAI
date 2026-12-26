@@ -51,8 +51,9 @@ namespace BrowserAI.Registration;
 /// <b>A holder that died leaves the lock free and may leave its RegisterAI running</b>, which is
 /// started outside every job so that a client's own updater outlives it. So whoever takes the
 /// lock looks for a RegisterAI of this install that still runs, holds each by its handle, and
-/// waits for it within its own bound (<see cref="ProcessBounds.RegisterAiBudget"/> at the most)
-/// before it begins. It looks every time and not only when Windows says that the last holder
+/// waits for it within its own bound, for what is left of the
+/// <see cref="ProcessBounds.RegisterAiBudget"/> a run has from its start, before it begins. One
+/// that has run for longer hangs, as one left suspended does, and is not waited for. It looks every time and not only when Windows says that the last holder
 /// died: Windows says so to a process that had the mutex open at that moment and to no other,
 /// because a mutex nobody has open is gone, and the next one of its name is new. After that
 /// nothing has to be repaired: the entries are the clients' files, RegisterAI reads each one
@@ -71,16 +72,18 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     private readonly RegistrationIntent _intent;
     private readonly TimeSpan _bound;
     private readonly ILogger _logger;
+    private readonly TimeProvider _clock;
     private readonly CancellationToken _stopping;
     private readonly long _began = Stopwatch.GetTimestamp();
     private MachineMutex? _mutex;
     private MutexHold? _hold;
 
-    private RegistrationPassLock(RegistrationIntent intent, TimeSpan bound, ILogger logger, CancellationToken stopping)
+    private RegistrationPassLock(RegistrationIntent intent, TimeSpan bound, ILogger logger, TimeProvider clock, CancellationToken stopping)
     {
         _intent = intent;
         _bound = bound;
         _logger = logger;
+        _clock = clock;
         _stopping = stopping;
     }
 
@@ -125,6 +128,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// <param name="dataRoot">The data root.</param>
     /// <param name="bound">How long another pass, and a RegisterAI one left behind, are waited for together; zero or less waits for none.</param>
     /// <param name="logger">Where a wait is said, before it begins.</param>
+    /// <param name="clock">What says how long a RegisterAI left behind has run, or <see langword="null"/> for the system's; every wait here is a real one.</param>
     /// <param name="stopping">Ends the wait: a background that stops waits for no other process.</param>
     /// <returns>The lock, which says whether it is held. Never throws.</returns>
     /// <remarks>
@@ -138,11 +142,12 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
         string dataRoot,
         TimeSpan bound,
         ILogger logger,
+        TimeProvider? clock = null,
         CancellationToken stopping = default)
     {
         ArgumentNullException.ThrowIfNull(logger);
 
-        var taking = new RegistrationPassLock(intent, bound, logger, stopping);
+        var taking = new RegistrationPassLock(intent, bound, logger, clock ?? TimeProvider.System, stopping);
 
         try
         {
@@ -178,9 +183,10 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// <returns>Whether it is open.</returns>
     /// <remarks>
     /// <b>A refusal of access is another pass's lock</b>: a mutex is there only while a process
-    /// has it open, and one made by a process that runs as administrator, which a hook of a
-    /// Setup started that way is, may not be opened by one that does not. It cannot be waited
-    /// on, so it is asked for again until it is gone. Every other refusal, a name another kind
+    /// has it open, and the rights on it name the sign-in that made it, so one made from another
+    /// sign-in of this user, by a Setup that runs as administrator there, may refuse this
+    /// process. That one was read from the rights and not run; from the same sign-in such a lock
+    /// opens. It cannot be waited on, so it is asked for again until it is gone. Every other refusal, a name another kind
     /// of object has taken for one, is one a wait does not end, and is thrown.
     /// </remarks>
     private async Task<bool> OpenAsync(string name)
@@ -266,11 +272,18 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// what is left of the bound.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>The runs of this process are left out</b>: the page reads how each client stands while
     /// a pass runs, as it did before there was a lock, and such a read changes nothing. Any
     /// other one was started by a pass that has ended without it, by an uninstall that did not
     /// wait for the lock, or by another process's read; whichever it is, it ends within
     /// RegisterAI's own budget.
+    /// </para>
+    /// <para>
+    /// <b>One that has run for longer than that hangs</b>: a RegisterAI whose starter was ended
+    /// inside its start stays suspended for good, and waiting for it at every pass would hold up
+    /// each start and each change on the page for nothing.
+    /// </para>
     /// </remarks>
     private async Task LetTheRunsLeftBehindEndAsync(string installRoot)
     {
@@ -282,12 +295,21 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
 
             foreach (var run in left.Where(run => !RegisterAiTool.StartedByThisProcess(run.ProcessId)))
             {
-                var wait = Left() < ProcessBounds.RegisterAiBudget ? Left() : ProcessBounds.RegisterAiBudget;
+                var started = DateTimeOffset.FromFileTime(run.CreatedFileTime);
+                var itsOwn = LeftOfARunSince(started);
+
+                if (itsOwn == TimeSpan.Zero)
+                {
+                    RegistrationLog.RunHangs(_logger, run.ProcessId, started, _intent);
+                    continue;
+                }
+
+                var wait = Left() < itsOwn ? Left() : itsOwn;
 
                 MetAnother = true;
-                RegistrationLog.RunLeftBehind(_logger, run.ProcessId, DateTimeOffset.FromFileTime(run.CreatedFileTime), _intent, Math.Max(0, wait.TotalSeconds));
+                RegistrationLog.RunLeftBehind(_logger, run.ProcessId, started, _intent, wait.TotalSeconds);
 
-                if (!await HandleWaits.WhenSignaledAsync(run, wait > TimeSpan.Zero ? wait : TimeSpan.Zero, _stopping).ConfigureAwait(false))
+                if (!await HandleWaits.WhenSignaledAsync(run, wait, _stopping).ConfigureAwait(false))
                 {
                     RegistrationLog.RunOutlastsTheWait(_logger, run.ProcessId, _intent);
                 }
@@ -312,6 +334,16 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
                 run.Dispose();
             }
         }
+    }
+
+    /// <summary>What a run that began then has left of the longest one may take: nothing when it has had all of it, and the whole when the clock was set back since.</summary>
+    private TimeSpan LeftOfARunSince(DateTimeOffset started)
+    {
+        var ran = _clock.GetUtcNow() - started;
+
+        return ran <= TimeSpan.Zero ? ProcessBounds.RegisterAiBudget
+            : ran < ProcessBounds.RegisterAiBudget ? ProcessBounds.RegisterAiBudget - ran
+            : TimeSpan.Zero;
     }
 
     /// <summary>How long this call has run.</summary>

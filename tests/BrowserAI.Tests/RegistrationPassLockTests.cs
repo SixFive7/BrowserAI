@@ -347,7 +347,7 @@ internal sealed partial class RegistrationPassLockTests
 
         await using var other = await HeldByAnotherAsync(install.Path, data.Path);
 
-        var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TestDefaults.InProcessHang, log.CreateLogger("lock"), stopping.Token);
+        var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TestDefaults.InProcessHang, log.CreateLogger("lock"), stopping: stopping.Token);
 
         await BackgroundServerRig.WaitUntilAsync(() => Waits(log) > 0 || taking.IsCompleted, "the lock was neither waited for nor answered");
         await stopping.CancelAsync();

@@ -335,7 +335,8 @@ starts it outside every job, so that a client's own updater can outlive a run. A
 therefore let go of the lock while its RegisterAI still worked. Windows says that a mutex was
 abandoned only to a process that had it open at that moment: once nobody has it open it is
 gone, and the next one of its name is new. So whoever takes the lock looks for every
-`RegisterAI.exe` of the install that it did not start itself, and waits for each.
+`RegisterAI.exe` of the install that it did not start itself, and waits for each until 32 s
+after it started, the longest a run may take. One older than that hangs, and is left alone.
 
 **What stays**: a background that starts during an install over an install is ended by
 Setup after the hook, and a silent install starts no other, so BrowserAI runs again at the

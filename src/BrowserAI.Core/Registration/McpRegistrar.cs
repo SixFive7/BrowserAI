@@ -1037,6 +1037,17 @@ internal static partial class RegistrationLog
         Message = "The RegisterAI with pid {ProcessId} still runs, and this set-up ({Intent}) goes on without waiting any longer. If it changes a client's entry after this, BrowserAI's next start makes that entry follow BrowserAI's settings.")]
     public static partial void RunOutlastsTheWait(ILogger logger, int processId, RegistrationIntent intent);
 
+    /// <summary>A RegisterAI of this install that has run for longer than one may, and is not waited for.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="processId">Its pid.</param>
+    /// <param name="started">When it started.</param>
+    /// <param name="intent">What this pass is for.</param>
+    [LoggerMessage(
+        EventId = 33,
+        Level = LogLevel.Warning,
+        Message = "A RegisterAI of this install that started {Started:o} (pid {ProcessId}) should have ended long ago, so it hangs, and this set-up ({Intent}) does not wait for it.")]
+    public static partial void RunHangs(ILogger logger, int processId, DateTimeOffset started, RegistrationIntent intent);
+
     /// <summary>Whether another RegisterAI runs could not be read.</summary>
     /// <param name="logger">The logger.</param>
     /// <param name="intent">What this pass is for.</param>

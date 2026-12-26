@@ -364,7 +364,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
             }
 
 #pragma warning disable CA2000 // The entry this answers with disposes it, and the finally below when there is none, by an await the rule's dataflow does not follow.
-            held = await RegistrationPassLock.TakeAsync(intent, root, _dataRoot, _passWait, _logger, _stopping.Token).ConfigureAwait(false);
+            held = await RegistrationPassLock.TakeAsync(intent, root, _dataRoot, _passWait, _logger, _clock, _stopping.Token).ConfigureAwait(false);
 #pragma warning restore CA2000
 
             if (held.Held)

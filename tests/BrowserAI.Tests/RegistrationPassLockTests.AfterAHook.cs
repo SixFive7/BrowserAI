@@ -250,6 +250,45 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
+    /// A RegisterAI that has run for longer than one may hangs, as one left suspended does, and
+    /// keeps no pass waiting; a moment before that it still does.
+    /// </summary>
+    /// <remarks>
+    /// The run's age is the arm's clock's to give. Red against a lock that waited for each
+    /// RegisterAI it met: every start and every change on the page waited for one that never ends.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARegisterAiThatHangsKeepsNoPassWaiting()
+    {
+        using var install = await ScratchDirectory.CreateAsync("pass-lock-hangs");
+        using var data = await ScratchDirectory.CreateAsync("pass-lock-hangs-data");
+        using var log = new CapturingLoggerProvider();
+        using var scope = new JobObjectScope();
+
+        var run = await PlantedProcess.StartAtAsync(scope, RegisterAiTool.In(install.Path));
+        var clock = new ManualClock();
+
+        clock.Advance(DateTimeOffset.FromFileTime(ProcessIdentity.CreationTimeOf(run.Id)) + ProcessBounds.RegisterAiBudget - TimeSpan.FromTicks(ManualClock.OneTick) - clock.GetUtcNow());
+
+        await using (var met = await RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TimeSpan.Zero, log.CreateLogger("lock"), clock: clock))
+        {
+            await Assert.That(met.Held).IsTrue();
+            await Assert.That(met.MetAnother).IsTrue().Because("it still had a moment of its time");
+        }
+
+        clock.AdvanceTicks(ManualClock.OneTick);
+
+        await using var taken = await RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TimeSpan.Zero, log.CreateLogger("lock"), clock: clock);
+
+        await Assert.That(taken.Held).IsTrue();
+        await Assert.That(taken.MetAnother).IsFalse();
+        await Assert.That(taken.Waited).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(Says(log, "so it hangs")).IsTrue();
+        await Assert.That(run.HasExited).IsFalse();
+    }
+
+    /// <summary>
     /// A run of RegisterAI this process started itself keeps no pass of it waiting: the page
     /// reads how each client stands while a pass runs.
     /// </summary>
