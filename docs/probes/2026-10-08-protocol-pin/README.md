@@ -41,6 +41,11 @@ tools/list: 72 tools; error: None
 exit 0
 ```
 
+⚠️ *Added 2026-12-25 by addition:* **a BrowserAI built since that day answers
+`server/discover` at `2026-07-28`** with a result naming that revision, where the output above
+has the `-32022` of the pin
+([kb](../../../kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
+
 ⚠️ **`opening.py` starts a BrowserAI server**, which starts its own child and
 sweeps the shared app root for strays, so on this machine it runs under the
 suite lock. It starts no browser.

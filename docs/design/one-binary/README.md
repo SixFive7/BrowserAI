@@ -762,6 +762,23 @@ build list (2026-10-08T13:34:04Z). The nearest he came (2026-10-07T14:53:32Z):
 | Implement 2026-07-28 as part of this build (the recommendation of 2026-10-04, "e as part of the one-binary build") | A second protocol on the relay's path in the same build that introduces the relay |
 | `null` upward, whatever the caller asks for, as `ARCHITECTURE.md` had it | Claude Code's new opening request then reaches a relay that does not implement it |
 
+⚠️ *Added 2026-12-25 by addition:* **the later build is that day's, and the relay offers both.**
+A client that opens with `initialize` meets the relay this document describes, byte for byte.
+One that opens without it is served at `2026-07-28` by the same relay, and what this design
+hangs on `initialize` hangs there on the first request that says who sent it:
+
+- **The greeting.** The relay writes the `initialize` it introduces its client to a background
+  with, from the client's own `clientInfo`, at `2025-11-25`, which the background speaks.
+- **Q261 b's question** is asked once in the relay's life, because there is no second
+  handshake to count from.
+- **`ping`** has no counterpart, so every request restarts the countdown (U1), and a client
+  that goes is known by its closed input, as before.
+- **The update agreement** (U1, H1) counts no subscription as a call in flight, and the
+  relay's end answers each open one.
+
+The alternatives, with the reason each was not taken, are in
+[the decision](../../../DECISIONS.md#the-mcp-revision-2026-07-28-served-2026-12-25).
+
 ### Session open, close, idle, resume and takeover
 
 **Option c's behaviour as built and amended on 2026-10-04, now inside the background,

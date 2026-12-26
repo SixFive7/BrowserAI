@@ -1052,8 +1052,23 @@ the only onboarding-named variable in the bundle is a force-**on**, and the
 published documentation does not document the marker at all -- so the key is
 `[FLOATS]` against somebody else's self-updating binary.
 
-⚠️ **A Claude Code the suite starts opens with `initialize`, and a person's opens
-with `server/discover` at `2026-07-28` -- *added 2026-10-08*.** From 2026-09-30 the
+⚠️ **A Claude Code and a Codex the suite starts open with `server/discover` at `2026-07-28`,
+as a person's do, and the suite runs each at the older revision as well -- *corrected
+2026-12-25 @ Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 (previously "A Claude Code
+the suite starts opens with `initialize`, and a person's opens with `server/discover` at
+`2026-07-28`", which the paragraph after this one is the record of)*.** BrowserAI serves both
+since that day. `ProtocolSplitTests.BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered`
+sends the published binary each opening, a list and a call; the two `ClientReconnectTests`
+arms that drive a client through the rig's `shim.js` run it left to itself and told to use
+the older revision, `MCP_PROTOCOL_NEGOTIATION=legacy` for Claude Code and
+`CODEX_MCP_PROTOCOL_VERSION` in the server's own `env` for Codex, and each run asserts how
+the client opened before anything else. **So a client that changes what it does by itself
+turns those arms red**, and
+[the kb](kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25) says how to measure what
+it does now. `Harness/ClientRun` takes both variables out of the environment it inherits.
+
+⚠️ **The record of 2026-10-08: a Claude Code the suite starts opens with `initialize`, and a
+person's opens with `server/discover` at `2026-07-28`.** From 2026-09-30 the
 maintainer's own sessions opened the new way and the installed 1.1.0 failed 145 of
 153 of them, while every run under a scratch `CLAUDE_CONFIG_DIR` still opened with
 `initialize`, so no arm saw it
