@@ -15,7 +15,8 @@
 // page is told. Tabs alternate between one left alone and one whose own link was followed first.
 //
 // Nothing drives the browser and no debugging port is open: a tab counts as closed when its page
-// said it was leaving and was never heard again, and as kept when it is still heard.
+// said it was leaving and was not heard after the second that followed, and as kept when it is
+// still heard.
 
 import http from 'node:http';
 import { spawn } from 'node:child_process';
@@ -76,7 +77,7 @@ async function until(ms, read) {
 // one argument (EnsureCommandlineSafe in its toolkit/xre/CmdLineAndEnvUtils.h), so -osint is left out.
 const FIRST = { chromium: [`--user-data-dir=${profile}`], firefox: ['-profile', profile] }[family];
 const HANDED = { chromium: (to) => ['--single-argument', to], firefox: (to) => ['-url', to] }[family];
-const start = (more) => spawn(program, [...FIRST, ...more], { stdio: 'ignore', windowsHide: false });
+const start = (more) => spawn(program, [...FIRST, ...more], { stdio: 'ignore', windowsHide: true });
 
 mkdirSync(profile, { recursive: true });
 // A Chrome for Testing that was never started before opens a welcome window and loads no page until it

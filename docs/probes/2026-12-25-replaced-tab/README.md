@@ -68,7 +68,7 @@ once a second that it is there, and says when it leaves. It writes one line a ta
 | Field | What it says |
 |---|---|
 | `followed`, `history` | Whether the tab's link was followed, and the tab's `history.length` |
-| `outcome` | `closed`: the page said it was leaving once it was told, and was never heard again. `kept`: it said no such thing and was heard on. Anything else is `unclear` |
+| `outcome` | Over the 4.5 s after the page was told. `closed`: it said it was leaving, and nothing was heard from it after the first second. `kept`: it said no such thing and was heard on. Anything else is `unclear` |
 | `second` | The exit code of the second start that opened the newer tab, and after how many milliseconds it ended |
 
 After the tabs it writes which of them are still heard, `openAtTheEnd`; which processes

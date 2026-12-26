@@ -129,11 +129,13 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       and in Firefox, and
       [the kb](kb/playwright/tools-and-artifacts.md) says what was measured
       first.*
-      **The check as it was prepared on 2026-12-26: three clicks by a person, no
-      longer needed since the measurement below.** The page asks to close and
-      says a sentence when the browser refuses, and `v2.0.0` does the same, so an
-      installed 2.0.0 can answer it. In Firefox a replaced tab closed both ways
-      the suite opens one
+      **The check as it was prepared on 2026-12-26: three clicks by a person.**
+      *Corrected later that day (previously "The one check left, prepared
+      2026-12-26: three clicks by a person."): the measurement in the last
+      paragraph took its place, and nobody has to make it.* The page asks to
+      close and says a sentence when the browser refuses, and `v2.0.0` does the
+      same, so an installed 2.0.0 can answer it. In Firefox a replaced tab closed
+      both ways the suite opens one
       ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03)).
       1. *Before*: Chrome, Edge or another Chromium browser is Windows' default
          browser, and no BrowserAI tab is open.
@@ -165,9 +167,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       registered command, and a browser that is already running takes the address
       over from that second start. Made on scratch profiles, with windows on a
       desktop nobody sees: the older tab closed every time it had been left alone,
-      12 of 12 in each provisioned Chromium and 6 of 6 in the provisioned Firefox,
-      and stayed every time one of its links had been followed, 12 of 12, 12 of 12
-      and 6 of 6 ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
+      14 of 14 in each provisioned Chromium and 8 of 8 in the provisioned Firefox,
+      and stayed every time one of its links had been followed, 14 of 14, 14 of 14
+      and 8 of 8 ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
       [evidence](docs/evidence/2026-12-26-replaced-tab/README.md)). So one tab
       after the second click and two after the third are still what is expected.
       **What was not seen**: Windows' own step from the click to that command, and
