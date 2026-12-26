@@ -644,6 +644,15 @@ internal static class BrowserConfiguration
     /// <c>Accept-Language</c> shows an agent something a person at the same
     /// desk would never see. The argument overrides it for a caller who is
     /// deliberately testing another market.
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-26 by addition</i>: at Chrome for Testing
+    /// 160.0.8195.19 the provisioned Chromium's own default is <b>not</b>
+    /// <c>en-US</c> but the display languages set in Windows, as a list, and it is
+    /// the Firefox build that answers <c>en-US</c>. What this property gives is
+    /// the region's locale, alone, which a plainly started Chromium on the same
+    /// machine sends only where the two happen to agree
+    /// ([kb](../../../kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
+    /// </para>
     /// </remarks>
     public static string HostLocale { get; } = CultureInfo.CurrentCulture.Name is { Length: > 0 } name
         ? name
@@ -667,6 +676,13 @@ internal static class BrowserConfiguration
     /// a Windows identifier written into the config would fail the launch and
     /// not degrade. An absent key is upstream's own default, which is the
     /// machine's UTC offset -- imperfect, and not a failure.
+    /// </para>
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-26 by addition</i>: without the key both families
+    /// report the zone by its name, and by the name of the region set in Windows.
+    /// This conversion is made without the region, so for 193 of the pairs of a
+    /// Windows zone and a region it gives another name than the browser would
+    /// ([kb](../../../kb/chromium/fingerprinting.md#the-time-zone-and-why-it-can-differ)).
     /// </para>
     /// </remarks>
     public static string? HostTimeZone { get; } =
