@@ -10,6 +10,7 @@ using BrowserAI.Hosting;
 using BrowserAI.Registration;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using BrowserAI.Updates;
 
 namespace BrowserAI.Tests;
 
@@ -65,10 +66,17 @@ internal sealed partial class RealInstallerTests
     /// the run's own HTML report carries for a passed arm too.
     /// </para>
     /// <para>
-    /// <b>Watched red on 2026-12-26</b>, against a pack whose background closes the browser of
-    /// a client that went: the second client, the Codex that is closed, was refused its read.
-    /// Another plant left it green, and has to: a relay that ignores the end of its input, so
-    /// that the Claude Code that finishes ends its server with its own kill.
+    /// <b>Watched red four times on 2026-12-26</b>, each against a pack with one thing planted
+    /// in it. A background that closes the browser of a client that went: the second client,
+    /// the Codex that is closed, was refused its read. One that loads the page again in the same
+    /// browser: that client found nothing in the page's memory. One that loads the page once
+    /// more in a second tab, beside the one the clients hand on: every client found its value,
+    /// and the site had been asked for the page five times. And an install whose RegisterAI
+    /// gives no answer in time, to the install hook and to the background alike: the arm failed
+    /// as soon as the background's pass had ended, with what both had recorded.
+    /// Another plant left it green, and has to: with a relay that ignores the end of its input,
+    /// the server of the Claude Code that finishes ended without recording an end of its input.
+    /// Whether Claude Code's own kill or the end of its job took it was not read.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -94,10 +102,13 @@ internal sealed partial class RealInstallerTests
 
         var background = await TheSchedulersBackgroundAsync(install, StartedByTheSuite);
 
-        // Waited for and not read once: the install hook registers BrowserAI within a budget,
-        // and on a machine too busy for it the background's own pass at its start does.
-        await Assert.That(await WaitForAsync(() => BothClientsStartAsync(install))).IsTrue()
-            .Because($"the install hook or the background registers BrowserAI with both clients. {await install.EvidenceAsync()}");
+        // The install hook registers BrowserAI within a budget, and on a machine too busy for
+        // it the background's own pass does. A background makes one pass, at its start, so once
+        // that has ended there is nothing left to wait for.
+        _ = await WaitForAsync(async () => await BothClientsStartAsync(install) || await ThePassEndedAsync(install, background));
+
+        await Assert.That(await BothClientsStartAsync(install)).IsTrue()
+            .Because($"the install hook or the background's pass registers BrowserAI with both clients. {await RegistrationSaidAsync(install)}");
 
         using var site = LoopbackSite.Start();
         using var sessions = await ScratchDirectory.CreateAsync("real-clients-session");
@@ -248,6 +259,36 @@ internal sealed partial class RealInstallerTests
         }
     }
 
+    /// <summary>
+    /// The records a background's pass over the clients' entries ends with, by the numbers
+    /// <c>RegistrationLog</c> gives them: nothing had to change or could, or the settings were
+    /// not followed, or the pass threw; and after a pass that ran, how each client stands, the
+    /// last of them Codex.
+    /// </summary>
+    private static readonly Regex APassEnded = new(@"BrowserAI\.Registration\[(?:8|10|17|18|19|23|24)\]|BrowserAI\.Registration\[9\] .*: codex=");
+
+    /// <summary>Whether the pass the background makes at its start has ended, whatever came of it.</summary>
+    /// <param name="install">The install.</param>
+    /// <param name="background">The background.</param>
+    /// <returns>Whether it has.</returns>
+    private static async Task<bool> ThePassEndedAsync(SuiteInstall install, BackgroundRecordState background) =>
+        APassEnded.IsMatch(await BackgroundSaidAsync(install, background));
+
+    /// <summary>What the install hook and the background recorded about the registration, for a failure message.</summary>
+    /// <param name="install">The install.</param>
+    /// <returns>Their records, the hook's first.</returns>
+    private static async Task<string> RegistrationSaidAsync(SuiteInstall install)
+    {
+        var said = new List<string>();
+
+        foreach (var file in Directory.EnumerateFiles(new LocalAppDataPaths(install.DataRoot).LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal))
+        {
+            said.AddRange((await ReadSharedAsync(file)).Split('\n').Where(line => line.Contains("BrowserAI.Registration[", StringComparison.Ordinal)).Select(line => line.TrimEnd('\r')));
+        }
+
+        return $"{Environment.NewLine}--- what the hook and the background recorded about it ---{Environment.NewLine}{string.Join(Environment.NewLine, said)}";
+    }
+
     /// <summary>What a read answers of a page no client has left a value in.</summary>
     private const string FoundNothing = "found: nothing";
 
@@ -286,7 +327,14 @@ internal sealed partial class RealInstallerTests
     /// </para>
     /// <para>
     /// <b><c>MCP_TIMEOUT</c> is the suite's hang detector</b>, so a slow start of the server
-    /// is waited for and does not leave the client without BrowserAI's tools.
+    /// is waited for and does not leave the client without BrowserAI's tools. Seen 2026-12-26
+    /// with a stand-in that answers after 40 s: the client's first request waited for it and
+    /// carried its tool, and without the variable it went out after some 30 s with none.
+    /// </para>
+    /// <para>
+    /// <b>The two variables the installer was given are taken out of its environment</b>, as
+    /// they are for every other client of the install: the server has to find its data root
+    /// from the entry's own arguments, or the arm would pass on what a person's client lacks.
     /// </para>
     /// </remarks>
     /// <param name="claude">The client.</param>
@@ -329,14 +377,18 @@ internal sealed partial class RealInstallerTests
             "--output-format", "stream-json",
             "--verbose",
             "Work in the BrowserAI session.",
-        ]);
+        ],
+        without: [BrowserAiPaths.AppRootOverride, UpdateConfiguration.FeedVariable]);
     }
 
     /// <summary>Starts a real Codex app-server over the home the install hook registered BrowserAI in.</summary>
     /// <remarks>
     /// The settings are given on its command line, so the home holds the hook's registration
     /// and nothing the arm wrote. The budget of zero keeps the repository's instruction files
-    /// out of the client, whose working folder is inside the repository.
+    /// out of the client, whose working folder is inside the repository. The limit on a
+    /// server's start is the suite's hang detector and is laid over the entry, whose command
+    /// and arguments stay the hook's: without it Codex gives a server 30 s, twice, and then
+    /// answers the call with an error, seen 2026-12-26 with a stand-in that answers after 40 s.
     /// </remarks>
     /// <param name="codex">The client.</param>
     /// <param name="install">The install.</param>
@@ -359,6 +411,7 @@ internal sealed partial class RealInstallerTests
                 "-c", "approval_policy=\"never\"",
                 "-c", "sandbox_mode=\"read-only\"",
                 "-c", "project_doc_max_bytes=0",
+                "-c", $"mcp_servers.{McpRegistrar.ServerName}.startup_timeout_sec={TestDefaults.ProcessHang.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}",
                 "app-server", "--listen", "stdio://",
             ],
             Directory.CreateDirectory(Path.Combine(install.Logs, label)).FullName,

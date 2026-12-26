@@ -105,12 +105,14 @@ internal sealed class ClientRun : IDisposable
     /// <param name="workingDirectory">Where, and where its streams' files go.</param>
     /// <param name="environment">What to add to the inherited environment.</param>
     /// <param name="arguments">Its arguments.</param>
+    /// <param name="without">What to take out of the inherited environment, beside what makes a client a nested one.</param>
     /// <returns>The run. Disposing it ends the process and everything it started.</returns>
     public static async Task<ClientRun> StartAsync(
         string executable,
         string workingDirectory,
         IReadOnlyDictionary<string, string> environment,
-        IReadOnlyList<string> arguments)
+        IReadOnlyList<string> arguments,
+        IReadOnlyList<string>? without = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(workingDirectory);
@@ -121,7 +123,7 @@ internal sealed class ClientRun : IDisposable
         // the variables that would make the client a nested one.
         var block = PublishedSlice.InheritedEnvironment();
 
-        foreach (var inherited in ParentClientVariables)
+        foreach (var inherited in ParentClientVariables.Concat(without ?? []))
         {
             _ = block.Remove(inherited);
         }

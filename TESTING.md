@@ -704,19 +704,27 @@ clients**, `RealInstallerTests.ASessionGoesFromOneRealClientToTheNextWithItsPage
 in `RealInstallerTests.Clients.cs`. The task runs as at sign-in, and one session then goes
 from a real Claude Code that finishes, to a real Codex that is closed, to a Claude Code
 killed in the middle of a turn, to a Codex that is killed, and to a last relay of the
-suite's own. Each client starts the server the install hook registered in its scratch home,
-reads the value the client before it left in the page's own memory and leaves its own, so a
-page that was loaded again or a browser that was closed and reopened is told from the one
-that was left. The arm needs `claude.exe` and a Codex CLI beside the installer and is
-skipped without either. Claude Code's model is the arm itself, through
-`Harness/ScriptedModel`, which holds each turn until the arm answers it: the client that is
-killed is killed while its turn is open, and no length of time decides whether it was
-working. **What a client's end does to a session on the published slice, without an
-install, is `BackgroundProcessTests`' own arm**,
-`HoweverAClientEndsItsServerTheSessionsBrowserPageAndProfileAreAsTheyWere`, once for each of
-three ends: the tree kill by parent links, the end of input, and the job's termination. It
-also closes and reopens the session and reads the cookie and the `localStorage` entry of
-the client's last call out of the profile.
+suite's own. Each client starts the server the install registered: Codex over the
+scratch home the installer was given, and Claude Code from a copy of the entry in its
+scratch home, handed over with `--mcp-config` and `--strict-mcp-config` beside a home of
+its own, because the arm's folder is inside this repository, whose own project servers
+it must not start. So the arm holds what the entry says and how the client ends what it
+starts, and not that Claude Code finds the entry at user scope by itself. Each client
+reads the value the client before it left in the page's own memory and leaves its own,
+so a page that was loaded again or a browser that was closed and reopened is told from
+the one that was left. The arm needs `claude.exe` and a Codex CLI beside the installer
+and is skipped without either. A registration the install hook had no time for is the
+background's to make, in the one pass it makes at its start; the arm waits for the
+entries or for the end of that pass, and fails with what both recorded. Claude Code's
+model is the arm itself, through `Harness/ScriptedModel`, which holds each turn until
+the arm answers it: the client that is killed is killed while its turn is open, and no
+length of time decides whether it was working. **What a client's end does to a session
+on the published slice, without an install, is `BackgroundProcessTests`' own arm**,
+`HoweverAClientEndsItsServerTheSessionsBrowserPageAndProfileAreAsTheyWere`, once for
+each of three ends: the tree kill by parent links, the end of input, and the job's
+termination. It also closes and reopens the session and reads out of the profile the
+cookie and the `localStorage` entry of the client's last call, and a cookie the next
+client set in the call before the close, which only a clean close has on disk.
 
 ### The two spellings are forced, and the run says which one it got
 
