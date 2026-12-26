@@ -62,6 +62,9 @@ internal sealed class ChildConnection : IAsyncDisposable
     /// </summary>
     private readonly int _ownProcesses;
 
+    /// <summary>Set once the child has ended, for whoever ends it while it is being ended.</summary>
+    private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private long _requests;
     private int _disposed;
 
@@ -406,19 +409,34 @@ internal sealed class ChildConnection : IAsyncDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// ⚠️ <b>Every caller returns once the child has ended, since 2026-12-26</b> (previously
+    /// only the first, and any other returned at once). A caller that leaves its close leaves
+    /// the end of the child behind it, and a destroy or a resume that comes meanwhile is about
+    /// to delete or open what the child's tree still holds. A failure is the first caller's
+    /// alone.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) is not 0)
         {
+            await _ended.Task.ConfigureAwait(false);
             return;
         }
 
-        await _progressRelay.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            await _progressRelay.DisposeAsync().ConfigureAwait(false);
 
-        // Disposing the client closes the transport, which closes the child's
-        // stdin -- upstream's own graceful teardown path -- and then closes the
-        // job handle, which is what guarantees no browser is left behind.
-        await _client.DisposeAsync().ConfigureAwait(false);
+            // Disposing the client closes the transport, which closes the child's
+            // stdin -- upstream's own graceful teardown path -- and then closes the
+            // job handle, which is what guarantees no browser is left behind.
+            await _client.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = _ended.TrySetResult();
+        }
     }
 
     private VerbatimPayload? TakePayload(RequestId childId, bool wantError) =>

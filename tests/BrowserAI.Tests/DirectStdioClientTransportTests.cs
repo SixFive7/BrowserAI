@@ -6,8 +6,12 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
+using BrowserAI.Proxy;
+using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Tests;
@@ -315,6 +319,62 @@ internal sealed class DirectStdioClientTransportTests
         await letGo;
 
         await Assert.That(gone).IsTrue().Because("a process of the tree that is still ending can have a file open that the teardown's caller is about to delete");
+    }
+
+    /// <summary>
+    /// Whoever ends a child that is being ended already returns once that end is over, and not
+    /// at once.
+    /// </summary>
+    /// <remarks>
+    /// <b>The defect</b>, read in the code on 2026-12-26: a caller that leaves its close leaves
+    /// the end of the child behind it, and the destroy that follows found the child being ended,
+    /// took that for ended, and went on to delete. Watched red against that. The child is the
+    /// real one, with no browser started.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASecondEndOfAChildReturnsOnceTheFirstIsOver()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var scratch = await ScratchDirectory.CreateAsync("child-ended-twice");
+        var work = Path.Combine(scratch.Path, "work");
+        _ = Directory.CreateDirectory(work);
+
+        var options = await ChildLaunch.CreateAsync(
+            RepositoryPayload.Layout,
+            BrowserAiPaths.BrowsersDirectory,
+            work,
+            Path.Combine(work, "playwright-mcp.config.json"),
+            BrowserConfiguration.Generate(new BrowserConfigurationRequest
+            {
+                Browser = ProvisionedBrowsers.Chromium,
+                Headless = true,
+                UserDataDirectory = Path.Combine(work, SessionLayout.ProfileFolderName),
+                OutputDirectory = Path.Combine(work, SessionLayout.OutputFolderName),
+                DownloadsDirectory = Path.Combine(work, SessionLayout.DownloadsFolderName),
+                Capabilities = BrowserConfiguration.GrantedCapabilities,
+            }),
+            name: "playwright-mcp[ended-twice]");
+
+        await using var child = await ChildConnection.ConnectAsync(
+            new DirectStdioClientTransport(options, NullLoggerFactory.Instance),
+            NullLoggerFactory.Instance,
+            "ended-twice/",
+            (_, _) => ValueTask.CompletedTask);
+        using var held = await HeldAtItsEnd.StartAsync(child.Job!, scratch.Path);
+
+        var first = child.DisposeAsync().AsTask();
+        await held.IsEndingAsync();
+
+        var second = child.DisposeAsync().AsTask();
+        var letGo = held.LetGoInAMomentAsync();
+        await second;
+        var gone = await held.IsGoneAsync();
+        await letGo;
+        await first;
+
+        await Assert.That(gone).IsTrue().Because("the second caller is about to delete or open what the child's tree still holds");
     }
 
     /// <summary>
