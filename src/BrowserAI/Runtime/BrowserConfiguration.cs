@@ -647,8 +647,8 @@ internal static class BrowserConfiguration
     /// <para>
     /// ⚠️ <i>Corrected 2026-12-26 by addition</i>: at Chrome for Testing
     /// 160.0.8195.19 the provisioned Chromium's own default is <b>not</b>
-    /// <c>en-US</c> but the display languages set in Windows, as a list, and it is
-    /// the Firefox build that answers <c>en-US</c>. What this property gives is
+    /// <c>en-US</c> but the list Chromium has for its interface language, which is
+    /// that of Windows, and it is the Firefox build that answers <c>en-US</c>. What this property gives is
     /// the region's locale, alone, which a plainly started Chromium on the same
     /// machine sends only where the two happen to agree
     /// ([kb](../../../kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
