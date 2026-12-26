@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using BrowserAI.App;
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 using BrowserAI.Logging;
 using BrowserAI.Protocol;
 using BrowserAI.Sessions;
@@ -122,6 +123,7 @@ internal sealed class InheritedEnvironmentTests
         var workingDirectory = Environment.CurrentDirectory;
         var sqlite = Sqlite.Version;
         var sqliteBuild = Sqlite.BuildReport;
+        var priority = ProcessPriority.Report;
         var pipe = PublishedBackground.NewPipeName();
         var record = Path.Combine(data.Path, "background", "record.json");
 
@@ -130,7 +132,7 @@ internal sealed class InheritedEnvironmentTests
             var startup = log.Factory.CreateLogger("BrowserAI.Startup");
             var background = log.Factory.CreateLogger("BrowserAI.Background");
 
-            StartupLog.Started(startup, BuildVersion.Current, Environment.ProcessId, image, workingDirectory, sqlite, sqliteBuild);
+            StartupLog.Started(startup, BuildVersion.Current, Environment.ProcessId, image, workingDirectory, sqlite, sqliteBuild, priority);
             var how = Program.HowStarted(PersonStart.StartedByPerson);
 
             BackgroundLog.Started(background, pipe, how, record);

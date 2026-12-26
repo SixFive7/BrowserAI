@@ -174,11 +174,19 @@ internal static partial class Program
     /// it, because <c>Run()</c> clears them, and cleared from this process after
     /// it (<see cref="App.Program.ClearTheInstallersOwnVariables"/>).
     /// </para>
+    /// <para>
+    /// ⚠️ <b>And before the hooks, this process lowers itself, since 2026-12-26</b>
+    /// (<see cref="ProcessPriority.Lower"/>): it is the first thing any BrowserAI does, so a
+    /// background, a client's relay, a hook, a person's start and everything they start are
+    /// at Below Normal and Low whatever started this process.
+    /// </para>
     /// </remarks>
     /// <param name="args">The command line.</param>
     /// <returns>The exit code of the job the arguments named.</returns>
     private static async Task<int> Main(string[] args)
     {
+        ProcessPriority.Lower();
+
         args ??= [];
 
         var firstRun = VelopackStartup.StartedByTheInstaller();
@@ -332,7 +340,11 @@ internal static partial class Program
             // the record is not stored in SQLite yet and a startup that died
             // over a storage question nothing has asked would be refusing on
             // behalf of a phase that has not happened.
-            Sqlite.BuildReport);
+            Sqlite.BuildReport,
+
+            // What Windows says this process has, read back and not what Main asked for: a
+            // process that could not lower itself says so here and nowhere else.
+            ProcessPriority.Report);
 
         foreach (var (level, message, failure) in velopack)
         {
@@ -548,11 +560,12 @@ internal static partial class StartupLog
     /// Whether that SQLite carries the compile-time options this tree intends,
     /// and what is missing when it does not.
     /// </param>
+    /// <param name="priority">The processor and disk priority this process has, as Windows gives them.</param>
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,
-        Message = "BrowserAI {Version} started. pid={ProcessId} image={ImagePath} cwd={WorkingDirectory} sqlite={Sqlite} sqliteBuild={SqliteBuild}")]
-    public static partial void Started(ILogger logger, string version, int processId, string imagePath, string workingDirectory, string sqlite, string sqliteBuild);
+        Message = "BrowserAI {Version} started. pid={ProcessId} image={ImagePath} cwd={WorkingDirectory} sqlite={Sqlite} sqliteBuild={SqliteBuild} priority={Priority}")]
+    public static partial void Started(ILogger logger, string version, int processId, string imagePath, string workingDirectory, string sqlite, string sqliteBuild, string priority);
 
     [LoggerMessage(
         EventId = 2,

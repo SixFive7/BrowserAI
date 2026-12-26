@@ -1,0 +1,502 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json.Nodes;
+using BrowserAI.Coordination;
+using BrowserAI.Interop;
+using BrowserAI.Sessions;
+using BrowserAI.TestProbe;
+using BrowserAI.Tests.Harness;
+
+namespace BrowserAI.Tests;
+
+/// <summary>
+/// BrowserAI and everything it starts run at Below Normal processor priority and Low
+/// disk (I/O) priority, whatever level the program that started BrowserAI has.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The maintainer's requirement of 2026-12-25, in his words verbatim:</b> <i>"its
+/// product should be build such that all ai driven browsers (the entire goal of the
+/// project) and everything around them should run under low prio as part of the
+/// product."</i> The level, Below Normal and Low, is the build's choice, for his review.
+/// </para>
+/// <para>
+/// <b>Every arm starts the product from a process at Normal in both</b>
+/// (<see cref="LauncherProbe.RunAtNormalAsync"/>), because a child inherits both levels
+/// and the suite can itself have been started low. What a process has is read by
+/// <see cref="PriorityProbe"/>, whose declarations are the suite's own.
+/// </para>
+/// </remarks>
+[NotInParallel(nameof(LowPriorityTests))]
+internal sealed class LowPriorityTests
+{
+    /// <summary>
+    /// How long a browser is left alone before its processes are read a second time.
+    /// </summary>
+    private static readonly TimeSpan Later = TimeSpan.FromSeconds(5);
+
+    private static string Probe { get; } = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
+
+    /// <summary>
+    /// With a Chromium and a Firefox open, each through a relay of its own, every process
+    /// of the background's tree and of both relays' is at Below Normal and Low or lower:
+    /// at once, some seconds later, and again after the background was ended and started
+    /// anew.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryProcessAroundABrowserIsLowHoweverHighItsStarterIs()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+        await SuiteEnvironment.RequireProvisionedChromiumAsync();
+        await SuiteEnvironment.RequireProvisionedFirefoxAsync();
+        PublishedSlice.EnsureFresh();
+
+        using var scratch = await ScratchDirectory.CreateAsync("low-priority");
+
+        var pipe = PublishedBackground.NewPipeName();
+        var readings = new List<Reading>();
+        var background = await Started.BackgroundAsync(scratch.Path, pipe, "background-1");
+
+        try
+        {
+            await using var chromium = await RelayAsync(scratch.Path, pipe, "relay-chromium");
+            await using var firefox = await RelayAsync(scratch.Path, pipe, "relay-firefox");
+
+            await Task.WhenAll(
+                OpenAsync(chromium.Client, scratch.Path, "chromium", SessionToolSurface.Init),
+                OpenAsync(firefox.Client, scratch.Path, "firefox", SessionToolSurface.Init));
+
+            readings.AddRange(ReadAll("at once", background, chromium, firefox));
+            await Task.Delay(Later);
+            readings.AddRange(ReadAll("later", background, chromium, firefox));
+
+            await background.EndAsync();
+            background = await Started.BackgroundAsync(scratch.Path, pipe, "background-2");
+
+            await Task.WhenAll(
+                OpenAsync(chromium.Client, scratch.Path, "chromium", SessionToolSurface.Resume),
+                OpenAsync(firefox.Client, scratch.Path, "firefox", SessionToolSurface.Resume));
+
+            await Task.Delay(Later);
+            readings.AddRange(ReadAll("after a restart", background, chromium, firefox));
+
+            // Before the relays go, so that no browser is left to a background that is ended.
+            await Task.WhenAll(
+                CallOkAsync(chromium.Client, SessionToolSurface.Destroy, Destroying(scratch.Path, "chromium")),
+                CallOkAsync(firefox.Client, SessionToolSurface.Destroy, Destroying(scratch.Path, "firefox")));
+        }
+        finally
+        {
+            await background.EndAsync();
+            File.Delete(PublishedBackground.RecordFor(PublishedSlice.InheritedEnvironment(), [], pipe));
+        }
+
+        var table = string.Join(Environment.NewLine, readings);
+
+        await (TestContext.Current?.OutputWriter.WriteLineAsync(table) ?? Task.CompletedTask);
+
+        // The starters are at Normal, or the arm would show inheritance and nothing else. A
+        // starter's console host was made before the starter raised itself and is not asked.
+        await Assert.That(readings.Where(reading => reading.IsAStarter && !reading.What.StartsWith("conhost", StringComparison.OrdinalIgnoreCase)).All(reading => reading.Level is { PriorityClass: PriorityProbe.Normal, Io: PriorityProbe.IoNormal })).IsTrue()
+            .Because("each starter puts itself at Normal in both before it starts the product" + Environment.NewLine + table);
+
+        // Both browsers were up at every moment, their GPU processes included.
+        foreach (var moment in readings.GroupBy(reading => reading.Moment))
+        {
+            await Assert.That(moment.Count(reading => reading.What.StartsWith("chrome", StringComparison.OrdinalIgnoreCase))).IsGreaterThan(2)
+                .Because($"a Chromium is up {moment.Key}{Environment.NewLine}{table}");
+            await Assert.That(moment.Count(reading => reading.What.StartsWith("firefox", StringComparison.OrdinalIgnoreCase))).IsGreaterThan(2)
+                .Because($"a Firefox is up {moment.Key}{Environment.NewLine}{table}");
+            await Assert.That(moment.Any(reading => reading.What.Contains("gpu-process", StringComparison.Ordinal))).IsTrue()
+                .Because($"Chromium's GPU process is up {moment.Key}{Environment.NewLine}{table}");
+        }
+
+        var high = readings.Where(reading => !reading.IsAStarter && !reading.Level.IsLow).ToList();
+
+        await Assert.That(high.Count).IsEqualTo(0)
+            .Because($"these run above Below Normal/Low:{Environment.NewLine}{string.Join(Environment.NewLine, high)}{Environment.NewLine}every reading:{Environment.NewLine}{table}");
+    }
+
+    /// <summary>
+    /// A BrowserAI process puts itself at Below Normal and Low from Normal, and one that was
+    /// started lower stays where it is and holds what it starts there as well.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AProcessLowersItselfAndNeverRaisesItself()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("priority-lower");
+        using var job = JobObject.CreateKillOnClose();
+
+        await Assert.That(await ProbeSaysAsync(job, scratch.Path, "lower-priority"))
+            .IsEqualTo("from Normal BelowNormal/Low with a job at BelowNormal, from Idle Idle/VeryLow with a job at Idle");
+    }
+
+    /// <summary>
+    /// A process in the job the product starts a browser's tree in keeps Below Normal when it
+    /// asks for more, and Windows tells it that it got what it asked for.
+    /// </summary>
+    /// <remarks>
+    /// <b>The second job is the control</b>: the same probe in a job without the limit gets
+    /// what it asks for, so the first answer is the job's doing and not the probe's.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AProcessInTheProductsJobCannotRaiseItself()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("priority-raise");
+        using var held = JobObject.CreateKillOnCloseAtLowPriority();
+        using var free = JobObject.CreateKillOnClose();
+
+        await Assert.That(await ProbeSaysAsync(held, scratch.Path, "raise-priority"))
+            .IsEqualTo("start BelowNormal, AboveNormal answered True BelowNormal, Normal answered True BelowNormal");
+        await Assert.That(await ProbeSaysAsync(free, scratch.Path, "raise-priority"))
+            .EndsWith("AboveNormal answered True AboveNormal, Normal answered True Normal");
+    }
+
+    /// <summary>
+    /// A program the product only hands to the person's shell runs at Normal in both, and the
+    /// process that handed it over is low again afterwards.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The way a person's start opens the settings page in a browser that is not
+    /// running</b>, with a program of the suite's in the browser's place: the call is the
+    /// product's own (<c>ShellInterop.HandOver</c>), and the shell starts what it is handed
+    /// as the caller's child. The program is a copy of the probe marked as a program with no
+    /// console, on a desktop nobody sees.
+    /// </para>
+    /// <para>
+    /// <b>What this cannot show</b>: a browser that is already running takes the address over
+    /// and nothing is started, and a folder is opened by the Explorer that runs already.
+    /// Neither has anything to inherit, and neither is started here, because both would be on
+    /// the person's screen.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AProgramHandedToThePersonsShellKeepsNormal()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("priority-hand-over");
+
+        var program = await WithoutAConsoleAsync(await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "program")));
+        var opened = Path.Combine(scratch.Path, "opened.txt");
+        var report = Path.Combine(scratch.Path, "hand-over.txt");
+        var environment = PublishedSlice.InheritedEnvironment();
+
+        environment[PriorityProbe.ReportVariable] = opened;
+
+        using var job = JobObject.CreateKillOnClose();
+        using var desktop = PrivateDesktop.Create("priority-hand-over");
+        using var caller = await desktop.LaunchAsync(job, Probe, ["hand-over", program, report], scratch.Path, environment);
+
+        await Assert.That(await SaidAsync(caller, report)).IsEqualTo("before BelowNormal/Low, accepted True, after BelowNormal/Low");
+        await Assert.That(await SaidAsync(null, opened)).IsEqualTo("Normal/Normal")
+            .Because("what the shell starts for the person takes both levels from the process that asked it");
+    }
+
+    /// <summary>Marks a copy of the probe as a program that has no console.</summary>
+    /// <param name="executable">The copy.</param>
+    /// <returns>The same path.</returns>
+    private static async Task<string> WithoutAConsoleAsync(string executable)
+    {
+        var bytes = await File.ReadAllBytesAsync(executable);
+
+        // The PE header is where the DOS header's last field points, and its optional
+        // header's Subsystem is 92 bytes further in, on 32 and 64 bits alike: 3 is a console
+        // program and 2 is not.
+        var subsystem = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(0x3C)) + 92;
+
+        await Assert.That((int)BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(subsystem))).IsEqualTo(3);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(subsystem), 2);
+        await File.WriteAllBytesAsync(executable, bytes);
+
+        return executable;
+    }
+
+    /// <summary>Runs one mode of the priority probe in a job and answers its report.</summary>
+    /// <param name="job">The job.</param>
+    /// <param name="directory">Where the report goes.</param>
+    /// <param name="mode">The mode.</param>
+    /// <returns>What it wrote.</returns>
+    private static async Task<string> ProbeSaysAsync(JobObject job, string directory, string mode)
+    {
+        var report = Path.Combine(directory, $"{mode}-{Guid.NewGuid():N}.txt");
+
+        using var probe = await JobLauncher.Start(job, Probe, [mode, report], directory, PublishedSlice.InheritedEnvironment());
+
+        return await SaidAsync(probe, report);
+    }
+
+    /// <summary>Waits for a probe's report and answers it.</summary>
+    /// <param name="probe">The probe, or <see langword="null"/> when the arm holds no handle to it.</param>
+    /// <param name="report">Its report.</param>
+    /// <returns>What it wrote.</returns>
+    private static async Task<string> SaidAsync(LaunchedProcess? probe, string report)
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (!File.Exists(report))
+        {
+            if (probe?.HasExited is true && !File.Exists(report))
+            {
+                using var said = new StreamReader(probe.StandardError);
+
+                throw new InvalidOperationException($"The probe ended with {probe.TryReadExitCode()} and wrote no {Path.GetFileName(report)}: {await said.ReadToEndAsync()}");
+            }
+
+            if (waited.Elapsed > TestDefaults.ProcessHang)
+            {
+                throw new TimeoutException($"No {Path.GetFileName(report)} after {waited.Elapsed}.");
+            }
+
+            await Task.Delay(25);
+        }
+
+        return await File.ReadAllTextAsync(report);
+    }
+
+    /// <summary>One process at one moment.</summary>
+    /// <param name="Moment">When it was read, in words.</param>
+    /// <param name="Tree">Whose tree it is in.</param>
+    /// <param name="ProcessId">Its pid.</param>
+    /// <param name="What">Its image, and the role on its command line.</param>
+    /// <param name="Level">Its two levels.</param>
+    /// <param name="IsAStarter">Whether it is the suite's own starter, or that starter's console.</param>
+    private sealed record Reading(string Moment, string Tree, int ProcessId, string What, PriorityProbe.Level Level, bool IsAStarter)
+    {
+        /// <inheritdoc />
+        public override string ToString() =>
+            string.Create(CultureInfo.InvariantCulture, $"{Moment} | {Tree} | {ProcessId} | {What} | {Level}{(IsAStarter ? " | the suite's starter" : string.Empty)}");
+    }
+
+    /// <summary>Reads every process of three trees.</summary>
+    /// <param name="moment">When, in words.</param>
+    /// <param name="background">The background.</param>
+    /// <param name="chromium">The relay whose session is a Chromium.</param>
+    /// <param name="firefox">The relay whose session is a Firefox.</param>
+    /// <returns>The readings.</returns>
+    private static IEnumerable<Reading> ReadAll(string moment, Started background, RelayStart chromium, RelayStart firefox) =>
+        ReadTree(moment, "background", background.StarterId, background.ProcessIds())
+            .Concat(ReadTree(moment, "relay", chromium.Client.ProcessId, chromium.Client.JobProcessIds()))
+            .Concat(ReadTree(moment, "relay", firefox.Client.ProcessId, firefox.Client.JobProcessIds()));
+
+    /// <summary>Reads every process of one tree.</summary>
+    /// <param name="moment">When, in words.</param>
+    /// <param name="tree">Whose tree it is.</param>
+    /// <param name="starter">The suite's starter in it.</param>
+    /// <param name="processIds">The members of the tree's job.</param>
+    /// <returns>The readings, without a process that went meanwhile.</returns>
+    private static List<Reading> ReadTree(string moment, string tree, int starter, IReadOnlyList<int> processIds)
+    {
+        var readings = new List<Reading>();
+
+        foreach (var processId in processIds)
+        {
+            if (PriorityProbe.Read(processId) is not { } level)
+            {
+                continue;
+            }
+
+            var image = Path.GetFileName(ProcessCommandLine.ImagePathOf(processId)) ?? "<gone>";
+            var starters = processId == starter
+                || (string.Equals(image, "conhost.exe", StringComparison.OrdinalIgnoreCase) && ParentProcess.IdOfUnlessGone(processId) == starter);
+
+            readings.Add(new Reading(moment, tree, processId, image + RoleOf(processId), level, starters));
+        }
+
+        return readings;
+    }
+
+    /// <summary>What a process's command line says it is for, where it says so.</summary>
+    /// <param name="processId">The process.</param>
+    /// <returns>The role, opening with a space, or an empty string.</returns>
+    private static string RoleOf(int processId)
+    {
+        var words = (ProcessCommandLine.Of(processId) ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var type = words.FirstOrDefault(word => word.StartsWith("--type=", StringComparison.Ordinal))
+            ?? words.FirstOrDefault(word => word is Program.BackgroundArgument or Program.McpArgument)
+            ?? (words.Contains("-contentproc") ? words[^1] : null);
+
+        return type is null ? string.Empty : " " + type;
+    }
+
+    /// <summary>A relay, and the pid of the starter it runs under.</summary>
+    /// <param name="Client">The client that speaks to it, whose process is the starter.</param>
+    private sealed record RelayStart(RawStdioClient Client) : IAsyncDisposable
+    {
+        /// <inheritdoc />
+        public ValueTask DisposeAsync() => Client.DisposeAsync();
+    }
+
+    /// <summary>Starts a relay from a process at Normal and shakes hands with it.</summary>
+    /// <param name="directory">Its working directory.</param>
+    /// <param name="pipe">The background's pipe.</param>
+    /// <param name="label">A word for the starter's report.</param>
+    /// <returns>The relay.</returns>
+    private static async Task<RelayStart> RelayAsync(string directory, string pipe, string label)
+    {
+        var client = await RawStdioClient.StartAsync(
+            Probe,
+            ["run-at-normal", PublishedSlice.Executable, Path.Combine(directory, label + ".txt"), Program.McpArgument, BackgroundPipe.PipeArgument, pipe],
+            directory,
+            PublishedSlice.InheritedEnvironment());
+
+        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        return new RelayStart(client);
+    }
+
+    /// <summary>Opens or resumes a session and brings its browser up on a page.</summary>
+    /// <param name="client">The relay.</param>
+    /// <param name="root">The scratch the session is under.</param>
+    /// <param name="browser">Which browser, and the session's folder name.</param>
+    /// <param name="tool">The tool that opens it.</param>
+    /// <returns>A task that ends once the page is up.</returns>
+    private static async Task OpenAsync(RawStdioClient client, string root, string browser, string tool)
+    {
+        var session = Path.Combine(root, browser);
+        var opening = new JsonObject
+        {
+            ["directory"] = session,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        };
+
+        if (tool == SessionToolSurface.Init)
+        {
+            opening["purpose"] = "the priority arm's " + browser;
+            opening["browser"] = browser;
+        }
+        else
+        {
+            opening["why"] = "the suite opening the session again after its background was started anew";
+        }
+
+        await CallOkAsync(client, tool, opening);
+        await CallOkAsync(client, "browser_navigate", new JsonObject
+        {
+            ["url"] = "data:text/html," + Uri.EscapeDataString("<title>low</title><h1>low</h1>"),
+            ["session"] = session,
+            ["why"] = "the suite bringing a browser up to read its processes' priority",
+        });
+    }
+
+    /// <summary>The arguments that destroy a session of the arm's.</summary>
+    /// <param name="root">The scratch the session is under.</param>
+    /// <param name="browser">Its folder name.</param>
+    /// <returns>The arguments.</returns>
+    private static JsonObject Destroying(string root, string browser) => new()
+    {
+        ["directory"] = Path.Combine(root, browser),
+        ["why"] = "the suite done with the session",
+    };
+
+    /// <summary>Calls a tool and requires it to succeed.</summary>
+    /// <param name="client">The relay.</param>
+    /// <param name="tool">The tool.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <returns>A task that ends with the answer.</returns>
+    private static async Task CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
+    {
+        var result = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
+
+        if ((bool?)result["isError"] is true)
+        {
+            throw new InvalidOperationException($"'{tool}' was refused: {result.ToJsonString()}{Environment.NewLine}{client.StandardErrorSoFar()}");
+        }
+    }
+
+    /// <summary>A published background started from a process at Normal, in a job of the arm's own.</summary>
+    private sealed class Started
+    {
+        private readonly JobObject _job;
+        private readonly LaunchedProcess _starter;
+
+        private Started(JobObject job, LaunchedProcess starter)
+        {
+            _job = job;
+            _starter = starter;
+        }
+
+        /// <summary>The starter's pid.</summary>
+        public int StarterId => _starter.Id;
+
+        /// <summary>Starts one and waits until it serves its pipe and its record names it.</summary>
+        /// <param name="directory">Its working directory.</param>
+        /// <param name="pipe">The pipe it serves.</param>
+        /// <param name="label">A word for the starter's report.</param>
+        /// <returns>The background.</returns>
+        public static async Task<Started> BackgroundAsync(string directory, string pipe, string label)
+        {
+            var job = JobObject.CreateKillOnClose();
+
+            try
+            {
+                var environment = PublishedSlice.InheritedEnvironment();
+                var report = Path.Combine(directory, label + ".txt");
+                var (claude, codex) = await PublishedBackground.ClientHomesAsync();
+
+                var starter = await JobLauncher.Start(
+                    job,
+                    Probe,
+                    [
+                        "run-at-normal", PublishedSlice.Executable, report,
+                        Program.BackgroundArgument, BackgroundPipe.PipeArgument, pipe,
+                        Registration.ClientHomes.ClaudeConfigDirArgument, claude,
+                        Registration.ClientHomes.CodexHomeArgument, codex,
+                    ],
+                    directory,
+                    environment);
+
+                _ = starter.StandardOutput.CopyToAsync(Stream.Null);
+                _ = starter.StandardError.CopyToAsync(Stream.Null);
+
+                var record = PublishedBackground.RecordFor(environment, [], pipe);
+                var waited = Stopwatch.StartNew();
+
+                while (!NamedPipes.HasFreeInstanceNow(pipe)
+                    || await BackgroundRecord.ReadAsync(record) is not { Ended: null } state
+                    || !File.Exists(report)
+                    || (await File.ReadAllTextAsync(report)) != state.ProcessId.ToString(CultureInfo.InvariantCulture))
+                {
+                    if (starter.HasExited || waited.Elapsed > TestDefaults.ProcessHang)
+                    {
+                        throw new InvalidOperationException(
+                            $"The background of {label} did not come up in {waited.Elapsed}: its starter {(starter.HasExited ? $"ended with {starter.TryReadExitCode()}" : "runs")}, "
+                            + $"and its report says '{(File.Exists(report) ? await File.ReadAllTextAsync(report) : "<nothing>")}'.");
+                    }
+
+                    await Task.Delay(25);
+                }
+
+                return new Started(job, starter);
+            }
+            catch
+            {
+                job.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Every process in its job.</summary>
+        /// <returns>The pids.</returns>
+        public IReadOnlyList<int> ProcessIds() => _job.ProcessIds();
+
+        /// <summary>Ends the background and every process it started, and waits until they are gone.</summary>
+        /// <returns>A task that ends once the starter has gone.</returns>
+        public async Task EndAsync()
+        {
+            _job.Dispose();
+            _ = await _starter.WaitForExitAsync(TestDefaults.ProcessHang);
+            _starter.Dispose();
+        }
+    }
+}

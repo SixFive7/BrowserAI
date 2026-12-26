@@ -3,6 +3,7 @@
 
 using System.Text.RegularExpressions;
 using BrowserAI.Interop;
+using BrowserAI.TestProbe;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -22,11 +23,17 @@ namespace BrowserAI.Tests;
 internal sealed partial class JobObjectTests
 {
     /// <summary>
-    /// The one flag the product is allowed to set, so a second flag arriving
+    /// The one flag a rig's job carries, so a second flag arriving
     /// later fails on the exact value and not on a bitmask test that still
     /// passes.
     /// </summary>
     private const uint OnlyKillOnJobClose = 0x00002000;
+
+    /// <summary>
+    /// The two flags a job of the product's carries: the same, and the limit on its
+    /// members' processor priority since 2026-12-26 (<see cref="ProcessPriority"/>).
+    /// </summary>
+    private const uint KillOnJobCloseAndPriorityClass = 0x00002020;
 
     [Test]
     public async Task TheJobCarriesKillOnJobCloseAndNothingElse()
@@ -39,6 +46,25 @@ internal sealed partial class JobObjectTests
         await Assert.That(job.LimitFlags).IsEqualTo(OnlyKillOnJobClose);
         await Assert.That(job.LimitFlags & JobObject.BreakawayOk).IsEqualTo(0u);
         await Assert.That(job.LimitFlags & JobObject.SilentBreakawayOk).IsEqualTo(0u);
+    }
+
+    /// <summary>
+    /// A job of the product's holds its members at Below Normal, and a Windows that refuses
+    /// that limit still gives a job that ends its members.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheProductsJobHoldsAPriorityClassAndAlwaysKillsOnClose()
+    {
+        using var held = JobObject.CreateKillOnCloseAtLowPriority();
+
+        // Windows asks for a privilege this process does not have before it sets a limit of
+        // High, error 1314 (measured 2026-12-26), so the limit is refused and the job is made
+        // without it.
+        using var refused = JobObject.CreateKillOnCloseHeldAt(PriorityProbe.High);
+
+        await Assert.That(held.LimitFlags).IsEqualTo(KillOnJobCloseAndPriorityClass);
+        await Assert.That(refused.LimitFlags).IsEqualTo(OnlyKillOnJobClose);
     }
 
     [Test]
@@ -71,7 +97,9 @@ internal sealed partial class JobObjectTests
         // could drift apart, and the one that matters is the transport's.
         await using var child = await ProbeChild.StartAsync("job-transport");
 
-        await Assert.That(child.Session.Job.LimitFlags).IsEqualTo(OnlyKillOnJobClose);
+        // Corrected 2026-12-26 (previously kill-on-close alone): the transport's job also
+        // holds its members at Below Normal.
+        await Assert.That(child.Session.Job.LimitFlags).IsEqualTo(KillOnJobCloseAndPriorityClass);
         await Assert.That(child.Session.Job.UiRestrictions).IsEqualTo(0u);
         await Assert.That(child.Session.Job.HandleIsInheritable).IsFalse();
     }

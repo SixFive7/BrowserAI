@@ -1,0 +1,241 @@
+{
+ "windows": "10.0.26300",
+ "python": "3.15.3",
+ "this process": {
+  "class": "BelowNormal",
+  "io": "Low",
+  "page": 5
+ },
+ "raised to Normal and Normal I/O by itself": {
+  "class": "Normal",
+  "io": "Normal",
+  "page": 5
+ },
+ "from a Normal parent": {
+  "self": {
+   "class": "Normal",
+   "io": "Normal",
+   "page": 5
+  },
+  "grandchild": {
+   "class": "Normal",
+   "io": "Normal",
+   "page": 5
+  }
+ },
+ "I/O priority set to Low": "0x0",
+ "lowered by itself": {
+  "class": "BelowNormal",
+  "io": "Low",
+  "page": 5
+ },
+ "from a lowered parent": {
+  "self": {
+   "class": "BelowNormal",
+   "io": "Low",
+   "page": 5
+  },
+  "grandchild": {
+   "class": "BelowNormal",
+   "io": "Low",
+   "page": 5
+  }
+ },
+ "from a lowered parent, asked for as Normal": {
+  "class": "Normal",
+  "io": "Low",
+  "page": 5
+ },
+ "background mode of a lowered child": {
+  "at the start": {
+   "class": "BelowNormal",
+   "io": "Low",
+   "page": 5
+  },
+  "begin": {
+   "returned": true,
+   "error": 0
+  },
+  "in it": {
+   "class": "Normal",
+   "io": "VeryLow",
+   "page": 1
+  },
+  "end": {
+   "returned": true,
+   "error": 0
+  },
+  "after it": {
+   "class": "Normal",
+   "io": "Low",
+   "page": 5
+  }
+ },
+ "the shell, from a lowered process": {
+  "class": "BelowNormal",
+  "io": "Low",
+  "page": 5,
+  "the shell answered": 42,
+  "the parent is this process": true
+ },
+ "the shell, from a process with its class raised and its I/O priority Low": {
+  "class": "Normal",
+  "io": "Low",
+  "page": 5,
+  "the shell answered": 42,
+  "the parent is this process": true
+ },
+ "the shell, from a process raised in both": {
+  "class": "Normal",
+  "io": "Normal",
+  "page": 5,
+  "the shell answered": 42,
+  "the parent is this process": true
+ },
+ "the limit set on a job": {
+  "returned": true,
+  "error": 0
+ },
+ "a Normal process put in that job": {
+  "at the start": {
+   "class": "BelowNormal",
+   "io": "Normal",
+   "page": 5
+  },
+  "SetPriorityClass(AboveNormal)": {
+   "returned": true,
+   "error": 0,
+   "then": "BelowNormal"
+  },
+  "SetPriorityClass(High)": {
+   "returned": true,
+   "error": 0,
+   "then": "BelowNormal"
+  },
+  "SetPriorityClass(Normal)": {
+   "returned": true,
+   "error": 0,
+   "then": "BelowNormal"
+  },
+  "SetPriorityClass(Idle)": {
+   "returned": true,
+   "error": 0,
+   "then": "BelowNormal"
+  },
+  "SetPriorityClass(BelowNormal)": {
+   "returned": true,
+   "error": 0,
+   "then": "BelowNormal"
+  },
+  "a child asked for as AboveNormal": {
+   "class": "BelowNormal",
+   "io": "Normal",
+   "page": 5
+  },
+  "a child asked for as Normal": {
+   "class": "BelowNormal",
+   "io": "Normal",
+   "page": 5
+  },
+  "I/O priority set to Normal": {
+   "status": "0x0",
+   "then": "Normal"
+  }
+ },
+ "the limit set on a job that already has a member": {
+  "before": {
+   "class": "Normal",
+   "io": "Normal",
+   "page": 5
+  },
+  "set": {
+   "returned": true,
+   "error": 0
+  },
+  "after": {
+   "class": "BelowNormal",
+   "io": "Normal",
+   "page": 5
+  },
+  "SetPriorityClass(AboveNormal) from outside": {
+   "returned": true,
+   "error": 0,
+   "then": "BelowNormal"
+  }
+ },
+ "inside that job": {
+  "a nested job with no class limit": {
+   "set": {
+    "returned": true,
+    "error": 0
+   },
+   "its member at the start": {
+    "class": "BelowNormal",
+    "io": "Normal",
+    "page": 5
+   },
+   "SetPriorityClass(AboveNormal)": {
+    "returned": true,
+    "error": 0,
+    "then": "BelowNormal"
+   }
+  },
+  "a nested job with AboveNormal": {
+   "set": {
+    "returned": true,
+    "error": 0
+   },
+   "its member at the start": {
+    "class": "BelowNormal",
+    "io": "Normal",
+    "page": 5
+   },
+   "SetPriorityClass(AboveNormal)": {
+    "returned": true,
+    "error": 0,
+    "then": "BelowNormal"
+   }
+  },
+  "a nested job with Idle": {
+   "set": {
+    "returned": true,
+    "error": 0
+   },
+   "its member at the start": {
+    "class": "Idle",
+    "io": "Normal",
+    "page": 5
+   },
+   "SetPriorityClass(AboveNormal)": {
+    "returned": true,
+    "error": 0,
+    "then": "Idle"
+   }
+  },
+  "background mode": {
+   "at the start": {
+    "class": "BelowNormal",
+    "io": "Normal",
+    "page": 5
+   },
+   "begin": {
+    "returned": true,
+    "error": 0
+   },
+   "in it": {
+    "class": "BelowNormal",
+    "io": "VeryLow",
+    "page": 1
+   },
+   "end": {
+    "returned": true,
+    "error": 0
+   },
+   "after it": {
+    "class": "BelowNormal",
+    "io": "Normal",
+    "page": 5
+   }
+  }
+ }
+}

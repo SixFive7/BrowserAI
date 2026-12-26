@@ -42,6 +42,7 @@ T:Windows.UI.Notifications.ToastNotifier;No ordinary test raises a real toast. S
 ; was handed passes --write-address, which writes it to a file and opens nothing.
 M:BrowserAI.App.Interop.ShellInterop.OpenUrlAsync(System.String);No test opens a real browser tab: the person's browser draws it on the real desktop, where the window watch cannot attribute it. Record the address through PageOpener.Deliver with an open delegate the test owns, or pass --write-address to a real start.
 M:BrowserAI.App.Interop.ShellInterop.OpenInExplorer(System.String);No test opens a real Explorer window. Hand the page a desktop that records the folder it was asked to open.
+M:BrowserAI.App.Interop.ShellInterop.HandOver(System.String,System.String);No test hands anything to the person's shell. The one call is the priority probe's, which hands over a copy of itself on a desktop nobody sees (added 2026-12-26).
 T:BrowserAI.App.Page.DesktopPageHost;No test uses the page's real desktop: every call it queues opens something on the person's screen. Hand the page a desktop that records what it was asked for.
 ;
 ; NO TEST MAKES THE PRODUCT'S OWN TOAST SURFACE OR ITS ACTIVATOR'S REAL REGISTRATION.

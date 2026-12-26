@@ -287,7 +287,7 @@ internal static class HeadedUserAgent
         {
             _ = await FileSystemThread.CreateDirectoryAsync(profile).ConfigureAwait(false);
 
-            using var job = JobObject.CreateKillOnClose();
+            using var job = JobObject.CreateKillOnCloseAtLowPriority();
             using var process = await JobLauncher.Start(
                 job,
                 executable,

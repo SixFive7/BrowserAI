@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Runtime.InteropServices;
+using BrowserAI.Interop;
 
 namespace BrowserAI.App.Interop;
 
@@ -45,9 +46,7 @@ internal static partial class ShellInterop
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 
-        // Anything above 32 is success, which is this API's own convention and
-        // is the reason the return value is not a BOOL.
-        return ShellExecuteW(0, "explore", directory, null, null, ShowNormal) > 32;
+        return HandOver("explore", directory);
     }
 
     /// <summary>
@@ -68,8 +67,27 @@ internal static partial class ShellInterop
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
 
-        return OnAShellThreadAsync(() => ShellExecuteW(0, "open", url, null, null, ShowNormal) > 32, "BrowserAI shell open");
+        return OnAShellThreadAsync(() => HandOver("open", url), "BrowserAI shell open");
     }
+
+    /// <summary>
+    /// Hands one thing to the shell for the person, with this process at Normal priority
+    /// for the length of the call.
+    /// </summary>
+    /// <remarks>
+    /// <b>What opens is the person's own, and BrowserAI runs low since 2026-12-26</b>
+    /// (<see cref="ProcessPriority"/>). Their browser, when it is not running, is started by
+    /// the shell as this process's child and would keep Below Normal and Low for as long as
+    /// they leave it open. <c>ShellExecuteW</c> returns once the shell has started what it
+    /// starts, so the child has its level before this process goes back down.
+    /// </remarks>
+    /// <param name="verb">The verb.</param>
+    /// <param name="what">The address or the path.</param>
+    /// <returns>Whether the shell accepted the request.</returns>
+    internal static bool HandOver(string verb, string what) =>
+        // Anything above 32 is success, which is this API's own convention and
+        // is the reason the return value is not a BOOL.
+        ProcessPriority.AtNormal(() => ShellExecuteW(0, verb, what, null, null, ShowNormal) > 32);
 
     /// <summary>
     /// Runs one shell call on a thread of its own, in a single-threaded apartment, and

@@ -30,6 +30,13 @@ internal static class Program
     {
         if (args.Length is 0)
         {
+            // The shell starts a program it is handed with no argument of ours, so the
+            // priority probe's report travels in the environment (2026-12-26).
+            if (Environment.GetEnvironmentVariable(PriorityProbe.ReportVariable) is { Length: > 0 } told)
+            {
+                return await PriorityProbe.TellAsync(told);
+            }
+
             return Usage();
         }
 
@@ -102,6 +109,15 @@ internal static class Program
             // the program, for a relay that has to meet a gone launcher with a pipe
             // on its standard input (2026-10-09).
             "launch-suspended-handing-on" when args.Length >= 3 => await LauncherProbe.LaunchSuspendedHandingOnAsync(args[1], args[2], args[3..]),
+            // <executable> <reportPath> [arguments...]. Puts itself at Normal processor and
+            // disk priority, starts the program with its own three standard handles and stays
+            // until it ends: a person's own program as the starter (2026-12-26).
+            "run-at-normal" when args.Length >= 3 => await LauncherProbe.RunAtNormalAsync(args[1], args[2], args[3..]),
+            // <reportPath>, three times. What this process gets when it asks for more, when it
+            // lowers itself, and what a program it hands to the shell gets; see PriorityProbe.
+            "raise-priority" when args.Length is 2 => await PriorityProbe.RaiseAsync(args[1]),
+            "lower-priority" when args.Length is 2 => await PriorityProbe.LowerAsync(args[1]),
+            "hand-over" when args.Length is 3 => await PriorityProbe.HandOverAsync(args[1], args[2]),
             // <browserAi> <workingDirectory> <testPid> <reportPath> <backgroundPipe>.
             // The pipe arrived 2026-10-09: the process a client starts is a relay,
             // which holds no session, and the background it reaches is the arm's.

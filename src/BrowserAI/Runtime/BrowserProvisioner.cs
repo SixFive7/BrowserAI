@@ -2387,7 +2387,7 @@ internal sealed class NodeInstallerRun : IInstallerRun
             return DownloadDirectory(browsersDirectory, browser);
         }).ConfigureAwait(false);
 
-        var job = JobObject.CreateKillOnClose();
+        var job = JobObject.CreateKillOnCloseAtLowPriority();
 
         try
         {

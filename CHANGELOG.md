@@ -400,6 +400,16 @@ more* link to its detail; nothing else depends on it.
 - ✨ **The conversations page now says when each browser session was last used.**
   **Last used** stands in a session's panel and, in the list, under the fold that names it: the
   time of the last call that named the session or, for one with a window, of the last key or click in it.
+- 🔧 **BrowserAI and every browser it drives now run at low priority, on every machine.**
+  Processor priority is Below Normal and disk priority is Low, so a person's own programs go first
+  whenever both want the machine. It holds for the background, the server of every conversation,
+  Node with Playwright, Chromium and Firefox with every process they start, a browser download and
+  its unpacking, the setup of Claude Code and Codex, the installer's hooks and the updater, whatever
+  the priority of the program that started them. Until now the background and its browsers ran at
+  Normal, with Chromium's graphics process one step above it. Nothing changes on a machine with
+  room to spare; on a busy one a browser starts later than it did. What BrowserAI only opens for
+  the person, their own browser at the settings page or a folder, keeps the priority it always
+  had. The log says which priority each BrowserAI process has.
 
 ### Removed
 

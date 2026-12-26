@@ -3018,6 +3018,129 @@ file that is not there and an app execution alias, whose contents cannot be open
 dialog's appearance and its close. The suite does not, since the refusal, and no run may do it on a
 desktop a person is using, because the dialog is put on it.
 
+## A process can lower itself in both priorities, and what it starts inherits them -- measured 2026-12-26
+
+**Measured 2026-12-26 on Windows 11 Pro 10.0.26300** with Python 3.15.3, at medium integrity and
+without `SeIncreaseBasePriorityPrivilege`, so every answer below is an ordinary user's. Each
+process was a copy of one interpreter with no window, which read its own priority class with
+`GetPriorityClass` and its disk (I/O) and memory priority with `NtQueryInformationProcess`,
+classes 33 and 39. The machine was busy with other work, to which the rig added none.
+`[FLOATS]` for the Windows build.
+
+| Asked | Answer |
+|---|---|
+| A process lowers itself from Normal to Below Normal and from Normal to Low I/O, and raises itself back to Normal in both | All four took, with no privilege |
+| A child, and its child, of a process at Below Normal and Low | **Below Normal and Low, both of them** |
+| A child of a process at Normal in both | Normal in both |
+| A child that a Below Normal and Low process asks for with `NORMAL_PRIORITY_CLASS` | Normal, and **still Low I/O** |
+| A program handed to `ShellExecuteW` by a process at Below Normal and Low | It is that process's own child, at **Below Normal and Low** |
+| The same, with only the class raised first, and with both raised first | Normal and Low; **Normal in both** |
+| A child of a process with memory priority 2, where 5 is what a Normal process has | **2** |
+
+`CreateProcess` documents the class: a child gets Normal *unless the creator is at Idle or Below
+Normal, in which case it gets the creator's*. The I/O and memory priority are not documented as
+inherited and were measured. No documented call sets a process's I/O priority as a level:
+[`PROCESS_INFORMATION_CLASS`](https://learn.microsoft.com/windows/win32/api/processthreadsapi/ne-processthreadsapi-process_information_class)
+has none for it, and `SetPriorityClass`'s `PROCESS_MODE_BACKGROUND_BEGIN` gives Very Low, memory
+priority 1 and only to the caller itself, and at its end left a Below Normal process at Normal.
+BrowserAI uses `NtSetInformationProcess` with class 33.
+
+### What a job's limit on the class holds
+
+**`JOB_OBJECT_LIMIT_PRIORITY_CLASS` holds a member that raises itself, and says nothing about
+it.** Set to Below Normal with no privilege, on a job with `KILL_ON_JOB_CLOSE`:
+
+| Asked | Answer |
+|---|---|
+| A Normal process assigned to the job | Below Normal; its I/O priority is untouched |
+| The member asks for Above Normal, High, Normal and Idle | **`SetPriorityClass` returns success, last error 0, each time, and the class stays Below Normal** |
+| The member starts a child as Above Normal, and as Normal | Below Normal, both |
+| The limit is set on a job that has a member already | The member is Below Normal at once |
+| Another process sets the member to Above Normal from outside | Success, and Below Normal |
+| A job nested in it with no limit, and one with Above Normal | Its members are Below Normal and cannot raise themselves |
+| A job nested in it with Idle | Its members are Idle: the lowest class in the chain |
+| The member sets its I/O priority to Normal | **It takes.** The job holds the class and nothing else |
+
+[Microsoft's page](https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-jobobject_basic_limit_information)
+says the first half, that processes *cannot modify their priority class*, and that with nested
+jobs the effective class is the lowest in the chain. That the call reports success is measured.
+**The same page says the caller must enable `SE_INC_BASE_PRIORITY_NAME`, and Windows asks for it
+for High and Realtime alone**: without the privilege it set a limit of Idle, Below Normal, Normal
+and Above Normal, and refused the other two with error 1314, `ERROR_PRIVILEGE_NOT_HELD`. A number
+that names no class, zero included, is taken as Normal. BrowserAI still counts on a Windows that
+asks for it at Below Normal: where the limit is refused, the job is made with `KILL_ON_JOB_CLOSE`
+alone (`JobObject.CreateKillOnCloseHeldAt`).
+
+### What the Task Scheduler gives, by the task's own priority
+
+One scratch task per priority, run on demand and deleted:
+
+| Task `Priority` | Class | I/O | Memory priority |
+|---|---|---|---|
+| 5 | Normal | Normal | 4 |
+| 6 | Normal | Normal | 3 |
+| 7, the scheduler's default | Below Normal | Low | **2** |
+| 8 | Below Normal | Low | 1 |
+
+So a task at 7 starts its program at the level BrowserAI wants and takes memory priority with it,
+which every process the program starts would inherit. BrowserAI's own task stays at 5 and the
+program lowers itself (`SignInTask.DefinitionFor`).
+
+### What Chromium and Firefox do with the level they are given
+
+**Measured 2026-12-26 through the published server**, with one Chromium 160.0.8195.19 and one
+Firefox 162.0 (Playwright's build 1588) open at the same time, headless, each on one page, through
+a relay of its own and one background, every one of the three started by a process at Normal in
+both. Each process was read at once, 5 s later, and 5 s after both sessions were resumed under a
+new background. *Before* is the tree at `79f23a48`, *after* the change of that day. `[FLOATS]` for
+both browsers.
+
+| Process | Before, all three times | After, all three times |
+|---|---|---|
+| BrowserAI, the background | Normal / Normal | Below Normal / Low |
+| BrowserAI, each client's server | Normal / Normal | Below Normal / Low |
+| Node with Playwright | Normal / Normal | Below Normal / Low |
+| The console host of each Node | Normal / Normal | Below Normal / Low |
+| Chromium: the browser | Normal / Normal | Below Normal / Low |
+| Chromium: the GPU process | **Above Normal** / Normal | Below Normal / Low |
+| Chromium: the renderers | Normal / Normal | Below Normal / Low |
+| Chromium: the utilities | Normal / Normal | Below Normal / Low |
+| Chromium: the crash handler | Normal / Normal | Below Normal / Low |
+| Firefox: the launcher and the parent | Normal / Normal | Below Normal / Low |
+| Firefox: the tabs | Normal / Normal | Below Normal / Low |
+| Firefox: the media decoder (`rdd`) | Normal / Normal | Below Normal / Low |
+| Firefox: the utility | Normal / Normal | Below Normal / Low |
+
+**Chromium raises its GPU process, on purpose.** `GpuMain` in
+[`content/gpu/gpu_main.cc`](https://chromium.googlesource.com/chromium/src/+/refs/tags/160.0.8195.19/content/gpu/gpu_main.cc#314)
+calls `SetPriorityClass` on itself with `ABOVE_NORMAL_PRIORITY_CLASS`, *"so that it remains at a
+higher priority than renderer processes"*, read at that tag. So a Chromium that inherits Below
+Normal still ends up with a GPU process above a person's own programs at Normal, and only the job's
+limit holds it.
+
+**Firefox would set its content processes from the parent, and Playwright's build has that
+switched off.** `SetProcessPriority` in
+[`hal/windows/WindowsProcessPriority.cpp`](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_162_0_RELEASE/hal/windows/WindowsProcessPriority.cpp),
+read at `FIREFOX_162_0_RELEASE`, gives a background tab's process Idle, one that can still be
+heard or seen Below Normal, one marked high Above Normal and every other Normal, while the
+preference `dom.ipc.processPriorityManager.enabled` is true, which upstream's default is on
+Windows. The Firefox BrowserAI provisions sets it to false: `playwright.cfg` of build 1588, line
+428, so that a loaded machine does not stall the tabs in the background. So no process of that
+Firefox changed its class in any reading, before or after: each has the level it inherited. Were a later build to switch the preference on, the front tab would be put back at Normal
+from outside, and the job's limit holds that call, the table's *from outside* row above.
+
+**No process of either browser changed its disk priority** in any reading, before or after, so
+inheritance carried Low to all of them. A job has no limit for it.
+
+### How to re-establish it
+
+The four rigs are in
+[`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md), and
+what they answered that day in
+[the evidence batch](../../docs/evidence/2026-12-26-low-priority/README.md). The parts BrowserAI
+stands on are held by the suite on every run: `LowPriorityTests.AProcessLowersItselfAndNeverRaisesItself`,
+`.AProcessInTheProductsJobCannotRaiseItself` and `.AProgramHandedToThePersonsShellKeepsNormal`.
+
 ## The Win32 interop surface
 
 **`NtQueryInformationProcess` reads a parent PID in ~0.77 µs/call**, against

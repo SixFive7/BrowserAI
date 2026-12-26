@@ -34,7 +34,7 @@ namespace BrowserAI.Interop;
 /// <c>bInheritHandles=TRUE</c>, so a job handle marked inheritable is duplicated
 /// into the child; ours is then no longer the last handle,
 /// <c>KILL_ON_JOB_CLOSE</c> never fires on our death, and <b>every child
-/// survives</b>. <see cref="CreateKillOnClose"/> passes <c>NULL</c> security
+/// survives</b>. <c>CreateKillOnClose</c> passes <c>NULL</c> security
 /// attributes, and <see cref="HandleIsInheritable"/> exists so a test can prove
 /// it and not trust it.
 /// </item>
@@ -46,23 +46,37 @@ namespace BrowserAI.Interop;
 /// </item>
 /// </list>
 /// <para>
-/// <b>Never add a flag here.</b> <c>BREAKAWAY_OK</c> does not merely permit an
-/// escape, it causes one: Firefox's <c>NeedToBreakAwayFromJob()</c> returns true
-/// only for a job carrying <i>both</i> <c>KILL_ON_JOB_CLOSE</c> and
+/// <b>Never add a breakaway flag or a UI restriction here.</b> <c>BREAKAWAY_OK</c> does
+/// not merely permit an escape, it causes one: Firefox's <c>NeedToBreakAwayFromJob()</c>
+/// returns true only for a job carrying <i>both</i> <c>KILL_ON_JOB_CLOSE</c> and
 /// <c>BREAKAWAY_OK</c>, so ours is the configuration it checks and declines.
 /// <c>JobObjectBasicUIRestrictions</c> is equally forbidden -- jobs nest only if
 /// neither sets UI limits, and Chromium's sandbox job has to nest inside ours.
+/// ⚠️ <i>Corrected 2026-12-26 (previously "Never add a flag here.")</i>: the jobs the
+/// product starts anything in carry <see cref="LimitPriorityClass"/> as well since that
+/// day (<see cref="CreateKillOnCloseAtLowPriority"/>), a limit on the members' processor
+/// priority, which permits no escape and which a job nested inside ours can only lower.
 /// </para>
 /// </remarks>
 internal sealed partial class JobObject : IDisposable
 {
     /// <summary>
-    /// The only limit this project sets. Closing the last handle terminates
+    /// The limit every job here carries. Closing the last handle terminates
     /// every process in the job, which is what makes BrowserAI's own death -- by
     /// crash, by <c>TerminateProcess</c>, by a session limit -- take the browser
     /// tree with it.
     /// </summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-26 (previously "The only limit this project sets."), when
+    /// <see cref="LimitPriorityClass"/> joined it.</i>
+    /// </remarks>
     public const uint KillOnJobClose = 0x00002000;
+
+    /// <summary>
+    /// <c>JOB_OBJECT_LIMIT_PRIORITY_CLASS</c>: every member runs at the class the job
+    /// names, and a member that asks for another keeps it.
+    /// </summary>
+    public const uint LimitPriorityClass = 0x00000020;
 
     /// <summary>Permits a member to leave the job on request. Never set here.</summary>
     public const uint BreakawayOk = 0x00000800;
@@ -84,9 +98,66 @@ internal sealed partial class JobObject : IDisposable
     /// Creates an unnamed job whose handle cannot be inherited, carrying
     /// <see cref="KillOnJobClose"/> and nothing else.
     /// </summary>
+    /// <remarks>
+    /// <b>The suite's own, since 2026-12-26</b>: a rig has to be able to start the product
+    /// from a process at Normal, which <see cref="CreateKillOnCloseAtLowPriority"/> would
+    /// not allow. The product's banned-symbol list refuses this one, so nothing the product
+    /// starts can leave the level out.
+    /// </remarks>
     /// <returns>The new job. Hold it for the whole life of the child tree.</returns>
     /// <exception cref="Win32Exception">Windows refused to create or configure it.</exception>
-    public static JobObject CreateKillOnClose()
+    public static JobObject CreateKillOnClose() => Create(KillOnJobClose, priorityClass: 0);
+
+    /// <summary>
+    /// Creates the same job with every member held at Below Normal processor priority, or at
+    /// Idle where this process is at Idle itself: the job the product starts a child tree in.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-26 with the requirement that BrowserAI and everything around its
+    /// browsers run at low priority</b> (<see cref="ProcessPriority"/>). A child inherits
+    /// Below Normal from the BrowserAI that starts it, and nothing but this limit keeps it
+    /// there: Chromium's GPU process puts itself at Above Normal as it starts.
+    /// </para>
+    /// <para>
+    /// <b>A member that asks for more is told it succeeded and keeps Below Normal</b>,
+    /// measured 2026-12-26 for a member that asks for itself, for a child asked for at a
+    /// higher class and for a process outside that sets a member's, and in a job nested
+    /// inside this one whatever class that one names: Windows gives a member the lowest
+    /// class in its chain of jobs. The limit is a class and not an I/O priority, which a
+    /// job does not hold.
+    /// </para>
+    /// </remarks>
+    /// <returns>The new job. Hold it for the whole life of the child tree.</returns>
+    /// <exception cref="Win32Exception">Windows refused to create or configure it.</exception>
+    public static JobObject CreateKillOnCloseAtLowPriority() => CreateKillOnCloseHeldAt(ProcessPriority.ClassForAJob);
+
+    /// <summary>Creates a kill-on-close job that holds its members at one priority class.</summary>
+    /// <remarks>
+    /// <b>Containment comes first.</b> Microsoft's page for the limit says the caller needs
+    /// <c>SE_INC_BASE_PRIORITY_NAME</c>, which an ordinary user does not hold, and Windows
+    /// 10.0.26300 sets a limit of Below Normal without it, measured 2026-12-26. Where a
+    /// Windows does refuse the limit, the job is made with <see cref="KillOnJobClose"/>
+    /// alone: its members still inherit the level, and one that raises itself keeps what it
+    /// took, which is a worse level and not a browser that cannot start. Nothing records that
+    /// it happened.
+    /// </remarks>
+    /// <param name="priorityClass">The class, as <c>SetPriorityClass</c> takes it.</param>
+    /// <returns>The job.</returns>
+    /// <exception cref="Win32Exception">Windows refused to create it or to make it kill on close.</exception>
+    internal static JobObject CreateKillOnCloseHeldAt(uint priorityClass)
+    {
+        try
+        {
+            return Create(KillOnJobClose | LimitPriorityClass, priorityClass);
+        }
+        catch (Win32Exception)
+        {
+            return Create(KillOnJobClose, priorityClass: 0);
+        }
+    }
+
+    private static JobObject Create(uint limitFlags, uint priorityClass)
     {
         // NULL security attributes: the handle is not inheritable. NULL name:
         // the object is anonymous. Both are the point of this call and not
@@ -104,7 +175,8 @@ internal sealed partial class JobObject : IDisposable
         try
         {
             var information = default(JobObjectExtendedLimitInformation);
-            information.BasicLimitInformation.LimitFlags = KillOnJobClose;
+            information.BasicLimitInformation.LimitFlags = limitFlags;
+            information.BasicLimitInformation.PriorityClass = priorityClass;
 
             // Checked and thrown, never logged and continued. libuv swallows
             // ERROR_ACCESS_DENIED from its own job calls; a swallowed failure
@@ -115,7 +187,7 @@ internal sealed partial class JobObject : IDisposable
                     ref information,
                     (uint)Unsafe.SizeOf<JobObjectExtendedLimitInformation>()))
             {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not set KILL_ON_JOB_CLOSE on the job object.");
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not set the job object's limits.");
             }
 
             return job;
@@ -132,21 +204,28 @@ internal sealed partial class JobObject : IDisposable
     /// value that was written.
     /// </summary>
     /// <exception cref="Win32Exception">The query failed.</exception>
-    public uint LimitFlags
-    {
-        get
-        {
-            var information = default(JobObjectExtendedLimitInformation);
+    public uint LimitFlags => ReadLimits().BasicLimitInformation.LimitFlags;
 
-            return QueryInformationJobObject(
-                Handle,
-                JobObjectExtendedLimitInformationClass,
-                ref information,
-                (uint)Unsafe.SizeOf<JobObjectExtendedLimitInformation>(),
-                out _)
-                ? information.BasicLimitInformation.LimitFlags
-                : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the job object's limit flags.");
-        }
+    /// <summary>
+    /// The priority class Windows reports this job holds its members at, which means
+    /// something only while <see cref="LimitPriorityClass"/> is among
+    /// <see cref="LimitFlags"/>.
+    /// </summary>
+    /// <exception cref="Win32Exception">The query failed.</exception>
+    public uint PriorityClass => ReadLimits().BasicLimitInformation.PriorityClass;
+
+    private JobObjectExtendedLimitInformation ReadLimits()
+    {
+        var information = default(JobObjectExtendedLimitInformation);
+
+        return QueryInformationJobObject(
+            Handle,
+            JobObjectExtendedLimitInformationClass,
+            ref information,
+            (uint)Unsafe.SizeOf<JobObjectExtendedLimitInformation>(),
+            out _)
+            ? information
+            : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the job object's limits.");
     }
 
     /// <summary>

@@ -114,3 +114,9 @@ M:System.IO.DirectoryInfo.MoveTo(System.String);Creates, deletes or renames sync
 M:System.IO.FileSystemInfo.Delete;Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
 M:System.IO.FileSystemInfo.CreateAsSymbolicLink(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
 M:System.IO.Path.GetTempFileName;Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
+;
+; ADDED 2026-12-26. WHATEVER THE PRODUCT STARTS IN A JOB IS HELD AT BELOW NORMAL. The
+; maintainer's requirement of 2026-12-25 is quoted on ProcessPriority. A child inherits the
+; level, and Chromium raises its GPU process after its start, so the job is what holds it;
+; the plain job is the suite's, whose rigs start the product from a process at Normal.
+M:BrowserAI.Interop.JobObject.CreateKillOnClose;The product starts nothing in a job that leaves the processor priority open: a browser's process that raises itself would keep what it took. Use JobObject.CreateKillOnCloseAtLowPriority.

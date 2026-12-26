@@ -126,9 +126,15 @@ internal static partial class SignInTask
     /// default would skip the sign-in step on a laptop on battery.
     /// <c>ExecutionTimeLimit</c> is <c>PT0S</c>, no limit, where the default ends the
     /// process after three days: the coordinator waits for every server to exit, and
-    /// that can take longer. <c>Priority</c> is 5, a normal-priority process, where
-    /// the default 7 is below normal: the coordinator opens the configuration window
-    /// when a person asks for it.
+    /// that can take longer. <c>Priority</c> is 5, which starts the background at
+    /// Normal, where the default 7 is below normal; the background lowers itself as its
+    /// first act (<see cref="Interop.ProcessPriority"/>). ⚠️ <i>Corrected 2026-12-26
+    /// (previously "a normal-priority process, where the default 7 is below normal: the
+    /// coordinator opens the configuration window when a person asks for it.")</i>: the
+    /// background opens nothing for a person, and since that day BrowserAI runs at Below Normal and
+    /// Low by its own doing. The build keeps 5, for the maintainer's review, because 7 also
+    /// gives the process memory priority 2 where Normal is 5, which every browser would
+    /// inherit and which is more than the level chosen, measured that day.
     /// </para>
     /// <para>
     /// <b>The user is named by SID</b> in the trigger and the principal, the SID of

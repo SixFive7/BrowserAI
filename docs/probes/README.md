@@ -346,6 +346,14 @@ its own handle. In the Python script the same search found one line, which assig
 name to a variable, and the script starts nothing. **They add nothing to what the scan would
 flag.**
 
+*Added 2026-12-26.* **Forty-seven**, counted as its subdirectories, when
+[`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) arrived with the requirement that
+BrowserAI and its browsers run at low priority. It holds three Python scripts, which the scan does
+not read, and one PowerShell script, which it does. None of the four carries one of the spellings
+`ProcessSelection` keys on, by a search that found them in `observe.ps1`, the positive control:
+each reads only itself and the processes it started, and the scheduled tasks it makes go by a name
+of its own. **It adds nothing to what the scan would flag.**
+
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
 call `GetProcessesByName`, over a literal watch list, which is *matching and
@@ -445,3 +453,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-25-crash-dump`](2026-12-25-crash-dump/README.md) | What Chromium does with the minidump a crash leaves in a session's profile, the maintainer's 133 a: a session through the published server, its browser process crashed through the protocol and later its page, Crashpad's settings and database read at each step, and every network event of every process it started read by pid out of an elevated trace, with an upload to an address of its own as the control ([evidence](../evidence/2026-12-25-crash-dump/README.md)) | |
 | [`2026-12-25-browser-parity`](2026-12-25-browser-parity/README.md) | What a server and a page can tell between BrowserAI's browser and the same browser started plainly, the open item on fingerprint parity: one page and three listeners on `127.0.0.1` read every channel out of each browser in turn, a session's with a window and without, a plain start, the payload's own child with one cause taken out, and row 152's arms; one command for the part that needs a screen, and a page for a browser a person opens themselves ([evidence](../evidence/2026-12-25-browser-parity/README.md)) | |
 | [`2026-12-25-replaced-tab`](2026-12-25-replaced-tab/README.md) | Whether Chromium closes a tab an address on its own command line opened once the page in it calls `window.close()`, with the page left alone and with one of its links followed first, headless | |
+| [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) | What Windows does with a process that lowers itself: which of the processor, disk and memory priorities a child inherits, what `ShellExecuteW` starts a program at, what a job's limit on the class does to a member that raises itself, to one that is there already and in a nested job, and which classes Windows takes as such a limit without a privilege, and what the Task Scheduler gives at task priorities 5 to 8 ([evidence](../evidence/2026-12-26-low-priority/README.md)) | |

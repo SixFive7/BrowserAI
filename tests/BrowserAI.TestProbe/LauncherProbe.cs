@@ -3,6 +3,8 @@
 
 using System.Globalization;
 using System.Runtime.InteropServices;
+using BrowserAI.Interop;
+using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.TestProbe;
 
@@ -194,6 +196,65 @@ internal static partial class LauncherProbe
         return (true, information, 0);
     }
 
+    /// <summary>
+    /// Puts itself at Normal processor and disk priority, starts a program with this
+    /// launcher's own three standard handles, reports the program's pid, and stays until
+    /// the program ends, answering its exit code.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-26, so that an arm can start the product the way a person's own
+    /// program does.</b> A child inherits Below Normal and Low from a starter that has
+    /// them, and the suite itself can run at that level, so a product started straight
+    /// from the test host would be low whatever it did. This launcher raises itself first,
+    /// which an ordinary process may do, and reports nothing when it could not
+    /// (<see cref="PriorityProbe.BecomeNormal"/> throws).
+    /// </para>
+    /// <para>
+    /// <b>It stays</b>, because the relay watches the process that started it and ends
+    /// when that one has gone.
+    /// </para>
+    /// </remarks>
+    /// <param name="executable">The program's absolute path.</param>
+    /// <param name="reportPath">Where the program's pid goes.</param>
+    /// <param name="arguments">What the program is started with after its own name, as <see cref="LaunchSuspendedAsync"/> takes them.</param>
+    /// <returns>The program's exit code; one with the error in the report when it was not created.</returns>
+    public static async Task<int> RunAtNormalAsync(string executable, string reportPath, string[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        if (Array.Exists(arguments, argument => argument.Length is 0 || argument.AsSpan().IndexOfAny(" \t\"") >= 0))
+        {
+            await File.WriteAllTextAsync(reportPath, "error an argument is empty or carries a space, a tab or a quote");
+            return 1;
+        }
+
+        PriorityProbe.BecomeNormal();
+
+        var (created, information, error) = CreateSuspendedHandingOn(executable, arguments);
+
+        if (!created)
+        {
+            await File.WriteAllTextAsync(reportPath, "error " + error.ToString(CultureInfo.InvariantCulture));
+            return 1;
+        }
+
+        using var exited = new ManualResetEvent(initialState: false);
+
+        exited.SafeWaitHandle.Dispose();
+        exited.SafeWaitHandle = new SafeWaitHandle(information.Process, ownsHandle: true);
+
+        _ = ResumeThread(information.Thread);
+        _ = CloseHandle(information.Thread);
+
+        await File.WriteAllTextAsync(reportPath + ".part", information.ProcessId.ToString(CultureInfo.InvariantCulture));
+        File.Move(reportPath + ".part", reportPath);
+
+        _ = await HandleWaits.WhenSignaledAsync(exited, Timeout.InfiniteTimeSpan);
+
+        return GetExitCodeProcess(exited.SafeWaitHandle, out var code) ? (int)code : 1;
+    }
+
     /// <summary>Writes <c>&lt;pid&gt; &lt;thread id&gt;</c> and closes both handles.</summary>
     /// <param name="reportPath">Where it goes.</param>
     /// <param name="information">What <c>CreateProcessW</c> answered.</param>
@@ -272,4 +333,13 @@ internal static partial class LauncherProbe
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial nint GetStdHandle(int nStdHandle);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial uint ResumeThread(nint hThread);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetExitCodeProcess(SafeWaitHandle hProcess, out uint lpExitCode);
 }

@@ -174,6 +174,18 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `ToastActivationTests.AClickOpensItsPageOrRemembersTheWaitAndNothingElse`
       hold.
 
+- [x] **BrowserAI and everything around the browsers it drives runs at low priority**, the
+      maintainer's requirement of 2026-12-25, quoted in
+      [the decision](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25).
+      ✅ **Done 2026-12-26**: Below Normal processor priority and Low disk priority on every
+      machine, by BrowserAI's own doing, whatever the program that starts it has; and what it only
+      opens for the person stays at Normal. `LowPriorityTests` reads every process of a background
+      and of two clients' servers, with Chromium and Firefox open, and was seen red against the
+      build before it. **For his review**, the build's choices: the level, the sign-in task that
+      keeps priority 5, and a job that is made without the limit, unrecorded, where a Windows refuses it. **Not
+      measured**: how much longer a start takes on a machine that is full, which only a machine
+      under load can show.
+
 ### Still open, and the maintainer's to choose
 
 - [ ] **The Q371 work's choices inside his rules, for his review.** A bare resume

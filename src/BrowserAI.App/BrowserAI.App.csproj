@@ -124,6 +124,9 @@
          two readers always have. -->
     <InternalsVisibleTo Include="BrowserAI" />
     <InternalsVisibleTo Include="BrowserAI.Tests" />
+    <!-- Added 2026-12-26: a probe hands a program to the shell the way a person's start
+         hands over the page's address, on a desktop nobody sees. -->
+    <InternalsVisibleTo Include="BrowserAI.TestProbe" />
   </ItemGroup>
 
   <!--

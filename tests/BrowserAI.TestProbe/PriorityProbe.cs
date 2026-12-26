@@ -1,0 +1,279 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using BrowserAI.App.Interop;
+using BrowserAI.Interop;
+using Microsoft.Win32.SafeHandles;
+
+namespace BrowserAI.TestProbe;
+
+/// <summary>
+/// The processor and disk (I/O) priority of a process, read and set by declarations of
+/// the suite's own, so that what the product says of itself is not what judges it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Added 2026-12-26 with the requirement that BrowserAI and everything it starts run
+/// at low priority.</b> The suite can itself have been started at that level, and then
+/// everything it starts inherits it and an arm that starts the product straight from the
+/// test host proves nothing. <see cref="LauncherProbe.RunAtNormalAsync"/> is the way
+/// round that: it puts itself at Normal in both, which an ordinary process may do, and
+/// starts the program from there, as a person's own terminal, editor or client does.
+/// </para>
+/// </remarks>
+internal static partial class PriorityProbe
+{
+    /// <summary><c>PROCESS_QUERY_LIMITED_INFORMATION</c>, which both reads accept.</summary>
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    /// <summary><c>ProcessIoPriority</c>.</summary>
+    private const int ProcessIoPriorityClass = 33;
+
+    /// <summary><c>STATUS_PROCESS_IS_TERMINATING</c>.</summary>
+    private const int ProcessIsTerminating = unchecked((int)0xC000010A);
+
+    /// <summary><c>IoPriorityLow</c>.</summary>
+    public const int IoLow = 1;
+
+    /// <summary><c>IoPriorityNormal</c>.</summary>
+    public const int IoNormal = 2;
+
+    /// <summary><c>IDLE_PRIORITY_CLASS</c>.</summary>
+    public const uint Idle = 0x40;
+
+    /// <summary><c>BELOW_NORMAL_PRIORITY_CLASS</c>.</summary>
+    public const uint BelowNormal = 0x4000;
+
+    /// <summary><c>NORMAL_PRIORITY_CLASS</c>.</summary>
+    public const uint Normal = 0x20;
+
+    /// <summary><c>ABOVE_NORMAL_PRIORITY_CLASS</c>.</summary>
+    public const uint AboveNormal = 0x8000;
+
+    /// <summary><c>HIGH_PRIORITY_CLASS</c>.</summary>
+    public const uint High = 0x80;
+
+    /// <summary>One process's two levels.</summary>
+    /// <param name="PriorityClass">Its priority class, as <c>GetPriorityClass</c> gives it.</param>
+    /// <param name="Io">Its I/O priority hint: 0 very low, 1 low, 2 normal.</param>
+    internal readonly record struct Level(uint PriorityClass, int Io)
+    {
+        /// <summary>Whether both are at or below Below Normal and Low.</summary>
+        public bool IsLow => PriorityClass is BelowNormal or Idle && Io <= IoLow;
+
+        /// <summary>The two levels in words.</summary>
+        /// <returns>The words, a class and an I/O priority separated by a slash.</returns>
+        public override string ToString() => NameOf(PriorityClass) + "/" + Io switch
+        {
+            0 => "VeryLow",
+            IoLow => "Low",
+            IoNormal => "Normal",
+            _ => Io.ToString(CultureInfo.InvariantCulture),
+        };
+    }
+
+    /// <summary>A process's levels, or <see langword="null"/> once it has gone.</summary>
+    /// <param name="processId">The process.</param>
+    /// <returns>Its levels.</returns>
+    /// <exception cref="Win32Exception">It could not be opened or read for another reason than being gone.</exception>
+    public static Level? Read(int processId)
+    {
+        using var process = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
+
+        if (process.IsInvalid)
+        {
+            // ERROR_INVALID_PARAMETER: no process holds the pid any more.
+            var error = Marshal.GetLastPInvokeError();
+
+            return error is 87
+                ? null
+                : throw new Win32Exception(error, $"Process {processId.ToString(CultureInfo.InvariantCulture)} could not be opened to read its priority.");
+        }
+
+        var priorityClass = GetPriorityClass(process);
+
+        if (priorityClass is 0)
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), $"GetPriorityClass failed for process {processId.ToString(CultureInfo.InvariantCulture)}.");
+        }
+
+        var status = NtQueryInformationProcess(process, ProcessIoPriorityClass, out var io, sizeof(int), out _);
+
+        // STATUS_PROCESS_IS_TERMINATING: it was there when it was opened and is on its way out.
+        if (status == ProcessIsTerminating)
+        {
+            return null;
+        }
+
+        return status < 0
+            ? throw new InvalidOperationException($"NtQueryInformationProcess(ProcessIoPriority) answered 0x{status:X8} for process {processId.ToString(CultureInfo.InvariantCulture)}.")
+            : new Level(priorityClass, io);
+    }
+
+    /// <summary>This process's own levels.</summary>
+    /// <returns>The levels.</returns>
+    public static Level Own() => Read(Environment.ProcessId) ?? throw new InvalidOperationException("This process could not find itself.");
+
+    /// <summary>Asks Windows for a priority class for this process.</summary>
+    /// <param name="priorityClass">The class.</param>
+    /// <returns>Whether the call reported success.</returns>
+    public static bool AskForClass(uint priorityClass)
+    {
+        using var self = new SafeProcessHandle(new nint(-1), ownsHandle: false);
+
+        return SetPriorityClass(self, priorityClass);
+    }
+
+    /// <summary>Puts this process at an I/O priority.</summary>
+    /// <param name="io">The hint.</param>
+    /// <exception cref="InvalidOperationException">Windows refused it.</exception>
+    public static void SetOwnIo(int io)
+    {
+        using var self = new SafeProcessHandle(new nint(-1), ownsHandle: false);
+
+        var status = NtSetInformationProcess(self, ProcessIoPriorityClass, in io, sizeof(int));
+
+        if (status < 0)
+        {
+            throw new InvalidOperationException($"NtSetInformationProcess(ProcessIoPriority) answered 0x{status:X8}.");
+        }
+    }
+
+    /// <summary>Puts this process at Normal in both, as a person's own program is.</summary>
+    /// <exception cref="InvalidOperationException">It did not take.</exception>
+    public static void BecomeNormal()
+    {
+        _ = AskForClass(Normal);
+        SetOwnIo(IoNormal);
+
+        var level = Own();
+
+        if (level is not { PriorityClass: Normal, Io: IoNormal })
+        {
+            throw new InvalidOperationException($"This probe asked for Normal/Normal and is at {level}, so what it starts would not show what a Normal starter's child gets.");
+        }
+    }
+
+    /// <summary>
+    /// The variable that names the report of a probe started with no argument, which is how
+    /// the shell starts a program it is handed.
+    /// </summary>
+    public const string ReportVariable = "PRIORITY_PROBE_REPORT";
+
+    /// <summary>Writes this process's levels to a file, for whoever opened it to read.</summary>
+    /// <param name="reportPath">Where they go.</param>
+    /// <returns>Zero.</returns>
+    public static Task<int> TellAsync(string reportPath) => ReportAsync(reportPath, Own().ToString());
+
+    /// <summary>Asks for higher classes, one after the other, and writes what it had after each.</summary>
+    /// <param name="reportPath">Where it goes, one line per moment.</param>
+    /// <returns>Zero.</returns>
+    public static Task<int> RaiseAsync(string reportPath)
+    {
+        var start = Own();
+        var above = AskForClass(AboveNormal);
+        var aboveLevel = Own();
+        var normal = AskForClass(Normal);
+
+        return ReportAsync(reportPath, $"start {NameOf(start.PriorityClass)}, AboveNormal answered {above} {NameOf(aboveLevel.PriorityClass)}, Normal answered {normal} {NameOf(Own().PriorityClass)}");
+    }
+
+    /// <summary>
+    /// Lowers itself with the product's own call, from Normal and then from the lowest
+    /// level there is, and writes what it had after each.
+    /// </summary>
+    /// <param name="reportPath">Where it goes.</param>
+    /// <returns>Zero.</returns>
+    public static Task<int> LowerAsync(string reportPath)
+    {
+        BecomeNormal();
+        ProcessPriority.Lower();
+
+        var fromNormal = $"from Normal {Own()} with a job at {ClassOfTheProductsJob()}";
+
+        _ = AskForClass(Idle);
+        SetOwnIo(0);
+        ProcessPriority.Lower();
+
+        return ReportAsync(reportPath, $"{fromNormal}, from Idle {Own()} with a job at {ClassOfTheProductsJob()}");
+    }
+
+    /// <summary>The class a job the product makes in this process holds its members at.</summary>
+    /// <returns>The class, in words.</returns>
+    private static string ClassOfTheProductsJob()
+    {
+        using var job = JobObject.CreateKillOnCloseAtLowPriority();
+
+        return NameOf(job.PriorityClass);
+    }
+
+    /// <summary>
+    /// Lowers itself as every BrowserAI does and hands a program to the shell the way a
+    /// person's start hands over the page's address.
+    /// </summary>
+    /// <remarks>
+    /// <b>Started on a private desktop only</b>, and the program is a copy of this probe with
+    /// no window and no console: a console program would be drawn by the person's own
+    /// terminal, whatever desktop it was started on.
+    /// </remarks>
+    /// <param name="program">The program.</param>
+    /// <param name="reportPath">Where this process's levels before and after go.</param>
+    /// <returns>Zero.</returns>
+    public static async Task<int> HandOverAsync(string program, string reportPath)
+    {
+        ProcessPriority.Lower();
+
+        var before = Own();
+
+#pragma warning disable RS0030 // The one hand-over a rig makes: a copy of this probe, on a desktop nobody sees.
+        var accepted = await ShellInterop.OnAShellThreadAsync(() => ShellInterop.HandOver("open", program), "the probe's hand-over");
+#pragma warning restore RS0030
+
+        return await ReportAsync(reportPath, $"before {before}, accepted {accepted}, after {Own()}");
+    }
+
+    private static async Task<int> ReportAsync(string reportPath, string text)
+    {
+        await File.WriteAllTextAsync(reportPath + ".part", text);
+        File.Move(reportPath + ".part", reportPath);
+
+        return 0;
+    }
+
+    /// <summary>The name of a priority class.</summary>
+    /// <param name="priorityClass">The class.</param>
+    /// <returns>Its name, or its number in hexadecimal.</returns>
+    private static string NameOf(uint priorityClass) => priorityClass switch
+    {
+        Idle => "Idle",
+        BelowNormal => "BelowNormal",
+        Normal => "Normal",
+        AboveNormal => "AboveNormal",
+        High => "High",
+        _ => "0x" + priorityClass.ToString("X", CultureInfo.InvariantCulture),
+    };
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial SafeProcessHandle OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial uint GetPriorityClass(SafeProcessHandle hProcess);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetPriorityClass(SafeProcessHandle hProcess, uint dwPriorityClass);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("ntdll.dll")]
+    private static partial int NtQueryInformationProcess(SafeProcessHandle processHandle, int processInformationClass, out int processInformation, int processInformationLength, out int returnLength);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("ntdll.dll")]
+    private static partial int NtSetInformationProcess(SafeProcessHandle processHandle, int processInformationClass, in int processInformation, int processInformationLength);
+}

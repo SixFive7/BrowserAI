@@ -1141,7 +1141,9 @@ normal priority; `InteractiveToken` at least privilege; no idle condition. **Und
 the task never runs a second copy while one runs**, which the step-0 brief named as
 `IgnoreNew`. *Corrected 2026-10-09 by addition: the opening sentence of this paragraph is the
 definition as it was read before S a was built; since step 3 `SignInTask.DefinitionFor` writes
-`IgnoreNew`, which `SignInTaskTests` holds.* What `Run` returns under it is not documented; step 0 measured it with
+`IgnoreNew`, which `SignInTaskTests` holds.* *Added 2026-12-26 by addition: the task still says
+normal priority, and the background it starts lowers itself as its first act
+([the decision of 2026-12-25](../../../DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)).* What `Run` returns under it is not documented; step 0 measured it with
 stand-ins: twenty requests at the same moment started one instance, 10 of 10 rounds,
 and none while one ran, 10 of 10, every requester getting `S_OK` and a fresh instance
 id, so only the returned running-task object tells the request that started it from

@@ -1636,6 +1636,7 @@ close, each waiting for the close and never cutting it short.
 | Concern | Implemented by |
 |---|---|
 | The job object, and starting a child inside it | `src/BrowserAI.Core/Interop/{JobObject, JobLauncher, LaunchedProcess}.cs` *(moved 2026-10-03 from `src/BrowserAI/Interop/`, so the coordinator starts the session host with the same launcher the server starts its children with; Q366 b)* |
+| Low priority for BrowserAI and everything it starts -- **added 2026-12-26, [the maintainer's requirement of 2026-12-25](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)** | `src/BrowserAI.Core/Interop/ProcessPriority.cs`, whose `Lower` is the first statement of `src/BrowserAI/Program.cs`'s `Main`; `JobObject.CreateKillOnCloseAtLowPriority` for every job the product makes, which `src/BrowserAI/BannedSymbols.txt` holds; and `ShellInterop.HandOver` in `src/BrowserAI.App/Interop/ShellInterop.cs`, which gives what only opens for the person Normal |
 | The two custom transports | `src/BrowserAI/Protocol/{DirectStdioClientTransport, ChildProcessSession, DirectStdioServerTransport, JsonLines, JsonLinesTransport, VerbatimPayload, ChildLink, ChildEnvironment}.cs` |
 | stdout ownership | `src/BrowserAI/Protocol/StdioChannel.cs`, `src/BrowserAI/BannedSymbols.txt`; the input's thread and, since 2026-10-12 (78 b), the output's one `src/BrowserAI.Core/Runtime/DedicatedThread.cs` for the channel's life, whose bound is one flush's bytes |
 | A thread of its own for the calls Windows offers only synchronously -- **added 2026-10-12, the maintainer's 78 b, 80 b, 81 c and 82 b** | `src/BrowserAI.Core/Runtime/DedicatedThread.cs`; the process's one file-system thread, `src/BrowserAI.Core/Runtime/FileSystemThread.cs`, whose `Here` makes every listing, creation, deletion and rename the product makes and which `src/BrowserAI/BannedSymbols.txt` bans everywhere else, and whose `ReplaceFileAsync` moves a record into place and waits out a holder of the file it replaces with the rename window's budget (*added 2026-10-13 by addition, the maintainer's 157 a*; the background's record and the session index keep loops of their own); each session store's own, in `src/BrowserAI/Storage/SessionStore.cs`, whose `SessionStoreConnection` makes every statement; and the Codex state database's read, `CodexState.TitleOfAsync` |
@@ -1684,11 +1685,15 @@ pid and creation time is the only trace
 ([T7](DECISIONS.md#processes-browsers-and-session-modes),
 [kb](kb/playwright/tools-and-artifacts.md#a-session-close-now-starts-upstreams-own-reaper----measured-2026-09-24)).
 
-**One unnamed, non-inheritable job per child**, carrying `KILL_ON_JOB_CLOSE` and
-nothing else, assigned at creation through `PROC_THREAD_ATTRIBUTE_JOB_LIST`, held
+**One unnamed, non-inheritable job per child**, carrying `KILL_ON_JOB_CLOSE` and,
+since 2026-12-26, a limit on the priority class of its members, assigned at creation through `PROC_THREAD_ATTRIBUTE_JOB_LIST`, held
 for the child's whole life. **Closing the handle is the only kill path** -- there
 is no `Process.Kill(entireProcessTree)` anywhere in the tree, and the analyzer
 refuses one.
+*Corrected 2026-12-26 (previously "carrying `KILL_ON_JOB_CLOSE` and nothing else"), when the
+class limit arrived:* a child inherits Below Normal from BrowserAI, and Chromium's GPU process
+raises itself after its start, which the limit is the one thing that holds
+([kb](kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26)).
 ⚠️ *Added 2026-11-18 by addition, the maintainer's 188 a:* **one launch is assigned just
 after creation, and it is a packaged app's.** Windows refuses the job list for an app execution
 alias, so `JobLauncher.Start` creates one suspended, with the desktop-app policy that keeps
