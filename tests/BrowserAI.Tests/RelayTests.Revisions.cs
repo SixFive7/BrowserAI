@@ -561,14 +561,15 @@ internal sealed partial class RelayTests
 
         foreach (var (method, members) in methods)
         {
-            // A revision BrowserAI does not have: named, with the one it has.
+            // A revision BrowserAI does not have: named, with both of those it has. Corrected
+            // 2026-12-26 (previously the new one alone), so that a client that knows neither
+            // the one it asked for nor the new one learns that initialize opens the other.
             await rig.SendAsync(NewFrame($"{++id}", method, members, revision: "2027-01-01"));
             var unsupported = await rig.NextAsync();
 
             await Assert.That(unsupported.IdText).IsEqualTo($"{id}");
             await Assert.That((int?)unsupported.Error?["code"]).IsEqualTo(-32022).Because(unsupported.Text);
-            await Assert.That(unsupported.Error!["data"]?["supported"]?.ToJsonString()).IsEqualTo($"[\"{NewRevision}\"]");
-            await Assert.That(Json.Text(unsupported.Error["data"], "requested")).IsEqualTo("2027-01-01");
+            await Assert.That(unsupported.Error!["data"]!.ToJsonString()).IsEqualTo(BothRevisionsFor("2027-01-01"));
 
             string[] malformed =
             [

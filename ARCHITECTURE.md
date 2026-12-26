@@ -320,7 +320,8 @@ revision or all of its own, so the relay runs an SDK server for each,
 `BrowserProxy.CallerProtocolVersion` for a caller that opens with `initialize` and
 `BrowserProxy.ModernCallerProtocolVersion` for one whose requests name their revision, and
 `RelayEngine.AnswerClientAsync` is the one place an answer gets what the later revision asks
-for. The background and the child stay at `2025-11-25`. `McpClientOptions.ProtocolVersion` is pinned to
+for. A request at a revision BrowserAI does not have is refused with both named. The background
+and the child stay at `2025-11-25`. `McpClientOptions.ProtocolVersion` is pinned to
 the child's ceiling downward. The pair is logged as
 `requested=... negotiated=...` and **throws** when they differ, because the child caps
 or echoes silently and never rejects, so that assertion is the only place a

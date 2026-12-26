@@ -273,6 +273,62 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// Before any opening, a request that carries what only the new revision has a request say
+    /// of itself is judged by that revision, unless it names an old one.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, when a request at a revision nobody knows was answered with a
+    /// list in the old shape, and so was one that named its client and no revision: only a date
+    /// of <c>2026-07-28</c> or later was read as the new revision. The specification has the
+    /// first refused with the revisions the server has and the second as malformed.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARequestBeforeTheOpeningIsJudgedByWhatItSaysOfItself()
+    {
+        const string LevelKey = "io.modelcontextprotocol/logLevel";
+
+        await using var rig = RelayRig.Start();
+        var id = 0;
+
+        foreach (var (method, members) in new[] { ("tools/list", string.Empty), ("server/discover", string.Empty), ("tools/call", "\"name\":\"browser_navigate\",\"arguments\":{},"), ("ping", string.Empty) })
+        {
+            await rig.SendAsync(NewFrame($"{++id}", method, members, revision: "1900-01-01"));
+            var unknown = await rig.NextAsync();
+
+            await Assert.That((int?)unknown.Error?["code"]).IsEqualTo(-32022).Because(unknown.Text);
+            await Assert.That(unknown.Error!["data"]!.ToJsonString()).IsEqualTo(BothRevisionsFor("1900-01-01"));
+
+            foreach (var meta in new[] { $"\"{CapabilitiesKey}\":{{}}", $"\"{ClientKey}\":{ClaudeCode}", $"\"{LevelKey}\":\"info\"", $"\"{RevisionKey}\":7", $"\"{RevisionKey}\":null", $"\"{RevisionKey}\":\"\\ud83d\"" })
+            {
+                await rig.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":" + ++id + ",\"method\":\"" + method + "\",\"params\":{" + members + "\"_meta\":{" + meta + "}}}");
+                var malformed = await rig.NextAsync();
+
+                await Assert.That((int?)malformed.Error?["code"]).IsEqualTo(-32602).Because($"{meta} was answered {malformed.Text}");
+            }
+        }
+
+        // None of them chose anything: nobody was introduced, and the list is still the old one.
+        await rig.SettledAsync();
+        await Assert.That(rig.Classified).IsEmpty();
+        await Assert.That(rig.Finder.Looks).IsEqualTo(0);
+
+        var plain = (await rig.ListAsync()).Text.Replace("\"list-1\"", "1", StringComparison.Ordinal);
+
+        await Assert.That(plain).DoesNotContain("resultType");
+
+        foreach (var old in new[] { "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25" })
+        {
+            await rig.SendAsync(NewFrame("1", "tools/list", revision: old));
+            await Assert.That((await rig.NextAsync()).Text).IsEqualTo(plain);
+        }
+
+        // Metadata that no revision keeps for itself says nothing of any.
+        await rig.SendAsync("""{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"progressToken":1,"threadId":"t"}}}""");
+        await Assert.That((await rig.NextAsync()).Text).IsEqualTo(plain);
+    }
+
+    /// <summary>
     /// A client that gives another name in a probe is introduced by it whole at its next
     /// request: the greeting and the <c>initialize</c> behind it name one client.
     /// </summary>
@@ -316,4 +372,10 @@ internal sealed partial class RelayTests
 
         await Assert.That(replay.Params?["clientInfo"]?.ToJsonString()).IsEqualTo(Other).Because(replay.Text);
     }
+
+    /// <summary>What an answer to a request at a revision BrowserAI does not have says of the ones it does.</summary>
+    /// <param name="requested">The revision asked for.</param>
+    /// <returns>The error's <c>data</c>.</returns>
+    private static string BothRevisionsFor(string requested) =>
+        $$"""{"supported":["{{NewRevision}}","{{TestDefaults.CallerProtocolVersion}}"],"requested":"{{requested}}"}""";
 }

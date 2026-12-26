@@ -530,7 +530,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
         var removed = false;
 
-        foreach (var key in (ReadOnlySpan<string>)[MetaKeys.ProtocolVersion, MetaKeys.ClientInfo, MetaKeys.ClientCapabilities, MetaKeys.LogLevel])
+        foreach (var key in Relay.RequestEnvelope.Keys)
         {
             removed |= meta.Remove(key);
         }

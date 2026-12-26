@@ -99,7 +99,7 @@ internal sealed partial class RelayEngine
         {
             Opening.Handshake => false,
             Opening.PerRequest => true,
-            _ => RequestEnvelope.NamesAModernRevision(frame.Params),
+            _ => RequestEnvelope.IsCarriedBy(frame.Params),
         };
 
     /// <summary>
@@ -210,6 +210,11 @@ internal sealed partial class RelayEngine
     /// internal error and no reason, half of a surrogate pair in the client's name for one
     /// (2.5.0, measured 2026-12-25), and there the relay says what is wrong itself, as it does
     /// should the SDK ever take a request the relay could not.
+    /// <para>
+    /// <b>And both revisions where the SDK names one</b>, since 2026-12-26: each of its
+    /// servers here knows its own revision alone, while a client that is told of the other
+    /// can open with <c>initialize</c> where the list would have had it give up.
+    /// </para>
     /// </remarks>
     /// <param name="frame">The request.</param>
     /// <param name="id">Its id.</param>
@@ -229,13 +234,24 @@ internal sealed partial class RelayEngine
         }
 
         var answer = RelayFrame.Read(refusal);
+        var error = answer.IsError ? RelayFrame.Node(answer.Payload) : null;
 
-        if (!answer.IsError || Number(Member(RelayFrame.Node(answer.Payload), "code")) is not ((int)McpErrorCode.InvalidParams or (int)McpErrorCode.UnsupportedProtocolVersion))
+        switch (Number(Member(error, "code")))
         {
-            answer = RelayFrame.Read(RelayWire.Error(
-                id,
-                (int)McpErrorCode.InvalidParams,
-                $"The metadata of this '{frame.Method}' is not what MCP {BrowserProxy.ModernCallerProtocolVersion} requires of a request, or holds text that is no text."));
+            case (int)McpErrorCode.InvalidParams:
+                break;
+
+            case (int)McpErrorCode.UnsupportedProtocolVersion when Member(error, "data") is JsonObject data:
+                data["supported"] = new JsonArray(BrowserProxy.ModernCallerProtocolVersion, BrowserProxy.CallerProtocolVersion);
+                answer = RelayFrame.Read(answer.WithPayload(RelayWire.Json(error!)));
+                break;
+
+            default:
+                answer = RelayFrame.Read(RelayWire.Error(
+                    id,
+                    (int)McpErrorCode.InvalidParams,
+                    $"The metadata of this '{frame.Method}' is not what MCP {BrowserProxy.ModernCallerProtocolVersion} requires of a request, or holds text that is no text."));
+                break;
         }
 
         await AnswerClientAsync(id, answer).ConfigureAwait(false);

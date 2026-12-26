@@ -157,7 +157,7 @@ internal sealed class ProtocolSplitTests
             var unknown = await client.EnvelopeAsync("tools/list", AtTheNewRevision(revision: "2027-01-01"));
 
             await Assert.That(ErrorCode(unknown)).IsEqualTo(UnsupportedProtocolVersion);
-            await Assert.That(unknown["error"]?["data"]?["supported"]?.ToJsonString()).IsEqualTo($"[\"{NewOpeningRevision}\"]");
+            await Assert.That(unknown["error"]?["data"]?["supported"]?.ToJsonString()).IsEqualTo($"[\"{NewOpeningRevision}\",\"{TestDefaults.CallerProtocolVersion}\"]");
         }
 
         async Task<RawStdioClient> startAsync() => await RawStdioClient.StartAsync(

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -35,6 +36,16 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal sealed class RequestEnvelope
 {
+    /// <summary>The keys of a request's metadata that MCP keeps for what the request says of itself, since <c>2026-07-28</c>.</summary>
+    public static IReadOnlyList<string> Keys { get; } = [MetaKeys.ProtocolVersion, MetaKeys.ClientInfo, MetaKeys.ClientCapabilities, MetaKeys.LogLevel];
+
+    /// <summary>Every revision MCP has published that <c>initialize</c> opens.</summary>
+    /// <remarks>
+    /// <b>A closed list</b>: the revision after <c>2025-11-25</c> took <c>initialize</c>
+    /// away, so none can join these.
+    /// </remarks>
+    private static readonly string[] OpenedByInitialize = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+
     private RequestEnvelope(bool wellFormed, JsonObject? client, RequestId? progressToken)
     {
         IsWellFormed = wellFormed;
@@ -51,18 +62,47 @@ internal sealed class RequestEnvelope
     /// <summary>The token the client gave for progress on this request, or <see langword="null"/> when it wants none.</summary>
     public RequestId? ProgressToken { get; }
 
-    /// <summary>Whether a request names a revision that has no <c>initialize</c>, known to this build or not.</summary>
+    /// <summary>
+    /// Whether a request that comes before any opening says of itself what only a revision
+    /// with no <c>initialize</c> has it say.
+    /// </summary>
     /// <remarks>
-    /// <b>By the date the revision is named after</b>: <c>2026-07-28</c> is the first with
-    /// no handshake and every later one is without it as well. A request that names an
-    /// earlier revision, or whose version cannot be read, is not one of these and is
-    /// answered as it always was.
+    /// <para>
+    /// <b>Any of <see cref="Keys"/> says so, whatever its value</b>, because no earlier
+    /// revision has them. A request that names a revision nobody knows, or that leaves out
+    /// one it must name, is then refused by the rules of the revision it is written for and
+    /// not answered in a shape its client cannot use.
+    /// </para>
+    /// <para>
+    /// <b>One that names a revision <c>initialize</c> opens is the exception</b>, and is
+    /// answered as it was before BrowserAI served any other: the SDK's own server judges a
+    /// request before the opening by the same list (2.5.0, read 2026-12-26). <i>Corrected
+    /// that day (previously "By the date the revision is named after", so that a revision
+    /// dated before 2026-07-28 that never existed was answered as an old one, and so was a
+    /// request that named its client and no revision).</i>
+    /// </para>
     /// </remarks>
     /// <param name="parameters">The request's <c>params</c>.</param>
     /// <returns><see langword="true"/> when it does.</returns>
-    public static bool NamesAModernRevision(ReadOnlySpan<byte> parameters) =>
-        Revision(RelayFrame.ValueOf(parameters, "_meta"u8)) is { } revision
-        && string.CompareOrdinal(revision, BrowserProxy.ModernCallerProtocolVersion) >= 0;
+    public static bool IsCarriedBy(ReadOnlySpan<byte> parameters)
+    {
+        var meta = RelayFrame.ValueOf(parameters, "_meta"u8);
+
+        if (Revision(meta) is { } revision && OpenedByInitialize.Contains(revision, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        foreach (var key in Keys)
+        {
+            if (!RelayFrame.ValueOf(meta, Encoding.UTF8.GetBytes(key)).IsEmpty)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Reads what a request says of itself.</summary>
     /// <param name="parameters">The request's <c>params</c>.</param>
