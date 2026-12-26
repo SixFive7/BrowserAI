@@ -313,6 +313,16 @@ two scripts are of an extension the scan reads and carry none of the spellings
 they start a client by the path they are given and end it by its own handle. **It adds nothing to
 what the scan would flag.**
 
+*Added 2026-12-26.* **Forty-seven**, counted as its subdirectories, when
+[`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) arrived with
+the measurement of an installed BrowserAI from its sign-in task to the first answered call.
+It holds one Python script and its README, which the scan does not read, and the script
+carries none of the eight spellings `ProcessSelection` keys on, by a search that found two of
+them on line 152 of `observe.ps1`, the positive control: it finds the background by the pid
+and the creation time in the background's own record and a client's server by the server's own
+log line, and it ends the background through its pipe. **It adds nothing to what the scan
+would flag.**
+
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
 call `GetProcessesByName`, over a literal watch list, which is *matching and
@@ -407,3 +417,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-25-registration-overlap`](2026-12-25-registration-overlap/README.md) | Whether an install hook's registration pass and a background's run at once: the suite's pack installed twice into one scratch folder, the first install's logon task started while the second install's hook runs, the order of the two passes in the product's own log, and which processes of the install Velopack ends after the hook | |
 | [`2026-12-25-trace-viewer`](2026-12-25-trace-viewer/README.md) | Which routes Playwright's trace viewer needs, and under which name it opens a trace that is not a ZIP archive: a server of the viewer's own files and one trace folder, with every request it gets logged | |
 | [`2026-12-25-two-revisions`](2026-12-25-two-revisions/README.md) | What a real Claude Code and a real Codex open a stdio server with, and what each does at MCP `2026-07-28`: a server that went away and came back, a subscription and its end, a list that says how long it may be kept, a result without its type, and twelve minutes with nothing to do, against a stand-in that writes every frame down | |
+| [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) | An installed BrowserAI from its sign-in task to the first answered call, with the suite's own pack in scratch: what the server a client starts answers with no background at all, what a client that starts at the same moment as the background waits for its first call, its first session and its first page, and when a Codex thread's first model request goes out and whether BrowserAI's tools are in it ([evidence](../evidence/2026-12-26-sign-in-to-first-call/README.md)) | |
