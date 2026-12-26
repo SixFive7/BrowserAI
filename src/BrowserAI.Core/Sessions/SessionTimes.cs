@@ -402,10 +402,10 @@ internal static class SessionTimes
     public static TimeSpan ProvisioningStallCap { get; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// How long everything after a browser's own directory first appears may take: 10
-    /// minutes. The default of <c>ProvisioningTimers.ExtractionCap</c>.
+    /// How long everything after a browser's own directory first appears may take: an
+    /// hour. The default of <c>ProvisioningTimers.ExtractionCap</c>.
     /// </summary>
-    public static TimeSpan ProvisioningExtractionCap { get; } = TimeSpan.FromMinutes(10);
+    public static TimeSpan ProvisioningExtractionCap { get; } = TimeSpan.FromHours(1);
 
     /// <summary>
     /// How often provisioning's phase watcher looks: 1 s. The default of

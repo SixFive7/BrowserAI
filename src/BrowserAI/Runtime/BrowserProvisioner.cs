@@ -208,14 +208,21 @@ internal sealed record ProvisioningTimers
     /// network to disk. What the cap covers is therefore extraction plus the two
     /// small companion downloads that follow it (<c>ffmpeg</c>, and
     /// <c>winldd</c> which Windows pulls in with it) -- measured 2026-08-16 at
-    /// 1.5 s of the 12 s total, so ten minutes is three orders of magnitude of
-    /// headroom and not a guess.
+    /// 1.5 s of the 12 s total.
     /// <para>
-    /// <b>It is a total and it stays a total, unlike
-    /// <see cref="StallCap"/>.</b> The reason the argument against a total cap
-    /// does not apply here is that this phase is not on the network: it is a
-    /// local unzip of a file that has already arrived, so there is no
-    /// slow-but-working case for it to punish.
+    /// ⚠️ <b>An hour since 2026-12-26</b> (previously ten minutes, "three orders of
+    /// magnitude of headroom", and "there is no slow-but-working case for it to
+    /// punish"). There is one since the installer runs at Low disk priority: while
+    /// other programs keep the disk busy, Windows serves such a request once in
+    /// 500 ms, and at 64 KiB a request the archive of 331 MB takes 42 minutes to
+    /// read. Reasoned from the driver's figures and not measured. Past the cap
+    /// everything is thrown away and the next call downloads it again, so a cap
+    /// that is too near never lets such a machine have a browser.
+    /// </para>
+    /// <para>
+    /// <b>It is still a total, unlike <see cref="StallCap"/></b>, which goes on
+    /// watching in this phase and ends an unpacking that writes nothing for ten
+    /// minutes. This one is left for an unpacking that writes for ever.
     /// </para>
     /// </remarks>
     public TimeSpan ExtractionCap { get; init; } = SessionTimes.ProvisioningExtractionCap;

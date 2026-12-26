@@ -493,6 +493,11 @@ more* link to its detail; nothing else depends on it.
   It now waits until every process of the session is gone, for up to 30 seconds, and so do a close,
   a resume and an update.
 
+- 🔧 **Unpacking a downloaded browser may now take an hour, where it was stopped after ten minutes.**
+  The unpacking gives way to every other program that uses the disk, so it can take long on a
+  machine whose disk is busy, and stopping it threw the whole download away. One that writes
+  nothing for ten minutes is still stopped.
+
 - 🐛 **A slow moment no longer makes every hidden Chromium session name itself HeadlessChrome.**
   Before the first hidden session BrowserAI asks its Chromium for the user agent a visible window
   sends, and gave it 30 seconds. When a busy machine needed longer, that session and every hidden one

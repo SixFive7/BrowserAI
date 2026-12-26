@@ -673,6 +673,86 @@ internal sealed partial class ProvisioningTests
         }
     }
 
+    /// <summary>
+    /// An unpacking that goes on writing for the 42 minutes a busy disk can make of it is not
+    /// stopped by the product's own caps.
+    /// </summary>
+    /// <remarks>
+    /// The installer runs at Low disk priority since 2026-12-26, and Windows serves such a
+    /// request once in 500 ms while other programs keep the disk busy: 331 MB at 64 KiB a
+    /// request. Watched red against the ten minutes the cap was. The clock is the arm's own, a
+    /// minute a look, and stands still from the 42nd look until the installer has ended, so
+    /// how long that takes decides nothing.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnUnpackingAsSlowAsABusyDiskMakesItIsNotStopped()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-slow-unpacking");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var clock = new ManualClock();
+        var unpacked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var minutes = 0;
+        FakeInstaller? started = null;
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers { Poll = TimeSpan.FromMinutes(1), Clock = clock })
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.SucceedingWhenReleased(directory, release.Task)),
+
+            // Each look finds a minute gone and something written. The first one finds the
+            // browser's directory there, which is where the unpacking starts.
+            WeighBrowsersRoot = (weighed, previous) =>
+            {
+                var look = Interlocked.Increment(ref minutes);
+
+                if (look is 1)
+                {
+                    _ = Directory.CreateDirectory(directory);
+                }
+
+                if (look < 42)
+                {
+                    clock.Advance(TimeSpan.FromMinutes(1));
+                }
+                else
+                {
+                    _ = unpacked.TrySetResult();
+                }
+
+                return previous + 1;
+            },
+        };
+
+        var provisioning = provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        // A cap that fires ends the provisioning before the 42nd look.
+        if (await Task.WhenAny(provisioning, unpacked.Task) == unpacked.Task)
+        {
+            release.SetResult();
+
+            while (!started!.HasExited)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+
+            clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var status = await provisioning;
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail ?? "it says nothing about why");
+        await Assert.That(started!.WasStopped).IsFalse();
+        await Assert.That(Volatile.Read(ref minutes)).IsGreaterThanOrEqualTo(42);
+    }
+
     [Test]
     public async Task TheExtractionCapStartsWhenTheBrowserDirectoryAppears()
     {
