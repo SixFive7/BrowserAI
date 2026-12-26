@@ -9,7 +9,7 @@ namespace BrowserAI.Sessions;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Four scopes exist and must not be conflated:</b>
+/// <b>Six scopes exist and must not be conflated:</b>
 /// </para>
 /// <list type="table">
 ///   <item>
@@ -28,7 +28,20 @@ namespace BrowserAI.Sessions;
 ///     <term>Per-root, guarding the live-instance set</term>
 ///     <description><c>Global\BrowserAI-Live-{sha256(root)[..32]}</c>, held for one reclaim of the markers builds before 2026-10-08 left -- <i>corrected 2026-10-10 (previously "held for one join or one census"), when the join and the census were deleted, by the maintainer's "9 a"</i></description>
 ///   </item>
+///   <item>
+///     <term>Per-browsers-root and browser, guarding a download</term>
+///     <description><c>Global\BrowserAI-Provision-{sha256[..32]}</c>, held while one browser is fetched or replaced (<c>BrowserProvisioner.MutexPrefix</c>)</description>
+///   </item>
+///   <item>
+///     <term>Per-install-and-data-root, guarding a registration pass</term>
+///     <description><c>Global\BrowserAI-Registration-{install[..32]}-{data[..32]}</c>, held for one pass over the clients' entries, a hook's or the background's (<c>RegistrationPassLock</c>)</description>
+///   </item>
 /// </list>
+/// <para>
+/// <b>Corrected 2026-12-25 (previously "Four scopes" and a table of four).</b> The
+/// registration's arrived that day, and the download's, which was there already, was found
+/// missing from the table when it did.
+/// </para>
 /// <para>
 /// ⚠️ <b>Corrected 2026-08-23 (previously "The three lock scopes" and a table of
 /// three).</b> The fourth existed and was undocumented, which would be a

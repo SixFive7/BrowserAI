@@ -299,6 +299,13 @@ nothing to read in them and they were not put to the scan: the first knows its w
 process id it started, and the second starts nothing. **They add nothing to what the scan would
 flag.**
 
+*Added 2026-12-25.* **Forty-nine**, when
+[`2026-12-25-registration-overlap`](2026-12-25-registration-overlap/README.md) arrived with
+the run of an install's hook beside a background's pass. It went through the real scan the
+way the rigs above did, copied under `build/` with `observe.ps1` as the positive control:
+the scan named `observe.ps1` and nothing of the rig, which chooses every process by its full
+image path. **It adds nothing to what the scan would flag.**
+
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
 call `GetProcessesByName`, over a literal watch list, which is *matching and
@@ -390,3 +397,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-21-codex-time-limits`](2026-12-21-codex-time-limits/README.md) | Codex's limits through `codex app-server` against stand-ins that answer late: a call held past the default limit and the cancellation that follows it, both limits raised and lowered, progress against a set limit, and a server slow to start, started twice, with a heartbeat that tells the two starts apart | |
 | [`2026-09-25-window-render`](2026-09-25-window-render/README.md) | A program's window drawn on a private desktop: started there in a job, drawn with `PrintWindow`, pressed and closed by message, with every child window listed; and the 24 states of the configuration window it was written for, deleted on 2026-10-03 | |
 | [`2026-12-25-feed-offer`](2026-12-25-feed-offer/README.md) | What Velopack's update check offers an installed version, one folder feed at a time, with `AllowVersionDowngrade` off and on: a newer, an equal and an older release, a pre-release above the latest one, an empty manifest and no manifest | |
+| [`2026-12-25-registration-overlap`](2026-12-25-registration-overlap/README.md) | Whether an install hook's registration pass and a background's run at once: the suite's pack installed twice into one scratch folder, the first install's logon task started while the second install's hook runs, the order of the two passes in the product's own log, and which processes of the install Velopack ends after the hook | |

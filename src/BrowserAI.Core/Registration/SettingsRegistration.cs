@@ -355,10 +355,15 @@ internal static class SettingsRegistration
         return plan;
     }
 
+    /// <summary>What a pass concludes when it meets the marker of an uninstall under way.</summary>
+    /// <param name="installRoot">The install root.</param>
+    /// <returns>The sentence.</returns>
+    internal static string UninstallingSentence(string installRoot) => $"BrowserAI is being uninstalled from '{installRoot}', so nothing was set up or removed.";
+
     /// <summary>Why a pass may not go on, or <see langword="null"/> when it may.</summary>
     private static string? Stopped(RegistrationTarget target, CancellationToken stopping) =>
         UninstallUnderWayIn(target.InstallRoot)
-            ? $"BrowserAI is being uninstalled from '{target.InstallRoot}', so nothing was set up or removed."
+            ? UninstallingSentence(target.InstallRoot)
             : stopping.IsCancellationRequested
                 ? "BrowserAI is stopping, so nothing was set up or removed."
                 : null;

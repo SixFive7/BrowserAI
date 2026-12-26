@@ -298,15 +298,35 @@ internal sealed class RegistrationBudgetTests
         await Assert.That(RegistrationBudget.Install.Wait + task + margin).IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit);
         await Assert.That(task + margin).IsLessThanOrEqualTo(ProcessBounds.VelopackUpdateHookLimit);
 
+        // A wait for another pass comes out of the run's budget and never on top of it (2026-12-25).
+        for (var waited = TimeSpan.Zero; waited <= RegistrationBudget.InstallPassWait; waited += TimeSpan.FromSeconds(1))
+        {
+            await Assert.That(waited + RegistrationBudget.ForInstallAfter(waited).Wait + task + margin)
+                .IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit)
+                .Because(string.Create(CultureInfo.InvariantCulture, $"a wait of {waited.TotalSeconds:F0} s"));
+            await Assert.That(RegistrationBudget.ForInstallAfter(waited).Wait).IsGreaterThanOrEqualTo(RegistrationBudget.Uninstall.Wait);
+        }
+
+        await Assert.That(RegistrationBudget.ForInstallAfter(TimeSpan.Zero)).IsEqualTo(RegistrationBudget.Install);
+
         for (var stop = TimeSpan.Zero; stop <= ProcessBounds.BackgroundStopBound; stop += TimeSpan.FromSeconds(1))
         {
             await Assert.That(stop + RegistrationBudget.ForUninstallAfter(stop).Wait + task + margin)
                 .IsLessThanOrEqualTo(ProcessBounds.VelopackUninstallHookLimit)
                 .Because(string.Create(CultureInfo.InvariantCulture, $"a stop of {stop.TotalSeconds:F0} s"));
+
+            var wait = RegistrationBudget.UninstallPassWaitAfter(stop);
+
+            await Assert.That(stop + wait + RegistrationBudget.ForUninstallAfter(stop + wait).Wait + task + margin)
+                .IsLessThanOrEqualTo(ProcessBounds.VelopackUninstallHookLimit)
+                .Because(string.Create(CultureInfo.InvariantCulture, $"a stop of {stop.TotalSeconds:F0} s and the longest wait for another pass after it"));
         }
 
+        // An uninstall whose background was not running outlasts any run of a background's.
+        await Assert.That(RegistrationBudget.UninstallPassWaitAfter(TimeSpan.Zero)).IsGreaterThan(RegistrationBudget.Unbounded.Wait);
+
         // And RegisterAI is always told to answer before BrowserAI stops waiting for it.
-        foreach (var budget in new[] { RegistrationBudget.Unbounded, RegistrationBudget.Install, RegistrationBudget.Uninstall, RegistrationBudget.ForUninstallAfter(ProcessBounds.BackgroundStopBound / 2) })
+        foreach (var budget in new[] { RegistrationBudget.Unbounded, RegistrationBudget.Install, RegistrationBudget.Uninstall, RegistrationBudget.ForUninstallAfter(ProcessBounds.BackgroundStopBound / 2), RegistrationBudget.ForInstallAfter(RegistrationBudget.InstallPassWait / 2) })
         {
             await Assert.That(budget.Timeout).IsLessThan(budget.Wait).Because(budget.ToString());
         }

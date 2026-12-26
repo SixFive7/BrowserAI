@@ -134,6 +134,9 @@ internal static class Program
             "starved" when args.Length is 4 => await StarvedPoolProbe.RunAsync(args[1], args[2], args[3]),
             // <pipeName> <readyPath>. A background that answers one connection; see StarvedPoolProbe.
             "answering-background" when args.Length is 3 => await StarvedPoolProbe.AnsweringBackgroundAsync(args[1], args[2]),
+            // <imagePath> <dataRoot> <sharedFolder> <start|codex-off>. A background's
+            // registration pass in a process of its own (2026-12-25); see RegistrationProbe.
+            "follow-settings" when args.Length is 5 => await RegistrationProbe.FollowAsync(args[1], args[2], args[3], args[4]),
             // A child that writes nothing until its input ends, and one that writes a line.
             "quiet" when args.Length is 1 => await StarvedPoolProbe.QuietAsync(),
             "say" when args.Length is 2 => await StarvedPoolProbe.SayAsync(args[1]),

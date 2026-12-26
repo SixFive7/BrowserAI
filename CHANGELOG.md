@@ -464,6 +464,16 @@ more* link to its detail; nothing else depends on it.
   page was not the committed one at those two line ends. The stamp writes line feeds now, and
   a test stamps a copy and refuses a carriage return in it.
 
+- 🐛 **An app you switched off no longer comes back when BrowserAI starts during a reinstall.**
+  Running the installer over a BrowserAI that is already there keeps its sign-in start, so
+  signing in or opening BrowserAI at that moment had two programs set the apps up at once, and
+  the one that finished last could write an app's entry against a switch changed just before.
+  In an uninstall that could not stop the running BrowserAI, an entry could stay behind the
+  same way. Each now waits for the other. An installer that waits 15 seconds in vain leaves
+  the apps to the BrowserAI it waited for, an uninstall removes the entries whatever happens,
+  and a change on the setup page that cannot be made then says so and changes nothing. While
+  BrowserAI is being uninstalled, the setup page sets no app up.
+
 - 🐛 **The setup page no longer reads a person's own Codex settings as a project's.**
   To show how a project was set up, the page looked for each app's project file in the nearest
   folder at or above the one BrowserAI runs in, and Codex's is `.codex\config.toml`. From a

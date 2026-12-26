@@ -178,6 +178,13 @@ internal static class ProcessBounds
     public static TimeSpan HookMargin { get; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
+    /// How long the background waits before it begins a registration pass that waited for
+    /// another process's: 10 s, in which Velopack has ended this process if the other was a
+    /// hook. Read by <c>SettingsFollower</c>.
+    /// </summary>
+    public static TimeSpan AfterAnotherPass { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
     /// How long BrowserAI waits for RegisterAI's two output pipes to drain once the run
     /// is over: 5 s. Read by <c>RegisterAi</c>.
     /// </summary>

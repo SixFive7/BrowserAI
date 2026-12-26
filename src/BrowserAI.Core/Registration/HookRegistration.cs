@@ -235,6 +235,12 @@ internal static class HookRegistration
     /// says what it did, or <see langword="null"/> to leave it alone: the suite's in-process
     /// hooks write no scheme into the user's registry (55 a and 72 a, 2026-10-11).
     /// </param>
+    /// <param name="passWait">
+    /// How long another pass is waited for, or <see langword="null"/> for what the hook's own
+    /// limit leaves (<see cref="RegistrationBudget.InstallPassWait"/>,
+    /// <see cref="RegistrationBudget.UninstallPassWaitAfter"/>): the suite's seam, for the arms
+    /// in which it does not end in time.
+    /// </param>
     /// <returns>What happened.</returns>
     /// <remarks>
     /// <para>
@@ -264,7 +270,8 @@ internal static class HookRegistration
         InstallerSettings? settings = null,
         Func<RegistrationIntent, string, string>? toastActivator = null,
         string? standardRoot = null,
-        Func<RegistrationIntent, string, string>? linkScheme = null)
+        Func<RegistrationIntent, string, string>? linkScheme = null,
+        TimeSpan? passWait = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(paths);
@@ -291,6 +298,8 @@ internal static class HookRegistration
         {
             return await NotSetUpAsync(intent, notSetUp, located, paths, userPath, tasks, appId).ConfigureAwait(false);
         }
+
+        RegistrationPassLock? held = null;
 
         try
         {
@@ -331,6 +340,21 @@ internal static class HookRegistration
                     RegistrationHookLog.BackgroundStopped(logger, detail);
                 }
 
+                // ⚠️ ONE PASS AT A TIME ACROSS PROCESSES -- 2026-12-25. A background of this
+                // install can be running its own pass now: Setup over an install that is there
+                // leaves that install's logon task in the scheduler, and an uninstall goes on
+                // when the background did not end within its bound or could not be asked. After
+                // the stop, which a background's pass must be free to end inside, and until the
+                // last step but the data root's question.
+                if (located is not null && intent is RegistrationIntent.Install or RegistrationIntent.Uninstall)
+                {
+                    var wait = passWait ?? (intent is RegistrationIntent.Install
+                        ? RegistrationBudget.InstallPassWait
+                        : RegistrationBudget.UninstallPassWaitAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started)));
+
+                    held = await RegistrationPassLock.TakeAsync(intent, located.InstallRoot, paths.RootAppDir, wait, logger).ConfigureAwait(false);
+                }
+
                 // ⚠️ EVERY CLIENT, AND ONE ANSWER EACH -- 2026-09-24, Q258 step 2.
                 // Each carries its own ownership read, so a foreign entry in one
                 // client's configuration refuses that client and says nothing
@@ -362,14 +386,32 @@ internal static class HookRegistration
                 // hook has Velopack's 30 s, so it registers in one run and reads nothing first,
                 // and the start after it repairs what this run could not finish. The uninstall
                 // takes every entry of ours out whatever the settings say, and keeps the settings.
-                if (intent is RegistrationIntent.Install)
+                if (intent is RegistrationIntent.Install && held?.NotHeld is { } otherPass)
                 {
-                    passes = await RegisterFollowingTheSettingsAsync(who, imagePath, tool, paths.RootAppDir, installed, logger).ConfigureAwait(false);
+                    // An install that did not get the lock registers nothing and writes no
+                    // record: what it read of the settings could be older than what the other
+                    // pass follows. That pass, and every start after it, follows them.
+                    passes = LeftToTheOtherPass(who, otherPass, imagePath);
+
+                    RegistrationLog.NotFollowed(logger, intent, otherPass);
+                }
+                else if (intent is RegistrationIntent.Install)
+                {
+                    var budget = RegistrationBudget.ForInstallAfter(held?.Waited ?? TimeSpan.Zero);
+
+                    passes = await RegisterFollowingTheSettingsAsync(who, imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
 
                     await WriteRecordAsync(paths.RootAppDir, passes, intent, version, logger).ConfigureAwait(false);
                 }
                 else if (intent is RegistrationIntent.Uninstall)
                 {
+                    // An uninstall takes the entries out whether it got the lock or not: one
+                    // that waited for a pass that never ends would leave every entry behind.
+                    if (held?.NotHeld is { } notWaiting)
+                    {
+                        RegistrationLog.UninstallNotWaiting(logger, notWaiting);
+                    }
+
                     var budget = RegistrationBudget.ForUninstallAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started));
 
                     passes = await McpRegistrar.ApplyAsync(who, intent, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget).ConfigureAwait(false);
@@ -430,6 +472,13 @@ internal static class HookRegistration
                 // kept by the same default every other unanswered case takes.
                 if (intent is RegistrationIntent.Uninstall)
                 {
+                    // Let go before the question, which may wait for a person: the marker keeps
+                    // every pass after this one from adding an entry.
+                    if (held is not null)
+                    {
+                        await held.DisposeAsync().ConfigureAwait(false);
+                    }
+
                     disposal = await DataRootDisposal.ChooseAsync(paths, silent, ask ?? (_ => Task.FromResult(false)), logger).ConfigureAwait(false);
                 }
             }
@@ -467,7 +516,31 @@ internal static class HookRegistration
             // one outcome that must not be reachable.
             return new HookOutcome(failed, null);
         }
+        finally
+        {
+            if (held is not null)
+            {
+                await held.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
+
+    /// <summary>What an install concludes for each client when another pass did not end in time.</summary>
+    /// <param name="who">The clients.</param>
+    /// <param name="why">Why the lock was not held.</param>
+    /// <param name="imagePath">The running image.</param>
+    /// <returns>One pass per client, each refused with the same sentence, because no client was asked.</returns>
+    private static List<ClientRegistration> LeftToTheOtherPass(IReadOnlyList<RegistrationClient> who, string why, string? imagePath) =>
+    [
+        .. who.Select(client => new ClientRegistration(
+            client.Key,
+            client.DisplayName,
+            new RegistrationReport(
+                RegistrationStatus.Refused,
+                $"The install set nothing up in {client.DisplayName}: {why}. BrowserAI's next start makes its entry there follow BrowserAI's settings.",
+                null,
+                imagePath))),
+    ];
 
     /// <summary>
     /// A hook in a shipping copy outside the standard folder: nothing is set up, and what an
@@ -565,6 +638,7 @@ internal static class HookRegistration
     /// <param name="tool">RegisterAI.</param>
     /// <param name="dataRoot">The data root, where the settings are.</param>
     /// <param name="installed">What the installer named.</param>
+    /// <param name="budget">What the run may take: the install's, less what the hook waited for another pass.</param>
     /// <param name="logger">Where the pass reports.</param>
     /// <returns>One pass per client, in the order given.</returns>
     private static async Task<IReadOnlyList<ClientRegistration>> RegisterFollowingTheSettingsAsync(
@@ -573,6 +647,7 @@ internal static class HookRegistration
         IRegisterAi tool,
         string dataRoot,
         InstallerSettings installed,
+        RegistrationBudget budget,
         ILogger logger)
     {
         var reading = await RegistrationSettingsFile.In(dataRoot).ReadAsync().ConfigureAwait(false);
@@ -586,7 +661,7 @@ internal static class HookRegistration
         }
 
         var on = who.Where(settings.IsSetUpIn).ToList();
-        var passes = await McpRegistrar.ApplyAsync(on, RegistrationIntent.Install, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: RegistrationBudget.Install, toolApproval: settings.ApprovalWord).ConfigureAwait(false);
+        var passes = await McpRegistrar.ApplyAsync(on, RegistrationIntent.Install, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget, toolApproval: settings.ApprovalWord).ConfigureAwait(false);
 
         return
         [

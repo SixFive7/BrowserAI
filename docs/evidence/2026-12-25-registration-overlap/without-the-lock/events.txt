@@ -1,0 +1,8 @@
+2026-12-25T22:20:21.2208422Z first install starts
+2026-12-25T22:20:34.4009977Z first install exited 0, 1 install hook(s) in the log
+2026-12-25T22:20:36.4827933Z the first install's task: BrowserAI.app.test sign-in 2D3572FB7AD0A4BD0E7A980C9A4F5F53
+2026-12-25T22:20:36.4830271Z second install starts
+2026-12-25T22:20:42.1523025Z the second install's hook runs; its setup has exited: False
+2026-12-25T22:20:42.2483488Z the first install's task was started
+2026-12-25T22:20:46.8893054Z second install exited 0
+2026-12-25T22:20:56.8854293Z uninstall exited 0

@@ -17,6 +17,14 @@ namespace BrowserAI.Registration;
 /// install and data root is refused at the pipe before it serves anything.
 /// </para>
 /// <para>
+/// <b>And one pass at a time across processes, since 2026-12-25</b>: inside the gate a pass
+/// takes <see cref="RegistrationPassLock"/>, which the install and uninstall hooks take around
+/// theirs, before it reads the settings or an entry. A build that is not installed takes none,
+/// because it registers nothing. A start's pass that did not get it waits again until it has,
+/// so no start ends with an entry against the settings; a change on the page that did not get
+/// it is refused before anything is written, and says so.
+/// </para>
+/// <para>
 /// <b>A start is never held up</b>: the background asks for the start's pass after it serves,
 /// and it runs on the thread pool while the background goes on.
 /// </para>
@@ -42,6 +50,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
     private readonly string _version;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
+    private readonly TimeSpan _passWait;
     private int _disposed;
     private int _waiting;
 
@@ -53,7 +62,8 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// <param name="version">This BrowserAI's version.</param>
     /// <param name="logger">Where each pass reports.</param>
     /// <param name="clock">The clock, or <see langword="null"/> for the system's.</param>
-    public SettingsFollower(string? imagePath, IRegisterAi tool, string dataRoot, string? packId, string version, ILogger logger, TimeProvider? clock = null)
+    /// <param name="passWait">How long a pass of another process is waited for, or <see langword="null"/> for <see cref="RegistrationPassLock.BackgroundWait"/>: the suite's seam, for the arms in which it never comes free.</param>
+    public SettingsFollower(string? imagePath, IRegisterAi tool, string dataRoot, string? packId, string version, ILogger logger, TimeProvider? clock = null, TimeSpan? passWait = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
@@ -67,6 +77,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
         _version = version;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
+        _passWait = passWait ?? RegistrationPassLock.BackgroundWait;
     }
 
     /// <summary>Raised after each pass, from the thread that ran it.</summary>
@@ -101,25 +112,46 @@ internal sealed class SettingsFollower : IAsyncDisposable
 
     /// <summary>Asks for a start's pass and returns at once.</summary>
     /// <returns>The pass, for a caller that wants to wait for it; it never throws.</returns>
-    public Task<FollowOutcome> FollowAfterStartingAsync() => Task.Run(() => FollowAsync(RegistrationIntent.Start));
+    /// <remarks>
+    /// <b>It waits for a hook's pass as often as it has to</b>, one bounded wait after another,
+    /// because nothing else follows the settings until the next start or the next change.
+    /// </remarks>
+    public Task<FollowOutcome> FollowAfterStartingAsync() => Task.Run(async () =>
+    {
+        while (true)
+        {
+            var (outcome, mayComeFree) = await FollowOnceAsync(RegistrationIntent.Start).ConfigureAwait(false);
+
+            if (!mayComeFree)
+            {
+                return outcome;
+            }
+        }
+    });
 
     /// <summary>Runs one pass, after any under way.</summary>
     /// <param name="intent">What asks for it.</param>
     /// <returns>What it concluded. Never throws.</returns>
-    public async Task<FollowOutcome> FollowAsync(RegistrationIntent intent)
+    public async Task<FollowOutcome> FollowAsync(RegistrationIntent intent) =>
+        (await FollowOnceAsync(intent).ConfigureAwait(false)).Outcome;
+
+    /// <summary>One pass, and whether it was kept from running by one of another process that may end.</summary>
+    private async Task<(FollowOutcome Outcome, bool MayComeFree)> FollowOnceAsync(RegistrationIntent intent)
     {
-        if (!await EnterAsync().ConfigureAwait(false))
+        var entry = await EnterAsync(intent).ConfigureAwait(false);
+
+        if (entry.Refused is { } why)
         {
-            return Stopped(intent);
+            return (Refused(intent, why), entry.MayComeFree);
         }
 
         try
         {
-            return Publish(await SettingsRegistration.FollowAsync(intent, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false));
+            return (Publish(await SettingsRegistration.FollowAsync(intent, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false)), false);
         }
         finally
         {
-            _ = _gate.Release();
+            await LeaveAsync(entry).ConfigureAwait(false);
         }
     }
 
@@ -127,16 +159,18 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// <param name="change">What the person changed.</param>
     /// <returns>What the pass concluded. Never throws.</returns>
     /// <remarks>
-    /// <b>Through the same gate</b>, so that the settings a pass reads are the last a person set.
+    /// <b>Through the same gate and lock</b>, so that the settings a pass reads are the last a person set.
     /// Settings that cannot be read are not written over: the person is told, and nothing changes.
     /// </remarks>
     public async Task<FollowOutcome> ChangeAsync(Func<RegistrationSettings, RegistrationSettings> change)
     {
         ArgumentNullException.ThrowIfNull(change);
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        var entry = await EnterAsync(RegistrationIntent.Settings).ConfigureAwait(false);
+
+        if (entry.Refused is { } refused)
         {
-            return Stopped(RegistrationIntent.Settings);
+            return Refused(RegistrationIntent.Settings, refused);
         }
 
         try
@@ -170,7 +204,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
         }
         finally
         {
-            _ = _gate.Release();
+            await LeaveAsync(entry).ConfigureAwait(false);
         }
     }
 
@@ -181,7 +215,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// <typeparam name="T">What the change concludes.</typeparam>
     /// <param name="change">How the settings change first, or <see langword="null"/> to leave them as they are.</param>
     /// <param name="run">The change itself, handed the settings it follows.</param>
-    /// <param name="refused">What the change concludes when it cannot run, handed why: BrowserAI is stopping, or its settings cannot be read.</param>
+    /// <param name="refused">What the change concludes when it cannot run, handed why: BrowserAI is stopping or being uninstalled, a hook's pass did not end in time, or the settings cannot be read.</param>
     /// <returns>What the change concluded. Never throws.</returns>
     /// <remarks>
     /// <b>A set-up on the page turns its app's switch on</b>, so that no start takes away what a
@@ -192,15 +226,27 @@ internal sealed class SettingsFollower : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(refused);
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        var entry = await EnterAsync(RegistrationIntent.Settings).ConfigureAwait(false);
+
+        if (entry.Refused is { } kept)
         {
-            return refused(StoppingSentence);
+            return refused(kept);
         }
 
         var wrote = false;
 
         try
         {
+            // A set-up runs RegisterAI itself and not through a pass, so the marker a pass
+            // reads is read here: an entry added now would outlive the uninstall.
+            if (entry.InstallRoot is { } root && SettingsRegistration.UninstallUnderWayIn(root))
+            {
+                var uninstalling = SettingsRegistration.UninstallingSentence(root);
+
+                RegistrationLog.NotFollowed(_logger, RegistrationIntent.Settings, uninstalling);
+                return refused(uninstalling);
+            }
+
             var file = Settings;
             var reading = await file.ReadAsync().ConfigureAwait(false);
 
@@ -231,7 +277,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
         }
         finally
         {
-            _ = _gate.Release();
+            await LeaveAsync(entry).ConfigureAwait(false);
 
             if (wrote)
             {
@@ -258,12 +304,19 @@ internal sealed class SettingsFollower : IAsyncDisposable
         _stopping.Dispose();
     }
 
-    /// <summary>Takes the gate, unless the follower is stopping.</summary>
-    private async Task<bool> EnterAsync()
+    /// <summary>
+    /// Takes the gate and then the lock of <see cref="RegistrationPassLock"/>, unless the
+    /// follower is stopping or a pass of another process did not end in time.
+    /// </summary>
+    /// <remarks>
+    /// <b>In that order</b>, so that at most one pass of this process waits for another
+    /// process, and <see cref="LeaveAsync"/> lets them go in the other one.
+    /// </remarks>
+    private async Task<Entry> EnterAsync(RegistrationIntent intent)
     {
         if (Volatile.Read(ref _disposed) is not 0)
         {
-            return false;
+            return Entry.Stopping;
         }
 
         try
@@ -290,25 +343,108 @@ internal sealed class SettingsFollower : IAsyncDisposable
         }
         catch (Exception failure) when (failure is OperationCanceledException or ObjectDisposedException)
         {
-            return false;
+            return Entry.Stopping;
         }
 
-        if (_stopping.IsCancellationRequested)
+        var kept = false;
+
+        try
         {
-            _ = _gate.Release();
-            return false;
-        }
+            if (_stopping.IsCancellationRequested)
+            {
+                return Entry.Stopping;
+            }
 
-        return true;
+            if ((await RegistrationTarget.ResolveAsync(_imagePath).ConfigureAwait(false)).Target?.InstallRoot is not { } root)
+            {
+                kept = true;
+                return new Entry(null, null, null, MayComeFree: false);
+            }
+
+            var held = await RegistrationPassLock.TakeAsync(intent, root, _dataRoot, _passWait, _logger, _stopping.Token).ConfigureAwait(false);
+
+            if (held.Waited > TimeSpan.Zero && held.Held)
+            {
+                await LetVelopackEndThisProcessAsync().ConfigureAwait(false);
+            }
+
+            if (_stopping.IsCancellationRequested)
+            {
+                await held.DisposeAsync().ConfigureAwait(false);
+                return Entry.Stopping;
+            }
+
+            if (held.NotHeld is { } why)
+            {
+                RegistrationLog.NotFollowed(_logger, intent, why);
+                return new Entry(null, null, $"Nothing was set up or removed: {why}.", held.MayComeFree);
+            }
+
+            kept = true;
+            return new Entry(held, root, null, MayComeFree: false);
+        }
+        finally
+        {
+            if (!kept)
+            {
+                _ = _gate.Release();
+            }
+        }
     }
 
-    private FollowOutcome Stopped(RegistrationIntent intent) =>
-        new(intent, _clock.GetLocalNow(), StoppingSentence, [], Wrote: false);
+    /// <summary>Waits out what follows a hook, before the first run of RegisterAI and with the lock held.</summary>
+    /// <remarks>
+    /// <b>Velopack ends every process of the install once a hook has returned</b>, this one
+    /// and a RegisterAI it started included, and a RegisterAI ended inside a client's start
+    /// leaves that client suspended for good. A pass that began the moment the hook let the
+    /// lock go would be in exactly that place, so it begins only when that moment is over.
+    /// </remarks>
+    private async Task LetVelopackEndThisProcessAsync()
+    {
+        try
+        {
+            await Task.Delay(ProcessBounds.AfterAnotherPass, _clock, _stopping.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The background is stopping, which the caller reads next.
+        }
+    }
+
+    /// <summary>Lets go of what <see cref="EnterAsync"/> took: the lock, then the gate.</summary>
+    private async Task LeaveAsync(Entry entry)
+    {
+        if (entry.Lock is { } held)
+        {
+            await held.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _ = _gate.Release();
+    }
+
+    /// <summary>What a pass that did not run concludes: published when it says something of the clients, and not when the background stops.</summary>
+    private FollowOutcome Refused(RegistrationIntent intent, string why)
+    {
+        var outcome = new FollowOutcome(intent, _clock.GetLocalNow(), why, [], Wrote: false);
+
+        return string.Equals(why, StoppingSentence, StringComparison.Ordinal) ? outcome : Publish(outcome);
+    }
 
     private FollowOutcome Publish(FollowOutcome outcome)
     {
         Last = outcome;
         Changed?.Invoke();
         return outcome;
+    }
+
+    /// <summary>What a pass went in with, or why it did not.</summary>
+    /// <param name="Lock">The lock across processes, or <see langword="null"/> for a build that is not installed.</param>
+    /// <param name="InstallRoot">The install root, or <see langword="null"/> for a build that is not installed.</param>
+    /// <param name="Refused">Why nothing may run, or <see langword="null"/> when it may.</param>
+    /// <param name="MayComeFree">Whether another process's pass is why, which may have ended by the next try.</param>
+    private readonly record struct Entry(RegistrationPassLock? Lock, string? InstallRoot, string? Refused, bool MayComeFree)
+    {
+        /// <summary>The background is stopping.</summary>
+        public static Entry Stopping => new(null, null, StoppingSentence, MayComeFree: false);
     }
 }

@@ -1,0 +1,73 @@
+[setup:64948] [23:20:36] [INFO] Starting Velopack Setup (1.2.161)
+[setup:64948] [23:20:36] [INFO]     Location: "<scratch>\\planted-pack\\BrowserAI.test-installer.exe"
+[setup:64948] [23:20:36] [INFO]     Silent: true
+[setup:64948] [23:20:36] [INFO]     Verbose: false
+[setup:64948] [23:20:36] [INFO]     Log: "<scratch>\\overlap\\without-the-lock\\setup-2.log"
+[setup:64948] [23:20:36] [INFO]     Install To: Some("C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install")
+[setup:64948] [23:20:36] [INFO] OS: Windows 10.0.26300 (Windows 11 Professional) [64-bit], Arch=Some(
+    X64,
+)
+[setup:64948] [23:20:36] [INFO] Reading bundle header...
+[setup:64948] [23:20:36] [INFO] Bundle offset = 7561216, length = 60685786
+[setup:64948] [23:20:36] [INFO] Loading bundle from embedded zip...
+[setup:64948] [23:20:36] [INFO] No channel override tag found in installer signature.
+[setup:64948] [23:20:36] [INFO] Loading bundle from embedded zip...
+[setup:64948] [23:20:36] [INFO] Reading package manifest...
+[setup:64948] [23:20:36] [INFO] Package manifest loaded successfully.
+[setup:64948] [23:20:36] [INFO]     Package ID: BrowserAI.app.test
+[setup:64948] [23:20:36] [INFO]     Package Version: 2.0.1-alpha.0.177
+[setup:64948] [23:20:36] [INFO]     Package Title: BrowserAI (suite)
+[setup:64948] [23:20:36] [INFO]     Package Authors: Jori Huisman
+[setup:64948] [23:20:36] [INFO]     Package Description: BrowserAI (suite)
+[setup:64948] [23:20:36] [INFO]     Package Machine Architecture: x64
+[setup:64948] [23:20:36] [INFO]     Package Runtime Dependencies: 
+[setup:64948] [23:20:36] [INFO] Checking application pre-requisites...
+[setup:64948] [23:20:36] [INFO] Determining install directory...
+[setup:64948] [23:20:36] [INFO] Installation Directory: "C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install"
+[setup:64948] [23:20:36] [INFO] There is 13.89 GB free space available at destination, this package requires 271.16 MB.
+[setup:64948] [23:20:36] [INFO] Auto-locating app manifest...
+[setup:64948] [23:20:36] [INFO] Root directory 'C:\Users\<user>\AppData\Local\BrowserAI-test-scratch\overlap-without-the-lock\install' writable: true
+[setup:64948] [23:20:36] [INFO] Using root packages directory: C:\Users\<user>\AppData\Local\BrowserAI-test-scratch\overlap-without-the-lock\install\packages
+[setup:64948] [23:20:36] [INFO] User chose to overwrite existing installation.
+[setup:64948] [23:20:36] [INFO] Checking for running processes in: C:\Users\<user>\AppData\Local\BrowserAI-test-scratch\overlap-without-the-lock\install
+[setup:64948] [23:20:38] [INFO] Inspected 926 running processes in 1435ms, 0 matched directory
+[setup:64948] [23:20:38] [INFO] Force-stop check complete.
+[setup:64948] [23:20:38] [INFO] Renaming existing directory to '"C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install.HCDlYjVgyEkJg4HS"' to allow rollback...
+[setup:64948] [23:20:38] [INFO] Preparing and cleaning installation directory...
+[setup:64948] [23:20:38] [INFO] Acquiring lock...
+[setup:64948] [23:20:38] [INFO] Root directory 'C:\Users\<user>\AppData\Local\BrowserAI-test-scratch\overlap-without-the-lock\install' writable: true
+[setup:64948] [23:20:38] [INFO] Using root packages directory: C:\Users\<user>\AppData\Local\BrowserAI-test-scratch\overlap-without-the-lock\install\packages
+[setup:64948] [23:20:38] [INFO] Attempting to acquire exclusive lock on packages directory (non-blocking)...
+[setup:64948] [23:20:38] [INFO] Will not show splash because silent mode is on.
+[setup:64948] [23:20:38] [INFO] Starting installation!
+[setup:64948] [23:20:38] [INFO] Extracting Update.exe...
+[setup:64948] [23:20:38] [INFO] Extracting stub 'BrowserAI (suite)_ExecutionStub.exe' to '"C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install\\BrowserAI (suite).exe"'
+[setup:64948] [23:20:38] [INFO] Successfully extracted stub executable: "C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install\\BrowserAI (suite).exe"
+[setup:64948] [23:20:38] [INFO] Copying nupkg to packages directory...
+[setup:64948] [23:20:38] [INFO] Extracting 221 app files to '"C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install\\current"'...
+[setup:64948] [23:20:40] [INFO] Creating shortcuts...
+[setup:64948] [23:20:40] [INFO] COM context initialized in 10ms
+[setup:64948] [23:20:40] [INFO] Shortcut Previous Locations: ShortcutLocationFlags(0x0) (None)
+[setup:64948] [23:20:40] [INFO] Shortcut Next Locations: ShortcutLocationFlags(START_MENU_ROOT) ("2.0.1-alpha.0.177")
+[setup:64948] [23:20:40] [INFO] App Model ID: Some("velopack.BrowserAI.app.test")
+[setup:64948] [23:20:40] [INFO] Searching for shortcuts containing root: '"C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install"'
+[setup:64948] [23:20:40] [INFO] Searching for shortcuts in: ShortcutLocationFlags(DESKTOP) (C:\Users\<user>\Desktop/*.lnk)
+[setup:64948] [23:20:40] [INFO] Searching for shortcuts in: ShortcutLocationFlags(STARTUP) (C:\Users\<user>\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup/*.lnk)
+[setup:64948] [23:20:40] [INFO] Searching for shortcuts in: ShortcutLocationFlags(START_MENU) (C:\Users\<user>\AppData\Roaming\Microsoft\Windows\Start Menu\Programs/**/*.lnk)
+[setup:64948] [23:20:40] [INFO] Selected shortcut for update '"C:\\Users\\<user>\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\BrowserAI (suite).lnk"' because target '"C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install\\current\\BrowserAI.exe"' matched.
+[setup:64948] [23:20:41] [INFO] Searching for shortcuts in: ShortcutLocationFlags(USER_PINNED) (C:\Users\<user>\AppData\Roaming\Microsoft\Internet Explorer\Quick Launch\User Pinned/**/*.lnk)
+[setup:64948] [23:20:41] [INFO] Will update all current shortcuts: [(ShortcutLocationFlags(START_MENU), Lnk("C:\\Users\\<user>\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\BrowserAI (suite).lnk"))]
+[setup:64948] [23:20:41] [INFO] Updating existing shortcut '"C:\\Users\\<user>\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\BrowserAI (suite).lnk"' (ShortcutLocationFlags(START_MENU)).
+[setup:64948] [23:20:41] [INFO] Starting process install hook
+[setup:64948] [23:20:41] [INFO] Running --veloapp-install hook...
+[setup:64948] [23:20:41] [INFO] About to launch: 'WideString("C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install\\current\\BrowserAI.exe")' in dir 'Some(WideString("C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install\\current"))' with arguments: WideString("\"C:\\Users\\<user>\\AppData\\Local\\BrowserAI-test-scratch\\overlap-without-the-lock\\install\\current\\BrowserAI.exe\" --veloapp-install 2.0.1-alpha.0.177\0")
+[setup:64948] [23:20:41] [INFO] Environment block present: true, flags: PROCESS_CREATION_FLAGS(134218752)
+[setup:64948] [23:20:41] [INFO] Waiting 30000ms for process handle to exit.
+[setup:64948] [23:20:43] [INFO] Hook executed successfully (took 1889.9896ms)
+[setup:64948] [23:20:43] [INFO] Checking for running processes in: C:\Users\<user>\AppData\Local\BrowserAI-test-scratch\overlap-without-the-lock\install
+[setup:64948] [23:20:45] [INFO] Inspected 923 running processes in 2395ms, 1 matched directory
+[setup:64948] [23:20:45] [WARN] Killing process: C:\Users\<user>\AppData\Local\BrowserAI-test-scratch\overlap-without-the-lock\install\current\BrowserAI.exe (80444)
+[setup:64948] [23:20:45] [INFO] Force-stop check complete.
+[setup:64948] [23:20:45] [INFO] Writing uninstall registry key...
+[setup:64948] [23:20:45] [INFO] Installation completed successfully!
+[setup:64948] [23:20:45] [INFO] Removing rollback directory...

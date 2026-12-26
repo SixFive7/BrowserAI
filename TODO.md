@@ -265,7 +265,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       homes to see it asked for there at the first start. *Corrected 2026-12-25 (previously also a
       project's entry, which keeps the approval it was written with): BrowserAI writes no project
       entry since that day, [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).*
-- [ ] **Two passes in two processes at once: the install hook's and a background's.** The gate
+- [x] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.
       A reading of the code on 2026-12-21, not a run: only the setup page writes BrowserAI's
@@ -276,7 +276,12 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       approval that an app did not keep can be dropped and the next start asks for it once more.
       Whether an install ever has a background's pass running beside its hook's was not
       established. **What to do:** find when the two overlap, and where they do, hold them apart
-      across processes, with a lock of the user's taken around each pass.
+      across processes, with a lock of the user's taken around each pass. *Done 2026-12-25:
+      an install over an existing one keeps its logon task, so a background can start while
+      the hook runs, and an uninstall whose stop did not end the background meets its pass
+      ([kb](kb/packaging/velopack.md#a-background-can-start-while-the-install-hook-runs----read-and-run-2026-12-25)).
+      Each pass now holds `RegistrationPassLock`
+      ([the decision](DECISIONS.md#the-registration-follows-browserais-settings-decided-2026-12-15-and-2026-12-21)).*
 
 ### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
 

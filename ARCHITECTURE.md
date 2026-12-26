@@ -481,6 +481,11 @@ caller hands the registrar a budget sized against what bounds it (`RegistrationB
 through `SettingsFollower`: one `status` run, and a `register` or `unregister` run only for
 an entry that differs from the settings in the data root, with the approval those settings
 ask for ([the decision](DECISIONS.md#the-registration-follows-browserais-settings-decided-2026-12-15-and-2026-12-21)).
+⚠️ *Since 2026-12-25* a pass that changes the entries holds
+`src/BrowserAI.Core/Registration/RegistrationPassLock.cs`, one per install root and data
+root and across processes: `HookRegistration` takes it once the background was asked to
+stop, `SettingsFollower` behind its own gate, and each says what it does when the other
+pass does not end in time. A `status` read for the page or for `--report` takes none.
 
 ## Sessions
 
@@ -1261,7 +1266,9 @@ alike. ⚠️ *Corrected 2026-08-26 (previously one function beginning with
 `GetFullPath`)* -- the split is what lets `browserai_list` ask the first question
 about a volume root without asking the second, which it must not, and it is why
 that listing stopped answering *no sessions here* about a junction over the tree
-they are in. `LockScopes` names the three scopes;
+they are in. `LockScopes` names the three scopes
+*(corrected 2026-12-25 by addition: six, with the live-instance set's, a browser
+download's and a registration pass's)*;
 `MachineMutex` creates `Global\` names **only** and throws on anything else, with
 no `Local\` fallback anywhere and a test that fails the build if any other file in
 `src/` constructs a named waitable object.

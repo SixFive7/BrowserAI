@@ -283,6 +283,55 @@ installer locks, reading Setup's `--log`, the hook's records, the entry and the 
 between each step. Never run the non-silent half from a session nobody is watching: it puts
 Velopack's box on the screen.
 
+## A background can start while the install hook runs -- read and run 2026-12-25
+
+`[FLOATS]` **Read in Velopack's source at tag 1.2.161, and run on 2026-12-25** with the
+suite's test pack built from this tree, installed twice with `--silent` into one scratch
+folder ([the rig](../../docs/probes/2026-12-25-registration-overlap/README.md),
+[the evidence](../../docs/evidence/2026-12-25-registration-overlap/README.md)). The question
+was whether the registration pass of a hook and that of a background ever run at once.
+
+**When they can meet, read in the code:**
+
+| What runs | Whether a background can run its pass meanwhile |
+|---|---|
+| The hook of a first install | No. Nothing starts a background before the hook's own last steps register the logon task, and Setup starts the program after the hook |
+| The hook of an install over an install | **Yes.** Setup ends every process of the folder, writes the new files and runs the hook (`install.rs:106` to `:245`), and the logon task and the Start Menu shortcut of the install before are still there: a sign-in or a person's start in those seconds starts the new `current\BrowserAI.exe --background`, whose pass follows the settings |
+| The two hooks of an update | No. Neither registers with a client, and the background starts after them |
+| The hook of an uninstall | **Only one that the stop did not end.** Velopack ends the folder's processes before the hook and after it (`uninstall.rs:21` to `:24`), the task stands until the hook takes it out, and the hook writes `uninstalling` and asks a running background to stop before it touches an entry. A pass that finds the marker writes nothing; one already past that check when the stop runs out, or in a background that could not be asked, goes on beside the hook |
+| A second background of one install and data root | No. It is refused at the pipe |
+
+A person's switch on the setup page runs inside the background, so it meets a hook exactly
+where the background's own pass does.
+
+**Run without a lock between them**, the hook taking none: the second install's hook started
+RegisterAI at 22:20:42.127Z, the background that the first install's task had started
+followed with its own at 22:20:42.501Z, and the hook's run was over at 22:20:43.161Z, so two
+RegisterAI runs worked on the same clients for about 0.66 s.
+
+**Run with the lock** (`RegistrationPassLock`): the background logged that it waits 0.4 s
+after the hook began, and its RegisterAI started only once the hook had let go. **Then
+Velopack ended both.** `run_hook` ends every process under the folder as soon as a hook has
+returned (`util.rs:60`), and Setup's log says so: *"Inspected 934 running processes in 997ms,
+2 matched directory"*, the background and the RegisterAI it had started 1 s before, each
+*"Killing process"*. In the run without the lock the same look took 2,395 ms. A RegisterAI
+ended inside a client's start leaves that client suspended for good
+([kb](../windows/processes.md#a-caller-ended-inside-createprocessw-leaves-its-child-suspended-for-good----measured-2026-11-18));
+none was left behind this time, by a look for the children of every process the run had
+listed. So a pass that waited for another now begins `ProcessBounds.AfterAnotherPass` after
+it got the lock, 10 s, and in a third run with that wait Setup found the background alone:
+*"Inspected 931 running processes in 328ms, 1 matched directory"*. It had started no
+RegisterAI.
+
+**What stays**: a background that starts during an install over an install is ended by
+Setup after the hook, and a silent install starts no other, so BrowserAI runs again at the
+next sign-in, start or client. An install hook that waited 15 s in vain for another pass
+sets up nothing, and that next start follows the settings.
+
+**Re-establish it** with the rig, on the pack of the tree in question, and read the four
+callers of `run_hook` and `force_stop_package` in `install.rs`, `uninstall.rs` and
+`apply_windows_impl.rs` at the tag the build pins.
+
 ## Two installs of one app id share one uninstall key -- measured 2026-09-14
 
 **Measured 2026-09-14 @ Velopack 1.2.0**, on this machine, by accident. The app

@@ -166,12 +166,56 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     public static RegistrationBudget Uninstall { get; } = new(ProcessBounds.RegisterAiUninstallTimeout, ProcessBounds.RegisterAiUninstallBudget);
 
     /// <summary>
+    /// The longest the install hook waits for another pass (<see cref="RegistrationPassLock"/>):
+    /// what is left of its own wait once the least a run is given has been set aside.
+    /// </summary>
+    /// <remarks>
+    /// <b>Taken out of the run's budget and never added to it</b>, so the hook's longest path is
+    /// the same with a wait as without one, and inside Velopack's 30 s.
+    /// </remarks>
+    public static TimeSpan InstallPassWait => Install.Wait - Uninstall.Wait;
+
+    /// <summary>What the install hook gives a run after it waited for another pass.</summary>
+    /// <param name="waited">How long it waited; zero when it met none.</param>
+    /// <returns>The budget: <see cref="Install"/> less the wait, never less than <see cref="Uninstall"/>.</returns>
+    public static RegistrationBudget ForInstallAfter(TimeSpan waited)
+    {
+        var left = Install.Wait - waited;
+
+        if (left >= Install.Wait)
+        {
+            return Install;
+        }
+
+        if (left <= Uninstall.Wait)
+        {
+            return Uninstall;
+        }
+
+        return new(TimeSpan.FromSeconds(Math.Floor((left - (Install.Wait - Install.Timeout)).TotalSeconds)), left);
+    }
+
+    /// <summary>
+    /// The longest the uninstall hook waits for another pass once it has run for
+    /// <paramref name="elapsed"/>: what is left of Velopack's 60 s after the least a run is
+    /// given, the sign-in task's removal and <see cref="ProcessBounds.HookMargin"/>.
+    /// </summary>
+    /// <param name="elapsed">How long the hook has run, the background's stop included.</param>
+    /// <returns>The wait, which is zero once the stop has taken its whole bound.</returns>
+    public static TimeSpan UninstallPassWaitAfter(TimeSpan elapsed)
+    {
+        var left = ProcessBounds.VelopackUninstallHookLimit - elapsed - ProcessBounds.ScheduledTasksCallBound - ProcessBounds.HookMargin - Uninstall.Wait;
+
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
+
+    /// <summary>
     /// What the uninstall hook gives a run once the background's stop has taken
     /// <paramref name="elapsed"/> of Velopack's 60 s: what is left after the sign-in task's
     /// removal and <see cref="ProcessBounds.HookMargin"/>, never less than
     /// <see cref="Uninstall"/> and never more than <see cref="Unbounded"/>.
     /// </summary>
-    /// <param name="elapsed">How long the hook has run when the registration starts.</param>
+    /// <param name="elapsed">How long the hook has run when the registration starts, a wait for another pass included.</param>
     /// <returns>The budget.</returns>
     /// <remarks>
     /// <b>By the time left, the way the drain is since the same day</b>: the stop takes
@@ -916,4 +960,24 @@ internal static partial class RegistrationLog
         Level = LogLevel.Debug,
         Message = "{Client} at '{ClientPath}' did not keep the approval asked for on {Since}, and nothing has changed since, so it was not asked again.")]
     public static partial void StillNotKept(ILogger logger, string client, string clientPath, DateTimeOffset since);
+
+    /// <summary>A pass that met another one, of another process, and waits for it.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What this pass is for.</param>
+    /// <param name="seconds">How long it waits at most.</param>
+    /// <remarks>Written before the wait begins, so a log that ends inside one says what it waited for.</remarks>
+    [LoggerMessage(
+        EventId = 25,
+        Level = LogLevel.Information,
+        Message = "Another set-up of BrowserAI's clients is under way in this install, so this one ({Intent}) waits for it, for at most {Seconds:0} s.")]
+    public static partial void WaitingForAnotherPass(ILogger logger, RegistrationIntent intent, double seconds);
+
+    /// <summary>An uninstall that removes the entries beside another pass, which did not end in time.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="why">Why the lock was not held.</param>
+    [LoggerMessage(
+        EventId = 26,
+        Level = LogLevel.Warning,
+        Message = "The uninstall removes BrowserAI from its clients without waiting any longer: {Why}. An entry that the other one adds after this stays behind, and `mcp remove browserai` in that client takes it away.")]
+    public static partial void UninstallNotWaiting(ILogger logger, string why);
 }
