@@ -712,7 +712,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     /// <summary>
     /// What a page is drawn from, read before it is drawn: the sessions with their
-    /// conversations named, the setup of Claude Code and Codex, and the session folders'
+    /// conversations named, the setup of the AI apps, and the session folders'
     /// sizes, each for the pages that show it.
     /// </summary>
     /// <remarks>

@@ -10,8 +10,8 @@ namespace BrowserAI.App.Page;
 
 /// <summary>
 /// The home a Start Menu start opens: what needs the person, what runs now and what it
-/// uses, the update, Claude Code and Codex, the session folders and this install, each a
-/// card that leads to a page of its own.
+/// uses, the update, the AI apps, the session folders and this install, each a card that
+/// leads to a page of its own.
 /// </summary>
 /// <remarks>
 /// <para>

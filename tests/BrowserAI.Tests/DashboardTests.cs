@@ -97,7 +97,7 @@ internal sealed class DashboardTests
         await Assert.That(overview.Body).Contains("<h1>All quiet</h1>");
         await Assert.That(overview.Body).Contains("BrowserAI is running. No conversation is using it right now.");
 
-        foreach (var card in new[] { "Right now", "Update", "Claude Code and Codex", "Storage", "This install" })
+        foreach (var card in new[] { "Right now", "Update", "Your AI apps", "Storage", "This install" })
         {
             await Assert.That(overview.Body).Contains("<h2>" + card + "</h2>").Because(card);
         }
@@ -156,7 +156,7 @@ internal sealed class DashboardTests
 
         (string Route, string Heading)[] pages =
         [
-            ("setup?tab=1", "Claude Code and Codex"),
+            ("setup?tab=1", "Your AI apps"),
             ("storage?tab=1", "Storage"),
             ("install?tab=1", "This install"),
         ];

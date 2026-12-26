@@ -90,8 +90,8 @@ internal sealed record HoldingRelay(
 {
     /// <summary>What its client put in <c>clientInfo.name</c>, or <see langword="null"/>.</summary>
     /// <remarks>
-    /// <b>Added 2026-10-11 for the maintainer's 42 a</b>: the dashboard names the app,
-    /// Claude Code or Codex, where <see cref="Client"/> carries the protocol's own name.
+    /// <b>Added 2026-10-11 for the maintainer's 42 a</b>: the dashboard names the app
+    /// itself, where <see cref="Client"/> carries the protocol's own name.
     /// </remarks>
     public string? ClientName { get; init; }
 

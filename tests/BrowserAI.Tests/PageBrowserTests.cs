@@ -116,7 +116,7 @@ internal sealed class PageBrowserTests
             // The page's own script opened its stream: the coordinator counts a tab.
             await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
             await Assert.That(await evaluateAsync("() => document.querySelector('.version').textContent")).Contains("9.0.0");
-            await Assert.That(await evaluateAsync("() => document.querySelector('h1').textContent")).Contains("Claude Code and Codex");
+            await Assert.That(await evaluateAsync("() => document.querySelector('h1').textContent")).Contains("Your AI apps");
 
             // ⚠️ 74 a, 2026-10-12: the engine followed the swap. The address bar holds the
             // plain address, the token is in a cookie no script can read, and the page's

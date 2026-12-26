@@ -15,7 +15,7 @@ namespace BrowserAI.App.Page;
 internal enum PageKind
 {
     /// <summary>
-    /// The home: what needs the person, what runs now, the update, Claude Code and Codex,
+    /// The home: what needs the person, what runs now, the update, the AI apps,
     /// the session folders and this install, each a card. <i>Until 2026-10-11 the status
     /// page</i>, whose address it keeps.
     /// </summary>
@@ -42,7 +42,7 @@ internal enum PageKind
     /// </summary>
     Changelog,
 
-    /// <summary>Claude Code and Codex: how each is set up, and the buttons that change it.</summary>
+    /// <summary>The AI apps: how each is set up, and the buttons that change it.</summary>
     Setup,
 
     /// <summary>Every session folder BrowserAI knows of, with its size.</summary>

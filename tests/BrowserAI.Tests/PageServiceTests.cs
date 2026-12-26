@@ -214,7 +214,7 @@ internal sealed class PageServiceTests
         var list = body[body.IndexOf("<div class=\"list-view\">", StringComparison.Ordinal)..];
 
         await Assert.That(page.Status).IsEqualTo(200).Because(page.Raw);
-        await Assert.That(body).Contains(PageContent.Text("Every chat in Claude Code or Codex that uses BrowserAI, and the browser sessions it opened. Nothing can be closed from this page: an agent closes its own browser, and a conversation ends when its app closes it."));
+        await Assert.That(body).Contains(PageContent.Text("Every chat in an AI app that uses BrowserAI, and the browser sessions it opened. Nothing can be closed from this page: an agent closes its own browser, and a conversation ends when its app closes it."));
 
         // Each session once in the list, the driven one inside its conversation's card.
         foreach (var name in new[] { "driven", "kept", "window" })
