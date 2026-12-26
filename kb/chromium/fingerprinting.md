@@ -195,6 +195,10 @@ maintainer's, and the wider parity measurement it belongs to is the open item in
 the decision was taken and built, below.* The paragraph above is left as it was
 written.
 
+*Added 2026-12-26:* the wider parity measurement was taken against the same build
+started plainly,
+[at the end of this article](#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25).
+
 ### A hidden Chromium sends the headed user agent, derived from the browser -- built and measured 2026-10-04
 
 `[FLOATS]` `@playwright/mcp` **0.0.83**, `playwright-core`
@@ -269,3 +273,143 @@ evaluating `JSON.stringify({ ua: navigator.userAgent, webdriver: navigator.webdr
 **Keep the `general.useragent.override` arm** -- without a pref that is known to
 work, a `dom.webdriver.enabled` that changes nothing cannot be told from a prefs
 channel that was never wired up.
+
+## What a server and a page can tell between BrowserAI's browser and the same browser started plainly -- measured 2026-12-25
+
+`[FLOATS]` `@playwright/mcp` **0.0.88**, `playwright-core` **1.67.0-alpha-2026-12-17**, Chrome
+for Testing **160.0.8195.19** (`chromium-1259`), Playwright's Firefox `firefox-1588` and Firefox
+**162.0.2** as installed on the machine, 2026-12-25 and 26, each arm on a desktop of its own that was
+never on the screen. [Evidence](../../docs/evidence/2026-12-25-browser-parity/README.md),
+[rig](../../docs/probes/2026-12-25-browser-parity/README.md). The maintainer's requirement is *"I
+would like the web servers to not see the difference."*, and this entry is what the difference is.
+Nothing was changed for it.
+
+**How it was compared.** One page and three listeners on `127.0.0.1` read about 210 values out of
+each browser, the TLS hello and the HTTP/2 opening included, and no outside site was asked anything.
+*Plain* is the same program started with nothing but a new profile and an address. *Session* is that
+browser through a published BrowserAI with a window. Two rounds of an arm, where there are two, say
+which readings vary by themselves; the tables hold only what does not.
+
+⭐ **A server can tell a session from the plain browser on the first request, and what gives it
+away is language, time zone, the TLS hello and what the page is allowed, never the user agent or
+`navigator.webdriver` on Chromium.** What the rendering gives, canvas, WebGL and fonts, is the same
+on Chromium to the last reading.
+
+### Chromium
+
+| Channel | Plain | Session with a window | |
+|---|---|---|---|
+| TLS, JA4 | `t13d1518h2_8daaf6152771_4980c97edce0` | `t13d1517h2_8daaf6152771_cb7bf5808d99` | **Different by one extension**, 4832, which BoringSSL names `server_padding`; ciphers, groups, signature algorithms and key shares are the same. JA3 is new for every connection in both, because Chromium shuffles its extensions |
+| HTTP/2 opening | Settings, window update, priority, order of the pseudo-headers | The same | Same, but for the place of `accept-language` among the headers |
+| `Accept-Language`, `navigator.languages` | The display languages set in Windows, each after the first with a `q` | The locale of the machine's region alone, without a `q` | **Different**, and `Accept-Language` stands before `Accept` where a plain browser puts it after `Accept-Encoding`. A session's service worker script is fetched with the plain list, so one session sends both |
+| Time zone, date and number formats | The zone of the machine's region | The zone Windows' name maps to without a region; formats of the region's locale | **Different where the two mappings differ**, below |
+| User agent, client hints, `webdriver` | `webdriver` `false` | The same | Same, high-entropy hints included |
+| Global names of the page | 1,239 on `window`, 84 on `navigator`, 313 on `document` | 1,243, 83 and 314 | **Different**: a session has WebMCP (`document.modelContext`, `ModelContext`, `Tool`, `ToolActivatedEvent`, `ToolCancelEvent`) and lacks `navigator.globalPrivacyControl`, which reads `false` in the plain browser |
+| `permissions.query`, 22 readings | `prompt` or `granted` | `denied`, but `clipboard-read` `granted` and `storage-access` `prompt` | **Different in 20 of 22**, `Notification.permission` `denied` among them |
+| Screen and window | The monitor's real size, 30-bit colour, P3 and HDR | A screen of 1920x1080 with 24-bit colour and neither; the page is exactly as large as the screen and the window, 1936x1214, larger than it | **Different**, and the session's sizes are ones no real window has |
+| Colour scheme | The person's | Always light | **Different** where the person's is dark |
+| Canvas 6, WebGL and WebGPU 15, fonts 4 readings | | The same | Same |
+| Pop-up without a click | Blocked | Opens | **Different** |
+| 400 address changes in a row | Held at 200 | All 400 | **Different** |
+| Storage of a third-party frame | Its own, empty | The top site's | **Different**; the third party's cookie is sent in both |
+| An audio context without a click | `suspended` | `running` | **Different** |
+| A tab that is not in front | `hidden`, no focus, 4 ticks of a 100 ms timer in 5 s | `visible`, focused, 50 ticks | **Different** |
+| Why a page was not kept for Back | `masked` | `null` | **Different**; neither came back whole |
+| Extensions | None | None | Same: a new profile has none either way |
+| Profile over its life | Empty at the first start; cookie, storage, caches and service worker there at the second | The same | Same, but `history.length` is 1 and 1 against 2 and 3 |
+
+**A hidden session against one with a window** differs in three things: the high-entropy client hints
+are empty, as [measured on 2026-10-04](#a-hidden-chromium-sends-the-headed-user-agent-derived-from-the-browser----built-and-measured-2026-10-04),
+`screen.isExtended` is `false`, and the scrollbar takes 0 pixels where it takes 15.
+
+**Where each comes from, one cause taken out at a time.** Through the payload's own child with a
+session's config, all of it reads as it does through BrowserAI. ✅ *Measured:*
+
+- **The config's `contextOptions` make the language, the zone, the formats, the screen and window
+  sizes and all 20 permission readings.** Without that key each of them reads as in the plain
+  browser. The config grants `clipboard-read`, and Playwright's `Browser.grantPermissions` answers
+  every permission it does not name with a refusal.
+- **`--disable-field-trial-config`, a Playwright switch, makes the TLS hello and the missing
+  `globalPrivacyControl`.** A plain start with only that switch sends the session's JA4 and lacks the
+  property. Chrome for Testing otherwise applies the field trials Chromium tests with, so the plain
+  browser is the unusual one here, and which of the two a person's Chrome resembles is not measured.
+- **`--enable-automation` makes none of it**: without it nothing in the table moved
+  ([row 152](../re-verification.md)).
+
+*Read in the source of 1.67.0-alpha-2026-12-17 and not taken out one by one:* `--force-color-profile=srgb`
+for the colour, `--disable-popup-blocking`, `--disable-ipc-flooding-protection` for the address
+changes, `ThirdPartyStoragePartitioning` under `--disable-features`, `--disable-back-forward-cache`,
+`Emulation.setFocusEmulationEnabled` with the two background switches for the tab, and the light
+scheme Playwright emulates when none is asked for; BrowserAI's own `--enable-features=WebMCP` for
+WebMCP. What starts the audio context was not looked for.
+
+### Firefox
+
+Playwright's own Firefox build, started plainly and through a session:
+
+| Channel | Plain | Session with a window | |
+|---|---|---|---|
+| TLS, JA4; HTTP/2 opening | `t13d1517h2_8daaf6152771_3cbfd9057e0d` | The same | Same |
+| `navigator.webdriver` | `true` | `true` | Same: this build says so however it is started |
+| Language and formats, header included | `en-US,en;q=0.9` | The region's locale alone | **Different**; the header order is the same |
+| Time zone | The zone of the machine's region | The zone without a region | **Different**, as on Chromium |
+| Global names | 1,033 on `window`, 59 on `navigator` | 1,035 and 60 | **Different**: WebMCP (`navigator.modelContext`, `ModelContext`, `ModelContextClient`) |
+| Autoplay | `disallowed`, audio context `suspended` | `allowed`, `running` | **Different** |
+| Window | 1280x915 inside | 1920x1080 inside, on the monitor's real screen | **Different** |
+| Permissions 22, media 41, fonts 4, behaviour 11 readings | | The same | Same |
+| Canvas | | Pixels the same | Same; the digest of the PNG is new in every run of every Firefox, plain ones included |
+
+A hidden session's screen is 1366x768 with a page of 1920x1080 on it, and it has a WebGL context.
+
+**Against an installed Firefox.** A copy of the installed 162.0.2 with a new profile, started
+plainly, beside Playwright's build started plainly. Same: TLS, HTTP/2, header order, fonts, permissions, canvas pixels and storage. Different:
+`webdriver` `false`; a PDF viewer with its five plugins; a pop-up without a click blocked; address
+changes held at 199; a third-party frame's storage its own and its cookie not sent; a tab that is
+not in front `hidden`; the person's colour scheme; no Web Serial.
+
+### The time zone, and why it can differ
+
+.NET's `TimeZoneInfo.TryConvertWindowsIdToIanaId` without a region gives the zone Windows' name maps
+to for the world; Chromium and Firefox ask ICU, which looks at the region set in Windows first. Read
+with .NET 11.0.1 over its 144 Windows zones and 244 regions, 193 pairs of a zone and a region give
+another name than the world's, and 170 regions have at least one: `W. Europe Standard Time` is
+`Europe/Berlin`, and `Europe/Amsterdam` in the Netherlands; `Romance Standard Time` is `Europe/Paris`,
+and `Europe/Brussels` in Belgium; `GMT Standard Time` is `Europe/London`, and `Europe/Dublin` in
+Ireland. For these three the clock is the same at every hour looked at, one in six from 2020 to
+2029, and only the name differs; the other pairs were not compared.
+
+### What came up beside the question
+
+- ⚠️ **In 2 of 13 Chromium sessions with a locale of their own, a page read the browser's own
+  language when it started, and the session's a while later, without being loaded again.** Both times
+  it was the session's first page, reached from an address on another host, and its request had
+  carried the session's locale. The second time its zone and its date format were the browser's too,
+  and at its last reading all of them were the session's; the first time the zone was already the
+  session's, and the page was not read twice then. So Playwright's per-page settings can land after a
+  page's first script, and a site that asks once, at the start, keeps the wrong answer. Why is not
+  established, and it is an open row of the [hazard index](../../HAZARDS.md#hazard-index). It did not
+  come back in twenty-one pages of one session, half opened by address and half by a click, nor in
+  twenty-one of a Firefox session or in the six other Firefox sessions.
+- **Two remarks in `BrowserConfiguration` said what a Chromium does without `locale` and without
+  `timezoneId`, and neither holds at 160.** It does not fall back to `en-US` whatever the machine is,
+  and an absent zone gives the zone's name and not only its offset; both are corrected there. The
+  Firefox build does answer `en-US`.
+- **A plain Chrome for Testing loads no page at its first start in a new profile** on this machine,
+  and loads at the second. With `--disable-field-trial-config` it loaded at the first, one of one.
+  The rig starts it again; no session showed it.
+
+### What this could not show
+
+- **WebGL in a Firefox with a window**: on a desktop that is never on a screen it has none, in all
+  three ways of starting it.
+- **Focus and frames on a real monitor**, for either browser with a window.
+- **A person's own browser**: their profile's extensions, history and settings, their Chrome, which
+  was not started because a Chrome started from anywhere writes to the registry key the person's own
+  keeps its preference checksums in, and anything their Chrome adds to Chrome for Testing. The rig's
+  `own.mjs` reads the same channels from a browser the person opens, and until that has been done the
+  item stays open in [`../../TODO.md`](../../TODO.md).
+- **HTTP/3, a resumed TLS session, the TCP level, and WebRTC through an outside server**: nothing of
+  the rig speaks them.
+
+**Re-establish** with the rig's `run.py`, a few arms to a run, and `compare.py --pairs`. Keep two
+rounds of at least one arm: without them a reading that varies by itself counts as a difference.

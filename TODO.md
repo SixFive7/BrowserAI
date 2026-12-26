@@ -642,6 +642,21 @@ is named as candidates and says so.
       config -- was researched separately on 2026-08-19 and is a question for the
       maintainer, not an item here.
 
+      ⚠️ *Added 2026-12-26 by addition:* **everything but the control is measured, and this box stays
+      open until the control is.** Each channel above was read out of a session of either family,
+      with a window and without, on a desktop that was never on the screen, beside the same build
+      started plainly, and out of a copy of an installed Firefox
+      ([kb](kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
+      What differs on Chromium is one TLS extension, the language and its place among the headers,
+      the zone's name, the readings of `permissions.query`, the screen and window sizes, WebMCP and
+      six behaviours; canvas, WebGL, fonts, the user agent and `navigator.webdriver` are the same.
+      On Firefox it is language, zone, autoplay, the window's size and WebMCP, and TLS is the same.
+      Upstream's `--disable-extensions` does not reach the browser: `@playwright/mcp` takes it out of
+      Playwright's list. **What is left**: the page of
+      [the rig](docs/probes/2026-12-25-browser-parity/README.md), opened once by the maintainer in
+      their own Firefox and Chrome, because the installed Chrome is not started by anything here;
+      and WebGL in a Firefox with a window, which needs a real screen.
+
 ## Adversarial review, 2026-08-18 -- what is left of it
 
 Two adversarial readers were asked to **break** the design by reasoning,

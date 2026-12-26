@@ -69,6 +69,9 @@ python -I visible.py --exe <...> --repo <tree> --data-root <...> --scratch <...>
 node own.mjs --out <new folder in scratch>      then http://localhost:47825/ in each browser, one after the other
 ```
 
+On the hidden desktop `visible.py` took 236 s on 2026-12-26, and its two time limits keep it under
+ten minutes whatever goes wrong. A person's page takes under a minute in each browser.
+
 **Keep one hold of the lock short.** Give each run a few arms; `compare.py` reads any number of
 folders together.
 

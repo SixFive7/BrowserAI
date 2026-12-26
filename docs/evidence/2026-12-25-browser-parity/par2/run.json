@@ -1,0 +1,45 @@
+{
+ "result": {
+  "exit": 0,
+  "leaked": false,
+  "timedOut": false,
+  "left": 0,
+  "windowTicks": 401,
+  "maxProcesses": 21,
+  "seconds": 436.9
+ },
+ "registry": {
+  "removed": [
+   "Software\\Mozilla\\Firefox\\Default Browser Agent: firefox-installed-copy|DisableTelemetry",
+   "Software\\Mozilla\\Firefox\\Default Browser Agent: firefox-installed-copy|DisableDefaultBrowserAgent",
+   "Software\\Mozilla\\Firefox\\Default Browser Agent: firefox-installed-copy|SetDefaultBrowserUserChoice",
+   "Software\\Mozilla\\Firefox\\Default Browser Agent: firefox-installed-copy|AppLastRunTime",
+   "Software\\Mozilla\\Firefox\\DllPrefetchExperiment: firefox.exe",
+   "Software\\Mozilla\\Firefox\\DllPrefetchExperiment: firefox.exe",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Image",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Blocklist",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Launcher",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Browser",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Telemetry",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Image",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Blocklist",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Launcher",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Browser",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Telemetry",
+   "Software\\Mozilla\\Firefox\\PreXULSkeletonUISettings: firefox.exe|Progress",
+   "Software\\Mozilla\\Firefox\\PreXULSkeletonUISettings: firefox.exe|Progress",
+   "Software\\Mozilla\\Firefox\\PreXULSkeletonUISettings: firefox.exe|Theme"
+  ],
+  "addedByOthers": [],
+  "changedOurs": 0,
+  "changedOthers": [
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Launcher",
+   "Software\\Mozilla\\Firefox\\Launcher: firefox.exe|Browser"
+  ]
+ },
+ "personFilesUnchanged": true,
+ "personFilesRead": [
+  "installs.ini",
+  "profiles.ini"
+ ]
+}
