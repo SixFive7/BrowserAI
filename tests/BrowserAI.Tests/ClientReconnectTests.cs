@@ -170,6 +170,14 @@ internal sealed class ClientReconnectTests
     /// on the connection. The first connection is held to the whole surface as well: the
     /// reason 2026-07-28 was taken off in October was real clients that listed no tool.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>The client waits 3 s for the answer to that opening and then sends
+    /// <c>initialize</c></b>, measured 2026-12-26 at 2.1.358, and on a loaded machine a
+    /// relay behind the shim is not up in 3 s: the first run of this arm met that on its
+    /// re-dialled connection. Such a connection is held to 2025-11-25 from there on, and
+    /// everything below holds at either. What each revision looks like on the wire of the
+    /// published binary is <c>ProtocolSplitTests</c>' to hold, whatever the machine is doing.
+    /// </para>
     /// </remarks>
     /// <param name="negotiation">What <c>MCP_PROTOCOL_NEGOTIATION</c> is set to, or null for a client left to itself.</param>
     /// <param name="opening">The request the client opens with.</param>
@@ -277,7 +285,8 @@ internal sealed class ClientReconnectTests
             .Because($"the client had to re-dial BrowserAI for this arm to be about anything. What it said: {await claude.SaidAsync()}");
 
         // The other premise: the revision this run is about is the one both connections
-        // spoke, from the first request to the last.
+        // spoke, from the first request to the last, or from the moment the client stopped
+        // waiting for a server that was slow to come up.
         foreach (var connection in connections)
         {
             await SpokeOneRevisionAsync([.. wire.Where(frame => frame.Shim == connection)], opening);
@@ -439,8 +448,21 @@ internal sealed class ClientReconnectTests
         var wire = await WireAsync(Path.Combine(work.FullName, $"{run}.wire.jsonl"));
 
         // The premise: it connected at all, once, at the revision this run is about.
-        // Without this the assertions below are true of an empty file.
-        await Assert.That(wire.Select(frame => frame.Shim).Distinct().Count()).IsEqualTo(1);
+        // Without this the assertions below are true of an empty file. A server that was
+        // not up in the 8 s Codex waits for the answer to its opening is sent `initialize`
+        // and then ended for a second one (measured 2026-12-26 at 0.180.0-alpha.5.1), and
+        // that is a slow machine and no refusal of BrowserAI's.
+        var servers = wire.Select(frame => frame.Shim).Distinct().ToList();
+
+        if (StoppedWaitingAt([.. wire.Where(frame => frame.Shim == servers.FirstOrDefault())]) is not null)
+        {
+            wire = [.. wire.Where(frame => frame.Shim == servers[^1])];
+        }
+        else
+        {
+            await Assert.That(servers.Count).IsEqualTo(1);
+        }
+
         await SpokeOneRevisionAsync(wire, opening);
         await Assert.That(ListedOn(wire)).IsEquivalentTo(WholeSurface());
 
@@ -857,6 +879,26 @@ internal sealed class ClientReconnectTests
     private const string OldOpening = "initialize";
 
     /// <summary>
+    /// Where a client that opened at 2026-07-28 stopped waiting for its answer and sent
+    /// <c>initialize</c>: before the server had answered anything.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing answered before it is the whole of the condition</b>, so a client that
+    /// goes back to the older revision after BrowserAI refused the newer one, which is what
+    /// the pin of October had it do, is not excused by this.
+    /// </remarks>
+    /// <param name="connection">The connection's frames, in order.</param>
+    /// <returns>The place of the <c>initialize</c>, or <see langword="null"/> for a client that waited, or never asked.</returns>
+    private static int? StoppedWaitingAt(List<WireFrame> connection)
+    {
+        var initialize = connection.FindIndex(frame => frame.Request && frame.Method == OldOpening);
+
+        return initialize > 0 && connection.Take(initialize).All(frame => frame.Request && frame.Method == NewOpening)
+            ? initialize
+            : null;
+    }
+
+    /// <summary>
     /// A connection opened the way it was meant to, and every request on it named the
     /// revision of that opening, or none at the revisions that have no place for one.
     /// </summary>
@@ -871,7 +913,13 @@ internal sealed class ClientReconnectTests
         await Assert.That(requests[0].Method).IsEqualTo(opening)
             .Because("this run is about a client that opens this way; a client that no longer does has changed what it does by itself, which the kb's section on both revisions says how to measure again");
 
-        var revision = opening == NewOpening ? "2026-07-28" : null;
+        var stopped = StoppedWaitingAt(connection);
+        var revision = opening == NewOpening && stopped is null ? "2026-07-28" : null;
+
+        if (stopped is { } at)
+        {
+            requests = [.. connection.Skip(at).Where(frame => frame.Request)];
+        }
 
         await Assert.That(requests.Where(request => request.Revision != revision).Select(request => request.Method).ToList()).IsEmpty()
             .Because($"every request of this connection carries {revision ?? "no revision of its own"}");

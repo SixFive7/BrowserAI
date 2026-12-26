@@ -878,15 +878,30 @@ internal sealed class LosslessPassthroughTests
             ["io.modelcontextprotocol/logLevel"] = "info",
         };
 
-        // With nothing beside it, the member goes with its keys.
+        // With nothing beside it, none of it arrives.
         _ = await rig.Client.SendAsync("tools/call", carrying(envelope.DeepClone().AsObject()));
-        await Assert.That(lastCall()["params"]!.AsObject().ContainsKey("_meta")).IsFalse();
+        await Assert.That(metaOf(lastCall()).ToJsonString()).IsEqualTo("{}").Because(lastCall().ToJsonString());
 
         // With the client's own key beside it, that key is what arrives.
         var mixed = envelope.DeepClone().AsObject();
         mixed["claudecode/toolUseId"] = "toolu_1";
         _ = await rig.Client.SendAsync("tools/call", carrying(mixed));
-        await Assert.That(lastCall()["params"]!["_meta"]!.ToJsonString()).IsEqualTo("""{"claudecode/toolUseId":"toolu_1"}""");
+        await Assert.That(metaOf(lastCall()).ToJsonString()).IsEqualTo("""{"claudecode/toolUseId":"toolu_1"}""");
+
+        // Less what the SDK's own client writes there in this process: its trace context,
+        // which it adds to every request while something listens to its activities, and the
+        // test framework does.
+        static JsonObject metaOf(JsonNode call)
+        {
+            var meta = call["params"]!["_meta"]?.DeepClone().AsObject() ?? [];
+
+            foreach (var key in (string[])["traceparent", "tracestate", "baggage"])
+            {
+                _ = meta.Remove(key);
+            }
+
+            return meta;
+        }
 
         JsonObject carrying(JsonObject meta)
         {

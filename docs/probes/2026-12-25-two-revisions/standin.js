@@ -22,6 +22,9 @@
 //                     refused with an isError sentence, with a list-changed notification
 //                     first where the revision allows one.
 //   STANDIN_BARE      "1": tools/call answers at 2026-07-28 carry no resultType.
+//   STANDIN_SLOW      ms after its start before it answers anything, as a server that is slow
+//                     to come up: what arrives earlier is logged as it arrives and handled
+//                     in order at that moment.
 
 const fs = require('fs');
 
@@ -35,6 +38,7 @@ const DIED = process.env.STANDIN_DIED || '';
 const CLOSE = process.env.STANDIN_CLOSE === '1';
 const REFUSE = process.env.STANDIN_REFUSE === '1';
 const BARE = process.env.STANDIN_BARE === '1';
+const SLOW = Number(process.env.STANDIN_SLOW || 0);
 
 const MODERN = '2026-07-28';
 const LEGACY = '2025-11-25';
@@ -160,6 +164,25 @@ function onRequest(frame) {
   }
 }
 
+let waiting = SLOW > 0 ? [] : null;
+
+if (waiting) {
+  setTimeout(() => {
+    const held = waiting;
+    waiting = null;
+    log({ event: 'up', held: held.length });
+    held.forEach(onFrame);
+  }, SLOW);
+}
+
+function onFrame(frame) {
+  if (frame.method && frame.id !== undefined) {
+    onRequest(frame);
+  } else if (frame.method === 'notifications/cancelled') {
+    listens.delete(frame.params && frame.params.requestId);
+  }
+}
+
 let buffered = '';
 
 process.stdin.on('data', (chunk) => {
@@ -179,10 +202,10 @@ process.stdin.on('data', (chunk) => {
 
     log({ event: 'read', frame });
 
-    if (frame.method && frame.id !== undefined) {
-      onRequest(frame);
-    } else if (frame.method === 'notifications/cancelled') {
-      listens.delete(frame.params && frame.params.requestId);
+    if (waiting) {
+      waiting.push(frame);
+    } else {
+      onFrame(frame);
     }
   }
 });
