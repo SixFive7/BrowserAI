@@ -89,6 +89,17 @@ internal sealed class ClientRun : IDisposable
     /// <summary>Whether it has exited.</summary>
     public bool HasExited => _process.HasExited;
 
+    /// <summary>
+    /// Every process in the run's job: the client and whatever it started, a job of the
+    /// client's own included, since that one is nested in this.
+    /// </summary>
+    /// <remarks>
+    /// <i>Added 2026-12-26</i> for the arm that has to know which server a client started,
+    /// which it finds among these by its full image path.
+    /// </remarks>
+    /// <returns>The pids.</returns>
+    public IReadOnlyList<int> JobProcessIds() => _job.ProcessIds();
+
     /// <summary>Starts a process in a job of its own, with no console.</summary>
     /// <param name="executable">What to start, by its absolute path.</param>
     /// <param name="workingDirectory">Where, and where its streams' files go.</param>
