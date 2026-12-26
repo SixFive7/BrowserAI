@@ -30,8 +30,8 @@ namespace BrowserAI.Proxy;
 /// <b>DeepSeek Harness is the third, since 2026-12-26</b>, read off the wire that day from the
 /// installed app 0.3.0-rc.5: its MCP client calls itself <c>dsh-mcp-client</c>, version
 /// <c>0.0.1</c>, both fixed in its code, so neither the name nor the version is the app's. One
-/// connection serves the whole app: it starts BrowserAI once, before any conversation and in a
-/// folder of its own, and sends nothing that names a conversation (<see cref="ServesTheWholeApp"/>). ⚠️ <i>Read in its code on the same day and not measured</i>: once
+/// connection serves the whole app, made before any conversation from a folder of its own, and
+/// nothing it sends names a conversation (<see cref="ServesTheWholeApp"/>). ⚠️ <i>Read in its code on the same day and not measured</i>: once
 /// its server has gone it tries ten times in about two and a half minutes to start it again, and
 /// after that not before the app is restarted.
 /// </para>
