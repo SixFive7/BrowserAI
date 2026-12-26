@@ -1826,6 +1826,16 @@ Testing 155.0.8059.12, headless, over one trace of a click on a button:
   `SameSite=Strict` cookie both times. The viewer's worker passes its page on the same way, so
   a gate that asks for `document` refuses every opening of a folder's traces after the first
   one, which the product's did until that day. Firefox was not read by this rig.
+- *Added 2026-12-26.* **Where an action has no picture of the page the viewer shows a blank
+  page of its own, a `data:text/html;base64,` address in the replay frame, and a policy of
+  `frame-src 'self'` blocks it.** Read in the viewer's `workbench` script of the same build
+  (`snapshotUrl` or that address), and seen blocked in the console of both engines. In Chrome
+  for Testing 160.0.8195.19 the blocked frame also set off a fault in `playwright-core`
+  1.67.0-alpha-2026-12-17, which drives the browser of the suite's arm: *Assertion error* out
+  of `FrameManager.frameAttached`, in the answer of whichever call was running, in 3 of 5 runs
+  with the policy as it was and in 0 of 6 with `frame-src 'self' data:`, which the product has
+  sent since. Why the frame is attached twice was not read, and a page of any other site that
+  blocks a frame the same way was not tried.
 - **Upstream's own server for it, `show-trace`, is a process of its own**, which
   BrowserAI would have to end before an update; the product serves the files itself,
   behind the gate its page has.
