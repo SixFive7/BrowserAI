@@ -9,7 +9,7 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The protocol revisions: one offered upward to the caller, one pinned downward
+/// The protocol revisions: two offered upward to the caller, one pinned downward
 /// to the child.
 /// </summary>
 /// <remarks>
@@ -20,6 +20,13 @@ namespace BrowserAI.Tests;
 /// and the child is pinned to its own ceiling, which is the same value today for
 /// a different reason. The two are still two negotiations and the code still
 /// keeps them apart.
+/// </para>
+/// <para>
+/// ⚠️ <i>Corrected 2026-12-25 (previously "The caller is offered exactly
+/// <c>2025-11-25</c>, the one revision whose answers BrowserAI writes correctly", and
+/// "one offered upward to the caller" above):</i> the caller is offered
+/// <c>2026-07-28</c> as well, by a build that writes its answers for it. A caller chooses
+/// by how it opens, and the child stays where it was.
 /// </para>
 /// <para>
 /// <b>The child never rejects a version.</b> It caps a newer one and echoes an
@@ -55,74 +62,109 @@ internal sealed class ProtocolSplitTests
     private const int UnsupportedProtocolVersion = -32022;
 
     /// <summary>
-    /// Claude Code's new opening request is refused with the one revision BrowserAI
-    /// implements, and the opening Claude Code falls back to lists the tools.
+    /// The published binary serves a client that opens with <c>initialize</c> and one that
+    /// opens with <c>server/discover</c>: each lists the same tools, the whole surface, and
+    /// each has a call answered.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The suite's own client runs cannot see this opening at all</b>, which is why
-    /// it is driven by hand here. From 2026-09-30T10:52Z Claude Code opened with
-    /// <c>server/discover</c> at <c>2026-07-28</c>, and the installed 1.1.0 accepted
-    /// that revision and then answered <c>tools/list</c> without the
-    /// <c>resultType</c> the revision requires: 145 of 153 connections to it listed
-    /// no tool at all. Every Claude Code the suite starts runs under a scratch
-    /// configuration folder and opened with <c>initialize</c> throughout, so no arm
-    /// ever met the new opening
-    /// ([kb](../../kb/mcp/protocol.md), re-counted 2026-10-08).
+    /// <b>Both openings are the ones Claude Code sends</b>, the second by default since
+    /// 2026-09-30, and Codex since 0.180. From that day until 2026-10-08 the installed
+    /// 1.1.0 accepted <c>2026-07-28</c> and then answered <c>tools/list</c> without the
+    /// <c>resultType</c> the revision requires, and 145 of 153 connections to it listed no
+    /// tool at all. So what this holds is every answer after the opening and not the
+    /// opening alone: a revision may be offered only by a build whose every answer is
+    /// written for it
+    /// ([kb](../../kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
     /// </para>
     /// <para>
-    /// <b>The two frames are the ones Claude Code sends</b>: <c>server/discover</c>
-    /// carrying the revision and the client's capabilities as per-request metadata,
-    /// then, on <c>-32022</c> with a list holding no revision of 2026-07-28 or later,
-    /// the <c>initialize</c> handshake on the same connection. That fallback is read
-    /// in Claude Code's own code at 2.1.288 and 2.1.294, and the list has to be
-    /// exactly <c>["2025-11-25"]</c>: a later revision in it would send Claude Code
-    /// down its corrective path instead.
+    /// ⚠️ <b>Changed 2026-12-25 (previously
+    /// <c>TheNewOpeningRequestIsRefusedWithTheOneRevisionBrowserAiOffersAndTheOldOneListsTheTools</c>,
+    /// which held <c>server/discover</c> to a <c>-32022</c> naming <c>2025-11-25</c> alone
+    /// and the <c>initialize</c> after it to a list).</b> That was the pin of 2026-10-08,
+    /// which stood until the answers were written. Watched red against the build that
+    /// refused the new opening.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task TheNewOpeningRequestIsRefusedWithTheOneRevisionBrowserAiOffersAndTheOldOneListsTheTools()
+    public async Task BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
         PublishedSlice.EnsureFresh();
 
-        using var scratch = await ScratchDirectory.CreateAsync("protocol-new-opening");
+        using var scratch = await ScratchDirectory.CreateAsync("protocol-both-openings");
 
-        await using var client = await RawStdioClient.StartAsync(
+        var call = new JsonObject
+        {
+            ["name"] = BrowserAI.Sessions.SessionToolSurface.List,
+            ["arguments"] = new JsonObject { ["directory"] = scratch.Path },
+        };
+
+        JsonObject oldList;
+        JsonObject oldAnswer;
+
+        await using (var client = await startAsync())
+        {
+            var initialize = await client.InitializeAsync(SliceRun.OfferedProtocolVersion, listsTools: false);
+
+            await Assert.That((string?)initialize["protocolVersion"]).IsEqualTo("2025-11-25");
+            await Assert.That(initialize.ContainsKey("resultType")).IsFalse();
+
+            oldList = await client.RoundTripAsync("tools/list", new JsonObject());
+            oldAnswer = await client.RoundTripAsync("tools/call", call.DeepClone());
+
+            // The one method the old revision has and the new one took away.
+            await Assert.That((await client.RoundTripAsync("ping")).ToJsonString()).IsEqualTo("{}");
+        }
+
+        await using (var client = await startAsync())
+        {
+            var discover = await client.EnvelopeAsync("server/discover", AtTheNewRevision());
+
+            await Assert.That(discover["result"]?["supportedVersions"]?.ToJsonString())
+                .IsEqualTo($"[\"{NewOpeningRevision}\"]")
+                .Because($"the server answered {discover.ToJsonString()}");
+
+            await IsAtTheNewRevisionAsync(discover["result"]!);
+
+            var newList = await client.RoundTripAsync("tools/list", AtTheNewRevision());
+
+            await IsAtTheNewRevisionAsync(newList);
+            await Assert.That((int?)newList["ttlMs"]).IsEqualTo(0);
+            await Assert.That((string?)newList["cacheScope"]).IsEqualTo("private");
+
+            // The same tools, schemas and all, and the whole surface: BrowserAI's own and
+            // upstream's, by the names of both.
+            await Assert.That(JsonNode.DeepEquals(newList["tools"], oldList["tools"])).IsTrue();
+
+            var names = (newList["tools"]?.AsArray() ?? []).Select(tool => (string?)tool?["name"]).ToList();
+
+            await Assert.That(names.Count).IsGreaterThan(BrowserAI.Sessions.SessionToolSurface.Names.Count);
+            await Assert.That(names).Contains(BrowserAI.Sessions.SessionToolSurface.Init);
+            await Assert.That(names).Contains("browser_navigate");
+
+            var newAnswer = await client.RoundTripAsync("tools/call", AtTheNewRevision(call));
+
+            await IsAtTheNewRevisionAsync(newAnswer);
+            await Assert.That((bool?)newAnswer["isError"] ?? false).IsFalse().Because(newAnswer.ToJsonString());
+            await Assert.That(JsonNode.DeepEquals(newAnswer["content"], oldAnswer["content"])).IsTrue().Because($"{newAnswer.ToJsonString()} against {oldAnswer.ToJsonString()}");
+
+            // A method the revision took away is refused, and so is a revision nobody has.
+            await Assert.That(ErrorCode(await client.EnvelopeAsync("ping", AtTheNewRevision()))).IsEqualTo(MethodNotFound);
+
+            var unknown = await client.EnvelopeAsync("tools/list", AtTheNewRevision(revision: "2027-01-01"));
+
+            await Assert.That(ErrorCode(unknown)).IsEqualTo(UnsupportedProtocolVersion);
+            await Assert.That(unknown["error"]?["data"]?["supported"]?.ToJsonString()).IsEqualTo($"[\"{NewOpeningRevision}\"]");
+        }
+
+        async Task<RawStdioClient> startAsync() => await RawStdioClient.StartAsync(
             PublishedSlice.Executable,
             PublishedSlice.Mcp,
             scratch.Path,
             PublishedSlice.InheritedEnvironment());
-
-        var discover = await client.EnvelopeAsync("server/discover", new JsonObject
-        {
-            ["_meta"] = new JsonObject
-            {
-                ["io.modelcontextprotocol/protocolVersion"] = NewOpeningRevision,
-                ["io.modelcontextprotocol/clientCapabilities"] = new JsonObject { ["roots"] = new JsonObject() },
-            },
-        });
-
-        await Assert.That(ErrorCode(discover))
-            .IsEqualTo(UnsupportedProtocolVersion)
-            .Because($"the server answered {discover.ToJsonString()}");
-
-        await Assert.That(discover["error"]?["data"]?["supported"]?.ToJsonString())
-            .IsEqualTo("""["2025-11-25"]""");
-
-        // The fallback, on the same connection.
-        var initialize = await client.InitializeAsync(SliceRun.OfferedProtocolVersion, listsTools: false);
-
-        await Assert.That((string?)initialize["protocolVersion"]).IsEqualTo("2025-11-25");
-
-        var listed = await client.RoundTripAsync("tools/list", new JsonObject());
-        var names = (listed["tools"]?.AsArray() ?? []).Select(tool => (string?)tool?["name"]).ToList();
-
-        await Assert.That(names.Count).IsGreaterThan(BrowserAI.Sessions.SessionToolSurface.Names.Count);
-        await Assert.That(names).Contains(BrowserAI.Sessions.SessionToolSurface.Init);
-        await Assert.That(names).Contains("browser_navigate");
     }
 
     [Test]
@@ -209,7 +251,9 @@ internal sealed class ProtocolSplitTests
     /// <c>TheServerReachesARevisionTheChildDoesNotImplement</c>).</b> The server no
     /// longer serves that revision: it refuses every request naming one, as the arm
     /// above holds. What this still shows is that the two ends differ by a method,
-    /// which a version string cannot show because a version can be echoed.
+    /// which a version string cannot show because a version can be echoed. <i>Added
+    /// 2026-12-25 by addition:</i> the server serves that revision again, to a request
+    /// that names it, and the request here names none.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -259,6 +303,30 @@ internal sealed class ProtocolSplitTests
         // Sent as the very first frame, before `initialize`, which is what a
         // 2026-07-28 client does.
         return await client.EnvelopeAsync("server/discover", new JsonObject());
+    }
+
+    /// <summary>A request's parameters with the metadata the new revision requires beside them.</summary>
+    /// <param name="parameters">The request's own parameters, or <see langword="null"/> for none.</param>
+    /// <param name="revision">The revision to name.</param>
+    /// <returns>A fresh object.</returns>
+    private static JsonObject AtTheNewRevision(JsonObject? parameters = null, string revision = NewOpeningRevision)
+    {
+        var all = (JsonObject?)parameters?.DeepClone() ?? [];
+
+        all["_meta"] = new JsonObject
+        {
+            ["io.modelcontextprotocol/protocolVersion"] = revision,
+            ["io.modelcontextprotocol/clientInfo"] = new JsonObject { ["name"] = RawStdioClient.DefaultClientName, ["version"] = "1" },
+            ["io.modelcontextprotocol/clientCapabilities"] = new JsonObject { ["roots"] = new JsonObject() },
+        };
+
+        return all;
+    }
+
+    private static async Task IsAtTheNewRevisionAsync(JsonNode result)
+    {
+        await Assert.That((string?)result["resultType"]).IsEqualTo("complete").Because(result.ToJsonString());
+        await Assert.That((string?)result["_meta"]?["io.modelcontextprotocol/serverInfo"]?["name"]).IsEqualTo("BrowserAI");
     }
 
     private static int? ErrorCode(JsonObject envelope) => (int?)envelope["error"]?["code"];

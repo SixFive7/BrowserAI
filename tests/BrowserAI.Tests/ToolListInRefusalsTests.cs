@@ -135,7 +135,9 @@ internal sealed class ToolListInRefusalsTests
 
         foreach (var client in new string?[] { null, KnownClients.ClaudeCode, KnownClients.Codex, "an-unknown-client" })
         {
+            // The second is what a client at MCP 2026-07-28 with no subscription is told.
             refusals.Add(SessionErrors.ToolListPredatesThisServer(name, BuildVersion.Current, client, tools));
+            refusals.Add(SessionErrors.ToolListPredatesThisServer(name, BuildVersion.Current, client, tools, announced: false));
         }
 
         var longest = refusals.Max(refusal => refusal.Length);

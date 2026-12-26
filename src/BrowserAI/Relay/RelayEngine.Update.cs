@@ -226,6 +226,10 @@ internal sealed partial class RelayEngine
         _forwarded.Clear();
         _awaitingExplanation.Clear();
 
+        // Last, so that a client that opens a subscription again on hearing of its end
+        // has had every answer it waits for.
+        await CloseTheSubscriptionsAsync().ConfigureAwait(false);
+
         RelayLog.EndingForAnUpdate(_logger, now, answered);
 
         _end = new RelayEnd(RelayEnding.ForAnUpdate, version);
@@ -280,6 +284,11 @@ internal sealed partial class RelayEngine
             case RequestMethods.ToolsList:
                 _listed = true;
                 await AnswerToolListAsync(id).ConfigureAwait(false);
+                break;
+
+            case RequestMethods.SubscriptionsListen when _modern.ContainsKey(id):
+                await OnListenAsync(frame, id).ConfigureAwait(false);
+                await CloseTheSubscriptionsAsync().ConfigureAwait(false);
                 break;
 
             default:

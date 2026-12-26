@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
+using BrowserAI.Proxy;
 using BrowserAI.Sessions;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
@@ -53,8 +54,13 @@ internal sealed partial class RelayEngine
     /// <summary>The tool list, asked of the provider once.</summary>
     private JsonObject Tools => field ??= _toolList();
 
-    /// <summary>The tool list's result as <c>tools/list</c> answers it, encoded once.</summary>
-    private byte[] ToolsResult => field ??= Encoded(Tools);
+    /// <summary>The tool list's result as <c>tools/list</c> answers it at <c>2025-11-25</c>, encoded once.</summary>
+    /// <remarks>
+    /// <i>Added 2026-12-25 by addition:</i> <see cref="ListDigest"/> is taken of these bytes at
+    /// either revision, so a client that listed at one and calls at the other holds the same
+    /// list by the record.
+    /// </remarks>
+    private byte[] ToolsResult => field ??= RelayWire.Json(Tools);
 
     /// <summary>The digest of <see cref="ToolsResult"/>, which names this relay's list in the record (127 c).</summary>
     private string ListDigest => field ??= ToolListDigest.Of(ToolsResult);
@@ -96,6 +102,13 @@ internal sealed partial class RelayEngine
         if (arrivedAt is null && !IsPing(frame))
         {
             Activity();
+        }
+
+        // The revision is settled once, when the frame arrives, and kept by its id: a
+        // frame an update agreement held is handled at the revision it arrived at.
+        if (arrivedAt is null && !await AdmitAsync(frame).ConfigureAwait(false))
+        {
+            return;
         }
 
         if (_ending)
@@ -149,6 +162,10 @@ internal sealed partial class RelayEngine
                 await OnToolsCallAsync(frame, id, at).ConfigureAwait(false);
                 break;
 
+            case RequestMethods.SubscriptionsListen when _modern.ContainsKey(id):
+                await OnListenAsync(frame, id).ConfigureAwait(false);
+                break;
+
             default:
                 await AnswerLocallyAsync(frame).ConfigureAwait(false);
                 break;
@@ -164,6 +181,12 @@ internal sealed partial class RelayEngine
     private async Task OnInitializeAsync(RelayFrame frame)
     {
         _initialize = frame;
+        _introduction = null;
+
+        // Whatever came before it, a probe at the later revision included.
+        _opening = Opening.Handshake;
+        _subscriptions.Clear();
+        RelayLog.Opened(_logger, BrowserProxy.CallerProtocolVersion);
 
         var client = Member(RelayFrame.Node(frame.Params), "clientInfo");
         _clientName = Text(Member(client, "name"));
@@ -253,7 +276,7 @@ internal sealed partial class RelayEngine
     /// <returns>A task that completes once it is answered.</returns>
     private async Task AnswerToolListAsync(RequestId id)
     {
-        await WriteToClientAsync(RelayWire.VerbatimResult(id, ToolsResult)).ConfigureAwait(false);
+        await AnswerClientAsync(id, RelayFrame.Read(RelayWire.VerbatimResult(id, ToolsResult))).ConfigureAwait(false);
         RecordTheList();
     }
 
@@ -316,18 +339,6 @@ internal sealed partial class RelayEngine
         {
             await recording.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
-    }
-
-    private static byte[] Encoded(JsonNode node)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-
-        using (var writer = JsonLines.CreateWriter(buffer))
-        {
-            node.WriteTo(writer);
-        }
-
-        return buffer.WrittenSpan.ToArray();
     }
 
     /// <summary>
@@ -406,6 +417,14 @@ internal sealed partial class RelayEngine
     /// read the loop waits for, and it was started when the relay started
     /// (<see cref="ReadTheRecord"/>).
     /// </para>
+    /// <para>
+    /// ⚠️ <i>Added 2026-12-25 by addition:</i> at MCP revision <c>2026-07-28</c> there is no
+    /// handshake to count from, so the question is asked once in the relay's life, and a
+    /// client that starts a dead server again asks <c>server/discover</c> and calls before it
+    /// lists, as it did behind <c>initialize</c> (measured that day at Claude Code 2.1.358).
+    /// The notification goes out on the subscriptions that asked for it, and where there is
+    /// none the refusal does not say it was sent.
+    /// </para>
     /// </remarks>
     /// <param name="id">The call.</param>
     /// <param name="tool">The tool it named.</param>
@@ -427,10 +446,11 @@ internal sealed partial class RelayEngine
             return false;
         }
 
-        await WriteToClientAsync(RelayWire.Notification(NotificationMethods.ToolListChangedNotification, null)).ConfigureAwait(false);
+        var announced = await AnnounceTheListAsync().ConfigureAwait(false);
+
         await AnswerInPlaceAsync(
             id,
-            SessionErrors.ToolListPredatesThisServer(tool, _facts.Build, _clientName, Signatures),
+            SessionErrors.ToolListPredatesThisServer(tool, _facts.Build, _clientName, Signatures, announced),
             recorded is null
                 ? "the connection never asked for the tool list, and no list its client was answered is recorded"
                 : "the connection never asked for the tool list, and the one its client was last answered differs from this relay's").ConfigureAwait(false);
@@ -515,11 +535,20 @@ internal sealed partial class RelayEngine
             return false;
         }
 
+        if (_subscriptions.Remove(id))
+        {
+            // The relay's own, and ended by its client: no answer, and nothing for the
+            // background to hear of.
+            _ = _modern.Remove(id);
+            return true;
+        }
+
         var held = _held.FindIndex(call => call.Id == id);
 
         if (held >= 0)
         {
             _held.RemoveAt(held);
+            _ = _modern.Remove(id);
             ArmHoldTimer();
             RelayLog.HeldCallCancelled(_logger, id);
             return true;
@@ -530,18 +559,25 @@ internal sealed partial class RelayEngine
         if (deferred >= 0)
         {
             _deferred.RemoveAt(deferred);
+            _ = _modern.Remove(id);
             RelayLog.HeldCallCancelled(_logger, id);
             return true;
         }
 
         if (_awaitingExplanation.Remove(id))
         {
+            _ = _modern.Remove(id);
             RelayLog.HeldCallCancelled(_logger, id);
             return true;
         }
 
         if (_forwarded.Remove(id))
         {
+            if (_modern.TryGetValue(id, out var request))
+            {
+                request.IsCancelled = true;
+            }
+
             UpdateProbing();
         }
 
@@ -577,7 +613,9 @@ internal sealed partial class RelayEngine
 
         try
         {
-            answer = await _handshake.AnswerAsync(frame.Bytes, _stopping).ConfigureAwait(false);
+            answer = frame.Id is { } asked && _modern.ContainsKey(asked)
+                ? await _handshake.AnswerModernAsync(frame.Bytes, _stopping).ConfigureAwait(false)
+                : await _handshake.AnswerAsync(frame.Bytes, _stopping).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is JsonException or ArgumentException)
         {
@@ -587,9 +625,9 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        if (answer is not null)
+        if (answer is not null && frame.Id is { } id)
         {
-            await WriteToClientAsync(answer).ConfigureAwait(false);
+            await AnswerClientAsync(id, RelayFrame.Read(answer)).ConfigureAwait(false);
         }
         else if (frame.Kind is FrameKind.Request)
         {
@@ -609,6 +647,13 @@ internal sealed partial class RelayEngine
 
         if (id is { } answerable)
         {
+            // An error is the same at either revision, and an unreadable frame was never
+            // admitted at one, so its id may be another request's still waiting.
+            if (frame.Kind is FrameKind.Request)
+            {
+                _ = _modern.Remove(answerable);
+            }
+
             await WriteToClientAsync(RelayWire.Error(answerable, (int)McpErrorCode.ParseError, RelayErrors.UnreadableFrame())).ConfigureAwait(false);
         }
     }
@@ -621,7 +666,7 @@ internal sealed partial class RelayEngine
     private async Task AnswerInPlaceAsync(RequestId id, string sentence, string reason)
     {
         RelayLog.AnsweredWithoutTheBackground(_logger, id, reason);
-        await WriteToClientAsync(RelayWire.ToolError(id, sentence)).ConfigureAwait(false);
+        await AnswerClientAsync(id, RelayFrame.Read(RelayWire.ToolError(id, sentence))).ConfigureAwait(false);
     }
 
     /// <summary>Writes one frame to the client.</summary>

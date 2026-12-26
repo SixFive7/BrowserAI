@@ -312,7 +312,15 @@ that revision alone, and Claude Code then falls back to `initialize`
 upward -- whatever the caller asks for -- while")*: `null` offered `2026-07-28`
 too, which the SDK implements and BrowserAI's own `tools/list` answer does not
 satisfy, and 145 of 153 Claude Code connections to the installed 1.1.0 listed no
-tool once the client opened with it. `McpClientOptions.ProtocolVersion` is pinned to
+tool once the client opened with it. ⚠️ *Corrected 2026-12-25 (previously "the newest
+revision whose answers BrowserAI writes correctly, so a caller that opens with a later one
+is refused")*: BrowserAI serves `2026-07-28` as well since that day
+([kb](kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)). The SDK offers one
+revision or all of its own, so the relay runs an SDK server for each,
+`BrowserProxy.CallerProtocolVersion` for a caller that opens with `initialize` and
+`BrowserProxy.ModernCallerProtocolVersion` for one whose requests name their revision, and
+`RelayEngine.AnswerClientAsync` is the one place an answer gets what the later revision asks
+for. The background and the child stay at `2025-11-25`. `McpClientOptions.ProtocolVersion` is pinned to
 the child's ceiling downward. The pair is logged as
 `requested=... negotiated=...` and **throws** when they differ, because the child caps
 or echoes silently and never rejects, so that assertion is the only place a
@@ -1517,6 +1525,7 @@ MCP client ──stdio──> BrowserAI.exe --mcp ──pipe──> BrowserAI.ex
 | The crash record: written at start, marked at a clean end (stop, update, sign-out, the Task Scheduler's End), the exit a relay saw written into it. ⚠️ *Added 2026-10-10 by addition, 9 a:* a refused root written as the refusal with its parts (`BackgroundRecord.RefusedAsync`, `RootRefusal`), and an end this build does not know read as a clean end (`BackgroundEnd.Unrecognised`). ⚠️ *Corrected later that day by addition, 23.3 b:* such an end is judged by the version the record names, a bug when it is the relay's own and an update or a downgrade when it is another (`BackgroundAbsence.UnreadableEnd`, `RelayErrors.UnreadableEnd`, `.UnreadableEndDuringTheCall` and `.EndedByAnotherVersion`) | `src/BrowserAI.Core/Coordination/BackgroundRecord.cs`, `RootRefusal` in `src/BrowserAI.Core/Hosting/InstallRootScope.cs` |
 | `WM_QUERYENDSESSION`, `WM_ENDSESSION` and the End command's `WM_CLOSE`, heard on a hidden top-level window of its own thread | `src/BrowserAI/Interop/SessionEndWindow.cs` |
 | The relay: the handshake, the tool list and `ping` from the binary; calls held for a background, passed byte for byte, and answered in its place; the hang probe; the activity countdown; the update agreement's relay half | `src/BrowserAI/Program.Relay.cs`, `src/BrowserAI/Relay/RelayEngine*.cs`, `RelayErrors.cs`, `RelayProtocol.cs`, `SdkHandshake.cs` -- *added 2026-10-10 by addition, round 2 of the texts review: a build that is not installed carries the command that starts its own background in `RelayFacts.DeveloperStart`, and every answer that would send an installed build's person to the Start Menu names that command instead; `BackgroundFinder.ExplainAsync` names an installed build with no task name as `TaskState.Unnamed`, whose answer is a reinstall* |
+| A client at MCP revision `2026-07-28`, which sends no `initialize`: which revision a request is at, settled when it arrives and kept by its id; who the client is, from the first request, and the `initialize` the relay writes for the background from it; `resultType` and the server's name added to a result; subscriptions, which are the relay's own; and nothing more of a call its client cancelled -- *added 2026-12-25* | `src/BrowserAI/Relay/RelayEngine.Revisions.cs`, `RequestEnvelope.cs`, `ModernResult.cs`, `SdkHandshake.cs`; `BrowserProxy.WithoutTheCallersEnvelope` for what a child is not told |
 | Why there is no background, read and never repaired: the updater running, the record, the build not installed, the task's state | `src/BrowserAI/Relay/BackgroundFinder.cs`, `ScheduledTasks.StateOfAsync` in `src/BrowserAI.Core/Registration/LogonTasks.cs` |
 | What a client needs after an update, judged by the relay from what it observes (option d, behind `ReadsTheParent`) | `src/BrowserAI/Relay/ClientRecognition.cs` |
 | *Added 2026-10-10 (1.1 c to 1.5 a):* the kind of client a relay serves, and where that client keeps the conversation the relay serves: the client's creation time and its own parent, read through one handle on the parent, and four variables of the environment read by name, carried in the greeting under `conversation` and, for a VS Code tab, `window` | `ClientRecognition.KindOf` and `Read`, `ProcessLiveness.ReadParent`, `src/BrowserAI/Relay/ConversationFacts.cs`, `RelayEngine.Greet` |

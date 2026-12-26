@@ -122,8 +122,16 @@ function forward(from, to, direction, onFrame) {
     });
 }
 
+// The revision a request names for itself, which it does from 2026-07-28 on and in no
+// earlier one -- added 2026-12-25, so an arm can tell which revision a connection
+// speaks from every request on it and not only from how it opened.
+const REVISION = 'io.modelcontextprotocol/protocolVersion';
+const SERVER_INFO = 'io.modelcontextprotocol/serverInfo';
+
 forward(process.stdin, child.stdin, 'client->server', (frame) => {
-    wire('client->server', { id: frame.id, method: frame.method, name: frame.params && frame.params.name });
+    const meta = frame.params && frame.params._meta;
+
+    wire('client->server', { id: frame.id, method: frame.method, name: frame.params && frame.params.name, revision: meta && meta[REVISION] });
 
     if (frame.method === 'tools/call' && frame.id !== undefined) {
         callIds.add(String(frame.id));
@@ -133,11 +141,19 @@ forward(process.stdin, child.stdin, 'client->server', (frame) => {
 forward(child.stdout, process.stdout, 'server->client', (frame) => {
     // The server's own version, off its initialize answer -- added 2026-09-24
     // (N16) so an arm can compose the sentence the SERVER it is talking to would
-    // write, and not the one the test host's own build would.
-    const info = frame.result && frame.result.serverInfo;
-    wire('server->client', info && info.version
-        ? { id: frame.id, method: frame.method, serverVersion: info.version }
-        : { id: frame.id, method: frame.method });
+    // write, and not the one the test host's own build would. From revision
+    // 2026-07-28 on it is in every result's _meta (2026-12-25).
+    const result = frame.result || {};
+    const info = result.serverInfo || (result._meta && result._meta[SERVER_INFO]);
+
+    // And the names of the tools a tools/list answer holds, so an arm can hold a real
+    // client to the whole surface (2026-12-25). A member that is undefined is left out.
+    wire('server->client', {
+        id: frame.id,
+        method: frame.method,
+        serverVersion: info && info.version,
+        tools: Array.isArray(result.tools) ? result.tools.map(tool => tool.name) : undefined,
+    });
 
     if (frame.id !== undefined && callIds.has(String(frame.id))) {
         callIds.delete(String(frame.id));

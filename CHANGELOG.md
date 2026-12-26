@@ -65,6 +65,14 @@ more* link to its detail; nothing else depends on it.
   and the logging libraries it links are at 11.0.1 with it. The suite's own TUnit is at 1.95.10
   and its CsWin32 at 0.3.382, and neither reaches an installed BrowserAI.
 
+- 🔧 **Claude Code and Codex use BrowserAI at the newest MCP revision, 2026-07-28.**
+  MCP is the protocol an app and BrowserAI speak. Since 2026-10-08 BrowserAI refused this revision,
+  because it could not answer at it yet, and both apps open with it by themselves now: Claude Code
+  went back to the older one on the same connection, and Codex ended the BrowserAI it had started
+  and started another. BrowserAI answers at both since this release, so Codex starts it once. An app
+  that opens the older way, at 2025-11-25, reads the answers it read before, and the tools, their
+  answers and what a model is handed are the same at both.
+
 - ⬆️ **BrowserAI speaks MCP through ModelContextProtocol 2.5.0, up from 2.2.0.**
   When a client cancels a browser call, the SDK now tells the browser's server itself. Until this
   release it never did, because of a defect upstream fixed in 2.4.0, and BrowserAI sent that

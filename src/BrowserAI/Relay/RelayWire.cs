@@ -39,6 +39,23 @@ internal static class RelayWire
         return buffer.WrittenSpan.ToArray();
     }
 
+    /// <summary>Encodes one value the way a frame's values are.</summary>
+    /// <param name="node">The value.</param>
+    /// <returns>Its JSON.</returns>
+    public static byte[] Json(JsonNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        var buffer = new ArrayBufferWriter<byte>();
+
+        using (var writer = JsonLines.CreateWriter(buffer))
+        {
+            node.WriteTo(writer);
+        }
+
+        return buffer.WrittenSpan.ToArray();
+    }
+
     /// <summary>A result.</summary>
     /// <param name="id">The request it answers.</param>
     /// <param name="result">The result.</param>

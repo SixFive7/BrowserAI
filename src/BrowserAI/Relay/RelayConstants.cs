@@ -87,4 +87,13 @@ internal static class RelayConstants
     /// value of the burst is always sent.
     /// </remarks>
     public static TimeSpan ActivityReportGap { get; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long a client at MCP revision <c>2026-07-28</c> may keep the tool list without asking again: not at all.</summary>
+    /// <remarks>
+    /// <b>That revision requires an answer</b> (<c>ttlMs</c> beside <c>cacheScope</c>), and none
+    /// is what the SDK says of its own <c>server/discover</c>. The list belongs to the build
+    /// that answers it, and the relay a client starts next may be another build, so any
+    /// time above nothing is a time a client may call from a list that has gone.
+    /// </remarks>
+    public static TimeSpan ToolListTimeToLive { get; } = TimeSpan.Zero;
 }

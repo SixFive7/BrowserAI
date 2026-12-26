@@ -252,6 +252,10 @@ internal sealed partial class RelayEngine
                 await OnBackgroundOwnNotificationAsync(frame).ConfigureAwait(false);
                 break;
 
+            case FrameKind.Request or FrameKind.Notification when _opening is Opening.PerRequest:
+                await OnBackgroundTrafficForTheLaterRevisionAsync(frame).ConfigureAwait(false);
+                break;
+
             case FrameKind.Request or FrameKind.Notification:
                 // Progress, a request the background makes of the client, anything
                 // of the protocol's own: the client's, byte for byte.
@@ -320,7 +324,7 @@ internal sealed partial class RelayEngine
             UpdateProbing();
         }
 
-        await WriteToClientAsync(frame.Bytes).ConfigureAwait(false);
+        await AnswerClientAsync(id, frame).ConfigureAwait(false);
     }
 
     private async Task OnHelloAnsweredAsync(RelayFrame frame)
@@ -339,7 +343,9 @@ internal sealed partial class RelayEngine
 
         // The client's own handshake, under an id of the relay's, so the background
         // meets the client exactly as the client introduced itself; its answer is
-        // the relay's and never reaches the client, which has had one already.
+        // the relay's and never reaches the client, which has had one already. A client
+        // at the revision with no handshake is introduced by the one the relay wrote for
+        // it (Introduce).
         _phase = LinkPhase.Replaying;
         var replay = RelayWire.IdPrefix + "initialize-" + _epoch.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _replayId = new RequestId(replay);
@@ -513,6 +519,7 @@ internal sealed partial class RelayEngine
         _hung = false;
         _probes.Clear();
         _answeredByRelay.Clear();
+        ForgetTheCancelled();
         UpdateProbing();
 
         await link.CloseAsync().ConfigureAwait(false);

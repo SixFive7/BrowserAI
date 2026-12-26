@@ -158,16 +158,23 @@ internal static class SessionErrors
     /// every connection to the background is a relay's since the one-binary build, and
     /// the relay lists for it, so no product path could reach that sentence.
     /// </para>
+    /// <para>
+    /// ⚠️ <i>Added 2026-12-25 by addition, with MCP revision <c>2026-07-28</c>:</i> at that
+    /// revision a client hears of a changed tool list only where it subscribed to it, so the
+    /// refusal says a notification was sent only when one was. A client at
+    /// <c>2025-11-25</c> is always sent one, and its words are unchanged.
+    /// </para>
     /// </remarks>
     /// <param name="tool">The tool the call named, whatever the caller said.</param>
     /// <param name="version">The version of the BrowserAI that is actually serving the connection.</param>
     /// <param name="clientName">What the client put in <c>clientInfo.name</c>, if anything.</param>
     /// <param name="tools">The tool list this server answers now, for the block that names every tool in it.</param>
+    /// <param name="announced">Whether the client was sent a <c>tools/list_changed</c> notification with this refusal.</param>
     /// <returns>The refusal.</returns>
-    public static string ToolListPredatesThisServer(string tool, string version, string? clientName, ToolSignatures? tools = null) =>
+    public static string ToolListPredatesThisServer(string tool, string version, string? clientName, ToolSignatures? tools = null, bool announced = true) =>
         $"'{tool}' was NOT forwarded, once, because this connection has never asked BrowserAI for its tool list. "
         + $"The BrowserAI serving you is version {version}, and it started after the tool list you are calling from was read -- so that list came from a different BrowserAI and may name tools this one does not have, or be missing tools it does. "
-        + $"{Remedy(clientName)} "
+        + $"{(announced ? Remedy(clientName) : RemedyWithNoNotification(clientName))} "
         + "Nothing reached a browser, no session was opened or changed, and this is said once per connection: if you call again without a list, the call is forwarded normally."
         + ToolsNow(tools);
 
@@ -190,6 +197,26 @@ internal static class SessionErrors
             : KnownClients.Matches(clientName, KnownClients.Codex)
                 ? "START A NEW THREAD: your client takes its tool list once per thread, it does not act on the tools/list_changed notification BrowserAI has just sent, and it does not re-launch a server that has gone -- so a retry has nothing to reach. A new thread lists fresh and every name in it is this server's. Until then, treat any missing tool as gone and not as a mistake of yours."
                 : "Ask BrowserAI for its tool list before calling again -- BrowserAI has also sent a tools/list_changed notification, in case your client acts on one -- and call from the list that comes back and not from the one you are holding.";
+
+    /// <summary>
+    /// <see cref="Remedy"/> for a client that was sent no notification, because it speaks a
+    /// revision at which a client hears of nothing it did not subscribe to and has no
+    /// subscription open.
+    /// </summary>
+    /// <remarks>
+    /// <b>The same fix per client, without the sentence about the notification</b>, which
+    /// would be untrue. Codex is the client this is met by: at 0.180 it opens at
+    /// <c>2026-07-28</c> and subscribes to nothing, and it still starts a server again only
+    /// in a new thread, measured 2026-12-25.
+    /// </remarks>
+    /// <param name="clientName">What the client called itself.</param>
+    /// <returns>One sentence naming the fix.</returns>
+    private static string RemedyWithNoNotification(string? clientName) =>
+        KnownClients.Matches(clientName, KnownClients.ClaudeCode)
+            ? "RETRY this call and it will go through: your client re-dialled BrowserAI on its own, this refusal is made once per connection, and the connection is live. Do not assume the retry refreshed your list -- if a tool you expected is missing, or a name is not one this server just confirmed, ask for the tool list before you call it."
+            : KnownClients.Matches(clientName, KnownClients.Codex)
+                ? "START A NEW THREAD: your client takes its tool list once per thread, and it does not re-launch a server that has gone -- so a retry has nothing to reach. A new thread lists fresh and every name in it is this server's. Until then, treat any missing tool as gone and not as a mistake of yours."
+                : "Ask BrowserAI for its tool list before calling again, and call from the list that comes back and not from the one you are holding.";
 
     // ⚠️ DELETED 2026-10-10, by the maintainer's decision "9 a": Row 0's two
     // companions, the update rows. `UpdateIsBeingInstalled` (Q286 b) answered a call

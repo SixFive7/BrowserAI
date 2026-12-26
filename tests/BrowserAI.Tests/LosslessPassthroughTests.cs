@@ -854,6 +854,52 @@ internal sealed class LosslessPassthroughTests
         await Assert.That(arguments.Select(argument => argument.Key)).IsEquivalentTo((string[])["url"]);
     }
 
+    /// <summary>
+    /// The metadata a request at <c>2026-07-28</c> says of itself never reaches a child,
+    /// and whatever else a client puts in <c>_meta</c> does.
+    /// </summary>
+    /// <remarks>
+    /// The child speaks <c>2025-11-25</c> and was told so when it started, so a call that
+    /// tells it another revision, and names another client than the one that opened it,
+    /// contradicts its own handshake. The keys belong to the connection between BrowserAI
+    /// and its caller, and are taken off where <c>session</c> and <c>why</c> are.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheRequestsOwnMetadataOfTheNewRevisionNeverReachesTheChild()
+    {
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync();
+
+        var envelope = new JsonObject
+        {
+            ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
+            ["io.modelcontextprotocol/clientInfo"] = new JsonObject { ["name"] = "claude-code", ["version"] = "2.1.358" },
+            ["io.modelcontextprotocol/clientCapabilities"] = new JsonObject(),
+            ["io.modelcontextprotocol/logLevel"] = "info",
+        };
+
+        // With nothing beside it, the member goes with its keys.
+        _ = await rig.Client.SendAsync("tools/call", carrying(envelope.DeepClone().AsObject()));
+        await Assert.That(lastCall()["params"]!.AsObject().ContainsKey("_meta")).IsFalse();
+
+        // With the client's own key beside it, that key is what arrives.
+        var mixed = envelope.DeepClone().AsObject();
+        mixed["claudecode/toolUseId"] = "toolu_1";
+        _ = await rig.Client.SendAsync("tools/call", carrying(mixed));
+        await Assert.That(lastCall()["params"]!["_meta"]!.ToJsonString()).IsEqualTo("""{"claudecode/toolUseId":"toolu_1"}""");
+
+        JsonObject carrying(JsonObject meta)
+        {
+            var parameters = Call(rig, "browser_navigate");
+            parameters["_meta"] = meta;
+            return parameters;
+        }
+
+        JsonNode lastCall() => JsonNode.Parse(rig.Child.FramesReceived
+            .Select(FrameChannel.TextOf)
+            .Last(frame => frame.Contains("browser_navigate", StringComparison.Ordinal)))!;
+    }
+
     private static string Text(byte[] span) => Encoding.UTF8.GetString(span);
 
     private static List<JsonNode?> ProgressFrames(McpTestHarness rig) =>

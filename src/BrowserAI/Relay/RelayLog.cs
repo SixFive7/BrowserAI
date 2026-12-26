@@ -216,4 +216,40 @@ internal static partial class RelayLog
         Level = LogLevel.Warning,
         Message = "Relay: the record of the tool list this client was last answered could not be read ({ExceptionType}, {HResult}), so it counts as none.")]
     public static partial void ToolListRecordUnread(ILogger logger, string exceptionType, int hresult);
+
+    /// <summary>
+    /// The client chose the MCP revision of this connection: by <c>initialize</c>, or by its
+    /// first request that carries its own metadata.
+    /// </summary>
+    /// <remarks>
+    /// <b>One line per connection, so that which revision real clients open at can be counted
+    /// from BrowserAI's own log.</b> In 2026-10 that count could be taken from a client's log
+    /// alone, and 145 connections had listed no tool before anybody took it.
+    /// </remarks>
+    /// <param name="logger">Where to log.</param>
+    /// <param name="revision">The revision.</param>
+    [LoggerMessage(
+        EventId = 30,
+        Level = LogLevel.Information,
+        Message = "Relay: the client opened at MCP revision {Revision}.")]
+    public static partial void Opened(ILogger logger, string revision);
+
+    /// <summary>The background sent the client something its MCP revision has no place for, so it was not passed on.</summary>
+    /// <param name="logger">Where to log.</param>
+    /// <param name="method">The method.</param>
+    /// <param name="revision">The client's revision.</param>
+    [LoggerMessage(
+        EventId = 31,
+        Level = LogLevel.Warning,
+        Message = "Relay: the background sent '{Method}', which has no place at the client's MCP revision {Revision}, so it was not passed on.")]
+    public static partial void NoPlaceAtTheRevision(ILogger logger, string method, string revision);
+
+    /// <summary>The background answered a call its client had cancelled, at a revision that forbids an answer then.</summary>
+    /// <param name="logger">Where to log.</param>
+    /// <param name="id">The call.</param>
+    [LoggerMessage(
+        EventId = 32,
+        Level = LogLevel.Debug,
+        Message = "Relay: the background answered call {Id} after the client had cancelled it, so the answer was dropped.")]
+    public static partial void AnswerToACancelledCall(ILogger logger, RequestId id);
 }

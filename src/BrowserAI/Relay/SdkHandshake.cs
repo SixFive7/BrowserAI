@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -26,10 +27,22 @@ namespace BrowserAI.Relay;
 /// introduce itself differently from the server it replaced.
 /// </para>
 /// <para>
+/// ⚠️ <b>Two servers since 2026-12-25, one for each revision a client may open at</b>
+/// (previously one, pinned to <c>2025-11-25</c>). The SDK offers one revision or every
+/// revision it implements, and BrowserAI offers two, so each server is pinned to its own
+/// and the engine says which one a frame is for. The one of <c>2025-11-25</c> is the
+/// server that answered before, built from the same options and handed the same frames, so
+/// a client at that revision reads what it read.
+/// </para>
+/// <para>
 /// <b>It has no tool handlers, deliberately.</b> <c>tools/list</c> is answered by the
 /// engine from the list built into the binary and <c>tools/call</c> goes to the
 /// background; handed either, this refuses with an exception, so a routing mistake
-/// cannot turn into a quiet <c>-32601</c>.
+/// cannot turn into a quiet <c>-32601</c>. <i>Added 2026-12-25 by addition:</i>
+/// <c>subscriptions/listen</c> is the engine's as well, and the SDK's own handler for it
+/// would hold the request open for as long as the client does, which would stop the
+/// engine's loop at it. A request whose metadata is wrong is the exception to all three:
+/// the SDK refuses it before it looks at the method (<see cref="RefuseAsync"/>).
 /// </para>
 /// <para>
 /// <b>The SDK is given no logger, on purpose.</b> At its finer levels it writes whole
@@ -40,56 +53,31 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
 {
-    private readonly HandshakeTransport _transport;
-    private readonly McpServer _server;
-    private readonly CancellationTokenSource _stopping = new();
-    private readonly Task _running;
+    private readonly InMemoryServer _handshake = new(BrowserProxy.CallerFacingOptions());
+    private readonly InMemoryServer _modern = new(ModernOptions());
 
     private int _disposed;
 
     private SdkHandshake()
     {
-        _transport = new HandshakeTransport();
-        _server = McpServer.Create(_transport, BrowserProxy.CallerFacingOptions(), NullLoggerFactory.Instance);
-        _running = _server.RunAsync(_stopping.Token);
     }
 
-    /// <summary>Starts the in-memory server.</summary>
+    /// <summary>Starts the in-memory servers.</summary>
     /// <returns>The handshake, serving.</returns>
     public static SdkHandshake Start() => new();
 
     /// <inheritdoc />
-    public async Task<byte[]?> AnswerAsync(byte[] frame, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(frame);
+    public Task<byte[]?> AnswerAsync(byte[] frame, CancellationToken cancellationToken) =>
+        AskAsync(_handshake, frame, IsAToolMethod, cancellationToken);
 
-        var message = JsonLines.Parse(new ReadOnlySequence<byte>(frame))
-            ?? throw new ArgumentException("The frame is JSON null, not a message.", nameof(frame));
+    /// <inheritdoc />
+    public Task<byte[]?> AnswerModernAsync(byte[] frame, CancellationToken cancellationToken) =>
+        AskAsync(_modern, frame, static request => IsAToolMethod(request) || request.Method is RequestMethods.SubscriptionsListen, cancellationToken);
 
-        if (message is JsonRpcRequest { Method: RequestMethods.ToolsList or RequestMethods.ToolsCall } routed)
-        {
-            throw new InvalidOperationException(
-                $"'{routed.Method}' reached the handshake. The relay answers the tool list from the binary and passes calls to the background; neither may reach the SDK's server, which has no tool handlers.");
-        }
-
-        if (message is not JsonRpcRequest request)
-        {
-            await _transport.DeliverAsync(message, cancellationToken).ConfigureAwait(false);
-            return null;
-        }
-
-        var answer = _transport.Expect(request.Id);
-
-        try
-        {
-            await _transport.DeliverAsync(message, cancellationToken).ConfigureAwait(false);
-            return RelayWire.Encode(await answer.WaitAsync(cancellationToken).ConfigureAwait(false));
-        }
-        finally
-        {
-            _transport.Forget(request.Id);
-        }
-    }
+    /// <inheritdoc />
+    public async Task<byte[]> RefuseAsync(byte[] frame, CancellationToken cancellationToken) =>
+        await AskAsync(_modern, frame, static _ => false, cancellationToken).ConfigureAwait(false)
+            ?? throw new ArgumentException("Only a request can be refused.", nameof(frame));
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
@@ -99,23 +87,107 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
             return;
         }
 
-        await _stopping.CancelAsync().ConfigureAwait(false);
+        await _handshake.DisposeAsync().ConfigureAwait(false);
+        await _modern.DisposeAsync().ConfigureAwait(false);
+    }
 
-        // Completing the channel is what ends the server's read loop; the token
-        // alone ends a read only between messages.
-        await _transport.DisposeAsync().ConfigureAwait(false);
+    private static bool IsAToolMethod(JsonRpcRequest request) =>
+        request.Method is RequestMethods.ToolsList or RequestMethods.ToolsCall;
 
-        try
+    private static async Task<byte[]?> AskAsync(InMemoryServer server, byte[] frame, Func<JsonRpcRequest, bool> isRoutedElsewhere, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        var message = JsonLines.Parse(new ReadOnlySequence<byte>(frame))
+            ?? throw new ArgumentException("The frame is JSON null, not a message.", nameof(frame));
+
+        if (message is JsonRpcRequest routed && isRoutedElsewhere(routed))
         {
-            await _running.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // The token above is what ended it.
+            throw new InvalidOperationException(
+                $"'{routed.Method}' reached the handshake. The relay answers the tool list from the binary, passes calls to the background and keeps subscriptions itself; none may reach the SDK's server, which has no tool handlers and would hold a subscription open.");
         }
 
-        await _server.DisposeAsync().ConfigureAwait(false);
-        _stopping.Dispose();
+        return await server.AskAsync(message, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The options of the server for the later revision, whose subscriptions nobody opens here.</summary>
+    /// <remarks>
+    /// <b>A handler that refuses, in the place of the SDK's own</b>, which keeps the request
+    /// open: a subscription reaches this server only when the engine could not read its
+    /// metadata, and the SDK refuses that before it comes here, unless the two ever differ
+    /// over what is readable.
+    /// </remarks>
+    /// <returns>The options.</returns>
+    private static McpServerOptions ModernOptions()
+    {
+        var options = BrowserProxy.CallerFacingOptions(BrowserProxy.ModernCallerProtocolVersion);
+
+        options.Handlers.SubscriptionsListenHandler = static (_, _) =>
+            throw new McpProtocolException($"The metadata of this '{RequestMethods.SubscriptionsListen}' could not be read.", McpErrorCode.InvalidParams);
+
+        return options;
+    }
+
+    /// <summary>One SDK server, running over a transport with no wire.</summary>
+    private sealed class InMemoryServer : IAsyncDisposable
+    {
+        private readonly HandshakeTransport _transport = new();
+        private readonly McpServer _server;
+        private readonly CancellationTokenSource _stopping = new();
+        private readonly Task _running;
+
+        public InMemoryServer(McpServerOptions options)
+        {
+            _server = McpServer.Create(_transport, options, NullLoggerFactory.Instance);
+            _running = _server.RunAsync(_stopping.Token);
+        }
+
+        /// <summary>Hands the server one message and waits for its answer, when it is a request.</summary>
+        /// <param name="message">The message.</param>
+        /// <param name="cancellationToken">Ends the wait.</param>
+        /// <returns>The answer's frame, or <see langword="null"/> for a message nobody answers.</returns>
+        public async Task<byte[]?> AskAsync(JsonRpcMessage message, CancellationToken cancellationToken)
+        {
+            if (message is not JsonRpcRequest request)
+            {
+                await _transport.DeliverAsync(message, cancellationToken).ConfigureAwait(false);
+                return null;
+            }
+
+            var answer = _transport.Expect(request.Id);
+
+            try
+            {
+                await _transport.DeliverAsync(message, cancellationToken).ConfigureAwait(false);
+                return RelayWire.Encode(await answer.WaitAsync(cancellationToken).ConfigureAwait(false));
+            }
+            finally
+            {
+                _transport.Forget(request.Id);
+            }
+        }
+
+        /// <inheritdoc />
+        public async ValueTask DisposeAsync()
+        {
+            await _stopping.CancelAsync().ConfigureAwait(false);
+
+            // Completing the channel is what ends the server's read loop; the token
+            // alone ends a read only between messages.
+            await _transport.DisposeAsync().ConfigureAwait(false);
+
+            try
+            {
+                await _running.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The token above is what ended it.
+            }
+
+            await _server.DisposeAsync().ConfigureAwait(false);
+            _stopping.Dispose();
+        }
     }
 
     /// <summary>

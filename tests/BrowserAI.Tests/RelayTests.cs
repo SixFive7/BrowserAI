@@ -384,6 +384,7 @@ internal sealed partial class RelayTests
         await Assert.That(RelayConstants.LookWhileIdle).IsEqualTo(TimeSpan.FromSeconds(2));
         await Assert.That(RelayConstants.IdleCountdown).IsEqualTo(TimeSpan.FromMinutes(10));
         await Assert.That(RelayConstants.ActivityReportGap).IsEqualTo(TimeSpan.FromSeconds(1));
+        await Assert.That(RelayConstants.ToolListTimeToLive).IsEqualTo(TimeSpan.Zero);
     }
 
     /// <summary>
@@ -414,6 +415,39 @@ internal sealed partial class RelayTests
 
         _ = await Assert.ThrowsAsync<InvalidOperationException>(() => handshake.AnswerAsync(Utf8("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}"""), hang.Token));
         _ = await Assert.ThrowsAsync<InvalidOperationException>(() => handshake.AnswerAsync(Utf8(RelayRig.CallFrame("3")), hang.Token));
+    }
+
+    /// <summary>
+    /// The server that answers at <c>2026-07-28</c> is the SDK's own as well, never sees the
+    /// methods the relay answers, a subscription among them, and refuses one it is handed to
+    /// refuse without keeping it open.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-25.</b> The SDK's own handler of <c>subscriptions/listen</c> answers
+    /// only when the subscription ends, and the relay's loop waits for each answer in turn,
+    /// so one that reached it would stop the relay.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheServerForTheNewRevisionNeverSeesWhatTheRelayAnswersAndKeepsNothingOpen()
+    {
+        await using var handshake = SdkHandshake.Start();
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        var discover = new WireFrame((await handshake.AnswerModernAsync(Utf8(NewFrame("1", "server/discover")), hang.Token))!);
+
+        await Assert.That(discover.Result?["supportedVersions"]?.ToJsonString()).IsEqualTo($"[\"{NewRevision}\"]").Because(discover.Text);
+
+        string[] routed = [NewFrame("2", "tools/list"), NewCall("3"), NewFrame("4", "subscriptions/listen", "\"notifications\":{},")];
+
+        foreach (var frame in routed)
+        {
+            _ = await Assert.ThrowsAsync<InvalidOperationException>(() => handshake.AnswerModernAsync(Utf8(frame), hang.Token));
+        }
+
+        var refused = new WireFrame(await handshake.RefuseAsync(Utf8(NewFrame("5", "subscriptions/listen", "\"notifications\":{\"toolsListChanged\":true},")), hang.Token));
+
+        await Assert.That((int?)refused.Error?["code"]).IsEqualTo(-32602).Because(refused.Text);
     }
 
     /// <summary>The census: every row of <see cref="RelayErrors"/> was provoked by an arm above.</summary>

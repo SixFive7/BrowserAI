@@ -157,10 +157,27 @@ internal sealed class ClientReconnectTests
     /// 151 b of 2026-10-13, in his words verbatim <i>"151 b"</i>: re-verification row 149
     /// says how.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>AT BOTH REVISIONS since 2026-12-25, when BrowserAI offered 2026-07-28 again.</b>
+    /// Claude Code 2.1.358 opens with <c>server/discover</c> at 2026-07-28 by itself and
+    /// takes <c>initialize</c> at 2025-11-25 only when it is told to
+    /// (<c>MCP_PROTOCOL_NEGOTIATION=legacy</c>), so the arm runs once each way. Each run
+    /// asserts how the client opened before anything else, and that both connections
+    /// spoke that revision to the end, so a client that changes what it does by itself
+    /// turns this arm red and does not quietly take one revision's coverage away. Until
+    /// that day BrowserAI was pinned to 2025-11-25 and the client fell back to it, which
+    /// this arm could not say, because it only asked for an <c>initialize</c> somewhere
+    /// on the connection. The first connection is held to the whole surface as well: the
+    /// reason 2026-07-28 was taken off in October was real clients that listed no tool.
+    /// </para>
     /// </remarks>
+    /// <param name="negotiation">What <c>MCP_PROTOCOL_NEGOTIATION</c> is set to, or null for a client left to itself.</param>
+    /// <param name="opening">The request the client opens with.</param>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough()
+    [Arguments(null, NewOpening)]
+    [Arguments("legacy", OldOpening)]
+    public async Task ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough(string? negotiation, string opening)
     {
         var client = await SuiteEnvironment.RequireClientCommandLineAsync();
 
@@ -221,13 +238,20 @@ internal sealed class ClientReconnectTests
                 ["STUB_SCRIPT"] = $"{call}||{call}||{call}||{call}||text:done",
             });
 
-        using var claude = await StartProcessAsync(client, project, new Dictionary<string, string>(StringComparer.Ordinal)
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["CLAUDE_CONFIG_DIR"] = configuration,
             ["ANTHROPIC_BASE_URL"] = $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}",
             ["ANTHROPIC_API_KEY"] = "stub-key-not-real",
             ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1",
-        },
+        };
+
+        if (negotiation is not null)
+        {
+            environment["MCP_PROTOCOL_NEGOTIATION"] = negotiation;
+        }
+
+        using var claude = await StartProcessAsync(client, project, environment,
         [
             "-p",
             "--mcp-config", mcp,
@@ -252,6 +276,16 @@ internal sealed class ClientReconnectTests
         await Assert.That(connections.Count).IsEqualTo(2)
             .Because($"the client had to re-dial BrowserAI for this arm to be about anything. What it said: {await claude.SaidAsync()}");
 
+        // The other premise: the revision this run is about is the one both connections
+        // spoke, from the first request to the last.
+        foreach (var connection in connections)
+        {
+            await SpokeOneRevisionAsync([.. wire.Where(frame => frame.Shim == connection)], opening);
+        }
+
+        // Every tool, on the connection the client listed first.
+        await Assert.That(ListedOn(wire.Where(frame => frame.Shim == connections[0]))).IsEquivalentTo(WholeSurface());
+
         var second = wire.Where(frame => frame.Shim == connections[^1]).ToList();
 
         // The condition Q261 exists for, read off the wire: the re-dialled
@@ -267,7 +301,6 @@ internal sealed class ClientReconnectTests
             .Because("the re-dialled connection has to call BrowserAI for this arm to be about anything");
         await Assert.That(second.Take(firstCall).Count(frame => frame.Method == "tools/list")).IsEqualTo(0)
             .Because("the refusal is for a connection that calls before it lists, and a re-dialled connection that listed first would leave every claim below about nothing");
-        await Assert.That(second.Any(frame => frame.Method == "initialize")).IsTrue();
         await Assert.That(second.Count(frame => frame.Method == "notifications/tools/list_changed")).IsEqualTo(1);
 
         // And the refusal reached the MODEL, which is the only place it matters.
@@ -285,7 +318,7 @@ internal sealed class ClientReconnectTests
         var served = second.Select(frame => frame.ServerVersion).FirstOrDefault(version => version is not null);
 
         await Assert.That(served).IsNotNull()
-            .Because("the re-dialled server's initialize answer names its version, and the shim records it; without it this arm would be comparing against a guess");
+            .Because("the re-dialled server's answers name its version, the one to initialize or every one from 2026-07-28 on, and the shim records it; without it this arm would be comparing against a guess");
 
         var refusal = SessionErrors.ToolListPredatesThisServer(
             SessionToolSurface.List,
@@ -317,10 +350,23 @@ internal sealed class ClientReconnectTests
     /// model to do. What it establishes is an ordering -- <c>tools/list</c> before
     /// the first <c>tools/call</c> -- and the absence of the refusal, which
     /// together are the whole of why Codex needs no refusal and gets none.
+    /// <para>
+    /// ⚠️ <b>AT BOTH REVISIONS since 2026-12-25.</b> codex-cli 0.180.0-alpha.5.1 opens
+    /// with <c>server/discover</c> at 2026-07-28 by itself, and with <c>initialize</c>
+    /// where the server's own table hands it <c>CODEX_MCP_PROTOCOL_VERSION</c> with an
+    /// earlier revision. The arm asserts which one opened, that the connection spoke it to
+    /// the end, that one server was started for the thread and that it listed the whole
+    /// surface. One server is the part the pin of October cost: refused at 2026-07-28,
+    /// Codex ends that server and starts a second one to open with <c>initialize</c>.
+    /// </para>
     /// </remarks>
+    /// <param name="revision">What <c>CODEX_MCP_PROTOCOL_VERSION</c> is set to in the server's table, or null for a client left to itself.</param>
+    /// <param name="opening">The request the client opens with.</param>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ARealCodexThreadListsAtFirstConnectAndIsNeverRefused()
+    [Arguments(null, NewOpening)]
+    [Arguments("2025-06-18", OldOpening)]
+    public async Task ARealCodexThreadListsAtFirstConnectAndIsNeverRefused(string? revision, string opening)
     {
         var codex = await SuiteEnvironment.RequireCodexCommandLineAsync();
 
@@ -356,6 +402,7 @@ internal sealed class ClientReconnectTests
                 + $"Q261_SERVER_ARGS = {Quote(background.RelayArguments)}, "
                 + $"Q261_LOGDIR = {Quote(work.FullName)}, "
                 + $"Q261_TAG = {Quote(run)}, "
+                + (revision is null ? string.Empty : $"CODEX_MCP_PROTOCOL_VERSION = {Quote(revision)}, ")
                 + "Q261_DIE_AFTER_CALLS = \"0\" }",
             "startup_timeout_sec = 60",
             "tool_timeout_sec = 120",
@@ -391,9 +438,11 @@ internal sealed class ClientReconnectTests
 
         var wire = await WireAsync(Path.Combine(work.FullName, $"{run}.wire.jsonl"));
 
-        // The premise: it connected at all. Without this the two assertions below
-        // are both true of an empty file.
-        await Assert.That(wire.Any(frame => frame.Method == "initialize")).IsTrue();
+        // The premise: it connected at all, once, at the revision this run is about.
+        // Without this the assertions below are true of an empty file.
+        await Assert.That(wire.Select(frame => frame.Shim).Distinct().Count()).IsEqualTo(1);
+        await SpokeOneRevisionAsync(wire, opening);
+        await Assert.That(ListedOn(wire)).IsEquivalentTo(WholeSurface());
 
         var listed = wire.FindIndex(frame => frame.Method == "tools/list");
         var called = wire.FindIndex(frame => frame.Method == "tools/call");
@@ -801,14 +850,56 @@ internal sealed class ClientReconnectTests
         return await reader.ReadToEndAsync();
     }
 
+    /// <summary>What a client opens with at 2026-07-28: a request that asks what the server speaks.</summary>
+    private const string NewOpening = "server/discover";
+
+    /// <summary>What a client opens with at every earlier revision.</summary>
+    private const string OldOpening = "initialize";
+
+    /// <summary>
+    /// A connection opened the way it was meant to, and every request on it named the
+    /// revision of that opening, or none at the revisions that have no place for one.
+    /// </summary>
+    /// <param name="connection">The connection's frames, in order.</param>
+    /// <param name="opening">The request it opens with.</param>
+    /// <returns>The assertion task.</returns>
+    private static async Task SpokeOneRevisionAsync(List<WireFrame> connection, string opening)
+    {
+        var requests = connection.Where(frame => frame.Request).ToList();
+
+        await Assert.That(requests.Count).IsGreaterThan(0);
+        await Assert.That(requests[0].Method).IsEqualTo(opening)
+            .Because("this run is about a client that opens this way; a client that no longer does has changed what it does by itself, which the kb's section on both revisions says how to measure again");
+
+        var revision = opening == NewOpening ? "2026-07-28" : null;
+
+        await Assert.That(requests.Where(request => request.Revision != revision).Select(request => request.Method).ToList()).IsEmpty()
+            .Because($"every request of this connection carries {revision ?? "no revision of its own"}");
+    }
+
+    /// <summary>The names of the tools the first <c>tools/list</c> answer of a connection holds.</summary>
+    /// <param name="connection">The connection's frames, in order.</param>
+    /// <returns>The names, or none when nothing listed.</returns>
+    private static IReadOnlyList<string> ListedOn(IEnumerable<WireFrame> connection) =>
+        connection.Select(frame => frame.Tools).FirstOrDefault(tools => tools is not null) ?? [];
+
+    /// <summary>The names of every tool this build answers <c>tools/list</c> with, BrowserAI's own and upstream's.</summary>
+    /// <returns>The names.</returns>
+    private static IReadOnlyList<string> WholeSurface() =>
+        [.. SessionToolSurface.Rewrite(UpstreamToolList.Compiled.Result(), ToolVerdicts.Compiled)["tools"]!.AsArray().Select(tool => (string)tool!["name"]!)];
+
     /// <summary>One frame the shim saw, reduced to what these arms read.</summary>
     /// <param name="Shim">Which shim process it passed through, which is which server.</param>
+    /// <param name="Request">Whether it is a request of the client's, with a method and an id.</param>
     /// <param name="Method">The JSON-RPC method, or null for a response.</param>
+    /// <param name="Revision">The revision a request named for itself, and null where it named none.</param>
     /// <param name="ServerVersion">
-    /// The version the server named in its <c>initialize</c> answer, on that one
-    /// frame, and null on every other.
+    /// The version the server named in the answer: on its <c>initialize</c> answer alone
+    /// at the older revisions, on every result from 2026-07-28 on, and null on every
+    /// other frame.
     /// </param>
-    private readonly record struct WireFrame(int Shim, string? Method, string? ServerVersion);
+    /// <param name="Tools">The names a <c>tools/list</c> answer holds, and null on every other frame.</param>
+    private readonly record struct WireFrame(int Shim, bool Request, string? Method, string? Revision, string? ServerVersion, IReadOnlyList<string>? Tools);
 
     /// <summary>The shim's wire log, in order.</summary>
     /// <param name="path">The log the shim wrote.</param>
@@ -833,8 +924,11 @@ internal sealed class ClientReconnectTests
 
             frames.Add(new WireFrame(
                 (int?)row["shim"] ?? 0,
-                frame is null ? null : (string?)frame["method"],
-                frame is null ? null : (string?)frame["serverVersion"]));
+                (string?)row["direction"] == "client->server" && frame?["method"] is not null && frame["id"] is not null,
+                (string?)frame?["method"],
+                (string?)frame?["revision"],
+                (string?)frame?["serverVersion"],
+                frame?["tools"] is JsonArray tools ? [.. tools.Select(name => (string)name!)] : null));
         }
 
         return frames;

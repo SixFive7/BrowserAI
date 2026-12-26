@@ -55,6 +55,12 @@ internal sealed class ClientRun : IDisposable
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
         "CODEX_HOME",
+
+        // Which MCP revision each client opens with, where its user chose one
+        // (2026-12-25): an arm that says what a client does by itself may not be handed
+        // the choice of the shell the suite was started from.
+        "MCP_PROTOCOL_NEGOTIATION",
+        "CODEX_MCP_PROTOCOL_VERSION",
     ];
 
     /// <summary>How much of each stream's end <see cref="SaidAsync"/> quotes, in characters.</summary>

@@ -66,7 +66,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
     public const string ChildProtocolVersion = ChildConnection.ChildProtocolVersion;
 
     /// <summary>
-    /// The one protocol revision BrowserAI offers <b>to its caller</b>.
+    /// The protocol revision BrowserAI offers <b>to a caller that opens with
+    /// <c>initialize</c></b>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -89,8 +90,38 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <c>TODO.md</c>
     /// ([kb](../../../kb/mcp/protocol.md#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08)).
     /// </para>
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-25 (previously "The one protocol revision BrowserAI offers to
+    /// its caller"):</i> it is one of two, the one a caller chooses with <c>initialize</c>.
+    /// The other is <see cref="ModernCallerProtocolVersion"/>, implemented that day. The SDK
+    /// offers one revision or all of its own, so the relay keeps a server for each
+    /// (<see cref="Relay.SdkHandshake"/>), and what this pin does on the wire is unchanged
+    /// for every caller that opens with <c>initialize</c>.
+    /// </para>
     /// </remarks>
     public const string CallerProtocolVersion = "2025-11-25";
+
+    /// <summary>
+    /// The protocol revision BrowserAI offers <b>to a caller that opens without
+    /// <c>initialize</c></b>, by naming a revision in the metadata of each request.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Offered since 2026-12-25, when every answer was written for it</b>: the relay adds
+    /// what the revision requires of a result, keeps the subscriptions it brings and reads
+    /// from the requests what <c>initialize</c> used to say
+    /// (<see cref="Relay.RelayEngine"/>). The background and every child stay at
+    /// <see cref="CallerProtocolVersion"/>.
+    /// </para>
+    /// <para>
+    /// <b>Offering it and answering at it are one change, never two.</b> From 2026-09-30 to
+    /// 2026-10-08 it was offered and not written for, and 145 of 153 Claude Code
+    /// connections listed no tool. <c>ProtocolSplitTests</c> sends both openings to the
+    /// published binary, and <c>ClientReconnectTests</c> has a real Claude Code and a real
+    /// Codex list and call at each.
+    /// </para>
+    /// </remarks>
+    public const string ModernCallerProtocolVersion = "2026-07-28";
 
     /// <summary>
     /// What <c>CreateRemoteProtocolExceptionFromError</c> puts in front of every
@@ -309,8 +340,12 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// refusal went with the server on 2026-10-08 (S a) and was deleted on
     /// 2026-10-10; a call an update meets is the relay's to answer.</i>
     /// </remarks>
+    /// <param name="revision">
+    /// The revision to offer: <see cref="CallerProtocolVersion"/> unless the server is the
+    /// relay's for <see cref="ModernCallerProtocolVersion"/>.
+    /// </param>
     /// <returns>Options with no incoming filter yet.</returns>
-    internal static McpServerOptions CallerFacingOptions()
+    internal static McpServerOptions CallerFacingOptions(string revision = CallerProtocolVersion)
     {
         var options = new McpServerOptions
         {
@@ -338,14 +373,21 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // installed 1.1.0 then listed no tool. Pinned, the SDK refuses that
             // opening with -32022 naming this revision alone, and Claude Code
             // falls back to initialize, read in its own code. See CallerProtocolVersion.
-            ProtocolVersion = CallerProtocolVersion,
+            // Corrected 2026-12-25 by addition: BrowserAI implements two revisions since
+            // that day, and one server still offers one, so the relay runs a server for
+            // each and says here which it wants. Null would offer every other one too.
+            ProtocolVersion = revision,
 
             Capabilities = new ServerCapabilities
             {
                 // Declared so `initialize` advertises tools. It is what makes
                 // the advertisement happen, independently of handlers -- and
-                // there are deliberately no tool handlers at all.
-                Tools = new ToolsCapability(),
+                // there are deliberately no tool handlers at all. At 2026-07-28 it says
+                // as well that a changed list is told of, because there a client hears
+                // of one only where it subscribed, and it subscribes only to what is
+                // offered (measured 2026-12-25 at Claude Code 2.1.358). At 2025-11-25
+                // the notification needs no offer and the capability says what it said.
+                Tools = new ToolsCapability { ListChanged = revision is ModernCallerProtocolVersion ? true : null },
             },
         };
 
@@ -469,6 +511,35 @@ internal sealed class BrowserProxy : IAsyncDisposable
             ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
             ["isError"] = isError,
         };
+
+    /// <summary>Takes off a call what it says of itself at revision <c>2026-07-28</c>, before it goes to a child.</summary>
+    /// <remarks>
+    /// <b>The keys belong to the connection between BrowserAI and its caller.</b> A child was
+    /// opened by BrowserAI, at <see cref="ChildProtocolVersion"/>, and a call that names
+    /// another revision and another client contradicts that. Everything else in
+    /// <c>_meta</c>, a progress token and a client's own keys, goes on as it was, and a
+    /// <c>_meta</c> with nothing left in it goes with its keys.
+    /// </remarks>
+    /// <param name="parameters">The call's parameters, already BrowserAI's own copy.</param>
+    private static void WithoutTheCallersEnvelope(JsonObject? parameters)
+    {
+        if (parameters?["_meta"] is not JsonObject meta)
+        {
+            return;
+        }
+
+        var removed = false;
+
+        foreach (var key in (ReadOnlySpan<string>)[MetaKeys.ProtocolVersion, MetaKeys.ClientInfo, MetaKeys.ClientCapabilities, MetaKeys.LogLevel])
+        {
+            removed |= meta.Remove(key);
+        }
+
+        if (removed && meta.Count is 0)
+        {
+            _ = parameters.Remove("_meta");
+        }
+    }
 
     private async Task OnIncomingAsync(McpMessageHandler next, MessageContext context, CancellationToken cancellationToken)
     {
@@ -1246,6 +1317,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
             _ = cloned.Remove(SessionToolSurface.SessionParameter);
             _ = cloned.Remove(SessionToolSurface.WhyParameter);
         }
+
+        WithoutTheCallersEnvelope(forwarded);
 
         try
         {

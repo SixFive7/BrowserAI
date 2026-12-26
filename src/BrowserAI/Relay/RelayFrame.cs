@@ -140,6 +140,52 @@ internal sealed class RelayFrame
         return null;
     }
 
+    /// <summary>The bytes of a member of a JSON object's top level, whatever its value is.</summary>
+    /// <param name="json">The object's bytes.</param>
+    /// <param name="name">The member's name.</param>
+    /// <returns>The value's bytes, a slice of <paramref name="json"/>, or nothing when it is absent.</returns>
+    public static ReadOnlySpan<byte> ValueOf(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name)
+    {
+        if (json.IsEmpty)
+        {
+            return [];
+        }
+
+        try
+        {
+            var reader = new Utf8JsonReader(json);
+
+            if (!reader.Read() || reader.TokenType is not JsonTokenType.StartObject)
+            {
+                return [];
+            }
+
+            while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
+            {
+                var wanted = reader.ValueTextEquals(name);
+
+                if (!reader.Read())
+                {
+                    return [];
+                }
+
+                var start = (int)reader.TokenStartIndex;
+                reader.Skip();
+
+                if (wanted)
+                {
+                    return json[start..(int)reader.BytesConsumed];
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // As above.
+        }
+
+        return [];
+    }
+
     /// <summary>A request id held in a JSON object's top-level member.</summary>
     /// <param name="json">The object's bytes.</param>
     /// <param name="name">The member's name.</param>
@@ -231,6 +277,25 @@ internal sealed class RelayFrame
         next += encoded.Length;
         replaced[next++] = (byte)'"';
         Bytes.AsSpan(at.Start + at.Length).CopyTo(replaced.AsSpan(next));
+
+        return replaced;
+    }
+
+    /// <summary>The same answer with its <c>result</c> or <c>error</c> replaced, every other byte as it was.</summary>
+    /// <param name="payload">The new value's bytes.</param>
+    /// <returns>The frame; the same bytes when this frame has neither.</returns>
+    public byte[] WithPayload(ReadOnlySpan<byte> payload)
+    {
+        if (_payload is not { } at)
+        {
+            return Bytes;
+        }
+
+        var replaced = new byte[Bytes.Length - at.Length + payload.Length];
+
+        Bytes.AsSpan(0, at.Start).CopyTo(replaced);
+        payload.CopyTo(replaced.AsSpan(at.Start));
+        Bytes.AsSpan(at.Start + at.Length).CopyTo(replaced.AsSpan(at.Start + payload.Length));
 
         return replaced;
     }
