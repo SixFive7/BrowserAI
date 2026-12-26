@@ -53,8 +53,8 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
 {
-    private readonly InMemoryServer _handshake = new(BrowserProxy.CallerFacingOptions());
-    private readonly InMemoryServer _modern = new(ModernOptions());
+    private readonly Lazy<InMemoryServer> _handshake = new(static () => new(BrowserProxy.CallerFacingOptions()));
+    private readonly Lazy<InMemoryServer> _modern = new(static () => new(ModernOptions()));
 
     private int _disposed;
 
@@ -62,7 +62,12 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
     {
     }
 
-    /// <summary>Starts the in-memory servers.</summary>
+    /// <summary>Makes the handshake, whose servers each start with the first frame that is theirs.</summary>
+    /// <remarks>
+    /// <b>Most connections need one of the two</b>, and a client that waits three seconds for
+    /// its first answer waits for whatever is started before it. <i>Added 2026-12-26
+    /// (previously both were started here).</i>
+    /// </remarks>
     /// <returns>The handshake, serving.</returns>
     public static SdkHandshake Start() => new();
 
@@ -87,14 +92,19 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
             return;
         }
 
-        await _handshake.DisposeAsync().ConfigureAwait(false);
-        await _modern.DisposeAsync().ConfigureAwait(false);
+        foreach (var server in new[] { _handshake, _modern })
+        {
+            if (server.IsValueCreated)
+            {
+                await server.Value.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     private static bool IsAToolMethod(JsonRpcRequest request) =>
         request.Method is RequestMethods.ToolsList or RequestMethods.ToolsCall;
 
-    private static async Task<byte[]?> AskAsync(InMemoryServer server, byte[] frame, Func<JsonRpcRequest, bool> isRoutedElsewhere, CancellationToken cancellationToken)
+    private static async Task<byte[]?> AskAsync(Lazy<InMemoryServer> server, byte[] frame, Func<JsonRpcRequest, bool> isRoutedElsewhere, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(frame);
 
@@ -107,7 +117,7 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
                 $"'{routed.Method}' reached the handshake. The relay answers the tool list from the binary, passes calls to the background and keeps subscriptions itself; none may reach the SDK's server, which has no tool handlers and would hold a subscription open.");
         }
 
-        return await server.AskAsync(message, cancellationToken).ConfigureAwait(false);
+        return await server.Value.AskAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The options of the server for the later revision, whose subscriptions nobody opens here.</summary>
