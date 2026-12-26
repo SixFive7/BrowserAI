@@ -16,7 +16,7 @@ browser took to end, at both levels, before and after a teardown waited for all 
 |---|---|
 | [kb: processes](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26) | Every table of the entry |
 | [kb: the disk's idle queue](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26) | Set B of its table, the child set from outside and two of the four runs with the undocumented limit |
-| [kb: told to end is not gone](../../../kb/windows/processes.md'+A+') | Both tables of the entry, and what a debugger can stand in for |
+| [kb: told to end is not gone](../../../kb/windows/processes.md#what-is-told-to-end-is-not-gone-yet-and-a-browser-can-have-its-files-open-until-it-is----measured-2026-12-26) | Both tables of the entry, and what a debugger can stand in for |
 | [kb: how long the ask takes](../../../kb/chromium/fingerprinting.md#how-long-the-ask-takes-at-low-priority-and-what-running-out-of-time-cost----measured-2026-12-26) | Its table |
 | [kb: re-verification](../../../kb/re-verification.md) | Rows 242 to 244, and the ones on the end of a browser and on the ask |
 
