@@ -74,6 +74,19 @@ internal sealed class FirefoxRestoreTests
         await Assert.That(tabs[1]).IsEqualTo(new UpstreamTab(1, IsCurrent: false, Title: "A [bracketed] title", Url: "http://127.0.0.1:1/a?b=1", Crashed: false));
         await Assert.That(tabs[2]).IsEqualTo(new UpstreamTab(2, IsCurrent: false, Title: "Gone", Url: "http://127.0.0.1:2/", Crashed: true));
 
+        // An answer whose tabs changed while it was built holds two lists, the later one last,
+        // and the tabs are those of the later one.
+        var later = UpstreamTab.ParseList(
+            "### Result\n"
+            + "- 0: (current) [](about:blank)\n"
+            + "### Open tabs\n"
+            + "- 0: (current) [](about:blank)\n"
+            + "- 1: []()\n"
+            + "### Page\n"
+            + "- Page URL: about:blank\n");
+
+        await Assert.That(later.Select(tab => tab.Line)).IsEquivalentTo(["- 0: (current) [](about:blank)", "- 1: []()"]);
+
         // Written back the way upstream writes it, so a caller can match the two lists.
         await Assert.That(tabs[0].Line).IsEqualTo("- 0: (current) [](about:blank)");
         await Assert.That(tabs[2].Line).IsEqualTo("- 2: [Gone](http://127.0.0.1:2/) [crashed]");
@@ -106,6 +119,76 @@ internal sealed class FirefoxRestoreTests
 
         await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", "about:blank"), out var blank)).IsTrue();
         await Assert.That(blank).IsEqualTo(1);
+
+        // A tab without an address is still being made, so nothing goes before it has one.
+        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", string.Empty), out _)).IsFalse();
+        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", "http://127.0.0.1:1/", string.Empty), out _)).IsFalse();
+    }
+
+    /// <summary>
+    /// A reopened tab that comes up while the child is answering is listed twice over and has no
+    /// address yet: the resume reads the later list, waits for the address however long the list
+    /// stays the same, and then closes the blank page and names the tab once.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, after a full run in which a real Firefox did it: the resume read
+    /// both lists as one, asked for a tab that was not there, closed nothing and answered with the
+    /// blank page twice and a tab without an address.
+    /// </remarks>
+    /// <param name="another">Whether another tab came up with it, which has its address at once.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AFirefoxTabThatComesUpWhileTheChildAnswersIsWaitedForAndNamedOnce(bool another)
+    {
+        // Lists without an address for longer than the list has to hold.
+        var bare = (int)(SessionTimes.FirefoxRestoreQuiet / SessionTimes.FirefoxRestorePoll) + 4;
+        var tabs = new FakeFirefoxTabs(another ? [Unreachable, Reopened] : [Reopened], listsWithoutAnAddress: bare);
+        var text = await ResumedByTheClockAsync(tabs, "restore-between");
+
+        await Assert.That(text).Contains($"this resume started the browser, and Firefox's session restore reopened {(another ? "2 tabs" : "1 tab")}. The blank page the browser starts on was closed");
+        await Assert.That(text).Contains(new UpstreamTab(another ? 1 : 0, IsCurrent: !another, Reopened.Title, Reopened.Url, Crashed: false).Line);
+        await Assert.That(text.Split("  - 0:").Length - 1).IsEqualTo(1).Because(text);
+        await Assert.That(tabs.Actions.Where(action => action is not "list")).IsEquivalentTo(["select 1", "close 0"]);
+    }
+
+    /// <summary>A tab that has no address when the wait is over has not come up, and the resume says that.</summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AFirefoxTabThatNeverGetsAnAddressIsNotSaidToHaveComeUp()
+    {
+        var tabs = new FakeFirefoxTabs([Reopened], listsWithoutAnAddress: 1_000_000);
+        var text = await ResumedByTheClockAsync(tabs, "restore-no-address");
+
+        await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}, so the browser shows the blank page it starts on.");
+        await Assert.That(tabs.Actions.Where(action => action is not "list")).IsEmpty();
+    }
+
+    /// <summary>What the resume of a session that has one answers, with the session's clock moved a poll at a time.</summary>
+    /// <param name="tabs">The child's tabs.</param>
+    /// <param name="name">The session's directory name.</param>
+    /// <returns>The answer's text.</returns>
+    private static async Task<string> ResumedByTheClockAsync(FakeFirefoxTabs tabs, string name)
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(), tabs.DocumentRead(), clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, name, holdsASession: true);
+        var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+        var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
+
+        await WaitUntilAsync(
+            () =>
+            {
+                clock.Advance(SessionTimes.FirefoxRestorePoll);
+                return resumed.IsCompleted;
+            },
+            "the resume never answered, however far the clock was moved");
+
+        return TextOf((await resumed).Result);
     }
 
     /// <summary>

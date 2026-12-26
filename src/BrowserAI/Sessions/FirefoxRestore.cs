@@ -223,7 +223,7 @@ internal static class FirefoxRestore
                 break;
             }
 
-            if ((closed || tabs.Count > 1) && clock.GetElapsedTime(changed) >= SessionTimes.FirefoxRestoreQuiet)
+            if ((closed || AReopenedTabIsUp(tabs)) && EveryTabHasAnAddress(tabs) && clock.GetElapsedTime(changed) >= SessionTimes.FirefoxRestoreQuiet)
             {
                 break;
             }
@@ -252,7 +252,7 @@ internal static class FirefoxRestore
             tabs = listed.Tabs;
         }
 
-        var outcome = closed || tabs.Count > 1 ? FirefoxStartOutcome.Reopened : FirefoxStartOutcome.NothingCameUp;
+        var outcome = closed || AReopenedTabIsUp(tabs) ? FirefoxStartOutcome.Reopened : FirefoxStartOutcome.NothingCameUp;
 
         // Which reopened tabs show Firefox's error page, read once for all of them.
         var unreachable = outcome is FirefoxStartOutcome.Reopened && live.Closed is null && !live.CloseIsInFlight
@@ -273,7 +273,9 @@ internal static class FirefoxRestore
     /// its first page's <c>load</c>, which is Playwright's blank page since 161, and the child
     /// lists tabs in the order their pages came up. A first tab that is anything else came up
     /// before the blank page, and nothing is closed. The tab made current is the first reopened
-    /// one that is not blank itself, or the first reopened one when every one is.
+    /// one that is not blank itself, or the first reopened one when every one is. <i>Added
+    /// 2026-12-26 by addition:</i> nothing goes while a tab has no address
+    /// (<see cref="EveryTabHasAnAddress"/>), because what that one shows is not known yet.
     /// </remarks>
     /// <param name="tabs">The tab list, in the child's order.</param>
     /// <param name="reopened">The index of the tab to make current.</param>
@@ -284,7 +286,7 @@ internal static class FirefoxRestore
 
         reopened = 1;
 
-        if (tabs.Count < 2 || !string.Equals(tabs[0].Url, BrowserConfiguration.DefaultPageArgument, StringComparison.Ordinal))
+        if (tabs.Count < 2 || !EveryTabHasAnAddress(tabs) || !string.Equals(tabs[0].Url, BrowserConfiguration.DefaultPageArgument, StringComparison.Ordinal))
         {
             return false;
         }
@@ -300,6 +302,22 @@ internal static class FirefoxRestore
 
         return true;
     }
+
+    /// <summary>Whether no listed tab is still being made: the child lists a page from the moment it exists, with an empty address until it shows something.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, after a full run in which a resume met such a tab and answered with
+    /// it. The wait for it is <see cref="SessionTimes.FirefoxRestoreWait"/>'s, like any other tab's.
+    /// </remarks>
+    /// <param name="tabs">The tab list.</param>
+    /// <returns>Whether every tab has an address.</returns>
+    private static bool EveryTabHasAnAddress(IReadOnlyList<UpstreamTab> tabs) =>
+        tabs.All(static tab => tab.Url.Length > 0);
+
+    /// <summary>Whether a tab beside the one the browser starts on is up, which is one that has an address.</summary>
+    /// <param name="tabs">The tab list.</param>
+    /// <returns>Whether there is one.</returns>
+    private static bool AReopenedTabIsUp(IReadOnlyList<UpstreamTab> tabs) =>
+        tabs.Count(static tab => tab.Url.Length > 0) > 1;
 
     /// <summary>
     /// What a resume that started a Firefox session's browser says about it: the note, without
@@ -717,7 +735,17 @@ internal sealed record UpstreamTab(int Index, bool IsCurrent, string Title, stri
     public string Line =>
         $"- {Index.ToString(CultureInfo.InvariantCulture)}:{(IsCurrent ? CurrentMark : string.Empty)} [{OneLine(Title)}{TitleThenAddress}{OneLine(Url)}){(Crashed ? CrashedMark : string.Empty)}";
 
-    /// <summary>Every tab in a <c>browser_tabs</c> answer, in its order.</summary>
+    /// <summary>Every tab in a <c>browser_tabs</c> answer, in its order, as the answer listed them last.</summary>
+    /// <remarks>
+    /// <b>One answer can hold two lists</b>, read in <c>coreBundle.js</c> at
+    /// 1.67.0-alpha-2026-12-17: the tool writes its own under <c>### Result</c>, and the answer is
+    /// then built, which reads every tab again and adds <c>### Open tabs</c> when one changed in
+    /// between and there is not exactly one. A tab that came up in those milliseconds is in the
+    /// second alone. Each list counts from 0, so a tab 0 begins the later one and the tabs before it
+    /// are dropped. <i>Corrected 2026-12-26 (previously every line of the answer was a tab)</i>:
+    /// in a full run that day a resume read the two as one list of three, asked for a tab at an
+    /// index that did not exist, and closed nothing.
+    /// </remarks>
     /// <param name="text">The answer's text.</param>
     /// <returns>The tabs.</returns>
     public static List<UpstreamTab> ParseList(string text)
@@ -730,6 +758,11 @@ internal sealed record UpstreamTab(int Index, bool IsCurrent, string Title, stri
         {
             if (Parse(raw.TrimEnd('\r')) is { } tab)
             {
+                if (tab.Index is 0)
+                {
+                    tabs.Clear();
+                }
+
                 tabs.Add(tab);
             }
         }

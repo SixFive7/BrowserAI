@@ -26,6 +26,12 @@ namespace BrowserAI.Tests.Harness;
 /// current, or the last one (<c>Context._onPageClosed</c>). The line is
 /// <c>renderTabsMarkdown</c>'s.
 /// </para>
+/// <para>
+/// <b>Upstream reads its tabs twice for one answer</b>, read there at 1.67.0-alpha-2026-12-17:
+/// the tool writes its list under <c>### Result</c>, and the answer is then built, which reads
+/// every tab again and adds a second list under <c>### Open tabs</c> when one of them changed in
+/// between. A page is a tab from the moment it exists, before it has an address.
+/// </para>
 /// </remarks>
 internal sealed class FakeFirefoxTabs
 {
@@ -33,6 +39,7 @@ internal sealed class FakeFirefoxTabs
     private readonly List<(string Title, string Url)> _tabs = [(string.Empty, "about:blank")];
     private readonly List<(string Title, string Url)> _reopened;
     private readonly int _listsBeforeTheRestore;
+    private readonly int _listsWithoutAnAddress;
     private readonly List<string> _actions = [];
     private int _current;
     private int _lists;
@@ -42,13 +49,15 @@ internal sealed class FakeFirefoxTabs
     /// <param name="reopened">The tabs Firefox reopens, in the order they come up.</param>
     /// <param name="listsBeforeTheRestore">How many lists hold the blank page alone before the reopened tabs are up.</param>
     /// <param name="errorPages">The addresses whose tab shows Firefox's network error page, which the read of every tab's document URI says.</param>
+    /// <param name="listsWithoutAnAddress">How many lists hold the last reopened tab without a title or an address, the first of them as an answer that holds the list from before the tabs and the one with them.</param>
     /// <param name="blankPageFirst">Whether the reopened tabs are listed after the blank page, as every resume of the rig of 2026-10-13 listed them, or before it.</param>
-    public FakeFirefoxTabs(IReadOnlyList<(string Title, string Url)> reopened, int listsBeforeTheRestore = 1, IReadOnlyCollection<string>? errorPages = null, bool blankPageFirst = true)
+    public FakeFirefoxTabs(IReadOnlyList<(string Title, string Url)> reopened, int listsBeforeTheRestore = 1, IReadOnlyCollection<string>? errorPages = null, int listsWithoutAnAddress = 0, bool blankPageFirst = true)
     {
         ArgumentNullException.ThrowIfNull(reopened);
 
         _reopened = [.. reopened];
         _listsBeforeTheRestore = listsBeforeTheRestore;
+        _listsWithoutAnAddress = listsWithoutAnAddress;
         _errorPages = [.. errorPages ?? []];
         _blankPageFirst = blankPageFirst;
     }
@@ -137,6 +146,8 @@ internal sealed class FakeFirefoxTabs
             var action = arguments?["action"] is JsonValue named ? named.GetValue<string>() : "<none>";
             int? index = arguments?["index"] is JsonValue given ? given.GetValue<int>() : null;
 
+            var before = List();
+
             _actions.Add(index is { } at ? $"{action} {at.ToString(CultureInfo.InvariantCulture)}" : action);
 
             switch (action)
@@ -185,27 +196,40 @@ internal sealed class FakeFirefoxTabs
                     return Error($"Tab {index?.ToString(CultureInfo.InvariantCulture) ?? "<none>"} not found");
             }
 
-            var text = new StringBuilder("### Result");
-
-            for (var tab = 0; tab < _tabs.Count; tab++)
-            {
-                _ = text.Append("\n- ")
-                    .Append(tab.ToString(CultureInfo.InvariantCulture))
-                    .Append(':')
-                    .Append(tab == _current ? " (current)" : string.Empty)
-                    .Append(" [")
-                    .Append(_tabs[tab].Title)
-                    .Append(']')
-                    .Append('(')
-                    .Append(_tabs[tab].Url)
-                    .Append(')');
-            }
+            var text = _listsWithoutAnAddress > 0 && action is "list" && _lists == _listsBeforeTheRestore + 1
+                ? $"### Result{before}\n### Open tabs{List()}\n### Page\n- Page URL: about:blank"
+                : $"### Result{List()}";
 
             return new JsonObject
             {
-                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.ToString() }),
+                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
             }.ToJsonString();
         }
+    }
+
+    /// <summary>The tab list as it stands, a line each, in upstream's words.</summary>
+    private string List()
+    {
+        var text = new StringBuilder();
+        var unnamed = _restored && _lists <= _listsBeforeTheRestore + _listsWithoutAnAddress;
+
+        for (var tab = 0; tab < _tabs.Count; tab++)
+        {
+            var bare = unnamed && _tabs[tab] == _reopened[^1];
+
+            _ = text.Append("\n- ")
+                .Append(tab.ToString(CultureInfo.InvariantCulture))
+                .Append(':')
+                .Append(tab == _current ? " (current)" : string.Empty)
+                .Append(" [")
+                .Append(bare ? string.Empty : _tabs[tab].Title)
+                .Append(']')
+                .Append('(')
+                .Append(bare ? string.Empty : _tabs[tab].Url)
+                .Append(')');
+        }
+
+        return text.ToString();
     }
 
     /// <summary>An upstream tool error, as upstream answers one: a result with <c>isError</c>.</summary>
