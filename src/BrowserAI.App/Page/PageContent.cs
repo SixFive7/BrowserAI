@@ -503,6 +503,7 @@ internal static class PageContent
     internal static string Badge(string? clientName) =>
         PageWords.IsCodex(clientName) ? "<span class=\"app cx\" aria-hidden=\"true\">CX</span>"
         : string.Equals(PageWords.AppOf(clientName), "Claude Code", StringComparison.Ordinal) ? "<span class=\"app cc\" aria-hidden=\"true\">CC</span>"
+        : Proxy.KnownClients.AppOf(clientName) is { } app ? Initialled(app)
         : "<span class=\"app other\" aria-hidden=\"true\">" + PageIcons.Of("chat") + "</span>";
 
     /// <summary>The badge of an app RegisterAI named: the two with a colour of their own, and the initials of any other.</summary>
@@ -520,9 +521,13 @@ internal static class PageContent
         {
             "Claude Code" => Badge(Proxy.KnownClients.ClaudeCode),
             "Codex" => Badge(Proxy.KnownClients.Codex),
-            _ => "<span class=\"app named\" aria-hidden=\"true\">" + (InitialsOf(name) is { Length: > 0 } initials ? Text(initials) : PageIcons.Of("plug")) + "</span>",
+            _ => Initialled(name),
         };
     }
+
+    /// <summary>The badge of an app with no colour of its own: its initials, or a plug where its name has none.</summary>
+    private static string Initialled(string name) =>
+        "<span class=\"app named\" aria-hidden=\"true\">" + (InitialsOf(name) is { Length: > 0 } initials ? Text(initials) : PageIcons.Of("plug")) + "</span>";
 
     private static string InitialsOf(string name)
     {

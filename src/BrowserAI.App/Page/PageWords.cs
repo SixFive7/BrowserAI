@@ -12,8 +12,8 @@ namespace BrowserAI.App.Page;
 /// <para>
 /// <b>42 a, the maintainer's choice of 2026-10-11</b>, in his words verbatim <i>"40-46
 /// your recommendations"</i>: the mockups' words everywhere a person reads. A
-/// <b>conversation</b> is a chat in Claude Code or Codex; an <b>app</b> is Claude Code or
-/// Codex itself; a <b>session</b> is the folder an agent made; a <b>browser</b> is a
+/// <b>conversation</b> is a chat in an app; an <b>app</b> is Claude Code, Codex or any other
+/// RegisterAI registers with; a <b>session</b> is the folder an agent made; a <b>browser</b> is a
 /// session's running browser, hidden or a window on your screen; and an app is <b>set
 /// up</b> where it used to be registered. No page calls one thing two of these, says
 /// <i>client</i> for an app or <i>driven by</i> for using, or shows a pid outside the
@@ -29,21 +29,22 @@ internal static class PageWords
     /// <summary>What an app that gave no name is called.</summary>
     public const string UnnamedApp = "Unnamed app";
 
-    /// <summary>The app a client name names: Claude Code, Codex, or the name it gave.</summary>
+    /// <summary>The app a client name names (<see cref="KnownClients.AppOf"/>), or the name it gave.</summary>
     /// <param name="clientName">What the client put in <c>clientInfo.name</c>, or <see langword="null"/>.</param>
     /// <returns>The app's name.</returns>
     public static string AppOf(string? clientName) =>
-        KnownClients.Matches(clientName, KnownClients.ClaudeCode) ? "Claude Code"
-        : KnownClients.Matches(clientName, KnownClients.Codex) ? "Codex"
-        : clientName is { Length: > 0 } named ? named
-        : UnnamedApp;
+        KnownClients.AppOf(clientName) ?? (clientName is { Length: > 0 } named ? named : UnnamedApp);
 
     /// <summary>The app and its version, as a line under a conversation says them.</summary>
+    /// <remarks>
+    /// <i>Added 2026-12-26 by addition</i>: DeepSeek Harness's client gives a version that is never the
+    /// app's, so the app stands without one.
+    /// </remarks>
     /// <param name="clientName">What the client put in <c>clientInfo.name</c>, or <see langword="null"/>.</param>
     /// <param name="version">What it put in <c>clientInfo.version</c>, or <see langword="null"/>.</param>
     /// <returns>The words.</returns>
     public static string AppWithVersion(string? clientName, string? version) =>
-        version is { Length: > 0 } && clientName is { Length: > 0 } ? $"{AppOf(clientName)} {version}" : AppOf(clientName);
+        version is { Length: > 0 } && clientName is { Length: > 0 } && !KnownClients.ServesTheWholeApp(clientName) ? $"{AppOf(clientName)} {version}" : AppOf(clientName);
 
     /// <summary>Whether a client name is Codex's.</summary>
     /// <param name="clientName">The name.</param>
@@ -77,16 +78,24 @@ internal static class PageWords
     /// <param name="folder">Its folder.</param>
     /// <returns>A title in quotes, or BrowserAI's own words for it.</returns>
     public static string ConversationOf(ConversationName? name, string? clientName, string? folder) =>
-        (name ?? ClientFolder.Unnamed(AppOf(clientName), folder)).Shown();
+        (name ?? ClientFolder.Unnamed(AppOf(clientName), KnownClients.ServesTheWholeApp(clientName) ? null : folder)).Shown();
 
     /// <summary>What a conversation's app needs once an update has ended its connection.</summary>
+    /// <remarks>
+    /// ⚠️ <i>Added 2026-12-26 by addition</i>: DeepSeek Harness's sentence says what its code does, which
+    /// was read and not measured (<see cref="KnownClients"/>), so its need stays
+    /// <see cref="RelayReconnect.Unknown"/> and the sentence promises no reconnect.
+    /// </remarks>
     /// <param name="reconnect">What it needs.</param>
+    /// <param name="clientName">The app's client name, or <see langword="null"/>.</param>
     /// <returns>The sentence.</returns>
-    public static string Reconnect(RelayReconnect reconnect) => reconnect switch
+    public static string Reconnect(RelayReconnect reconnect, string? clientName) => reconnect switch
     {
         RelayReconnect.None => "Reconnects by itself after an update.",
         RelayReconnect.McpReconnect => "After an update, run /mcp in that terminal, choose BrowserAI, then Reconnect.",
         RelayReconnect.NewConversation => "After an update, BrowserAI is back only in a new conversation.",
+        _ when KnownClients.Matches(clientName, KnownClients.DeepSeekHarness) =>
+            $"After an update it tries to reconnect by itself for about two and a half minutes. If BrowserAI is not back in it by then, restart {AppOf(clientName)}.",
         _ => "After an update it may need BrowserAI reconnected: BrowserAI cannot tell whether this app reconnects by itself.",
     };
 

@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using BrowserAI.App.Page;
+using BrowserAI.Clients;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Tests.Harness;
@@ -89,11 +90,11 @@ internal sealed class UpdatePageTests
         await Assert.That(conversations).Contains("Each holds the update for 10 min after its app last sent BrowserAI anything but a ping.");
         await Assert.That(conversations).Contains(Countdown(Now.AddMinutes(8), "8:00"));
         await Assert.That(conversations).Contains("Holds the update until its countdown runs out, if its app sends nothing but pings.");
-        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.McpReconnect)));
+        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.McpReconnect, KnownClients.ClaudeCode)));
         await Assert.That(conversations).Contains("Idle: it no longer holds the update.");
-        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.NewConversation)));
+        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.NewConversation, KnownClients.Codex)));
         await Assert.That(conversations).Contains("A call is running now, so it holds the update.");
-        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.None)));
+        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.None, KnownClients.ClaudeCode)));
         await Assert.That(conversations).DoesNotContain("agent");
 
         var install = Section(html, "install-now");
@@ -206,6 +207,7 @@ internal sealed class UpdatePageTests
     [Arguments("claude-code", "2.1.296", "Claude Code 2.1.296")]
     [Arguments("claude-code", null, "Claude Code")]
     [Arguments("codex-mcp-client", "0.165.0", "Codex 0.165.0")]
+    [Arguments("dsh-mcp-client", "0.0.1", "DeepSeek Harness")]
     [Arguments("someclient", "1", "someclient 1")]
     [Arguments(null, "2.1.296", PageWords.UnnamedApp)]
     [Arguments(null, null, PageWords.UnnamedApp)]
@@ -236,6 +238,68 @@ internal sealed class UpdatePageTests
         await Assert.That(list).Contains(PageContent.Text(expected)).Because(list);
         // The word, not the letters: an app may call itself someclient.
         await Assert.That(System.Text.RegularExpressions.Regex.IsMatch(list, @"\bclient\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).IsFalse().Because(list);
+    }
+
+    /// <summary>
+    /// DeepSeek Harness's one connection, which serves the whole app, is called by the app on every
+    /// page and in the toast, never by its client's name or version or the folder it runs in; and what is
+    /// said about an update is what its code does, which promises no reconnect.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26.</b> Its client's name and version, and that one connection serves the app,
+    /// were read off the wire that day; the ten tries in about two and a half minutes were read in its
+    /// code and not measured, so the update still counts it among what may need a reconnect. Red
+    /// against the pages as they were: <i>dsh-mcp-client in desktop</i>, <i>dsh-mcp-client 0.0.1</i>
+    /// and that BrowserAI cannot tell whether it reconnects.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task DeepSeekHarnessIsCalledByItsNameAndIsPromisedNoReconnect()
+    {
+        const string Folder = @"C:\someone\.dsh\profiles\desktop";
+        const string Tries = "After an update it tries to reconnect by itself for about two and a half minutes. If BrowserAI is not back in it by then, restart DeepSeek Harness.";
+
+        var name = (await ConversationReader.Files.ReadAsync(KnownClients.DeepSeekHarness, facts: null, clientPid: 301, threadId: null, Folder, new ConversationMemo())).Name;
+        var relay = Relay(KnownClients.DeepSeekHarness, "0.0.1", Folder, Now.AddMinutes(8), callInFlight: false, ClientRecognition.Reconnect(KnownClients.DeepSeekHarness, null, null));
+
+        await Assert.That(name).IsEqualTo(new ConversationName("DeepSeek Harness", IsTitle: false));
+
+        // The update page, with the name the background read and with none.
+        foreach (var held in new[] { relay with { Label = name }, relay })
+        {
+            var update = Section(Render(new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], [held])), "conversations");
+
+            await Assert.That(update).Contains("<b>DeepSeek Harness</b>");
+            await Assert.That(update).Contains("<p class=\"sub\">DeepSeek Harness</p>");
+            await Assert.That(update).Contains("<p class=\"sub warning\">" + PageContent.Text(Tries) + "</p>");
+        }
+
+        // The conversations page: the map's card, the list's card with its badge, and the panel.
+        var snapshot = CensusPageSessions.Compose(
+            Now,
+            [
+                ("background", DashboardTests.Description(900, Coordination.ServerDescription.Roles.Host, [])),
+                ("relay:1", new Coordination.ServerDescription(301, 1, new Coordination.ClientIdentity(KnownClients.DeepSeekHarness, Title: null, "0.0.1"), Folder, null, 0, [], Coordination.ServerDescription.Roles.Relay)),
+            ],
+            []);
+
+        var html = PageContent.Fragment(new PageView(Facts(), snapshot, null), PageKind.Sessions, 1, Occasion.Ordinary, Now);
+
+        await Assert.That(html).Contains("<span class=\"app named\" aria-hidden=\"true\">DH</span><div><h3>DeepSeek Harness</h3>");
+        await Assert.That(html).Contains("<b>DeepSeek Harness</b><small>Every chat in it</small>");
+        await Assert.That(html).Contains("Every chat in DeepSeek Harness. They share one connection, so BrowserAI cannot tell them apart.");
+        await Assert.That(html.Split(PageContent.Text(Tries)).Length - 1).IsEqualTo(2).Because("on the card and on the panel");
+        await Assert.That(html).DoesNotContain(KnownClients.DeepSeekHarness);
+        await Assert.That(html).DoesNotContain("0.0.1");
+        await Assert.That(html).DoesNotContain("DeepSeek Harness in ");
+
+        // The toast, which has room for one clause.
+        await Assert.That(UpdateToastContent.Reconnects(new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], [relay with { Label = name }])))
+            .IsEqualTo("After the update: DeepSeek Harness may need a reconnect.");
+
+        // And what installing now does.
+        await Assert.That(string.Join('\n', UpdatePageContent.InstallNowEffects("1.2.0")))
+            .Contains("DeepSeek Harness tries to reconnect by itself for about two and a half minutes; if BrowserAI is not back in it by then, restart it.");
     }
 
     /// <summary>

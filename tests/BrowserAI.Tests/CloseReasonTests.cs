@@ -831,7 +831,8 @@ internal sealed class CloseReasonTests
     /// is pid ...)", and held "from another client 'claude-code' (its BrowserAI server is
     /// pid 4242)"). The record keeps the same words, so a close read back later carries no
     /// pid either. Planted red against <see cref="CallerConnection.Conversation"/> standing
-    /// in for <see cref="CallerConnection.Describe"/> and the old sentences.
+    /// in for <see cref="CallerConnection.Describe"/> and the old sentences. <i>Added 2026-12-26 by
+    /// addition</i>: DeepSeek Harness, red against <i>dsh-mcp-client in desktop</i>.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -842,6 +843,12 @@ internal sealed class CloseReasonTests
 
         closer.Introduced("claude-code");
         reader.Introduced("codex-mcp-client");
+
+        // One connection for a whole app is called by the app: its folder is the app's own.
+        var whole = new CallerConnection(clientProcessId: 4444) { Folder = @"C:\someone\.dsh\profiles\desktop" };
+
+        whole.Introduced("dsh-mcp-client");
+        await Assert.That(whole.Conversation()).IsEqualTo("DeepSeek Harness");
 
         foreach (var cause in new[] { SessionCloseCause.Caller, SessionCloseCause.SettingsChanged })
         {

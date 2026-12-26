@@ -54,7 +54,7 @@ internal static class UpdatePageContent
     public static IReadOnlyList<string> InstallNowEffects(string version) =>
     [
         "Every browser closes cleanly, windows included, with what is open in them. Each session comes back where it was when its agent resumes it.",
-        "Every conversation loses BrowserAI. Claude Code in VS Code reconnects by itself; in a terminal, run /mcp there, choose BrowserAI, then Reconnect. A Codex conversation gets BrowserAI back only in a new conversation.",
+        "Every conversation loses BrowserAI. Claude Code in VS Code reconnects by itself; in a terminal, run /mcp there, choose BrowserAI, then Reconnect. A Codex conversation gets BrowserAI back only in a new conversation. DeepSeek Harness tries to reconnect by itself for about two and a half minutes; if BrowserAI is not back in it by then, restart it.",
         $"BrowserAI starts again by itself once {version} is installed, and a notification says so.",
     ];
 
@@ -162,8 +162,9 @@ internal static class UpdatePageContent
     /// <see cref="PageWords.Reconnect"/>.
     /// </remarks>
     /// <param name="reconnect">What the app needs.</param>
+    /// <param name="clientName">The app's client name, or <see langword="null"/>.</param>
     /// <returns>The sentence.</returns>
-    public static string ReconnectSentence(RelayReconnect reconnect) => PageWords.Reconnect(reconnect);
+    public static string ReconnectSentence(RelayReconnect reconnect, string? clientName) => PageWords.Reconnect(reconnect, clientName);
 
     /// <summary>What the page says of a version older than the one installed, Q308 a.</summary>
     /// <param name="installed">The version installed now.</param>
@@ -361,7 +362,7 @@ internal static class UpdatePageContent
             .Append("<b>").Append(PageContent.Text(name)).Append("</b>")
             .Append("<p class=\"sub\">").Append(PageContent.Text(app)).Append("</p>")
             .Append("<p class=\"sub\">").Append(PageContent.Text(holding)).Append("</p>")
-            .Append("<p class=\"sub").Append(relay.Reconnect is RelayReconnect.None ? string.Empty : " warning").Append("\">").Append(PageContent.Text(ReconnectSentence(relay.Reconnect))).Append("</p>")
+            .Append("<p class=\"sub").Append(relay.Reconnect is RelayReconnect.None ? string.Empty : " warning").Append("\">").Append(PageContent.Text(ReconnectSentence(relay.Reconnect, relay.ClientName))).Append("</p>")
             .Append("</div>").Append(side).Append("</div>\n");
     }
 }

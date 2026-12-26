@@ -381,6 +381,7 @@ internal sealed class RelayRoster : IUpdateRelays
         // The texts polish, 2026-10-10, page #201 (previously "BrowserAI cannot tell which
         // it is"), which a line that also says where the conversation was found contradicted.
         NameSource.ClientAndFolder => "BrowserAI has no name for it, so it is called by its client and folder",
+        NameSource.WholeApp => "one connection serves its whole app, so it is called by the app",
         _ => "it has no name",
     };
 

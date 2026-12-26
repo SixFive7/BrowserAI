@@ -716,13 +716,15 @@ internal sealed partial class RelayTests
     /// ⚠️ <b>"Call again in a few seconds" is said only to a client that starts BrowserAI
     /// again by itself, since 2026-10-10</b>, for the texts review's #120 (previously it
     /// opened the sentence for every client, Codex's included). Planted red against the
-    /// sentence as it was.
+    /// sentence as it was. <i>Added 2026-12-26 by addition</i>: DeepSeek Harness tries by itself for a
+    /// while and then needs a restart, which only a person can give it. Red against the sentence for
+    /// a client nobody has met, whose new conversation would reach the same connection.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallingUpdateIsAnsweredAtOnceInEachClientsWords()
     {
-        foreach (var client in new[] { KnownClients.ClaudeCode, KnownClients.Codex, "some-client-nobody-has-met" })
+        foreach (var client in new[] { KnownClients.ClaudeCode, KnownClients.Codex, KnownClients.DeepSeekHarness, "some-client-nobody-has-met" })
         {
             await answeredAtOnceAsync(client);
         }
@@ -751,9 +753,21 @@ internal sealed partial class RelayTests
             }
             else
             {
-                await Assert.That(answered.ToolText).Contains(client == KnownClients.ClaudeCode
-                    ? "When your client runs with -p or in VS Code, call again in a few seconds"
-                    : "If your client starts BrowserAI again by itself, call again in a few seconds");
+                await Assert.That(answered.ToolText).Contains(client switch
+                {
+                    KnownClients.ClaudeCode => "When your client runs with -p or in VS Code, call again in a few seconds",
+                    KnownClients.DeepSeekHarness => "Your client tries to start BrowserAI again by itself for about two and a half minutes, so call again in a few seconds. If BrowserAI does not answer after that, the person at this computer needs to restart DeepSeek Harness.",
+                    _ => "If your client starts BrowserAI again by itself, call again in a few seconds",
+                });
+            }
+
+            if (client == KnownClients.DeepSeekHarness)
+            {
+                // A call an update ended is told when BrowserAI answers again, and not to repeat it.
+                var ended = RelayErrors.UpdateInstallingDuringTheCall("browser_navigate", null, client);
+
+                await Assert.That(ended).Contains("Your client tries to start BrowserAI again by itself for about two and a half minutes. If BrowserAI does not answer after that, the person at this computer needs to restart DeepSeek Harness.");
+                await Assert.That(ended).DoesNotContain("call again");
             }
 
             Match(answered.ToolText, nameof(RelayErrors.UpdateInstalling), RelayErrors.UpdateInstalling("browser_navigate", null, client));

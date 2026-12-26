@@ -4,7 +4,7 @@
 namespace BrowserAI.Proxy;
 
 /// <summary>
-/// The two clients BrowserAI has a different sentence for, by the name each puts
+/// The clients BrowserAI has a different sentence for, by the name each puts
 /// in <c>initialize</c>'s <c>clientInfo</c>.
 /// </summary>
 /// <remarks>
@@ -27,6 +27,15 @@ namespace BrowserAI.Proxy;
 /// derived from the product name and nothing may be.
 /// </para>
 /// <para>
+/// <b>DeepSeek Harness is the third, since 2026-12-26</b>, read off the wire that day from the
+/// installed app 0.3.0-rc.5: its MCP client calls itself <c>dsh-mcp-client</c>, version
+/// <c>0.0.1</c>, both fixed in its code, so neither the name nor the version is the app's. One connection serves the whole app: it starts BrowserAI once,
+/// before any conversation and in a folder of its own, and sends nothing that names a conversation
+/// (<see cref="ServesTheWholeApp"/>). ⚠️ <i>Read in its code on the same day and not measured</i>: once
+/// its server has gone it tries ten times in about two and a half minutes to start it again, and
+/// after that not before the app is restarted.
+/// </para>
+/// <para>
 /// <b>An unrecognised client is not a problem and is never treated as one.</b>
 /// <see cref="Matches"/> is asked in order and the caller falls through to a
 /// remedy written for a client this build has never met -- which is the shape
@@ -43,6 +52,26 @@ internal static class KnownClients
 
     /// <summary>What the Codex CLI's MCP client calls itself.</summary>
     public const string Codex = "codex-mcp-client";
+
+    /// <summary>What DeepSeek Harness's MCP client calls itself.</summary>
+    public const string DeepSeekHarness = "dsh-mcp-client";
+
+    /// <summary>What a person calls the app a client belongs to.</summary>
+    /// <param name="clientName">What the client put in <c>clientInfo.name</c>, if anything.</param>
+    /// <returns>The app's name, or <see langword="null"/> for a client this build has never met, which is called what it calls itself.</returns>
+    public static string? AppOf(string? clientName) =>
+        Matches(clientName, ClaudeCode) ? "Claude Code"
+        : Matches(clientName, Codex) ? "Codex"
+        : Matches(clientName, DeepSeekHarness) ? "DeepSeek Harness"
+        : null;
+
+    /// <summary>
+    /// Whether one connection serves every conversation of the app: such a connection is called by
+    /// the app alone, because its folder is the app's own and its version is its MCP client's.
+    /// </summary>
+    /// <param name="clientName">What the client put in <c>clientInfo.name</c>, if anything.</param>
+    /// <returns><see langword="true"/> for DeepSeek Harness.</returns>
+    public static bool ServesTheWholeApp(string? clientName) => Matches(clientName, DeepSeekHarness);
 
     /// <summary>
     /// Whether the client that handshaked is the one named.

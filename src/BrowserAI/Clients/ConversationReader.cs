@@ -62,6 +62,9 @@ internal enum NameSource
 
     /// <summary>BrowserAI's words for a conversation it cannot tell: <i>Claude Code in &lt;folder&gt;</i> or <i>Codex in &lt;folder&gt;</i>.</summary>
     ClientAndFolder,
+
+    /// <summary>The app's own name: one connection serves the whole of it, and nothing it sends names a conversation. Added 2026-12-26.</summary>
+    WholeApp,
 }
 
 /// <summary>Which conversation a relay serves, and what the person sees it called, as one read found them.</summary>
@@ -192,6 +195,7 @@ internal sealed class ConversationReader(ClientRecordAccess access)
         {
             return KnownClients.Matches(clientName, KnownClients.Codex) ? await CodexAsync(facts, threadId, folder, memo).ConfigureAwait(false)
                 : KnownClients.Matches(clientName, KnownClients.ClaudeCode) ? await ClaudeCodeAsync(facts, clientPid, folder, memo).ConfigureAwait(false)
+                : KnownClients.ServesTheWholeApp(clientName) ? new(null, ClientFolder.Unnamed(KnownClients.AppOf(clientName)!, folder: null), ConversationSource.None, NameSource.WholeApp)
                 : ConversationReading.Unread;
         }
 #pragma warning disable CA1031 // Another product's records: whatever reading them throws is a name not read, never a draw that fails.

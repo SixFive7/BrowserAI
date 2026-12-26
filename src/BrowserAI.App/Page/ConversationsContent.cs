@@ -329,7 +329,7 @@ internal static class ConversationsContent
         "<button type=\"button\" class=\"node\" id=\"n-" + PageContent.Text(conversation.Key) + "\" data-inspect=\"" + PageContent.Text(conversation.Key)
         + "\" aria-pressed=\"" + Pressed(conversation.Key, chosen) + "\" aria-controls=\"inspect-" + PageContent.Text(conversation.Key) + "\">"
         + PageContent.Badge(conversation.ClientName)
-        + "<span class=\"txt\"><b>" + PageContent.Text(conversation.Name) + "</b><small>" + PageContent.Text(conversation.Place + ", " + PageWords.NameOf(conversation.Relay.Description.WorkingDirectory)) + "</small></span>"
+        + "<span class=\"txt\"><b>" + PageContent.Text(conversation.Name) + "</b><small>" + PageContent.Text(Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName) ? "Every chat in it" : conversation.Place + ", " + PageWords.NameOf(conversation.Relay.Description.WorkingDirectory)) + "</small></span>"
         + (conversation.Working ? "<span class=\"tag live\">Working</span>" : string.Empty) + Cue() + "</button>";
 
     private static string SessionNode(SessionEntry session, bool working, DateTimeOffset now, string? chosen)
@@ -464,13 +464,15 @@ internal static class ConversationsContent
                 "chat",
                 "Conversation",
                 conversation.Name,
-                $"A chat in {app}. It is connected to BrowserAI while it is open, and it ends when {app} closes it, never from here.",
+                Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName)
+                    ? $"Every chat in {app}. They share one connection, so BrowserAI cannot tell them apart. It ends when {app} closes it, never from here."
+                    : $"A chat in {app}. It is connected to BrowserAI while it is open, and it ends when {app} closes it, never from here.",
                 chosen))
             .Append("<dl>")
             .Append("<dt>App</dt><dd>").Append(PageContent.Text(PageWords.AppWithVersion(conversation.ClientName, description.Client?.Version) + Where(conversation))).Append("</dd>")
             .Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(description.WorkingDirectory)).Append("</code></dd>")
             .Append("<dt>Now</dt><dd>").Append(conversation.Working ? "A call is running." : "Idle.").Append("</dd>")
-            .Append("<dt>After an update</dt><dd>").Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect))).Append("</dd></dl>");
+            .Append("<dt>After an update</dt><dd>").Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect, conversation.ClientName))).Append("</dd></dl>");
 
         if (conversation.Sessions.Count is 0)
         {
@@ -656,7 +658,7 @@ internal static class ConversationsContent
             _ = html.Append(SessionRow(view, session, conversation.Working, view.Now, chosen));
         }
 
-        return html.Append("<p class=\"convo-foot\">").Append(PageIcons.Of("info")).Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect))).Append("</p></article>\n").ToString();
+        return html.Append("<p class=\"convo-foot\">").Append(PageIcons.Of("info")).Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect, conversation.ClientName))).Append("</p></article>\n").ToString();
     }
 
     /// <summary>What a session's fold in the list says is under it.</summary>

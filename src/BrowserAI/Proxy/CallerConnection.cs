@@ -147,15 +147,13 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// process id, which no model can use; <see cref="Describe"/> keeps the pid for the
     /// log. The words are the ones the dashboard gives a conversation it has no name for.
     /// </remarks>
-    /// <returns>For example <c>Claude Code in BrowserAI</c>.</returns>
+    /// <returns>For example <c>Claude Code in BrowserAI</c>, or <c>DeepSeek Harness</c> alone.</returns>
     public string Conversation()
     {
-        var client = KnownClients.Matches(ClientName, KnownClients.ClaudeCode) ? "Claude Code"
-            : KnownClients.Matches(ClientName, KnownClients.Codex) ? "Codex"
-            : ClientName is { Length: > 0 } named ? named
-            : Updates.ClientNames.Unnamed;
+        var client = KnownClients.AppOf(ClientName) ?? (ClientName is { Length: > 0 } named ? named : Updates.ClientNames.Unnamed);
 
-        return Updates.ClientFolder.Unnamed(client, Folder).Text;
+        // One connection for the whole app runs in a folder of the app's own, which names no conversation.
+        return Updates.ClientFolder.Unnamed(client, KnownClients.ServesTheWholeApp(ClientName) ? null : Folder).Text;
     }
 
     /// <summary>The connection as a person reads it in a log or a refusal.</summary>

@@ -434,7 +434,9 @@ internal static class RelayErrors
     /// <para>
     /// <b>Then what each client needs</b> (H1-T a, RESOLUTIONS 12): Claude Code run with
     /// <c>-p</c> or in VS Code starts the new BrowserAI by itself; in a terminal it
-    /// needs <c>/mcp</c>, BrowserAI, Reconnect; Codex needs a new conversation.
+    /// needs <c>/mcp</c>, BrowserAI, Reconnect; Codex needs a new conversation. <i>Added
+    /// 2026-12-26 by addition</i>: DeepSeek Harness tries by itself for a while, and after that
+    /// needs a restart.
     /// </para>
     /// </remarks>
     /// <param name="tool">The tool the call named.</param>
@@ -512,6 +514,12 @@ internal static class RelayErrors
                 + " In a terminal session it shows BrowserAI as disconnected instead, and the person at this computer needs to run /mcp, choose BrowserAI and choose Reconnect before BrowserAI answers again."
             : KnownClients.Matches(clientName, KnownClients.Codex)
                 ? "Your client does not start BrowserAI again once this one has ended, so BrowserAI answers again in a new conversation."
+            : KnownClients.Matches(clientName, KnownClients.DeepSeekHarness)
+                // Its code read on 2026-12-26 and not measured, so nothing here promises that it comes back.
+                ? (passedOn
+                    ? "Your client tries to start BrowserAI again by itself for about two and a half minutes."
+                    : "Your client tries to start BrowserAI again by itself for about two and a half minutes, so call again in a few seconds.")
+                    + " If BrowserAI does not answer after that, the person at this computer needs to restart DeepSeek Harness."
                 : passedOn
                     ? "If your client starts BrowserAI again by itself, BrowserAI answers again once the update is installed; if it shows BrowserAI as disconnected, reconnect the BrowserAI server, or start a new conversation."
                     : "If your client starts BrowserAI again by itself, call again in a few seconds; if it shows BrowserAI as disconnected, reconnect the BrowserAI server, or start a new conversation.";
