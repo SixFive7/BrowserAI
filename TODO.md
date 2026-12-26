@@ -431,7 +431,14 @@ Every item here has a decision behind it in
 [`DECISIONS.md`](DECISIONS.md#open-design-decisions); the one group that does not
 is named as candidates and says so.
 
-- [ ] **Implement MCP revision `2026-07-28`, and only then offer it again.** Since
+- [x] **Implement MCP revision `2026-07-28`, and only then offer it again.** ✅ **Done
+      2026-12-25**: BrowserAI serves both revisions, and a client chooses by how it opens.
+      `ProtocolSplitTests.BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered` sends
+      both openings to the published binary, and a real Claude Code and a real Codex list every
+      tool and have a call answered at each, a server started again included
+      ([kb](kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25),
+      [the decision](DECISIONS.md#the-mcp-revision-2026-07-28-served-2026-12-25)).
+      What follows is the item as it stood. Since
       2026-10-08 the caller-facing server offers exactly `2025-11-25`
       (`BrowserProxy.CallerProtocolVersion`). From 2026-09-30 Claude Code opened
       with `server/discover` at `2026-07-28`, and the installed 1.1.0, which offered

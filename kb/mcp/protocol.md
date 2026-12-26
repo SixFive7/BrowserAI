@@ -41,6 +41,9 @@ asks both ends the same question in the same run. `[FLOATS]` *Renamed 2026-10-08
 (previously `ProtocolSplitTests.TheServerReachesARevisionTheChildDoesNotImplement`)*:
 BrowserAI no longer serves that revision, and refuses a request naming it
 ([below](#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08)).
+*Corrected 2026-12-25 (previously that sentence alone)*: BrowserAI serves that revision
+again to a request that names it ([below](#both-revisions-served----measured-2026-12-25)), and a
+`server/discover` that names none is still answered `-32602`.
 
 > The same run also confirms the downward pin is independent of the caller:
 > offering `2025-06-18` to BrowserAI returns `2025-06-18` while the child
@@ -54,7 +57,9 @@ BrowserAI no longer serves that revision, and refuses a request naming it
 > `ProtocolSplitTests.ACallerOfferingAnOlderRevisionIsAnsweredWithTheOneBrowserAiOffers`
 > holds the new answer, and was watched red against the unpinned build, which
 > still answered `2025-06-18`. The two negotiations stay separate in the code; they
-> happen to name one revision.
+> happen to name one revision. *Added 2026-12-25 by addition:* `initialize` still answers
+> `2025-11-25` whatever it is offered, and BrowserAI offers `2026-07-28` beside it, to a
+> client that opens without one ([below](#both-revisions-served----measured-2026-12-25)).
 
 **The current spec is `2026-07-28`, a breaking rewrite.** It removes `initialize`
 and `notifications/initialized`, adds `server/discover`, replaces server→client
@@ -616,7 +621,9 @@ and 0.159.0-alpha.12.1 opened with `initialize` and sent no `server/discover`
 [on 2026-10-08](#what-a-stdio-server-can-see-of-the-client-that-started-it----measured-2026-10-08),
 and [the section on the new opening request](#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08)
 says what a Codex in its modern mode would do with BrowserAI's `-32022`. What
-0.178.0-alpha.5 does with that answer was not measured here.
+0.178.0-alpha.5 does with that answer was not measured here. *Added 2026-12-25 by
+addition:* 0.180.0-alpha.5.1 ends the server that gave it and starts a second one, which it
+sends `initialize` alone ([below](#both-revisions-served----measured-2026-12-25)).
 
 **A call is given up at 300 s, measured to the end**, where 2026-10-03 and 2026-10-04
 read the figure in the source and delivered calls of 75 s and 90 s. The cancellation
@@ -648,7 +655,8 @@ measures.
 **Not established:** a server that answers during its second start, which no run made,
 so whether a late second start comes up ready is not known; a server that answers
 `server/discover` otherwise, BrowserAI's `-32022` among them, so whether such a server is
-started a second time at all is not known; `codex exec`, the terminal
+started a second time at all is not known (*measured 2026-12-25 at 0.180.0-alpha.5.1: it is,
+[below](#both-revisions-served----measured-2026-12-25)*); `codex exec`, the terminal
 UI and a model turn, since only `mcpServer/tool/call` was driven; the default limits at
 0.179.0-alpha.5.1, where only the progress arm ran; why the second start skips
 `server/discover`; and the binary's path and digest, which the runs did not record.
@@ -1590,7 +1598,10 @@ still reaches the model, once.** The runs of
   binary was built against ModelContextProtocol 2.5.0, the version its publish
   resolved where the lock file names 2.4.0, and the SDK code that builds the
   capabilities reads the same at both tags. So on this path 2.1.353 acts on the
-  notification without the capability; any other path was not measured.
+  notification without the capability; any other path was not measured. *Added 2026-12-25
+  by addition:* at `2026-07-28` BrowserAI does declare it, because there Claude Code
+  subscribes only to what is offered, and at `2025-11-25` it declares what it did
+  ([below](#both-revisions-served----measured-2026-12-25)).
 
 **How they were taken, and why not with `cc-q261.sh`.** That script cannot start
 today's product as written: it names `BrowserAI.Server.exe` in a
@@ -1896,6 +1907,11 @@ size against the budget above for every tool.
 
 ## The new opening request, and the one revision BrowserAI offers -- measured 2026-10-08
 
+⚠️ *Added 2026-12-25 by addition:* **BrowserAI offers `2026-07-28` again since that day, with
+its answers written for it**, and what the clients do since is in
+[the section after this one](#both-revisions-served----measured-2026-12-25). This one is the record of what went
+wrong and of the pin that stood from 2026-10-08 until then.
+
 `[FLOATS]` Claude Code **2.1.285 to 2.1.289** for the failures, **2.1.288 and
 2.1.294** for the code read below, `ModelContextProtocol` **2.2.0**, codex-cli
 **0.155.0-alpha.9.2 and 0.160.0** with `rmcp` **3.2.0**, the installed BrowserAI
@@ -1927,7 +1943,10 @@ under a scratch configuration folder, and those opened with `initialize`
 throughout, 2026-10-04 included. The client carries switches named
 `tengu_mcp_protocol_negotiation_stdio`, `_http`, `_claudeai` and `_ccr`, present
 in 2.1.294, which reads as a rollout a scratch configuration does not receive.
-That is an inference from the names and is not established.
+That is an inference from the names and is not established. *Added 2026-12-25 by addition:*
+a Claude Code 2.1.358 under a scratch configuration opens with `server/discover` too, as
+2.1.353 had on 2026-12-21, so the suite's own runs see it since. When that began was not
+looked for.
 
 **Since 2026-10-08 the caller-facing server offers exactly `2025-11-25`.** With
 `ProtocolVersion` set, 2.2.0's supported list is that one revision
@@ -1943,7 +1962,9 @@ client decides whether to go on.
 sends Claude Code's opening frames to the published binary and holds all of it;
 against the unpinned build the same frame was answered with a `server/discover`
 result offering `2026-07-28`, and an `initialize` at `2025-06-18` with
-`2025-06-18`.
+`2025-06-18`. *Replaced 2026-12-25 by
+`ProtocolSplitTests.BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered`, when the
+opening was served.*
 
 **Claude Code falls back to `initialize` on that refusal, read in its own code.**
 A text search of the 2.1.288 and 2.1.294 binaries finds the same handler for an
@@ -1974,17 +1995,133 @@ own log of 2026-10-02 shows 1.1.0 answering it `2025-06-18`; the pinned build
 answers `2025-11-25`. ⚠️ **Its modern mode would fail**: `rmcp`'s automatic
 lifecycle treats `-32022` as a version negotiation and gives up when the list
 holds no revision it prefers, so a Codex in that mode would not fall back. No
-BrowserAI registration opts in to it.
+BrowserAI registration opts in to it. ⚠️ *Corrected 2026-12-25 @ codex-cli 0.180.0-alpha.5.1
+(previously "Codex is not affected", with `initialize` at `2025-06-18` unless the server's
+entry opts in):* **that version opens with `server/discover` at `2026-07-28` with no opt-in**,
+and it does fall back, by ending the server that refused and starting a second one. The
+variable is now what makes it open with `initialize`
+([below](#both-revisions-served----measured-2026-12-25)).
 
 **Implementing `2026-07-28` is [`TODO.md`](../../TODO.md)'s**, and the condition is
 [a hazard row](../../HAZARDS.md#hazard-index): a protocol revision BrowserAI
-offers but does not implement.
+offers but does not implement. *Done 2026-12-25*, and the row says what would re-open it.
 
 **Re-establish** with [the rig](../../docs/probes/2026-10-08-protocol-pin/README.md):
 `count.py` counts the client's own logs in a window and `clientver.py` matches
 each connection to its transcript, both printing counts only; `opening.py` sends
 the two openings to any BrowserAI server; and the test above is the standing
 check on the server's half.
+
+## Both revisions served -- measured 2026-12-25
+
+`[FLOATS]` Claude Code **2.1.358** (`-p`, and the binary the VS Code extension of that
+version carries, driven over its stream-json transport), codex-cli **0.180.0-alpha.5.1**
+(`app-server` and `exec`), `ModelContextProtocol` **2.5.0**, the specification's text at
+commit `88fe4411`, Windows 11 Pro 10.0.26300, every client under a scratch configuration
+against a local model stub. [Rig](../../docs/probes/2026-12-25-two-revisions/README.md),
+[evidence](../../docs/evidence/2026-12-25-two-revisions/README.md).
+
+**BrowserAI serves `2025-11-25` to a client that opens with `initialize` and `2026-07-28`
+to one that does not, on one connection each.** The relay is the only part of it that
+knows of the second: the background and every child stay at `2025-11-25`, and an answer
+gains what the later revision requires on its way out. `server/discover` answers
+`supportedVersions` `["2026-07-28"]` and does not name `2025-11-25`, because the list is of
+revisions a request can name for itself; the TypeScript SDK at commit `09a097de` and the C#
+SDK at `v2.5.0` answer the same way. A request at a revision it does not have is refused with
+`-32022` and both of them in `data.supported`, since 2026-12-26 (previously the later one
+alone, which is what the C# SDK's server says when it is pinned to that revision).
+
+### What both clients open with
+
+**Both open with `server/discover` at `2026-07-28` by themselves, under a scratch
+configuration too.** Where that is served they stay there, and every request after it
+names the revision, the client and what it can do in its `_meta`.
+
+| | Claude Code 2.1.358 | codex-cli 0.180.0-alpha.5.1 |
+|---|---|---|
+| The opening | `server/discover`, id `server-discover-probe-1` | `server/discover`, id 0 |
+| Served at `2026-07-28` | the same process goes on: with `tools.listChanged` offered `subscriptions/listen`, a second `server/discover` and `tools/list`, and without it `tools/list` alone | the same process goes on with `tools/list`; no subscription |
+| Refused with `-32022` naming `2025-11-25`, as BrowserAI did from 2026-10-08 | `initialize` at `2025-11-25` on the same connection | **that server is ended and a second one started**, which is sent `initialize` at `2025-06-18` |
+| Refused with `-32601` | the same `initialize` | not run at this version; at 0.178.0-alpha.5 `initialize` followed in the same process, [above](#a-start-made-twice-and-a-call-given-up-at-300-s----measured-2026-12-21) |
+| Not answered, by a server slow to come up | after 3 s `initialize` on the same connection, and the answer to the first request, when it comes, is passed over | after 8 s `initialize` to the same process; when both were answered at 20 s, that server was ended and a second one started, which opened with `server/discover` and was waited for |
+| What makes it open with `initialize` | `MCP_PROTOCOL_NEGOTIATION=legacy` in its environment | `CODEX_MCP_PROTOCOL_VERSION` in the server's own `env`, at `2025-06-18`, `2025-11-25` or `legacy`: it then offers `2025-06-18` |
+
+**So the pin of 2026-10-08 cost every Codex connection a second start of the relay**, and
+serving the revision takes that away.
+
+**A Claude Code that finds BrowserAI slow to come up goes on at `2025-11-25`, and is served
+there.** The 3 s were measured 2026-12-26 with a stand-in that answered nothing for 2, 5 and
+40 s, and met in the suite the same night, on a machine with every core in use: a relay that
+answered 3.7 s after its start was sent `initialize` 283 ms after the first request reached it.
+At 40 s the client gave the server up at its limit of 30 s for a connection.
+
+### A server that went away and came back
+
+At `2026-07-28` Claude Code starts the server again as it does at `2025-11-25`: a new
+process is sent `server/discover`, the subscription and the second `server/discover`, and
+then the `tools/call` that met the closed pipe, **before any `tools/list`**, so the
+condition Q261's refusal exists for is the same. With `notifications/tools/list_changed`
+sent on the subscription it lists within 2 ms, and once more 1.0 s after it connected.
+Without `tools.listChanged` offered there is no subscription to send it on, and the client
+lists only at that second moment. Either way the retry goes through. Codex starts no server
+again inside a thread at either revision: every later call fails until
+`config/mcpServer/reload` or a new thread, and that one lists before it calls.
+
+### What a client does with the rest of the revision
+
+- **The end of a subscription.** The specification asks two things of a server that ends one:
+  its `subscriptions.mdx` that it should answer the `subscriptions/listen` request, and its
+  `cancellation.mdx` that it must send `notifications/cancelled` naming it. Measured
+  2026-12-26 with a stand-in that sent either, or both in either order, and then ended:
+
+  | Sent | What Claude Code 2.1.358 wrote in its debug log |
+  |---|---|
+  | the answer | *subscriptions/listen closed gracefully (server shutdown)* |
+  | the answer, then the cancellation | the same, and nothing of the cancellation |
+  | the cancellation | *subscriptions/listen stream dropped (remote); attempting to re-listen* |
+  | the cancellation, then the answer | the same as for the cancellation, and *Received a response for an unknown message ID* as an error of the connection |
+
+  What it did next was the same for all four: with a call to make it started the server again,
+  and idle it did nothing in the 90 s after it. BrowserAI sends the answer and then the
+  cancellation (previously the answer alone).
+- **How long a tool list may be kept.** `ttlMs` of an hour changed nothing: on the next
+  connection Claude Code listed as it did at 0. BrowserAI says 0 and `private`, because the
+  next relay may be another build.
+- **A result without `resultType`** is refused for `tools/list`, which is what 145
+  connections met in October, and was accepted for `tools/call`.
+- **What the model is handed is the same at both**, for both clients, read out of the
+  requests their model stub received. The server's name and version, which every result
+  carries at `2026-07-28`, reach Codex's app-server client and no model.
+- **Nothing is sent for liveness.** `ping` is gone, and in 12 minutes idle neither client
+  sent a frame of any kind, Claude Code at either revision and Codex at `2026-07-28`. So every request at `2026-07-28` counts as
+  activity to the relay's countdown, and a client that leaves is known by its closed input.
+
+### BrowserAI itself under both clients
+
+Measured 2026-12-26 with the published binary, one background and its relays, each behind the pass-through
+[`shim.js`](../../docs/probes/2026-09-24-q261/shim.js), 04:59Z to 05:01Z. **Every
+connection of both clients listed all 72 tools and had its calls served, at either revision and
+with a server started again in between**; the one refusal in each run of
+Claude Code was the one a call before a list is given.
+
+| Client | Opened with | A server that went away after the first call |
+|---|---|---|
+| `claude -p`, left to itself | `server/discover` at `2026-07-28` | Called before it listed, was refused once with the notification on its subscription, listed 2 ms after it, and its retry went through |
+| The VS Code extension's binary, left to itself | The same | The same, 6 ms after it, and it listed once more 1.0 s after that |
+| `claude -p` with `MCP_PROTOCOL_NEGOTIATION=legacy` | `initialize` | The same, with the notification sent as it always was |
+| `codex app-server`, left to itself | `server/discover` at `2026-07-28` on the first start, with no second one | The next call failed; after a reload the new server was listed and called |
+| `codex app-server` with `CODEX_MCP_PROTOCOL_VERSION` at `2025-06-18` | `initialize` | Not run |
+| `codex exec`, left to itself | `server/discover` at `2026-07-28` | Not run |
+
+The background was told each client's name and version at both revisions, so what hangs on them,
+the page, the update's recognition and the refusal's own words, reads the same.
+
+**What a client that opens with `initialize` reads is byte for byte what it read before.** Seven
+conversations, 46 answers in all, were sent to the relay built from the commit before and to this one:
+the handshake, the list, `ping`, an unknown method, a frame cut short, a call before a list, a
+second `initialize`, a request that carries the later revision's metadata behind an `initialize`,
+and requests before any opening that name no revision or an earlier one. Not one of them differs, once
+the version number each build gives itself and the paths of the two runs are taken for the same.
 
 ## A windowless server under both clients -- measured 2026-10-04
 

@@ -1,0 +1,5 @@
+2026-12-26T05:00:09.325Z LAUNCH shim=31708 server=40784 exe=<repository>/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe args=--mcp --data-root <data>/data-4 --pipe \\.\pipe\BrowserAI-Background-real-103916 dieAfterCalls=1
+2026-12-26T05:00:09.482Z ENDING server=40784 after 1 tools/call answer(s): Q261_DIE_AFTER_CALLS=1
+2026-12-26T05:00:09.586Z server=40784 exited code=null signal=SIGTERM
+2026-12-26T05:00:09.739Z EXIT shim=31708
+2026-12-26T05:00:11.128Z LAUNCH shim=118344 server=99824 exe=<repository>/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe args=--mcp --data-root <data>/data-4 --pipe \\.\pipe\BrowserAI-Background-real-103916 dieAfterCalls=1

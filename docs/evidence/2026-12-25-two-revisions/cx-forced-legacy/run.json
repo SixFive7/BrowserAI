@@ -1,0 +1,32 @@
+{
+ "out": "<runs>/cx-forced-legacy",
+ "client": "codex",
+ "exe": "~/.local/bin/codex.exe",
+ "server": {
+  "command": "<repository>/payload/node/node.exe",
+  "args": [
+   "<repository>/docs/probes/2026-12-25-two-revisions/standin.js"
+  ],
+  "env": {
+   "STANDIN_LOG": "<runs>/cx-forced-legacy/wire.jsonl",
+   "STANDIN_MODE": "both",
+   "STANDIN_DIED": "<runs>/cx-forced-legacy/died",
+   "CODEX_MCP_PROTOCOL_VERSION": "legacy"
+  }
+ },
+ "steps": [
+  {
+   "status": true
+  },
+  {
+   "tool": "probe",
+   "args": {
+    "word": "a"
+   }
+  },
+  {
+   "sleep": 1500
+  }
+ ],
+ "env": {}
+}

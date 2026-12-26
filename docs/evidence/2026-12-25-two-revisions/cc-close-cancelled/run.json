@@ -1,0 +1,30 @@
+{
+ "out": "<runs>/cc-close-cancelled",
+ "client": "claude",
+ "exe": "~/.local/bin/claude.exe",
+ "server": {
+  "command": "<repository>/payload/node/node.exe",
+  "args": [
+   "<repository>/docs/probes/2026-12-25-two-revisions/standin.js"
+  ],
+  "env": {
+   "STANDIN_LOG": "<runs>/cc-close-cancelled/wire.jsonl",
+   "STANDIN_MODE": "both",
+   "STANDIN_DIED": "<runs>/cc-close-cancelled/died",
+   "STANDIN_CHANGED": "1",
+   "STANDIN_DIE": "1",
+   "STANDIN_CLOSE": "cancelled",
+   "STANDIN_REFUSE": "1"
+  }
+ },
+ "steps": [
+  "tool:mcp__probe__probe:{\"word\":\"a\"}",
+  "wait:2500",
+  "tool:mcp__probe__probe:{\"word\":\"a\"}",
+  "wait:2500",
+  "tool:mcp__probe__probe:{\"word\":\"a\"}",
+  "wait:2500",
+  "text:done"
+ ],
+ "env": {}
+}

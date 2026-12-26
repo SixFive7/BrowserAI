@@ -1,0 +1,5 @@
+2026-12-26T05:00:18.568Z started pid=84160 codex.exe
+2026-12-26T05:00:31.360Z turn 0: tool:mcp__probe__browserai_list:{"directory":"<runs>/sessions
+2026-12-26T05:00:32.093Z turn 1: tool:mcp__probe__browserai_list:{"directory":"<runs>/sessions
+2026-12-26T05:00:32.381Z turn 2: text:done
+2026-12-26T05:00:32.950Z exited code=0 signal=null

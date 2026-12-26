@@ -1,0 +1,9 @@
+2026-12-26T01:54:08.118Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-26T01:54:13.732Z [DEBUG] MCP server "probe": Successfully connected (transport: stdio) in 5881ms
+2026-12-26T01:54:13.732Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"stand-in","version":"1.0.0"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-11-25"}
+2026-12-26T01:54:13.733Z [DEBUG] MCP server "probe": stdio server answered the server/discover probe after its bound, so it was only slow to start and speaks the new protocol; not remembering it as a legacy peer
+2026-12-26T01:54:17.299Z [DEBUG] MCP server "probe": Calling MCP tool: probe
+2026-12-26T01:54:17.311Z [DEBUG] MCP server "probe": Tool 'probe' completed successfully in 12ms
+2026-12-26T01:54:22.700Z [DEBUG] MCP server "probe": Closing MCP server stdin
+2026-12-26T01:54:22.733Z [DEBUG] MCP server "probe": STDIO connection closed after 9s (cleanly)
+2026-12-26T01:54:22.734Z [DEBUG] MCP server "probe": Cleared connection cache for reconnection

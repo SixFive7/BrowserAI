@@ -1,0 +1,11 @@
+2026-12-25T20:55:16.870Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-25T20:55:16.976Z [DEBUG] MCP server "probe": Successfully connected (transport: stdio) in 127ms
+2026-12-25T20:55:16.977Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"stand-in","version":"1.0.0"},"protocolEra":"modern","negotiatedProtocolVersion":"2026-07-28"}
+2026-12-25T20:55:17.172Z [DEBUG] MCP server "probe": Calling MCP tool: probe
+2026-12-25T20:55:17.178Z [DEBUG] MCP server "probe": tools/call result omits required fields although the server negotiated 2026-07-28; filled in resultType="complete" instead of rejecting it (not logged again for tools/call on this connection)
+2026-12-25T20:55:17.179Z [DEBUG] MCP server "probe": Tool 'probe' completed successfully in 7ms
+2026-12-25T20:55:19.715Z [DEBUG] MCP server "probe": Calling MCP tool: probe
+2026-12-25T20:55:19.717Z [DEBUG] MCP server "probe": Tool 'probe' completed successfully in 2ms
+2026-12-25T20:55:22.239Z [DEBUG] MCP server "probe": Closing MCP server stdin
+2026-12-25T20:55:22.250Z [DEBUG] MCP server "probe": STDIO connection closed after 5s (cleanly)
+2026-12-25T20:55:22.250Z [DEBUG] MCP server "probe": Cleared connection cache for reconnection

@@ -1,0 +1,27 @@
+{
+ "out": "<runs>/st-idle-close-both",
+ "client": "stream",
+ "exe": "~/.vscode/extensions/anthropic.claude-code-2.1.358-win32-x64/resources/native-binary/claude.exe",
+ "server": {
+  "command": "<repository>/payload/node/node.exe",
+  "args": [
+   "<repository>/docs/probes/2026-12-25-two-revisions/standin.js"
+  ],
+  "env": {
+   "STANDIN_LOG": "<runs>/st-idle-close-both/wire.jsonl",
+   "STANDIN_MODE": "both",
+   "STANDIN_DIED": "<runs>/st-idle-close-both/died",
+   "STANDIN_CHANGED": "1",
+   "STANDIN_DIE": "1",
+   "STANDIN_CLOSE": "result+cancelled"
+  }
+ },
+ "steps": [
+  "tool:mcp__probe__probe:{\"word\":\"a\"}",
+  "wait:2500",
+  "text:done"
+ ],
+ "env": {},
+ "bound": 210000,
+ "hold": 90000
+}

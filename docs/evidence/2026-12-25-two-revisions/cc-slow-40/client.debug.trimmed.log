@@ -1,0 +1,4 @@
+2026-12-26T01:51:44.101Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-26T01:52:15.986Z [DEBUG] MCP server "probe": Connection timeout triggered after 32243ms, 32242ms of it awake (limit: 30000ms)
+2026-12-26T01:52:15.992Z [DEBUG] MCP server "probe": Connection failed after 32249ms, 32248ms of it awake (CONNECT_TIMEOUT): MCP server "probe" connection timed out after 30000ms
+2026-12-26T01:52:15.992Z [ERROR] MCP server "probe" Connection failed (CONNECT_TIMEOUT): MCP server "probe" connection timed out after 30000ms

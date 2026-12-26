@@ -1,0 +1,22 @@
+2026-12-25T20:52:43.846Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-25T20:52:43.936Z [DEBUG] MCP server "probe": Successfully connected (transport: stdio) in 109ms
+2026-12-25T20:52:43.936Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"stand-in","version":"1.0.0"},"protocolEra":"modern","negotiatedProtocolVersion":"2026-07-28"}
+2026-12-25T20:52:44.090Z [DEBUG] MCP server "probe": Calling MCP tool: probe
+2026-12-25T20:52:44.094Z [DEBUG] MCP server "probe": Tool 'probe' completed successfully in 4ms
+2026-12-25T20:52:44.361Z [DEBUG] MCP server "probe": STDIO connection closed after 0s (cleanly)
+2026-12-25T20:52:44.362Z [DEBUG] MCP server "probe": Cleared connection cache for reconnection
+2026-12-25T20:52:46.619Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-25T20:52:46.702Z [DEBUG] MCP server "probe": Successfully connected (transport: stdio) in 86ms
+2026-12-25T20:52:46.703Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"stand-in","version":"1.0.0"},"protocolEra":"modern","negotiatedProtocolVersion":"2026-07-28"}
+2026-12-25T20:52:46.703Z [DEBUG] MCP server "probe": Calling MCP tool: probe
+2026-12-25T20:52:46.705Z [DEBUG] MCP server "probe": Received tools/list_changed notification, refreshing tools
+2026-12-25T20:52:46.706Z [ERROR] MCP server "probe" Stand-in refused: this connection asked for no tool list. Call again.
+2026-12-25T20:52:46.706Z [DEBUG] MCP server "probe": Tool 'probe' failed after 0s: Stand-in refused: this connection asked for no tool list. Call again.
+2026-12-25T20:52:47.703Z [DEBUG] MCP server "probe": Synthesized tools refetch (no notification received)
+2026-12-25T20:52:49.243Z [DEBUG] MCP server "probe": Calling MCP tool: probe
+2026-12-25T20:52:49.245Z [DEBUG] MCP server "probe": Tool 'probe' completed successfully in 2ms
+2026-12-25T20:52:51.778Z [DEBUG] MCP server "probe": Calling MCP tool: probe
+2026-12-25T20:52:51.781Z [DEBUG] MCP server "probe": Tool 'probe' completed successfully in 3ms
+2026-12-25T20:52:54.310Z [DEBUG] MCP server "probe": Closing MCP server stdin
+2026-12-25T20:52:54.378Z [DEBUG] MCP server "probe": STDIO connection closed after 7s (cleanly)
+2026-12-25T20:52:54.378Z [DEBUG] MCP server "probe": Cleared connection cache for reconnection

@@ -1,0 +1,27 @@
+{"at":"2026-12-25T20:54:32.731Z","pid":71592,"event":"start","mode":"pinned"}
+{"at":"2026-12-25T20:54:32.752Z","pid":71592,"event":"read","frame":{"jsonrpc":"2.0","id":0,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"codex-mcp-client","title":"Codex","version":"0.180.0-alpha.5.1"},"io.modelcontextprotocol/clientCapabilities":{"experimental":{"codex/auth-change":{}},"extensions":{"codex/connection-lease":{}},"elicitation":{"form":{},"url":{}}}}}}}
+{"at":"2026-12-25T20:54:32.754Z","pid":71592,"event":"sent","frame":{"jsonrpc":"2.0","id":0,"error":{"code":-32022,"message":"Unsupported protocol version '2026-07-28'.","data":{"supported":["2025-11-25"],"requested":"2026-07-28"}}}}
+{"at":"2026-12-25T20:54:32.776Z","pid":52608,"event":"start","mode":"pinned"}
+{"at":"2026-12-25T20:54:32.858Z","pid":52608,"event":"read","frame":{"jsonrpc":"2.0","id":0,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"codex-mcp-client","title":"Codex","version":"0.180.0-alpha.5.1"},"io.modelcontextprotocol/clientCapabilities":{"elicitation":{"form":{},"url":{}}}}}}}
+{"at":"2026-12-25T20:54:32.859Z","pid":52608,"event":"sent","frame":{"jsonrpc":"2.0","id":0,"error":{"code":-32022,"message":"Unsupported protocol version '2026-07-28'.","data":{"supported":["2025-11-25"],"requested":"2026-07-28"}}}}
+{"at":"2026-12-25T20:54:32.986Z","pid":39180,"event":"start","mode":"pinned"}
+{"at":"2026-12-25T20:54:32.994Z","pid":39180,"event":"read","frame":{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"elicitation":{"form":{},"url":{}}},"clientInfo":{"name":"codex-mcp-client","title":"Codex","version":"0.180.0-alpha.5.1"}}}}
+{"at":"2026-12-25T20:54:32.995Z","pid":39180,"event":"sent","frame":{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"stand-in","version":"1.0.0"},"instructions":"Stand-in."}}}
+{"at":"2026-12-25T20:54:32.996Z","pid":39180,"event":"read","frame":{"jsonrpc":"2.0","method":"notifications/initialized"}}
+{"at":"2026-12-25T20:54:32.997Z","pid":39180,"event":"read","frame":{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"progressToken":0}}}}
+{"at":"2026-12-25T20:54:32.997Z","pid":39180,"event":"sent","frame":{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"probe","description":"Answers with a count.","inputSchema":{"type":"object","properties":{"word":{"type":"string"}}}}]}}}
+{"at":"2026-12-25T20:54:33.001Z","pid":39180,"event":"read","frame":{"jsonrpc":"2.0","id":2,"method":"resources/list","params":{"_meta":{"progressToken":1}}}}
+{"at":"2026-12-25T20:54:33.002Z","pid":39180,"event":"sent","frame":{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method 'resources/list' is not available."}}}
+{"at":"2026-12-25T20:54:33.003Z","pid":39180,"event":"read","frame":{"jsonrpc":"2.0","id":3,"method":"resources/templates/list","params":{"_meta":{"progressToken":2}}}}
+{"at":"2026-12-25T20:54:33.003Z","pid":39180,"event":"sent","frame":{"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"Method 'resources/templates/list' is not available."}}}
+{"at":"2026-12-25T20:54:33.004Z","pid":39180,"event":"input-ended"}
+{"at":"2026-12-25T20:54:33.035Z","pid":61856,"event":"start","mode":"pinned"}
+{"at":"2026-12-25T20:54:33.040Z","pid":61856,"event":"read","frame":{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"experimental":{"codex/auth-change":{}},"extensions":{"codex/connection-lease":{}},"elicitation":{"form":{},"url":{}}},"clientInfo":{"name":"codex-mcp-client","title":"Codex","version":"0.180.0-alpha.5.1"}}}}
+{"at":"2026-12-25T20:54:33.041Z","pid":61856,"event":"sent","frame":{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"stand-in","version":"1.0.0"},"instructions":"Stand-in."}}}
+{"at":"2026-12-25T20:54:33.042Z","pid":61856,"event":"read","frame":{"jsonrpc":"2.0","method":"notifications/initialized"}}
+{"at":"2026-12-25T20:54:33.043Z","pid":61856,"event":"read","frame":{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"progressToken":0}}}}
+{"at":"2026-12-25T20:54:33.044Z","pid":61856,"event":"sent","frame":{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"probe","description":"Answers with a count.","inputSchema":{"type":"object","properties":{"word":{"type":"string"}}}}]}}}
+{"at":"2026-12-25T20:54:33.045Z","pid":61856,"event":"read","frame":{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"_meta":{"threadId":"01a2aefb-e0c2-7d91-ab7f-c24db7a45646","progressToken":1},"name":"probe","arguments":{"word":"a"}}}}
+{"at":"2026-12-25T20:54:33.046Z","pid":61856,"event":"sent","frame":{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"stand-in 61856 answered call 1"}]}}}
+{"at":"2026-12-25T20:54:33.052Z","pid":61856,"event":"read","frame":{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"_meta":{"threadId":"01a2aefb-e0c2-7d91-ab7f-c24db7a45646","progressToken":2},"name":"probe","arguments":{"word":"a"}}}}
+{"at":"2026-12-25T20:54:33.053Z","pid":61856,"event":"sent","frame":{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"stand-in 61856 answered call 2"}]}}}

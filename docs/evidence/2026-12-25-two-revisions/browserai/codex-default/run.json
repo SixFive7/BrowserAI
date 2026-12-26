@@ -1,0 +1,40 @@
+{
+ "out": "<runs>\\codex-default",
+ "client": "codex",
+ "exe": "~\\.local\\bin\\codex.exe",
+ "steps": [
+  {
+   "status": true
+  },
+  {
+   "tool": "browserai_list",
+   "args": {
+    "directory": "<runs>/sessions"
+   }
+  },
+  {
+   "tool": "browserai_list",
+   "args": {
+    "directory": "<runs>/sessions"
+   }
+  },
+  {
+   "sleep": 1500
+  }
+ ],
+ "env": {},
+ "server": {
+  "command": "<repository>\\payload\\node\\node.exe",
+  "args": [
+   "<repository>\\docs\\probes\\2026-09-24-q261\\shim.js"
+  ],
+  "env": {
+   "Q261_SERVER": "<repository>/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe",
+   "Q261_SERVER_ARGS": "--mcp --data-root <data>/data-4 --pipe \\\\.\\pipe\\BrowserAI-Background-real-103916",
+   "Q261_LOGDIR": "<runs>\\codex-default",
+   "Q261_TAG": "shim",
+   "Q261_DIE_AFTER_CALLS": "0",
+   "Q261_DIED_MARKER": "<runs>\\codex-default\\died"
+  }
+ }
+}
