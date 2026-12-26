@@ -1414,9 +1414,15 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
             // ⚠️ BROWSERAI'S OWN CLOCK, AND ONLY ON THE ONE CALL NOTHING ELSE
             // BOUNDS. Upstream awaits a page-supplied handler with no timeout of
-            // its own, so a page can hold a call open forever; every other tool
-            // here is upstream's code with upstream's own limits and is left
-            // alone. See `SessionToolSurface.PageToolBudget` for the number and
+            // its own, so a page can hold a call open forever. The other tools
+            // are upstream's code and are left alone, which is not to say that
+            // each has a limit: `browser_evaluate` and `browser_run_code_unsafe`
+            // run as long as their script, and a page whose own script is stuck
+            // holds nearly every tool until it lets go, because each answer
+            // carries the page's title. Corrected 2026-12-27, measured the day
+            // before at @playwright/mcp 0.0.88 (previously "every other tool here
+            // is upstream's code with upstream's own limits and is left alone").
+            // See `SessionToolSurface.PageToolBudget` for the number and
             // why it is that number. Corrected 2026-11-17 by addition: since
             // playwright-core 1.66.0-alpha-2026-11-09 upstream bounds the call at
             // its default 30 s, which nothing here can set, so this clock is set

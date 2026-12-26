@@ -517,7 +517,7 @@ internal static class PageAssets
         .stats.five .stat { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "ic num" "label label" "sub sub"; column-gap: 10px; row-gap: 0; align-items: center; align-content: start; padding: 12px 14px; }
         .stats.five .stat > div { display: contents; }
         .stats.five .stat > .icon { grid-area: ic; width: 18px; height: 18px; }
-        .stats.five .stat > div > span { grid-area: label; white-space: nowrap; font-size: 13px; line-height: 1.3; margin-top: 4px; }
+        .stats.five .stat > div > span { grid-area: label; white-space: normal; font-size: 13px; line-height: 1.3; margin-top: 4px; }
         .stats.five .stat b { grid-area: num; font-size: 30px; line-height: 1.1; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
         .stats.five .stat small { grid-area: sub; display: block; white-space: nowrap; margin-top: 2px; }
         .stat small .working, .stat small .working span { color: var(--accent-text); }

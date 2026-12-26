@@ -66,6 +66,20 @@ internal sealed class HomeTests
         await Assert.That(home.Body).Contains("<a class=\"more\" id=\"l-per-session\" href=\"sessions?tab=1\">Per session");
     }
 
+    /// <summary>A tile's label takes a second line where the tile is too narrow for it, and never runs out of the tile.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-27</b>, after a picture of the home at 1,280 pixels in which <i>Windows on
+    /// your screen</i> was cut off. An arm draws no page, so this holds the style that did it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ALabelOfATileOnTheHomeWrapsWhereTheTileIsTooNarrow()
+    {
+        var rule = PageAssets.Css.Split('\n').Single(static line => line.TrimStart().StartsWith(".stats.five .stat > div > span {", StringComparison.Ordinal));
+
+        await Assert.That(rule).Contains("white-space: normal;");
+    }
+
     /// <summary>
     /// The sentence under the headline says how many browser windows are on the screen, none
     /// included, and never that the conversations are listed below.

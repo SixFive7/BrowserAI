@@ -94,7 +94,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       the middle of a turn and to a Codex that is killed, each through the server the install
       registered, and each finds in the page's own memory the value the one before it left.
       The first call of a client that starts at the same moment as the background was
-      answered 601 to 611 ms after the sign-in task was asked for, and a Codex thread's first
+      answered 189 to 209 ms after the sign-in task was asked for (*corrected 2026-12-27,
+      previously 601 to 611 ms, which was the first run of that day, before the relay looked
+      every 100 ms*), and a Codex thread's first
       request carried BrowserAI's tools 24 of 24 times, by
       [the measurement](kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26);
       what the figures mean is in the hazard row. The machine was in use while they were

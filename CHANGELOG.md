@@ -509,6 +509,8 @@ more* link to its detail; nothing else depends on it.
 
 ### Fixed
 
+- 🐛 **"Windows on your screen" is no longer cut off on the home page.** In a window of about 1,280
+  pixels the words ran out of their tile. They take a second line now.
 - 🐛 **Opening BrowserAI from the Start Menu no longer closes its browsers when it is only slow.**
   Such a start gave the background 10 seconds to answer, took silence for a hang and restarted
   it, and the browser of every session went with it. It now waits up to 150 seconds and opens the
