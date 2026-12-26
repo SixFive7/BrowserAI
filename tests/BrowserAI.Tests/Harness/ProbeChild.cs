@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Tests.Harness;
@@ -66,12 +67,16 @@ internal sealed class ProbeChild : IAsyncDisposable
     /// <param name="standardErrorLineCount">How many lines the child writes to stderr before doing anything else.</param>
     /// <param name="standardErrorLines">Where those lines are delivered.</param>
     /// <param name="additionalEnvironment">Variables this child needs beyond the allowlist.</param>
+    /// <param name="treeEndTimeout">How long its teardown waits for its tree to be gone, or <see langword="null"/> for the product's own.</param>
+    /// <param name="loggerFactory">Where the transport logs.</param>
     /// <returns>The running child.</returns>
     public static async Task<ProbeChild> StartAsync(
         string label,
         int standardErrorLineCount = 0,
         Action<string>? standardErrorLines = null,
-        IEnumerable<KeyValuePair<string, string>>? additionalEnvironment = null)
+        IEnumerable<KeyValuePair<string, string>>? additionalEnvironment = null,
+        TimeSpan? treeEndTimeout = null,
+        ILoggerFactory? loggerFactory = null)
     {
         var scratch = await ScratchDirectory.CreateAsync(label);
 
@@ -94,7 +99,8 @@ internal sealed class ProbeChild : IAsyncDisposable
                 ],
                 StandardErrorLines = standardErrorLines,
                 ShutdownTimeout = TimeSpan.FromSeconds(5),
-            });
+                TreeEndTimeout = treeEndTimeout ?? ChildProcessOptions.DefaultTreeEndTimeout,
+            }, loggerFactory);
 
             var session = (ChildProcessSession)await transport.ConnectAsync().ConfigureAwait(false);
 

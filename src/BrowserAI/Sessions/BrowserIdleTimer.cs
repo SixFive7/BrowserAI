@@ -133,9 +133,10 @@ internal sealed class BrowserIdleTimer : IAsyncDisposable
 
     /// <summary>
     /// How long a teardown waits for an idle close in flight before it goes on without
-    /// it: the close's own cap and then the child's end through its stdin,
-    /// <see cref="SessionTimes.BrowserCloseCap"/> plus
-    /// <see cref="ChildProcessOptions.DefaultShutdownTimeout"/>.
+    /// it: the close's own cap, then the child's end through its stdin, and then the end of
+    /// its whole tree, <see cref="SessionTimes.BrowserCloseCap"/> plus
+    /// <see cref="ChildProcessOptions.DefaultShutdownTimeout"/> plus
+    /// <see cref="ChildProcessOptions.DefaultTreeEndTimeout"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -147,13 +148,17 @@ internal sealed class BrowserIdleTimer : IAsyncDisposable
     /// the child's own shutdown timeout before its job is closed.
     /// </para>
     /// <para>
+    /// ⚠️ <b>The end of the tree joined it on 2026-12-26</b>, when a teardown began to wait
+    /// for the browser's own processes too.
+    /// </para>
+    /// <para>
     /// <b>A hang detector and nothing else.</b> The close bounds itself on the
     /// session's clock; this bound, on the real clock, is what stops a close that went
     /// wrong some other way from holding a teardown for ever, and past it the job
     /// object still takes the browser.
     /// </para>
     /// </remarks>
-    internal static TimeSpan CloseBudget { get; } = SessionTimes.BrowserCloseCap + ChildProcessOptions.DefaultShutdownTimeout;
+    internal static TimeSpan CloseBudget { get; } = SessionTimes.BrowserCloseCap + ChildProcessOptions.DefaultShutdownTimeout + ChildProcessOptions.DefaultTreeEndTimeout;
 
     /// <summary>
     /// The longest due time the platform timer takes: 4,294,967,294 ms, about 49.7

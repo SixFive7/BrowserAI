@@ -7,7 +7,8 @@
 Windows 11 Pro 10.0.26300 with Python 3.15.3, at medium integrity without
 `SeIncreaseBasePriorityPrivilege`, and the two tables
 `LowPriorityTests.EveryProcessAroundABrowserIsLowHoweverHighItsStarterIs` printed: one against the
-program published from `79f23a48`, one against the program with the change.
+program published from `79f23a48`, one against the program with the change. And how long a session's
+browser took to end, at both levels, before and after a teardown waited for all of it.
 
 ## Cited by
 
@@ -15,7 +16,8 @@ program published from `79f23a48`, one against the program with the change.
 |---|---|
 | [kb: processes](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26) | Every table of the entry |
 | [kb: the disk's idle queue](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26) | Set B of its table, the child set from outside and two of the four runs with the undocumented limit |
-| [kb: re-verification](../../../kb/re-verification.md) | Rows 242 to 244 |
+| [kb: told to end is not gone](../../../kb/windows/processes.md'+A+') | Both tables of the entry, and what a debugger can stand in for |
+| [kb: re-verification](../../../kb/re-verification.md) | Rows 242 to 244, and the one on the end of a browser |
 
 ## Files
 
@@ -29,6 +31,9 @@ program published from `79f23a48`, one against the program with the change.
 | `task_priority.txt` | What `task_priority.ps1` wrote, one line per task priority: the class, the I/O priority and the memory priority (`page`) of the program the task started |
 | `levels-before.txt` | One line per process and moment against the program of `79f23a48`: when, whose tree, its process id, what it is, and its class and I/O priority |
 | `levels-after.txt` | The same against the program with the change |
+| `end-alone.jsonl`, `end-beside.jsonl` | One line per close and destroy of `end_rig.py`, against the program before the repair with low priority on and off: the level, the round, seconds to the answer, to the end of Node, to the end of the browser's last process and to a folder that could be deleted, how many of its processes were still there at the answer, and how many items a destroy left. In the first round of the first file no Firefox opened, so its lines hold nothing but the refusal |
+| `end-forced-before.jsonl`, `end-forced-after.jsonl` | The same for destroys alone with the child given 100 ms, before and after the repair. `quiet` in a line is what the kb calls *alone* |
+| `ending_process.txt` | The run of `ending_process.py` |
 
 A line that ends in *the suite's starter* is the suite's own: the process at Normal that starts the
 product, and its console host, which Windows made before that process raised itself.

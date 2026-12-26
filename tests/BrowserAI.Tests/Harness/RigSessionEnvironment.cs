@@ -237,6 +237,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
                             WorkingDirectory = options.WorkingDirectory,
                             Environment = options.Environment,
                             ShutdownTimeout = options.ShutdownTimeout,
+                            TreeEndTimeout = options.TreeEndTimeout,
                             StandardErrorLines = options.StandardErrorLines,
                         }
                         : options;

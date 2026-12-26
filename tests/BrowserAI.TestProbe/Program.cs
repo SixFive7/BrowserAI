@@ -159,6 +159,10 @@ internal static class Program
             // <imagePath> <dataRoot> <sharedFolder> <start|codex-off>. A background's
             // registration pass in a process of its own (2026-12-25); see RegistrationProbe.
             "follow-settings" when args.Length is 5 => await RegistrationProbe.FollowAsync(args[1], args[2], args[3], args[4]),
+            // <pid> <attachedPath> <endingPath>. Holds a process of the arm's own at its end,
+            // told to end and not gone (2026-12-26); see EndingProbe.
+            "hold-at-its-end" when args.Length is 4 =>
+                await EndingProbe.HoldAsync(int.Parse(args[1], CultureInfo.InvariantCulture), args[2], args[3]),
             // A child that writes nothing until its input ends, and one that writes a line.
             "quiet" when args.Length is 1 => await StarvedPoolProbe.QuietAsync(),
             "say" when args.Length is 2 => await StarvedPoolProbe.SayAsync(args[1]),

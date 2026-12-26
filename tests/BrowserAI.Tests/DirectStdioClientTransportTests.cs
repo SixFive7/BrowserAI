@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Tests;
@@ -274,6 +275,71 @@ internal sealed class DirectStdioClientTransportTests
         // instead, this is the point at which the answer becomes an exception
         // -- see the test below, which proves that and does not assume it.
         await Assert.That(child.Session.ExitCode).IsNotNull();
+    }
+
+    /// <summary>
+    /// A teardown returns once every process of the child's tree is gone, and not when the
+    /// child itself has ended.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The defect</b>: a destroy that answered <i>"BUT 30 item(s) could not be removed"</i>
+    /// for a Firefox session, seen 2026-12-26 on a busy machine. The teardown waited for
+    /// Node and closed the job, and the browser's processes were still ending when the delete
+    /// began. Watched red against that teardown.
+    /// </para>
+    /// <para>
+    /// <b>The process is held at its end by a debugger</b> (<see cref="HeldAtItsEnd"/>), told
+    /// to end and not gone, so nothing here depends on how long an end takes: the teardown
+    /// without the wait returns while the process is held, and the one with it cannot. That a
+    /// browser's files are free once its processes are gone was measured with real ones
+    /// (<see href="../../kb/windows/processes.md">kb</see>).
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATeardownReturnsOnceTheWholeTreeIsGone()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("tree-end");
+        await using var child = await ProbeChild.StartAsync("client-tree-end");
+        using var held = await HeldAtItsEnd.StartAsync(child.Session.Job, scratch.Path);
+
+        var teardown = child.Session.DisposeAsync().AsTask();
+        await held.IsEndingAsync();
+
+        // The teardown under test is waiting on it by the time it is let go or has returned
+        // already, and the assertion is which.
+        var letGo = held.LetGoInAMomentAsync();
+        await teardown;
+        var gone = await held.IsGoneAsync();
+        await letGo;
+
+        await Assert.That(gone).IsTrue().Because("a process of the tree that is still ending can have a file open that the teardown's caller is about to delete");
+    }
+
+    /// <summary>
+    /// A process that never finishes ending holds a teardown for its bound and no longer, and
+    /// the log names it.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATreeThatNeverEndsHoldsATeardownForItsBoundAndIsNamed()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("tree-never-ends");
+        using var log = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(log));
+        await using var child = await ProbeChild.StartAsync("client-tree-never-ends", treeEndTimeout: TimeSpan.FromMilliseconds(200), loggerFactory: loggers);
+        using var held = await HeldAtItsEnd.StartAsync(child.Session.Job, scratch.Path);
+
+        await child.Session.DisposeAsync();
+
+        await held.IsEndingAsync();
+        await Assert.That(await held.IsGoneAsync()).IsFalse().Because("nothing let it go, so the teardown returned with it still ending");
+
+        var named = log.Records.Where(record => record.Message.Contains("still ending", StringComparison.Ordinal)).ToArray();
+        await Assert.That(named).HasSingleItem();
+        await Assert.That(named[0].Level).IsEqualTo(LogLevel.Warning);
+        await Assert.That(named[0].Message).Contains($"pid {held.ProcessId}.");
     }
 
     [Test]

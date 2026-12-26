@@ -3289,6 +3289,66 @@ what they answered that day in
 stands on are held by the suite on every run: `LowPriorityTests.AProcessLowersItselfAndNeverRaisesItself`,
 `.AProcessInTheProductsJobCannotRaiseItself` and `.AProgramHandedToThePersonsShellKeepsNormal`.
 
+## What is told to end is not gone yet, and a browser can have its files open until it is -- measured 2026-12-26
+
+**Windows says so of one process.** Microsoft's page on
+[`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess),
+read 2026-12-26: *"The terminated process cannot exit until all pending I/O has been completed or
+canceled"*, the call *"initiates termination and returns immediately"*, and to be sure that a process
+has ended one waits on its handle. The close of a kill-on-close job ends its members the same way.
+
+**Measured 2026-12-26 through the published server**, with Chrome for Testing 160.0.8195.19,
+Playwright's Firefox 162.0 (build 1588) and `@playwright/mcp` 0.0.88 on Windows 11 Pro 10.0.26300, a
+machine in ordinary use. Two backgrounds of one build ran side by side, the second told to leave every
+priority alone, which is the build's own switch and not the product's. In each round each of them
+opened a Firefox and a Chromium session at once, put both on a page that writes a cookie, local storage
+and IndexedDB, closed both, resumed both and destroyed both, and a handle on every process of both
+trees said when it had ended. *Alone* is without any other browser of the rig or the suite, *beside*
+with eight of the suite's browser classes running once. `[FLOATS]`
+
+Seconds from the request to the end of the browser's last process, median and slowest of 5 to 7:
+
+| What was asked | Normal, alone | low, alone | Normal, beside | low, beside |
+|---|---|---|---|---|
+| `browserai_close`, Chromium | 0.25 / 2.26 | 0.61 / 3.50 | 1.88 / 5.65 | 0.33 / 4.59 |
+| `browserai_close`, Firefox | 0.63 / 1.94 | 0.94 / 3.74 | 2.04 / 5.96 | 0.73 / 4.70 |
+| `browserai_destroy`, Chromium | 0.19 / 1.59 | 0.59 / 6.80 | 0.56 / 1.01 | 0.93 / 5.57 |
+| `browserai_destroy`, Firefox | 0.27 / 0.29 | 0.57 / 0.95 | 0.35 / 1.04 | 0.97 / 5.59 |
+
+A destroy does not close the browser first: it closes the child's standard input, and after 5 s
+(`SessionTimes.ChildShutdown`) it closes the job on whatever still runs. **Three of 23 destroys at low
+priority ran into those 5 s and none of 23 at Normal**, in two moments of twelve rounds, so that is a
+sign and no rate. The browser's last process was then still there 0.5 to 1.8 s after the
+child. No file was left behind in any of the 46.
+
+**The job closed on a browser at work, made often**: the same rounds of destroys alone, with the child
+given 100 ms in place of the 5 s, before and after the teardown waited for the whole tree
+(`ChildProcessSession`, `SessionTimes.ChildTreeEnd`).
+
+| | Normal, before | low, before | Normal, after | low, after |
+|---|---|---|---|---|
+| Destroys | 26 | 26 | 28 | 24 |
+| A process of the browser still there at the answer | 3 | 5 | 0 | 0 |
+| Files left behind | 2 (3 and 5 items) | 4 (5, 24, 38 and 40 items) | 0 | 0 |
+| Longest from the child's end to that of the browser's last process, seconds | 0.96 | 1.74 | 2.29 | 0.78 |
+
+Every destroy that left files had a process of its browser still there. So the priority is not the
+cause, a teardown that did not wait is; low priority makes the end of a browser slower and meets it
+more often. **Not measured**: a spinning disk, and a machine whose disk is busy for minutes.
+
+**How far a debugger can stand in for it.** A process held by its debugger at the event that says it
+is ending has its exit code set, its handle not signalled and its place in the job's list, and the
+files it had open can be deleted already. So an arm can hold a process *not gone* that way, which is
+what `HeldAtItsEnd` does, and cannot hold a file.
+
+### How to re-establish it
+
+`end_rig.py` and `ending_process.py` in
+[`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md), whose
+note says which three switches the build needs, and what they answered in
+[the evidence batch](../../docs/evidence/2026-12-26-low-priority/README.md).
+`DirectStdioClientTransportTests.ATeardownReturnsOnceTheWholeTreeIsGone` holds the wait on every run.
+
 ## The Win32 interop surface
 
 **`NtQueryInformationProcess` reads a parent PID in ~0.77 µs/call**, against

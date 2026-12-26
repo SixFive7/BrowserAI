@@ -6,9 +6,12 @@
 **What it re-establishes.** Whether an ordinary process can lower and raise itself in both,
 who inherits which of them, what a job's limit on the priority class holds and what it does not,
 what a program handed to the shell gets, what the Task Scheduler starts a program at for each
-task priority, what Low disk priority costs, and whether one set from outside holds. Cited by
+task priority, what Low disk priority costs, and whether one set from outside holds. And how long
+the browser of a session takes to end, at both levels, and what a destroy leaves behind when it does
+not wait for it. Cited by
 [the kb entry](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26)
-by [the entry on the disk's idle queue](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26)
+by [the entry on the disk's idle queue](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26),
+by [the entry on a process that is told to end](../../../kb/windows/processes.md'+A+')
 and by their rows in [the re-verification index](../../../kb/re-verification.md). What the runs of
 2026-12-26 answered is [`docs/evidence/2026-12-26-low-priority`](../../evidence/2026-12-26-low-priority/README.md).
 
@@ -20,6 +23,11 @@ on nothing else; the memory of the priorities is the processes' own and goes wit
 `disk_priority.py` writes one file of 64 MiB in the folder it is given and reads and writes it for
 under half a minute, one request at a time. None of them puts load on the machine.
 
+`end_rig.py` is the one that starts BrowserAI: backgrounds and relays of the program it is given, on
+pipes with names of their own, with the browsers that are provisioned on the machine, headless, in
+session folders beside its output, and all of it in a job that ends with the rig. It opens and ends
+four browsers at a time and serves its page to them from the loopback address.
+
 ## Files
 
 | File | What it does |
@@ -30,6 +38,9 @@ under half a minute, one request at a time. None of them puts load on the machin
 | `task_priority.ps1` | What the Task Scheduler gives a program at task priorities 5 to 8 |
 | `disk_priority.py` | What Low and Very Low disk priority cost beside Normal, for small reads, for a file and mapped pages that are not in memory and for write-through writes; whether a disk priority set from outside holds for the threads a process has and for what it starts then; and the undocumented job limit. Leaves its files in the folder it was given |
 
+| `end_rig.py` | How long a session's browser takes to end: the time from a `browserai_close` and from a `browserai_destroy` to the answer, to the end of every process of the session's tree, and to a session folder that can be deleted. One line of JSON per close and destroy |
+| `ending_process.py` | What Windows says of a process that has been told to end and has not finished ending: the job's list and count, its exit code, its handle and its files |
+
 ## Run it
 
 ```
@@ -37,6 +48,8 @@ uv run --no-project python -I win_priority.py > out.json
 uv run --no-project python -I page_priority.py
 uv run --no-project python -I limit_classes.py
 uv run --no-project python -I disk_priority.py <an empty folder>
+uv run --no-project python -I ending_process.py <an empty folder>
+uv run --no-project python end_rig.py <the program> <a work folder>/end.jsonl 100 normal,low alone
 pwsh -NoProfile -File task_priority.ps1 -PythonW <path to pythonw.exe> -Out <an empty folder>
 ```
 
@@ -45,5 +58,18 @@ and took nine and a half minutes on 2026-12-26, beside other work, started at Be
 That day's first run was ended by the caller's own time limit in the nested part, which is why
 `--nested-only` exists.
 
-The files are as they ran, but for an unused parameter and an unused line taken out of
+`end_rig.py` needs a program that reads three things from the environment, planted in a build for the
+occasion and never committed: `PLANT_PRIORITY=normal`, with which `ProcessPriority.Lower` returns at
+once and `JobObject.CreateKillOnCloseAtLowPriority` makes a job without the class and without the
+disk; `PLANT_SHUTDOWN_MS`, which replaces `SessionTimes.ChildShutdown` where
+`ChildProcessOptions.DefaultShutdownTimeout` reads it; and, for the state before the repair, a switch
+that skips `ChildProcessSession.WaitForTheTreeToBeGoneAsync`, or the program of the commit before it.
+With `RIG_ONLY_DESTROY=1` a round destroys and closes nothing, which is how the two forced sets were
+made, with `PLANT_SHUTDOWN_MS=100`. Told of another program, the rig measures that one as it is. Its
+line is the wall clock's, so a round beside other work says what that work was: the eight classes were
+`FirefoxSessionTests`, `FirefoxTests`, `BrowserContainmentTests`, `SessionCloseTests`,
+`BrowserIdleTimerTests`, `CloseReasonTests`, `SandboxFlagTests` and `FirefoxRestoreTests`, once.
+
+The files are as they ran, but that `end_rig.py` took its work folder from its own place and takes it
+from its output's now, and but for an unused parameter and an unused line taken out of
 `win_priority.py` afterwards; the evidence batch says which run was made with which.

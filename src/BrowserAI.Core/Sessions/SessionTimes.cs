@@ -227,6 +227,12 @@ internal static class SessionTimes
     public static TimeSpan ChildShutdown { get; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// How long a teardown waits for every process of a child's tree to be gone once its
+    /// job is closed: 30 s. The value of <c>ChildProcessOptions.DefaultTreeEndTimeout</c>.
+    /// </summary>
+    public static TimeSpan ChildTreeEnd { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// How long asking a browser build for its headed user agent may take before
     /// BrowserAI launches with its own: 30 s. The value of <c>HeadedUserAgent.AskBound</c>.
     /// </summary>

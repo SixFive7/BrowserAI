@@ -316,6 +316,46 @@ internal static partial class BrowserProcesses
     }
 
     /// <summary>
+    /// Every process a job holds at this moment, each held open to be waited on and never to
+    /// be ended.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26 for the end of a session's tree</b>
+    /// (<c>ChildProcessSession</c>), which has to know when the last of it is gone and
+    /// cannot ask the job once its handle is closed. The pids are the job's own list, and
+    /// the job is asked about each handle once more, because a member can end between the
+    /// list and the open and its pid can go to a stranger. A process Windows does not let
+    /// this one open is not among them.
+    /// </remarks>
+    /// <param name="job">The job.</param>
+    /// <returns>The processes, which the caller owns.</returns>
+    /// <exception cref="Win32Exception">The job could not be read.</exception>
+    /// <exception cref="ObjectDisposedException">The job's handle is closed.</exception>
+    public static IReadOnlyList<HeldProcess> HoldMembersOf(JobObject job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+
+        var held = new List<HeldProcess>();
+
+        foreach (var processId in job.ProcessIds())
+        {
+            var handle = OpenProcessToWaitOn(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
+
+            if (handle.IsInvalid
+                || !job.Holds(handle)
+                || !GetProcessTimes(handle, out var created, out _, out _, out _))
+            {
+                handle.Dispose();
+                continue;
+            }
+
+            held.Add(new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle));
+        }
+
+        return held;
+    }
+
+    /// <summary>
     /// Opens a process to end it, once all three halves of its identity agree: the
     /// pid, the creation time recorded for it, and an image under a root BrowserAI
     /// owns.

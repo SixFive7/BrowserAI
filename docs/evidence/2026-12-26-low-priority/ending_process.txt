@@ -1,0 +1,8 @@
+TerminateProcess
+  running: in the job's list: True; the job's active count: 2; IsProcessInJob: True; exit code 259; handle signalled: False; the open file: refused, error 32; the mapped file: refused, error 32
+  told to end, a second ago: in the job's list: True; the job's active count: 1; IsProcessInJob: True; exit code 1; handle signalled: False; the open file: deleted; the mapped file: deleted
+  let go: in the job's list: False; the job's active count: 0; IsProcessInJob: True; exit code 1; handle signalled: True; the open file: gone already; the mapped file: gone already
+the close of its job
+  running: in the job's list: True; the job's active count: 2; IsProcessInJob: True; exit code 259; handle signalled: False; the open file: refused, error 32; the mapped file: refused, error 32
+  told to end, a second ago: the job is closed; exit code 0; handle signalled: False; the open file: deleted; the mapped file: deleted
+  let go: the job is closed; exit code 0; handle signalled: True; the open file: gone already; the mapped file: gone already

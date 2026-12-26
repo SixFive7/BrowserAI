@@ -1094,7 +1094,10 @@ before an update, and the caller's own close as anything waiting on it sees it.
 until it is answered or out of its cap, and a resume (`SessionManager`'s, before
 it tears the session down), a release and a shutdown (`LiveSession.TearDownAsync`)
 wait for it through `LiveSession.WaitForTheCloseInFlightAsync`; a destroy alone
-cuts it short (`LiveSession.CutTheCloseShort`). The caller's close is marked,
+cuts it short (`LiveSession.CutTheCloseShort`). ⚠️ *Added 2026-12-26 by addition:*
+**every teardown ends when the browser's own processes are gone, and not when Node is**
+(`ChildProcessSession.DisposeAsync`), because the delete of a destroy, the launch of a
+resume and the release of the claim on the browsers all come right after it. The caller's close is marked,
 recorded and sent in one step, `LiveSession.SendTheCallersCloseAsync`, with no
 token of the caller's, so a caller that stops waiting leaves it to finish.
 

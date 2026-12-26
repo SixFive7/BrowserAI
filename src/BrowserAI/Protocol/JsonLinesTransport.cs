@@ -706,6 +706,12 @@ internal static partial class TransportLog
     public static partial void ChildKilled(ILogger logger, string transport, int processId, TimeSpan timeout);
 
     [LoggerMessage(
+        EventId = 16,
+        Level = LogLevel.Warning,
+        Message = "{Transport}: these processes of its tree were still ending {Timeout} after they were told to: pid {ProcessIds}. A file one of them has open cannot be deleted until it is gone.")]
+    public static partial void TreeStillEnding(ILogger logger, string transport, string processIds, TimeSpan timeout);
+
+    [LoggerMessage(
         EventId = 10,
         Level = LogLevel.Warning,
         Message = "{Transport}: the standard-error callback threw and its exception was discarded.")]

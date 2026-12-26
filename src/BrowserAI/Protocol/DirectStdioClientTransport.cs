@@ -105,7 +105,7 @@ internal sealed class DirectStdioClientTransport : IClientTransport
                 TransportLog.ChildStarted(logger, Name, _options.Command, process.Id, _options.WorkingDirectory);
             }
 
-            return new ChildProcessSession(job, process, _options.StandardErrorLines, Name, _options.ShutdownTimeout, _loggerFactory);
+            return new ChildProcessSession(job, process, _options.StandardErrorLines, Name, _options.ShutdownTimeout, _options.TreeEndTimeout, _loggerFactory);
         }
         catch (Exception ex)
         {
@@ -171,6 +171,22 @@ internal sealed class ChildProcessOptions
 
     /// <summary>How long a child gets to exit after its stdin closes before it is killed.</summary>
     public TimeSpan ShutdownTimeout { get; init; } = DefaultShutdownTimeout;
+
+    /// <summary>
+    /// How long a teardown waits for every process of the child's tree to be gone once its
+    /// job is closed, unless a launch says otherwise: <b>30 s</b>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, when a destroy left a session's files behind: a process the
+    /// job's close has ended goes on ending until its outstanding disk requests are done, and
+    /// holds its files meanwhile. A hang detector: past it the teardown goes on without what is
+    /// left and the log names it. What it stands against is in
+    /// <see href="../../../kb/numbers.md">kb/numbers.md</see>.
+    /// </remarks>
+    public static TimeSpan DefaultTreeEndTimeout { get; } = SessionTimes.ChildTreeEnd;
+
+    /// <summary>How long a teardown waits for the child's whole tree to be gone.</summary>
+    public TimeSpan TreeEndTimeout { get; init; } = DefaultTreeEndTimeout;
 
     /// <summary>Invoked for each line the child writes to stderr.</summary>
     public Action<string>? StandardErrorLines { get; init; }

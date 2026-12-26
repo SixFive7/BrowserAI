@@ -425,6 +425,19 @@ internal sealed partial class JobObject : IDisposable
         return result;
     }
 
+    /// <summary>
+    /// Whether a process held open to be waited on is a member of this job, one that is
+    /// ending included.
+    /// </summary>
+    /// <param name="process">An open handle to the process being asked about.</param>
+    /// <returns><see langword="true"/> if it belongs to this job; <see langword="false"/> if it does not or Windows would not say.</returns>
+    internal bool Holds(SafeWaitHandle process)
+    {
+        var holds = IsProcessInJob(process, Handle.DangerousGetHandle(), out var result) && result;
+        GC.KeepAlive(Handle);
+        return holds;
+    }
+
     /// <summary>Whether a process belongs to any job at all.</summary>
     /// <param name="process">An open handle to the process being asked about.</param>
     /// <returns><see langword="true"/> if the process belongs to some job.</returns>
@@ -585,6 +598,14 @@ internal sealed partial class JobObject : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsProcessInJob(
         SafeProcessHandle processHandle,
+        nint jobHandle,
+        [MarshalAs(UnmanagedType.Bool)] out bool result);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsProcessInJob(
+        SafeWaitHandle processHandle,
         nint jobHandle,
         [MarshalAs(UnmanagedType.Bool)] out bool result);
 

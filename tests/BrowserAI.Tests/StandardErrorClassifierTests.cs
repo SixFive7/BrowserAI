@@ -290,6 +290,7 @@ internal sealed class StandardErrorClassifierTests
             Environment = options.Environment,
             Arguments = [.. options.Arguments, .. extra],
             ShutdownTimeout = options.ShutdownTimeout,
+            TreeEndTimeout = options.TreeEndTimeout,
             StandardErrorLines = options.StandardErrorLines,
             Name = options.Name,
         };

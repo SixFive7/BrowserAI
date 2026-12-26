@@ -70,7 +70,7 @@ internal sealed class CloseBoundsTests
     [Test]
     public async Task ATeardownWaitsOutTheCapAndTheChildsOwnEnd()
     {
-        await Assert.That(BrowserIdleTimer.CloseBudget).IsEqualTo(SessionTimes.BrowserCloseCap + ChildProcessOptions.DefaultShutdownTimeout);
+        await Assert.That(BrowserIdleTimer.CloseBudget).IsEqualTo(SessionTimes.BrowserCloseCap + ChildProcessOptions.DefaultShutdownTimeout + ChildProcessOptions.DefaultTreeEndTimeout);
 
         await Assert.That(ChildProcessOptions.DefaultShutdownTimeout).IsEqualTo(TimeSpan.FromSeconds(5))
             .Because("measured 2026-10-03 at @playwright/mcp 0.0.82, the slowest a child took to exit after its stdin closed was 1.5 s, parked on a debugger pause, and five seconds is the hang detector over it");
@@ -83,6 +83,7 @@ internal sealed class CloseBoundsTests
         };
 
         await Assert.That(launch.ShutdownTimeout).IsEqualTo(ChildProcessOptions.DefaultShutdownTimeout);
+        await Assert.That(launch.TreeEndTimeout).IsEqualTo(SessionTimes.ChildTreeEnd);
     }
 
     /// <summary>

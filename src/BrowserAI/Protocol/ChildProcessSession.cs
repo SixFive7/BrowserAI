@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Text;
 using BrowserAI.Interop;
 using BrowserAI.Sessions;
@@ -51,6 +52,13 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     private readonly LaunchedProcess _process;
     private readonly Action<string>? _standardErrorLines;
     private readonly TimeSpan _shutdownTimeout;
+    private readonly TimeSpan _treeEndTimeout;
+
+    /// <summary>
+    /// The processes of the child's tree, held open from the start of the teardown until
+    /// each has ended: a closed job can no longer be asked about them.
+    /// </summary>
+    private readonly List<HeldProcess> _tree = [];
     private readonly ILogger? _logger;
     private readonly Stream _standardInput;
     private readonly Task _standardErrorPump;
@@ -63,6 +71,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     /// <param name="standardErrorLines">Invoked for each line the child writes to stderr.</param>
     /// <param name="name">The transport's name in diagnostics.</param>
     /// <param name="shutdownTimeout">How long the child gets to exit on its own.</param>
+    /// <param name="treeEndTimeout">How long the teardown waits for every process of the tree to be gone.</param>
     /// <param name="loggerFactory">Where the session logs.</param>
     public ChildProcessSession(
         JobObject job,
@@ -70,6 +79,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         Action<string>? standardErrorLines,
         string name,
         TimeSpan shutdownTimeout,
+        TimeSpan treeEndTimeout,
         ILoggerFactory? loggerFactory)
         : base(name, JsonLinesRole.ChildFacing, loggerFactory)
     {
@@ -80,6 +90,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         _process = process;
         _standardErrorLines = standardErrorLines;
         _shutdownTimeout = shutdownTimeout;
+        _treeEndTimeout = treeEndTimeout;
         _logger = loggerFactory?.CreateLogger<ChildProcessSession>();
 
         // Read once and cached, for the same reason the exit code is: a pid
@@ -181,6 +192,24 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     internal JobObject Job { get; }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// <b>It returns once every process of the tree is gone</b>, or once
+    /// <see cref="ChildProcessOptions.TreeEndTimeout"/> has passed and the log has named what
+    /// is left. What follows a teardown needs exactly that: a destroy deletes the profile, a
+    /// resume opens it, and the release of the claim on the browsers says that nothing of the
+    /// session runs out of them.
+    /// </para>
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-26 (previously it waited for the child alone and returned with
+    /// the job's close).</i> A process that was told to end does not end before its outstanding
+    /// disk requests are done or cancelled, which Microsoft's page on <c>TerminateProcess</c>
+    /// says and why it asks for a wait on the process's handle. A browser's last process was
+    /// seen up to 2.3 s behind the child, and a destroy that deleted meanwhile answered that
+    /// something had the session's files open
+    /// (<see href="../../../kb/windows/processes.md">kb</see>).
+    /// </para>
+    /// </remarks>
     public override async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) is not 0)
@@ -204,9 +233,17 @@ internal sealed class ChildProcessSession : JsonLinesTransport
 
             _process.Dispose();
 
-            // Last, and only after the exit code has been read. Closing this
-            // handle is what terminates anything still alive in the job.
+            // What was started since the teardown began, held before the job can no
+            // longer be asked.
+            HoldTheTree();
+
+            // Only after the exit code has been read. Closing this handle is what
+            // terminates anything still alive in the job.
             Job.Dispose();
+
+            // Last: ended is not gone, and the caller is about to use what the tree
+            // held.
+            await WaitForTheTreeToBeGoneAsync().ConfigureAwait(false);
         }
     }
 
@@ -228,6 +265,10 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     /// </remarks>
     protected override async ValueTask<bool> ShutdownPeerAsync()
     {
+        // Before anything is asked to end, so that every process the browser has now is
+        // waited for, whatever the job lists once some of them are ending.
+        HoldTheTree();
+
         // Closing stdin is the graceful path and the only one upstream
         // recognises: `@playwright/mcp`'s exit watchdog hooks stdin close and
         // runs gracefullyCloseAll(). Killing first would skip it and leave
@@ -264,7 +305,9 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         // and it loses a race against anything that respawns while it walks.
         // The job has neither problem: the kernel terminates every member at
         // once, and a process created inside it mid-teardown is already a
-        // member.
+        // member. What was started since the teardown began is held first, for the
+        // wait that follows the teardown.
+        HoldTheTree();
         Job.Dispose();
 
         // Bounded, and its result is deliberately ignored: the exit code read
@@ -275,8 +318,70 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         // literal five seconds here, the same value written twice). A process
         // the kernel has been told to end is gone in milliseconds -- 37 to 40 ms
         // for the stand-in the hard-kill research of 2026-10-03 terminated -- so
-        // this is a hang detector, and one named bound serves both waits.
+        // this is a hang detector, and one named bound serves both waits. It is the
+        // child's own exit code this waits for; the rest of its tree, which took up
+        // to 2.3 s on 2026-12-26, is waited for at the end of DisposeAsync.
         _ = await _process.WaitForExitAsync(_shutdownTimeout).ConfigureAwait(false);
+    }
+
+    /// <summary>Holds open every process of the child's tree that is not held yet.</summary>
+    private void HoldTheTree()
+    {
+        IReadOnlyList<HeldProcess> members;
+
+        try
+        {
+            members = BrowserProcesses.HoldMembersOf(Job);
+        }
+        catch (Exception failure) when (failure is Win32Exception or ObjectDisposedException)
+        {
+            // The job is closed already, and what it held was held before that; or Windows
+            // would not say, and then there is nothing to wait on.
+            return;
+        }
+
+        foreach (var member in members)
+        {
+            // A handle that is held pins its pid, so the same pid is the same process.
+            if (_tree.Exists(held => held.ProcessId == member.ProcessId))
+            {
+                member.Dispose();
+            }
+            else
+            {
+                _tree.Add(member);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Waits until every held process is gone, for <see cref="_treeEndTimeout"/> in all, and
+    /// lets the handles go.
+    /// </summary>
+    /// <returns>The wait.</returns>
+    private async Task WaitForTheTreeToBeGoneAsync()
+    {
+        var waited = Stopwatch.StartNew();
+        List<int> left = [];
+
+        foreach (var member in _tree)
+        {
+            var patience = _treeEndTimeout - waited.Elapsed;
+
+            if (!await HandleWaits.WhenSignaledAsync(member, patience > TimeSpan.Zero ? patience : TimeSpan.Zero).ConfigureAwait(false))
+            {
+                left.Add(member.ProcessId);
+            }
+
+            member.Dispose();
+        }
+
+        _tree.Clear();
+
+        if (left.Count is not 0 && _logger is not null)
+        {
+            TransportLog.TreeStillEnding(_logger, Name, string.Join(", ", left), _treeEndTimeout);
+        }
     }
 
     private void CloseStandardInput()

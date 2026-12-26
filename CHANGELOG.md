@@ -486,6 +486,13 @@ more* link to its detail; nothing else depends on it.
   and so a site was asked in Windows' own language and could answer in it: in 14 of 15 resumes of a
   session with a locale of its own. BrowserAI now gives Chromium the language when it starts it.
 
+- 🐛 **Destroying a session no longer leaves files behind because its own browser was still ending.**
+  When a browser took longer than five seconds to end, BrowserAI ended it and deleted the session's
+  folder at once, while Windows was still finishing what it had asked of the disk. `browserai_destroy`
+  then answered that a number of items could not be removed because another process had them open.
+  It now waits until every process of the session is gone, for up to 30 seconds, and so do a close,
+  a resume and an update.
+
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which
   is a Firefox one or one saved as `.webm`, with its own advice to run an install command, and
