@@ -381,6 +381,9 @@ more* link to its detail; nothing else depends on it.
   PowerShell 5.1, which starts them, reads a script without a mark in the machine's own code page,
   which changes only what is not ASCII, so in ASCII text the mark does nothing. Both hooks print
   byte for byte what they printed before.
+- ✨ **The conversations page now says when each browser session was last used.**
+  **Last used** stands in a session's panel and in its row of the list: the time of the last call
+  that named the session or, for one with a window, of the last key or click in it.
 
 ### Removed
 

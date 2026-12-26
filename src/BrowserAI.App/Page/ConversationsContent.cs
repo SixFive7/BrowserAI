@@ -136,7 +136,7 @@ internal static class ConversationsContent
             {
                 _ = text.Append("|s:").Append(session.Id).Append(';').Append(session.Purpose).Append(';').Append(session.BrowserOpen).Append(';').Append(session.Headed)
                     .Append(';').Append(session.Kept).Append(';').Append(session.DrivenThrough).Append(';').Append(session.IdleCloseAt?.ToUnixTimeMilliseconds())
-                    .Append(';').Append(session.Traces.Count);
+                    .Append(';').Append(session.Traces.Count).Append(';').Append(session.LastUsedAt?.ToUnixTimeMilliseconds());
             }
         }
 
@@ -523,8 +523,11 @@ internal static class ConversationsContent
             .Append(user is { } conversation
                 ? Pick("iu-" + key, conversation.Key, conversation.Name, inline: true)
                 : PageContent.Text(session.Kept ? "No conversation: it was kept after its conversation ended." : "No conversation is connected to it now."))
-            .Append("</dd>")
-            .Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(session.Directory)).Append("</code></dd>")
+            .Append("</dd>");
+
+        AppendLastUsed(html, view, session);
+
+        _ = html.Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(session.Directory)).Append("</code></dd>")
             .Append("<dt>Size</dt><dd>").Append(PageContent.Text(SizeWords(view, session.Id))).Append("</dd>");
 
         AppendTraces(html, session);
@@ -541,6 +544,22 @@ internal static class ConversationsContent
             .Append("<div class=\"btn-row\">")
             .Append(PageContent.Button("ib-open-session-" + session.Id, "open-session", "Open folder", "btn", "folder", ("session", session.Id)))
             .Append("</div></section>\n").ToString();
+    }
+
+    /// <summary>
+    /// When a call last named the session, or the person last used its window, as a row of a
+    /// definition list.
+    /// </summary>
+    /// <remarks>
+    /// <b>A clock's time and never <i>4 minutes ago</i></b>: the page is drawn again when
+    /// something changes, and an age would go on growing between two draws.
+    /// </remarks>
+    private static void AppendLastUsed(StringBuilder html, PageView view, SessionEntry session)
+    {
+        if (session.LastUsedAt is { } at)
+        {
+            _ = html.Append("<dt>Last used</dt><dd>").Append(PageWords.When(at, view.Now)).Append("</dd>");
+        }
     }
 
     /// <summary>A session's traces as a row of a definition list, with what a trace is.</summary>
@@ -638,8 +657,11 @@ internal static class ConversationsContent
             .Append("<p class=\"sess-purpose\">").Append(PageContent.Text(session.Purpose is { Length: > 0 } purpose ? purpose : "No purpose recorded")).Append("</p>")
             .Append("<p class=\"sess-line\">").Append(PageParts.Line(session, working, now)).Append("</p>")
             .Append("<details class=\"sess-more\" id=\"").Append(PageContent.Text(fold)).Append("\"><summary id=\"").Append(PageContent.Text(fold)).Append("-s\">")
-            .Append(session.Traces.Count > 0 ? "Folder, size and traces" : "Folder and size").Append("</summary><dl>")
-            .Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(session.Directory)).Append("</code></dd>")
+            .Append(session.Traces.Count > 0 ? "Folder, size and traces" : "Folder and size").Append("</summary><dl>");
+
+        AppendLastUsed(html, view, session);
+
+        _ = html.Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(session.Directory)).Append("</code></dd>")
             .Append("<dt>Size</dt><dd>").Append(PageContent.Text(SizeWords(view, session.Id))).Append("</dd>");
 
         AppendTraces(html, session);

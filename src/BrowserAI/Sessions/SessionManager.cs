@@ -703,7 +703,8 @@ internal sealed class SessionManager : IAsyncDisposable
                 Kept: live.IsDetached,
                 DrivenBy: driving?.ClientName,
                 DrivenThrough: driving?.ClientProcessId,
-                IdleCloseAt: live.Idle?.ClosesAt);
+                IdleCloseAt: live.Idle?.ClosesAt,
+                LastUsedAt: live.LastActivity);
         })];
 
     /// <summary>

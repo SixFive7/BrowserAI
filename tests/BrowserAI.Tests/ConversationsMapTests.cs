@@ -335,6 +335,58 @@ internal sealed class ConversationsMapTests
     }
 
     /// <summary>
+    /// A session says when it was last used, in its panel and in the list, and a call that
+    /// moves nothing else on the page still sends the open tabs a new state.
+    /// </summary>
+    /// <remarks>
+    /// <b>The sessions page of 2026-09-24</b> was decided as a list of every live session with
+    /// "its client, its purpose, when it was last used, and whether a browser is open on it",
+    /// and the page said the other three. A session set never to close has no countdown a call
+    /// moves, so the moment is part of what the watch compares.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EachSessionSaysWhenItWasLastUsed()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        var recent = Now.AddMinutes(-26);
+        var earlier = Now.AddDays(-2);
+
+        SessionsSnapshot usedAt(DateTimeOffset pricing) => CensusPageSessions.Compose(
+            Now,
+            [
+                ("background", DashboardTests.Description(900, ServerDescription.Roles.Host,
+                [
+                    new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, LastUsedAt: pricing),
+                    new HeldSession(Login, "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17), LastUsedAt: earlier),
+                ])),
+                ("relay:a", DashboardTests.Description(401, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes")),
+            ],
+            []);
+
+        rig.Sessions.Snapshot = usedAt(recent);
+
+        var page = (await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions))).Body;
+        var list = page[page.IndexOf("<div class=\"list-view", StringComparison.Ordinal)..];
+
+        foreach (var (directory, moment) in new[] { (Pricing, recent), (Login, earlier) })
+        {
+            var id = CensusPageSessions.IdOf(directory);
+            var row = "<dt>Last used</dt><dd>" + PageWords.When(moment, Now) + "</dd>";
+
+            await Assert.That(PanelOf(page, "s-" + id)).Contains(row);
+
+            var fold = list[list.IndexOf($"id=\"d-sess-{id}\"", StringComparison.Ordinal)..];
+
+            await Assert.That(fold[..fold.IndexOf("</details>", StringComparison.Ordinal)]).Contains(row);
+        }
+
+        await Assert.That(ConversationsContent.Signature(usedAt(Now))).IsNotEqualTo(ConversationsContent.Signature(usedAt(recent)));
+        await Assert.That(ConversationsContent.Signature(usedAt(recent))).IsEqualTo(ConversationsContent.Signature(usedAt(recent)));
+    }
+
+    /// <summary>
     /// A session's panel says what its own processes use, its CPU and its own memory, right
     /// under its browser, and its shared memory is the one figure for all of BrowserAI,
     /// linked to where the home says it.

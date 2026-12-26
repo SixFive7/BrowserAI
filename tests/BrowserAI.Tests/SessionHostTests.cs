@@ -271,6 +271,39 @@ internal sealed class SessionHostTests
     }
 
     /// <summary>
+    /// The host says when each session it holds was last used: the last call that named it,
+    /// and no call that named another.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheHostSaysWhenEachSessionWasLastUsed()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await NewSessionsAsync(browserIdlePeriod: ShortPeriod, clock: clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var client = await rig.ConnectAsync("claude-code");
+        var used = await OpenAsync(client, sessions, "used-twice");
+        var left = await OpenAsync(client, sessions, "used-once");
+
+        await NavigateAsync(client, used);
+        await NavigateAsync(client, left);
+
+        var once = clock.GetUtcNow();
+
+        // Each call is noted before its answer goes out, so nothing here waits.
+        await Assert.That(Held(rig, used).LastUsedAt).IsEqualTo(once);
+        await Assert.That(Held(rig, left).LastUsedAt).IsEqualTo(once);
+
+        clock.AdvanceTicks(ShortPeriod.Ticks / 2);
+        await NavigateAsync(client, used);
+
+        await Assert.That(Held(rig, used).LastUsedAt).IsEqualTo(clock.GetUtcNow());
+        await Assert.That(Held(rig, left).LastUsedAt).IsEqualTo(once);
+    }
+
+    /// <summary>
     /// The host says, of every session it holds, which client drives it and through
     /// which server, and of a session whose client has gone that it is kept, with the
     /// time its idle close ends it.

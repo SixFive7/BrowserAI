@@ -12,6 +12,15 @@ limit and the second is the step between them.
 ⚠️ **Nothing here is built.** The toast and the sessions page it opens are the
 next version's work, listed in [`TODO.md`](../../../TODO.md). These are
 renderings, taken by handing Windows the XML beside each one.
+✅ *Corrected 2026-12-25 by addition:* **the toast is built, and not in this shape.**
+The maintainer's T of 2026-10-08 replaced it before it was built: four toasts with
+no timeout, a live countdown on the first, and **Install now** and **Wait for
+inactivity** in place of *Review N sessions*, *Ask me later* and the dropdown
+([the decision](../../../DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client),
+[`one-binary`](../one-binary/README.md)). The code is
+`src/BrowserAI.Core/Updates/UpdateToastContent.cs` and its neighbours, the two items
+of [`TODO.md`](../../../TODO.md) are closed, and the limit v1 found still decides the
+number of buttons.
 
 ## The limit v1 found, which is why there are three
 

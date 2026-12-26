@@ -79,12 +79,25 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).* *Added 2026-10-04:
       a close for one session the host keeps, from the sessions page, for which
       the host has no verb; the page offers none for the host itself.*
-- [ ] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
+- [x] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
       way a Start Menu click does, through the COM activator of the toast's
       design. **What to do:** build it after the tab, against
       [`docs/design/toast-2026-09-24`](docs/design/toast-2026-09-24/README.md).
       The entry point exists since 2026-10-03: `BrowserAI.exe --sessions` is a
       person's start that opens a tab on the sessions page.
+      ✅ **Done 2026-12-25 by a reading of each requirement against the code: the
+      toasts are in the tree since 2026-10-08, and nothing of this item was
+      left.** They are the four of the maintainer's T, which replaced *Review*
+      and *Ask me later*
+      ([DECISIONS](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)):
+      `UpdateToastContent`, `UpdateToasts` and `ToastActivation` in
+      `src/BrowserAI.Core/Updates/`, over the COM activator this item names. What
+      Q339 asked of *Review*, a new tab the way a Start Menu click opens one,
+      holds for the two buttons that open a page, **Install now** with `--update`
+      and **Changelog** with `--changelog`, which
+      `ToastPageStartTests.EachToastPageIsAPersonsStartForAPageOfItsOwn` and
+      `ToastActivationTests.AClickOpensItsPageOrRemembersTheWaitAndNothingElse`
+      hold.
 
 ### Still open, and the maintainer's to choose
 
@@ -378,7 +391,7 @@ is named as candidates and says so.
       `SuiteCoverageTests.TheRunStatesTheCutItGated`. The next release's six logs are the
       first to print it at a cut.*
 
-- [ ] **The update toast, and the sessions page it opens.** The decision is
+- [x] **The update toast, and the sessions page it opens.** The decision is
       [Q254](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)
       and the alternatives are at
       [`docs/design/toast-2026-09-24`](docs/design/toast-2026-09-24/README.md).
@@ -406,6 +419,33 @@ is named as candidates and says so.
       item is the toast.* The Windows toast properties that
       decide the layout are measured in
       [kb](kb/windows/notifications.md).
+      ✅ **Done 2026-12-25 by a reading of each requirement against the code and
+      the decisions after it.** One thing had never been built and is since that
+      day: *when it was last used*. The rest, one by one:
+      - **A toast for a staged update that is held**, naming what holds it:
+        built 2026-10-08. It goes up only for an update that has to wait (49 b),
+        with the holders counted by kind, sessions and conversations, and a
+        countdown: `UpdateToastContentTests.TheCountdownIsTheLongestStillRunningAndTheHoldersAreCountedByKind`,
+        `UpdateToastsTests.AnUpdateThatInstallsAtOnceRaisesNoToastBeforeTheInstalledOneAndOneThatWaitsRaisesTheReadyOne`.
+      - **How many are Codex-hosted**: the toast names the Codex conversations
+        and the terminals that need something from the person after the update
+        (H1-T a): `UpdateToastContentTests.EachReconnectNamesItsConversationAsItsTabShowsIt`.
+      - **Two buttons, a selection input and its default of six hours**: replaced
+        by the maintainer's T of 2026-10-08, **Install now** and **Wait for
+        inactivity** on a toast with no timeout:
+        `UpdateToastContentTests.TheReadyToastIsAReminderWithInstallNowAndWaitForInactivity`
+        ([DECISIONS](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)).
+      - **The page lists every live session with its client, its purpose and
+        whether a browser is open on it**: built 2026-10-03, the conversations
+        page since 2026-10-11:
+        `PageServiceTests.TheConversationsPageListsEachSessionOnceUnderItsConversationAndOffersNoClose`.
+      - **When a session was last used**: built 2026-12-25, in the session's
+        panel and in its row of the list:
+        `ConversationsMapTests.EachSessionSaysWhenItWasLastUsed`,
+        `SessionHostTests.TheHostSaysWhenEachSessionWasLastUsed`.
+      - **A close of the sessions a person selects, and its two warnings**: taken
+        off the page by the maintainer's *"17 a"* of 2026-10-10, the warnings
+        with it, because they said what a close would end.
 
 - [ ] **Candidates from the feature catalogue, and none of them is a commitment.**
       The catalogue is [kb](kb/playwright/tools-and-artifacts.md#the-surface-browserai-does-not-use----read-2026-09-24)

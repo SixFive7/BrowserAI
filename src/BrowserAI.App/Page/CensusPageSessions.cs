@@ -152,7 +152,8 @@ internal static class CensusPageSessions
             session.Kept,
             session.DrivenBy,
             session.DrivenThrough,
-            session.IdleCloseAt);
+            session.IdleCloseAt,
+            session.LastUsedAt);
 
     /// <summary>An opaque, stable name for a path.</summary>
     /// <param name="path">The path.</param>

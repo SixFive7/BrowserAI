@@ -103,6 +103,7 @@ internal sealed record ClientIdentity(string? Name, string? Title, string? Versi
 /// When its idle close ends it if no call comes first, or <see langword="null"/>
 /// for a headed session, while a call runs, and once the close has run.
 /// </param>
+/// <param name="LastUsedAt">When a call last named it, or the person last used its window.</param>
 internal sealed record HeldSession(
     string Directory,
     string? Purpose,
@@ -111,4 +112,5 @@ internal sealed record HeldSession(
     bool Kept = false,
     string? DrivenBy = null,
     int? DrivenThrough = null,
-    DateTimeOffset? IdleCloseAt = null);
+    DateTimeOffset? IdleCloseAt = null,
+    DateTimeOffset? LastUsedAt = null);
