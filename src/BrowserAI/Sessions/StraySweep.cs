@@ -766,8 +766,20 @@ internal sealed class StraySweep
                 return;
             }
 
+            // Held before it is ended, to be waited on after.
+            using var ending = BrowserProcesses.Hold(candidate.ProcessId, candidate.CreatedFileTime);
+
             if (candidate.TryTerminate(out var why))
             {
+                // ⚠️ Ended is not gone, since 2026-12-26 (previously the lock went with the
+                // request): a process is not gone until its disk requests are done, and can
+                // have its files open until then, so a session resumed meanwhile could meet
+                // the browser in its profile.
+                if (ending is not null && !await HandleWaits.WhenSignaledAsync(ending, SessionTimes.ChildTreeEnd).ConfigureAwait(false))
+                {
+                    SweepLog.StillEnding(_logger, candidate.ProcessId, SessionTimes.ChildTreeEnd);
+                }
+
                 SweepLog.Terminated(_logger, candidate.ProcessId, candidate.ImagePath, location.FullPath);
                 terminated.Add(new StrayTermination(candidate.ProcessId, candidate.ImagePath, location.FullPath));
             }
@@ -998,6 +1010,16 @@ internal static partial class SweepLog
         Level = LogLevel.Warning,
         Message = "Terminated a stray browser: pid={ProcessId} image={ImagePath} session={Directory}. Its session directory was unlocked, so nothing owned it.")]
     public static partial void Terminated(ILogger logger, int processId, string imagePath, string directory);
+
+    /// <summary>A stray that was told to end had not gone when the pass stopped waiting.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="processId">The stray.</param>
+    /// <param name="waited">How long the pass waited.</param>
+    [LoggerMessage(
+        EventId = 11,
+        Level = LogLevel.Warning,
+        Message = "The stray browser pid={ProcessId} was still ending {Waited} after it was told to. Its profile stays in use until it is gone.")]
+    public static partial void StillEnding(ILogger logger, int processId, TimeSpan waited);
 
     /// <summary>
     /// Candidates that could not be attributed to any directory.

@@ -224,6 +224,48 @@ internal sealed partial class StraySweepTests
         await WaitUntilGoneAsync(pid, created);
     }
 
+    /// <summary>
+    /// A pass that ends a browser holds that session's directory until the browser is gone,
+    /// and not until it has been told to end.
+    /// </summary>
+    /// <remarks>
+    /// A process told to end is not gone until its disk requests are done and can have its
+    /// files open until then, so a session resumed in between could meet the browser in its
+    /// profile. The stand-in for the browser is held at its end by a debugger
+    /// (<see cref="HeldAtItsEnd"/>). Watched red against the pass that let go at once.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [NotInParallel(SweepGroup)]
+    public async Task ASweepLetsADirectoryGoOnceTheBrowserItEndedIsGone()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sweep-ending");
+        using var scope = new JobObjectScope();
+
+        var session = await NewSessionDirectoryAsync(scratch, "ending");
+        var (pid, _) = await PublishAsync(scope, scratch, Path.Combine(session, SessionLayout.ProfileFolderName));
+        using var held = await HeldAtItsEnd.AttachAsync(pid, scratch.Path);
+
+        var ending = held.IsEndingAsync();
+        var pass = SweepAsync();
+
+        // A pass spares it when something else has the lock file open for an instant.
+        while (await Task.WhenAny(pass, ending) == pass && (await pass).Terminated.Count is 0)
+        {
+            pass = SweepAsync();
+        }
+
+        await ending;
+
+        var letGo = held.LetGoInAMomentAsync();
+        var swept = await pass;
+        var gone = await held.IsGoneAsync();
+        await letGo;
+
+        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(pid);
+        await Assert.That(gone).IsTrue().Because("the pass lets the directory go as it returns, and a resume may take it at once");
+    }
+
     /// <summary>R2, the first half: the pid is pinned by a handle held from detection.</summary>
     [Test]
     [NotInParallel(SweepGroup)]

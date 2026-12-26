@@ -228,7 +228,8 @@ internal static class SessionTimes
 
     /// <summary>
     /// How long a teardown waits for every process of a child's tree to be gone once its
-    /// job is closed: 30 s. The value of <c>ChildProcessOptions.DefaultTreeEndTimeout</c>.
+    /// job is closed: 30 s. The value of <c>ChildProcessOptions.DefaultTreeEndTimeout</c>,
+    /// and what a sweep's pass gives a stray it ended.
     /// </summary>
     public static TimeSpan ChildTreeEnd { get; } = TimeSpan.FromSeconds(30);
 
