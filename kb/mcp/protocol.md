@@ -815,11 +815,74 @@ how many page reads each run made, which no log records.
 copy the publish into `<scratch>\install\current\`, seed `<scratch>\claude\.claude.json`
 as onboarded, and for each step start `BrowserAI.exe --background --pipe <a name of its
 own> --data-root <scratch>\data --claude-config-dir <scratch>\claude --codex-home
-<scratch>\codex` with `C:\Windows\System32` as its working directory, where the page's
+<scratch>\codex` (*since 2026-12-26 one `--harness-home <VARIABLE>=<folder>` for each folder*) with `C:\Windows\System32` as its working directory, where the page's
 read of a project finds no person's file. Wait for the pass's line in the data root's log,
 read `.claude.json`, `config.toml` and `mcp-registration.json`, and send `browserai/stop`
 on the pipe. Between steps send `browserai/show` with the page `setup` and turn the
 switches in a BrowserAI session. About seven minutes. Never name a real home.
+
+### What one run of RegisterAI 1.0.0 costs with three apps -- measured 2026-12-26
+
+A **preview** of RegisterAI 1.0.0, `1.0.0-alpha.0.97` (`RegisterAI.exe` 3,986,944 bytes, SHA-256
+`6ff002e3f4d081b42c4243e86b3ceefe4c16e1cae42e671ca03d24b18e249844`), against Claude Code 2.1.358,
+codex-cli 0.180.0-alpha.5.1 and DeepSeek Harness 0.3.0-rc.5, on Windows 11 Pro 10.0.26300 in
+ordinary use, with every app's folder and the user profile in scratch. No run named an app.
+`[FLOATS]`
+
+| Run | End to end | Exit code |
+|---|---|--:|
+| `register` over entries as BrowserAI 2.0.0 left them in Claude Code and Codex, and none in the third | 2,095 ms | 0 |
+| `register` where no app has an entry | 2,831 and 3,045 ms | 0 |
+| `register` with nothing to change, as at a start of BrowserAI | 781 to 1,083 ms, 9 runs | 0 |
+| `register --tool-approval approve` against a deny rule of the person's | 650 to 1,358 ms, 5 runs | 0 |
+| `status` | 279 to 827 ms, 8 runs, 279 to 334 with no entry anywhere | 0 |
+| `unregister`, and again with nothing there | 1,954 to 3,575 ms, and 559 to 737 | 0 |
+| `register` while another program holds Claude Code's `settings.json` open | 731 ms | 6 |
+
+**An entry as 2.0.0 left it is kept, and its approval written**: `claude mcp add` and `codex mcp add`
+made one each with `--mcp` as its one argument, which are the arguments of today, `status` read both
+`ours` with the approval `none`, and the first `register` answered `updated` for both and `added` for
+DeepSeek Harness. The next one answered `none` for all three.
+
+**A settings file that cannot be read is exit code 6**, with the action `none`, `toolApproval` null, the
+advice `settings-not-set` and an error that names the file and says why; `status` answers 6 as well.
+The two other apps are done all the same, and the first run after the file was let go answered 0.
+**DeepSeek Harness has no setting for asking**: under `--tool-approval unset` it reads `approve`, with
+the advice `settings-not-set` and exit code 0.
+
+**Not established:** the released 1.0.0; a machine under load, for which
+[the times with 0.4.0](#with-registerai-040-on-a-busy-machine----measured-2026-12-25) are the nearest;
+and an app that does not keep what was written, which none of the three did.
+
+**Re-establish it** with a payload's `RegisterAI.exe`: point `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
+`DSH_HOME`, `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and `TMP` at empty scratch folders,
+copy any program to `<scratch>\BrowserAI.app\current\BrowserAI.exe`, and run
+`status --name browserai --owned-root <scratch>\BrowserAI.app --timeout 60 -- <that program>`, then
+`register` with ` --mcp` after the program, twice, `unregister`, twice, and between them the same with
+a deny rule for `mcp__browserai__*` in Claude Code's `settings.json` and with that file held open. Two
+minutes. Never with a folder of a person's.
+
+### What DeepSeek Harness's MCP client says of itself -- measured 2026-12-26
+
+DeepSeek Harness **0.3.0-rc.5**, the installed app's own program started by its command line without a
+window, against the published BrowserAI. **Its client calls itself `dsh-mcp-client`, version `0.0.1`**,
+both fixed in its code, so neither the name nor the version is the app's; it speaks revision
+`2026-07-28`; and it starts a server twice for a connection, once to ask its version and once for
+good. A row added to its settings while it ran started BrowserAI within 2.5 s, all 72 tools were
+listed, and BrowserAI ended when the row was taken out. `[FLOATS]`
+
+**Read in its code and not measured:** one connection serves the whole app, made before any
+conversation from the folder of its profile, and nothing it sends names a conversation; once a server
+has gone it tries ten times to start it again, after 0.5 s at first and twice as long each time up to
+30 s, about two and a half minutes in all, and then not before the app is started again.
+
+**Not established:** a call by a model in a conversation, which needs an account, and what the app's
+own window shows.
+
+**Re-establish it** with a stand-in stdio server that writes each request it is sent to a file: give it
+to the app in a scratch `DSH_HOME` as `cordis.patch.yml` names a server, start the app's program without
+a window, and read `clientInfo` in the first request. For the ten tries, end the server and note when
+each start comes.
 
 ### The same questions at codex-cli 0.180.0-alpha.5.1 -- measured 2026-12-25
 
