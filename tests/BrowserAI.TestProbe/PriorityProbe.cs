@@ -178,7 +178,7 @@ internal static partial class PriorityProbe
         var aboveLevel = Own();
         var normal = AskForClass(Normal);
 
-        return ReportAsync(reportPath, $"start {NameOf(start.PriorityClass)}, AboveNormal answered {above} {NameOf(aboveLevel.PriorityClass)}, Normal answered {normal} {NameOf(Own().PriorityClass)}");
+        return ReportAsync(reportPath, $"start {start}, AboveNormal answered {above} {NameOf(aboveLevel.PriorityClass)}, Normal answered {normal} {NameOf(Own().PriorityClass)}");
     }
 
     /// <summary>
@@ -205,7 +205,7 @@ internal static partial class PriorityProbe
     /// <returns>The class, in words.</returns>
     private static string ClassOfTheProductsJob()
     {
-        using var job = JobObject.CreateKillOnCloseAtLowPriority();
+        using var job = JobObject.CreateKillOnCloseAtLowPriority(logger: null);
 
         return NameOf(job.PriorityClass);
     }
@@ -224,6 +224,8 @@ internal static partial class PriorityProbe
     /// <returns>Zero.</returns>
     public static async Task<int> HandOverAsync(string program, string reportPath)
     {
+        // From Normal in both, as a person's start is, whatever this rig was started at.
+        BecomeNormal();
         ProcessPriority.Lower();
 
         var before = Own();

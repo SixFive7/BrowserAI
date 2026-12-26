@@ -348,8 +348,8 @@ flag.**
 
 *Added 2026-12-26.* **Forty-seven**, counted as its subdirectories, when
 [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) arrived with the requirement that
-BrowserAI and its browsers run at low priority. It holds three Python scripts, which the scan does
-not read, and one PowerShell script, which it does. None of the four carries one of the spellings
+BrowserAI and its browsers run at low priority. It holds four Python scripts, which the scan does
+not read, and one PowerShell script, which it does. None of the five carries one of the spellings
 `ProcessSelection` keys on, by a search that found them in `observe.ps1`, the positive control:
 each reads only itself and the processes it started, and the scheduled tasks it makes go by a name
 of its own. **It adds nothing to what the scan would flag.**

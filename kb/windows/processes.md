@@ -3059,7 +3059,7 @@ it.** Set to Below Normal with no privilege, on a job with `KILL_ON_JOB_CLOSE`:
 | Another process sets the member to Above Normal from outside | Success, and Below Normal |
 | A job nested in it with no limit, and one with Above Normal | Its members are Below Normal and cannot raise themselves |
 | A job nested in it with Idle | Its members are Idle: the lowest class in the chain |
-| The member sets its I/O priority to Normal | **It takes.** The job holds the class and nothing else |
+| The member sets its I/O priority to Normal | **It takes.** The limit is on the class alone; what Windows has for the disk is [below](#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26) |
 
 [Microsoft's page](https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-jobobject_basic_limit_information)
 says the first half, that processes *cannot modify their priority class*, and that with nested
@@ -3069,7 +3069,8 @@ for High and Realtime alone**: without the privilege it set a limit of Idle, Bel
 and Above Normal, and refused the other two with error 1314, `ERROR_PRIVILEGE_NOT_HELD`. A number
 that names no class, zero included, is taken as Normal. BrowserAI still counts on a Windows that
 asks for it at Below Normal: where the limit is refused, the job is made with `KILL_ON_JOB_CLOSE`
-alone (`JobObject.CreateKillOnCloseHeldAt`).
+alone, and a warning in the log says so (`JobObject.CreateKillOnCloseHeldAt`). An elevated process got the
+same answers, 1314 for High and Realtime included: its token holds the privilege, disabled.
 
 ### What the Task Scheduler gives, by the task's own priority
 
@@ -3082,8 +3083,8 @@ One scratch task per priority, run on demand and deleted:
 | 7, the scheduler's default | Below Normal | Low | **2** |
 | 8 | Below Normal | Low | 1 |
 
-So a task at 7 starts its program at the level BrowserAI wants and takes memory priority with it,
-which every process the program starts would inherit. BrowserAI's own task stays at 5 and the
+So a task at 7 starts its program at Below Normal, and takes the disk's priority and memory
+priority with it, 2 where a task at 5 gives 4, which every process the program starts would inherit. BrowserAI's own task stays at 5 and the
 program lowers itself (`SignInTask.DefinitionFor`).
 
 ### What Chromium and Firefox do with the level they are given
@@ -3092,15 +3093,16 @@ program lowers itself (`SignInTask.DefinitionFor`).
 Firefox 162.0 (Playwright's build 1588) open at the same time, headless, each on one page, through
 a relay of its own and one background, every one of the three started by a process at Normal in
 both. Each process was read at once, 5 s later, and 5 s after both sessions were resumed under a
-new background. *Before* is the tree at `79f23a48`, *after* the change of that day. `[FLOATS]` for
-both browsers.
+new background. *Before* is the tree at `79f23a48`, *after* the change of that day, in which
+BrowserAI's own processes keep the disk priority they were started with. `[FLOATS]` for both
+browsers.
 
 | Process | Before, all three times | After, all three times |
 |---|---|---|
-| BrowserAI, the background | Normal / Normal | Below Normal / Low |
-| BrowserAI, each client's server | Normal / Normal | Below Normal / Low |
+| BrowserAI, the background | Normal / Normal | Below Normal / Normal |
+| BrowserAI, each client's server | Normal / Normal | Below Normal / Normal |
 | Node with Playwright | Normal / Normal | Below Normal / Low |
-| The console host of each Node | Normal / Normal | Below Normal / Low |
+| The console host of each Node | Normal / Normal | Below Normal; its disk priority is what Node had at that moment, Low or Normal |
 | Chromium: the browser | Normal / Normal | Below Normal / Low |
 | Chromium: the GPU process | **Above Normal** / Normal | Below Normal / Low |
 | Chromium: the renderers | Normal / Normal | Below Normal / Low |
@@ -3130,11 +3132,63 @@ Firefox changed its class in any reading, before or after: each has the level it
 from outside, and the job's limit holds that call, the table's *from outside* row above.
 
 **No process of either browser changed its disk priority** in any reading, before or after, so
-inheritance carried Low to all of them. A job has no limit for it.
+inheritance carried Low from Node to all of them.
+
+**Chromium takes Below Normal for its background level**, and what was found of its use of that
+is small. `Process::GetPriority` in
+[`base/process/process_win.cc`](https://chromium.googlesource.com/chromium/src/+/refs/tags/160.0.8195.19/base/process/process_win.cc#283)
+answers `kBestEffort` for Below Normal and Idle alike. The one caller found that asks it of its
+own process on Windows is the sampling profiler, which marks its samples with it
+(`components/sampling_profiler/thread_profiler.cc`, read on the main branch on 2026-12-26). It was
+a search of a few minutes; what else follows from that level was not looked into.
+
+### Low disk priority is the disk's idle queue, and costs time with nothing queued -- measured 2026-12-26
+
+**What Windows does with it, read in Microsoft's published disk class driver**
+([Windows-driver-samples, `storage/class/classpnp`](https://github.com/microsoft/Windows-driver-samples/tree/main/storage/class/classpnp),
+its main branch on 2026-12-26): a request at `IoPriorityLow` or lower is an *idle request*, where the disk supports the
+distinction (`ClasspIsIdleRequestSupported`, `classp.h`). Low and Very Low go into one queue. It is
+served once no Normal request is outstanding and 12 ms have passed since the last one
+(`CLASS_IDLE_INTERVAL`), whoever made it, or once in 500 ms while Normal requests keep coming
+(`CLASS_STARVATION_INTERVAL`). So one Normal request now and then makes a Low one wait. The
+sample is not the driver this Windows runs; the measurement agrees with it.
+
+**Measured 2026-12-26 on Windows 11 Pro 10.0.26300, an NVMe disk, 32 processors**, on a machine in
+ordinary use whose disk traffic was not recorded, with Python 3.15.3, nothing added to its work.
+Two sets by two programs: **A** with the processors 96 % busy, **B**, which is the rig, with 89 %
+before and 71 % after. The figures of A are as noted down, its output was not kept. Times in
+milliseconds. `[FLOATS]` for the Windows build and the disk.
+
+| What | Normal, A | Low, A | Normal, B | Low, B |
+|---|---|---|---|---|
+| 600 unbuffered reads of 4 KiB: median / 90th percentile / mean | 0.149 / 0.230 / 0.174 | 0.373 / 12.767 / 2.409 | 0.133 / 0.159 / 0.160 | 0.133 / 0.182 / 0.953 |
+| 16 MiB not in the cache, two runs | 18.4 and 19.7 | 344 and 419 | 25.6 and 23.7 | 462.5 and 432.1 |
+| 300 pages of a mapped file, not in memory, two runs | 20.6 and 20.3 | 66.5 and 85.2 | 26.0 and 29.3 | 230.8 and 329.3 |
+| 50 write-through writes of 4 KiB, two runs | 9.6 and 9.3 | 11.2 and 13.7 | 9.4 and 10.1 | 42.8 and 359.5 |
+
+Very Low read like Low: a mean of 2.119 in A and 1.792 in B. The spread between the two sets is
+the point: what a Low request costs is decided by what else touches the disk. **Not measured**: a
+disk nothing else uses, a spinning one, and a whole first start of a browser.
+
+**Set from outside, it holds for the threads that are there already.** A process at Normal timed
+200 reads on its first thread, mean 0.164 ms. Its parent set the process to Low with
+`NtSetInformationProcess`, class 33: the process and both its threads said Low at once, and the
+same thread's next 200 reads took a mean of 4.527 ms, 0.162 after it was put back to Normal and
+3.567 at Low again. A process it started then said Low. This is how BrowserAI gives a child Low
+right after the start (`JobLauncher`, `JobObject.LowerTheDiskOf`).
+
+**There is no documented job limit for the disk priority, and there is an undocumented one.** The
+native headers that System Informer publishes name `JobObjectIoPriorityLimit`, class 48 of
+`NtSetInformationJobObject`. Set to Low on a job, with no privilege, it was accepted. A member that
+then asked for Normal was told that it has it, and was served as Low in three runs of four: the
+90th percentile of its reads was 13.0, 15.2 and 45.5 ms, against 0.16 to 0.66 without the limit,
+and in the fourth run, the first of set B, 0.157 like any at Normal. A reading of the member's own
+priority therefore does not show this limit. BrowserAI does not use it: no browser raises its disk
+priority today, and nothing Microsoft writes promises that it stays.
 
 ### How to re-establish it
 
-The four rigs are in
+The five rigs are in
 [`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md), and
 what they answered that day in
 [the evidence batch](../../docs/evidence/2026-12-26-low-priority/README.md). The parts BrowserAI

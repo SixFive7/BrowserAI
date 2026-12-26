@@ -50,21 +50,55 @@ internal sealed partial class JobObjectTests
 
     /// <summary>
     /// A job of the product's holds its members at Below Normal, and a Windows that refuses
-    /// that limit still gives a job that ends its members.
+    /// that limit still gives a job that ends its members, with one warning that says so.
     /// </summary>
+    /// <remarks>
+    /// <b>The refusal is Windows' own</b>: it asks for <c>SeIncreaseBasePriorityPrivilege</c>
+    /// before it sets a limit of High, error 1314, measured 2026-12-26 for an ordinary process
+    /// and for an elevated one, whose token holds the privilege switched off. A test host that
+    /// had switched it on would be given the limit, and this arm would go red there.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheProductsJobHoldsAPriorityClassAndAlwaysKillsOnClose()
     {
-        using var held = JobObject.CreateKillOnCloseAtLowPriority();
+        using var logs = new CapturingLoggerProvider();
+        var logger = logs.CreateLogger("BrowserAI");
 
-        // Windows asks for a privilege this process does not have before it sets a limit of
-        // High, error 1314 (measured 2026-12-26), so the limit is refused and the job is made
-        // without it.
-        using var refused = JobObject.CreateKillOnCloseHeldAt(PriorityProbe.High);
+        using var held = JobObject.CreateKillOnCloseAtLowPriority(logger);
 
         await Assert.That(held.LimitFlags).IsEqualTo(KillOnJobCloseAndPriorityClass);
+        await Assert.That(logs.Records.Count).IsEqualTo(0);
+
+        using var refused = JobObject.CreateKillOnCloseHeldAt(PriorityProbe.High, logger);
+
         await Assert.That(refused.LimitFlags).IsEqualTo(OnlyKillOnJobClose);
+        await Assert.That(string.Join(" | ", logs.Records.Select(record => $"{record.Level} {record.EventId.Id} {record.Message}"))).IsEqualTo(
+            "Warning 7401 Windows refused to hold what BrowserAI starts at low processor priority (error 1314), so a browser's process that raises its own priority keeps it.");
+    }
+
+    /// <summary>
+    /// A disk priority Windows refuses leaves one warning and throws nothing, and a job of the
+    /// suite's asks for none.
+    /// </summary>
+    /// <remarks>
+    /// <b>The refusal is of a handle that names no process</b>, in the place of a child's: the
+    /// launcher makes this call right after the start and goes on whatever it answers.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ADiskPriorityWindowsRefusesLeavesOneWarningAndFailsNothing()
+    {
+        using var logs = new CapturingLoggerProvider();
+
+        using var product = JobObject.CreateKillOnCloseAtLowPriority(logs.CreateLogger("BrowserAI"));
+        using var suite = JobObject.CreateKillOnClose();
+
+        suite.LowerTheDiskOf(process: 0, processId: 4711);
+        product.LowerTheDiskOf(process: 0, processId: 4711);
+
+        await Assert.That(string.Join(" | ", logs.Records.Select(record => $"{record.Level} {record.EventId.Id} {record.Message}"))).IsEqualTo(
+            "Warning 7402 Windows refused low disk priority for pid 4711 (0xC0000008), so it and what it starts keep the disk priority they were started with.");
     }
 
     [Test]

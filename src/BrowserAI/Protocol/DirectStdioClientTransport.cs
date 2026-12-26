@@ -80,7 +80,7 @@ internal sealed class DirectStdioClientTransport : IClientTransport
         // member of it: with several sessions in one process that would fuse
         // every tree together and make BrowserAI a casualty of any single
         // teardown.
-        var job = JobObject.CreateKillOnCloseAtLowPriority();
+        var job = JobObject.CreateKillOnCloseAtLowPriority(logger);
         LaunchedProcess? process = null;
 
         try

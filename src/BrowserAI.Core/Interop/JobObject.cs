@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Interop;
@@ -74,7 +75,7 @@ internal sealed partial class JobObject : IDisposable
 
     /// <summary>
     /// <c>JOB_OBJECT_LIMIT_PRIORITY_CLASS</c>: every member runs at the class the job
-    /// names, and a member that asks for another keeps it.
+    /// names, and a member that asks for another class stays at the job's.
     /// </summary>
     public const uint LimitPriorityClass = 0x00000020;
 
@@ -92,7 +93,21 @@ internal sealed partial class JobObject : IDisposable
     private const uint HandleFlagInherit = 0x00000001;
     private const int ErrorMoreData = 234;
 
-    private JobObject(SafeJobHandle handle) => Handle = handle;
+    /// <summary><c>ERROR_PRIVILEGE_NOT_HELD</c>, what Windows refuses a limit on the class with.</summary>
+    private const int ErrorPrivilegeNotHeld = 1314;
+
+    /// <summary>Whether a child started in this job is given Low disk priority.</summary>
+    private readonly bool _lowersTheDisk;
+
+    /// <summary>Where a priority Windows refused is said, or <see langword="null"/>.</summary>
+    private readonly ILogger? _logger;
+
+    private JobObject(SafeJobHandle handle, bool lowersTheDisk, ILogger? logger)
+    {
+        Handle = handle;
+        _lowersTheDisk = lowersTheDisk;
+        _logger = logger;
+    }
 
     /// <summary>
     /// Creates an unnamed job whose handle cannot be inherited, carrying
@@ -106,7 +121,7 @@ internal sealed partial class JobObject : IDisposable
     /// </remarks>
     /// <returns>The new job. Hold it for the whole life of the child tree.</returns>
     /// <exception cref="Win32Exception">Windows refused to create or configure it.</exception>
-    public static JobObject CreateKillOnClose() => Create(KillOnJobClose, priorityClass: 0);
+    public static JobObject CreateKillOnClose() => Create(KillOnJobClose, priorityClass: 0, lowersTheDisk: false, logger: null);
 
     /// <summary>
     /// Creates the same job with every member held at Below Normal processor priority, or at
@@ -124,40 +139,70 @@ internal sealed partial class JobObject : IDisposable
     /// measured 2026-12-26 for a member that asks for itself, for a child asked for at a
     /// higher class and for a process outside that sets a member's, and in a job nested
     /// inside this one whatever class that one names: Windows gives a member the lowest
-    /// class in its chain of jobs. The limit is a class and not an I/O priority, which a
-    /// job does not hold.
+    /// class in its chain of jobs.
+    /// </para>
+    /// <para>
+    /// <b>The disk priority is not a limit of the job</b>, because Windows documents none for
+    /// it. <see cref="JobLauncher"/> sets a child it starts in this job to Low right after the
+    /// start (<see cref="LowerTheDiskOf"/>), and what the child starts inherits it from there
+    /// on.
     /// </para>
     /// </remarks>
+    /// <param name="logger">Where a priority Windows refused is said.</param>
     /// <returns>The new job. Hold it for the whole life of the child tree.</returns>
     /// <exception cref="Win32Exception">Windows refused to create or configure it.</exception>
-    public static JobObject CreateKillOnCloseAtLowPriority() => CreateKillOnCloseHeldAt(ProcessPriority.ClassForAJob);
+    public static JobObject CreateKillOnCloseAtLowPriority(ILogger? logger) => CreateKillOnCloseHeldAt(ProcessPriority.ClassForAJob, logger);
 
     /// <summary>Creates a kill-on-close job that holds its members at one priority class.</summary>
     /// <remarks>
     /// <b>Containment comes first.</b> Microsoft's page for the limit says the caller needs
     /// <c>SE_INC_BASE_PRIORITY_NAME</c>, which an ordinary user does not hold, and Windows
     /// 10.0.26300 sets a limit of Below Normal without it, measured 2026-12-26. Where a
-    /// Windows does refuse the limit, the job is made with <see cref="KillOnJobClose"/>
-    /// alone: its members still inherit the level, and one that raises itself keeps what it
-    /// took, which is a worse level and not a browser that cannot start. Nothing records that
-    /// it happened.
+    /// Windows does refuse the limit for want of it, one warning says so and the job is made
+    /// with <see cref="KillOnJobClose"/> alone: its members still inherit the level, and one
+    /// that raises itself keeps what it took, which is a worse level and not a browser that
+    /// cannot start. Any other failure is thrown.
     /// </remarks>
     /// <param name="priorityClass">The class, as <c>SetPriorityClass</c> takes it.</param>
+    /// <param name="logger">Where a refusal is said.</param>
     /// <returns>The job.</returns>
-    /// <exception cref="Win32Exception">Windows refused to create it or to make it kill on close.</exception>
-    internal static JobObject CreateKillOnCloseHeldAt(uint priorityClass)
+    /// <exception cref="Win32Exception">Windows refused to create it, or refused its limits for another reason than the privilege.</exception>
+    internal static JobObject CreateKillOnCloseHeldAt(uint priorityClass, ILogger? logger)
     {
         try
         {
-            return Create(KillOnJobClose | LimitPriorityClass, priorityClass);
+            return Create(KillOnJobClose | LimitPriorityClass, priorityClass, lowersTheDisk: true, logger);
         }
-        catch (Win32Exception)
+        catch (Win32Exception refusal) when (refusal.NativeErrorCode is ErrorPrivilegeNotHeld)
         {
-            return Create(KillOnJobClose, priorityClass: 0);
+            if (logger is not null)
+            {
+                JobPriorityLog.ClassNotHeld(logger, refusal.NativeErrorCode);
+            }
+
+            return Create(KillOnJobClose, priorityClass: 0, lowersTheDisk: true, logger);
         }
     }
 
-    private static JobObject Create(uint limitFlags, uint priorityClass)
+    /// <summary>
+    /// Gives a child that was just started in this job Low disk priority, when the job is one
+    /// of the product's, and says so in the log when Windows would not.
+    /// </summary>
+    /// <remarks>
+    /// <b>A refusal does not fail the start</b>: the child runs at the disk priority it
+    /// inherited, which is a worse level and not a browser that cannot start.
+    /// </remarks>
+    /// <param name="process">The child's handle, as <c>CreateProcessW</c> gave it.</param>
+    /// <param name="processId">Its pid, for the line in the log.</param>
+    internal void LowerTheDiskOf(nint process, int processId)
+    {
+        if (_lowersTheDisk && ProcessPriority.LowerTheDiskOf(process) is not 0 and var status && _logger is not null)
+        {
+            JobPriorityLog.DiskNotLowered(_logger, processId, status);
+        }
+    }
+
+    private static JobObject Create(uint limitFlags, uint priorityClass, bool lowersTheDisk, ILogger? logger)
     {
         // NULL security attributes: the handle is not inheritable. NULL name:
         // the object is anonymous. Both are the point of this call and not
@@ -170,7 +215,7 @@ internal sealed partial class JobObject : IDisposable
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not create the job object that contains the browser tree.");
         }
 
-        var job = new JobObject(handle);
+        var job = new JobObject(handle, lowersTheDisk, logger);
 
         try
         {
@@ -546,6 +591,26 @@ internal sealed partial class JobObject : IDisposable
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetHandleInformation(SafeJobHandle hObject, out uint lpdwFlags);
+}
+
+/// <summary>What a job of the product's says of a priority Windows did not give.</summary>
+/// <remarks>
+/// <b>Added 2026-12-26</b>: either leaves a browser running at more than the level BrowserAI
+/// chose, and nothing else on the machine says so.
+/// </remarks>
+internal static partial class JobPriorityLog
+{
+    [LoggerMessage(
+        EventId = 7401,
+        Level = LogLevel.Warning,
+        Message = "Windows refused to hold what BrowserAI starts at low processor priority (error {Error}), so a browser's process that raises its own priority keeps it.")]
+    public static partial void ClassNotHeld(ILogger logger, int error);
+
+    [LoggerMessage(
+        EventId = 7402,
+        Level = LogLevel.Warning,
+        Message = "Windows refused low disk priority for pid {ProcessId} (0x{Status:X8}), so it and what it starts keep the disk priority they were started with.")]
+    public static partial void DiskNotLowered(ILogger logger, int processId, int status);
 }
 
 /// <summary>A job object handle that closes itself, and kills the job when it does.</summary>

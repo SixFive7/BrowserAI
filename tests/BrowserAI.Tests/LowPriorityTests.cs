@@ -14,15 +14,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// BrowserAI and everything it starts run at Below Normal processor priority and Low
-/// disk (I/O) priority, whatever level the program that started BrowserAI has.
+/// BrowserAI and everything it starts run at Below Normal processor priority, and what a
+/// session's browser is made of at Low disk (I/O) priority as well, whatever level the
+/// program that started BrowserAI has.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>The maintainer's requirement of 2026-12-25, in his words verbatim:</b> <i>"its
 /// product should be build such that all ai driven browsers (the entire goal of the
 /// project) and everything around them should run under low prio as part of the
-/// product."</i> The level, Below Normal and Low, is the build's choice, for his review.
+/// product."</i> The level is the build's choice, for his review, and so is that BrowserAI's
+/// own processes keep the disk priority they were started with.
 /// </para>
 /// <para>
 /// <b>Every arm starts the product from a process at Normal in both</b>
@@ -43,9 +45,9 @@ internal sealed class LowPriorityTests
 
     /// <summary>
     /// With a Chromium and a Firefox open, each through a relay of its own, every process
-    /// of the background's tree and of both relays' is at Below Normal and Low or lower:
-    /// at once, some seconds later, and again after the background was ended and started
-    /// anew.
+    /// of the background's tree and of both relays' is at Below Normal or lower, BrowserAI's
+    /// own at Normal disk priority and Node and the browsers at Low: at once, some seconds
+    /// later, and again after the background was ended and started anew.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -116,15 +118,16 @@ internal sealed class LowPriorityTests
                 .Because($"Chromium's GPU process is up {moment.Key}{Environment.NewLine}{table}");
         }
 
-        var high = readings.Where(reading => !reading.IsAStarter && !reading.Level.IsLow).ToList();
+        var wrong = readings.Where(reading => !reading.IsAStarter && !reading.IsAsDecided).ToList();
 
-        await Assert.That(high.Count).IsEqualTo(0)
-            .Because($"these run above Below Normal/Low:{Environment.NewLine}{string.Join(Environment.NewLine, high)}{Environment.NewLine}every reading:{Environment.NewLine}{table}");
+        await Assert.That(wrong.Count).IsEqualTo(0)
+            .Because($"these run at another level than was decided:{Environment.NewLine}{string.Join(Environment.NewLine, wrong)}{Environment.NewLine}every reading:{Environment.NewLine}{table}");
     }
 
     /// <summary>
-    /// A BrowserAI process puts itself at Below Normal and Low from Normal, and one that was
-    /// started lower stays where it is and holds what it starts there as well.
+    /// A BrowserAI process puts itself at Below Normal from Normal and leaves its disk
+    /// priority alone, and one that was started lower stays where it is and holds what it
+    /// starts there as well.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -134,12 +137,13 @@ internal sealed class LowPriorityTests
         using var job = JobObject.CreateKillOnClose();
 
         await Assert.That(await ProbeSaysAsync(job, scratch.Path, "lower-priority"))
-            .IsEqualTo("from Normal BelowNormal/Low with a job at BelowNormal, from Idle Idle/VeryLow with a job at Idle");
+            .IsEqualTo("from Normal BelowNormal/Normal with a job at BelowNormal, from Idle Idle/VeryLow with a job at Idle");
     }
 
     /// <summary>
-    /// A process in the job the product starts a browser's tree in keeps Below Normal when it
-    /// asks for more, and Windows tells it that it got what it asked for.
+    /// A process in the job the product starts a browser's tree in is at Low disk priority,
+    /// and keeps Below Normal when it asks for more, while Windows tells it that it got what it
+    /// asked for.
     /// </summary>
     /// <remarks>
     /// <b>The second job is the control</b>: the same probe in a job without the limit gets
@@ -150,11 +154,11 @@ internal sealed class LowPriorityTests
     public async Task AProcessInTheProductsJobCannotRaiseItself()
     {
         using var scratch = await ScratchDirectory.CreateAsync("priority-raise");
-        using var held = JobObject.CreateKillOnCloseAtLowPriority();
+        using var held = JobObject.CreateKillOnCloseAtLowPriority(logger: null);
         using var free = JobObject.CreateKillOnClose();
 
         await Assert.That(await ProbeSaysAsync(held, scratch.Path, "raise-priority"))
-            .IsEqualTo("start BelowNormal, AboveNormal answered True BelowNormal, Normal answered True BelowNormal");
+            .IsEqualTo("start BelowNormal/Low, AboveNormal answered True BelowNormal, Normal answered True BelowNormal");
         await Assert.That(await ProbeSaysAsync(free, scratch.Path, "raise-priority"))
             .EndsWith("AboveNormal answered True AboveNormal, Normal answered True Normal");
     }
@@ -195,9 +199,58 @@ internal sealed class LowPriorityTests
         using var desktop = PrivateDesktop.Create("priority-hand-over");
         using var caller = await desktop.LaunchAsync(job, Probe, ["hand-over", program, report], scratch.Path, environment);
 
-        await Assert.That(await SaidAsync(caller, report)).IsEqualTo("before BelowNormal/Low, accepted True, after BelowNormal/Low");
+        await Assert.That(await SaidAsync(caller, report)).IsEqualTo("before BelowNormal/Normal, accepted True, after BelowNormal/Normal");
         await Assert.That(await SaidAsync(null, opened)).IsEqualTo("Normal/Normal")
             .Because("what the shell starts for the person takes both levels from the process that asked it");
+    }
+
+    /// <summary>
+    /// The installer's hooks run before a start lowers itself, and everything else it can turn
+    /// out to be comes behind it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Read from <c>Main</c>'s own text</b>, because a hook's process ends inside the call
+    /// that serves it, and a hook that really ran would register the machine's clients. A hook
+    /// lasts seconds, a person waits for it, and Velopack ends one that takes too long, so it
+    /// keeps the priority the installer has.
+    /// </para>
+    /// <para>
+    /// <b>Its two controls are the two ways it can go wrong</b>: the lowering moved in front of
+    /// the hooks, and a mode that is chosen before the lowering.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheHooksKeepTheirPriorityAndEveryOtherStartLowersItself()
+    {
+        const string Hooks = "await VelopackStartup.RunAndServeLifecycleHooksAsync(";
+        const string Lowering = "ProcessPriority.Lower();";
+
+        var program = RepositoryLayout.ProductSourceFiles.Single(file => file.FullName.EndsWith(Path.Combine("src", "BrowserAI", "Program.cs"), StringComparison.OrdinalIgnoreCase));
+        var code = await RepositoryLayout.ReadCodeAsync(program);
+        var start = code.IndexOf("private static async Task<int> Main(string[] args)", StringComparison.Ordinal);
+        var main = code[start..code.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
+
+        await Assert.That(outOfOrder(main)).IsEqualTo(string.Empty);
+
+        // Moved in front of the hooks, and behind the first choice of a mode.
+        await Assert.That(outOfOrder(main.Replace(Lowering, string.Empty, StringComparison.Ordinal).Replace("args ??= [];", Lowering, StringComparison.Ordinal)))
+            .IsEqualTo("the hooks run after the lowering");
+        await Assert.That(outOfOrder(main.Replace(Lowering, "if (ServesStdio(args)) { return 0; } " + Lowering, StringComparison.Ordinal)))
+            .IsEqualTo("a start can end or choose its mode before the lowering");
+        await Assert.That(outOfOrder(main.Replace(Lowering, string.Empty, StringComparison.Ordinal))).IsEqualTo("nothing lowers the start");
+
+        static string outOfOrder(string body)
+        {
+            var hooks = body.IndexOf(Hooks, StringComparison.Ordinal);
+            var lowering = body.IndexOf(Lowering, StringComparison.Ordinal);
+
+            return lowering < 0 ? "nothing lowers the start"
+                : hooks < 0 || hooks > lowering ? "the hooks run after the lowering"
+                : body[..lowering].Contains("return ", StringComparison.Ordinal) || body[..lowering].Contains("ServesStdio(", StringComparison.Ordinal) ? "a start can end or choose its mode before the lowering"
+                : string.Empty;
+        }
     }
 
     /// <summary>Marks a copy of the probe as a program that has no console.</summary>
@@ -270,6 +323,21 @@ internal sealed class LowPriorityTests
     /// <param name="IsAStarter">Whether it is the suite's own starter, or that starter's console.</param>
     private sealed record Reading(string Moment, string Tree, int ProcessId, string What, PriorityProbe.Level Level, bool IsAStarter)
     {
+        /// <summary>
+        /// Whether it is at the level decided for what it is: BrowserAI's own processes at
+        /// Below Normal and Normal disk priority, and everything it started at Below Normal
+        /// and Low or lower.
+        /// </summary>
+        /// <remarks>
+        /// <b>A console host is asked for its class alone</b>: Windows makes Node's in Node's
+        /// first moment, which can be before BrowserAI has set Node's disk priority, and it
+        /// does no work on the disk.
+        /// </remarks>
+        public bool IsAsDecided =>
+            What.StartsWith("BrowserAI", StringComparison.OrdinalIgnoreCase) ? Level is { PriorityClass: PriorityProbe.BelowNormal, Io: PriorityProbe.IoNormal }
+            : What.StartsWith("conhost", StringComparison.OrdinalIgnoreCase) ? Level.PriorityClass is PriorityProbe.BelowNormal or PriorityProbe.Idle
+            : Level.IsLow;
+
         /// <inheritdoc />
         public override string ToString() =>
             string.Create(CultureInfo.InvariantCulture, $"{Moment} | {Tree} | {ProcessId} | {What} | {Level}{(IsAStarter ? " | the suite's starter" : string.Empty)}");

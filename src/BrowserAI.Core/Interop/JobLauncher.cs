@@ -374,6 +374,12 @@ internal static partial class JobLauncher
             // problems.
             GC.KeepAlive(job);
 
+            // Straight after the start, and before the launch returns: a child in a job of the
+            // product's goes to Low disk priority, and what it starts from here on inherits
+            // it. Its own first moment runs at the disk priority it inherited, which harms
+            // nothing. A job of the suite's changes nothing here.
+            job?.LowerTheDiskOf(information.Process, (int)information.ProcessId);
+
             if (packaged)
             {
                 // Into the job before its first instruction runs, so nothing it
@@ -655,6 +661,9 @@ internal static partial class JobLauncher
         // job's handle by value, and this keeps the object holding it alive across
         // the one call that reads it.
         GC.KeepAlive(job);
+
+        // As Start does, for the reason it gives.
+        job.LowerTheDiskOf(information.Process, (int)information.ProcessId);
 
         _ = CloseHandle(information.Thread);
 

@@ -14,7 +14,8 @@ program published from `79f23a48`, one against the program with the change.
 | Record | What it takes from here |
 |---|---|
 | [kb: processes](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26) | Every table of the entry |
-| [kb: re-verification](../../../kb/re-verification.md) | Rows 235 and 236 |
+| [kb: the disk's idle queue](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26) | Set B of its table, the child set from outside and two of the four runs with the undocumented limit |
+| [kb: re-verification](../../../kb/re-verification.md) | Rows 235 to 237 |
 
 ## Files
 
@@ -23,6 +24,8 @@ program published from `79f23a48`, one against the program with the change.
 | `win_priority.json` | The second whole run of `win_priority.py`, made with the script as it is filed. The first, about an hour and a half earlier, was ended by its caller's time limit in the nested part, which was then run alone; both gave the answers this one gives |
 | `page_priority.txt` | The run of `page_priority.py` |
 | `limit_classes.txt` | The run of `limit_classes.py` |
+| `limit_classes-elevated.txt` | The same from an elevated process, below the integrity level and the state of the privilege that `whoami` gave for it |
+| `disk_priority.txt` | The run of `disk_priority.py`, under half a minute, beside the machine's other work |
 | `task_priority.txt` | What `task_priority.ps1` wrote, one line per task priority: the class, the I/O priority and the memory priority (`page`) of the program the task started |
 | `levels-before.txt` | One line per process and moment against the program of `79f23a48`: when, whose tree, its process id, what it is, and its class and I/O priority |
 | `levels-after.txt` | The same against the program with the change |
@@ -34,4 +37,6 @@ product, and its console host, which Windows made before that process raised its
 of a test host whose arm failed at them, the second from the report the host writes beside its log,
 because a passing arm's output is not in the log. The rest of both is not kept. The four files the tasks wrote
 are joined in one, each line opening with its task priority, and the empty files that marked their
-ends are left out. So is the rig's incomplete first file.
+ends are left out. So is the rig's incomplete first file. **What was not kept**: the output of set A of the disk's
+table, a first set of the same reads and writes by another program, whose figures stand in the kb
+as they were noted down.

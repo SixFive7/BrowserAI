@@ -131,10 +131,10 @@ internal static partial class SignInTask
     /// first act (<see cref="Interop.ProcessPriority"/>). ⚠️ <i>Corrected 2026-12-26
     /// (previously "a normal-priority process, where the default 7 is below normal: the
     /// coordinator opens the configuration window when a person asks for it.")</i>: the
-    /// background opens nothing for a person, and since that day BrowserAI runs at Below Normal and
-    /// Low by its own doing. The build keeps 5, for the maintainer's review, because 7 also
-    /// gives the process memory priority 2 where Normal is 5, which every browser would
-    /// inherit and which is more than the level chosen, measured that day.
+    /// background opens nothing for a person, and since that day BrowserAI puts itself at
+    /// Below Normal. The build keeps 5, for the maintainer's review, because 7 also gives the
+    /// process Low disk priority, and memory priority 2 where 5 gives 4, which every browser
+    /// would inherit and which is more than the level chosen, measured that day.
     /// </para>
     /// <para>
     /// <b>The user is named by SID</b> in the trigger and the principal, the SID of

@@ -675,7 +675,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         // Assigned here and not as a property initialiser, which cannot see
         // the payload. An object initialiser still replaces it, which is what
         // makes it a seam.
-        StartInstaller = (browser, root) => NodeInstallerRun.StartAsync(_payload, browser, root);
+        StartInstaller = (browser, root) => NodeInstallerRun.StartAsync(_payload, browser, root, _logger);
         PruneRevisions = async browser => _ = await RevisionPrune.RunAsync(
             BrowsersDirectory,
             await ManifestAsync().ConfigureAwait(false),
@@ -2375,8 +2375,9 @@ internal sealed class NodeInstallerRun : IInstallerRun
     /// <param name="payload">Where <c>node.exe</c> and <c>cli.js</c> live.</param>
     /// <param name="browser">The family to install.</param>
     /// <param name="browsersDirectory">The absolute browsers root.</param>
+    /// <param name="logger">Where a priority Windows refused is said.</param>
     /// <returns>The running installer.</returns>
-    public static async Task<IInstallerRun> StartAsync(PayloadLayout payload, string browser, string browsersDirectory)
+    public static async Task<IInstallerRun> StartAsync(PayloadLayout payload, string browser, string browsersDirectory, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(browsersDirectory);
@@ -2387,7 +2388,7 @@ internal sealed class NodeInstallerRun : IInstallerRun
             return DownloadDirectory(browsersDirectory, browser);
         }).ConfigureAwait(false);
 
-        var job = JobObject.CreateKillOnCloseAtLowPriority();
+        var job = JobObject.CreateKillOnCloseAtLowPriority(logger);
 
         try
         {

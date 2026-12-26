@@ -175,18 +175,19 @@ internal static partial class Program
     /// it (<see cref="App.Program.ClearTheInstallersOwnVariables"/>).
     /// </para>
     /// <para>
-    /// ⚠️ <b>And before the hooks, this process lowers itself, since 2026-12-26</b>
-    /// (<see cref="ProcessPriority.Lower"/>): it is the first thing any BrowserAI does, so a
-    /// background, a client's relay, a hook, a person's start and everything they start are
-    /// at Below Normal and Low whatever started this process.
+    /// ⚠️ <b>Straight behind the hooks this process lowers itself, since 2026-12-26</b>
+    /// (<see cref="ProcessPriority.Lower"/>): a background, a client's relay, a person's start
+    /// and every other mode are at Below Normal processor priority whatever started this
+    /// process. <b>A hook keeps the priority the installer gave it</b>, and so does the
+    /// RegisterAI it starts: it lasts seconds, a person waits for it, and Velopack ends one
+    /// that takes longer than its 15 to 60 s. What a hook starts that lives on as BrowserAI is
+    /// a process of its own and lowers itself here.
     /// </para>
     /// </remarks>
     /// <param name="args">The command line.</param>
     /// <returns>The exit code of the job the arguments named.</returns>
     private static async Task<int> Main(string[] args)
     {
-        ProcessPriority.Lower();
-
         args ??= [];
 
         var firstRun = VelopackStartup.StartedByTheInstaller();
@@ -197,6 +198,9 @@ internal static partial class Program
         // is what establishes. Each mode replays them into its log.
         var velopack = new List<(VelopackLogLevel Level, string Message, Exception? Failure)>();
         await VelopackStartup.RunAndServeLifecycleHooksAsync(args, (level, message, failure) => velopack.Add((level, message, failure))).ConfigureAwait(false);
+
+        // No hook gets here: its process ended in the call above.
+        ProcessPriority.Lower();
 
         App.Program.ClearTheInstallersOwnVariables();
 
