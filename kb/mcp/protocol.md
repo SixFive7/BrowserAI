@@ -852,7 +852,9 @@ the advice `settings-not-set` and exit code 0.
 
 **A second preview the same day, `1.0.0-alpha.0.98`** (3,995,648 bytes, SHA-256
 `5717a82df6050c0e468b0231ca3322bd5729f754fdcf232dd864ad9c6d7df096`), rewrote the text of the errors and
-advices and changed no key, action, code or exit code. The same runs, once each, gave the same answers:
+advices. All but two of the runs above, the one with no
+entry anywhere and the one against a deny rule, were taken again, once each, with the same actions,
+codes and exit codes:
 `register` over the entries of 2.0.0 in 1,827 ms, the next in 978, `status` in 286 to 1,033,
 `unregister` in 2,037 and again in 638, and exit code 6 with Claude Code's `settings.json` held open.
 
