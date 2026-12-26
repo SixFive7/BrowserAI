@@ -80,6 +80,22 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       whichever is longer. *Corrected 2026-10-04 by addition: the levers are
       answered and done, Q376 a built, Q377 e and Q378 a needing no code, see
       [DECISIONS](DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it).*
+      *Added 2026-12-26 by addition:* **the arm is built, and the measurement is what is
+      left.** Three demands of the text above lost their subject on 2026-10-08: the server a
+      client starts is a relay, which starts nothing and never asks for the task, and the
+      background is resident, so neither a tab nor a session decides how long it stays
+      ([S](docs/design/one-binary/README.md#s-the-background-is-resident)); and the
+      real-installer arms may start a background through the scheduler, by D14 b
+      ([D14](docs/design/one-binary/README.md#d14-the-real-scheduler-test-inside-the-suite-or-a-rig)).
+      `RealInstallerTests.ASessionGoesFromOneRealClientToTheNextWithItsPageStillLoaded`
+      installs the suite's pack, runs its sign-in task and hands one session from a real
+      Claude Code that finishes to a real Codex that is closed, to a Claude Code killed in
+      the middle of a turn and to a Codex that is killed, each through the server the install
+      registered, and each finds in the page's own memory the value the one before it left.
+      **What to do:** take the measurement of the cold path and of a Codex thread's first
+      request with [the rig](docs/probes/2026-12-26-sign-in-to-first-call/README.md), on a
+      machine that is not busy with something else, and put what the figures mean in the
+      hazard row.
 - [ ] **The browser tab, Q315 a: what is left.** Built on 2026-10-03, in
       `src/BrowserAI.App/Page/`: the listener, its gate and its token, the
       coordinator's minute, the newest tab winning, the status page with its

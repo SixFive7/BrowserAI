@@ -8,15 +8,13 @@ BrowserAI's background starts at the same moment as the client, which is what a 
 that reopens an editor does; how soon the server a client starts answers the handshake
 and the tool list with no background at all; and when a Codex thread's first model
 request goes out, counted from the start of the BrowserAI it started, and whether
-BrowserAI's tools are in it. Cited by
-[the kb entry](../../../kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26),
-by [the re-verification index](../../../kb/re-verification.md) and by
+BrowserAI's tools are in it. It is owed to
 [the hazard index](../../../HAZARDS.md#hazard-index)'s row on a Codex thread's first turn.
-What the runs of 2026-12-26 wrote is
-[`docs/evidence/2026-12-26-sign-in-to-first-call`](../../evidence/2026-12-26-sign-in-to-first-call/README.md).
+Written 2026-12-26 and run once that day over one run of the cold path, as a check of the
+rig and not as a measurement.
 
-**What it touches.** **It installs the suite's own pack, `BrowserAI.app.test`, and
-takes it off again.** For as long as it runs there is an Add/Remove entry under that id, a
+**What it touches.** It installs the suite's own pack, `BrowserAI.app.test`, and
+takes it off again. For as long as it runs there is an Add/Remove entry under that id, a
 sign-in task named after it, the scratch install's folder on the user's `PATH`, a Start
 Menu shortcut and the pack's activator class, exactly what
 `RealInstallerTests` leaves for the length of an arm. It takes `.work/installer.lock`
