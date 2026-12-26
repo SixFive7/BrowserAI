@@ -162,6 +162,14 @@ M:System.Diagnostics.Process.WaitForExit(System.Int32);Never WaitForExit, any ov
 ; inside the product's synchronous delete callback, which runs under its lock,
 ; to watch a second thread contend for it.
 ;
+; ADDED 2026-12-26 BY ADDITION, for the maintainer's review, one wait this list
+; cannot see: the suite's probe waits in WaitForDebugEvent
+; (tests/BrowserAI.TestProbe/EndingProbe.cs), on a thread made for it and never
+; on a worker. Windows gives the events of a process that is debugged to the
+; thread that attached to it alone, through that one call, and has no form of it
+; that can be awaited. It holds a process at its end, for the arms that see a
+; teardown and a sweep wait for one.
+;
 ; NEVER READ OR WRITE A FILE SYNCHRONOUSLY -- the maintainer's decision 63, in
 ; his words verbatim: "convert disk writes as well. Some users have slow
 ; spinning rust." Reads are converted with the writes, for the same disks.

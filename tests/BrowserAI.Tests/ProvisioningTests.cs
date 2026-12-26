@@ -674,13 +674,13 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// An unpacking that goes on writing for the 42 minutes a busy disk can make of it is not
-    /// stopped by the product's own caps.
+    /// An unpacking that goes on writing for 42 minutes, the worst that was reckoned for a busy
+    /// disk, is not stopped by the product's own caps.
     /// </summary>
     /// <remarks>
     /// The installer runs at Low disk priority since 2026-12-26, and Windows serves such a
-    /// request once in 500 ms while other programs keep the disk busy: 331 MB at 64 KiB a
-    /// request. Watched red against the ten minutes the cap was. The clock is the arm's own, a
+    /// request once in 500 ms while other programs keep the disk busy: 331 MB, none of it in
+    /// memory, at an assumed 64 KiB a request. Watched red against the ten minutes the cap was. The clock is the arm's own, a
     /// minute a look, and stands still from the 42nd look until the installer has ended, so
     /// how long that takes decides nothing.
     /// </remarks>

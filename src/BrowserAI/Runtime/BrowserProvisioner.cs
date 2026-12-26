@@ -214,8 +214,9 @@ internal sealed record ProvisioningTimers
     /// magnitude of headroom", and "there is no slow-but-working case for it to
     /// punish"). There is one since the installer runs at Low disk priority: while
     /// other programs keep the disk busy, Windows serves such a request once in
-    /// 500 ms, and at 64 KiB a request the archive of 331 MB takes 42 minutes to
-    /// read. Reasoned from the driver's figures and not measured. Past the cap
+    /// 500 ms. The worst that was reckoned is 42 minutes, for the archive of 331 MB
+    /// read from the disk and not from memory in requests of 64 KiB, an assumed
+    /// size; nothing of it was measured. Past the cap
     /// everything is thrown away and the next call downloads it again, so a cap
     /// that is too near never lets such a machine have a browser.
     /// </para>
