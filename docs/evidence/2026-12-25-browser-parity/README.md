@@ -29,6 +29,7 @@ rig's certificate, `again` the second start on the same profile, `outcome` how t
 | `par6/` | Chromium from the timed run of `visible.py`, a third round, taken with 6.7 GB of memory left for the machine to hand out: the same differences. In `chromium-window-1` `identity` holds the browser's own language and zone and `later` the session's: `identity` is of the tab the resume brought back, as said below |
 | `par7/` | Sessions and the tabs a resume brings back, kept apart: two rounds of a session with a window and one of a hidden one per family, a plain start of each, and `chromium-window-resumes`, `chromium-window-resumes-lang` and `firefox-window-resumes`, one session closed and resumed or one profile restarted again and again. `atStart` is what the page's first script read, `restored` what each page brought back read, and `times` how old a page was, in milliseconds, when it sent each group |
 | `par8/` | The same session and profile over a page the browser may not keep, `chromium-window-resumes-asked`, and with `--accept-lang` alone, `chromium-window-resumes-accept`. `outcome.asked` is the `Accept-Language` of each request, the first page's and then one per tab brought back |
+| `par9/` | After the change of 2026-12-26, a BrowserAI that gives Chromium the session's language with `--accept-lang` and converts the machine's zone with its region: two rounds of a Chromium session with a window, a hidden one and a Firefox one, and `chromium-window-resumes` and `chromium-window-resumes-asked` again |
 | `par1/` | Two files of the first run, for two readings alone: the other Chromium session whose `identity` holds another language than its request carried, and the plain Firefox's canvas. ⚠️ **Its Chromium JA4 is not to be used**: the rig still counted a reserved value Chromium puts among its signature algorithms, which is new for every connection |
 | `row152/` | `compared.json`: the arms of row 152 pair by pair, and against those of 2026-10-04. The two that start Chrome with nothing driving it were not read within their 45 s |
 
@@ -54,7 +55,7 @@ rig's certificate, `again` the second start on the same profile, `outcome` how t
 ## What was changed and what was left out
 
 - `%USERPROFILE%` stands for the home folder, `<tree>`, `<scratch>` and `<repository>` for the
-  folders the run worked in, and `<region locale>`, `<zone, world>`, `<zone, region>`,
+  folders the run worked in, and `<region locale>`, `<region language>`, `<zone, world>`, `<zone, region>`,
   `<interface language list>`, `<GPU>` and `<this network>` for what the machine gave.
 - The list of fonts found is a count and a digest, and a date and a number in the machine's own
   form are named by the locale they are in.

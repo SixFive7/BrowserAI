@@ -303,8 +303,8 @@ on Chromium to the last reading.
 |---|---|---|---|
 | TLS, JA4 | `t13d1518h2_8daaf6152771_4980c97edce0` | `t13d1517h2_8daaf6152771_cb7bf5808d99` | **Different by one extension**, 4832, which the main branch of BoringSSL named `server_padding` on 2026-12-26; ciphers, groups, signature algorithms and key shares are the same. JA3 is new for every connection in both, because Chromium shuffles its extensions |
 | HTTP/2 opening | Settings, window update, priority, order of the pseudo-headers | The same | Same, but for the place of `accept-language` among the headers |
-| `Accept-Language`, `navigator.languages` | The list Chromium has for its own interface language, which is that of Windows, each after the first with a `q` | The locale of the machine's region alone, without a `q` | **Different**, and `Accept-Language` stands before `Accept` where a plain browser puts it after `Accept-Encoding`. A session's service worker script is fetched with the plain list, so one session sends both |
-| Time zone, date and number formats | The zone of the machine's region | The zone Windows' name maps to without a region; formats of the region's locale | **Different where the two mappings differ**, below |
+| `Accept-Language`, `navigator.languages` | The list Chromium has for its own interface language, which is that of Windows, each after the first with a `q` | The locale of the machine's region alone, without a `q` | **Different**, and `Accept-Language` stands before `Accept` where a plain browser puts it after `Accept-Encoding`. A session's service worker script is fetched with the plain list, so one session sends both. *Since 2026-12-26, with `--accept-lang`*: that script is fetched with the session's own locale and its language after it with a `q`, 3 of 3 sessions |
+| Time zone, date and number formats | The zone of the machine's region | The zone Windows' name maps to without a region; formats of the region's locale | **Different where the two mappings differ**, below. *Since 2026-12-26 the zone is the same*, 3 of 3 sessions; the formats are still the region's |
 | User agent, client hints, `webdriver` | `webdriver` `false` | The same | Same, high-entropy hints included |
 | Global names of the page | 1,239 on `window`, 84 on `navigator`, 313 on `document` | 1,243, 83 and 314 | **Different**: a session has WebMCP (`document.modelContext`, `ModelContext`, `Tool`, `ToolActivatedEvent`, `ToolCancelEvent`) and lacks `navigator.globalPrivacyControl`, which reads `false` in the plain browser |
 | `permissions.query`, 22 readings | `prompt` or `granted` | `denied`, but `clipboard-read` `granted` and `storage-access` `prompt` | **Different in 20 of 22**, `Notification.permission` `denied` among them |
@@ -360,7 +360,7 @@ Playwright's own Firefox build, started plainly and through a session:
 | TLS, JA4; HTTP/2 opening | `t13d1517h2_8daaf6152771_3cbfd9057e0d` | The same | Same |
 | `navigator.webdriver` | `true` | `true` | Same: this build says so however it is started |
 | Language and formats, header included | `en-US,en;q=0.9` | The region's locale alone | **Different**; the header order is the same |
-| Time zone | The zone of the machine's region | The zone without a region | **Different**, as on Chromium |
+| Time zone | The zone of the machine's region | The zone without a region | **Different**, as on Chromium. *Since 2026-12-26 the same*, 1 of 1 |
 | Global names | 1,033 on `window`, 59 on `navigator` | 1,035 and 60 | **Different**: WebMCP (`navigator.modelContext`, `ModelContext`, `ModelContextClient`) |
 | Autoplay | `disallowed`, audio context `suspended` | `allowed`, `running` | **Different** |
 | Window | 1280x915 inside | 1920x1080 inside, on the monitor's real screen | **Different** |
@@ -389,6 +389,45 @@ another name than the world's, and 170 regions have at least one: `W. Europe Sta
 and `Europe/Brussels` in Belgium; `GMT Standard Time` is `Europe/London`, and `Europe/Dublin` in
 Ireland. For these three the clock is the same at every hour looked at, one in six from 2020 to
 2029, and only the name differs; the other pairs were not compared.
+
+**Since 2026-12-26 BrowserAI converts with the region**, `RegionInfo.CurrentRegion`, so a session's
+default zone has the name both browsers give it when started plainly. That it is the same region is
+read and not measured, because a machine whose country and locale agree cannot tell the two apart:
+.NET 11 and the ICU of both browsers ask Windows the same thing, `GetUserGeoID(GEOCLASS_NATION)` and
+then `GetGeoInfo` for its two letters, and `wintz.cpp` is one and the same file at Chromium
+160.0.8195.19 and on Firefox's release branch of 162.0.3. They part where no country is set or .NET
+has no culture for it: .NET then takes the locale's region and ICU the world's name. A machine that
+has Windows' switch for daylight saving time turned off reads `Etc/GMT-1` or its like in a browser,
+which this conversion does not give; read, and not tried.
+
+### A zone name Playwright's Firefox refuses ends the launch
+
+Measured 2026-12-26 at `firefox-1588` and `chromium-1259`, over every name the conversion can give a
+machine with Windows' ICU 72: 331 names, 143 zones by 244 regions. `[FLOATS]` **Chromium took all of them and
+Firefox refused 15**: `Africa/Asmera`, `America/Buenos_Aires`, `America/Coral_Harbour`,
+`America/Godthab`, `America/Indianapolis`, `Asia/Calcutta`, `Asia/Katmandu`, `Asia/Rangoon`,
+`Asia/Saigon`, `Atlantic/Faeroe`, `Europe/Kiev`, `Pacific/Enderbury`, `Pacific/Johnston`,
+`Pacific/Ponape` and `Pacific/Truk`. Playwright's part of that Firefox accepts a zone only when
+`Intl.supportedValuesOf("timeZone")` holds it (`TargetRegistry.js`, `setTimezoneOverride`), and that
+list has one current name per zone, `Asia/Kolkata` and `Europe/Kyiv`. `firefox-1553` has the same
+line. A name it does not hold ends the launch: a session with `Asia/Calcutta` or `Europe/Kiev`
+answered its first browser call with *"async initializeServer: Protocol error
+(Browser.setTimezoneOverride): Invalid timezone ID"*, and `Europe/Amsterdam` and `UTC` opened.
+To take it again: hand each name `TryConvertWindowsIdToIanaId` gives, over every Windows zone and
+region, to `browser.newContext({ timezoneId })` of the payload's `playwright-core`, one browser per
+family, about four minutes together.
+
+Seven of the 15 were the default of a machine before the region was part of the conversion: the
+zones of India, Nepal, Myanmar, Argentina, Greenland and Indiana, and the one that Finland, the
+Baltic states, Ukraine and Bulgaria share. So BrowserAI writes no `timezoneId` for a Firefox session
+in the machine's own zone, whose browser is in it already, and a Chromium session keeps the key. A
+machine set to UTC was never one of them: .NET gives `UTC` there. A caller who names one of the
+older names for another machine's zone in a Firefox session is refused as before.
+
+**`TZ` in the browser's environment is no way to set the zone.** With `TZ=Asia/Tokyo` a page and a
+worker in both families, started plainly, read the machine's own zone, one start each with it and one without,
+while the payload's `node` took it. Firefox's source on Windows takes ten short names from it, `UTC`
+and `PST8PDT` among them, and no `Area/City` one.
 
 ### What came up beside the question
 
@@ -421,6 +460,13 @@ Ireland. For these three the clock is the same at every hour looked at, one in s
   `accept-lang` does, and its ICU asks Windows alone. Nor can the tab be held back that way:
   a launch with a profile waits for a first page, so `--no-startup-window` would leave it waiting; that was
   read and not tried. An open row of the [hazard index](../../HAZARDS.md#hazard-index).
+  ✅ **Since 2026-12-26 every Chromium launch carries `--accept-lang` with the session's locale**, and
+  the same session was closed and resumed again through BrowserAI, fifteen times over each page: all 15
+  tabs that asked again asked with `ja-JP,ja;q=0.9`, and all 30 first scripts read `ja-JP` as their language.
+  The `Intl` locale and the zone were still the machine's in 4 of 15 and, from the cache, in 2 of 15.
+  In three sessions of default settings, resumed once each, the tab brought back read language, `Intl`
+  locale and zone as the session has them, where the language was wrong in all three before; the zone
+  no longer can be, because the [default is the browser's own](#the-time-zone-and-why-it-can-differ).
   *Corrected 2026-12-26 (previously "In 2 of 13 Chromium sessions with a locale of their own, a page read
   the browser's own language when it started, and the session's a while later, without being loaded again",
   of the session's first page): the rig wrote the readings of the tab brought back over those of the

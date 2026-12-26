@@ -95,7 +95,9 @@ close and resume one session, or restart the payload's own child on one profile,
 eight, with a language and a zone of their own, and `outcome.restored` holds what the first script of
 the page read each time. `-asked` does it over a page the browser may not keep, so that the tab asks
 for it again, and `outcome.asked` holds the `Accept-Language` of each request, the first page's first.
-The switches `-lang` and `-accept` add are the rig's, and no session carries them.
+The switches `-lang` and `-accept` add are the rig's. *Corrected 2026-12-26 (previously "and no session
+carries them")*: every Chromium session carries `--accept-lang` with its own locale since that day, and `--lang` is still the
+rig's alone.
 
 **Two rounds of one arm come first.** A reading that differs between them cannot tell two arms
 apart, and `compare.py` counts it as varying by itself. Extension order in Chromium's hello is one

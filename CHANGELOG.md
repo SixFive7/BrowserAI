@@ -463,7 +463,7 @@ more* link to its detail; nothing else depends on it.
   seconds is restarted. If no page opens after that box, a last one says so and names the log.
   And a start made while BrowserAI is being updated no longer starts it in the middle of the
   update.
-- 🐛 **A Firefox session with default settings now opens its pages on machines set to the time of India or Finland.**
+- 🐛 **A Firefox session with default settings now opens its pages on a machine in India or Finland.**
   Every session's browser is started in the machine's own time zone, under the name Windows'
   conversion gives it, and Playwright's Firefox refuses a name that Firefox itself does not list:
   `Asia/Calcutta`, where Firefox has `Asia/Kolkata`. Every browser call in such a session failed

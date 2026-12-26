@@ -39,7 +39,8 @@ internal sealed class SessionTimeZoneTests
     /// <b>The names are those of Unicode's <c>windowsZones</c>, which Windows' ICU and the
     /// browsers' read</b>, written here and derived from nothing in the product. The last three
     /// are the ways back to the world's name: a region with no name of its own, no region at
-    /// all, and letters that are no region.
+    /// all, and letters that are no region. A Windows whose ICU has moved on to a newer name,
+    /// <c>Asia/Kolkata</c>, turns a pair red, and then it is the pair that changes.
     /// </remarks>
     /// <param name="windowsId">The Windows zone.</param>
     /// <param name="region">The region, or <see langword="null"/>.</param>
