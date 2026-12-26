@@ -535,6 +535,13 @@ internal static class BrowserConfiguration
     /// silently does nothing.
     /// </para>
     /// <para>
+    /// ⚠️ <i>Added 2026-12-26 by addition</i>: naming it has an effect after all,
+    /// because a grant refuses every permission it does not name. With this list
+    /// <c>clipboard-write</c> and six others a plain Chromium grants without asking
+    /// read <c>denied</c>, measured at Chrome for Testing 160.0.8195.19
+    /// ([kb](../../../kb/chromium/fingerprinting.md#what-came-up-beside-the-question)).
+    /// </para>
+    /// <para>
     /// ⚠️ <b>CHROMIUM ONLY, and this is measured, not assumed.</b>
     /// Firefox does not know the permission at all: a context created with it
     /// fails at <c>initializeServer</c> with <c>Unknown permission:

@@ -397,6 +397,12 @@ Ireland. For these three the clock is the same at every hour looked at, one in s
   established, and it is an open row of the [hazard index](../../HAZARDS.md#hazard-index). It did not
   come back in twenty-one pages of one session, half opened by address and half by a click, nor in
   twenty-one of a Firefox session or in the six other Firefox sessions.
+- ⚠️ **Granting `clipboard-read` turns seven other permissions from `granted` into `denied`**, for a
+  page of a Chromium session: `clipboard-write`, `accelerometer`, `gyroscope`, `magnetometer`,
+  `background-sync`, `payment-handler` and `screen-wake-lock` read `granted` in the plain browser
+  and in the payload's child without the key. So a page's own copy button may be refused in a session.
+  That was not tried, because a copy that went through would have replaced what the person at the
+  machine had on the clipboard.
 - **Two remarks in `BrowserConfiguration` said what a Chromium does without `locale` and without
   `timezoneId`, and neither holds at 160.** It does not fall back to `en-US` whatever the machine is,
   and an absent zone gives the zone's name and not only its offset; both are corrected there. The
