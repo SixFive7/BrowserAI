@@ -53,7 +53,7 @@ internal static class RegistrationProbe
         await using var follower = new SettingsFollower(imagePath, new SharedRegisterAi(shared, Who), dataRoot, "BrowserAI.app.scratch", "9.9.9", logger, new TimersAtOnce());
 
         var outcome = what is CodexOff
-            ? await follower.ChangeAsync(settings => settings.With(RegistrationClient.Codex, on: false))
+            ? await follower.ChangeAsync(settings => settings.With(SharedRegisterAi.Codex, on: false))
             : await follower.FollowAfterStartingAsync();
 
         await logger.WrittenAsync();
@@ -116,7 +116,7 @@ internal static class RegistrationProbe
 
 /// <summary>
 /// A RegisterAI whose entries are files in a folder, so that two processes change the same
-/// ones, and whose changing runs can be held until the arm lets them go.
+/// ones, and whose changing runs can be held until the arm lets them go. It knows two apps.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -132,6 +132,15 @@ internal static class RegistrationProbe
 /// <param name="who">Which process this is, for the files that name it.</param>
 internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
 {
+    /// <summary>Claude Code's id.</summary>
+    public const string ClaudeCode = "claude-code";
+
+    /// <summary>Codex's id.</summary>
+    public const string Codex = "codex";
+
+    /// <summary>The apps it knows, by id and name.</summary>
+    private static readonly (string Id, string Name)[] Knows = [(ClaudeCode, "Claude Code"), (Codex, "Codex")];
+
     /// <summary>The longest a held run waits: a backstop, never a bound a test waits on.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(30);
 
@@ -217,10 +226,10 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
         var verb = arguments[0];
         var separator = arguments.ToList().IndexOf("--");
         var command = separator >= 0 ? arguments[separator + 1] : null;
-        var asked = arguments.Where((_, index) => index > 0 && arguments[index - 1] is "--client").ToList();
+        var asked = arguments.Where((_, index) => index > 0 && arguments[index - 1] is "--harness").ToList();
         var results = new JsonArray();
 
-        foreach (var client in RegistrationClient.All.Select(client => client.ToolId).Where(client => asked.Contains("all") || asked.Contains(client)))
+        foreach (var (client, name) in Knows.Where(app => asked.Count is 0 || asked.Contains(app.Id)))
         {
             var before = await EntryAsync(shared, client);
 
@@ -228,8 +237,9 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
             {
                 var status = Described(before);
 
-                status["client"] = client;
-                status["clientPath"] = $@"C:\fake\clients\{client}.exe";
+                status["harness"] = client;
+                status["harnessName"] = name;
+                status["harnessPath"] = $@"C:\fake\clients\{client}.exe";
                 status["config"] = $@"C:\fake\profile\{client}";
                 status["advice"] = new JsonArray();
                 status["error"] = null;
@@ -248,12 +258,14 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
 
             results.Add(new JsonObject
             {
-                ["client"] = client,
-                ["clientPath"] = $@"C:\fake\clients\{client}.exe",
+                ["harness"] = client,
+                ["harnessName"] = name,
+                ["harnessPath"] = $@"C:\fake\clients\{client}.exe",
                 ["config"] = $@"C:\fake\profile\{client}",
                 ["before"] = Described(before),
                 ["action"] = (verb, before) switch { ("register", null) => "added", ("register", _) => "none", (_, null) => "none", _ => "removed" },
                 ["after"] = Described(await EntryAsync(shared, client)),
+                ["ran"] = new JsonArray(),
                 ["said"] = null,
                 ["advice"] = new JsonArray(),
                 ["manual"] = null,
@@ -267,8 +279,10 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
             ["version"] = "9.9.9-shared-stand-in",
             ["schema"] = ToolDocuments.Schema,
             ["verb"] = verb,
+            ["dryRun"] = false,
             ["exitCode"] = 0,
             ["error"] = null,
+            ["server"] = null,
             ["results"] = results,
         };
 
@@ -280,7 +294,11 @@ internal sealed class SharedRegisterAi(string shared, string who) : IRegisterAi
     {
         ["state"] = command is null ? "absent" : "ours",
         ["command"] = command,
+        ["args"] = new JsonArray(),
+        ["env"] = new JsonArray(),
         ["resolvesTo"] = command,
+        ["enabled"] = command is null ? null : true,
         ["toolApproval"] = null,
+        ["settings"] = null,
     };
 }

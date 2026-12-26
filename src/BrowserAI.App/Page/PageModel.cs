@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Immutable;
 using BrowserAI.Coordination;
 using BrowserAI.Registration;
 using BrowserAI.Updates;
@@ -256,6 +257,12 @@ internal sealed record PageNote(string Sentence, string? Details = null);
 /// </param>
 internal sealed record RegistrationSnapshot(DateTimeOffset ReadAt, AppState? State, string? Failure = null, RegistrationSettingsReading? Settings = null);
 
+/// <summary>What a pass concluded for one app, and when, for that app's card. Added 2026-12-26.</summary>
+/// <param name="At">When the pass ran.</param>
+/// <param name="Intent">What asked for it.</param>
+/// <param name="Report">What it concluded.</param>
+internal sealed record AppSaid(DateTimeOffset At, RegistrationIntent Intent, RegistrationReport Report);
+
 /// <summary>Why the coordinator's first tab was opened, which changes what that tab says first.</summary>
 /// <remarks>
 /// <i>Moved here 2026-10-03 from the configuration window, which it was first written for and
@@ -346,6 +353,19 @@ internal sealed record PageView(
     /// start's included, or <see langword="null"/> before the first (229, 2026-12-15).
     /// </summary>
     public FollowOutcome? Followed { get; init; }
+
+    /// <summary>What a set-up on an app's own card concluded last, by the app's id. Added 2026-12-26.</summary>
+    public ImmutableDictionary<string, AppSaid> SetUps { get; init; } = [];
+
+    /// <summary>What was concluded last for one app, by a pass that followed the settings or by a set-up on its card.</summary>
+    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
+    /// <returns>The later of the two, or <see langword="null"/> when there is neither.</returns>
+    public AppSaid? SaidOf(string key)
+    {
+        var followed = Followed is { } pass && pass.For(key) is { } client ? new AppSaid(pass.At, pass.Intent, client.Report) : null;
+
+        return SetUps.GetValueOrDefault(key) is { } setUp && (followed is null || setUp.At > followed.At) ? setUp : followed;
+    }
 
     /// <summary>Whether a trace is a link that opens it in Playwright's trace viewer (Q317 c).</summary>
     public bool OpensTraces { get; init; }

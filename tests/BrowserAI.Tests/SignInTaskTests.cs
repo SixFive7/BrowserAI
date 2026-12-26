@@ -345,7 +345,7 @@ internal sealed class SignInTaskTests
         var tool = new FakeRegisterAi();
         var tasks = new ScratchLogonTasks();
 
-        _ = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks, tool, RegistrationClient.All, new InstallerSettings(Root, Source));
+        _ = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks, tool, new InstallerSettings(Root, Source));
 
         await Assert.That(RegisteredCommand(tool)).IsEqualTo($"{image} | {Program.McpArgument} | {Program.DataRootArgument} | {Root}");
         await Assert.That(ActionOf(tasks.Registered[name])).IsEqualTo(SignInTask.ArgumentsFor(Root, Source));
@@ -364,7 +364,7 @@ internal sealed class SignInTaskTests
         var plainTool = new FakeRegisterAi();
         var plainTasks = new ScratchLogonTasks();
 
-        _ = await HookAsync(RegistrationIntent.Update, image, data.Path, plainTasks, plainTool, RegistrationClient.All, settings: null);
+        _ = await HookAsync(RegistrationIntent.Update, image, data.Path, plainTasks, plainTool, settings: null);
 
         await Assert.That(plainTool.Calls).IsEmpty();
         await Assert.That(ActionOf(plainTasks.Registered[name])).IsEqualTo(SignInTask.Arguments);
@@ -762,7 +762,6 @@ internal sealed class SignInTaskTests
     /// <param name="data">The data root.</param>
     /// <param name="tasks">The scheduler.</param>
     /// <param name="tool">RegisterAI, or <see langword="null"/> for a fake that registers nothing it is not asked to.</param>
-    /// <param name="clients">The clients, or <see langword="null"/> for none.</param>
     /// <param name="settings">What the installer named, or <see langword="null"/> for nothing.</param>
     /// <param name="toastActivator">The toasts' activator step, or <see langword="null"/> to leave it alone.</param>
     /// <param name="linkScheme">The folder links' scheme step, or <see langword="null"/> to leave it alone.</param>
@@ -773,7 +772,6 @@ internal sealed class SignInTaskTests
         string data,
         ILogonTasks tasks,
         IRegisterAi? tool = null,
-        IReadOnlyList<RegistrationClient>? clients = null,
         InstallerSettings? settings = null,
         Func<RegistrationIntent, string, string>? toastActivator = null,
         Func<RegistrationIntent, string, string>? linkScheme = null) =>
@@ -788,7 +786,6 @@ internal sealed class SignInTaskTests
             ScratchLogonTasks.AppId,
             silent: true,
             ask: _ => Task.FromResult(false),
-            clients: clients ?? [],
             settings: settings,
             toastActivator: toastActivator,
             linkScheme: linkScheme);

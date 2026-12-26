@@ -206,6 +206,5 @@ internal sealed class UserPathTests
             new ScratchLogonTasks(),
             ScratchLogonTasks.AppId,
             silent: true,
-            ask: _ => Task.FromResult(false),
-            clients: [RegistrationClient.ClaudeCode])).PathEntry;
+            ask: _ => Task.FromResult(false))).PathEntry;
 }

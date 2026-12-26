@@ -542,10 +542,10 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>Claude Code's id in a RegisterAI document.</summary>
-    private static string ClaudeId => Registration.RegistrationClient.ClaudeCode.ToolId;
+    private static string ClaudeId => TestApps.ClaudeCode.Key;
 
     /// <summary>Codex's id in a RegisterAI document.</summary>
-    private static string CodexId => Registration.RegistrationClient.Codex.ToolId;
+    private static string CodexId => TestApps.Codex.Key;
 
     /// <summary>Where the scripted RegisterAI says Claude Code is.</summary>
     private const string ScriptedClaude = @"C:\scripted\claude.exe";
@@ -565,16 +565,30 @@ internal sealed partial class SuiteCoverageTests
             new System.Text.Json.Nodes.JsonObject
             {
                 ["tool"] = "registerai",
+                ["version"] = "1.0.0",
                 ["schema"] = Registration.ToolDocuments.Schema,
                 ["verb"] = "status",
+                ["dryRun"] = false,
                 ["exitCode"] = 0,
+                ["error"] = null,
+                ["server"] = null,
                 ["results"] = new System.Text.Json.Nodes.JsonArray(
                 [
                     .. results.Select(result => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
                     {
-                        ["client"] = result.Client,
-                        ["clientPath"] = result.Path,
+                        ["harness"] = result.Client,
+                        ["harnessName"] = result.Client,
+                        ["harnessPath"] = result.Path,
+                        ["config"] = @"C:\scripted\settings",
                         ["state"] = "absent",
+                        ["command"] = null,
+                        ["args"] = new System.Text.Json.Nodes.JsonArray(),
+                        ["env"] = new System.Text.Json.Nodes.JsonArray(),
+                        ["resolvesTo"] = null,
+                        ["enabled"] = null,
+                        ["toolApproval"] = null,
+                        ["settings"] = null,
+                        ["advice"] = new System.Text.Json.Nodes.JsonArray(),
                         ["error"] = result.Error,
                     }),
                 ]),

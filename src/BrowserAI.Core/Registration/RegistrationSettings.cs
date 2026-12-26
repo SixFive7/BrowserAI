@@ -39,8 +39,9 @@ internal enum ToolsWithoutAsking
 /// and the approval behaves as on until a person switches it.
 /// </para>
 /// <para>
-/// <b>Keyed by <see cref="RegistrationClient.Key"/></b>, so a client this build does not know
-/// is set up like any other, and nothing here names one client's own option.
+/// <b>Keyed by RegisterAI's id for an app</b> (<see cref="AiApp.Key"/>), so an app this build has
+/// never heard of is set up like any other, an id no RegisterAI knows is kept as it is, and nothing
+/// here names one app's own option.
 /// </para>
 /// </remarks>
 internal sealed record RegistrationSettings
@@ -48,7 +49,7 @@ internal sealed record RegistrationSettings
     /// <summary>What a person who never changed anything has.</summary>
     public static RegistrationSettings Defaults { get; } = new();
 
-    /// <summary>The clients a person switched, by key; a client not named is set up.</summary>
+    /// <summary>The apps a person switched, by RegisterAI's id; an app not named is set up.</summary>
     public ImmutableDictionary<string, bool> SetUpIn { get; init; } = ImmutableDictionary<string, bool>.Empty.WithComparers(StringComparer.Ordinal);
 
     /// <summary>The approval switch.</summary>
@@ -59,8 +60,8 @@ internal sealed record RegistrationSettings
     /// <see langword="null"/> when the option is left out.
     /// </summary>
     /// <remarks>
-    /// <b>The same word for every client and every scope</b>: RegisterAI takes it where it has
-    /// nothing to set, without an error, so BrowserAI never decides which clients are covered.
+    /// <b>The same word for every app</b>: RegisterAI takes it where an app has nothing to set,
+    /// and says so in an advice, so BrowserAI never decides which apps are covered.
     /// </remarks>
     public string? ApprovalWord => ToolsWithoutAsking switch
     {
@@ -69,51 +70,54 @@ internal sealed record RegistrationSettings
         _ => null,
     };
 
-    /// <summary>Whether BrowserAI is to be set up in a client.</summary>
-    /// <param name="who">The client.</param>
-    /// <returns>Whether it is: always, unless a person switched it off.</returns>
-    public bool IsSetUpIn(RegistrationClient who)
-    {
-        ArgumentNullException.ThrowIfNull(who);
+    /// <summary>The apps a person switched off, by id: the only thing for which a run of RegisterAI names an app (<see cref="RegistrationRuns"/>).</summary>
+    public IReadOnlyList<string> SwitchedOff => [.. SetUpIn.Where(static pair => !pair.Value).Select(static pair => pair.Key).Order(StringComparer.Ordinal)];
 
-        return !SetUpIn.TryGetValue(who.Key, out var on) || on;
+    /// <summary>Whether BrowserAI is to be set up in an app.</summary>
+    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
+    /// <returns>Whether it is: always, unless a person switched it off.</returns>
+    public bool IsSetUpIn(string key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+
+        return !SetUpIn.TryGetValue(key, out var on) || on;
     }
 
-    /// <summary>These settings with one client switched.</summary>
-    /// <param name="who">The client.</param>
+    /// <summary>These settings with one app switched.</summary>
+    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
     /// <param name="on">Whether BrowserAI is to be set up in it.</param>
     /// <returns>The new settings.</returns>
-    public RegistrationSettings With(RegistrationClient who, bool on)
+    public RegistrationSettings With(string key, bool on)
     {
-        ArgumentNullException.ThrowIfNull(who);
+        ArgumentException.ThrowIfNullOrEmpty(key);
 
-        return this with { SetUpIn = SetUpIn.SetItem(who.Key, on) };
+        return this with { SetUpIn = SetUpIn.SetItem(key, on) };
     }
 
     /// <summary>
-    /// Whether what a client's entry reads about its approval differs from what these settings
-    /// ask for.
+    /// Whether what an app's entry reads about its approval is what these settings ask for.
     /// </summary>
     /// <param name="reads">
     /// RegisterAI's <c>toolApproval</c> for an entry of this install's: <c>approve</c>,
-    /// <c>none</c> when the client's settings say nothing, another word as the client has it, or
+    /// <c>none</c> when the app's settings say nothing, another word as the app has it, or
     /// <see langword="null"/> where RegisterAI could not read them.
     /// </param>
     /// <returns>
-    /// Whether it differs: <c>none</c> under on or never used, another word under on,
-    /// <c>approve</c> under off, and <see langword="null"/> always, so that a pass asks RegisterAI
-    /// and gets its reason. <i>Corrected 2026-12-25 (previously "null never differs")</i>:
-    /// RegisterAI 0.4.0 read nothing for Claude Code at all, and 1.0.0 reads both clients.
+    /// Whether it is: <c>approve</c> alone, and with the switch off every word but that one. What
+    /// could not be read is never as asked.
     /// </returns>
-    public bool ApprovalDiffers(string? reads) => reads switch
-    {
-        null => true,
-        ApprovalWords.None => ToolsWithoutAsking is not ToolsWithoutAsking.Off,
-        ApprovalWords.Approve => ToolsWithoutAsking is ToolsWithoutAsking.Off,
-        _ => ToolsWithoutAsking is ToolsWithoutAsking.On,
-    };
+    /// <remarks>
+    /// <b>Read by the page alone</b>, to stop repeating what RegisterAI said about an approval once
+    /// a later reading agrees with the switch. <i>Corrected 2026-12-26 (previously
+    /// <c>ApprovalDiffers</c>, by which a start decided whether to run RegisterAI at all)</i>: every
+    /// start runs it, and RegisterAI decides what there is to write.
+    /// </remarks>
+    public bool ApprovalIsAsAsked(string? reads) =>
+        ToolsWithoutAsking is ToolsWithoutAsking.Off
+            ? reads is not (null or ApprovalWords.Approve)
+            : reads is ApprovalWords.Approve;
 
-    /// <summary>Whether two settings say the same, client by client.</summary>
+    /// <summary>Whether two settings say the same, app by app.</summary>
     /// <param name="other">The other settings.</param>
     /// <returns>Whether they do.</returns>
     public bool Equals(RegistrationSettings? other) =>
@@ -128,7 +132,7 @@ internal sealed record RegistrationSettings
 
 /// <summary>The words RegisterAI's <c>--tool-approval</c> takes and its <c>toolApproval</c> reads.</summary>
 /// <remarks>
-/// <b>RegisterAI's own words, from its contract at 1.0.0</b>, read at its commit 693f41c:
+/// <b>RegisterAI's own words, from its contract at 1.0.0</b>:
 /// <c>approve</c> and <c>unset</c> for the option, and <c>approve</c>, <c>none</c>, <c>ask</c>,
 /// <c>deny</c> or another word of the client's for what an entry reads. None of them is one
 /// client's own option. <i>Corrected 2026-12-25 (previously "from its contract at 0.4.0", without

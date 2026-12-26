@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text.Json.Nodes;
 using BrowserAI.Registration;
 
 namespace BrowserAI.Tests.Harness;
@@ -60,8 +59,8 @@ internal sealed class FakeClaudeSettings
 
     /// <summary>What a register does to the file.</summary>
     /// <param name="approval">The value of <c>--tool-approval</c>, or <see langword="null"/> when it was left out.</param>
-    /// <returns>Whether the file was written, and the advice the run carries, if any.</returns>
-    public (bool Written, JsonObject? Advice) Register(string? approval)
+    /// <returns>Whether the file was written, what is not as asked, if anything, and whether that is a problem and not a person's own rule.</returns>
+    public (bool Written, string? NotTaken, bool Problem) Register(string? approval)
     {
         // Without the option a word the file has stays, and so does a file that cannot be read.
         var quiet = approval is null && Word is not ApprovalWords.None;
@@ -96,12 +95,12 @@ internal sealed class FakeClaudeSettings
             _ => Word is not (null or ApprovalWords.None),
         };
 
-        return (written, taken && failed is null ? null : Advice(NotTaken(failed, written)));
+        return (written, taken && failed is null ? null : NotTaken(failed, written), failed is not null || Unreadable is not null);
     }
 
-    /// <summary>What an unregister does to the file: the rule goes, or the advice says why it stayed.</summary>
-    /// <returns>The advice, or <see langword="null"/>.</returns>
-    public JsonObject? Unregister()
+    /// <summary>What an unregister does to the file: the rule goes, or the answer says why it stayed.</summary>
+    /// <returns>Why, or <see langword="null"/>.</returns>
+    public string? Unregister()
     {
         if (!Allows)
         {
@@ -110,7 +109,7 @@ internal sealed class FakeClaudeSettings
 
         if ((Unreadable ?? WriteProblem) is { } problem)
         {
-            return Advice($"The approval {Rule} could not be taken out of '{File}': {problem}. Claude Code runs the tools of a server named 'browserai' without asking until it goes.");
+            return $"The approval {Rule} could not be taken out of '{File}': {problem}. Claude Code runs the tools of a server named 'browserai' without asking until it goes.";
         }
 
         Allows = false;
@@ -139,11 +138,4 @@ internal sealed class FakeClaudeSettings
             _ => $"An ask rule in '{File}' that covers other servers as well covers this one, so Claude Code asks before each of its tools. RegisterAI takes out only the server's own ask rules, mcp__browserai and {Rule}.",
         };
     }
-
-    private static JsonObject Advice(string text) => new()
-    {
-        ["code"] = "claude-settings-not-set",
-        ["text"] = text,
-        ["command"] = null,
-    };
 }

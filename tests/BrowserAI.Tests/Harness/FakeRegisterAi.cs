@@ -9,15 +9,28 @@ namespace BrowserAI.Tests.Harness;
 /// <summary>
 /// RegisterAI in process: it reads the command line BrowserAI builds, decides the way
 /// RegisterAI decides, keeps the entries in memory, and answers with a document
-/// of RegisterAI 1.0.0's schema, 2. Every call is recorded.
+/// of RegisterAI 1.0.0's contract, schema 1. Every call is recorded.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Added 2026-10-03 with the switch to RegisterAI, in place of the double that
-/// played each client's command line.</b> What RegisterAI does against real clients is
+/// played each client's command line.</b> What RegisterAI does against real apps is
 /// RegisterAI's own suite's to hold, and <c>RegisterAiTests</c> drives the real one
 /// from the payload; what this models is enough of its contract for BrowserAI's side
 /// to be driven: which command line goes out, and what BrowserAI makes of each answer.
+/// </para>
+/// <para>
+/// ⚠️ <b>Held to the contract the shipped tool publishes</b>, since 2026-12-26:
+/// <c>FakeRegisterAiTests</c> checks what this answers against the schema
+/// <c>RegisterAI.exe describe</c> prints, for every state, verb and approval it models, so a
+/// fake that drifts from the tool is a red run.
+/// </para>
+/// <para>
+/// <b>It knows the harnesses in <see cref="Knows"/></b>, the three of RegisterAI 1.0.0 by default,
+/// and an arm adds one nobody has heard of. A run that names none is for all of them; one that names
+/// a harness it does not know is a usage error. ⚠️ <b>An option BrowserAI has no business
+/// passing throws</b>, a time limit and the draft contract's <c>--client</c> and <c>--scope</c>
+/// among them.
 /// </para>
 /// <para>
 /// <b>Ownership is RegisterAI's rule, reduced:</b> an entry naming exactly the command
@@ -28,60 +41,87 @@ namespace BrowserAI.Tests.Harness;
 /// naming the command, and stale.
 /// </para>
 /// <para>
-/// <b>The approval is RegisterAI 1.0.0's rule, reduced, for both clients since 2026-12-25</b>
-/// (previously 0.4.0's, for Codex alone). Codex holds a word beside its entry, in
-/// <see cref="Approvals"/>, and reads <c>none</c> without one; Claude Code's is a rule in its
-/// user's settings.json, <see cref="Claude"/>. An absent entry and a foreign one read nothing.
+/// <b>The approval is RegisterAI 1.0.0's rule, reduced.</b> Claude Code's is a rule in its
+/// user's settings.json, <see cref="Claude"/>. DeepSeek Harness has no setting for it and always
+/// reads <c>approve</c>, and says so when asked to take it away. Any other holds a word beside its
+/// entry, in <see cref="Approvals"/>, and reads <c>none</c> without one. An absent entry and a
+/// foreign one read nothing.
 /// A register with <c>--tool-approval approve</c> writes the approval over any word, with
 /// <c>unset</c> takes it away and nothing else, and with the option left out writes it where
-/// there is none. A kept entry whose approval was written is <c>updated</c>. A Codex in
-/// <see cref="NotKeeping"/> keeps none of it and the run carries the advice
-/// <c>codex-settings-not-set</c>, the entry staying.
+/// there is none. A kept entry whose approval was written is <c>updated</c>. One in
+/// <see cref="NotKeeping"/> keeps none of it: the entry stays, the result's <c>error</c> and the
+/// advice <c>settings-not-set</c> say so, and the exit code is 6.
 /// </para>
 /// <para>
-/// <b>A change of an entry carries its client's advice about when it is seen</b>, as
+/// <b>A change of an entry carries the advice about when it is seen</b>, as
 /// RegisterAI's does, and a kept Claude Code entry whose rule was written carries none: an open
 /// session reads the rule at its next turn.
-/// </para>
-/// <para>
-/// <b>User scope alone since 2026-12-25</b>, when BrowserAI's setup in one project went (235):
-/// a run that names another scope, or a project, throws, because no BrowserAI makes one. The
-/// documents carry no <c>project</c> and no <c>path</c>, the two keys schema 2 took away.
 /// </para>
 /// </remarks>
 internal sealed class FakeRegisterAi : IRegisterAi
 {
-    /// <summary>Both clients RegisterAI knows, in its fixed order.</summary>
-    private static readonly string[] ClientIds = ["claude-code", "codex"];
+    /// <summary>The options BrowserAI passes, and whether each has a value.</summary>
+    private static readonly Dictionary<string, bool> Allowed = new(StringComparer.Ordinal)
+    {
+        ["--name"] = true,
+        ["--harness"] = true,
+        ["--owned-root"] = true,
+        ["--replace"] = false,
+        ["--tool-approval"] = true,
+        ["--timeout"] = true,
+    };
+
+    /// <summary>The exit codes other than 0, in the order RegisterAI looks for them.</summary>
+    private static readonly int[] Precedence = [1, 4, 3, 5, 6];
+
+    /// <summary>The harnesses this RegisterAI knows, in its fixed order.</summary>
+    public List<FakeHarness> Knows { get; } =
+    [
+        new("claude-code", "Claude Code", @"C:\fake\clients\claude.exe", @"C:\fake\profile\.claude.json", "claude mcp"),
+        new("codex", "Codex", @"C:\fake\clients\codex.exe", @"C:\fake\profile\.codex\config.toml", "codex mcp"),
+        new("deepseek-harness", "DeepSeek Harness", @"C:\fake\clients\dsh.cmd", @"C:\fake\profile\.dsh\cordis.patch.yml", null),
+    ];
 
     /// <summary>Where the fake says it is.</summary>
     public string Executable { get; set; } = @"C:\fake\current\payload\registerai\RegisterAI.exe";
 
-    /// <summary>Every client's user-scope entry, by client id: the command it names.</summary>
+    /// <summary>Every harness's entry, by its id: the command it names.</summary>
     private readonly Dictionary<string, string> _entries = [with(StringComparer.Ordinal)];
 
-    /// <summary>Clients whose executable is not found.</summary>
+    /// <summary>Harnesses whose program is not found, by id.</summary>
     public HashSet<string> Missing { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Clients whose configuration cannot be read.</summary>
+    /// <summary>Harnesses whose configuration cannot be read, by id.</summary>
     public HashSet<string> Unreadable { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Clients whose write fails.</summary>
+    /// <summary>Harnesses whose write fails, by id.</summary>
     public HashSet<string> Failing { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Codex's approval, by its client id: the word its entry holds, or none when it is not named. Claude Code's is in <see cref="Claude"/>.</summary>
+    /// <summary>Harnesses in which a person switched the entry off, by id: it reads <c>enabled</c> false, and a register says so.</summary>
+    public HashSet<string> SwitchedOff { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>Harnesses whose entry names a program that is not there, by id: an entry of ours reads stale, before a register and after it.</summary>
+    public HashSet<string> ProgramIsGone { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>More that a register advises, by harness id: a code and a text, one of a later RegisterAI included.</summary>
+    public Dictionary<string, List<(string Code, string Text)>> Advises { get; } = [];
+
+    /// <summary>What <c>status</c> says is wrong with a harness's settings, by id, the entry itself read.</summary>
+    public Dictionary<string, string> StatusErrors { get; } = [];
+
+    /// <summary>The approval of a harness that keeps it beside its entry, by id: the word the entry holds, or none when it is not named. Claude Code's is in <see cref="Claude"/>.</summary>
     public Dictionary<string, string> Approvals { get; } = [];
 
     /// <summary>Claude Code's user settings.json, where its approval is a rule.</summary>
     public FakeClaudeSettings Claude { get; } = new();
 
-    /// <summary>Codex, by its client id, where it keeps no approval written to it: the write does not read back.</summary>
+    /// <summary>Harnesses that keep no approval written to them, by id: the write does not read back.</summary>
     public HashSet<string> NotKeeping { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Codex, by its client id, where its approval cannot be read back after a register: the run's <c>after</c> reads nothing.</summary>
+    /// <summary>Harnesses whose approval cannot be read back after a register, by id: the run's <c>after</c> reads nothing.</summary>
     public HashSet<string> ReadBackSpent { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>A real file standing in for a client's executable, by client id, where an arm needs one on disk.</summary>
+    /// <summary>A real file standing in for a harness's program, by id, where an arm needs one on disk.</summary>
     public Dictionary<string, string> ClientPaths { get; } = [];
 
     /// <summary>A run that replaces the model's answer for every call, when set.</summary>
@@ -99,13 +139,13 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>The verb of each call.</summary>
     public List<string> Verbs => [.. Calls.Select(call => call[0])];
 
-    /// <summary>The user-scope entry a client has, or null.</summary>
-    /// <param name="client">The client id.</param>
+    /// <summary>The entry a harness has, or null.</summary>
+    /// <param name="client">The harness's id.</param>
     /// <returns>The command.</returns>
     public string? UserEntry(string client) => _entries.GetValueOrDefault(client);
 
-    /// <summary>Gives a client a user-scope entry, as somebody would have registered it.</summary>
-    /// <param name="client">The client id.</param>
+    /// <summary>Gives a harness an entry, as somebody would have registered it.</summary>
+    /// <param name="client">The harness's id.</param>
     /// <param name="command">The command.</param>
     public void Register(string client, string command) => _entries[client] = command;
 
@@ -126,6 +166,16 @@ internal sealed class FakeRegisterAi : IRegisterAi
         }
 
         return null;
+    }
+
+    /// <summary>The harnesses a recorded call names, by id and joined with a space; empty for a call that names none.</summary>
+    /// <param name="call">The call.</param>
+    /// <returns>The ids.</returns>
+    public static string Named(IReadOnlyList<string> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        return string.Join(' ', Options(call, "--harness"));
     }
 
     /// <summary>The command after <c>--</c> in a recorded call, or null.</summary>
@@ -168,26 +218,20 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         var verb = arguments[0];
 
-        if (Option(arguments, "--scope") is not "user" || arguments.Contains("--project") || arguments.Contains("--path-folder"))
+        for (var index = 1; index < arguments.Count && arguments[index] is not "--"; index++)
         {
-            throw new InvalidOperationException($"BrowserAI registers at user scope and nowhere else, and this run asks for another: {string.Join(' ', arguments)}");
+            if (!Allowed.TryGetValue(arguments[index], out var takesValue))
+            {
+                throw new InvalidOperationException($"BrowserAI passes RegisterAI no '{arguments[index]}': {string.Join(' ', arguments)}");
+            }
+
+            index += takesValue ? 1 : 0;
         }
 
         var command = Command(arguments);
         var roots = Options(arguments, "--owned-root");
-        var replace = arguments.Contains("--replace");
-        var approval = Option(arguments, "--tool-approval");
-        var asked = Options(arguments, "--client");
-        var clients = ClientIds
-            .Where(client => asked.Count is 0 || asked.Contains("all") || asked.Contains(client))
-            .ToList();
-
-        var results = new JsonArray();
-
-        foreach (var client in clients)
-        {
-            results.Add(Result(verb, client, command, roots, replace, approval));
-        }
+        var asked = Options(arguments, "--harness");
+        var forAll = asked.Count is 0 || asked.Contains("all");
 
         // The version is the one the committed stamp names, so the fake reports the
         // RegisterAI the payload carries and a new release needs no edit here.
@@ -198,13 +242,45 @@ internal sealed class FakeRegisterAi : IRegisterAi
             ["schema"] = ToolDocuments.Schema,
             ["verb"] = verb,
             ["dryRun"] = false,
-            ["exitCode"] = 0,
+            ["exitCode"] = 2,
             ["error"] = null,
-            ["server"] = new JsonObject { ["name"] = Option(arguments, "--name"), ["command"] = command, ["args"] = new JsonArray(), ["env"] = new JsonArray() },
-            ["results"] = results,
+            ["server"] = null,
+            ["results"] = new JsonArray(),
         };
 
-        return new ToolRun(0, document.ToJsonString(), string.Empty, TimedOut: false, null);
+        if (asked.Find(id => id is not "all" && !Knows.Exists(harness => harness.Id == id)) is { } unknown)
+        {
+            document["error"] = $"--harness {unknown} is not a harness RegisterAI knows.";
+            return new ToolRun(2, document.ToJsonString(), string.Empty, TimedOut: false, null);
+        }
+
+        var answers = Knows
+            .Where(harness => forAll || asked.Contains(harness.Id))
+            .Select(harness => Result(verb, harness, command, roots, arguments.Contains("--replace"), Option(arguments, "--tool-approval")))
+            .ToList();
+        var code = CodeOf(verb, forAll, [.. answers.Select(static answer => answer.Code)]);
+        var separator = arguments.ToList().IndexOf("--");
+
+        document["exitCode"] = code;
+        document["server"] = new JsonObject
+        {
+            ["name"] = Option(arguments, "--name"),
+            ["command"] = command,
+            ["args"] = new JsonArray([.. separator < 0 ? [] : arguments.Skip(separator + 2).Select(static argument => (JsonNode)argument)]),
+            ["env"] = new JsonArray(),
+        };
+        document["results"] = new JsonArray([.. answers.Select(static answer => (JsonNode)answer.Result)]);
+
+        return new ToolRun(code, document.ToJsonString(), string.Empty, TimedOut: false, null);
+    }
+
+    /// <summary>The one exit code of a run: the first of 1, 4, 3, 5, 6 and 0 that applies.</summary>
+    private static int CodeOf(string verb, bool forAll, IReadOnlyList<int> codes)
+    {
+        // For every harness, one that is not there changes the code only when none is, and never for a read.
+        var counted = forAll && (verb is not "register" || !codes.All(static code => code is 5)) ? codes.Where(static code => code is not 5).ToList() : [.. codes];
+
+        return Precedence.FirstOrDefault(counted.Contains);
     }
 
     private static List<string> Options(IReadOnlyList<string> call, string option)
@@ -222,48 +298,45 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return values;
     }
 
-    private JsonObject Result(string verb, string client, string? command, List<string> roots, bool replace, string? approval)
+    private (JsonObject Result, int Code) Result(string verb, FakeHarness harness, string? command, List<string> roots, bool replace, string? approval)
     {
+        var client = harness.Id;
         var missing = Missing.Contains(client);
-        var clientPath = missing ? null : ClientPaths.GetValueOrDefault(client) ?? $@"C:\fake\clients\{(client is "codex" ? "codex" : "claude")}.exe";
-        var config = client is "codex" ? @"C:\fake\profile\.codex\config.toml" : @"C:\fake\profile\.claude.json";
+        var place = new JsonObject
+        {
+            ["harness"] = client,
+            ["harnessName"] = harness.Name,
+            ["harnessPath"] = missing ? null : ClientPaths.GetValueOrDefault(client) ?? harness.Program,
+            ["config"] = harness.Config,
+        };
 
-        var state = missing && client is "codex" ? "unknown"
+        // Claude Code's entry is read from its file, which needs no program; the others are asked.
+        var state = missing && client is not "claude-code" ? "unknown"
             : Unreadable.Contains(client) ? "unreadable"
             : _entries.TryGetValue(client, out var entry) ? Classify(client, entry, command, roots)
             : "absent";
-
-        var before = Entry(state, _entries.GetValueOrDefault(client), client, client is "claude-code" && verb is "unregister" ? null : ApprovalReading(client, state));
+        var before = Entry(state, client, verb is "unregister" ? null : ApprovalReading(client, state));
+        var notFound = $"{Path.GetFileName(harness.Program)} was not found, so what {harness.Name} has registered is not known.";
+        var notReadable = $"'{harness.Config}' is not readable JSON, so what is registered there is unknown.";
 
         if (verb is "status")
         {
-            var status = new JsonObject
-            {
-                ["client"] = client,
-                ["scope"] = "user",
-                ["clientPath"] = clientPath,
-                ["config"] = config,
-            };
+            var wrong = state is "ours" or "ours-stale" ? StatusErrors.GetValueOrDefault(client) : null;
 
             foreach (var (name, value) in before)
             {
-                status[name] = value?.DeepClone();
+                place[name] = value?.DeepClone();
             }
 
-            status["advice"] = new JsonArray();
-            status["error"] = state switch
-            {
-                "unknown" => "codex.exe was not found, so what Codex has registered is not known.",
-                "unreadable" => $"'{config}' is not readable JSON, so what is registered there is unknown.",
-                _ => null,
-            };
+            place["advice"] = new JsonArray([.. SwitchedOff.Contains(client) && state is "ours" or "ours-stale" ? [Advice("entry-disabled", SwitchedOffText(harness))] : Array.Empty<JsonNode>()]);
+            place["error"] = state switch { "unknown" => notFound, "unreadable" => notReadable, _ => wrong };
 
-            return status;
+            return (place, state switch { "unknown" => 5, "unreadable" => 4, _ => wrong is null ? 0 : 6 });
         }
 
         var action = (verb, state) switch
         {
-            (_, "unknown") => "client-not-found",
+            (_, "unknown") => "harness-not-found",
             (_, "unreadable") => "refused-unreadable",
             ("register", "absent") => "added",
             ("register", "ours") => replace ? "replaced" : "none",
@@ -275,25 +348,26 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         if (missing && action is "added" or "replaced" or "removed")
         {
-            action = "client-not-found";
+            action = "harness-not-found";
         }
 
-        var error = action switch
+        var (error, code) = action switch
         {
-            "client-not-found" => $"{(client is "codex" ? "codex.exe" : "claude.exe")} was not found on PATH, so nothing was run.",
-            "refused-unreadable" => $"'{config}' is not readable JSON, so what is registered there is unknown. Nothing was changed.",
-            "refused-foreign" => $"The entry names '{_entries.GetValueOrDefault(client)}', which is not under an owned root and is not the command given. Nothing was changed.",
-            _ => null,
+            "harness-not-found" => ($"{notFound} Nothing was run.", 5),
+            "refused-unreadable" => ($"{notReadable} Nothing was changed.", 4),
+            "refused-foreign" => ($"The entry names '{_entries.GetValueOrDefault(client)}', which is not under an owned root and is not the command given. Nothing was changed.", 3),
+            _ => ((string?)null, 0),
         };
 
         string? said = null;
-        var advice = new JsonArray();
+        var advice = new List<JsonObject>();
 
         if (action is "added" or "replaced" or "removed" && Failing.Contains(client))
         {
             action = "failed";
             said = "the fake client failed";
-            error = $"{(client is "codex" ? "codex.exe" : "claude.exe")} exited 1 while writing the entry. What it printed is in 'said'.";
+            error = $"{Path.GetFileName(harness.Program)} exited 1 while writing the entry. What it printed is in 'said'.";
+            code = 1;
         }
         else if (action is "added" or "replaced")
         {
@@ -302,134 +376,150 @@ internal sealed class FakeRegisterAi : IRegisterAi
         else if (action is "removed")
         {
             _ = _entries.Remove(client);
-
             _ = Approvals.Remove(client);
         }
 
         if (action is "added" or "replaced" or "removed")
         {
-            advice.Add(SeenWhen(client));
+            advice.Add(SeenWhen(harness));
         }
 
-        // Claude Code's approval, a rule in its user's settings.json: written by a register, and
-        // taken out by an unregister, also one that finds no entry.
-        if (client is "claude-code" && verb is "register" && action is "added" or "replaced" or "none")
+        if (verb is "register" && action is "added" or "replaced" or "none")
         {
-            var (written, notTaken) = Claude.Register(approval);
+            // What could not be written or read is the error too, and exit code 6; a rule of the
+            // person's that wins, and an app without a setting, are an advice alone.
+            var (written, notTaken, problem) = client switch
+            {
+                "claude-code" => Claude.Register(approval),
+                "deepseek-harness" => (false, approval is ApprovalWords.Unset ? $"{harness.Name} runs a server's tools without asking and has no setting for that, so --tool-approval unset changes nothing there." : null, false),
+                _ => BesideTheEntry(client, approval),
+            };
 
             if (written && action is "none")
             {
                 action = "updated";
+
+                if (client is not "claude-code")
+                {
+                    advice.Add(SeenWhen(harness));
+                }
             }
 
             if (notTaken is not null)
             {
-                advice.Add(notTaken);
+                advice.Add(Advice("settings-not-set", notTaken));
+                (error, code) = problem ? (notTaken, 6) : (error, code);
             }
+
+            if (SwitchedOff.Contains(client))
+            {
+                advice.Add(Advice("entry-disabled", SwitchedOffText(harness)));
+            }
+
+            advice.AddRange(Advises.GetValueOrDefault(client, []).Select(static more => Advice(more.Code, more.Text)));
         }
         else if (client is "claude-code" && verb is "unregister" && action is "removed" or "none" && Claude.Unregister() is { } stayed)
         {
-            advice.Add(stayed);
+            advice.Add(Advice("settings-not-set", stayed));
+            (error, code) = (stayed, 6);
         }
 
-        // Codex's approval, written beside its entry, and kept or not by Codex.
-        if (client is "codex" && verb is "register" && action is "added" or "replaced" or "none")
+        var afterState = action is "failed" ? state : _entries.TryGetValue(client, out var now) ? Classify(client, now, command, roots) : state is "unknown" or "unreadable" ? state : "absent";
+        var afterApproval = verb is "unregister" || action is "failed" || ReadBackSpent.Contains(client) ? null : ApprovalReading(client, afterState);
+
+        place["before"] = before;
+        place["action"] = action;
+        place["after"] = Entry(afterState, client, afterApproval);
+        place["ran"] = new JsonArray();
+        place["said"] = said;
+        place["advice"] = new JsonArray([.. advice]);
+        place["manual"] = harness.ByHand is { } line ? verb is "register" ? $"{line} add browserai '--' '{command}'" : $"{line} remove browserai" : null;
+        place["error"] = error;
+
+        return (place, code);
+    }
+
+    /// <summary>The approval of a harness that holds a word beside its entry, kept or not by it.</summary>
+    /// <returns>Whether it was written, what is not as asked, and whether that is a problem.</returns>
+    private (bool Written, string? NotTaken, bool Problem) BesideTheEntry(string client, string? approval)
+    {
+        const string NotSet = "A setting that was asked for does not read back as written. The entry itself is registered.";
+
+        var held = Approvals.GetValueOrDefault(client);
+        var wanted = approval switch
         {
-            var held = Approvals.GetValueOrDefault(client);
-            var wanted = approval switch
-            {
-                ApprovalWords.Approve => ApprovalWords.Approve,
-                ApprovalWords.Unset => held is ApprovalWords.Approve ? null : held,
-                null => held ?? ApprovalWords.Approve,
-                _ => approval,
-            };
+            ApprovalWords.Approve => ApprovalWords.Approve,
+            ApprovalWords.Unset => held is ApprovalWords.Approve ? null : held,
+            null => held ?? ApprovalWords.Approve,
+            _ => approval,
+        };
 
-            if (!string.Equals(wanted, held, StringComparison.Ordinal))
-            {
-                if (NotKeeping.Contains(client))
-                {
-                    advice.Add(SettingsNotSet());
-                }
-                else
-                {
-                    if (wanted is null)
-                    {
-                        _ = Approvals.Remove(client);
-                    }
-                    else
-                    {
-                        Approvals[client] = wanted;
-                    }
-
-                    if (action is "none")
-                    {
-                        action = "updated";
-                        advice.Add(SeenWhen(client));
-                    }
-                }
-            }
-
-            if (ReadBackSpent.Contains(client) && !advice.Any(item => item!["code"]!.GetValue<string>() is "codex-settings-not-set"))
-            {
-                advice.Add(SettingsNotSet());
-            }
+        if (string.Equals(wanted, held, StringComparison.Ordinal))
+        {
+            return (false, ReadBackSpent.Contains(client) ? NotSet : null, true);
         }
 
-        var afterState = _entries.TryGetValue(client, out var now) ? Classify(client, now, command, roots) : "absent";
-        var afterApproval = verb is "unregister" || ReadBackSpent.Contains(client) ? null : ApprovalReading(client, afterState);
+        if (NotKeeping.Contains(client))
+        {
+            return (false, NotSet, true);
+        }
+
+        if (wanted is null)
+        {
+            _ = Approvals.Remove(client);
+        }
+        else
+        {
+            Approvals[client] = wanted;
+        }
+
+        return (true, ReadBackSpent.Contains(client) ? NotSet : null, true);
+    }
+
+    private JsonObject Entry(string state, string client, string? toolApproval)
+    {
+        var command = state is "unknown" or "unreadable" ? null : _entries.GetValueOrDefault(client);
 
         return new JsonObject
         {
-            ["client"] = client,
-            ["scope"] = "user",
-            ["clientPath"] = clientPath,
-            ["config"] = config,
-            ["before"] = before,
-            ["action"] = action,
-            ["after"] = action is "failed" ? before.DeepClone() : Entry(afterState, _entries.GetValueOrDefault(client), client, afterApproval),
-            ["ran"] = new JsonArray(),
-            ["said"] = said,
-            ["advice"] = advice,
-            ["manual"] = $"{(client is "codex" ? "codex" : "claude")} mcp {(verb is "register" ? "add" : "remove")} browserai",
-            ["error"] = error,
+            ["state"] = state,
+            ["command"] = command,
+            ["args"] = new JsonArray(),
+            ["env"] = new JsonArray(),
+            ["resolvesTo"] = command is null ? null : Resolve(command, client),
+
+            // Claude Code does not say.
+            ["enabled"] = command is null || (client is "claude-code" && !SwitchedOff.Contains(client)) ? null : !SwitchedOff.Contains(client),
+            ["toolApproval"] = toolApproval,
+            ["settings"] = client is not "claude-code" && state is "ours" or "ours-stale"
+                ? new JsonObject { ["startupTimeout"] = null, ["toolTimeout"] = null, ["error"] = null }
+                : null,
         };
     }
-
-    private static JsonObject Entry(string state, string? command, string client, string? toolApproval) => new()
-    {
-        ["state"] = state,
-        ["command"] = command,
-        ["args"] = new JsonArray(),
-        ["env"] = new JsonArray(),
-        ["resolvesTo"] = command is null ? null : Resolve(command, client),
-        ["toolApproval"] = toolApproval,
-    };
 
     /// <summary>What an entry reads about its approval, as RegisterAI 1.0.0 reports it.</summary>
     private string? ApprovalReading(string client, string state) =>
         state is not ("ours" or "ours-stale") ? null
-        : client is "claude-code" ? Claude.Word
-        : Approvals.GetValueOrDefault(client) ?? ApprovalWords.None;
+        : client switch
+        {
+            "claude-code" => Claude.Word,
+            "deepseek-harness" => ApprovalWords.Approve,
+            _ => Approvals.GetValueOrDefault(client) ?? ApprovalWords.None,
+        };
 
-    /// <summary>The advice a change of a client's entry carries about when the client sees it.</summary>
-    private static JsonObject SeenWhen(string client) => new()
+    /// <summary>The advice a change of an entry carries about when it is seen, in RegisterAI's words for that harness.</summary>
+    private static JsonObject SeenWhen(FakeHarness harness) => Advice("restart-session", harness.Id switch
     {
-        ["code"] = client is "codex" ? "codex-new-thread" : "claude-restart-session",
-        ["text"] = client is "codex"
-            ? "Codex does not pick up this change in a thread that is already open. Start a new thread to use it."
-            : "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.",
-        ["command"] = null,
-    };
+        "claude-code" => "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.",
+        "codex" => "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.",
+        _ => $"A {harness.Name} that is running picks this change up within seconds. Start a new session to use it.",
+    });
 
-    /// <summary>The advice RegisterAI gives when a Codex setting it wrote does not read back.</summary>
-    private static JsonObject SettingsNotSet() => new()
-    {
-        ["code"] = "codex-settings-not-set",
-        ["text"] = "A Codex setting that was asked for does not read back as written. The entry itself is registered.",
-        ["command"] = null,
-    };
+    private static string SwitchedOffText(FakeHarness harness) => $"The entry is switched off in {harness.Name}, so {harness.Name} does not start this server. RegisterAI leaves it off.";
 
-    private static string Classify(string client, string entry, string? command, List<string> roots)
+    private static JsonObject Advice(string code, string text) => new() { ["code"] = code, ["text"] = text };
+
+    private string Classify(string client, string entry, string? command, List<string> roots)
     {
         var resolved = Resolve(entry, client);
         var namesCommand = command is not null && string.Equals(entry, command, StringComparison.OrdinalIgnoreCase);
@@ -441,7 +531,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             return "foreign";
         }
 
-        return resolved is null || !File.Exists(resolved) || (command is not null && !namesCommand) ? "ours-stale" : "ours";
+        return resolved is null || ProgramIsGone.Contains(client) || !File.Exists(resolved) || (command is not null && !namesCommand) ? "ours-stale" : "ours";
     }
 
     /// <summary>What a command names, the way RegisterAI resolves it.</summary>
@@ -468,3 +558,11 @@ internal sealed class FakeRegisterAi : IRegisterAi
         }
     }
 }
+
+/// <summary>One harness <see cref="FakeRegisterAi"/> knows.</summary>
+/// <param name="Id">Its id.</param>
+/// <param name="Name">The name a person reads.</param>
+/// <param name="Program">Where its program is, when it is found.</param>
+/// <param name="Config">The file its entry is in.</param>
+/// <param name="ByHand">What the line that changes an entry by hand starts with, or <see langword="null"/> for a harness that has no command for it.</param>
+internal sealed record FakeHarness(string Id, string Name, string Program, string Config, string? ByHand);

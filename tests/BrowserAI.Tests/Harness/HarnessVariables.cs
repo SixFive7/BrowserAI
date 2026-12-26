@@ -68,7 +68,7 @@ internal static partial class HarnessVariables
     /// </summary>
     internal static IReadOnlyList<string> ProgramsKnownToday { get; } = ["claude.exe", "codex.exe", "dsh.cmd"];
 
-    private static readonly Lazy<Task<IReadOnlyList<string>>> All = new(AskAsync);
+    private static readonly Lazy<Task<(IReadOnlyList<string> Variables, IReadOnlyList<AiApp> Apps)>> Asked = new(AskAsync);
 
     /// <summary>
     /// Refuses to start an app, or a program that is handed one to start, whose environment leaves a
@@ -109,7 +109,11 @@ internal static partial class HarnessVariables
     /// <summary>Every variable, asked of the payload's RegisterAI once in a run and tried before it is handed out.</summary>
     /// <returns>The variables, by name.</returns>
     /// <exception cref="InvalidOperationException">An app yields none, or its file does not move with it.</exception>
-    public static Task<IReadOnlyList<string>> AllAsync() => All.Value;
+    public static async Task<IReadOnlyList<string>> AllAsync() => (await Asked.Value).Variables;
+
+    /// <summary>Every app the payload's RegisterAI knows, in its order, from the same question.</summary>
+    /// <returns>The apps, by id and name.</returns>
+    public static async Task<IReadOnlyList<AiApp>> AppsAsync() => (await Asked.Value).Apps;
 
     /// <summary>The variable of each app a <c>describe</c> document names.</summary>
     /// <param name="described">The document.</param>
@@ -185,7 +189,7 @@ internal static partial class HarnessVariables
         }
     }
 
-    private static async Task<IReadOnlyList<string>> AskAsync()
+    private static async Task<(IReadOnlyList<string> Variables, IReadOnlyList<AiApp> Apps)> AskAsync()
     {
         // As composed and never swept, for the reason SuiteEnvironment's own question gives: this
         // may be the first thing a child test host asks.
@@ -206,7 +210,9 @@ internal static partial class HarnessVariables
 
             await HoldAsync(new RegisterAiTool(RepositoryPayload.RegisterAi, folders), variables, folders);
 
-            return all;
+            using var document = JsonDocument.Parse(described.Output);
+
+            return (all, [.. document.RootElement.GetProperty("harnesses").EnumerateArray().Select(static app => new AiApp(app.GetProperty("id").GetString()!, app.GetProperty("name").GetString()!))]);
         }
         finally
         {

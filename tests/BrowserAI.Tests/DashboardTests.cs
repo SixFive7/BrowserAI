@@ -813,14 +813,14 @@ internal sealed class DashboardTests
             [
                 new ClientState
                 {
-                    Client = RegistrationClient.ClaudeCode,
+                    Client = TestApps.ClaudeCode,
                     ClientPath = @"C:\Users\sam\.local\bin\claude.exe",
                     ServerComposed = true,
                     UserScope = new RegistrationView(@"C:\Users\sam\.claude.json", @"C:\install\current\BrowserAI.exe", RegistrationOwnership.OursAndPresent, null),
                 },
                 new ClientState
                 {
-                    Client = RegistrationClient.Codex,
+                    Client = TestApps.Codex,
                     ClientPath = @"C:\Users\sam\.codex\codex.exe",
                     ServerComposed = true,
                     UserScope = new RegistrationView(@"C:\Users\sam\.codex\config.toml", null, RegistrationOwnership.Absent, null),

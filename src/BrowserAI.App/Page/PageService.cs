@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -142,6 +143,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private SessionsSnapshot _snapshot = SessionsSnapshot.Empty;
     private RegistrationSnapshot? _registration;
     private string? _registering;
+    private ImmutableDictionary<string, AppSaid> _setUps = [];
     private bool _readingRegistration;
     private bool _installingNow;
     private string? _holdsSignature;
@@ -500,6 +502,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 UpdatedTo = _notice is { Seen: false } waiting && string.Equals(waiting.Version, _facts.Version, StringComparison.Ordinal) ? waiting.Version : null,
                 Releases = Releases,
                 Followed = _registrar.LastFollow,
+                SetUps = _setUps,
                 OpensTraces = opensTraces,
 
                 // 55 a and 70 a, 2026-10-11: the folder links carry the token of the listener up now.
@@ -1565,7 +1568,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         _ => null,
     };
 
-    /// <summary>Reads every client's registration again, unless a read is already running.</summary>
+    /// <summary>Reads every app's entry again, unless a read is already running.</summary>
     /// <returns>Always <see langword="true"/>: the request was taken.</returns>
     private bool StartRegistrationRead()
     {
@@ -1614,25 +1617,25 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     }
 
     /// <summary>
-    /// Sets one client up again, when the page offered it for that client in the state it
+    /// Sets one app up again, when the page offered it for that app in the state it
     /// last read.
     /// </summary>
     /// <remarks>
-    /// <b>The client is named by its key and nothing else.</b> A set-up the page did not offer
-    /// for that client is refused like an unknown action, and one runs at a time; the page
+    /// <b>The app is named by its key and nothing else.</b> A set-up the page did not offer
+    /// for that app is refused like an unknown action, and one runs at a time; the page
     /// offers no button while it does.
     /// </remarks>
-    /// <param name="key">The client's key.</param>
+    /// <param name="key">The app's key.</param>
     /// <returns>Whether the request was taken.</returns>
     private bool StartRegistration(string? key)
     {
-        RegistrationClient who;
+        AiApp who;
 
         lock (_gate)
         {
             if (_registration?.State is not { } read
                 || read.Clients.FirstOrDefault(each => string.Equals(each.Client.Key, key, StringComparison.Ordinal)) is not { MayRegister: true } found
-                || _registration.Settings?.Settings?.IsSetUpIn(found.Client) is not true)
+                || _registration.Settings?.Settings?.IsSetUpIn(found.Client.Key) is not true)
             {
                 return false;
             }
@@ -1674,7 +1677,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             return false;
         }
 
-        RegistrationClient? who = null;
+        AiApp? who = null;
 
         lock (_gate)
         {
@@ -1708,7 +1711,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         return true;
     }
 
-    private async Task ChangeSettingAsync(RegistrationClient? who, bool on)
+    private async Task ChangeSettingAsync(AiApp? who, bool on)
     {
         PageNote note;
 
@@ -1716,7 +1719,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             var outcome = who is null
                 ? await _registrar.ChangeSettingsAsync(settings => settings with { ToolsWithoutAsking = on ? ToolsWithoutAsking.On : ToolsWithoutAsking.Off }, CancellationToken.None).ConfigureAwait(false)
-                : await _registrar.ChangeSettingsAsync(settings => settings.With(who, on), CancellationToken.None).ConfigureAwait(false);
+                : await _registrar.ChangeSettingsAsync(settings => settings.With(who.Key, on), CancellationToken.None).ConfigureAwait(false);
 
             note = who is null ? RegistrationNotes.ForApproval(outcome, on) : RegistrationNotes.ForSwitch(outcome, who, on);
         }
@@ -1771,13 +1774,19 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    private async Task RegisterAsync(RegistrationClient who)
+    private async Task RegisterAsync(AiApp who)
     {
         PageNote note;
+        AppSaid? said = null;
 
         try
         {
-            note = RegistrationNotes.For(await _registrar.RegisterAsync(who, CancellationToken.None).ConfigureAwait(false), who, registering: true);
+            var pass = await _registrar.RegisterAsync(who, CancellationToken.None).ConfigureAwait(false);
+
+            note = RegistrationNotes.For(pass, who);
+            said = pass.Clients.FirstOrDefault(client => string.Equals(client.Key, who.Key, StringComparison.Ordinal)) is { } client
+                ? new AppSaid(_clock.GetUtcNow(), RegistrationIntent.Settings, client.Report)
+                : null;
         }
 #pragma warning disable CA1031 // A registration that threw is a sentence on the page; the coordinator keeps running.
         catch (Exception failure)
@@ -1789,6 +1798,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         lock (_gate)
         {
             _registering = null;
+
+            if (said is not null)
+            {
+                _setUps = _setUps.SetItem(who.Key, said);
+            }
 
             // The note is the setup page's, where the buttons are since 2026-10-11 (40 a).
             _notes[PageKind.Setup] = note;

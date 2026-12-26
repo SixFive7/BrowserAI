@@ -12,16 +12,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Registration;
 
-/// <summary>One client's pass, carrying enough to name it without it.</summary>
-/// <remarks>
-/// <b>The key and the display name are copied and not a reference to the
-/// <see cref="RegistrationClient"/>.</b> This travels into the record on disk,
-/// where a reader has neither the type nor the process that produced it, and a
-/// record that named a client only by object identity would name it nowhere.
-/// </remarks>
-/// <param name="Key">The client's stable key, as the record on disk spells it.</param>
-/// <param name="DisplayName">What to call it in a sentence a person reads.</param>
-/// <param name="Report">What that client's pass concluded.</param>
+/// <summary>What a pass concluded for one app, carrying enough to name it.</summary>
+/// <param name="Key">The app's <see cref="AiApp.Key"/>, as the record on disk spells it.</param>
+/// <param name="DisplayName">What to call it in a sentence a person reads: its <see cref="AiApp.DisplayName"/>.</param>
+/// <param name="Report">What the pass concluded for it.</param>
 internal sealed record ClientRegistration(string Key, string DisplayName, RegistrationReport Report);
 
 /// <summary>Everything one Velopack lifecycle hook did.</summary>
@@ -37,16 +31,20 @@ internal sealed record ClientRegistration(string Key, string DisplayName, Regist
 /// </para>
 /// <para>
 /// ⚠️ <b>A LIST SINCE 2026-09-24, AND THE PLURAL IS THE POINT (Q258 step 2).</b>
-/// One hook registers every client in
-/// <see cref="RegistrationClient.All"/> -- each with its own ownership check and
+/// One hook registers with every app RegisterAI knows -- each with its own ownership check and
 /// its own entry -- so a failure against one is legible without guessing which.
 /// There is deliberately no single <c>Registration</c> property any more: a
-/// caller that wants one client must name it, because the one that read
+/// caller that wants one app must name it, because the one that read
 /// <i>the</i> registration silently meant Claude Code's and would have gone on
-/// meaning it after a second client existed.
+/// meaning it after a second app existed.
+/// </para>
+/// <para>
+/// ⚠️ <b>AN EMPTY LIST IS NOT A SUCCESS, since 2026-12-26.</b> Which apps there are is
+/// RegisterAI's answer, so a hook whose RegisterAI gave none has nothing to list, and
+/// <see cref="Problem"/> says so.
 /// </para>
 /// </remarks>
-/// <param name="Registrations">What each client's pass concluded, in <see cref="RegistrationClient.All"/> order.</param>
+/// <param name="Registrations">What was concluded for each app, in RegisterAI's order.</param>
 /// <param name="Disposal">
 /// What was decided about the data root, or <see langword="null"/> when the hook
 /// was not an uninstall or could not get far enough to ask.
@@ -64,29 +62,35 @@ internal sealed record ClientRegistration(string Key, string DisplayName, Regist
 /// Why nothing was set up, when the hook ran in a shipping copy outside the standard
 /// folder (21, 2026-10-10), or <see langword="null"/>.
 /// </param>
+/// <param name="Problem">
+/// Why the hook can say nothing about any app, or about part of what it was to do
+/// (<see cref="RegistrationPass.Problem"/>), or <see langword="null"/>.
+/// </param>
 internal sealed record HookOutcome(
     IReadOnlyList<ClientRegistration> Registrations,
     DataRootDisposalReport? Disposal,
     UserPathReport? PathEntry = null,
     SignInTaskReport? SignInTask = null,
-    StandardLocationRefusal? NotSetUp = null)
+    StandardLocationRefusal? NotSetUp = null,
+    string? Problem = null)
 {
     /// <summary>
-    /// Whether every client's pass did what was asked of it.
+    /// Whether every app is as asked, and every app was answered about.
     /// </summary>
     /// <remarks>
-    /// <b>The one reduction across clients, and it is a boolean for a reason.</b>
-    /// An absent client is <see cref="RegistrationStatus.ClientNotFound"/> and
-    /// therefore still <i>what was asked for</i> -- a machine with no Codex on it
+    /// <b>The one reduction across apps, and it is a boolean for a reason.</b>
+    /// An absent app is <see cref="RegistrationStatus.ClientNotFound"/> and
+    /// therefore still <i>what was asked for</i> -- a machine without one of them
     /// is a machine BrowserAI installs correctly on. What makes this false is a
-    /// refusal or a failure, which are the two outcomes a person has to act on.
+    /// refusal, a failure, or a <see cref="Problem"/>, which are the outcomes a person has to
+    /// act on.
     /// </remarks>
-    public bool IsWhatWasAskedFor => Registrations.All(pass => pass.Report.IsWhatWasAskedFor);
+    public bool IsWhatWasAskedFor => RegistrationPass.IsAsAsked(Registrations, Problem);
 
-    /// <summary>One client's pass, by key.</summary>
-    /// <param name="key">The client's <see cref="RegistrationClient.Key"/>.</param>
-    /// <returns>What that client's pass concluded.</returns>
-    /// <exception cref="InvalidOperationException">No client with that key ran.</exception>
+    /// <summary>What was concluded for one app, by key.</summary>
+    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
+    /// <returns>Its report.</returns>
+    /// <exception cref="InvalidOperationException">RegisterAI answered about no app of that key.</exception>
     public RegistrationReport For(string key) =>
         Registrations.Single(pass => string.Equals(pass.Key, key, StringComparison.Ordinal)).Report;
 }
@@ -182,7 +186,7 @@ internal static class HookRegistration
     /// <param name="version">The version Velopack handed the callback.</param>
     /// <param name="imagePath">The running image, or what stands in for it.</param>
     /// <param name="tool">
-    /// RegisterAI, which registers with every client in one run. The hook passes the
+    /// RegisterAI, which registers with every app it knows in one run. The hook passes the
     /// one beside the running image; the suite passes a fake. <i>Until 2026-10-03 this
     /// was the seam over starting each client's own command line.</i>
     /// </param>
@@ -212,10 +216,6 @@ internal static class HookRegistration
     /// every other intent.
     /// </param>
     /// <param name="ask">The question seam. See <see cref="DataRootDisposal.ChooseAsync"/>.</param>
-    /// <param name="clients">
-    /// Which clients to register with, or <see langword="null"/> for
-    /// <see cref="RegistrationClient.All"/>.
-    /// </param>
     /// <param name="settings">
     /// What the installer's environment named, read once by the caller
     /// (<see cref="InstallerSettings.ReadAsync"/>), or <see langword="null"/> for nothing.
@@ -244,17 +244,11 @@ internal static class HookRegistration
     /// </param>
     /// <returns>What happened.</returns>
     /// <remarks>
-    /// <para>
     /// The overload the suite drives. It is the same body: the only things a
     /// test replaces are the ones that need an installed Velopack layout,
-    /// somebody else's executable, and a human at the screen.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The client set is one of those things, added 2026-09-24.</b> It
-    /// defaults to every client, and the hook itself never passes one. <i>Since
-    /// 2026-10-03 a missing client is RegisterAI's answer and the fake gives it, so
-    /// the set only narrows which clients a pass is about.</i>
-    /// </para>
+    /// somebody else's executable, and a human at the screen. <i>Until 2026-12-26 a list of
+    /// clients was one of them; which apps there are is RegisterAI's answer, and the suite's
+    /// fake gives it.</i>
     /// </remarks>
     public static async Task<HookOutcome> RunAsync(
         RegistrationIntent intent,
@@ -267,7 +261,6 @@ internal static class HookRegistration
         string? appId,
         bool silent = true,
         Func<string, Task<bool>>? ask = null,
-        IReadOnlyList<RegistrationClient>? clients = null,
         InstallerSettings? settings = null,
         Func<RegistrationIntent, string, string>? toastActivator = null,
         string? standardRoot = null,
@@ -282,7 +275,6 @@ internal static class HookRegistration
         // What the hook has spent of Velopack's limit, which the uninstall's registration
         // is given the rest of (174). The process's start before this is in the margin.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var who = clients ?? RegistrationClient.All;
 
         // ⚠️ A SHIPPING COPY OUTSIDE THE STANDARD FOLDER SETS NOTHING UP -- 21, 2026-10-10,
         // the maintainer's words verbatim: "21 refusing installing into a non-standard folder
@@ -304,7 +296,7 @@ internal static class HookRegistration
 
         try
         {
-            IReadOnlyList<ClientRegistration> passes = [];
+            var pass = new RegistrationPass([], null, ChangedNothing: true);
             DataRootDisposalReport? disposal = null;
             UserPathReport? pathEntry = null;
             SignInTaskReport? signIn = null;
@@ -382,12 +374,12 @@ internal static class HookRegistration
                     }
                 }
 
-                // ⚠️ EVERY CLIENT, AND ONE ANSWER EACH -- 2026-09-24, Q258 step 2.
-                // Each carries its own ownership read, so a foreign entry in one
-                // client's configuration refuses that client and says nothing
-                // about the other. Since 2026-10-03 the pass is one run of
-                // RegisterAI for all of them, bounded as a whole, and
-                // McpRegistrar.Apply still never throws.
+                // ⚠️ EVERY APP REGISTERAI KNOWS, AND ONE ANSWER EACH -- 2026-09-24, Q258 step 2,
+                // and since 2026-12-26 none is named: the maintainer's words verbatim,
+                // "I'd rather have outlookai and browserai not specify any speccific harness and
+                // just call registerai." Each app has its own ownership read, so a foreign entry
+                // in one app's configuration refuses that app and says nothing
+                // about the others. The pass is bounded as a whole and never throws.
                 // ⚠️ THE INSTALLER'S SETTINGS, AS ARGUMENTS -- 2026-10-08. A running
                 // BrowserAI reads no BROWSERAI_ variable, so the data root the
                 // installer named travels in the registration's own arguments, and
@@ -397,39 +389,43 @@ internal static class HookRegistration
                 // ⚠️ THE UPDATE HOOK REGISTERS NOTHING -- 174, 2026-11-18, the maintainer's words
                 // verbatim: "174 rec - also explain to me why velopack even has this limit and
                 // cehck if we cannot disable or increase that limit". Velopack kills this hook at
-                // 15 s and offers no way to change that, and a slow client could take the whole
+                // 15 s and offers no way to change that, and a slow app could take the whole
                 // run past it, cutting off every step below. Every start of the background makes
-                // the clients' entries follow BrowserAI's settings with RegisterAI's own budget,
+                // the apps' entries follow BrowserAI's settings with RegisterAI's own budget,
                 // the first start after an update included (SettingsFollower); corrected
                 // 2026-12-21 (previously "The background's first start after the update runs the
                 // pass with RegisterAI's own budget and writes the record
                 // (AfterUpdateRegistration)"). The install and the uninstall keep theirs here,
                 // each with a budget sized against Velopack's limit for that hook, the
                 // uninstall's by what the background's stop above has left of it.
-                // THE INSTALL FOLLOWS THE SETTINGS, since 2026-12-21 (229): it registers the
-                // clients they switch on, with the approval they ask for, and leaves a client
-                // switched off to the background's first start, which removes an entry of ours
-                // there. A start reads every client first and writes only on a difference; this
-                // hook has Velopack's 30 s, so it registers in one run and reads nothing first,
-                // and the start after it repairs what this run could not finish. The uninstall
-                // takes every entry of ours out whatever the settings say, and keeps the settings.
+                // THE INSTALL FOLLOWS THE SETTINGS, since 2026-12-21 (229), through the same
+                // runs a start makes (RegistrationRuns): one register, and more only where a person
+                // switched an app off, all inside this hook's budget. What it could not finish the
+                // next start does. The uninstall takes every entry of ours out whatever the
+                // settings say, and keeps the settings. Corrected 2026-12-26 (previously an app
+                // switched off was left to the background's first start, which removed its entry).
                 if (intent is RegistrationIntent.Install)
                 {
                     // The settings are read after the wait for another pass, whether it ended or
                     // not, so what a person switched meanwhile is what is followed.
                     var budget = RegistrationBudget.ForInstallAfter(held?.Waited ?? TimeSpan.Zero);
 
-                    passes = await RegisterFollowingTheSettingsAsync(who, imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
+                    pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
 
-                    await WriteRecordAsync(paths.RootAppDir, passes, intent, version, logger).ConfigureAwait(false);
+                    if (pass.FoundNoApp)
+                    {
+                        RegistrationLog.NoAppFound(logger, intent);
+                    }
+
+                    await WriteRecordAsync(paths.RootAppDir, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
                 }
                 else if (intent is RegistrationIntent.Uninstall)
                 {
                     var budget = RegistrationBudget.ForUninstallAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started));
 
-                    passes = await McpRegistrar.ApplyAsync(who, intent, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget).ConfigureAwait(false);
+                    pass = await McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget).ConfigureAwait(false);
 
-                    await WriteRecordAsync(paths.RootAppDir, passes, intent, version, logger).ConfigureAwait(false);
+                    await WriteRecordAsync(paths.RootAppDir, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
                 }
 
                 // ⚠️ THE INSTALL'S FOLDER ON THE USER'S PATH -- Q294 b, 2026-09-24. A
@@ -503,7 +499,7 @@ internal static class HookRegistration
                 }
             }
 
-            return new HookOutcome(passes, disposal is null ? null : await DataRootDisposal.RemoveAsync(disposal).ConfigureAwait(false), pathEntry, signIn);
+            return new HookOutcome(pass.Clients, disposal is null ? null : await DataRootDisposal.RemoveAsync(disposal).ConfigureAwait(false), pathEntry, signIn, Problem: pass.Problem);
         }
 #pragma warning disable CA1031 // The outermost boundary of a fast-exit callback. Nothing may escape into the installer, including a failure to open a log.
         catch (Exception failure)
@@ -514,21 +510,11 @@ internal static class HookRegistration
             // anyway -- a silent install is the one outcome this whole mechanism
             // exists to prevent.
             //
-            // ⚠️ THE SAME SENTENCE FOR EVERY CLIENT, and that is honest rather
-            // than lazy: this path is reached before any client was asked, so
-            // nothing is known about any of them individually.
-            var failed = who
-                .Select(client => new ClientRegistration(
-                    client.Key,
-                    client.DisplayName,
-                    new RegistrationReport(
-                        RegistrationStatus.Failed,
-                        $"The registration hook could not even open its log: {failure.Message}. BrowserAI may be installed and unregistered with {client.DisplayName}.",
-                        null,
-                        imagePath)))
-                .ToList();
+            // ⚠️ ONE SENTENCE AND NO APP: this path can be reached before RegisterAI was
+            // asked, so nothing is known about any app, their names included.
+            var problem = $"The {intent} hook failed: {failure.Message.TrimEnd('.')}. What an AI app has registered for BrowserAI is not known{(intent is RegistrationIntent.Uninstall ? string.Empty : ", and BrowserAI's next start registers it")}.";
 
-            await TryWriteWithoutALoggerAsync(paths.RootAppDir, failed, intent, version).ConfigureAwait(false);
+            await TryWriteWithoutALoggerAsync(paths.RootAppDir, problem, intent, version).ConfigureAwait(false);
 
             if (located is not null && intent is not RegistrationIntent.Uninstall)
             {
@@ -539,7 +525,7 @@ internal static class HookRegistration
             // that could not open a log is a hook that cannot report what it
             // deleted, and an unreportable deletion of somebody's browsers is the
             // one outcome that must not be reachable.
-            return new HookOutcome(failed, null);
+            return new HookOutcome([], null, Problem: problem);
         }
         finally
         {
@@ -638,19 +624,17 @@ internal static class HookRegistration
     }
 
     /// <summary>
-    /// The install's registration: the clients the settings switch on, with the approval they
-    /// ask for, in one run with the install's budget.
+    /// The install's registration, by the settings a person left behind, within the install's
+    /// budget (<see cref="RegistrationRuns"/>).
     /// </summary>
-    /// <param name="who">The clients.</param>
     /// <param name="imagePath">The running image.</param>
     /// <param name="tool">RegisterAI.</param>
     /// <param name="dataRoot">The data root, where the settings are.</param>
     /// <param name="installed">What the installer named.</param>
-    /// <param name="budget">What the run may take: the install's, less what the hook waited for another pass.</param>
+    /// <param name="budget">What the runs together may take: the install's, less what the hook waited for another pass.</param>
     /// <param name="logger">Where the pass reports.</param>
-    /// <returns>One pass per client, in the order given.</returns>
-    private static async Task<IReadOnlyList<ClientRegistration>> RegisterFollowingTheSettingsAsync(
-        IReadOnlyList<RegistrationClient> who,
+    /// <returns>What it concluded.</returns>
+    private static async Task<RegistrationPass> RegisterFollowingTheSettingsAsync(
         string? imagePath,
         IRegisterAi tool,
         string dataRoot,
@@ -665,24 +649,10 @@ internal static class HookRegistration
             var why = reading.Unreadable ?? "BrowserAI's settings could not be read.";
 
             RegistrationLog.SettingsUnreadable(logger, RegistrationIntent.Install, why);
-            return [.. who.Select(client => new ClientRegistration(client.Key, client.DisplayName, new RegistrationReport(RegistrationStatus.Refused, why, null, imagePath)))];
+            return RegistrationPass.NotDone(why);
         }
 
-        var on = who.Where(settings.IsSetUpIn).ToList();
-        var passes = await McpRegistrar.ApplyAsync(on, RegistrationIntent.Install, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget, toolApproval: settings.ApprovalWord).ConfigureAwait(false);
-
-        return
-        [
-            .. who.Select(client => passes.FirstOrDefault(pass => string.Equals(pass.Key, client.Key, StringComparison.Ordinal))
-                ?? new ClientRegistration(
-                    client.Key,
-                    client.DisplayName,
-                    new RegistrationReport(
-                        RegistrationStatus.NothingToUnregister,
-                        $"BrowserAI is switched off for {client.DisplayName}, so the install did not set it up there; BrowserAI's first start removes an entry of its own there.",
-                        null,
-                        null))),
-        ];
+        return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget).ConfigureAwait(false);
     }
 
     /// <summary>Writes or takes away the marker of an uninstall under way, and never throws.</summary>
@@ -713,31 +683,28 @@ internal static class HookRegistration
 
     /// <summary>Writes the record of a pass into the data root, and says so in the log.</summary>
     /// <param name="root">The data root.</param>
-    /// <param name="passes">One pass per client.</param>
+    /// <param name="passes">What the pass concluded per app.</param>
+    /// <param name="problem">Why it says nothing about any app, or part of it, or <see langword="null"/>.</param>
     /// <param name="intent">Which hook, or which start or setting, ran the pass.</param>
     /// <param name="version">The version that ran it.</param>
     /// <param name="logger">Where the outcome is said.</param>
-    /// <param name="notKept">The approvals a client did not keep, which a start reads back, or <see langword="null"/> for none.</param>
     /// <returns>The write. Never throws: a record that cannot be written is a line in the log.</returns>
     /// <remarks>
     /// <b>Internal since 2026-11-18</b>, the maintainer's 174: the background's first start
     /// after an update writes the record the update hook wrote until that day. <i>Corrected
     /// 2026-12-21 (previously "(<c>AfterUpdateRegistration</c>)")</i>: since that day every
     /// start of the background and every change of a setting on the page writes it, through
-    /// <see cref="SettingsRegistration"/>, when it ran RegisterAI to change something.
+    /// <see cref="SettingsRegistration"/>, when there is something to say about it.
     /// </remarks>
-    internal static async Task WriteRecordAsync(string root, IReadOnlyList<ClientRegistration> passes, RegistrationIntent intent, string version, ILogger logger, IReadOnlyList<ApprovalNotKept>? notKept = null)
+    internal static async Task WriteRecordAsync(string root, IReadOnlyList<ClientRegistration> passes, string? problem, RegistrationIntent intent, string version, ILogger logger)
     {
         var path = RegistrationRecord.PathFor(root);
 
         try
         {
-            _ = await RegistrationRecord.WriteAsync(root, passes, intent, version, DateTimeOffset.Now, notKept).ConfigureAwait(false);
+            _ = await RegistrationRecord.WriteAsync(root, passes, problem, intent, version, DateTimeOffset.Now).ConfigureAwait(false);
 
-            foreach (var pass in passes)
-            {
-                RegistrationLog.RecordWritten(logger, path, pass.Key, pass.Report.Status);
-            }
+            RegistrationLog.RecordWritten(logger, path, passes.Count is 0 ? "no app was answered about" : string.Join(", ", passes.Select(static pass => $"{pass.Key}={pass.Report.Status}")));
         }
 #pragma warning disable CA1031 // A record that cannot be written must not turn an otherwise successful registration into a failed install.
         catch (Exception failure)
@@ -747,11 +714,11 @@ internal static class HookRegistration
         }
     }
 
-    private static async Task TryWriteWithoutALoggerAsync(string root, IReadOnlyList<ClientRegistration> passes, RegistrationIntent intent, string version)
+    private static async Task TryWriteWithoutALoggerAsync(string root, string problem, RegistrationIntent intent, string version)
     {
         try
         {
-            _ = await RegistrationRecord.WriteAsync(root, passes, intent, version, DateTimeOffset.Now).ConfigureAwait(false);
+            _ = await RegistrationRecord.WriteAsync(root, [], problem, intent, version, DateTimeOffset.Now).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Last resort. If this fails too there is nothing left that could report it, and an installer must still succeed.
         catch (Exception)

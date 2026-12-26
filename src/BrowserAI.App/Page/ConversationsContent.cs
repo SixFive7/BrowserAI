@@ -87,9 +87,9 @@ internal static class ConversationsContent
             .Append(PageContent.Crumbs(view.Tab, "Conversations and browsers"))
             .Append(PageContent.Title(
                 "Conversations and browsers",
-                "Every chat in Claude Code or Codex that uses BrowserAI, and the browser sessions it opened. Nothing can be closed from this page: an agent closes its own browser, and a conversation ends when its app closes it."))
+                "Every chat in an AI app that uses BrowserAI, and the browser sessions it opened. Nothing can be closed from this page: an agent closes its own browser, and a conversation ends when its app closes it."))
             .Append("<div class=\"explain\">")
-            .Append(Explain("chat", "Conversation", "A chat in Claude Code or Codex. It is connected to BrowserAI while it is open."))
+            .Append(Explain("chat", "Conversation", "A chat in an AI app. It is connected to BrowserAI while it is open."))
             .Append(Explain("folder", "Session", "A folder an agent made for its browser work: the browser profile with its logins, screenshots, downloads and a log."))
             .Append(Explain("globe", "Browser", "A session's browser while it runs: hidden, or a window on your screen. It closes by itself when nobody uses it, unless an agent set it never to close."))
             .Append("</div>\n");
@@ -99,7 +99,7 @@ internal static class ConversationsContent
 
         if (board.Conversations.Count is 0 && board.All.Count is 0)
         {
-            return html.Append(PageContent.Empty("chat", "No conversation is using BrowserAI", "Start a conversation in Claude Code or Codex and ask it to use a browser. It appears here as soon as it calls a BrowserAI tool."))
+            return html.Append(PageContent.Empty("chat", "No conversation is using BrowserAI", "Start a conversation in one of your AI apps and ask it to use a browser. It appears here as soon as it calls a BrowserAI tool."))
                 .ToString();
         }
 
@@ -427,7 +427,7 @@ internal static class ConversationsContent
                 "info",
                 "BrowserAI",
                 $"BrowserAI {facts.Version}",
-                "BrowserAI runs in the background on this PC and starts by itself when you sign in. Claude Code and Codex reach it for each conversation, and it gives the agent a real browser.",
+                "BrowserAI runs in the background on this PC and starts by itself when you sign in. Your AI apps reach it for each conversation, and it gives the agent a real browser.",
                 chosen))
             .Append("<dl>");
 

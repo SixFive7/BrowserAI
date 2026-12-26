@@ -600,16 +600,15 @@ internal sealed class ClientReconnectTests
         // ⚠️ THE HOME IS PROVEN BEFORE ANYTHING IS WRITTEN: RegisterAI names the
         // configuration it reads, and a variable that did not reach it would name
         // the person's own.
-        var before = (await RegistrationReader.ReadAsync(tool, [RegistrationClient.Codex], install, server))[0];
+        var before = (await RegistrationReader.ReadAsync(tool, install, server)).Clients.Single(app => app.Client == TestApps.Codex);
 
         await Assert.That(before.UserScope.File).IsEqualTo(Path.Combine(home, "config.toml"));
 
-        var registered = await McpRegistrar.ApplyAsync(
-            RegistrationClient.Codex, RegistrationIntent.Install, image, tool, NullLogger.Instance);
+        var registered = await TestApps.ApplyAsync(TestApps.Codex, RegistrationIntent.Install, image, tool, NullLogger.Instance);
 
         await Assert.That(registered.Status).IsEqualTo(RegistrationStatus.Registered).Because(registered.Detail);
 
-        var listed = (await RegistrationReader.ReadAsync(tool, [RegistrationClient.Codex], install, server))[0];
+        var listed = (await RegistrationReader.ReadAsync(tool, install, server)).Clients.Single(app => app.Client == TestApps.Codex);
 
         await Assert.That(listed.UserScope.Command).IsEqualTo(server);
         await Assert.That(listed.UserScope.Ownership).IsEqualTo(RegistrationOwnership.OursAndPresent);
@@ -636,7 +635,7 @@ internal sealed class ClientReconnectTests
         // it is answered "failed", the answer the arm met in the PowerShell half of the
         // gate at 24202002, 46.8 s into the arm (the hazard index). Its document is
         // quoted on a red. Planted red 2026-10-14 in a filtered run, with a Codex the rig
-        // slowed by 12 s a run, named to this run with RegisterAI's own --client-exe in a
+        // slowed by 12 s a run, named to this run with RegisterAI's own --harness-exe (--client-exe then) in a
         // change never committed: with no --timeout the action read "failed", Codex
         // stopped while writing the entry, 30.9 s into the arm; with the ten minutes, the
         // same four slow runs read "replaced".
@@ -646,7 +645,7 @@ internal sealed class ClientReconnectTests
         // SandboxWait says why.
         var sandboxed = await tool.RunAsync(
             [
-                "register", "--name", McpRegistrar.ServerName, "--client", RegistrationClient.Codex.ToolId, "--scope", "user",
+                "register", "--name", McpRegistrar.ServerName, "--harness", TestApps.Codex.Key,
                 "--owned-root", install, "--replace",
                 "--timeout", SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
                 "--", server, RegistrationTarget.McpArgument, BrowserAiPaths.DataRootArgument, appRoot,
@@ -655,7 +654,7 @@ internal sealed class ClientReconnectTests
             SandboxWait);
 
         await Assert.That(ToolDocuments.TryRead(sandboxed, out var rewritten, out var problem)).IsTrue().Because(problem);
-        await Assert.That(rewritten!.For(RegistrationClient.Codex.ToolId)!.Action).IsEqualTo("replaced")
+        await Assert.That(rewritten!.For(TestApps.Codex.Key)!.Action).IsEqualTo("replaced")
             .Because($"RegisterAI's document: {sandboxed.Output}{Environment.NewLine}its standard error: {sandboxed.Error}");
 
         // ---- Started by the real client, one call ------------------------------

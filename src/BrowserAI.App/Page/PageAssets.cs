@@ -203,6 +203,7 @@ internal static class PageAssets
         .app { width: 30px; height: 30px; border-radius: 9px; display: inline-grid; place-items: center; font-weight: 700; font-size: 11.5px; flex: none; color: #ffffff; }
         .app.cc { background: linear-gradient(135deg, #7c5ce8, #5b3fc4); }
         .app.cx { background: linear-gradient(135deg, #3f86d0, #2a62a8); }
+        .app.named { background: linear-gradient(135deg, #5f6f88, #465268); }
         .app.other, .app.kept { background: var(--card-2); color: var(--muted); border: 1px dashed var(--line-strong); }
         .app .icon { width: 16px; height: 16px; }
 
@@ -471,6 +472,10 @@ internal static class PageAssets
         .settings-card { margin-bottom: 16px; }
         .settings-card h2 { margin: 0 0 4px; font-size: 18px; }
         .approval-line { margin: 8px 0 0; }
+        .app-said { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; max-width: 860px; overflow-wrap: anywhere; }
+        .app-said p { margin: 0; min-width: 0; }
+        .app-said .icon { width: 17px; height: 17px; flex: none; margin-top: 3px; color: var(--muted); }
+        .app-said.warn .icon { color: var(--warn); }
         details.trouble, details.more-info { margin-top: 12px; }
         details.trouble summary, details.more-info summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         details.trouble pre, details.more-info pre { font-size: 12px; background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 8px 0 0; }

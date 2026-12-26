@@ -318,8 +318,8 @@ internal sealed class FakeRegistration : IPageRegistration
     /// <summary>A set-up nobody has let go on yet: while it is set, every set-up waits on it.</summary>
     public TaskCompletionSource? Held { get; set; }
 
-    /// <summary>What every action concludes.</summary>
-    public Func<RegistrationClient, RegistrationReport> Report { get; set; } =
+    /// <summary>What every action concludes for the app it was asked for.</summary>
+    public Func<AiApp, RegistrationReport> Report { get; set; } =
         who => new RegistrationReport(RegistrationStatus.Registered, $"Registered with {who.DisplayName}.", null, null);
 
     public Task<AppState> ReadAsync(CancellationToken cancellationToken)
@@ -371,7 +371,10 @@ internal sealed class FakeRegistration : IPageRegistration
         return Task.FromResult(outcome);
     }
 
-    public async Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken)
+    /// <summary>What a whole action answers, where one report for the app is not the case an arm is about.</summary>
+    public Func<AiApp, RegistrationPass>? Pass { get; set; }
+
+    public async Task<RegistrationPass> RegisterAsync(AiApp who, CancellationToken cancellationToken)
     {
         Actions.Enqueue(("register", who.Key));
 
@@ -380,6 +383,6 @@ internal sealed class FakeRegistration : IPageRegistration
             await held.Task;
         }
 
-        return Report(who);
+        return Pass?.Invoke(who) ?? new RegistrationPass([new ClientRegistration(who.Key, who.DisplayName, Report(who))], Problem: null, ChangedNothing: false);
     }
 }

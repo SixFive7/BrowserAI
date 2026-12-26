@@ -11,9 +11,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Every start of the background makes each client's entry what BrowserAI's settings say: it
-/// reads every client first, writes only where an entry differs, and a person's switch on the
-/// page is followed the same way, one pass at a time.
+/// Every start of the background makes each app's entry what BrowserAI's settings say, with one
+/// <c>register</c> that names no app, and a person's switch on the page is followed the same way,
+/// one pass at a time. Only where a person switched an app off are there more runs, which name the
+/// apps by the ids RegisterAI has just answered with.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,6 +24,14 @@ namespace BrowserAI.Tests;
 /// in browserai."</i> <b>And of 2026-12-21, verbatim:</b> <i>"231 I want this true for everything
 /// RegisterAI registers. All mcp servers all tools, all projects."</i> and <i>"232b - again, for
 /// every tool from every mcp on every harness for every llm registerd by RegisterAI."</i>
+/// </para>
+/// <para>
+/// <b>And of 2026-12-26, verbatim:</b> <i>"15 I want both browserai and outlookai to register the
+/// default registerai way (all harnesses no specific timeouts) by default. Only if the user goes
+/// into the gui of either browserai or outlookai and there specify a specific harness to be
+/// enabled/disabled do I want these apps to use the advanced registerai options to set that."</i>
+/// <i>Until that day every pass read all apps first, judged each one here, and remembered an
+/// approval an app had not kept; the arms over that judgement and that memory went with them.</i>
 /// </para>
 /// <para>
 /// <b>Every arm drives the product's <see cref="SettingsRegistration"/>,
@@ -38,18 +47,20 @@ internal sealed class SettingsRegistrationTests
     private const string Version = "9.9.9";
 
     /// <summary>
-    /// A first start with nothing set up sets up every client in one run of RegisterAI, after
-    /// one read, and with the approval switch never used it hands RegisterAI no approval
-    /// option, so RegisterAI's own default approves the tools where it can.
+    /// A first start with nothing set up sets up every app RegisterAI knows, one nobody has heard
+    /// of included, in one run that names no app and gives none a time limit; and with the approval
+    /// switch never used it hands RegisterAI no approval option, so RegisterAI's own default
+    /// approves the tools where it can.
     /// </summary>
     /// <remarks>
-    /// Red against a pass that took a missing entry for one that follows the settings: it ran
-    /// one status and wrote nothing. Claude Code's approval, a rule in its user's settings.json,
-    /// is held beside Codex's since 2026-12-25, RegisterAI 1.0.0.
+    /// Red against the pass as it was, which read every app first and then named the ones that
+    /// differed: a <c>status</c> ran before the <c>register</c>. <i>Corrected 2026-12-26 (previously
+    /// <c>AFreshStartSetsUpEveryClientAndLeavesTheApprovalToRegisterAisDefault</c>, "in one run of
+    /// RegisterAI, after one read")</i>.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AFreshStartSetsUpEveryClientAndLeavesTheApprovalToRegisterAisDefault()
+    public async Task AFreshStartSetsUpEveryAppInOneRunThatNamesNoneAndLeavesTheApprovalToRegisterAisDefault()
     {
         using var install = await ScratchDirectory.CreateAsync("follow-fresh");
         using var data = await ScratchDirectory.CreateAsync("follow-fresh-data");
@@ -58,35 +69,40 @@ internal sealed class SettingsRegistrationTests
         var server = InstalledLayout.ServerIn(install.Path);
         var tool = new FakeRegisterAi();
 
+        tool.Knows.Add(TestApps.UnheardHarness);
+
         var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
         await Assert.That(outcome.NotFollowed).IsNull();
         await Assert.That(outcome.Wrote).IsTrue();
-        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status register");
 
-        var register = tool.Calls[1];
+        // The whole command line, so that nothing is in it that this does not say.
+        await Assert.That(string.Join(" | ", tool.Calls.Single()))
+            .IsEqualTo($"register | --name | browserai | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {Program.McpArgument}");
 
-        await Assert.That(FakeRegisterAi.Option(register, "--client")).IsEqualTo("all");
-        await Assert.That(FakeRegisterAi.Option(register, ApprovalWords.Option)).IsNull();
-        await Assert.That(register).DoesNotContain("--replace");
-        await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(server);
-        await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        foreach (var app in TestApps.All.Append(TestApps.Unheard))
+        {
+            await Assert.That(tool.UserEntry(app.Key)).IsEqualTo(server).Because(app.DisplayName);
+            await Assert.That(outcome.For(app.Key)!.DisplayName).IsEqualTo(app.DisplayName);
+        }
+
         await Assert.That(tool.Approvals.GetValueOrDefault("codex")).IsEqualTo(ApprovalWords.Approve);
         await Assert.That(tool.Claude.Word).IsEqualTo(ApprovalWords.Approve);
 
         var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path));
 
         await Assert.That(written).Contains("\"intent\": \"Start\"");
-        await Assert.That(written.Split("\"toolApproval\": \"approve\"").Length - 1).IsEqualTo(2);
+        await Assert.That(written.Split("\"toolApproval\": \"approve\"").Length - 1).IsEqualTo(4);
     }
 
     /// <summary>
-    /// A start that finds every entry as the settings say starts one read and nothing else, and
-    /// writes nothing: not the record, not the settings, not a client's entry.
+    /// A start that changed nothing says nothing: one run of RegisterAI and one line in the log,
+    /// and no record, no settings and no client's entry written.
     /// </summary>
     /// <remarks>
     /// Red against the pass with its early return taken out: the second start wrote the record
-    /// again, with nothing to change.
+    /// again, with nothing changed. <i>Corrected 2026-12-26 (previously one <c>status</c> and no
+    /// <c>register</c>)</i>: RegisterAI writes only what differs, so the register is the look.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -96,7 +112,7 @@ internal sealed class SettingsRegistrationTests
         using var data = await ScratchDirectory.CreateAsync("follow-in-step-data");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
-        var tool = new FakeRegisterAi();
+        var tool = new FakeRegisterAi { Missing = { "deepseek-harness" } };
 
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
@@ -111,16 +127,70 @@ internal sealed class SettingsRegistrationTests
 
         await Assert.That(outcome.Wrote).IsFalse();
         await Assert.That(outcome.NotFollowed).IsNull();
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
-        await Assert.That(log.Logged(InStepLine)).IsTrue();
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("register");
+        await Assert.That(string.Join(Environment.NewLine, log.Records.Select(entry => entry.Message))).IsEqualTo(InStepLine);
         await Assert.That(Convert.ToHexString(await File.ReadAllBytesAsync(record))).IsEqualTo(Convert.ToHexString(bytes));
         await Assert.That(File.GetLastWriteTimeUtc(record)).IsEqualTo(writtenAt);
         await Assert.That(File.Exists(RegistrationSettingsFile.In(data.Path).Where)).IsFalse();
+        await Assert.That(outcome.For("claude-code")!.Report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
+        await Assert.That(outcome.For("codex")!.Report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
+        await Assert.That(outcome.For("deepseek-harness")!.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
+    }
 
-        foreach (var client in outcome.Clients)
-        {
-            await Assert.That(client.Report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered).Because(client.Report.Detail);
-        }
+    /// <summary>
+    /// A PC with none of the apps is no problem either: nothing is written, and the log says it
+    /// once, as a warning, in the place of the line for a start that changed nothing.
+    /// </summary>
+    /// <remarks>Red against a pass that took RegisterAI's exit code 5 for something to say: the record was written at every start.</remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AStartThatFindsNoAppAtAllSaysSoInTheLogAndWritesNothing()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-no-app");
+        using var data = await ScratchDirectory.CreateAsync("follow-no-app-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi { Missing = { "claude-code", "codex", "deepseek-harness" } };
+
+        using var log = new CapturingLoggerProvider();
+
+        var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, log.CreateLogger("BrowserAI.Registration"));
+
+        await Assert.That(outcome.Wrote).IsFalse();
+        await Assert.That(outcome.Problem).IsNull();
+        await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsFalse();
+        await Assert.That(log.Records.Single().Level).IsEqualTo(LogLevel.Warning);
+        await Assert.That(log.Logged("None of the AI apps RegisterAI knows was found (Start)")).IsTrue();
+    }
+
+    /// <summary>
+    /// An entry that names a program that is not there is said, although RegisterAI kept it and
+    /// ended with exit code 0: at the start, in the record, and as something that is not as asked.
+    /// </summary>
+    /// <remarks>
+    /// RegisterAI's own rule for a caller at every start, since 1.0.0. Red against a pass that
+    /// judged by the exit code and the action alone: it wrote nothing.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnEntryWhoseProgramIsGoneIsSaidAtTheStart()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-gone");
+        using var data = await ScratchDirectory.CreateAsync("follow-gone-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi { ProgramIsGone = { "codex" } };
+
+        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+        File.Delete(RegistrationRecord.PathFor(data.Path));
+
+        var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+
+        await Assert.That(outcome.Wrote).IsTrue();
+        await Assert.That(outcome.For("codex")!.Report.Error).Contains($"There is no program at '{InstalledLayout.ServerIn(install.Path)}'");
+        await Assert.That(outcome.For("codex")!.Report.IsWhatWasAskedFor).IsFalse();
+        await Assert.That(outcome.For("claude-code")!.Report.IsWhatWasAskedFor).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path))).Contains("There is no program at");
     }
 
     /// <summary>
@@ -128,8 +198,8 @@ internal sealed class SettingsRegistrationTests
     /// entry holds; never used leaves a word a person wrote as it is.
     /// </summary>
     /// <remarks>
-    /// Red against the pass with the approval's reading taken out of its judgement: an entry of
-    /// ours reading <c>prompt</c> under the switch on was left as it was. <i>Added 2026-12-25 by
+    /// Red against a registrar that handed RegisterAI no word for the switch on: an entry of
+    /// ours reading <c>prompt</c> was left as it was. <i>Added 2026-12-25 by
     /// addition</i>: Claude Code with an ask rule of a person's for BrowserAI alone, which
     /// RegisterAI 1.0.0 reads as <c>ask</c> and takes out under <c>approve</c>.
     /// </remarks>
@@ -141,11 +211,8 @@ internal sealed class SettingsRegistrationTests
         using var data = await ScratchDirectory.CreateAsync("follow-approve-data");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
-        var server = InstalledLayout.ServerIn(install.Path);
-        var tool = new FakeRegisterAi();
+        var tool = Registered(InstalledLayout.ServerIn(install.Path));
 
-        tool.Register("claude-code", server);
-        tool.Register("codex", server);
         tool.Approvals["codex"] = "prompt";
         tool.Claude.AsksForBrowserAi = true;
 
@@ -153,7 +220,7 @@ internal sealed class SettingsRegistrationTests
         var left = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
         await Assert.That(left.Wrote).IsFalse();
-        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status");
+        await Assert.That(FakeRegisterAi.Option(tool.Calls.Single(), ApprovalWords.Option)).IsNull();
         await Assert.That(tool.Approvals["codex"]).IsEqualTo("prompt");
         await Assert.That(tool.Claude.Word).IsEqualTo(ApprovalWords.Ask);
 
@@ -162,11 +229,11 @@ internal sealed class SettingsRegistrationTests
 
         var followed = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
 
-        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status status register");
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("register register");
 
-        var register = tool.Calls.Single(call => call[0] is "register");
+        var register = tool.Calls[^1];
 
-        await Assert.That(FakeRegisterAi.Option(register, "--client")).IsEqualTo("all");
+        await Assert.That(FakeRegisterAi.Named(register)).IsEmpty();
         await Assert.That(FakeRegisterAi.Option(register, ApprovalWords.Option)).IsEqualTo(ApprovalWords.Approve);
         await Assert.That(register).DoesNotContain("--replace");
         await Assert.That(tool.Approvals["codex"]).IsEqualTo(ApprovalWords.Approve);
@@ -183,8 +250,8 @@ internal sealed class SettingsRegistrationTests
     /// <param name="on">Whether the switch is on.</param>
     /// <remarks>
     /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, the first that sets an approval for Claude
-    /// Code; until it the option had nothing to do there. Codex is switched off, so that every run
-    /// is Claude Code's alone. Red against a registrar that handed the option on only in a run
+    /// Code; until it the option had nothing to do there. Codex is switched off, so that every
+    /// register names the other apps. Red against a registrar that handed the option on only in a run
     /// that names Codex: the install's register carried none.
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -202,7 +269,7 @@ internal sealed class SettingsRegistrationTests
         var reads = on ? ApprovalWords.Approve : ApprovalWords.None;
 
         await RegistrationSettingsFile.In(data.Path).WriteAsync(
-            RegistrationSettings.Defaults.With(RegistrationClient.Codex, on: false) with { ToolsWithoutAsking = on ? ToolsWithoutAsking.On : ToolsWithoutAsking.Off });
+            RegistrationSettings.Defaults.With("codex", on: false) with { ToolsWithoutAsking = on ? ToolsWithoutAsking.On : ToolsWithoutAsking.Off });
 
         // Each occasion meets settings that say the other thing.
         tool.Claude.Allows = !on;
@@ -230,7 +297,7 @@ internal sealed class SettingsRegistrationTests
             var register = tool.Calls[^1];
 
             await Assert.That(register[0]).IsEqualTo("register").Because(occasion);
-            await Assert.That(FakeRegisterAi.Option(register, "--client")).IsEqualTo("claude-code").Because(occasion);
+            await Assert.That(FakeRegisterAi.Named(register)).IsEqualTo("claude-code deepseek-harness").Because(occasion);
             await Assert.That(FakeRegisterAi.Option(register, ApprovalWords.Option)).IsEqualTo(word).Because(occasion);
             await Assert.That(tool.Claude.Word).IsEqualTo(reads).Because(occasion);
         }
@@ -263,23 +330,30 @@ internal sealed class SettingsRegistrationTests
         var calls = tool.Calls.Count;
         var off = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
 
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status register");
+        var register = tool.Calls.Skip(calls).Single();
 
-        var register = tool.Calls.Skip(calls).Single(call => call[0] is "register");
-
+        await Assert.That(register[0]).IsEqualTo("register");
         await Assert.That(FakeRegisterAi.Option(register, ApprovalWords.Option)).IsEqualTo(ApprovalWords.Unset);
-        await Assert.That(FakeRegisterAi.Option(register, "--client")).IsEqualTo("all");
+        await Assert.That(FakeRegisterAi.Named(register)).IsEmpty();
         await Assert.That(tool.Approvals.ContainsKey("codex")).IsFalse();
         await Assert.That(tool.Claude.Allows).IsFalse();
         await Assert.That(off.For("codex")!.Report.ToolApproval).IsEqualTo(ApprovalWords.None);
         await Assert.That(off.For("claude-code")!.Report.ToolApproval).IsEqualTo(ApprovalWords.None);
+
+        // An app with no setting for it runs the tools without asking all the same, and says so:
+        // no problem of its own, since RegisterAI ended with exit code 0.
+        var none = off.For("deepseek-harness")!.Report;
+
+        await Assert.That(none.ToolApproval).IsEqualTo(ApprovalWords.Approve);
+        await Assert.That(none.IsWhatWasAskedFor).IsTrue();
+        await Assert.That(none.AdviceToShow.Single().Text).Contains("has no setting for that");
 
         calls = tool.Calls.Count;
 
         var next = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
         await Assert.That(next.Wrote).IsFalse();
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("register");
         await Assert.That(tool.Approvals.ContainsKey("codex")).IsFalse();
         await Assert.That(tool.Claude.Allows).IsFalse();
     }
@@ -287,13 +361,13 @@ internal sealed class SettingsRegistrationTests
     /// <summary>
     /// The switch turned off takes BrowserAI's rule out of Claude Code's settings also where a
     /// rule of the person's hides it, so that Claude Code asks again once theirs goes; a start
-    /// under the switch off then runs nothing for either rule.
+    /// under the switch off then changes nothing for either rule.
     /// </summary>
     /// <param name="denied">Whether the person's rule is a deny rule, or an ask rule for every server.</param>
     /// <remarks>
     /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, whose one word names the rule that wins and
     /// never a rule behind it. Red against the pass that took <c>deny</c> and <c>ask</c> under the
-    /// switch off for settings that follow it: the change ran one status and left the rule in.
+    /// switch off for settings that follow it: the change left the rule in.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -310,6 +384,7 @@ internal sealed class SettingsRegistrationTests
 
         tool.Register("claude-code", server);
         tool.Register("codex", server);
+        tool.Register("deepseek-harness", server);
         tool.Claude.Allows = true;
         tool.Claude.Denies = denied;
         tool.Claude.AsksForEveryServer = !denied;
@@ -318,16 +393,14 @@ internal sealed class SettingsRegistrationTests
 
         var off = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
 
-        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status register");
-        await Assert.That(FakeRegisterAi.Option(tool.Calls[^1], "--client")).IsEqualTo("claude-code");
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("register");
         await Assert.That(tool.Claude.Allows).IsFalse();
+        await Assert.That(off.For("claude-code")!.Report.Status).IsEqualTo(RegistrationStatus.Updated);
         await Assert.That(off.For("claude-code")!.Report.ToolApproval).IsEqualTo(denied ? ApprovalWords.Deny : ApprovalWords.Ask);
 
-        var calls = tool.Calls.Count;
+        var next = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
-        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
-
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
+        await Assert.That(next.Wrote).IsFalse();
     }
 
     /// <summary>
@@ -337,12 +410,10 @@ internal sealed class SettingsRegistrationTests
     /// </summary>
     /// <param name="readable">Whether the file could be read, and only a write failed.</param>
     /// <remarks>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, whose advice <c>claude-settings-not-set</c>
-    /// says it. The causes pass: another program holds the file, or a person repairs it; and
-    /// asking again starts no client, where Codex's is remembered because it starts one. Red
-    /// against the pass that remembered every approval not kept, whose line said that no start
-    /// asks again until something changes, and against one that took an approval nobody could
-    /// read for one that follows the settings, where the first start asked nothing.
+    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, whose advice <c>settings-not-set</c>
+    /// says it, and since 2026-12-26 its exit code 6 and its <c>error</c> as well, so it is not
+    /// what was asked for (<i>previously it was, with the advice beside it</i>). Red against a
+    /// report that took the entry for the whole of what was asked: the pass read as done.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -352,22 +423,13 @@ internal sealed class SettingsRegistrationTests
     {
         using var install = await ScratchDirectory.CreateAsync("follow-claude-file");
         using var data = await ScratchDirectory.CreateAsync("follow-claude-file-data");
-        using var clients = await ScratchDirectory.CreateAsync("follow-claude-file-clients");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
-        var server = InstalledLayout.ServerIn(install.Path);
-        var claude = Path.Combine(clients.Path, "claude.txt");
-        var tool = new FakeRegisterAi();
+        var tool = Registered(InstalledLayout.ServerIn(install.Path));
         var why = readable
             ? "Claude Code's approval of this server's tools was not written: another program held the file for 2 s. The entry is registered as it reads."
             : "RegisterAI cannot tell how Claude Code approves this server's tools, and wrote nothing: it is not strict JSON. The entry is registered as it reads.";
 
-        // Never started: a memory of what was not kept reads its size and its time.
-        await File.WriteAllTextAsync(claude, "a Claude Code");
-
-        tool.ClientPaths["claude-code"] = claude;
-        tool.Register("claude-code", server);
-        tool.Register("codex", server);
         tool.Approvals["codex"] = ApprovalWords.Approve;
 
         if (readable)
@@ -387,25 +449,26 @@ internal sealed class SettingsRegistrationTests
             var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, log.CreateLogger("BrowserAI.Registration"));
             var report = outcome.For("claude-code")!.Report;
 
-            await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status register").Because($"start {start}");
-            await Assert.That(FakeRegisterAi.Option(tool.Calls[^1], "--client")).IsEqualTo("claude-code");
-            await Assert.That(report.IsWhatWasAskedFor).IsTrue();
+            await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("register").Because($"start {start}");
+            await Assert.That(outcome.Wrote).IsTrue().Because($"start {start}");
+            await Assert.That(report.IsWhatWasAskedFor).IsFalse();
+            await Assert.That(report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
             await Assert.That(report.ToolApproval).IsEqualTo(readable ? ApprovalWords.None : null);
-            await Assert.That(report.Detail).Contains(why);
+            await Assert.That(report.Error).IsEqualTo(why);
+
+            // Once, and not again as the advice that says the same.
+            await Assert.That(report.Detail.Split(why).Length - 1).IsEqualTo(1);
             await Assert.That((await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path))).Replace("\\u0027", "'", StringComparison.Ordinal)).Contains(why);
-            await Assert.That(log.Logged($"Claude Code's entry reads '{(readable ? "none" : "nothing")}' about its approval, which is not what BrowserAI asked for (the option left out). The next start asks again. RegisterAI said: {why}")).IsTrue();
+            await Assert.That(log.Logged($"BrowserAI's entry in Claude Code was handled, and not all of it is as asked: {why}")).IsTrue();
         }
 
-        // The file can be used again: the next start sets the approval, and the one after it runs nothing.
+        // The file can be used again: the next start sets the approval, and the one after it changes nothing.
         (tool.Claude.WriteProblem, tool.Claude.Unreadable) = (null, null);
-
-        var settled = tool.Calls.Count;
 
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
         await Assert.That(tool.Claude.Word).IsEqualTo(ApprovalWords.Approve);
 
-        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(settled))).IsEqualTo("status register status");
+        await Assert.That((await FollowAsync(RegistrationIntent.Start, image, tool, data.Path)).Wrote).IsFalse();
     }
 
     /// <summary>
@@ -434,7 +497,7 @@ internal sealed class SettingsRegistrationTests
 
         tool.Claude.WriteProblem = "it is read-only";
 
-        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With(RegistrationClient.ClaudeCode, on: false));
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With("claude-code", on: false));
 
         using var log = new CapturingLoggerProvider();
 
@@ -442,11 +505,12 @@ internal sealed class SettingsRegistrationTests
 
         await Assert.That(tool.UserEntry("claude-code")).IsNull();
         await Assert.That(off.For("claude-code")!.Report.Status).IsEqualTo(RegistrationStatus.Unregistered);
-        await Assert.That(off.For("claude-code")!.Report.Detail).Contains(Stayed);
-        await Assert.That(log.Logged($"BrowserAI's entry in Claude Code is gone, and its approval is still in Claude Code's settings. RegisterAI said: {Stayed}")).IsTrue();
+        await Assert.That(off.For("claude-code")!.Report.Error).IsEqualTo(Stayed);
+        await Assert.That(log.Logged($"BrowserAI's entry in Claude Code was handled, and not all of it is as asked: {Stayed}")).IsTrue();
 
         var uninstalled = await HookAsync(RegistrationIntent.Uninstall, image, tool, data.Path);
 
+        await Assert.That(uninstalled.IsWhatWasAskedFor).IsFalse();
         await Assert.That(uninstalled.For("claude-code").Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
         await Assert.That(uninstalled.For("claude-code").Detail).Contains(Stayed);
 
@@ -460,15 +524,16 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A client switched off loses BrowserAI's own entry, the other client's is not touched, and
-    /// the next start leaves it out; switched on again, it is set up again.
+    /// An app switched off loses BrowserAI's own entry, no other app's is touched, and the next
+    /// start leaves it out; switched on again, it is set up again in the call that names no app.
     /// </summary>
     /// <remarks>
-    /// Red against the pass that read every client as switched on: the entry was left in place.
+    /// Red against the pass that read every app as switched on: the entry was left in place. The
+    /// ids are RegisterAI's own answer, so an app nobody has heard of is registered by name too.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AClientSwitchedOffLosesItsEntryAndTheNextStartLeavesItOut()
+    public async Task AnAppSwitchedOffLosesItsEntryAndTheNextStartLeavesItOut()
     {
         using var install = await ScratchDirectory.CreateAsync("follow-off");
         using var data = await ScratchDirectory.CreateAsync("follow-off-data");
@@ -477,55 +542,202 @@ internal sealed class SettingsRegistrationTests
         var server = InstalledLayout.ServerIn(install.Path);
         var tool = new FakeRegisterAi();
 
+        tool.Knows.Add(TestApps.UnheardHarness);
+
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
         var file = RegistrationSettingsFile.In(data.Path);
 
-        await file.WriteAsync(RegistrationSettings.Defaults.With(RegistrationClient.Codex, on: false));
+        await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
 
         var calls = tool.Calls.Count;
         var off = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
 
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status unregister");
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status register unregister");
+        await Assert.That(FakeRegisterAi.Named(tool.Calls[calls])).IsEmpty();
+        await Assert.That(FakeRegisterAi.Named(tool.Calls[calls + 1])).IsEqualTo($"claude-code deepseek-harness {TestApps.Unheard.Key}");
 
-        var unregister = tool.Calls.Skip(calls).Single(call => call[0] is "unregister");
+        var unregister = tool.Calls[calls + 2];
 
-        await Assert.That(FakeRegisterAi.Option(unregister, "--client")).IsEqualTo("codex");
+        await Assert.That(FakeRegisterAi.Named(unregister)).IsEqualTo("codex");
         await Assert.That(FakeRegisterAi.Option(unregister, ApprovalWords.Option)).IsNull();
         await Assert.That(tool.UserEntry("codex")).IsNull();
         await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(server);
         await Assert.That(off.For("codex")!.Report.Status).IsEqualTo(RegistrationStatus.Unregistered);
+
+        // Every app has its report, in RegisterAI's order.
+        await Assert.That(string.Join(" ", off.Clients.Select(client => client.Key))).IsEqualTo($"claude-code codex deepseek-harness {TestApps.Unheard.Key}");
 
         calls = tool.Calls.Count;
 
         var next = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
         await Assert.That(next.Wrote).IsFalse();
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status register");
         await Assert.That(tool.UserEntry("codex")).IsNull();
         await Assert.That(next.For("codex")!.Report.Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
 
-        await file.WriteAsync(RegistrationSettings.Defaults.With(RegistrationClient.Codex, on: true));
+        await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: true));
 
+        calls = tool.Calls.Count;
         _ = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
 
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("register");
         await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
     }
 
     /// <summary>
-    /// An entry that is not this install's, a configuration that cannot be read and a client
-    /// that is not found are left as they are, switched on or off, and with nothing else to do
-    /// no run that can write is started.
+    /// With every app switched off, each entry of ours goes and no <c>register</c> runs: a list of
+    /// no apps is never the call that names none, which is the call for all of them.
+    /// </summary>
+    /// <remarks>Red against runs that handed the registrar the empty list and a registrar that ran it: every app was set up again.</remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WithEveryAppSwitchedOffNoRegisterRunsAtAll()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-all-off");
+        using var data = await ScratchDirectory.CreateAsync("follow-all-off-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = Registered(InstalledLayout.ServerIn(install.Path));
+
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(TestApps.All.Aggregate(RegistrationSettings.Defaults, (settings, app) => settings.With(app.Key, on: false)));
+
+        _ = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status unregister");
+
+        foreach (var app in TestApps.All)
+        {
+            await Assert.That(tool.UserEntry(app.Key)).IsNull().Because(app.DisplayName);
+        }
+
+        // The registrar's own half: no apps is no run, and never a success of everything.
+        var nothing = await McpRegistrar.ApplyAsync([], RegistrationIntent.Settings, image, tool, NullLogger.Instance);
+
+        await Assert.That(nothing.Clients).IsEmpty();
+        await Assert.That(tool.Calls.Count).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// Where an app is switched off and RegisterAI cannot say which apps there are, nothing is
+    /// changed: the call that names no app would set up the one that is off.
+    /// </summary>
+    /// <remarks>Red against runs that fell back to the default call.</remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WithAnAppSwitchedOffAndNoAnswerNothingIsChangedAndItIsSaid()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-off-unanswered");
+        using var data = await ScratchDirectory.CreateAsync("follow-off-unanswered-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi { Answer = new ToolRun(null, string.Empty, string.Empty, TimedOut: false, "Access is denied.") };
+
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
+
+        var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status");
+        await Assert.That(outcome.Clients).IsEmpty();
+        await Assert.That(outcome.Problem).Contains("Access is denied.");
+        await Assert.That(outcome.Problem).Contains("Nothing was changed, because an app is switched off in BrowserAI's settings");
+        await Assert.That(await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path))).Contains("Access is denied.");
+    }
+
+    /// <summary>
+    /// An id in the settings that RegisterAI does not know is kept, is never handed to RegisterAI,
+    /// and leaves the call the one that names no app.
     /// </summary>
     /// <remarks>
-    /// Red against the pass that registered every client not read as ours: a register run was
-    /// started over the other install's entry. And red against the log line a pass with nothing
-    /// to write gave before 2026-12-21: with another install's entry in Claude Code, it said that
-    /// every client's entry follows BrowserAI's settings.
+    /// The settings outlive an app and a RegisterAI: an update may bring one that knows the app
+    /// again. Red against runs that named every switched-off id of the file: RegisterAI refuses an
+    /// id it does not know, so no app was set up at all.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AnEntryThatIsNotOursAnUnreadableConfigurationAndAMissingClientAreLeftAsTheyAre()
+    public async Task AnIdInTheSettingsThatRegisterAiDoesNotKnowIsKeptAndChangesNothing()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-unknown-id");
+        using var data = await ScratchDirectory.CreateAsync("follow-unknown-id-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi();
+        var file = RegistrationSettingsFile.In(data.Path);
+
+        await file.WriteAsync(RegistrationSettings.Defaults.With("from-a-later-one", on: false));
+
+        await using (var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance))
+        {
+            var outcome = await following.ChangeAsync(settings => settings with { ToolsWithoutAsking = ToolsWithoutAsking.On });
+
+            await Assert.That(outcome.Problem).IsNull();
+            await Assert.That(outcome.Clients.All(client => client.Report.Status is RegistrationStatus.Registered)).IsTrue();
+        }
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status register");
+        await Assert.That(tool.Calls.All(call => FakeRegisterAi.Named(call).Length is 0)).IsTrue();
+        await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("from-a-later-one")).IsFalse();
+    }
+
+    /// <summary>
+    /// The runs a switched-off app costs share the install hook's one budget: each is given what
+    /// the runs before it left, and one with nothing left is not started and says so.
+    /// </summary>
+    /// <remarks>
+    /// Red against runs that each got the whole budget: Velopack ends the hook at its limit,
+    /// whatever its runs were promised.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheRunsOfAnInstallWithAnAppSwitchedOffShareItsOneBudget()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-budget");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new SlowRegisterAi(Registered(server), TimeSpan.FromMilliseconds(100));
+        var settings = RegistrationSettings.Defaults.With("codex", on: false);
+
+        _ = await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, image, tool, [], NullLogger.Instance, RegistrationBudget.Install);
+
+        await Assert.That(string.Join(" ", tool.Inner.Verbs)).IsEqualTo("status register unregister");
+        await Assert.That(tool.Inner.Waits[0]).IsEqualTo(RegistrationBudget.Install.Wait);
+
+        for (var run = 1; run < tool.Inner.Waits.Count; run++)
+        {
+            await Assert.That(tool.Inner.Waits[run]).IsLessThanOrEqualTo(RegistrationBudget.Install.Wait - (tool.Took * run)).Because($"run {run}");
+            await Assert.That(int.Parse(FakeRegisterAi.Option(tool.Inner.Calls[run], "--timeout")!, System.Globalization.CultureInfo.InvariantCulture)).IsLessThan((int)Math.Ceiling(tool.Inner.Waits[run].TotalSeconds));
+        }
+
+        // A budget that the first run uses up: the rest is not started, and it is said.
+        var late = new SlowRegisterAi(Registered(server), TimeSpan.FromMilliseconds(100));
+        var pass = await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, image, late, [], NullLogger.Instance, new RegistrationBudget(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)));
+
+        await Assert.That(string.Join(" ", late.Inner.Verbs)).IsEqualTo("status");
+        await Assert.That(pass.IsWhatWasAskedFor).IsFalse();
+        await Assert.That(pass.Problem).Contains("BrowserAI's next start does the rest");
+
+        // And what is left after a wait, by itself.
+        await Assert.That(RegistrationBudget.Install.After(TimeSpan.Zero)).IsEqualTo(RegistrationBudget.Install);
+        await Assert.That(RegistrationBudget.Install.After(RegistrationBudget.Install.Wait)).IsNull();
+        await Assert.That(RegistrationBudget.Install.After(TimeSpan.FromSeconds(5))!.Wait).IsEqualTo(RegistrationBudget.Install.Wait - TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>
+    /// An entry that is not this install's, a configuration that cannot be read and an app that is
+    /// not found are left as they are, switched on or off, and the first two are said at every
+    /// start, in the record and the log.
+    /// </summary>
+    /// <remarks>
+    /// Red against runs that took every app switched off for one with an entry of ours: the other
+    /// install's entry and the unreadable file were named in an <c>unregister</c>. <i>Corrected
+    /// 2026-12-26 (previously nothing but a <c>status</c> ran, and nothing was written)</i>:
+    /// RegisterAI refuses what it may not touch, and that refusal is what is said.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnEntryThatIsNotOursAnUnreadableConfigurationAndAMissingAppAreLeftAsTheyAre()
     {
         using var install = await ScratchDirectory.CreateAsync("follow-left");
         using var data = await ScratchDirectory.CreateAsync("follow-left-data");
@@ -536,141 +748,112 @@ internal sealed class SettingsRegistrationTests
         _ = await InstalledLayout.CreateAsync(elsewhere.Path);
 
         var theirs = InstalledLayout.ServerIn(elsewhere.Path);
-        var tool = new FakeRegisterAi();
+        var tool = new FakeRegisterAi { Unreadable = { "codex" }, Missing = { "deepseek-harness" } };
 
         tool.Register("claude-code", theirs);
-        tool.Unreadable.Add("codex");
-
-        foreach (var settings in new[] { RegistrationSettings.Defaults, RegistrationSettings.Defaults.With(RegistrationClient.ClaudeCode, on: false).With(RegistrationClient.Codex, on: false) })
-        {
-            await RegistrationSettingsFile.In(data.Path).WriteAsync(settings);
-
-            var calls = tool.Calls.Count;
-            var outcome = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
-
-            await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
-            await Assert.That(outcome.Wrote).IsFalse();
-            await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(theirs);
-            await Assert.That(outcome.For("codex")!.Report.Status).IsEqualTo(RegistrationStatus.Refused);
-        }
-
-        tool.Unreadable.Clear();
-        tool.Missing.Add("codex");
-
-        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults);
 
         using var log = new CapturingLoggerProvider();
 
-        var before = tool.Calls.Count;
-        var missing = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, log.CreateLogger("BrowserAI.Registration"));
+        var on = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, log.CreateLogger("BrowserAI.Registration"));
 
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(before))).IsEqualTo("status");
-        await Assert.That(missing.For("codex")!.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
-        await Assert.That(missing.For("claude-code")!.Report.Status).IsEqualTo(RegistrationStatus.Refused);
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("register");
+        await Assert.That(on.Wrote).IsTrue();
+        await Assert.That(on.For("claude-code")!.Report.Status).IsEqualTo(RegistrationStatus.Refused);
+        await Assert.That(on.For("codex")!.Report.Status).IsEqualTo(RegistrationStatus.Refused);
+        await Assert.That(on.For("deepseek-harness")!.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
+        await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(theirs);
 
-        // The log says which client does not follow the settings, and never that every one does.
+        // The log says which app is not as asked, and never that there was nothing to change.
         await Assert.That(log.Logged(InStepLine)).IsFalse();
-        await Assert.That(log.Logged("BrowserAI could not make Claude Code follow its settings (Start), and nothing was written")).IsTrue();
+        await Assert.That(log.Logged("Another BrowserAI is registered with Claude Code at")).IsTrue();
+
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(TestApps.All.Aggregate(RegistrationSettings.Defaults, (settings, app) => settings.With(app.Key, on: false)));
+
+        var calls = tool.Calls.Count;
+        var off = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
+
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
+        await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(theirs);
+        await Assert.That(off.For("claude-code")!.Report.Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
+        await Assert.That(off.For("claude-code")!.Report.Detail).Contains(theirs);
+        await Assert.That(off.For("codex")!.Report.Status).IsEqualTo(RegistrationStatus.Refused);
+        await Assert.That(off.For("deepseek-harness")!.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
     }
 
     /// <summary>
-    /// An approval a client does not keep is asked for once and remembered: the next start of
-    /// the same version asks nothing, a change on the page asks again, and so does a start after
-    /// the client's executable changed.
+    /// An approval an app does not keep, or that cannot be read back, is asked for at every start
+    /// and said each time: the entry is there, and it is not all that was asked for.
     /// </summary>
+    /// <param name="readBack">Whether the approval could be read after the write.</param>
     /// <remarks>
-    /// <b>RegisterAI answers such a run with the advice <c>codex-settings-not-set</c></b>,
-    /// and asking at every start would start the client's app-server at every start. Red against
-    /// the pass that remembered nothing: the second start ran the register again.
+    /// <i>Corrected 2026-12-26 (previously
+    /// <c>AnApprovalAClientDoesNotKeepIsAskedForOnceUntilTheClientChanges</c> and
+    /// <c>AnApprovalThatCouldNotBeReadBackIsRememberedByWhatTheEntryReadBefore</c>, over a memory in
+    /// the record that kept the next start from asking)</i>. Asking cost a start of that app then;
+    /// RegisterAI 1.0.0 answers a run that changes nothing in under a second. Red against a pass
+    /// that did not say it: RegisterAI's exit code 6 read as done.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AnApprovalAClientDoesNotKeepIsAskedForOnceUntilTheClientChanges()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AnApprovalAnAppDoesNotKeepIsAskedForAtEveryStartAndSaid(bool readBack)
     {
         using var install = await ScratchDirectory.CreateAsync("follow-not-kept");
         using var data = await ScratchDirectory.CreateAsync("follow-not-kept-data");
-        using var clients = await ScratchDirectory.CreateAsync("follow-not-kept-clients");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var server = InstalledLayout.ServerIn(install.Path);
-        var codex = Path.Combine(clients.Path, "codex.exe");
-        var tool = new FakeRegisterAi();
+        var tool = Registered(server);
 
-        await File.WriteAllTextAsync(codex, "a Codex that keeps no approval");
-
-        tool.ClientPaths["codex"] = codex;
-        tool.Register("claude-code", server);
-        tool.Register("codex", server);
         tool.Claude.Allows = true;
-        tool.NotKeeping.Add("codex");
+        _ = tool.NotKeeping.Add("codex");
 
-        var first = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+        if (!readBack)
+        {
+            _ = tool.ReadBackSpent.Add("codex");
+        }
 
-        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status register");
-        await Assert.That(first.For("codex")!.Report.Advice!.Select(item => item.Code)).Contains("codex-settings-not-set");
-        await Assert.That(first.For("codex")!.Report.IsWhatWasAskedFor).IsTrue();
-        await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        for (var start = 1; start <= 2; start++)
+        {
+            var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+            var report = outcome.For("codex")!.Report;
 
-        // The next start of the same BrowserAI asks nothing, and still writes nothing.
-        var calls = tool.Calls.Count;
-        var second = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+            await Assert.That(tool.Calls.Count).IsEqualTo(start);
+            await Assert.That(outcome.Wrote).IsTrue().Because($"start {start}");
+            await Assert.That(report.Error).Contains("does not read back as written");
+            await Assert.That(report.IsWhatWasAskedFor).IsFalse();
+            await Assert.That(report.ToolApproval).IsEqualTo(readBack ? ApprovalWords.None : null);
+            await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        }
 
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
-        await Assert.That(second.Wrote).IsFalse();
-
-        // A change on the page asks again.
-        calls = tool.Calls.Count;
-        _ = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
-
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status register");
-
-        // A person who updates the client gets one more try with the new one.
-        calls = tool.Calls.Count;
-        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
-
-        await File.WriteAllTextAsync(codex, "a Codex updated since, which is another file");
-
-        calls = tool.Calls.Count;
-        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
-
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status register");
+        await Assert.That(await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path))).DoesNotContain("approvalNotKept");
     }
 
     /// <summary>
-    /// A start after a client did not keep the approval says in its one line what that client's
-    /// entry reads against what was asked, and never that every client's entry follows.
+    /// A deny rule of a person's that wins over the approval is RegisterAI's advice and no
+    /// problem: the pass that wrote BrowserAI's rule behind it says so, and a later start, which
+    /// changes nothing, says nothing and never that every app follows the settings.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-21, from RegisterAI's candidate of 0.5.0</b>: with a deny rule of the
-    /// person's in Claude Code's settings, a register that passes <c>approve</c> leaves the rule,
-    /// reads <c>deny</c> and advises <c>claude-settings-not-set</c>, in the words below. Red
-    /// against the pass that logged every client's entry as following the settings at each start
-    /// after it. <i>Corrected 2026-12-25 (previously the advice "A deny rule in '...' covers this
-    /// server, so ...", with nothing written)</i>: RegisterAI writes its own rule behind the
-    /// person's, so the entry is updated and still reads <c>deny</c>.
+    /// <i>Corrected 2026-12-26 (previously
+    /// <c>AStartAfterAnApprovalWasNotKeptSaysWhatTheEntryReadsAndNeverThatEveryEntryFollows</c>, whose
+    /// second start named Claude Code and what its entry reads)</i>. What the entry reads is on the
+    /// page, at every reading, and a start that changed nothing says nothing by RegisterAI's own
+    /// rule. Red against the log line that said every app's entry follows BrowserAI's settings.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AStartAfterAnApprovalWasNotKeptSaysWhatTheEntryReadsAndNeverThatEveryEntryFollows()
+    public async Task ADenyRuleOfThePersonsIsSaidOnceAndNoStartClaimsThatEveryAppFollows()
     {
         const string Advice = "RegisterAI wrote the rule mcp__browserai__* into '" + FakeClaudeSettings.File + "', and a deny rule there that covers this server wins over it, so Claude Code does not offer its tools. A deny rule is a person's, and RegisterAI leaves it.";
 
         using var install = await ScratchDirectory.CreateAsync("follow-refused");
         using var data = await ScratchDirectory.CreateAsync("follow-refused-data");
-        using var clients = await ScratchDirectory.CreateAsync("follow-refused-clients");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
-        var server = InstalledLayout.ServerIn(install.Path);
-        var claude = Path.Combine(clients.Path, "claude.exe");
-        var tool = new FakeRegisterAi();
+        var tool = Registered(InstalledLayout.ServerIn(install.Path));
 
-        // Never started: the fake reads its size and its time, as the memory does.
-        await File.WriteAllTextAsync(claude, "a Claude Code whose settings refuse BrowserAI's tools");
-
-        tool.ClientPaths["claude-code"] = claude;
-        tool.Register("claude-code", server);
-        tool.Register("codex", server);
         tool.Claude.Denies = true;
         tool.Approvals["codex"] = ApprovalWords.Approve;
 
@@ -678,61 +861,21 @@ internal sealed class SettingsRegistrationTests
 
         using var first = new CapturingLoggerProvider();
 
-        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, first.CreateLogger("BrowserAI.Registration"));
+        var wrote = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, first.CreateLogger("BrowserAI.Registration"));
 
-        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status register");
         await Assert.That(tool.Claude.Word).IsEqualTo(ApprovalWords.Deny);
-        await Assert.That(first.Logged("did not keep the approval asked for (approve), and its entry reads 'deny'. A start does not ask again until the client, the setting or BrowserAI changes. RegisterAI said: " + Advice)).IsTrue();
+        await Assert.That(wrote.For("claude-code")!.Report.ToolApproval).IsEqualTo(ApprovalWords.Deny);
+        await Assert.That(wrote.For("claude-code")!.Report.IsWhatWasAskedFor).IsTrue();
+        await Assert.That(wrote.For("claude-code")!.Report.AdviceToShow.Single().Text).IsEqualTo(Advice);
+        await Assert.That(first.Logged($"RegisterAI about Claude Code: {Advice}")).IsTrue();
 
         using var second = new CapturingLoggerProvider();
-        var calls = tool.Calls.Count;
+
         var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path, second.CreateLogger("BrowserAI.Registration"));
 
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
         await Assert.That(outcome.Wrote).IsFalse();
-        await Assert.That(second.Logged(InStepLine)).IsFalse();
-        await Assert.That(second.Logged("Nothing was written (Start): Claude Code did not keep the approval asked for (approve), and its entry reads 'deny'. A start does not ask again until the client, the setting or BrowserAI changes, and every other client's entry follows BrowserAI's settings.")).IsTrue();
-    }
-
-    /// <summary>
-    /// An approval RegisterAI could not read back after its run is remembered by what the entry
-    /// read before it, which is what the next start reads when the write did not take.
-    /// </summary>
-    /// <remarks>
-    /// Red against the pass that remembered only a reading taken after the run: the next start
-    /// ran the register again.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
-    [Test]
-    public async Task AnApprovalThatCouldNotBeReadBackIsRememberedByWhatTheEntryReadBefore()
-    {
-        using var install = await ScratchDirectory.CreateAsync("follow-spent");
-        using var data = await ScratchDirectory.CreateAsync("follow-spent-data");
-        using var clients = await ScratchDirectory.CreateAsync("follow-spent-clients");
-
-        var image = await InstalledLayout.CreateAsync(install.Path);
-        var server = InstalledLayout.ServerIn(install.Path);
-        var codex = Path.Combine(clients.Path, "codex.exe");
-        var tool = new FakeRegisterAi();
-
-        await File.WriteAllTextAsync(codex, "a Codex whose settings could not be read back");
-
-        tool.ClientPaths["codex"] = codex;
-        tool.Register("claude-code", server);
-        tool.Register("codex", server);
-        tool.Claude.Allows = true;
-        tool.NotKeeping.Add("codex");
-        tool.ReadBackSpent.Add("codex");
-
-        var first = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
-
-        await Assert.That(first.For("codex")!.Report.ToolApproval).IsNull();
-
-        var calls = tool.Calls.Count;
-
-        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
-
-        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("status");
+        await Assert.That(string.Join(Environment.NewLine, second.Records.Select(entry => entry.Message))).IsEqualTo(InStepLine);
+        await Assert.That(InStepLine).DoesNotContain("follows");
     }
 
     /// <summary>
@@ -764,7 +907,7 @@ internal sealed class SettingsRegistrationTests
 
         await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance);
 
-        var changed = await following.ChangeAsync(each => each.With(RegistrationClient.Codex, on: false));
+        var changed = await following.ChangeAsync(each => each.With("codex", on: false));
 
         await Assert.That(tool.Calls).IsEmpty();
         await Assert.That(changed.NotFollowed).Contains("cannot be used as BrowserAI's settings");
@@ -839,20 +982,20 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(tool.Calls).IsEmpty();
         await Assert.That(outcome.Wrote).IsFalse();
         await Assert.That(outcome.NotFollowed).Contains("is not inside a 'current' directory");
-        await Assert.That(log.Logged("This BrowserAI is not installed, so no client's entry is set up or removed")).IsTrue();
+        await Assert.That(log.Logged("This BrowserAI is not installed, so no app's entry is set up or removed")).IsTrue();
         await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsFalse();
         await Assert.That(File.Exists(RegistrationSettingsFile.In(data.Path).Where)).IsFalse();
     }
 
     /// <summary>
-    /// The install hook follows the settings in its one run: it sets up the apps they switch on,
-    /// with the approval they ask for, and leaves an app switched off to the first start. The
+    /// The install hook follows the settings: it sets up the apps they switch on, with the
+    /// approval they ask for, and takes the entry out of an app switched off. The
     /// uninstall hook marks its root before anything else, a start then sets up and removes
     /// nothing, and an install over it takes the mark away.
     /// </summary>
     /// <remarks>
     /// Red against an install hook that registered every app with the option left out: its one
-    /// register named them all; and against an uninstall hook that wrote no mark: its root had
+    /// register named none, so the app switched off was set up; and against an uninstall hook that wrote no mark: its root had
     /// none after it.
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -867,13 +1010,13 @@ internal sealed class SettingsRegistrationTests
         var tool = new FakeRegisterAi();
 
         await RegistrationSettingsFile.In(data.Path).WriteAsync(
-            RegistrationSettings.Defaults.With(RegistrationClient.Codex, on: false) with { ToolsWithoutAsking = ToolsWithoutAsking.Off });
+            RegistrationSettings.Defaults.With("codex", on: false) with { ToolsWithoutAsking = ToolsWithoutAsking.Off });
 
         var installed = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
-        var register = tool.Calls.Single();
+        var register = tool.Calls[^1];
 
-        await Assert.That(register[0]).IsEqualTo("register");
-        await Assert.That(FakeRegisterAi.Option(register, "--client")).IsEqualTo("claude-code");
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("status register");
+        await Assert.That(FakeRegisterAi.Named(register)).IsEqualTo("claude-code deepseek-harness");
         await Assert.That(FakeRegisterAi.Option(register, ApprovalWords.Option)).IsEqualTo(ApprovalWords.Unset);
         await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(server);
         await Assert.That(tool.UserEntry("codex")).IsNull();
@@ -892,9 +1035,15 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(tool.Calls.Count).IsEqualTo(calls);
 
         // The settings are kept through the uninstall, and an install over it takes the mark away.
-        await Assert.That((await RegistrationSettingsFile.In(data.Path).ReadAsync()).Settings!.IsSetUpIn(RegistrationClient.Codex)).IsFalse();
+        await Assert.That((await RegistrationSettingsFile.In(data.Path).ReadAsync()).Settings!.IsSetUpIn("codex")).IsFalse();
 
-        _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
+        // An entry of ours in the app that is off, as an older BrowserAI left it, goes with the install.
+        tool.Register("codex", server);
+
+        var again = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
+
+        await Assert.That(tool.UserEntry("codex")).IsNull();
+        await Assert.That(again.For("codex").Status).IsEqualTo(RegistrationStatus.Unregistered);
 
         await Assert.That(SettingsRegistration.UninstallUnderWayIn(install.Path)).IsFalse();
     }
@@ -925,7 +1074,7 @@ internal sealed class SettingsRegistrationTests
 
         await tool.Entered.Task.WaitAsync(TestDefaults.InProcessHang);
 
-        var change = following.ChangeAsync(settings => settings.With(RegistrationClient.Codex, on: false));
+        var change = following.ChangeAsync(settings => settings.With("codex", on: false));
 
         await WaitUntilAsync(() => following.Waiting > 0 || change.IsCompleted, "the change neither waited for the start's pass nor ended");
 
@@ -962,6 +1111,10 @@ internal sealed class SettingsRegistrationTests
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var tool = new HeldRegisterAi(new FakeRegisterAi());
+
+        // An app switched off, which is what gives a pass more than one run.
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
+
         var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance);
 
         var start = following.FollowAfterStartingAsync();
@@ -980,6 +1133,7 @@ internal sealed class SettingsRegistrationTests
 
         await Assert.That(string.Join(" ", tool.Inner.Verbs)).IsEqualTo("status");
         await Assert.That(outcome.NotFollowed).Contains("stopping");
+        await Assert.That(tool.Inner.UserEntry("claude-code")).IsNull();
 
         var after = await following.FollowAsync(RegistrationIntent.Start);
 
@@ -1006,8 +1160,23 @@ internal sealed class SettingsRegistrationTests
         }
     }
 
-    /// <summary>What a pass with nothing to write logs when every client follows the settings.</summary>
-    private const string InStepLine = "Every client's entry follows BrowserAI's settings (Start), so nothing was written.";
+    /// <summary>What a pass logs that changed nothing.</summary>
+    private const string InStepLine = "RegisterAI had nothing to change in any AI app (Start), so nothing was written.";
+
+    /// <summary>A RegisterAI in which every app of the suite's has an entry of this install's.</summary>
+    /// <param name="server">The command each entry names.</param>
+    /// <returns>The fake.</returns>
+    private static FakeRegisterAi Registered(string server)
+    {
+        var tool = new FakeRegisterAi();
+
+        foreach (var app in TestApps.All)
+        {
+            tool.Register(app.Key, server);
+        }
+
+        return tool;
+    }
 
     /// <summary>Runs one pass the way the background does, against a scratch install.</summary>
     private static Task<FollowOutcome> FollowAsync(RegistrationIntent intent, string image, IRegisterAi tool, string dataRoot, ILogger? logger = null) =>
@@ -1023,8 +1192,35 @@ internal sealed class SettingsRegistrationTests
             new LocalAppDataPaths(dataRoot),
             new ScratchUserPath(),
             new ScratchLogonTasks(),
-            ScratchLogonTasks.AppId,
-            clients: RegistrationClient.All);
+            ScratchLogonTasks.AppId);
+
+    /// <summary>A RegisterAI that takes at least a given time for each run.</summary>
+    /// <param name="inner">The RegisterAI that answers.</param>
+    /// <param name="took">The least each run takes.</param>
+    private sealed class SlowRegisterAi(FakeRegisterAi inner, TimeSpan took) : IRegisterAi
+    {
+        /// <summary>The RegisterAI that answers.</summary>
+        public FakeRegisterAi Inner { get; } = inner;
+
+        /// <summary>The least each run takes.</summary>
+        public TimeSpan Took { get; } = took;
+
+        /// <inheritdoc/>
+        public string Executable => Inner.Executable;
+
+        /// <inheritdoc/>
+        public async Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
+        {
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
+
+            while (System.Diagnostics.Stopwatch.GetElapsedTime(began) < Took)
+            {
+                await Task.Delay(Took).ConfigureAwait(false);
+            }
+
+            return await Inner.RunAsync(arguments, budget).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// A RegisterAI whose first run waits until it is released, and which counts the runs under

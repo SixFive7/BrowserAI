@@ -161,7 +161,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            await taking.NotHeldForAsync($"the lock that keeps two set-ups of BrowserAI's clients apart could not be opened: {failure.Message}").ConfigureAwait(false);
+            await taking.NotHeldForAsync($"the lock that keeps two set-ups of the AI apps apart could not be opened: {failure.Message}").ConfigureAwait(false);
         }
 
         return taking;
@@ -365,7 +365,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
 
         if (Left() == TimeSpan.Zero)
         {
-            await NotHeldForAsync(string.Create(CultureInfo.InvariantCulture, $"another set-up of BrowserAI's clients was still under way in this install after {Math.Max(0, _bound.TotalSeconds):0} s")).ConfigureAwait(false);
+            await NotHeldForAsync(string.Create(CultureInfo.InvariantCulture, $"another set-up of the AI apps was still under way in this install after {Math.Max(0, _bound.TotalSeconds):0} s")).ConfigureAwait(false);
             MayComeFree = true;
             return false;
         }

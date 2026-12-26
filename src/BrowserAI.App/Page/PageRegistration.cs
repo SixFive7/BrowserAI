@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using BrowserAI.Registration;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
@@ -38,13 +39,13 @@ internal interface IPageRegistration
     Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Sets one client up for all the person's projects, rewriting an entry of ours, and turns
+    /// Sets one app up for all the person's projects, rewriting an entry of ours, and turns
     /// its switch on.
     /// </summary>
-    /// <param name="who">The client.</param>
+    /// <param name="who">The app, as an answer of RegisterAI's named it.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>What the pass concluded.</returns>
-    Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken);
+    /// <returns>What the pass concluded: the app's report, or why there is none.</returns>
+    Task<RegistrationPass> RegisterAsync(AiApp who, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -53,7 +54,7 @@ internal interface IPageRegistration
 /// <remarks>
 /// <para>
 /// <b>Every call is the one the configuration window made, moved off a click
-/// handler.</b> <see cref="McpRegistrar.ApplyAsync(RegistrationClient, RegistrationIntent, string?, IRegisterAi, ILogger, bool, IReadOnlyList{string}?, RegistrationBudget?, string?)"/>
+/// handler.</b> <see cref="McpRegistrar.ApplyAsync"/>
 /// starts RegisterAI and waits for it within <see cref="McpRegistrar.ToolBudget"/>, and
 /// it is awaited, so no request thread of Kestrel's that the page is waiting on
 /// waits for RegisterAI. <i>Corrected 2026-10-11 (previously "so each runs on the thread
@@ -72,6 +73,10 @@ internal interface IPageRegistration
 /// turns its app's switch on, and every register carries the approval the settings say (231 b
 /// and 232 b). A removal is an app's switch turned off, which every later start follows, so
 /// the page has no other.
+/// </para>
+/// <para>
+/// <b>A set-up on one app's card is the only call that names an app here</b>, by the id RegisterAI
+/// itself answered with, which that card is made from.
 /// </para>
 /// <para>
 /// <b>Until 2026-12-25 the page also set BrowserAI up in one project, and removed it from
@@ -123,19 +128,16 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
     }
 
     /// <inheritdoc />
-    public async Task<RegistrationReport> RegisterAsync(RegistrationClient who, CancellationToken cancellationToken)
+    public async Task<RegistrationPass> RegisterAsync(AiApp who, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(who);
         cancellationToken.ThrowIfCancellationRequested();
 
         return await following.RunAsync(
-            settings => settings.With(who, on: true),
-            async settings => await McpRegistrar.ApplyAsync(who, RegistrationIntent.Install, imagePath, tool, logger, replace: true, await RelayArgumentsAsync().ConfigureAwait(false), toolApproval: settings.ApprovalWord).ConfigureAwait(false),
-            why => Refused(why)).ConfigureAwait(false);
+            settings => settings.With(who.Key, on: true),
+            async settings => await McpRegistrar.ApplyAsync([who.Key], RegistrationIntent.Install, imagePath, tool, logger, replace: true, await RelayArgumentsAsync().ConfigureAwait(false), toolApproval: settings.ApprovalWord).ConfigureAwait(false),
+            RegistrationPass.NotDone).ConfigureAwait(false);
     }
-
-    /// <summary>A change that did not run, as the page reports one that failed.</summary>
-    private static RegistrationReport Refused(string why) => new(RegistrationStatus.Failed, why, null, null);
 
     /// <summary>The arguments this install registers its relay with, read as its hooks wrote them.</summary>
     /// <remarks>
@@ -155,15 +157,16 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
 /// <b>Q309 b, the maintainer's words verbatim: <i>"Q309 b"</i></b>, which was put to
 /// him as <i>"One plain sentence, with the raw text, or Codex's own first error
 /// line, under "Show details"."</i> A pass that did what was asked is its own
-/// sentence and the client's sentence about when the change is seen. A pass that
-/// did not is one plain sentence naming the client and the verb, and the
+/// sentence and the sentence about when the change is seen. A pass that
+/// did not is one plain sentence naming the app and the verb, and the
 /// registrar's whole text under <i>Show details</i>, which carries RegisterAI's
-/// error, what the client itself printed, and the command to run by hand.
+/// error, what the app itself printed, and the command to run by hand.
 /// </para>
 /// <para>
-/// <b>Moved from the configuration window with the window's deletion</b>, where
-/// the same sentences were its notes; the restart hint is the client's own member, as it
-/// was there.
+/// <b>What RegisterAI said stands on the app's card, not folded</b>
+/// (<see cref="SetupContent.AppCard"/>), since 2026-12-26: the maintainer's words of that day,
+/// verbatim, are that RegisterAI <i>"registers everything it supports and reports it if there is
+/// any issue"</i>. A note points at the card where not everything is as asked.
 /// </para>
 /// <para>
 /// <b>Every note is the page's own sentence since 2026-10-11</b>, the maintainer's 42 a:
@@ -176,25 +179,27 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
 /// </remarks>
 internal static class RegistrationNotes
 {
-    /// <summary>The note after a set-up or a removal for all of a client's projects.</summary>
-    /// <param name="report">What the pass concluded.</param>
-    /// <param name="who">The client.</param>
-    /// <param name="registering">Whether it was a set-up.</param>
+    /// <summary>The note after a set-up on an app's card.</summary>
+    /// <param name="pass">What the pass concluded.</param>
+    /// <param name="who">The app.</param>
     /// <returns>The note.</returns>
-    public static PageNote For(RegistrationReport report, RegistrationClient who, bool registering)
+    public static PageNote For(RegistrationPass pass, AiApp who)
     {
-        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(pass);
         ArgumentNullException.ThrowIfNull(who);
 
         var app = who.DisplayName;
 
+        if (pass.Clients.FirstOrDefault(client => string.Equals(client.Key, who.Key, StringComparison.Ordinal))?.Report is not { } report)
+        {
+            return new PageNote($"BrowserAI could not set itself up in {app}.", pass.Problem);
+        }
+
         return report.Status switch
         {
-            RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote($"BrowserAI is set up for all your {app} projects.{After(report, who)}", report.Detail),
-            RegistrationStatus.Unregistered => new PageNote($"BrowserAI is no longer set up in {app}.{After(report, who)}", report.Detail),
-            RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up for all your {app} projects, so nothing changed.{After(report, who)}", report.Detail),
-            RegistrationStatus.NothingToUnregister => new PageNote($"BrowserAI was not set up in {app}, so nothing was removed.{After(report, who)}", report.Detail),
-            _ => NotDone(report, who, registering ? $"BrowserAI could not set itself up in {app}." : $"BrowserAI could not remove itself from {app}."),
+            RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote($"BrowserAI is set up for all your {app} projects.{After(report, app)}", report.Detail),
+            RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up for all your {app} projects, so nothing changed.{After(report, app)}", report.Detail),
+            _ => NotDone(report, app, $"BrowserAI could not set itself up in {app}."),
         };
     }
 
@@ -207,32 +212,27 @@ internal static class RegistrationNotes
     /// <b>Each sentence says what a start does from now on</b>, since the switch is what every
     /// start follows (229, 2026-12-15), and what was done now. The build's wording, for his review.
     /// </remarks>
-    public static PageNote ForSwitch(FollowOutcome outcome, RegistrationClient who, bool on)
+    public static PageNote ForSwitch(FollowOutcome outcome, AiApp who, bool on)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(who);
 
         var app = who.DisplayName;
 
-        if (outcome.NotFollowed is { } why)
-        {
-            return new PageNote($"BrowserAI did not change how {app} is set up now.", why);
-        }
-
         if (outcome.For(who.Key)?.Report is not { } report)
         {
-            return new PageNote($"BrowserAI did not change how {app} is set up now.");
+            return new PageNote($"BrowserAI did not change how {app} is set up now.", outcome.NotFollowed ?? outcome.Problem);
         }
 
         return (on, report.Status) switch
         {
-            (true, RegistrationStatus.Registered or RegistrationStatus.Updated) => new PageNote($"BrowserAI is set up for all your {app} projects, and each start of BrowserAI keeps it that way.{After(report, who)}", report.Detail),
-            (true, RegistrationStatus.AlreadyRegistered) => new PageNote($"BrowserAI was already set up for all your {app} projects, and each start of BrowserAI keeps it that way.{After(report, who)}", report.Detail),
+            (true, RegistrationStatus.Registered or RegistrationStatus.Updated) => new PageNote($"BrowserAI is set up for all your {app} projects, and each start of BrowserAI keeps it that way.{After(report, app)}", report.Detail),
+            (true, RegistrationStatus.AlreadyRegistered) => new PageNote($"BrowserAI was already set up for all your {app} projects, and each start of BrowserAI keeps it that way.{After(report, app)}", report.Detail),
             (true, RegistrationStatus.ClientNotFound) => new PageNote($"{app} was not found on this PC. The first start of BrowserAI that finds it sets BrowserAI up in it.", report.Detail),
-            (false, RegistrationStatus.Unregistered) => new PageNote($"BrowserAI is no longer set up in {app}, and no start of BrowserAI sets it up again.{After(report, who)}", report.Detail),
-            (false, RegistrationStatus.NothingToUnregister) => new PageNote($"BrowserAI was not set up in {app}, and no start of BrowserAI sets it up now.{After(report, who)}", report.Detail),
+            (false, RegistrationStatus.Unregistered) => new PageNote($"BrowserAI is no longer set up in {app}, and no start of BrowserAI sets it up again.{After(report, app)}", report.Detail),
+            (false, RegistrationStatus.NothingToUnregister) => new PageNote($"BrowserAI was not set up in {app}, and no start of BrowserAI sets it up now.{After(report, app)}", report.Detail),
             (false, RegistrationStatus.ClientNotFound) => new PageNote($"{app} was not found on this PC, and no start of BrowserAI sets it up there now.", report.Detail),
-            _ => NotDone(report, who, on ? $"BrowserAI could not set itself up in {app}." : $"BrowserAI could not remove itself from {app}."),
+            _ => NotDone(report, app, on ? $"BrowserAI could not set itself up in {app}." : $"BrowserAI could not remove itself from {app}."),
         };
     }
 
@@ -241,72 +241,86 @@ internal static class RegistrationNotes
     /// <param name="on">Whether the switch was turned on.</param>
     /// <returns>The note.</returns>
     /// <remarks>
-    /// <b>It names only an app whose approval is not as the switch says</b>, with what kept it so,
-    /// and what each app's settings say afterwards is on its card (231 b and 232 b). The build's
+    /// <b>It names only an app whose approval is not as the switch says</b>, and why is on that
+    /// app's card, in RegisterAI's words (231 b and 232 b). The build's
     /// wording, for his review. <i>Corrected 2026-12-25 (previously "It names no app and claims
     /// nothing for one": the approval was said to hold "wherever RegisterAI can set that", and to
-    /// be taken back "where it had given one")</i>, for RegisterAI 1.0.0, which sets it in both apps
-    /// and says where it could not.
+    /// be taken back "where it had given one")</i>, for RegisterAI 1.0.0, which sets it in every app
+    /// that has a setting for it and says where it could not.
     /// </remarks>
     public static PageNote ForApproval(FollowOutcome outcome, bool on)
     {
         ArgumentNullException.ThrowIfNull(outcome);
 
-        if (outcome.NotFollowed is { } why)
+        if (outcome.Clients.Count is 0)
         {
-            return new PageNote("BrowserAI did not change any app's setup now.", why);
+            return new PageNote("BrowserAI did not change any app's setup now.", outcome.NotFollowed ?? outcome.Problem);
         }
 
-        var sentence = on
+        var sentence = new StringBuilder(on
             ? "Every app BrowserAI is set up in may use its tools without asking, unless a rule in that app's own settings says otherwise."
-            : "BrowserAI took its approval out of every app's settings that had one.";
+            : "BrowserAI took its approval out of every app's settings that had one.");
 
         foreach (var client in outcome.Clients)
         {
-            sentence += !client.Report.IsWhatWasAskedFor
-                ? $" BrowserAI could not change it in {client.DisplayName}."
-                : NotAsAsked(client.Report, client.DisplayName, removing: !on, "it", "there");
+            _ = sentence.Append(NotAsAsked(client, on));
         }
 
-        sentence += " Each app's card says what holds there now.";
+        if (outcome.Clients.Where(static client => client.Report.NeedsANewConversation).Select(static client => client.DisplayName).ToList() is { Count: > 0 } apps)
+        {
+            _ = sentence.Append(' ').Append(ConversationHint(apps));
+        }
 
-        var details = string.Join("\n", outcome.Clients.Select(client => client.Report.Detail).Where(detail => detail.Length > 0));
+        _ = sentence.Append(" Each app's card says what holds there now.");
 
-        return new PageNote(sentence, details.Length > 0 ? details : null);
+        var details = string.Join("\n", outcome.Clients.Select(static client => client.Report.Detail).Append(outcome.Problem ?? string.Empty).Where(static detail => detail.Length > 0));
+
+        return new PageNote(sentence.ToString(), details.Length > 0 ? details : null);
     }
 
-    /// <summary>
-    /// What follows the sentence about an app's setup: when the app sees the change, where it needs
-    /// a new conversation, and what kept its approval from being as asked. Each with a space before it.
-    /// </summary>
-    private static string After(RegistrationReport report, RegistrationClient who) =>
-        (report.NeedsANewConversation ? " " + who.RestartHint : string.Empty)
-        + NotAsAsked(
-            report,
-            who.DisplayName,
-            removing: report.Status is RegistrationStatus.Unregistered or RegistrationStatus.NothingToUnregister || report.ToolApproval is ApprovalWords.Approve,
-            "its approval",
-            "over its approval");
+    /// <summary>When a change is seen, for the apps RegisterAI says it of.</summary>
+    /// <remarks>
+    /// ⚠️ <b>One sentence for every app since 2026-12-26</b>, in the page's word for what a person
+    /// has open in one, the maintainer's 42 a: RegisterAI's own texts say session for one app and
+    /// thread for another. <i>Previously a sentence per app, <c>RegistrationClient.RestartHint</c>.</i>
+    /// The build's wording, for his review.
+    /// </remarks>
+    /// <param name="apps">The apps, by name.</param>
+    /// <returns>The sentence.</returns>
+    public static string ConversationHint(IReadOnlyList<string> apps) =>
+        $"A conversation already open in {PageParts.Listed(apps, "or")} does not see this change. Start a new one.";
 
-    /// <summary>What kept an app's approval from being as asked, in one sentence with a space before it; empty when nothing did.</summary>
-    /// <param name="report">What the pass concluded for the app.</param>
-    /// <param name="app">The app's name.</param>
-    /// <param name="removing">Whether the approval was to be taken out.</param>
-    /// <param name="approval">What the approval is called in the sentence before.</param>
-    /// <param name="wins">What a rule of the person's wins over, or where.</param>
-    private static string NotAsAsked(RegistrationReport report, string app, bool removing, string approval, string wins) =>
-        report.ApprovalAdvice is null ? string.Empty
-        : removing && (report.ToolApproval is not null || report.Status is RegistrationStatus.Unregistered or RegistrationStatus.NothingToUnregister) ? $" BrowserAI could not take {approval} out of {app}'s settings."
-        : report.ToolApproval is null ? $" BrowserAI could not read whether {app} asks before it uses a BrowserAI tool."
-        : report.ToolApproval is ApprovalWords.Ask or ApprovalWords.Deny ? $" A rule in {app}'s own settings wins {wins}."
-        : $" BrowserAI could not set {approval} in {app}'s settings.";
+    /// <summary>
+    /// What follows the sentence about an app's setup: when the app sees the change, and where to
+    /// read what is not as asked. Each with a space before it.
+    /// </summary>
+    private static string After(RegistrationReport report, string app) =>
+        (report.NeedsANewConversation ? " " + ConversationHint([app]) : string.Empty)
+        + (report.Error is not null || SaysTheApprovalIsNot(report) ? $" Not everything is as asked: {app}'s card says what." : string.Empty);
+
+    private static bool SaysTheApprovalIsNot(RegistrationReport report) =>
+        report.Advice?.Any(static item => item.Code is AdviceCodes.SettingsNotSet) is true;
+
+    /// <summary>What kept one app's approval from being as the switch says, in one sentence with a space before it; empty when nothing did.</summary>
+    /// <param name="client">What the pass concluded for the app.</param>
+    /// <param name="on">Whether the approval was to be given.</param>
+    private static string NotAsAsked(ClientRegistration client, bool on) =>
+        client.Report is { IsWhatWasAskedFor: true } report && !SaysTheApprovalIsNot(report) ? string.Empty
+        : (on, client.Report.ToolApproval) switch
+        {
+            (true, ApprovalWords.Deny) => $" {client.DisplayName} refuses them: a rule in its own settings wins.",
+            (true, ApprovalWords.Ask) => $" {client.DisplayName} asks: a rule in its own settings wins.",
+            (true, ApprovalWords.Approve) or (false, ApprovalWords.None or ApprovalWords.Ask or ApprovalWords.Deny) => string.Empty,
+            (false, ApprovalWords.Approve) => $" {client.DisplayName} still uses them without asking.",
+            _ => $" BrowserAI could not change it in {client.DisplayName}.",
+        };
 
     /// <summary>The note after a pass that did not do what was asked.</summary>
     /// <remarks><i>Corrected 2026-10-11 (previously "... was not found on this machine, ..."), the page's word for it.</i></remarks>
-    private static PageNote NotDone(RegistrationReport report, RegistrationClient who, string failed) => report.Status switch
+    private static PageNote NotDone(RegistrationReport report, string app, string failed) => report.Status switch
     {
-        RegistrationStatus.ClientNotFound => new PageNote($"{who.DisplayName} was not found on this PC, so nothing was changed.", report.Detail),
-        RegistrationStatus.Refused => new PageNote($"BrowserAI changed nothing for {who.DisplayName}.", report.Detail),
+        RegistrationStatus.ClientNotFound => new PageNote($"{app} was not found on this PC, so nothing was changed.", report.Detail),
+        RegistrationStatus.Refused => new PageNote($"BrowserAI changed nothing for {app}.", report.Detail),
         _ => new PageNote(failed, report.Detail),
     };
 }

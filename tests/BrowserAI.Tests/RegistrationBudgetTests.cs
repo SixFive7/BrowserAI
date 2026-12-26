@@ -105,11 +105,13 @@ internal sealed class RegistrationBudgetTests
 
         var outcome = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, tool, data.Path, ScratchLogonTasks.AppId, "9.9.9", NullLogger.Instance);
 
-        await Assert.That(string.Join(" ", tool.Calls.Select(call => call[0]))).IsEqualTo("status register");
+        // One run, since 2026-12-26 (previously a status before it): RegisterAI leaves what is
+        // right as it is, so a read first bought nothing.
+        await Assert.That(string.Join(" ", tool.Calls.Select(call => call[0]))).IsEqualTo("register");
 
-        var call = tool.Calls[1];
+        var call = tool.Calls[0];
 
-        await Assert.That(FakeRegisterAi.Option(call, "--client")).IsEqualTo("all");
+        await Assert.That(FakeRegisterAi.Option(call, "--harness")).IsNull();
         await Assert.That(FakeRegisterAi.Command(call)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
 
         foreach (var each in tool.Calls)
@@ -246,10 +248,10 @@ internal sealed class RegistrationBudgetTests
         var tool = new FakeRegisterAi();
 
         // What the page's Register does.
-        _ = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, tool, NullLogger.Instance, replace: true);
+        _ = await McpRegistrar.ApplyAsync([TestApps.ClaudeCode.Key], RegistrationIntent.Install, image, tool, NullLogger.Instance, replace: true);
 
         // What the status read does.
-        _ = await RegistrationReader.ReadAsync(tool, RegistrationClient.All, install.Path, InstalledLayout.ServerIn(install.Path));
+        _ = await RegistrationReader.ReadAsync(tool, install.Path, InstalledLayout.ServerIn(install.Path));
 
         var verbs = tool.Calls.Select(call => call[0]).ToList();
 
@@ -378,7 +380,7 @@ internal sealed class RegistrationBudgetTests
         using var scratch = await ScratchDirectory.CreateAsync("budget-drain");
 
         var documentPath = Path.Combine(scratch.Path, "document.json");
-        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":2,"verb":"status","exitCode":0,"error":null,"results":[]}""");
+        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
         var probe = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
         var hold = (drain * 2).TotalSeconds.ToString(CultureInfo.InvariantCulture);

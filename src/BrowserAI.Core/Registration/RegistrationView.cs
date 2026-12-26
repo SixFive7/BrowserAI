@@ -89,10 +89,16 @@ internal enum RegistrationOwnership
 /// install's or its client's settings could not be read. Added 2026-12-21, for the page's reading
 /// of each client (231 b and 232 b).
 /// </param>
+/// <param name="Enabled">
+/// Whether the app has the entry switched on (<see cref="ToolEntry.Enabled"/>):
+/// <see langword="false"/> for one that is there and is not started, and <see langword="null"/>
+/// where the app does not say. Added 2026-12-26, for RegisterAI 1.0.0.
+/// </param>
 internal sealed record RegistrationView(
     string File,
     string? Command,
     RegistrationOwnership Ownership,
     string? Unreadable,
     string? ResolvesTo = null,
-    string? ToolApproval = null);
+    string? ToolApproval = null,
+    bool? Enabled = null);

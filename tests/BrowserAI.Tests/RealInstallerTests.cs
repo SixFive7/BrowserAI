@@ -942,7 +942,7 @@ internal sealed partial class RealInstallerTests
         // the shape was left to RegistrationTests.* Every gate packs the test
         // installer from the publish it tests now, so the hooks that just ran are
         // this tree's, and what they wrote is asserted here as a real Setup.exe
-        // ran it: the per-client record, one entry per client in the product's own
+        // ran it: the per-client record, one entry per app RegisterAI knows, in its
         // order, each what was asked for, each naming this install's server.
         using (var record = System.Text.Json.JsonDocument.Parse(written))
         {
@@ -955,7 +955,7 @@ internal sealed partial class RealInstallerTests
             var clients = root.GetProperty("clients").EnumerateArray().ToList();
 
             await Assert.That(string.Join(",", clients.Select(client => client.GetProperty("key").GetString())))
-                .IsEqualTo(string.Join(",", RegistrationClient.All.Select(client => client.Key)));
+                .IsEqualTo(string.Join(",", (await HarnessVariables.AppsAsync()).Select(app => app.Key)));
 
             var server = Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
 

@@ -147,7 +147,7 @@ internal sealed class RegistrationTests
         // What RegisterAI is handed: the command and the argument after "--", one
         // element each, so the client receives them unchanged.
         var arguments = McpRegistrar.Arguments(
-            "register", RegistrationClient.All, install.Path, replace: false, target.Command, target.Arguments);
+            "register", apps: null, install.Path, replace: false, target.Command, target.Arguments);
 
         await Assert.That(arguments.Skip(arguments.IndexOf("--") + 1)).IsEquivalentTo([app, Program.McpArgument]);
     }
@@ -306,7 +306,7 @@ internal sealed class RegistrationTests
             new LocalAppDataPaths(data.Path),
             new ScratchUserPath(),
             new ScratchLogonTasks(),
-            ScratchLogonTasks.AppId)).For(RegistrationClient.ClaudeCode.Key);
+            ScratchLogonTasks.AppId)).For(TestApps.ClaudeCode.Key);
 
         await Assert.That(report.Status).IsEqualTo(RegistrationStatus.Registered);
 
@@ -318,7 +318,6 @@ internal sealed class RegistrationTests
         var written = await File.ReadAllTextAsync(record);
 
         await Assert.That(written).Contains("\"outcome\": \"Registered\"");
-        await Assert.That(written).Contains("\"scope\": \"user\"");
         await Assert.That(written).Contains("\"browserAiVersion\": \"9.9.9\"");
         await Assert.That(written).Contains("\"isWhatWasAskedFor\": true");
 
@@ -372,8 +371,14 @@ internal sealed class RegistrationTests
     }
 
     /// <summary>
-    /// A hook whose registration failed still says so on disk.
+    /// A hook that registered nothing still says so on disk, for a run that found no app and for one
+    /// whose write failed, which carries the line to run by hand.
     /// </summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-26 (previously the line to run by hand stood in the record of an app that
+    /// was not found as well).</i> It is RegisterAI's line since RegisterAI 1.0.0, and it is shown
+    /// where a change failed, which is where somebody can use it.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFailedRegistrationIsRecordedRatherThanLeavingTheInstallSilent()
@@ -383,9 +388,12 @@ internal sealed class RegistrationTests
 
 
         var command = await InstalledLayout.CreateAsync(install.Path);
-        var tool = new FakeRegisterAi { Missing = { "claude-code", "codex" } };
+        var tool = new FakeRegisterAi { Missing = { "claude-code", "codex" }, Failing = { "deepseek-harness" } };
 
-        var report = (await HookRegistration.RunAsync(
+        tool.Knows.Add(TestApps.UnheardHarness with { ByHand = "quietly add" });
+        _ = tool.Failing.Add(TestApps.Unheard.Key);
+
+        var outcome = await HookRegistration.RunAsync(
             RegistrationIntent.Install,
             "9.9.9",
             command,
@@ -393,21 +401,27 @@ internal sealed class RegistrationTests
             new LocalAppDataPaths(data.Path),
             new ScratchUserPath(),
             new ScratchLogonTasks(),
-            ScratchLogonTasks.AppId)).For(RegistrationClient.ClaudeCode.Key);
+            ScratchLogonTasks.AppId);
 
-        await Assert.That(report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
+        await Assert.That(outcome.IsWhatWasAskedFor).IsFalse();
+        await Assert.That(outcome.For(TestApps.ClaudeCode.Key).Status).IsEqualTo(RegistrationStatus.ClientNotFound);
+        await Assert.That(outcome.For(TestApps.DeepSeek.Key).Status).IsEqualTo(RegistrationStatus.Failed);
+        await Assert.That(outcome.For(TestApps.Unheard.Key).Status).IsEqualTo(RegistrationStatus.Failed);
 
         var written = await File.ReadAllTextAsync(Path.Combine(data.Path, RegistrationRecord.FileName));
 
         await Assert.That(written).Contains("\"outcome\": \"ClientNotFound\"");
-        await Assert.That(written).Contains("claude mcp add browserai --scope user");
+        await Assert.That(written).Contains("\"outcome\": \"Failed\"");
+        await Assert.That(written).Contains($"\"displayName\": \"{TestApps.Unheard.DisplayName}\"");
+        await Assert.That(written).Contains("\"manual\": \"quietly add");
+        await Assert.That(written).Contains("\"isWhatWasAskedFor\": false");
     }
 
-    // ---- Both clients, one pass each -----------------------------------------
+    // ---- Every app, one pass each --------------------------------------------
 
     /// <summary>
-    /// One hook registers <b>every</b> client, and the record carries an entry
-    /// for each of them.
+    /// One hook registers <b>every</b> app RegisterAI knows, one nobody has heard of
+    /// included, and the record carries an entry for each of them.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -421,8 +435,10 @@ internal sealed class RegistrationTests
     /// <c>mcp-registration.json</c> is what a person opens when a client cannot
     /// see BrowserAI, and a file carrying one outcome for two clients cannot say
     /// <i>which</i> one did not happen -- which is the whole reason the entries
-    /// are keyed. Both keys are read off <see cref="RegistrationClient.All"/>, so
-    /// a third client added later fails this arm until the record carries it.
+    /// are keyed. <i>Corrected 2026-12-26 (previously "Both keys are read off
+    /// <c>RegistrationClient.All</c>, so a third client added later fails this arm until the
+    /// record carries it")</i>: the apps are RegisterAI's answer, and one it learns later is
+    /// registered, recorded and shown with no change here, which the invented one stands for.
     /// </para>
     /// <para>
     /// <b>Planted red 2026-09-24</b> by a hook that registered only the first
@@ -440,6 +456,8 @@ internal sealed class RegistrationTests
         var command = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi();
 
+        tool.Knows.Add(TestApps.UnheardHarness);
+
         var outcome = await HookRegistration.RunAsync(
             RegistrationIntent.Install,
             "9.9.9",
@@ -452,22 +470,24 @@ internal sealed class RegistrationTests
 
         var written = await File.ReadAllTextAsync(Path.Combine(data.Path, RegistrationRecord.FileName));
 
-        // One entry per client, keyed by the product's own keys.
-        foreach (var who in RegistrationClient.All)
+        // One entry per app, by RegisterAI's id and name.
+        foreach (var who in TestApps.All.Append(TestApps.Unheard))
         {
             await Assert.That(written).Contains($"\"key\": \"{who.Key}\"");
             await Assert.That(written).Contains($"\"displayName\": \"{who.DisplayName}\"");
             await Assert.That(outcome.For(who.Key).Status).IsEqualTo(RegistrationStatus.Registered);
         }
 
-        // ⚠️ AND RegisterAI WAS RUN ONCE FOR BOTH, since 2026-10-03: one register,
-        // every client, this install's root as what makes an entry ours, and the
-        // budget that bounds the whole pass.
+        // ⚠️ AND RegisterAI WAS RUN ONCE FOR ALL OF THEM, since 2026-10-03: one register,
+        // this install's root as what makes an entry ours, and the budget that bounds the
+        // whole pass. Since 2026-12-26 it names no app and gives none a time limit
+        // (previously "--client all --scope user").
         var call = tool.Calls.Single();
 
         await Assert.That(call[0]).IsEqualTo("register");
-        await Assert.That(FakeRegisterAi.Option(call, "--client")).IsEqualTo("all");
-        await Assert.That(FakeRegisterAi.Option(call, "--scope")).IsEqualTo("user");
+        await Assert.That(FakeRegisterAi.Option(call, "--harness")).IsNull();
+        await Assert.That(FakeRegisterAi.Option(call, "--startup-timeout")).IsNull();
+        await Assert.That(FakeRegisterAi.Option(call, "--tool-timeout")).IsNull();
         await Assert.That(FakeRegisterAi.Option(call, "--owned-root")).IsEqualTo(install.Path);
         await Assert.That(FakeRegisterAi.Option(call, "--timeout")).IsEqualTo("20");
         await Assert.That(FakeRegisterAi.Command(call)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
@@ -476,7 +496,7 @@ internal sealed class RegistrationTests
         // file still carries: two outcomes cannot be summarised by one word, and
         // a boolean is the only honest reduction of them.
         await Assert.That(written).Contains("\"isWhatWasAskedFor\": true");
-        await Assert.That(written).Contains("\"schemaVersion\": 3");
+        await Assert.That(written).Contains("\"schemaVersion\": 4");
     }
 
     /// <summary>
@@ -523,8 +543,8 @@ internal sealed class RegistrationTests
             new ScratchLogonTasks(),
             ScratchLogonTasks.AppId);
 
-        await Assert.That(outcome.For(RegistrationClient.ClaudeCode.Key).Status).IsEqualTo(RegistrationStatus.Registered);
-        await Assert.That(outcome.For(RegistrationClient.Codex.Key).Status).IsEqualTo(RegistrationStatus.ClientNotFound);
+        await Assert.That(outcome.For(TestApps.ClaudeCode.Key).Status).IsEqualTo(RegistrationStatus.Registered);
+        await Assert.That(outcome.For(TestApps.Codex.Key).Status).IsEqualTo(RegistrationStatus.ClientNotFound);
 
         // Never a failed hook: an absent client is a machine that has none, not
         // an install that went wrong.
@@ -532,11 +552,9 @@ internal sealed class RegistrationTests
 
         var written = await File.ReadAllTextAsync(Path.Combine(data.Path, RegistrationRecord.FileName));
 
-        // The named refusal, in the record, naming every place that was looked
-        // and the command a person can run instead.
+        // The named refusal, in the record.
         await Assert.That(written).Contains("\"outcome\": \"ClientNotFound\"");
         await Assert.That(written).Contains("has not registered itself with Codex");
-        await Assert.That(written).Contains("codex mcp add browserai --");
 
         // And the other client's entry is untouched beside it.
         await Assert.That(written).Contains("\"outcome\": \"Registered\"");
@@ -839,17 +857,20 @@ internal sealed class RegistrationTests
     private const string ApprovalRule = $"\"mcp__{McpRegistrar.ServerName}__*\"";
 
     /// <summary>
-    /// The RegisterAI the payload carries registers BrowserAI with the real Claude Code
-    /// and the real Codex, leaves a matching entry alone on an update and on a second
-    /// install, removes both on an uninstall, and touches nothing of the person's own.
+    /// The RegisterAI the payload carries registers BrowserAI with every real app it finds, in one
+    /// run that names none; changes nothing at the next start; gives an entry as BrowserAI 2.0.0
+    /// left it its approval; takes it out of one app a person switched off and leaves it in the
+    /// others; removes it everywhere on an uninstall; and touches nothing of the person's own.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Added 2026-10-03 with the switch to RegisterAI (Q332, Q349 a).</b> What
     /// RegisterAI does against each client is held by its own suite; what this holds is
     /// BrowserAI's half, end to end: the command line the registrar builds, run by the
-    /// file the build put in the payload, against both real clients, read back by
-    /// BrowserAI.
+    /// file the build put in the payload, against the real clients, read back by
+    /// BrowserAI. <i>Corrected 2026-12-26 (previously
+    /// <c>ThePayloadsRegisterAiRegistersBrowserAiWithBothRealClients</c>, which named two apps)</i>:
+    /// Claude Code and Codex have to be here, and any other app RegisterAI finds is held to the same.
     /// </para>
     /// <para>
     /// <b>Every client points at scratch</b> (<see cref="ScratchHomes"/>), and the class runs
@@ -858,7 +879,7 @@ internal sealed class RegistrationTests
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ThePayloadsRegisterAiRegistersBrowserAiWithBothRealClients()
+    public async Task ThePayloadsRegisterAiRegistersBrowserAiWithEveryRealAppItFinds()
     {
         _ = await SuiteEnvironment.RequireClientCommandLineAsync();
         _ = await SuiteEnvironment.RequireCodexCommandLineAsync();
@@ -879,44 +900,72 @@ internal sealed class RegistrationTests
         var codexFile = Path.Combine(homes.CodexHome, "config.toml");
         var tool = homes.Tool(RepositoryPayload.RegisterAi);
 
-        foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Install, image, tool, logger))
+        // ⚠️ THE HOMES ARE PROVEN BEFORE ANYTHING IS WRITTEN: RegisterAI names each app's file.
+        var before = await RegistrationReader.ReadAsync(tool, install.Path, server);
+
+        await Assert.That(before.Unanswered).IsNull();
+
+        foreach (var app in before.Clients)
         {
-            await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Registered).Because(pass.Report.Detail);
+            await Assert.That(app.UserScope.File).StartsWith(config.Path).Because(app.Client.DisplayName);
+        }
+
+        var here = before.Clients.Where(app => app.ClientPath is not null).Select(app => app.Client.Key).ToList();
+
+        await Assert.That(here).Contains(TestApps.ClaudeCode.Key);
+        await Assert.That(here).Contains(TestApps.Codex.Key);
+
+        // A first start: one run that names no app.
+        await eachIsAsync(await followedAsync(RegistrationSettings.Defaults, RegistrationIntent.Install), RegistrationStatus.Registered, "the first start");
+
+        foreach (var app in (await RegistrationReader.ReadAsync(tool, install.Path, server)).Clients.Where(app => here.Contains(app.Client.Key)))
+        {
+            await Assert.That(app.UserScope.Ownership).IsEqualTo(RegistrationOwnership.OursAndPresent).Because(app.Client.DisplayName);
+            await Assert.That(app.UserScope.Command).IsEqualTo(server);
+            await Assert.That(app.UserScope.ToolApproval).IsEqualTo(ApprovalWords.Approve).Because(app.Client.DisplayName);
+            await Assert.That(app.Error).IsNull();
         }
 
         await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains(server.Replace(@"\", @"\\", StringComparison.Ordinal));
         await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains("[mcp_servers.browserai]");
-
-        // The approval of Claude Code's half, since RegisterAI 1.0.0.
         await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
 
-        // Q347 a, against the real clients: an update and a second install leave
-        // an entry of ours that already names this server exactly as it is.
-        foreach (var intent in new[] { RegistrationIntent.Update, RegistrationIntent.Install })
-        {
-            foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, intent, image, tool, logger))
-            {
-                await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered).Because(pass.Report.Detail);
-            }
-        }
+        // Q347 a, against the real clients: the next start leaves an entry of ours that already
+        // names this server exactly as it is, and says that nothing changed.
+        var again = await followedAsync(RegistrationSettings.Defaults, RegistrationIntent.Start);
 
+        await eachIsAsync(again, RegistrationStatus.AlreadyRegistered, "the next start");
+        await Assert.That(again.ChangedNothing).IsTrue();
         await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeFile), $"\"{McpRegistrar.ServerName}\"")).IsEqualTo(1);
         await Assert.That(Occurrences(await File.ReadAllTextAsync(codexFile), "[mcp_servers.browserai]")).IsEqualTo(1);
         await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
 
-        foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
-        {
-            await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Unregistered).Because(pass.Report.Detail);
-        }
+        // The first start after an update from 2.0.0, whose entry is the same and whose RegisterAI
+        // set no approval in Claude Code: the entry is kept and its approval written.
+        File.Delete(claudeSettings);
 
-        await Assert.That(await File.ReadAllTextAsync(claudeFile)).DoesNotContain($"\"{McpRegistrar.ServerName}\"");
+        var updated = await followedAsync(RegistrationSettings.Defaults, RegistrationIntent.Start);
+
+        await Assert.That(updated.For(TestApps.ClaudeCode).Status).IsEqualTo(RegistrationStatus.Updated).Because(updated.For(TestApps.ClaudeCode).Detail);
+        await Assert.That(updated.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
+        await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
+
+        // Codex switched off: out of Codex, by the id RegisterAI answered with, and left in the others.
+        var off = await followedAsync(RegistrationSettings.Defaults.With(TestApps.Codex.Key, on: false), RegistrationIntent.Settings);
+
+        await Assert.That(off.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Unregistered).Because(off.For(TestApps.Codex).Detail);
+        await Assert.That(off.For(TestApps.ClaudeCode).Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
         await Assert.That(await File.ReadAllTextAsync(codexFile)).DoesNotContain("[mcp_servers.browserai]");
-        await Assert.That(await File.ReadAllTextAsync(claudeSettings)).DoesNotContain(ApprovalRule);
+        await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains($"\"{McpRegistrar.ServerName}\"");
 
-        foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
-        {
-            await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.NothingToUnregister).Because(pass.Report.Detail);
-        }
+        // An uninstall, for every app, and a second one that finds nothing.
+        var removed = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Uninstall, image, tool, logger);
+
+        await Assert.That(removed.For(TestApps.ClaudeCode).Status).IsEqualTo(RegistrationStatus.Unregistered).Because(removed.For(TestApps.ClaudeCode).Detail);
+        await Assert.That(removed.IsWhatWasAskedFor).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(claudeFile)).DoesNotContain($"\"{McpRegistrar.ServerName}\"");
+        await Assert.That(await File.ReadAllTextAsync(claudeSettings)).DoesNotContain(ApprovalRule);
+        await eachIsAsync(await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Uninstall, image, tool, logger), RegistrationStatus.NothingToUnregister, "the second uninstall");
 
         // ⚠️ The negative that matters: the registered path carries this run's GUID,
         // so its absence from the person's own configuration is proof and not an
@@ -931,6 +980,22 @@ internal sealed class RegistrationTests
         }
 
         await Assert.That(await TheMaintainersOwnCodexConfigurationAsync()).DoesNotContain(install.Path);
+
+        Task<RegistrationPass> followedAsync(RegistrationSettings settings, RegistrationIntent intent) =>
+            RegistrationRuns.RegisterAsync(settings, intent, image, tool, [Program.McpArgument], logger);
+
+        async Task eachIsAsync(RegistrationPass pass, RegistrationStatus status, string occasion)
+        {
+            await Assert.That(pass.Problem).IsNull();
+            await Assert.That(string.Join(' ', pass.Clients.Select(client => client.Key))).IsEqualTo(string.Join(' ', before.Clients.Select(app => app.Client.Key)));
+
+            foreach (var client in pass.Clients)
+            {
+                await Assert.That(client.Report.Status)
+                    .IsEqualTo(here.Contains(client.Key) ? status : RegistrationStatus.ClientNotFound)
+                    .Because($"{occasion}, {client.DisplayName}: {client.Report.Detail}");
+            }
+        }
     }
 
     // ---- The scratch configuration the real clients are pointed at -----------

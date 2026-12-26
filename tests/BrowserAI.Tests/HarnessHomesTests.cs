@@ -94,12 +94,8 @@ internal sealed class HarnessHomesTests
             // A read of the page.
             var state = await AppState.ReadAsync(tool, data.Path);
 
-            await Assert.That(state.Clients.Count).IsEqualTo(RegistrationClient.All.Count);
-
-            foreach (var client in state.Clients)
-            {
-                await Assert.That(client.Unanswered).Contains("RegisterAI is not started").Because($"handed {handed}");
-            }
+            await Assert.That(state.Clients).IsEmpty().Because($"handed {handed}");
+            await Assert.That(state.Unanswered).Contains("RegisterAI is not started").Because($"handed {handed}");
 
             // The pass a start runs.
             var outcome = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, tool, data.Path, TestPack, "9.9.9", NullLogger.Instance);

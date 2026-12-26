@@ -6,7 +6,7 @@ using BrowserAI.Registration;
 namespace BrowserAI.App;
 
 /// <summary>
-/// One MCP client's whole state, as the window shows it and <c>--report</c>
+/// One AI app's whole state, as the page shows it and <c>--report</c>
 /// writes it.
 /// </summary>
 /// <remarks>
@@ -28,13 +28,13 @@ namespace BrowserAI.App;
 /// </remarks>
 internal sealed record ClientState
 {
-    /// <summary>Which client this is, and everything that differs about it.</summary>
-    public required RegistrationClient Client { get; init; }
+    /// <summary>Which app this is, as RegisterAI names it.</summary>
+    public required AiApp Client { get; init; }
 
     /// <summary>The client executable, or <see langword="null"/> when none was found.</summary>
     public required string? ClientPath { get; init; }
 
-    /// <summary>What this client's user-scope configuration says.</summary>
+    /// <summary>What this app's user-scope configuration says.</summary>
     public required RegistrationView UserScope { get; init; }
 
     /// <summary>
@@ -51,16 +51,18 @@ internal sealed record ClientState
     public required bool ServerComposed { get; init; }
 
     /// <summary>
-    /// Why RegisterAI gave no answer about this client, or <see langword="null"/>
-    /// when it did.
+    /// What RegisterAI advises about the entry, in its own words, a code this build has never met
+    /// included. Added 2026-12-26, for RegisterAI 1.0.0.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-03, when the reading moved to RegisterAI.</b> A tool that is
-    /// missing or broken leaves the client unknown, which is neither <i>not found</i>
-    /// nor <i>not registered</i>: the sentence says why, the short form says
-    /// <i>unknown</i>, and no action is offered.
-    /// </remarks>
-    public string? Unanswered { get; init; }
+    public IReadOnlyList<ToolAdvice> Advice { get; init; } = [];
+
+    /// <summary>
+    /// What RegisterAI could not read or found wrong about the app, in its own words, or
+    /// <see langword="null"/>. Added 2026-12-26, for RegisterAI 1.0.0. <i>That RegisterAI gave no
+    /// answer at all is <see cref="AppState.Unanswered"/>'s since the same day (previously this
+    /// type's own <c>Unanswered</c>).</i>
+    /// </summary>
+    public string? Error { get; init; }
 
     /// <summary>Whether a client was found to talk to.</summary>
     public bool ClientFound => ClientPath is { Length: > 0 };
@@ -78,11 +80,6 @@ internal sealed record ClientState
     /// <returns>The sentence.</returns>
     public string StatusSentence()
     {
-        if (Unanswered is { } unanswered)
-        {
-            return unanswered;
-        }
-
         if (!ClientFound)
         {
             return $"{Client.DisplayName} was not found on this machine, so BrowserAI has not been registered with it.";
@@ -95,6 +92,8 @@ internal sealed record ClientState
 
         return UserScope.Ownership switch
         {
+            RegistrationOwnership.OursAndPresent when UserScope.Enabled is false =>
+                $"Registered for all your {Client.DisplayName} projects, and switched off in {Client.DisplayName}, which does not start it.",
             RegistrationOwnership.OursAndPresent =>
                 $"Registered for all your {Client.DisplayName} projects.",
             RegistrationOwnership.OursAndStale => StaleSentence(),
@@ -103,29 +102,6 @@ internal sealed record ClientState
             _ => $"Not registered for your {Client.DisplayName} projects.",
         };
     }
-
-    /// <summary>
-    /// The same state in two or three words, for the line under the heading.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>A second rendering of one reading and never a second reading --
-    /// 2026-09-24.</b> It switches on the same ownership the sentence does, in the
-    /// same order, so the short form cannot say <i>registered</i> while the
-    /// sentence says something else. The heading needs a form that fits two
-    /// clients on one line; the sentences are in the body, where there is room for
-    /// the path that makes a foreign entry actionable.
-    /// </remarks>
-    public string ShortStatus =>
-        Unanswered is not null ? "unknown"
-            : !ClientFound ? "not found"
-            : UserScope.Unreadable is not null ? "unknown"
-            : UserScope.Ownership switch
-            {
-                RegistrationOwnership.OursAndPresent => "registered",
-                RegistrationOwnership.OursAndStale => "needs repair",
-                RegistrationOwnership.Foreign => "another BrowserAI",
-                _ => "not registered",
-            };
 
     /// <summary>
     /// The two ways an entry of ours can be stale, as two sentences.
@@ -224,7 +200,8 @@ internal sealed record ClientState
             ClientPath = reading.ClientPath,
             ServerComposed = serverComposed,
             UserScope = reading.UserScope,
-            Unanswered = reading.Unanswered,
+            Advice = reading.Advice,
+            Error = reading.Error,
         };
     }
 }

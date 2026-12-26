@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Registration;
 
@@ -56,7 +57,7 @@ internal enum RegistrationIntent
     Uninstall,
 
     /// <summary>
-    /// A start of the background program: each client's entry is made to follow BrowserAI's
+    /// A start of the background program: each app's entry is made to follow BrowserAI's
     /// settings, and nothing that already does is written (229, 2026-12-15).
     /// </summary>
     Start,
@@ -90,7 +91,7 @@ internal enum RegistrationStatus
     NothingToUnregister,
 
     /// <summary>
-    /// This machine has no client command line, so there is nothing to register
+    /// The app is not on this machine, so there is nothing to register
     /// with. Ordinary, and logged, not failed.
     /// </summary>
     ClientNotFound,
@@ -101,60 +102,107 @@ internal enum RegistrationStatus
     /// </summary>
     Refused,
 
-    /// <summary>The client was there, ran, and did not do what was asked.</summary>
+    /// <summary>The app was there, and the change was not made.</summary>
     Failed,
 }
 
-/// <summary>What a registration pass did, in the form the record file stores.</summary>
+/// <summary>What a pass did for one app, in the form the record file stores.</summary>
 /// <param name="Status">The conclusion.</param>
 /// <param name="Detail">
-/// One sentence a person can act on, carrying the client's own words when it had
-/// any and the manual command when the pass failed.
+/// BrowserAI's own account of it for the log and the record, carrying what RegisterAI and the app
+/// said and the line to run by hand when the pass failed and RegisterAI gave one.
 /// </param>
-/// <param name="ClientPath">The client executable that was used, when one was found.</param>
+/// <param name="ClientPath">The app's executable, when one was found.</param>
 /// <param name="Command">The path that was, or would have been, registered.</param>
 /// <param name="ToolApproval">
 /// What the entry reads about its approval afterwards, as RegisterAI reported it
 /// (<see cref="ToolEntry.ToolApproval"/>), or <see langword="null"/>. Added 2026-12-21.
 /// </param>
 /// <param name="Advice">What RegisterAI advised about the run, or <see langword="null"/> for nothing. Added 2026-12-21.</param>
+/// <param name="Error">
+/// Why the app is not as asked, in RegisterAI's words, or <see langword="null"/>: also beside a
+/// change that was made, where its approval was not. An app that was not found has none, because
+/// that is no problem as long as another app was. Added 2026-12-26.
+/// </param>
+/// <param name="Manual">RegisterAI's line that makes a change that failed by hand, or <see langword="null"/>: nothing failed, or the app has no command for it. Added 2026-12-26.</param>
 internal sealed record RegistrationReport(
     RegistrationStatus Status,
     string Detail,
     string? ClientPath,
     string? Command,
     string? ToolApproval = null,
-    IReadOnlyList<ToolAdvice>? Advice = null)
+    IReadOnlyList<ToolAdvice>? Advice = null,
+    string? Error = null,
+    string? Manual = null)
 {
     /// <summary>
-    /// Whether the pass left the machine in the state it was asked for.
+    /// Whether the pass left the app in the state it was asked for.
     /// </summary>
     /// <remarks>
-    /// <see cref="RegistrationStatus.ClientNotFound"/> counts: a machine with no
-    /// MCP client is correctly configured for the client it does not have. Only
-    /// <see cref="RegistrationStatus.Failed"/> and
-    /// <see cref="RegistrationStatus.Refused"/> are wrong.
+    /// <see cref="RegistrationStatus.ClientNotFound"/> counts: a machine without an app is
+    /// correctly configured for the app it does not have. <i>Corrected 2026-12-26 (previously
+    /// every other status but <see cref="RegistrationStatus.Failed"/> and
+    /// <see cref="RegistrationStatus.Refused"/> counted)</i>: an entry that was written and whose
+    /// approval was not carries an <see cref="Error"/>, and is not what was asked for.
     /// </remarks>
-    public bool IsWhatWasAskedFor => Status is not (RegistrationStatus.Failed or RegistrationStatus.Refused);
+    public bool IsWhatWasAskedFor => Status is not (RegistrationStatus.Failed or RegistrationStatus.Refused) && Error is null;
 
     /// <summary>
-    /// What RegisterAI said about an approval that does not read as asked, that it could not
-    /// read, or that stayed in the client's settings after the entry went; <see langword="null"/>
-    /// when it said nothing of the kind. Added 2026-12-25, for RegisterAI 1.0.0.
+    /// What RegisterAI advised, for a person to read as it is: without the advice about when the
+    /// change is seen, which the page says in words of its own, and without what
+    /// <see cref="Error"/> says already. Added 2026-12-26, for RegisterAI 1.0.0.
     /// </summary>
-    public string? ApprovalAdvice =>
-        Advice?.Where(item => item.Code is AdviceCodes.ClaudeSettingsNotSet or AdviceCodes.CodexSettingsNotSet).Select(item => item.Text).ToList() is { Count: > 0 } said
-            ? string.Join(" ", said)
-            : null;
+    public IEnumerable<ToolAdvice> AdviceToShow =>
+        (Advice ?? []).Where(item => item.Code is not AdviceCodes.RestartSession && item.Text.Length > 0 && Error?.Contains(item.Text, StringComparison.Ordinal) is not true);
 
     /// <summary>
-    /// Whether the client sees the change only in a conversation started after it: always for an
-    /// entry written or removed, and for a kept entry whose settings changed only where
-    /// RegisterAI says so, which it does for Codex and not for Claude Code. Added 2026-12-25.
+    /// Whether the app sees the change only in a conversation started after it, as RegisterAI
+    /// says. <i>Corrected 2026-12-26 (previously always for an entry written or removed)</i>: which
+    /// change an app sees, and when, is RegisterAI's to know.
     /// </summary>
-    public bool NeedsANewConversation =>
-        Status is RegistrationStatus.Registered or RegistrationStatus.Unregistered
-        || (Status is RegistrationStatus.Updated && Advice?.Any(item => item.Code is AdviceCodes.ClaudeRestartSession or AdviceCodes.CodexNewThread) is true);
+    public bool NeedsANewConversation => Advice?.Any(static item => item.Code is AdviceCodes.RestartSession) is true;
+}
+
+/// <summary>What one pass over the apps concluded.</summary>
+/// <param name="Clients">One per app RegisterAI answered about, in its order.</param>
+/// <param name="Problem">
+/// Why the pass, or part of it, says nothing about any app: RegisterAI gave no answer, this build
+/// may not be registered, or the time ran out. <see langword="null"/> when every app was answered.
+/// </param>
+/// <param name="ChangedNothing">
+/// Whether there is nothing to say, by RegisterAI's own rule for a silent start: exit code 0 or 5,
+/// every action <c>none</c> or <c>harness-not-found</c>, and no entry left <c>ours-stale</c>.
+/// </param>
+/// <param name="Stopped">Whether nothing was changed because the caller said stop, which <paramref name="Problem"/> then words.</param>
+/// <remarks>
+/// ⚠️ <b>An empty list is not a success.</b> BrowserAI knows no app by itself since 2026-12-26, so a
+/// RegisterAI that gave no answer leaves nothing to report per app, and <paramref name="Problem"/>
+/// is the only thing that tells such a pass from one in which everything is well.
+/// </remarks>
+internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Clients, string? Problem, bool ChangedNothing, bool Stopped = false)
+{
+    /// <summary>Whether every app is as asked, and every app was answered about.</summary>
+    public bool IsWhatWasAskedFor => IsAsAsked(Clients, Problem);
+
+    /// <summary>Whether RegisterAI answered and found none of the apps it knows: its exit code 5.</summary>
+    public bool FoundNoApp => Problem is null && Clients.Count > 0 && Clients.All(static client => client.Report.Status is RegistrationStatus.ClientNotFound);
+
+    /// <summary>The one reduction over the apps, for a pass, a hook and the record alike.</summary>
+    /// <param name="clients">What was concluded per app.</param>
+    /// <param name="problem">Why there is nothing about any app, or <see langword="null"/>.</param>
+    /// <returns>Whether everything is as asked.</returns>
+    public static bool IsAsAsked(IReadOnlyList<ClientRegistration> clients, string? problem) =>
+        problem is null && clients.All(static client => client.Report.IsWhatWasAskedFor);
+
+    /// <summary>A pass that could say nothing about any app.</summary>
+    /// <param name="problem">Why.</param>
+    /// <returns>The pass.</returns>
+    public static RegistrationPass NotDone(string problem) => new([], problem, ChangedNothing: false);
+
+    /// <summary>A pass that changed nothing because the caller said stop.</summary>
+    /// <param name="why">Why it did.</param>
+    /// <returns>The pass.</returns>
+    public static RegistrationPass StoppedBy(string why) => new([], why, ChangedNothing: true, Stopped: true);
 }
 
 /// <summary>
@@ -212,6 +260,25 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
         }
 
         return new(TimeSpan.FromSeconds(Math.Floor((left - (Install.Wait - Install.Timeout)).TotalSeconds)), left);
+    }
+
+    /// <summary>What is left of this budget for another run, once the runs before it took <paramref name="spent"/>.</summary>
+    /// <param name="spent">How long they took.</param>
+    /// <returns>
+    /// The rest, RegisterAI's own <c>--timeout</c> kept the same whole seconds short of the wait as
+    /// in this budget, or <see langword="null"/> when not one whole second of it is left.
+    /// </returns>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, for the install hook where a person switched an app off: up to three
+    /// runs share the one budget that keeps the hook inside Velopack's 30 s, so what is left is never
+    /// rounded up (<see cref="RegistrationRuns"/>).
+    /// </remarks>
+    public RegistrationBudget? After(TimeSpan spent)
+    {
+        var left = Wait - spent;
+        var timeout = TimeSpan.FromSeconds(Math.Floor((left - (Wait - Timeout)).TotalSeconds));
+
+        return timeout > TimeSpan.Zero ? new(timeout, left) : null;
     }
 
     /// <summary>
@@ -283,39 +350,51 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
 /// <remarks>
 /// <para>
 /// <b>Q332, decided 2026-10-01 by the maintainer, verbatim: <i>"Go for only the small
-/// command line program."</i></b> RegisterAI reads each client's entry, decides whether
-/// it is this install's own, runs the client's own <c>mcp add</c> or <c>mcp remove</c>,
+/// command line program."</i></b> RegisterAI finds each app, reads its entry, decides whether
+/// it is this install's own, writes or removes it the way that app takes it,
 /// reads the entry back, and writes one JSON document saying so. What stays here is
 /// what makes it BrowserAI's: which executable may be registered
 /// (<see cref="RegistrationTarget"/>), the install root that makes an entry ours, the
-/// command each client is given, the sentences a person reads and the record on disk.
+/// command every app is given, the sentences a person reads and the record on disk.
 /// </para>
 /// <para>
-/// <b>One run per hook, both clients in it.</b> RegisterAI is given
-/// <see cref="ToolTimeout"/> for the whole run, which bounds both clients together;
-/// two client calls of ten seconds each used to be able to outlast the fifteen the
-/// update hook gets. ⚠️ <i>Since 2026-11-18, the maintainer's 174</i>: a caller passes its
+/// ⚠️ <b>No app is named, and BrowserAI knows none.</b> The maintainer's words of 2026-12-26,
+/// verbatim: <i>"I'd rather have outlookai and browserai not specify any speccific harness and just
+/// call registerai. Registerai then registers everything it supports and reports it if there is any
+/// issue."</i> One run covers every app RegisterAI knows, and what is said per app is said with the
+/// name RegisterAI answered with. Only <see cref="RegistrationRuns"/> and a click on one app's own
+/// button name an app, with an id out of such an answer. <i>Corrected 2026-12-26 (previously "One run
+/// per hook, both clients in it.")</i>
+/// </para>
+/// <para>
+/// <b>Bounded as a whole.</b> RegisterAI is given <see cref="ToolTimeout"/> for the run, which
+/// bounds every app together. ⚠️ <i>Since 2026-11-18, the maintainer's 174</i>: a caller passes its
 /// own <see cref="RegistrationBudget"/>, a hook one sized against Velopack's limit for it,
-/// and the update hook runs no pass at all: every start of the background follows the
-/// settings with RegisterAI's own budget (<see cref="SettingsRegistration"/>). <i>Corrected
+/// and the update hook runs no pass at all: every start of the background makes the entries
+/// follow the settings with RegisterAI's own budget (<see cref="SettingsRegistration"/>). <i>Corrected
 /// 2026-12-21 (previously "(<c>AfterUpdateRegistration</c>)"), when that pass replaced the one
-/// the first start after an update ran.</i>
+/// the first start after an update ran.</i> No limit on an app's own start or call is asked for: the
+/// maintainer's 15 of 2026-12-26, "no specific timeouts".
 /// </para>
 /// <para>
 /// ⚠️ <b>One behaviour changed with the switch, by the maintainer's decision Q347,
 /// verbatim: <i>"Q347 a"</i>.</b> An install over an entry of ours that already names
 /// this server leaves it as it is, arguments a person added included; until
-/// 2026-10-03 an install removed and re-added it. The window's <i>Register again</i>
-/// is the explicit rewrite, and passes <c>--replace</c>.
+/// 2026-10-03 an install removed and re-added it. The page's <i>Set up again</i>
+/// is the explicit rewrite, and passes <c>--replace</c>. <b>An update needs none</b>: a register keeps
+/// an entry whose arguments differ from the call's and says so in an advice, and every entry since
+/// 2.0.0 is written with the arguments of today, <c>--mcp</c> and, for an install with a data root of
+/// its own, <c>--data-root</c>, read on 2026-12-26 at the tag <c>v2.0.0</c>. A version that changes
+/// them passes <c>--replace</c> at its first start, or its entries stay as they were.
 /// </para>
 /// </remarks>
 internal static class McpRegistrar
 {
-    /// <summary>The name every client is given, and the prefix of every tool the model sees.</summary>
+    /// <summary>The name every app is given, and the prefix of every tool the model sees.</summary>
     public const string ServerName = "browserai";
 
     /// <summary>
-    /// The budget RegisterAI is given for one run, as <c>--timeout</c>: both clients,
+    /// The budget RegisterAI is given for one run, as <c>--timeout</c>: every app,
     /// every read and every write.
     /// </summary>
     /// <remarks>
@@ -331,35 +410,11 @@ internal static class McpRegistrar
     /// <summary>How long BrowserAI waits for that run: the tool's own budget and a margin to stop its clients.</summary>
     public static TimeSpan ToolBudget { get; } = ProcessBounds.RegisterAiBudget;
 
-    /// <summary>Runs one user-scope pass for one client.</summary>
-    /// <param name="who">The client.</param>
-    /// <param name="intent">Which lifecycle event or click is asking.</param>
-    /// <param name="imagePath">This process's own image, which decides the command.</param>
-    /// <param name="tool">RegisterAI.</param>
-    /// <param name="logger">Where the pass reports.</param>
-    /// <param name="replace">Whether an entry of ours that already matches is rewritten.</param>
-    /// <param name="commandArguments">The arguments the command is registered with, or <see langword="null"/> for the target's own, <c>--mcp</c>.</param>
-    /// <param name="budget">What the run may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/>.</param>
-    /// <param name="toolApproval">The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/> to leave it out (<see cref="RegistrationSettings.ApprovalWord"/>).</param>
-    /// <returns>What happened. Never <see langword="null"/>, never throws.</returns>
-    public static async Task<RegistrationReport> ApplyAsync(
-        RegistrationClient who,
-        RegistrationIntent intent,
-        string? imagePath,
-        IRegisterAi tool,
-        ILogger logger,
-        bool replace = false,
-        IReadOnlyList<string>? commandArguments = null,
-        RegistrationBudget? budget = null,
-        string? toolApproval = null)
-    {
-        ArgumentNullException.ThrowIfNull(who);
-
-        return (await ApplyAsync([who], intent, imagePath, tool, logger, replace, commandArguments, budget, toolApproval).ConfigureAwait(false))[0].Report;
-    }
-
-    /// <summary>Runs one user-scope pass for several clients, with one run of RegisterAI.</summary>
-    /// <param name="clients">The clients, in the order the record lists them.</param>
+    /// <summary>Runs RegisterAI once, for every app it knows or for the ones named.</summary>
+    /// <param name="apps">
+    /// The ids of the apps to name, out of an answer of RegisterAI's, or <see langword="null"/> to
+    /// name none, which is every app it knows. ⚠️ An empty list is no run at all, and never every app.
+    /// </param>
     /// <param name="intent">Which lifecycle event or click is asking.</param>
     /// <param name="imagePath">This process's own image, which decides the command.</param>
     /// <param name="tool">RegisterAI.</param>
@@ -368,14 +423,14 @@ internal static class McpRegistrar
     /// <param name="commandArguments">The arguments the command is registered with, or <see langword="null"/> for the target's own, <c>--mcp</c>.</param>
     /// <param name="budget">What the run may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/>.</param>
     /// <param name="toolApproval">
-    /// The word a register hands RegisterAI as <c>--tool-approval</c>, or <see langword="null"/>
-    /// to leave it out. Every register carries it, for every client, since 2026-12-21 (231 b
-    /// and 232 b). An unregister never carries it: RegisterAI takes the approval it wrote out
-    /// with the entry.
+    /// The word a register hands RegisterAI as <c>--tool-approval</c>
+    /// (<see cref="RegistrationSettings.ApprovalWord"/>), or <see langword="null"/>
+    /// to leave it out (231 b and 232 b). An unregister never carries it: RegisterAI takes the
+    /// approval it wrote out with the entry.
     /// </param>
-    /// <returns>One pass per client, in the order given. Never throws.</returns>
-    public static async Task<IReadOnlyList<ClientRegistration>> ApplyAsync(
-        IReadOnlyList<RegistrationClient> clients,
+    /// <returns>What the run concluded. Never <see langword="null"/>, never throws.</returns>
+    public static async Task<RegistrationPass> ApplyAsync(
+        IReadOnlyList<string>? apps,
         RegistrationIntent intent,
         string? imagePath,
         IRegisterAi tool,
@@ -385,17 +440,17 @@ internal static class McpRegistrar
         RegistrationBudget? budget = null,
         string? toolApproval = null)
     {
-        var limit = budget ?? RegistrationBudget.Unbounded;
-
-        ArgumentNullException.ThrowIfNull(clients);
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(logger);
 
-        // No client asked about is no run at all: RegisterAI would refuse a
-        // register that names none, and there is nothing to report either way.
-        if (clients.Count is 0)
+        var limit = budget ?? RegistrationBudget.Unbounded;
+        var removing = intent is RegistrationIntent.Uninstall;
+
+        // ⚠️ Without a name RegisterAI takes every app, so a list with nothing in it must never
+        // reach it: that would set up what a person switched off.
+        if (apps is { Count: 0 })
         {
-            return [];
+            return new RegistrationPass([], null, ChangedNothing: true);
         }
 
         try
@@ -404,33 +459,32 @@ internal static class McpRegistrar
 
             if (resolution.Target is not { } target)
             {
-                var refusal = resolution.Refusal;
-
-                RegistrationLog.Refused(logger, refusal);
-                return [.. clients.Select(who => new ClientRegistration(who.Key, who.DisplayName, new RegistrationReport(RegistrationStatus.Refused, refusal, null, imagePath)))];
+                RegistrationLog.Refused(logger, resolution.Refusal);
+                return RegistrationPass.NotDone(resolution.Refusal);
             }
 
-            var command = target.Command;
-            var arguments = commandArguments ?? target.Arguments;
-            var verb = intent is RegistrationIntent.Uninstall ? "unregister" : "register";
+            var verb = removing ? "unregister" : "register";
             var run = await tool.RunAsync(
-                Arguments(verb, clients, target.InstallRoot, replace, command, arguments, limit.Timeout, verb is "register" ? toolApproval : null),
+                Arguments(verb, apps, target.InstallRoot, replace, target.Command, commandArguments ?? target.Arguments, limit.Timeout, removing ? null : toolApproval),
                 limit.Wait).ConfigureAwait(false);
 
             if (!ToolDocuments.TryRead(run, out var document, out var problem))
             {
-                return [.. clients.Select(who => new ClientRegistration(who.Key, who.DisplayName, ToolFailed(who, tool, problem, verb, command, arguments, logger, removing: intent is RegistrationIntent.Uninstall)))];
+                return Unanswered(tool, problem, intent, removing, logger);
             }
 
-            return
-            [
-                .. clients.Select(who => new ClientRegistration(
-                    who.Key,
-                    who.DisplayName,
-                    document!.For(who.ToolId) is { } result
-                        ? UserReport(who, intent, result, command, arguments, logger)
-                        : ToolFailed(who, tool, $"its answer carried nothing about {who.DisplayName}", verb, command, arguments, logger, removing: intent is RegistrationIntent.Uninstall))),
-            ];
+            // Exit code 1 with a reason for the whole run and no result is a run that did nothing.
+            if (document!.Results.Count is 0)
+            {
+                return Unanswered(tool, document.Error is { Length: > 0 } error ? $"it said {error.TrimEnd('.')}" : "its answer named no app", intent, removing, logger);
+            }
+
+            var quiet = ChangedNothing(document);
+
+            return new RegistrationPass(
+                [.. document.Results.Select(result => new ClientRegistration(result.App.Key, result.App.DisplayName, ReportOn(result, removing, target.Command, quiet ? NullLogger.Instance : logger)))],
+                Problem: null,
+                quiet);
         }
 #pragma warning disable CA1031 // The hook boundary. A registration failure is a log line, a record on disk and an install that still succeeds, never an exception into the installer.
         catch (Exception failure)
@@ -438,31 +492,13 @@ internal static class McpRegistrar
         {
             RegistrationLog.PassFailed(logger, failure);
 
-            return
-            [
-                .. clients.Select(who => new ClientRegistration(
-                    who.Key,
-                    who.DisplayName,
-                    new RegistrationReport(
-                        RegistrationStatus.Failed,
-
-                        // A removal is told the line that removes the entry, round 2 of the
-                        // texts review, 2026-10-10 (previously every intent was told it was
-                        // not registered and given the line that registers it).
-                        intent is RegistrationIntent.Uninstall
-                            // The texts polish, 2026-10-10, page #171 (previously "The
-                            // unregistration pass threw: ...; remove it by hand with:").
-                            ? $"Unregistering BrowserAI failed: {failure.Message.TrimEnd('.')}. BrowserAI may still be registered with {who.DisplayName}. To remove it by hand, run: {who.ManualRemoveCommand}"
-                            : $"The registration pass threw: {failure.Message}. BrowserAI is installed and is not registered with {who.DisplayName}; register it by hand with: {who.ManualCommandFor(imagePath ?? "<the installed BrowserAI.exe>", commandArguments ?? [RegistrationTarget.McpArgument])}",
-                        null,
-                        imagePath))),
-            ];
+            return RegistrationPass.NotDone(NotDone($"The registration pass failed: {failure.Message.TrimEnd('.')}.", removing));
         }
     }
 
     /// <summary>The command line one run is given.</summary>
     /// <param name="verb">status, register or unregister.</param>
-    /// <param name="clients">The clients asked about.</param>
+    /// <param name="apps">The ids of the apps to name, or <see langword="null"/> to name none, which is every app RegisterAI knows.</param>
     /// <param name="ownedRoot">The install root under which an entry is ours, or null.</param>
     /// <param name="replace">Whether an entry of ours that already matches is rewritten.</param>
     /// <param name="command">The server's command, or null.</param>
@@ -472,10 +508,15 @@ internal static class McpRegistrar
     /// </param>
     /// <param name="timeout">RegisterAI's <c>--timeout</c>, or <see langword="null"/> for <see cref="ToolTimeout"/>.</param>
     /// <param name="toolApproval">RegisterAI's <c>--tool-approval</c>, or <see langword="null"/> to leave it out.</param>
-    /// <returns>The arguments, one element each, always for the user scope: BrowserAI sets up no single project (235, 2026-12-25).</returns>
+    /// <returns>The arguments, one element each.</returns>
+    /// <remarks>
+    /// <i>Corrected 2026-12-26 (previously every run carried <c>--client all</c> or a
+    /// <c>--client</c> per app, and <c>--scope user</c>)</i>: RegisterAI 1.0.0 takes every app when
+    /// none is named, and writes for all of a person's projects and nothing else.
+    /// </remarks>
     internal static List<string> Arguments(
         string verb,
-        IReadOnlyList<RegistrationClient> clients,
+        IReadOnlyList<string>? apps,
         string? ownedRoot,
         bool replace,
         string? command,
@@ -483,23 +524,12 @@ internal static class McpRegistrar
         TimeSpan? timeout = null,
         string? toolApproval = null)
     {
-        ArgumentNullException.ThrowIfNull(clients);
-
         var arguments = new List<string> { verb, "--name", ServerName };
 
-        if (RegistrationClient.All.All(client => clients.Any(asked => asked.ToolId == client.ToolId)))
+        foreach (var app in apps ?? [])
         {
-            arguments.AddRange(["--client", "all"]);
+            arguments.AddRange(["--harness", app]);
         }
-        else
-        {
-            foreach (var client in clients)
-            {
-                arguments.AddRange(["--client", client.ToolId]);
-            }
-        }
-
-        arguments.AddRange(["--scope", "user"]);
 
         if (ownedRoot is { Length: > 0 })
         {
@@ -526,323 +556,293 @@ internal static class McpRegistrar
         return arguments;
     }
 
-    /// <summary>What one client's user-scope result amounts to, in BrowserAI's words.</summary>
-    private static RegistrationReport UserReport(RegistrationClient who, RegistrationIntent intent, ToolResult result, string command, IReadOnlyList<string> arguments, ILogger logger)
+    /// <summary>Whether a run left nothing to say, by RegisterAI's rule for a silent start.</summary>
+    /// <param name="document">What it answered.</param>
+    /// <returns>Whether it did.</returns>
+    /// <remarks>
+    /// Its words: <i>"show nothing when the exit code is 0 or 5, every action is none or
+    /// harness-not-found, and no entry with action none is ours-stale"</i>.
+    /// </remarks>
+    internal static bool ChangedNothing(ToolDocument document)
     {
-        var client = result.ClientPath;
+        ArgumentNullException.ThrowIfNull(document);
+
+        return document.ExitCode is 0 or 5
+            && document.Results.All(static result => result.Action is "harness-not-found" || (result.Action is "none" && result.After.State is not "ours-stale"));
+    }
+
+    /// <summary>What one app's result amounts to, in BrowserAI's words and with RegisterAI's own beside them.</summary>
+    /// <remarks>
+    /// <b>An action nobody here knows is judged by what the entry reads afterwards</b>, since a later
+    /// RegisterAI can add a word within its schema: an entry as asked and no error is a change that
+    /// was made, and anything else is one that was not.
+    /// </remarks>
+    private static RegistrationReport ReportOn(ToolResult result, bool removing, string command, ILogger logger)
+    {
+        var name = result.App.DisplayName;
+        var where = result.Before.Command ?? "<an entry with no local command>";
+
+        // Exit code 0 all the same, by RegisterAI's contract: the entry names a file that is not there.
+        var stale = !removing && result.After.State is "ours-stale" && result.Action is not ("failed" or "harness-not-found" or "refused-foreign" or "refused-unreadable")
+            ? $"There is no program at '{result.After.Command ?? command}', which its entry names."
+            : null;
+        var error = result.Error is null ? stale : stale is null ? result.Error : $"{result.Error} {stale}";
 
         switch (result.Action)
         {
             case "added" or "replaced":
                 if (result.Before.State is "ours-stale")
                 {
-                    RegistrationLog.Repairing(logger, result.Before.Command ?? "<none>", command);
+                    RegistrationLog.Repairing(logger, name, result.Before.Command ?? "<none>", command);
                 }
 
-                RegistrationLog.Registered(logger, ServerName, command, client ?? who.Executable);
+                RegistrationLog.Registered(logger, ServerName, name, command, result.ClientPath ?? name);
 
-                return new RegistrationReport(
-                    RegistrationStatus.Registered,
-                    $"Registered '{ServerName}' with {who.DisplayName} for this user, pointing at '{command}'. It is available in every repository and wrote no file into any of them.{Said(result)}",
-                    client,
-                    command,
-                    ToolApproval: result.After.ToolApproval,
-                    Advice: result.Advice);
+                return done(RegistrationStatus.Registered, $"Registered '{ServerName}' with {name} for this user, pointing at '{command}'. It is available in every repository and wrote no file into any of them.", command);
 
             case "updated":
-                RegistrationLog.SettingsWritten(logger, ServerName, who.DisplayName, result.After.ToolApproval ?? "<not read>");
+                RegistrationLog.SettingsWritten(logger, ServerName, name, result.After.ToolApproval ?? "<not read>");
 
-                return new RegistrationReport(
-                    RegistrationStatus.Updated,
-                    $"'{ServerName}' is registered with {who.DisplayName} at '{result.Before.Command}' and was kept, and RegisterAI changed its settings: its approval reads '{result.After.ToolApproval ?? "<not read>"}' now.{Said(result)}",
-                    client,
-                    result.Before.Command,
-                    ToolApproval: result.After.ToolApproval,
-                    Advice: result.Advice);
+                return done(RegistrationStatus.Updated, $"'{ServerName}' is registered with {name} at '{where}' and was kept, and RegisterAI changed its settings: its approval reads '{result.After.ToolApproval ?? "<not read>"}' now.", result.Before.Command);
 
             case "removed":
-                RegistrationLog.Unregistered(logger, ServerName);
-                ApprovalLeft(who, result, logger);
+                RegistrationLog.Unregistered(logger, ServerName, name);
 
-                return new RegistrationReport(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from {who.DisplayName} for this user.{Said(result)}", client, command, Advice: result.Advice);
+                return done(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from {name} for this user.", command);
 
-            case "none" when intent is RegistrationIntent.Uninstall:
-                RegistrationLog.NothingToUnregister(logger, ServerName);
-                ApprovalLeft(who, result, logger);
+            case "none" when removing:
+                RegistrationLog.NothingToUnregister(logger, ServerName, name);
 
-                // RegisterAI looks for an approval it wrote also where the entry is gone already.
-                return new RegistrationReport(
-                    RegistrationStatus.NothingToUnregister,
-                    $"There was no '{ServerName}' registered with {who.DisplayName} for this user to remove, which is what an uninstall of a BrowserAI somebody had already unregistered looks like.{Said(result)}",
-                    client,
-                    command,
-                    Advice: result.Advice);
+                return done(RegistrationStatus.NothingToUnregister, $"There was no '{ServerName}' registered with {name} for this user to remove, which is what an uninstall of a BrowserAI somebody had already unregistered looks like.", command);
 
             case "none":
-                RegistrationLog.AlreadyRegistered(logger, ServerName, command);
+                RegistrationLog.AlreadyRegistered(logger, ServerName, name, command);
 
-                return new RegistrationReport(
-                    RegistrationStatus.AlreadyRegistered,
-                    $"'{ServerName}' is already registered with {who.DisplayName} at '{result.Before.Command}' and was left exactly as it is.{Said(result)}",
-                    client,
-                    result.Before.Command,
-                    ToolApproval: result.After.ToolApproval,
-                    Advice: result.Advice);
+                return done(RegistrationStatus.AlreadyRegistered, $"'{ServerName}' is already registered with {name} at '{where}' and was left exactly as it is.", result.Before.Command);
+
+            case "refused-foreign":
+                var foreign = Foreign(name, where, removing);
+
+                RegistrationLog.Refused(logger, foreign);
+                return new RegistrationReport(RegistrationStatus.Refused, foreign, result.ClientPath, result.Before.Command, Advice: result.Advice, Error: result.Error ?? foreign);
+
+            case "refused-unreadable":
+                var unreadable = $"{result.Error ?? $"{name}'s configuration could not be read."} What is registered there is unknown, and BrowserAI acts on nothing it could not read.";
+
+                RegistrationLog.Refused(logger, unreadable);
+                return new RegistrationReport(RegistrationStatus.Refused, unreadable, result.ClientPath, command, Advice: result.Advice, Error: result.Error ?? unreadable);
+
+            case "harness-not-found" when removing:
+                RegistrationLog.NoClientToRemoveFrom(logger, name);
+
+                return new RegistrationReport(RegistrationStatus.ClientNotFound, $"{result.Error ?? $"{name} was not found."} There is no {name} to remove BrowserAI from, so nothing was changed.", null, command);
+
+            case "harness-not-found":
+                RegistrationLog.NoClient(logger, name);
+
+                return new RegistrationReport(RegistrationStatus.ClientNotFound, $"{result.Error ?? $"{name} was not found."} BrowserAI has not registered itself with {name}, because it is not there. BrowserAI's first start that finds it registers it.", null, command);
+
+            case not "failed" when error is null && (removing ? result.After.State is "absent" : result.After.State is "ours"):
+                RegistrationLog.DoneOtherwise(logger, name, result.Action ?? "<none>");
+
+                return done(
+                    removing ? RegistrationStatus.Unregistered : RegistrationStatus.Updated,
+                    $"RegisterAI reports '{result.Action}' for {name}, a word this BrowserAI does not know, and {(removing ? $"there is no '{ServerName}' there now" : $"'{ServerName}' is registered there at '{result.After.Command}' now")}.",
+                    result.After.Command ?? command);
 
             default:
-                return NotDone(who, intent is RegistrationIntent.Uninstall ? "unregister" : "register", result, command, arguments, logger, Foreign(who, result, command, arguments, intent is RegistrationIntent.Uninstall), removing: intent is RegistrationIntent.Uninstall);
-        }
-    }
-
-    /// <summary>RegisterAI's own sentence about an approval that is not as asked, to follow a sentence of BrowserAI's; empty when there is none.</summary>
-    private static string Said(ToolResult result) =>
-        string.Concat(result.Advice.Where(item => item.Code is AdviceCodes.ClaudeSettingsNotSet or AdviceCodes.CodexSettingsNotSet).Select(item => " " + item.Text));
-
-    /// <summary>Logs an approval that is still in the client's settings after the entry went.</summary>
-    private static void ApprovalLeft(RegistrationClient who, ToolResult result, ILogger logger)
-    {
-        if (Said(result) is { Length: > 0 } said)
-        {
-            RegistrationLog.ApprovalLeft(logger, who.DisplayName, said.TrimStart());
-        }
-    }
-
-    /// <summary>The refusals, the missing client and the failure.</summary>
-    /// <remarks>
-    /// ⚠️ <b>A removal is told the line that removes the entry, since 2026-10-10</b>, round 2
-    /// of the texts review: the dashboard's Unregister and the uninstall hook were given the
-    /// line that registers BrowserAI, so following it put back what they had asked to remove.
-    /// </remarks>
-    private static RegistrationReport NotDone(RegistrationClient who, string verb, ToolResult result, string command, IReadOnlyList<string> arguments, ILogger logger, string foreign, bool removing = false)
-    {
-        var client = result.ClientPath;
-        var manual = removing ? who.ManualRemoveCommand : who.ManualCommandFor(command, arguments);
-
-        if (result.Action is "refused-foreign")
-        {
-            RegistrationLog.Refused(logger, foreign);
-            return new RegistrationReport(RegistrationStatus.Refused, foreign, client, result.Before.Command);
+                return Failed(result, removing, command, logger);
         }
 
-        if (result.Action is "refused-unreadable")
+        RegistrationReport done(RegistrationStatus status, string detail, string? at)
         {
-            var unreadable = $"{result.Error ?? $"{who.DisplayName}'s configuration could not be read."} What is registered there is unknown, and BrowserAI acts on nothing it could not read.";
+            var report = new RegistrationReport(status, detail, result.ClientPath, at, removing ? null : result.After.ToolApproval, result.Advice, error);
 
-            RegistrationLog.Refused(logger, unreadable);
-            return new RegistrationReport(RegistrationStatus.Refused, unreadable, client, command);
-        }
-
-        if (result.Action is "client-not-found")
-        {
-            if (removing)
+            foreach (var said in report.AdviceToShow)
             {
-                RegistrationLog.NoClientToRemoveFrom(logger, who.Executable, "where RegisterAI looks");
-
-                return new RegistrationReport(
-                    RegistrationStatus.ClientNotFound,
-                    // The texts polish, 2026-10-10, page #170, and the register's form
-                    // below (previously each opened its second sentence with "So").
-                    $"{result.Error ?? $"{who.Executable} was not found."} There is no {who.DisplayName} to remove BrowserAI from, so nothing was changed.",
-                    null,
-                    command);
+                RegistrationLog.Advised(logger, name, said.Text);
             }
 
-            RegistrationLog.NoClient(logger, who.Executable, "where RegisterAI looks", manual);
+            if (error is not null)
+            {
+                RegistrationLog.NotAllAsAsked(logger, name, error);
+            }
 
-            return new RegistrationReport(
-                RegistrationStatus.ClientNotFound,
-                $"{result.Error ?? $"{who.Executable} was not found."} BrowserAI has not registered itself with {who.DisplayName}, because there is none. Install the client and run: {manual}",
-                null,
-                command);
+            return report with { Detail = string.Join(' ', [detail, .. error is null ? Array.Empty<string>() : [error], .. report.AdviceToShow.Select(static item => item.Text)]) };
         }
+    }
 
-        var said = $"{result.Error ?? "RegisterAI reported the change as not done."}{(result.Said is { Length: > 0 } words ? $" What {who.Executable} printed: {words}" : string.Empty)}";
+    /// <summary>A change the app did not make, with RegisterAI's own line for doing it by hand where it gave one.</summary>
+    /// <remarks>
+    /// ⚠️ <b>The line is RegisterAI's since 2026-12-26</b>, which knows each app's own command and
+    /// gives none for an app that has none <i>(previously BrowserAI kept a line per app to add
+    /// and to remove)</i>. A removal is given the line that removes the entry, since 2026-10-10, round
+    /// 2 of the texts review: following the other one put back what a person had asked to remove.
+    /// </remarks>
+    private static RegistrationReport Failed(ToolResult result, bool removing, string command, ILogger logger)
+    {
+        var name = result.App.DisplayName;
+        var error = result.Error ?? "RegisterAI reported the change as not done.";
+        var said = $"{error}{(result.Said is { Length: > 0 } words ? $" What {name} printed: {words}" : string.Empty)}";
+        var byHand = result.Manual is { Length: > 0 } line ? $" To do it by hand, run: {line}" : string.Empty;
 
         if (removing)
         {
-            RegistrationLog.RemovalFailed(logger, who.DisplayName, said, manual);
+            RegistrationLog.RemovalFailed(logger, name, said, byHand);
 
             return new RegistrationReport(
                 RegistrationStatus.Failed,
-                $"BrowserAI could not unregister itself from {who.DisplayName}. {said} The client may still point at BrowserAI. To remove it by hand, run: {manual}",
-                client,
-                command);
+                $"BrowserAI could not unregister itself from {name}. {said} {name} may still point at BrowserAI.{byHand}",
+                result.ClientPath,
+                command,
+                Advice: result.Advice,
+                Error: error,
+                Manual: result.Manual);
         }
 
-        RegistrationLog.Failed(logger, verb, who.DisplayName, said, manual);
+        RegistrationLog.Failed(logger, name, said, byHand);
 
         return new RegistrationReport(
             RegistrationStatus.Failed,
-            $"BrowserAI could not {verb} itself with {who.DisplayName}. {said} BrowserAI is installed and working; what is missing is the client's pointer at it. Run: {manual}",
-            client,
-            command);
+            $"BrowserAI could not register itself with {name}. {said} BrowserAI is installed and working; what is missing is {name}'s pointer at it, and BrowserAI's next start tries again.{byHand}",
+            result.ClientPath,
+            command,
+            Advice: result.Advice,
+            Error: error,
+            Manual: result.Manual);
     }
 
     /// <summary>The sentence for an entry another install wrote.</summary>
     /// <remarks>
-    /// ⚠️ <b>The line registers this install, since 2026-10-10</b> (previously it was
-    /// spelled with the other install's command, so following it put the other entry
-    /// back). Found while the texts review's #138 and #139 were fixed.
+    /// <i>Corrected 2026-12-26 (previously it ended in BrowserAI's own two lines, one that removes
+    /// the other entry and one that registers this install)</i>: every start registers this install
+    /// once the other entry is gone, in whatever way that app takes an entry out.
     /// </remarks>
-    private static string Foreign(RegistrationClient who, ToolResult result, string command, IReadOnlyList<string> arguments, bool removing)
-    {
-        var advice = removing
+    private static string Foreign(string name, string where, bool removing) =>
+        $"Another BrowserAI is registered with {name} at '{where}', which is not under this install root. "
+        + $"Nothing was changed: BrowserAI never adopts, overwrites or removes a '{ServerName}' entry it did not write. "
+        + (removing
             ? "That entry belongs to the other install, and removing it is for that install to do."
-            // The texts polish, 2026-10-10, page #168 (previously "unregister the other and
-            // register this one"): how, and the add line alone fails while the other entry
-            // stands.
-            : $"If this install is the one you want, remove the other entry with {who.ManualRemoveCommand} and then register this one: {who.ManualCommandFor(command, arguments)}";
+            : $"If this install is the one you want, take that entry out of {name}, and BrowserAI's next start registers this one.");
 
-        return $"Another BrowserAI is registered at '{result.Before.Command ?? "<an entry with no local command>"}', which is not under this install root. "
-            + $"Nothing was changed: BrowserAI never adopts, overwrites or removes a '{ServerName}' entry it did not write. "
-            + advice;
-    }
-
-    /// <summary>A run of RegisterAI that gave no answer BrowserAI can read.</summary>
-    private static RegistrationReport ToolFailed(RegistrationClient who, IRegisterAi tool, string problem, string verb, string command, IReadOnlyList<string> arguments, ILogger logger, bool removing = false)
+    /// <summary>A run of RegisterAI that gave no answer about any app.</summary>
+    private static RegistrationPass Unanswered(IRegisterAi tool, string problem, RegistrationIntent intent, bool removing, ILogger logger)
     {
-        var said = $"RegisterAI at '{tool.Executable}' gave no answer: {problem}.";
+        var sentence = NotDone($"RegisterAI at '{tool.Executable}' gave no answer: {problem.TrimEnd('.')}.", removing);
 
-        // As NotDone: a removal is told the line that removes the entry.
-        if (removing)
-        {
-            RegistrationLog.RemovalFailed(logger, who.DisplayName, said, who.ManualRemoveCommand);
-
-            return new RegistrationReport(
-                RegistrationStatus.Failed,
-                $"BrowserAI could not unregister itself from {who.DisplayName}. {said} The client may still point at BrowserAI. To remove it by hand, run: {who.ManualRemoveCommand}",
-                null,
-                command);
-        }
-
-        var manual = who.ManualCommandFor(command, arguments);
-
-        RegistrationLog.Failed(logger, verb, who.DisplayName, said, manual);
-
-        return new RegistrationReport(
-            RegistrationStatus.Failed,
-            $"BrowserAI could not {verb} itself with {who.DisplayName}. {said} BrowserAI is installed and working; what is missing is the client's pointer at it. Run: {manual}",
-            null,
-            command);
+        RegistrationLog.NoAnswer(logger, intent, sentence);
+        return RegistrationPass.NotDone(sentence);
     }
+
+    /// <summary>What a person is left with after a run that says nothing about any app. A removal's names the entry and not a line, since no app is known here.</summary>
+    private static string NotDone(string why, bool removing) =>
+        removing
+            ? $"{why} BrowserAI may still be registered with an AI app: an entry named '{ServerName}' in that app's own settings is what to take out."
+            : $"{why} BrowserAI is installed and working; whether an AI app points at it is not known, and BrowserAI's next start tries again.";
 }
 
 /// <summary>Source-generated log messages for the registration path.</summary>
 internal static partial class RegistrationLog
 {
+
     /// <summary>The entry was written.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="server">The name it was registered under.</param>
-    /// <param name="command">The executable a client will now launch.</param>
-    /// <param name="client">The client command line that did it.</param>
+    /// <param name="app">The app.</param>
+    /// <param name="command">The executable the app will now launch.</param>
+    /// <param name="client">The app's executable, which did it.</param>
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,
-        Message = "Registered '{Server}' as a user-scoped MCP server pointing at {Command}, using {Client}. It is available in every repository and needs no file in any of them.")]
-    public static partial void Registered(ILogger logger, string server, string command, string client);
+        Message = "Registered '{Server}' with {App} as a user-scoped MCP server pointing at {Command}, using {Client}. It is available in every repository and needs no file in any of them.")]
+    public static partial void Registered(ILogger logger, string server, string app, string command, string client);
 
     /// <summary>An entry was already present and was left alone.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="server">The name.</param>
+    /// <param name="app">The app.</param>
     /// <param name="command">What this build would have registered.</param>
     [LoggerMessage(
         EventId = 2,
         Level = LogLevel.Information,
-        Message = "'{Server}' is already registered at user scope, so nothing was changed. This build would have pointed it at {Command}; an update never overwrites a registration, because the path does not move and any arguments on it may not be ours.")]
-    public static partial void AlreadyRegistered(ILogger logger, string server, string command);
+        Message = "'{Server}' is already registered with {App}, so nothing was changed there. This build would have pointed it at {Command}; a registration that already does is never rewritten, because any arguments on it may not be ours.")]
+    public static partial void AlreadyRegistered(ILogger logger, string server, string app, string command);
 
     /// <summary>The entry was removed.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="server">The name.</param>
+    /// <param name="app">The app.</param>
     [LoggerMessage(
         EventId = 3,
         Level = LogLevel.Information,
-        Message = "Removed '{Server}' from the client's user-scoped MCP servers.")]
-    public static partial void Unregistered(ILogger logger, string server);
+        Message = "Removed '{Server}' from {App}'s user-scoped MCP servers.")]
+    public static partial void Unregistered(ILogger logger, string server, string app);
 
     /// <summary>
     /// An entry of ours naming a file that is not there any more, re-pointed.
     /// </summary>
     /// <param name="logger">Where the record goes.</param>
+    /// <param name="app">The app.</param>
     /// <param name="was">What the entry named.</param>
     /// <param name="now">What it names now.</param>
     [LoggerMessage(
         EventId = 11,
         Level = LogLevel.Information,
-        Message = "Repaired the MCP registration: it named '{Was}', which is no longer there, and now names '{Now}'.")]
-    public static partial void Repairing(ILogger logger, string was, string now);
+        Message = "Repaired the MCP registration with {App}: it named '{Was}', and now names '{Now}'.")]
+    public static partial void Repairing(ILogger logger, string app, string was, string now);
 
     /// <summary>There was nothing registered to remove.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="server">The name.</param>
+    /// <param name="app">The app.</param>
     [LoggerMessage(
         EventId = 4,
         Level = LogLevel.Information,
-        Message = "There was no '{Server}' registered at user scope to remove. Nothing is wrong: this is what uninstalling a BrowserAI that was already unregistered looks like.")]
-    public static partial void NothingToUnregister(ILogger logger, string server);
+        Message = "There was no '{Server}' registered with {App} to remove. Nothing is wrong: this is what uninstalling a BrowserAI that was already unregistered looks like.")]
+    public static partial void NothingToUnregister(ILogger logger, string server, string app);
 
-    /// <summary>
-    /// This machine has no client command line.
-    /// </summary>
+    /// <summary>One app is not on this machine.</summary>
     /// <param name="logger">Where to write.</param>
-    /// <param name="executable">What was looked for.</param>
-    /// <param name="where">Where it was looked for.</param>
-    /// <param name="manual">The line that registers by hand.</param>
+    /// <param name="app">The app.</param>
     /// <remarks>
-    /// <para>
-    /// <b>Warning, not Information.</b> An installed BrowserAI that no
-    /// client can reach is the exact state this whole mechanism exists to
-    /// prevent, and the fact that it is nobody's fault does not make it a state
-    /// anyone should have to guess at.
-    /// </para>
-    /// <para>
-    /// <i>Corrected 2026-10-03 (previously the message named <c>claude mcp add</c>
-    /// for every client and "on PATH or at" one folder)</i>: the manual line is the
-    /// client's own, because the second client has one of its own, and where the
-    /// search looked is said by whoever searched.
-    /// </para>
+    /// <b>Information since 2026-12-26</b> <i>(previously a warning, with the line that registers
+    /// by hand)</i>: every run asks about every app RegisterAI knows, so an app that is not here is
+    /// ordinary, and every start looks again. That none is here at all is <see cref="NoAppFound"/>.
     /// </remarks>
     [LoggerMessage(
         EventId = 5,
-        Level = LogLevel.Warning,
-        Message = "No '{Executable}' was found {Where}, so BrowserAI has not registered itself with that client. It is installed and working; nothing is configured to talk to it. Register it by hand once the client is installed: {Manual}")]
-    public static partial void NoClient(ILogger logger, string executable, string where, string manual);
+        Level = LogLevel.Information,
+        Message = "{App} was not found, so BrowserAI has not registered itself with it. BrowserAI's first start that finds it does.")]
+    public static partial void NoClient(ILogger logger, string app);
 
-    /// <summary>A removal found no client to remove BrowserAI from.</summary>
+    /// <summary>A removal found no app to remove BrowserAI from.</summary>
     /// <remarks>
     /// <b>Added 2026-10-10, round 2 of the texts review</b>: a removal took the line
-    /// above, which says BrowserAI has not registered itself and gives the line that
-    /// registers it.
+    /// above, which says BrowserAI has not registered itself.
     /// </remarks>
     /// <param name="logger">Where to write.</param>
-    /// <param name="executable">The client's executable.</param>
-    /// <param name="where">Where it was looked for.</param>
+    /// <param name="app">The app.</param>
     [LoggerMessage(
         EventId = 12,
         Level = LogLevel.Information,
-        Message = "No '{Executable}' was found {Where}, so there is no client to remove BrowserAI from, and nothing was changed.")]
-    public static partial void NoClientToRemoveFrom(ILogger logger, string executable, string where);
+        Message = "{App} was not found, so there is nothing to remove BrowserAI from there, and nothing was changed.")]
+    public static partial void NoClientToRemoveFrom(ILogger logger, string app);
 
-    /// <summary>A removal the client did not do, with the line that removes the entry by hand.</summary>
+    /// <summary>A removal the app did not do, with the line that removes the entry by hand where there is one.</summary>
     /// <remarks>
     /// <b>Added 2026-10-10, round 2 of the texts review</b>: a removal took
-    /// <see cref="Failed"/>, which says what is missing is the client's pointer at
+    /// <see cref="Failed"/>, which says what is missing is the app's pointer at
     /// BrowserAI and gives the line that adds it.
     /// </remarks>
     /// <param name="logger">Where to write.</param>
-    /// <param name="client">The client's name, Claude Code or Codex.</param>
+    /// <param name="app">The app, by its name.</param>
     /// <param name="said">What happened, in its own words where it had any.</param>
-    /// <param name="manual">The command that removes the entry by hand.</param>
-    /// <remarks>
-    /// <i>Corrected 2026-10-10, the texts polish, page #175 (previously "from the MCP client.
-    /// {Client} {Said} ... Remove it by hand: {Manual}", with the client's path, or
-    /// RegisterAI's when it gave no answer, standing between two sentences)</i>.
-    /// </remarks>
+    /// <param name="byHand">The sentence with RegisterAI's line that removes the entry by hand, with a space before it, or nothing.</param>
     [LoggerMessage(
         EventId = 13,
         Level = LogLevel.Error,
-        Message = "BrowserAI could not unregister itself from {Client}. {Said} The client may still point at BrowserAI. To remove it by hand, run: {Manual}")]
-    public static partial void RemovalFailed(ILogger logger, string client, string said, string manual);
+        Message = "BrowserAI could not unregister itself from {App}. {Said} {App} may still point at BrowserAI.{ByHand}")]
+    public static partial void RemovalFailed(ILogger logger, string app, string said, string byHand);
 
     /// <summary>BrowserAI refused to register the path it was given.</summary>
     /// <param name="logger">Where to write.</param>
@@ -853,12 +853,11 @@ internal static partial class RegistrationLog
         Message = "BrowserAI refused to register itself. {Refusal}")]
     public static partial void Refused(ILogger logger, string refusal);
 
-    /// <summary>The client ran and did not do what was asked.</summary>
+    /// <summary>The app ran and did not do what was asked.</summary>
     /// <param name="logger">Where to write.</param>
-    /// <param name="verb">Register or unregister.</param>
-    /// <param name="client">The client's name, Claude Code or Codex.</param>
+    /// <param name="app">The app, by its name.</param>
     /// <param name="said">What it did, in its own words where it had any.</param>
-    /// <param name="manual">The command to run by hand.</param>
+    /// <param name="byHand">The sentence with RegisterAI's line that registers by hand, with a space before it, or nothing.</param>
     /// <remarks>
     /// <i>Corrected 2026-10-10, the texts polish (previously "with the MCP client. {Client}
     /// {Said}. ...", which put a bare path between two sentences and ended in two full
@@ -867,8 +866,8 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 7,
         Level = LogLevel.Error,
-        Message = "BrowserAI could not {Verb} itself with {Client}. {Said} BrowserAI is installed and working; what is missing is the client's pointer at it. Run: {Manual}")]
-    public static partial void Failed(ILogger logger, string verb, string client, string said, string manual);
+        Message = "BrowserAI could not register itself with {App}. {Said} BrowserAI is installed and working; what is missing is {App}'s pointer at it, and BrowserAI's next start tries again.{ByHand}")]
+    public static partial void Failed(ILogger logger, string app, string said, string byHand);
 
     /// <summary>The pass threw, which the installer must never see.</summary>
     /// <param name="logger">Where to write.</param>
@@ -881,20 +880,19 @@ internal static partial class RegistrationLog
 
     /// <summary>Where the registration record went, and what it says.</summary>
     /// <remarks>
-    /// ⚠️ <b>Once per client since 2026-09-24, and the client is named.</b> One
-    /// record now carries one outcome per client, so a single line could only
-    /// have named one of them -- which is the same reduction the record itself
-    /// refuses to make. The path repeats because there is still one file.
+    /// ⚠️ <b>Every app is named with its own outcome</b>, since 2026-09-24: one
+    /// word for the record would be the reduction the record itself refuses to make.
+    /// <i>Corrected 2026-12-26 (previously one line per client)</i>: the list of apps grows
+    /// with RegisterAI, and there is one file.
     /// </remarks>
     /// <param name="logger">Where to write.</param>
     /// <param name="path">The record file.</param>
-    /// <param name="client">Which client this outcome is about.</param>
-    /// <param name="status">The outcome it records for that client.</param>
+    /// <param name="outcomes">The outcome it records per app.</param>
     [LoggerMessage(
         EventId = 9,
         Level = LogLevel.Information,
-        Message = "MCP registration state is at {Path}: {Client}={Status}")]
-    public static partial void RecordWritten(ILogger logger, string path, string client, RegistrationStatus status);
+        Message = "MCP registration state is at {Path}: {Outcomes}")]
+    public static partial void RecordWritten(ILogger logger, string path, string outcomes);
 
     /// <summary>The record could not be written, which is a second silence.</summary>
     /// <param name="logger">Where to write.</param>
@@ -909,54 +907,22 @@ internal static partial class RegistrationLog
     /// <summary>A kept entry's settings were written, which RegisterAI does since 0.4.0 for an approval.</summary>
     /// <param name="logger">The logger.</param>
     /// <param name="server">The server's name.</param>
-    /// <param name="client">The client.</param>
+    /// <param name="app">The app.</param>
     /// <param name="approval">What its approval reads now.</param>
     [LoggerMessage(
         EventId = 16,
         Level = LogLevel.Information,
-        Message = "The '{Server}' entry in {Client} was kept and its settings were written; its approval reads '{Approval}' now.")]
-    public static partial void SettingsWritten(ILogger logger, string server, string client, string approval);
+        Message = "The '{Server}' entry in {App} was kept and its settings were written; its approval reads '{Approval}' now.")]
+    public static partial void SettingsWritten(ILogger logger, string server, string app, string approval);
 
-    /// <summary>A pass found every client's entry as the settings say, and wrote nothing.</summary>
+    /// <summary>A pass found every app's entry as the settings say, and wrote nothing.</summary>
     /// <param name="logger">The logger.</param>
     /// <param name="intent">What asked for the pass.</param>
     [LoggerMessage(
         EventId = 17,
         Level = LogLevel.Information,
-        Message = "Every client's entry follows BrowserAI's settings ({Intent}), so nothing was written.")]
+        Message = "RegisterAI had nothing to change in any AI app ({Intent}), so nothing was written.")]
     public static partial void InStep(ILogger logger, RegistrationIntent intent);
-
-    /// <summary>
-    /// A pass had nothing to write, and a client does not follow the settings: another install's
-    /// entry stands there, or its configuration could not be read or answered.
-    /// </summary>
-    /// <param name="logger">The logger.</param>
-    /// <param name="clients">The clients that do not follow, by name.</param>
-    /// <param name="intent">What asked for the pass.</param>
-    /// <param name="why">What each of them reads.</param>
-    [LoggerMessage(
-        EventId = 23,
-        Level = LogLevel.Warning,
-        Message = "BrowserAI could not make {Clients} follow its settings ({Intent}), and nothing was written: {Why}")]
-    public static partial void NotInStep(ILogger logger, string clients, RegistrationIntent intent, string why);
-
-    /// <summary>
-    /// A pass had nothing to write, and a client's entry still reads what it read when it did not
-    /// keep the approval asked for, which a start does not ask for again.
-    /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-21</b>, in place of <see cref="InStep"/> for such a pass, which said every
-    /// client's entry followed the settings at each start after a deny rule of the person's had
-    /// kept Claude Code from taking the approval. Logged once a pass, as that line was.
-    /// </remarks>
-    /// <param name="logger">The logger.</param>
-    /// <param name="intent">What asked for the pass.</param>
-    /// <param name="notKept">What each such client was asked for and reads.</param>
-    [LoggerMessage(
-        EventId = 24,
-        Level = LogLevel.Information,
-        Message = "Nothing was written ({Intent}): {NotKept}. A start does not ask again until the client, the setting or BrowserAI changes, and every other client's entry follows BrowserAI's settings.")]
-    public static partial void InStepButNotKept(ILogger logger, RegistrationIntent intent, string notKept);
 
     /// <summary>A pass looked at no client, and why.</summary>
     /// <param name="logger">The logger.</param>
@@ -984,62 +950,8 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 20,
         Level = LogLevel.Debug,
-        Message = "This BrowserAI is not installed, so no client's entry is set up or removed: {Refusal}")]
+        Message = "This BrowserAI is not installed, so no app's entry is set up or removed: {Refusal}")]
     public static partial void NotInstalledFollowsNothing(ILogger logger, string refusal);
-
-    /// <summary>A client did not keep the approval it was asked for, which is remembered.</summary>
-    /// <param name="logger">The logger.</param>
-    /// <param name="client">The client.</param>
-    /// <param name="clientPath">Its executable.</param>
-    /// <param name="asked">The word asked for.</param>
-    /// <param name="reads">What its entry reads now.</param>
-    /// <param name="advice">What RegisterAI advised.</param>
-    [LoggerMessage(
-        EventId = 21,
-        Level = LogLevel.Information,
-        Message = "{Client} at '{ClientPath}' did not keep the approval asked for ({Asked}), and its entry reads '{Reads}'. A start does not ask again until the client, the setting or BrowserAI changes. RegisterAI said: {Advice}")]
-    public static partial void NotKept(ILogger logger, string client, string clientPath, string asked, string reads, string advice);
-
-    /// <summary>A client's approval is not as asked for a reason that can pass, so the next start asks again.</summary>
-    /// <remarks>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>: Claude Code's settings.json was held by another
-    /// program or could not be read, beside <see cref="NotKept"/>, which is remembered.
-    /// </remarks>
-    /// <param name="logger">The logger.</param>
-    /// <param name="client">The client.</param>
-    /// <param name="reads">What its entry reads now.</param>
-    /// <param name="asked">The word asked for.</param>
-    /// <param name="advice">What RegisterAI advised.</param>
-    [LoggerMessage(
-        EventId = 25,
-        Level = LogLevel.Warning,
-        Message = "{Client}'s entry reads '{Reads}' about its approval, which is not what BrowserAI asked for ({Asked}). The next start asks again. RegisterAI said: {Advice}")]
-    public static partial void NotSet(ILogger logger, string client, string reads, string asked, string advice);
-
-    /// <summary>The entry went, and the approval RegisterAI had written for it did not.</summary>
-    /// <remarks>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0.</b> A warning, because the client runs the tools of
-    /// any server of that name without asking while the approval stays.
-    /// </remarks>
-    /// <param name="logger">The logger.</param>
-    /// <param name="client">The client.</param>
-    /// <param name="advice">What RegisterAI advised.</param>
-    [LoggerMessage(
-        EventId = 26,
-        Level = LogLevel.Warning,
-        Message = "BrowserAI's entry in {Client} is gone, and its approval is still in {Client}'s settings. RegisterAI said: {Advice}")]
-    public static partial void ApprovalLeft(ILogger logger, string client, string advice);
-
-    /// <summary>A client that did not keep its approval was not asked again, nothing having changed.</summary>
-    /// <param name="logger">The logger.</param>
-    /// <param name="client">The client.</param>
-    /// <param name="clientPath">Its executable.</param>
-    /// <param name="since">When it did not keep it.</param>
-    [LoggerMessage(
-        EventId = 22,
-        Level = LogLevel.Debug,
-        Message = "{Client} at '{ClientPath}' did not keep the approval asked for on {Since}, and nothing has changed since, so it was not asked again.")]
-    public static partial void StillNotKept(ILogger logger, string client, string clientPath, DateTimeOffset since);
 
     /// <summary>A pass that met another one, of another process, and waits for it.</summary>
     /// <param name="logger">The logger.</param>
@@ -1049,7 +961,7 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 25,
         Level = LogLevel.Information,
-        Message = "Another set-up of BrowserAI's clients is under way in this install, so this one ({Intent}) waits for it, for at most {Seconds:0} s.")]
+        Message = "Another set-up of the AI apps is under way in this install, so this one ({Intent}) waits for it, for at most {Seconds:0} s.")]
     public static partial void WaitingForAnotherPass(ILogger logger, RegistrationIntent intent, double seconds);
 
     /// <summary>An uninstall that removes the entries beside another pass, which did not end in time.</summary>
@@ -1058,7 +970,7 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 26,
         Level = LogLevel.Warning,
-        Message = "The uninstall removes BrowserAI from its clients without waiting any longer: {Why}. An entry that the other one adds after this stays behind, and `mcp remove browserai` in that client takes it away.")]
+        Message = "The uninstall removes BrowserAI from the AI apps without waiting any longer: {Why}. An entry named 'browserai' that the other one adds after this stays behind in that app's own settings.")]
     public static partial void UninstallNotWaiting(ILogger logger, string why);
 
     /// <summary>An install or an update that goes on beside another pass, which did not end in time.</summary>
@@ -1068,7 +980,7 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 27,
         Level = LogLevel.Warning,
-        Message = "The {Intent} goes on without waiting any longer: {Why}. BrowserAI's next start makes every client's entry follow BrowserAI's settings, whichever of the two wrote it last.")]
+        Message = "The {Intent} goes on without waiting any longer: {Why}. BrowserAI's next start makes every app's entry follow BrowserAI's settings, whichever of the two wrote it last.")]
     public static partial void HookNotWaiting(ILogger logger, RegistrationIntent intent, string why);
 
     /// <summary>A pass that took the lock from one that ended without letting it go.</summary>
@@ -1077,7 +989,7 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 28,
         Level = LogLevel.Warning,
-        Message = "The BrowserAI that was setting its clients up in this install ended before it had finished, so this one ({Intent}) takes over.")]
+        Message = "The BrowserAI that was setting the AI apps up in this install ended before it had finished, so this one ({Intent}) takes over.")]
     public static partial void OtherPassDied(ILogger logger, RegistrationIntent intent);
 
     /// <summary>A RegisterAI of this install that this process did not start and that still runs.</summary>
@@ -1100,7 +1012,7 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 30,
         Level = LogLevel.Warning,
-        Message = "The RegisterAI with pid {ProcessId} still runs, and this set-up ({Intent}) goes on without waiting any longer. If it changes a client's entry after this, BrowserAI's next start makes that entry follow BrowserAI's settings.")]
+        Message = "The RegisterAI with pid {ProcessId} still runs, and this set-up ({Intent}) goes on without waiting any longer. If it changes an app's entry after this, BrowserAI's next start makes that entry follow BrowserAI's settings.")]
     public static partial void RunOutlastsTheWait(ILogger logger, int processId, RegistrationIntent intent);
 
     /// <summary>A RegisterAI of this install that has run for longer than one may, and is not waited for.</summary>
@@ -1133,4 +1045,60 @@ internal static partial class RegistrationLog
         Level = LogLevel.Information,
         Message = "This set-up ({Intent}) begins in {Seconds:0.0} s: another one, or a hook of the installer, has only just ended, and the installer ends every BrowserAI of this install after a hook.")]
     public static partial void BeginsLater(ILogger logger, RegistrationIntent intent, double seconds);
+
+    /// <summary>A run made the change and something beside the entry is not as asked, such as its approval.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="app">The app.</param>
+    /// <param name="error">RegisterAI's words.</param>
+    [LoggerMessage(
+        EventId = 34,
+        Level = LogLevel.Warning,
+        Message = "BrowserAI's entry in {App} was handled, and not all of it is as asked: {Error}")]
+    public static partial void NotAllAsAsked(ILogger logger, string app, string error);
+
+    /// <summary>Something RegisterAI advises about one app, in its own words.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="app">The app.</param>
+    /// <param name="advice">RegisterAI's words.</param>
+    [LoggerMessage(
+        EventId = 35,
+        Level = LogLevel.Information,
+        Message = "RegisterAI about {App}: {Advice}")]
+    public static partial void Advised(ILogger logger, string app, string advice);
+
+    /// <summary>A run that says nothing about any app, so nothing is known of any of them.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What asked for the pass.</param>
+    /// <param name="problem">Why, as whole sentences.</param>
+    [LoggerMessage(
+        EventId = 36,
+        Level = LogLevel.Error,
+        Message = "BrowserAI's registration with the AI apps ({Intent}) was not done. {Problem}")]
+    public static partial void NoAnswer(ILogger logger, RegistrationIntent intent, string problem);
+
+    /// <summary>
+    /// None of the apps RegisterAI knows is on this machine.
+    /// </summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="intent">What asked for the pass.</param>
+    /// <remarks>
+    /// <b>Warning, not Information.</b> An installed BrowserAI that no app can reach is the exact
+    /// state this whole mechanism exists to prevent, and the fact that it is nobody's fault does
+    /// not make it a state anyone should have to guess at.
+    /// </remarks>
+    [LoggerMessage(
+        EventId = 37,
+        Level = LogLevel.Warning,
+        Message = "None of the AI apps RegisterAI knows was found ({Intent}), so nothing points at BrowserAI. It is installed and working, and its first start that finds an app registers itself with it.")]
+    public static partial void NoAppFound(ILogger logger, RegistrationIntent intent);
+
+    /// <summary>RegisterAI reported an action by a word of a later version.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="app">The app.</param>
+    /// <param name="action">The word.</param>
+    [LoggerMessage(
+        EventId = 38,
+        Level = LogLevel.Information,
+        Message = "RegisterAI reports '{Action}' for {App}, a word this BrowserAI does not know; the entry there reads as asked.")]
+    public static partial void DoneOtherwise(ILogger logger, string app, string action);
 }

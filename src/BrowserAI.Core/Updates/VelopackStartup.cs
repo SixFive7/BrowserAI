@@ -472,9 +472,17 @@ internal static class VelopackStartup
             log(VelopackLogLevel.Warning, $"BrowserAI {version} -- not set up ({intent}): {notSetUp.Sentence}", null);
         }
 
-        // ⚠️ ONE LINE PER CLIENT SINCE 2026-09-24, and the client is NAMED in
-        // each. A hook registers with every client now, and a single line
-        // summarising two of them would put somebody debugging an install in the
+        // ⚠️ A HOOK THAT CAN SAY NOTHING ABOUT ANY APP SAYS THAT, since 2026-12-26: with no
+        // answer from RegisterAI there is no app to write a line for, and a log without one
+        // would read as an install with nothing to report.
+        if (outcome.Problem is { } problem)
+        {
+            log(VelopackLogLevel.Warning, $"BrowserAI {version} -- MCP registration ({intent}): {problem}", null);
+        }
+
+        // ⚠️ ONE LINE PER APP SINCE 2026-09-24, and the app is NAMED in
+        // each. A hook registers with every app now, and a single line
+        // summarising them would put somebody debugging an install in the
         // position of guessing which one the sentence was about.
         foreach (var pass in outcome.Registrations)
         {
@@ -487,14 +495,14 @@ internal static class VelopackStartup
         }
 
         // ⚠️ AN UPDATE'S REGISTRATION RUNS AFTER THE HOOK -- 174, 2026-11-18. The line says
-        // where, so a log with no client's line for an update is not read as one that
-        // skipped the clients.
+        // where, so a log with no app's line for an update is not read as one that
+        // skipped the apps.
         if (intent is RegistrationIntent.Update && outcome.NotSetUp is null)
         {
             // Corrected 2026-12-21 (previously "left to the background's first start after this
             // update, which runs it with RegisterAI's own budget and writes the record."): every
             // start follows the settings, and writes the record only when it changed an entry.
-            log(VelopackLogLevel.Information, $"BrowserAI {version} -- MCP registration ({intent}): left to the background's start after this update, which makes each client's entry follow BrowserAI's settings with RegisterAI's own budget.", null);
+            log(VelopackLogLevel.Information, $"BrowserAI {version} -- MCP registration ({intent}): left to the background's start after this update, which makes each app's entry follow BrowserAI's settings with RegisterAI's own budget.", null);
         }
 
         // The install's folder on the user's PATH (Q294 b), in the installer's own

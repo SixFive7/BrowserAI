@@ -53,7 +53,7 @@ internal static class InstallContent
         var facts = view.Facts;
         var html = new StringBuilder()
             .Append(PageContent.Crumbs(view.Tab, "This install"))
-            .Append(PageContent.Title("This install", "Where BrowserAI lives on this PC, and what Claude Code and Codex start to reach it."));
+            .Append(PageContent.Title("This install", "Where BrowserAI lives on this PC, and what your AI apps start to reach it."));
 
         PageContent.AppendNote(html, view.Note);
 
@@ -102,7 +102,7 @@ internal static class InstallContent
         "<div class=\"box\"><h2>" + PageContent.Text(label) + "</h2><div class=\"path\"><code>" + PageContent.Text(directory) + "</code>"
         + PageContent.Button("b-open-folder-" + folder, "open-folder", "Open", "btn", "folder", ("folder", folder)) + "</div></div>\n";
 
-    /// <summary>What Claude Code and Codex start, and the processes behind the page, folded (45 a).</summary>
+    /// <summary>What the AI apps start, and the processes behind the page, folded (45 a).</summary>
     private static string Trouble(PageView view)
     {
         var facts = view.Facts;
@@ -110,7 +110,7 @@ internal static class InstallContent
 
         if (facts.ServerCommand is { Length: > 0 } server)
         {
-            lines.Add("Claude Code and Codex start: " + PageContent.CommandLine(server, facts.ServerArguments));
+            lines.Add("Your AI apps start: " + PageContent.CommandLine(server, facts.ServerArguments));
             lines.Add("Started with no argument, the same file opens this page.");
         }
         else if (facts.ServerRefusal is { Length: > 0 } refusal)

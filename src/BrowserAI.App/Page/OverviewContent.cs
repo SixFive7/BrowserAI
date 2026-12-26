@@ -3,7 +3,6 @@
 
 using System.Globalization;
 using System.Text;
-using BrowserAI.Proxy;
 using BrowserAI.Registration;
 using BrowserAI.Updates;
 
@@ -75,7 +74,7 @@ internal static class OverviewContent
         {
             _ = html.Append(PageContent.Notice(
                 "good",
-                "Claude Code and Codex",
+                PageContent.AppsTitle,
                 PageContent.FirstRunSentence,
                 PageContent.LinkButton("l-notice-setup", PageContent.Route(PageKind.Setup, view.Tab), "See the setup")));
         }
@@ -138,7 +137,7 @@ internal static class OverviewContent
             foreach (var client in state.Clients.Where(PageParts.NeedsYou))
             {
                 var app = client.Client.DisplayName;
-                var (title, text) = client.Unanswered is not null || client.UserScope.Unreadable is not null
+                var (title, text) = client.UserScope.Unreadable is not null
                     ? ($"BrowserAI cannot tell how {app} is set up", $"Until it can, BrowserAI cannot say whether {app} reaches it.")
                     : client.UserScope.Ownership is RegistrationOwnership.Foreign
                         ? ($"Another BrowserAI is set up in {app}", $"{app} starts a BrowserAI from another install, so this one is not used there.")
@@ -244,7 +243,7 @@ internal static class OverviewContent
 
         return new StringBuilder("<article class=\"card\" id=\"card-now\">\n")
             .Append(PageContent.CardHead("pulse", "Right now"))
-            .Append("<p class=\"caption\">Conversations in Claude Code and Codex that use BrowserAI, and the browsers they opened.</p>\n")
+            .Append("<p class=\"caption\">Conversations in your AI apps that use BrowserAI, and the browsers they opened.</p>\n")
             .Append("<div class=\"stats five\">")
             .Append(Stat("s-conversations", "chat", conversations, "Conversation", "Conversations", warn: false,
                 working > 0 ? "<small><span class=\"working\"><span class=\"pulse\" aria-hidden=\"true\"></span>" + PageContent.Text(string.Create(CultureInfo.InvariantCulture, $"{working} working now")) + "</span></small>" : null))
@@ -357,21 +356,21 @@ internal static class OverviewContent
         return parts.Count is 0 ? null : "Held by " + PageParts.Listed(parts) + ".";
     }
 
-    /// <summary>The card that says how Claude Code and Codex are set up.</summary>
+    /// <summary>The card that says how each app RegisterAI knows is set up.</summary>
     private static string AppsCard(PageView view)
     {
         var html = new StringBuilder("<article class=\"card\" id=\"card-apps\">\n")
-            .Append(PageContent.CardHead("plug", "Claude Code and Codex", ("l-manage", "Manage", PageContent.Route(PageKind.Setup, view.Tab))))
+            .Append(PageContent.CardHead("plug", PageContent.AppsTitle, ("l-manage", "Manage", PageContent.Route(PageKind.Setup, view.Tab))))
             .Append("<p class=\"caption\">Your agents reach BrowserAI through these apps.</p>\n");
 
         switch (view.Registration)
         {
             case null:
-                _ = html.Append("<p class=\"small\">Reading how Claude Code and Codex are set up.</p>\n");
+                _ = html.Append("<p class=\"small\">Reading how your AI apps are set up.</p>\n");
                 break;
 
-            case { State: null }:
-                _ = html.Append("<p>BrowserAI could not read how Claude Code and Codex are set up.</p>\n");
+            case { State: null } or { State.Unanswered: not null }:
+                _ = html.Append("<p>BrowserAI could not read how your AI apps are set up.</p>\n");
                 break;
 
             case { State: { } state }:
@@ -379,7 +378,7 @@ internal static class OverviewContent
 
                 foreach (var client in state.Clients)
                 {
-                    _ = html.Append("<div class=\"app-row\">").Append(PageContent.Badge(client.Client.Key is "codex" ? KnownClients.Codex : KnownClients.ClaudeCode))
+                    _ = html.Append("<div class=\"app-row\">").Append(PageContent.AppBadge(client.Client.DisplayName))
                         .Append("<div><b>").Append(PageContent.Text(client.Client.DisplayName)).Append("</b>").Append(PageParts.SetupLine(client)).Append("</div></div>");
                 }
 

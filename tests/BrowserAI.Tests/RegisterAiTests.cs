@@ -34,14 +34,8 @@ internal sealed class RegisterAiTests
     /// <summary>The top-level keys the reader takes out of every document.</summary>
     private static readonly string[] EnvelopeKeys = ["tool", "version", "schema", "verb", "exitCode", "error", "results"];
 
-    /// <summary>The keys the reader takes out of an entry.</summary>
-    private static readonly string[] EntryKeys = ["state", "command", "resolvesTo", "toolApproval"];
-
-    /// <summary>The keys the reader takes out of an advice item.</summary>
-    private static readonly string[] AdviceKeys = ["code", "text", "command"];
-
     /// <summary>The action words the registrar matches on.</summary>
-    private static readonly string[] ActionWords = ["none", "added", "replaced", "updated", "removed", "refused-foreign", "refused-unreadable", "client-not-found", "failed"];
+    private static readonly string[] ActionWords = ["none", "added", "replaced", "updated", "removed", "refused-foreign", "refused-unreadable", "harness-not-found", "failed"];
 
     /// <summary>The one argument that asks a RegisterAI for its version.</summary>
     private static readonly string[] VersionOnly = ["--version"];
@@ -77,7 +71,7 @@ internal sealed class RegisterAiTests
 
         foreach (var intent in new[] { RegistrationIntent.Install, RegistrationIntent.Update })
         {
-            var report = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, intent, image, tool, logger);
+            var report = await TestApps.ApplyAsync(TestApps.ClaudeCode, intent, image, tool, logger);
 
             await Assert.That(report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
             await Assert.That(report.Detail).Contains("left exactly as it is");
@@ -85,7 +79,7 @@ internal sealed class RegisterAiTests
         }
 
         // The window's register is a person asking for exactly the rewrite.
-        var again = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, tool, logger, replace: true);
+        var again = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, tool, logger, replace: true);
 
         await Assert.That(again.Status).IsEqualTo(RegistrationStatus.Registered);
         await Assert.That(tool.Calls[^1].Contains("--replace")).IsTrue();
@@ -113,17 +107,17 @@ internal sealed class RegisterAiTests
 
         // Nothing there: added.
         var tool = new FakeRegisterAi();
-        var added = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, tool, logger);
+        var added = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, tool, logger);
 
         await Assert.That(added.Status).IsEqualTo(RegistrationStatus.Registered);
         await Assert.That(added.Detail).Contains($"pointing at '{server}'");
         await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(server);
 
         // Removed, then nothing to remove.
-        await Assert.That((await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Uninstall, image, tool, logger)).Status)
+        await Assert.That((await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Uninstall, image, tool, logger)).Status)
             .IsEqualTo(RegistrationStatus.Unregistered);
 
-        var nothing = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Uninstall, image, tool, logger);
+        var nothing = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Uninstall, image, tool, logger);
 
         await Assert.That(nothing.Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
         await Assert.That(nothing.IsWhatWasAskedFor).IsTrue();
@@ -134,7 +128,7 @@ internal sealed class RegisterAiTests
         // app's own file, which was another file until the two became one).
         tool.Register("claude-code", Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.RetiredServerFileName));
 
-        await Assert.That((await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Update, image, tool, logger)).Status)
+        await Assert.That((await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Update, image, tool, logger)).Status)
             .IsEqualTo(RegistrationStatus.Registered);
         await Assert.That(log.Logged("Repaired the MCP registration")).IsTrue();
 
@@ -143,10 +137,11 @@ internal sealed class RegisterAiTests
         {
             tool.Register("claude-code", theirs);
 
-            var refused = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, intent, image, tool, logger);
+            var refused = await TestApps.ApplyAsync(TestApps.ClaudeCode, intent, image, tool, logger);
 
             await Assert.That(refused.Status).IsEqualTo(RegistrationStatus.Refused);
-            await Assert.That(refused.Detail).Contains("Another BrowserAI is registered at");
+            await Assert.That(refused.Detail).Contains("Another BrowserAI is registered with Claude Code at");
+            await Assert.That(refused.Error).IsNotNull();
             await Assert.That(refused.Detail).Contains(theirs);
             await Assert.That(refused.Command).IsEqualTo(theirs);
             await Assert.That(refused.IsWhatWasAskedFor).IsFalse();
@@ -155,119 +150,109 @@ internal sealed class RegisterAiTests
 
         // A configuration nobody could read: refused, never read as empty.
         var blind = new FakeRegisterAi { Unreadable = { "claude-code" } };
-        var unreadable = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, blind, logger);
+        var unreadable = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, blind, logger);
 
         await Assert.That(unreadable.Status).IsEqualTo(RegistrationStatus.Refused);
         await Assert.That(unreadable.Detail).Contains("unknown");
 
-        // No client: reported, the install fine, and the line to run by hand.
-        var bare = new FakeRegisterAi { Missing = { "claude-code", "codex" } };
-        var notFound = await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Install, image, bare, logger);
+        // No app: reported, and nothing is wrong with any of them.
+        var bare = new FakeRegisterAi { Missing = { "claude-code", "codex", "deepseek-harness" } };
+        var notFound = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, bare, logger);
 
-        foreach (var pass in notFound)
+        await Assert.That(notFound.Clients.Count).IsEqualTo(3);
+        await Assert.That(notFound.FoundNoApp).IsTrue();
+        await Assert.That(notFound.ChangedNothing).IsTrue();
+
+        foreach (var pass in notFound.Clients)
         {
             await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
             await Assert.That(pass.Report.IsWhatWasAskedFor).IsTrue();
+            await Assert.That(pass.Report.Error).IsNull();
+            await Assert.That(pass.Report.Detail).Contains($"{pass.DisplayName}");
         }
 
-        await Assert.That(notFound[0].Report.Detail).Contains("claude mcp add browserai --scope user");
-        await Assert.That(notFound[1].Report.Detail).Contains("codex mcp add browserai --");
-        await Assert.That(log.Records.Any(record => record.EventId.Id is 5 && record.Level is LogLevel.Warning)).IsTrue();
-
-        // A client whose write did not hold: failed, in its own words, with the line.
+        // An app whose write did not hold: failed, in its own words, with RegisterAI's line.
         var failing = new FakeRegisterAi { Failing = { "claude-code" } };
-        var failed = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, failing, logger);
+        var failed = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, failing, logger);
 
         await Assert.That(failed.Status).IsEqualTo(RegistrationStatus.Failed);
         await Assert.That(failed.IsWhatWasAskedFor).IsFalse();
         await Assert.That(failed.Detail).Contains("the fake client failed");
-        await Assert.That(failed.Detail).Contains("claude mcp add browserai --scope user");
+        await Assert.That(failed.Detail).Contains("claude mcp add browserai");
     }
 
     /// <summary>
-    /// Every line a person is told to run by hand carries the arguments the registration
-    /// itself was given, the data root included, and the line offered over another
-    /// install's entry registers this install.
+    /// The line a person can run by hand is RegisterAI's own, it stands only where a change failed,
+    /// and an app that has no command for it gets none; the arguments an install was made with, the
+    /// data root included, reach RegisterAI.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-10 for the texts review's #138 and #139</b>: the line carried
-    /// <c>--mcp</c> alone, so a client set up from it for an install made with a data
-    /// root started a relay that no background serves. The hooks register
-    /// <c>--mcp --data-root &lt;root&gt;</c> for such an install, and the dashboard's
-    /// Register and Repair do too since the dashboard's fix of the same day.
-    /// </para>
-    /// <para>
-    /// <b>And the foreign entry's line, found on the way</b>: it was spelled with the
-    /// other install's command, so following it registered the other install again.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the lines as they were: each ended in
-    /// <c>--mcp</c>, and the foreign entry's named the other install's server.
-    /// </para>
+    /// <b>The maintainer's point 6 of the design of 2026-12-26</b>: RegisterAI's <c>manual</c>, when a
+    /// change failed and it is not null. <i>Corrected 2026-12-26 (previously
+    /// <c>EveryLineAPersonRunsByHandCarriesTheArgumentsTheRegistrationWasGiven</c>, over the lines
+    /// BrowserAI itself kept for its two clients since 2026-10-10, the texts review's #138 and
+    /// #139)</i>: BrowserAI has no line of its own any more, so what is held is that it passes the
+    /// arguments on and shows what comes back.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task EveryLineAPersonRunsByHandCarriesTheArgumentsTheRegistrationWasGiven()
+    public async Task TheLineToRunByHandIsRegisterAisAndStandsOnlyWhereAChangeFailed()
     {
         using var install = await ScratchDirectory.CreateAsync("registerai-manual-lines");
         using var elsewhere = await ScratchDirectory.CreateAsync("registerai-manual-lines-other");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var server = InstalledLayout.ServerIn(install.Path);
-        var theirs = InstalledLayout.ServerIn(elsewhere.Path);
         var (logger, _) = Capture();
 
         _ = await InstalledLayout.CreateAsync(elsewhere.Path);
 
         const string DataRoot = @"C:\Users\someone\a data root";
         string[] arguments = [RegistrationTarget.McpArgument, "--data-root", DataRoot];
-        var typed = $"-- \"{server}\" --mcp --data-root \"{DataRoot}\"";
 
-        // No client, and a client whose write did not hold.
-        var missing = await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Install, image, new FakeRegisterAi { Missing = { "claude-code", "codex" } }, logger, commandArguments: arguments);
+        // A write that did not hold, in every app, one with no command of its own among them.
+        var failing = new FakeRegisterAi { Failing = { "claude-code", "codex", "deepseek-harness" } };
+        var failed = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, failing, logger, commandArguments: arguments);
 
-        await Assert.That(missing[0].Report.Detail).Contains($"claude mcp add browserai --scope user {typed}");
-        await Assert.That(missing[1].Report.Detail).Contains($"codex mcp add browserai {typed}");
+        await Assert.That(failed.For(TestApps.ClaudeCode).Manual).IsEqualTo($"claude mcp add browserai '--' '{server}'");
+        await Assert.That(failed.For(TestApps.Codex).Manual).IsEqualTo($"codex mcp add browserai '--' '{server}'");
+        await Assert.That(failed.For(TestApps.DeepSeek).Manual).IsNull();
+        await Assert.That(failed.For(TestApps.Codex).Detail).EndsWith($"To do it by hand, run: codex mcp add browserai '--' '{server}'");
+        await Assert.That(failed.For(TestApps.DeepSeek).Detail).DoesNotContain("by hand");
 
-        var failed = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, new FakeRegisterAi { Failing = { "claude-code" } }, logger, commandArguments: arguments);
+        // The arguments go to RegisterAI, which writes them and its line from them.
+        await Assert.That(string.Join('|', failing.Calls.Single().SkipWhile(static argument => argument is not "--"))).IsEqualTo($"--|{server}|--mcp|--data-root|{DataRoot}");
 
-        await Assert.That(failed.Detail).Contains($"claude mcp add browserai --scope user {typed}");
+        // Nothing failed: no line, though RegisterAI gives one with every change.
+        var tool = new FakeRegisterAi { Missing = { "codex" } };
 
-        // A RegisterAI that gives no answer.
-        var silent = await McpRegistrar.ApplyAsync(RegistrationClient.Codex, RegistrationIntent.Install, image, new FakeRegisterAi { Answer = new ToolRun(0, "not a document", string.Empty, TimedOut: false, null) }, logger, commandArguments: arguments);
+        tool.Register("deepseek-harness", InstalledLayout.ServerIn(elsewhere.Path));
 
-        await Assert.That(silent.Detail).Contains($"codex mcp add browserai {typed}");
+        var done = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, tool, logger);
 
-        // Another install's entry: the line registers this one.
-        var foreign = new FakeRegisterAi();
-        foreign.Register("claude-code", theirs);
+        await Assert.That(done.For(TestApps.ClaudeCode).Status).IsEqualTo(RegistrationStatus.Registered);
+        await Assert.That(done.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.ClientNotFound);
+        await Assert.That(done.For(TestApps.DeepSeek).Status).IsEqualTo(RegistrationStatus.Refused);
 
-        var refused = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, foreign, logger, commandArguments: arguments);
-
-        await Assert.That(refused.Status).IsEqualTo(RegistrationStatus.Refused);
-        await Assert.That(refused.Detail).Contains($"register this one: claude mcp add browserai --scope user {typed}");
-        await Assert.That(refused.Detail).DoesNotContain($"-- \"{theirs}\"");
-
-        // With no data root, the line carries --mcp and nothing after it.
-        var plain = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, new FakeRegisterAi { Missing = { "claude-code" } }, logger);
-
-        await Assert.That(plain.Detail).EndsWith($"claude mcp add browserai --scope user -- \"{server}\" --mcp");
+        foreach (var client in done.Clients)
+        {
+            await Assert.That(client.Report.Manual).IsNull().Because(client.Key);
+            await Assert.That(client.Report.Detail).DoesNotContain("by hand").Because(client.Key);
+        }
     }
 
     /// <summary>
     /// An unregister that is not done offers the line that removes the entry, and never one
-    /// that adds it; a client that is not there is told to be nothing to remove BrowserAI
-    /// from.
+    /// that adds it; a run that says nothing about any app names the entry to take out; and an app
+    /// that is not there is told to be nothing to remove BrowserAI from.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Round 2 of the texts review, 2026-10-10, the plain defect in the item the
     /// maintainer decides.</b> The dashboard's Unregister and the uninstall hook take this
     /// path, and every way it can fail ended with the line that registers BrowserAI: a
-    /// person who followed it put back the entry they had asked to remove. The client's own
-    /// removal is the line now, <c>claude mcp remove browserai --scope user</c> and
-    /// <c>codex mcp remove browserai</c>, and a missing client needs none.
+    /// person who followed it put back the entry they had asked to remove. Since 2026-12-26 the
+    /// line is RegisterAI's, which gives the one that removes for a removal.
     /// </para>
     /// <para>
     /// <b>Planted red 2026-10-10</b> against the add line in each of the four.
@@ -282,54 +267,49 @@ internal sealed class RegisterAiTests
         var image = await InstalledLayout.CreateAsync(install.Path);
         var server = InstalledLayout.ServerIn(install.Path);
         var (logger, _) = Capture();
-
-        string[] removals = ["claude mcp remove browserai --scope user", "codex mcp remove browserai"];
         var said = new List<(string What, string Detail)>();
 
-        // A client whose removal did not hold.
-        var failing = new FakeRegisterAi { Failing = { "claude-code", "codex" } };
+        // Apps whose removal did not hold.
+        var failing = new FakeRegisterAi { Failing = { "claude-code", "codex" }, Missing = { "deepseek-harness" } };
         failing.Register("claude-code", server);
         failing.Register("codex", server);
 
-        var failed = await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, failing, logger);
+        var failed = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Uninstall, image, failing, logger);
 
-        for (var index = 0; index < failed.Count; index++)
+        foreach (var (app, line) in new[] { (TestApps.ClaudeCode, "claude mcp remove browserai"), (TestApps.Codex, "codex mcp remove browserai") })
         {
-            await Assert.That(failed[index].Report.Status).IsEqualTo(RegistrationStatus.Failed);
-            await Assert.That(failed[index].Report.Detail).Contains(removals[index]);
-            said.Add(($"{failed[index].Key}, failed", failed[index].Report.Detail));
+            await Assert.That(failed.For(app).Status).IsEqualTo(RegistrationStatus.Failed);
+            await Assert.That(failed.For(app).Manual).IsEqualTo(line);
+            await Assert.That(failed.For(app).Detail).Contains(line);
+            said.Add(($"{app.Key}, failed", failed.For(app).Detail));
         }
 
-        // A RegisterAI that gives no answer.
-        var silent = await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, new FakeRegisterAi { Answer = new ToolRun(0, "not a document", string.Empty, TimedOut: false, null) }, logger);
-
-        for (var index = 0; index < silent.Count; index++)
+        // A RegisterAI that gives no answer, and a pass that throws: no app is known, so the entry is named.
+        foreach (var broken in new[] { new FakeRegisterAi { Answer = new ToolRun(0, "not a document", string.Empty, TimedOut: false, null) }, new FakeRegisterAi { Throws = true } })
         {
-            await Assert.That(silent[index].Report.Detail).Contains(removals[index]);
-            said.Add(($"{silent[index].Key}, no answer", silent[index].Report.Detail));
+            var silent = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Uninstall, image, broken, logger);
+
+            await Assert.That(silent.Clients).IsEmpty();
+            await Assert.That(silent.IsWhatWasAskedFor).IsFalse();
+            await Assert.That(silent.Problem!).Contains("an entry named 'browserai' in that app's own settings is what to take out");
+            said.Add(("no app known", silent.Problem!));
         }
 
-        // A pass that throws.
-        var thrown = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Uninstall, image, new FakeRegisterAi { Throws = true }, logger);
-
-        await Assert.That(thrown.Detail).Contains(removals[0]);
-        said.Add(("claude-code, thrown", thrown.Detail));
-
-        // A client that is not there: nothing to remove BrowserAI from, and no line.
-        var bare = new FakeRegisterAi { Missing = { "claude-code", "codex" } };
+        // An app that is not there: nothing to remove BrowserAI from, and no line.
+        var bare = new FakeRegisterAi { Missing = { "claude-code", "codex", "deepseek-harness" } };
         bare.Register("claude-code", server);
 
-        foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, bare, logger))
+        foreach (var pass in (await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Uninstall, image, bare, logger)).Clients)
         {
             await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
             await Assert.That(pass.Report.Detail).DoesNotContain("mcp remove");
-            said.Add(($"{pass.Key}, no client", pass.Report.Detail));
+            said.Add(($"{pass.Key}, not there", pass.Report.Detail));
         }
 
         foreach (var (what, detail) in said)
         {
             await Assert.That(detail).DoesNotContain("mcp add").Because($"{what}: {detail}");
-            await Assert.That(detail).DoesNotContain("register it by hand").Because($"{what}: {detail}");
+            await Assert.That(detail).DoesNotContain("next start").Because($"{what}: {detail}");
         }
 
         await Assert.That(said.Count).IsEqualTo(7);
@@ -363,7 +343,7 @@ internal sealed class RegisterAiTests
         using var scratch = await ScratchDirectory.CreateAsync("registerai-lingering");
 
         var documentPath = Path.Combine(scratch.Path, "document.json");
-        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":2,"verb":"status","exitCode":0,"error":null,"results":[]}""");
+        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","version":"1.0.0","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
         var probe = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
         var hold = (ProcessBounds.RegisterAiOutputDrain * 2).TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -377,43 +357,57 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// A RegisterAI that is missing, hangs, prints something else, speaks another schema
-    /// or does not understand its command line fails every client, with the line a
-    /// person can run, and never the install.
+    /// A RegisterAI that is missing, hangs, prints something else, speaks another schema, is older
+    /// than the contract or does not understand its command line is a pass that says why once, that
+    /// is never taken for one in which nothing is wrong, and never the install's failure.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ⚠️ <b>The empty list is the danger, added 2026-12-26</b> (previously
+    /// <c>ARegisterAiThatGivesNoAnswerFailsEveryClientAndNeverTheInstall</c>, over the two clients
+    /// BrowserAI knew itself): with no list of its own BrowserAI has no app to report a failure on, so
+    /// a pass with nothing in it has to carry the reason, in the outcome, in the record and in the log.
+    /// </para>
+    /// <para>
+    /// <b>RegisterAI 0.4.0 wrote schema 1 as well</b>, with other keys: its document is refused by the
+    /// key it lacks and by its version, and never read as an app with nothing registered.
+    /// </para>
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ARegisterAiThatGivesNoAnswerFailsEveryClientAndNeverTheInstall()
+    public async Task ARegisterAiThatGivesNoAnswerIsSaidOnceAndIsNeverASuccess()
     {
         using var install = await ScratchDirectory.CreateAsync("registerai-no-answer");
         using var data = await ScratchDirectory.CreateAsync("registerai-no-answer-data");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
-        var (logger, _) = Capture();
 
-        IRegisterAi[] tools =
+        // As 0.4.0 wrote it, reduced to one client.
+        const string Older = """{"tool":"registerai","version":"0.4.0","schema":1,"verb":"register","dryRun":false,"exitCode":0,"error":null,"server":null,"results":[{"client":"codex","scope":"user","clientPath":null,"config":null,"project":null,"path":null,"before":{"state":"absent","command":null,"args":[],"env":[],"resolvesTo":null,"toolApproval":null},"action":"added","after":{"state":"ours","command":"x","args":[],"env":[],"resolvesTo":"x","toolApproval":"approve"},"ran":[],"said":null,"advice":[],"manual":"codex mcp add","error":null}]}""";
+
+        (IRegisterAi Tool, string Reason)[] tools =
         [
-            new RegisterAiTool(Path.Combine(install.Path, "current", "payload", "registerai", "RegisterAI.exe")),
-            new FakeRegisterAi { Answer = new ToolRun(null, string.Empty, string.Empty, TimedOut: true, null) },
-            new FakeRegisterAi { Answer = new ToolRun(0, "not a document", "a warning", TimedOut: false, null) },
-            new FakeRegisterAi { Answer = new ToolRun(0, """{"tool":"registerai","schema":1,"exitCode":0,"results":[]}""", string.Empty, TimedOut: false, null) },
-            new FakeRegisterAi { Answer = new ToolRun(2, """{"tool":"registerai","schema":2,"verb":"register","exitCode":2,"error":"--frob is not an option.","results":[]}""", string.Empty, TimedOut: false, null) },
+            (new RegisterAiTool(Path.Combine(install.Path, "current", "payload", "registerai", "RegisterAI.exe")), "is not there"),
+            (answering(new ToolRun(null, string.Empty, string.Empty, TimedOut: true, null)), "did not finish in time"),
+            (answering(new ToolRun(0, "not a document", "a warning", TimedOut: false, null)), "printed no document BrowserAI could read"),
+            (answering(new ToolRun(0, """{"tool":"registerai","schema":2,"exitCode":0,"results":[]}""", string.Empty, TimedOut: false, null)), "writes schema 2, and this BrowserAI reads schema 1"),
+            (answering(new ToolRun(0, Older, string.Empty, TimedOut: false, null)), "it is RegisterAI 0.4.0, whose answer carries no 'harness', and this BrowserAI needs RegisterAI 1.0.0 or later"),
+            (answering(new ToolRun(2, """{"tool":"registerai","schema":1,"verb":"register","exitCode":2,"error":"--frob is not an option.","results":[]}""", string.Empty, TimedOut: false, null)), "did not understand"),
+            (answering(new ToolRun(1, """{"tool":"registerai","schema":1,"verb":"register","exitCode":1,"error":"Another call held the lock.","results":[]}""", string.Empty, TimedOut: false, null)), "it said Another call held the lock"),
+            (answering(new ToolRun(0, """{"tool":"registerai","schema":1,"verb":"register","exitCode":0,"error":null,"results":[]}""", string.Empty, TimedOut: false, null)), "its answer named no app"),
         ];
 
-        string[] reasons = ["is not there", "did not finish in time", "printed no document BrowserAI could read", "writes schema 1, and this BrowserAI reads schema 2", "did not understand"];
-
-        for (var index = 0; index < tools.Length; index++)
+        foreach (var (tool, reason) in tools)
         {
-            var passes = await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Install, image, tools[index], logger);
+            var (logger, log) = Capture();
+            var pass = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, tool, logger);
 
-            await Assert.That(passes.Count).IsEqualTo(RegistrationClient.All.Count);
-
-            foreach (var pass in passes)
-            {
-                await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Failed);
-                await Assert.That(pass.Report.Detail).Contains(reasons[index]);
-                await Assert.That(pass.Report.Detail).Contains("mcp add browserai");
-            }
+            await Assert.That(pass.Clients).IsEmpty().Because(reason);
+            await Assert.That(pass.Problem!).Contains(reason);
+            await Assert.That(pass.IsWhatWasAskedFor).IsFalse().Because(reason);
+            await Assert.That(pass.ChangedNothing).IsFalse().Because(reason);
+            await Assert.That(pass.FoundNoApp).IsFalse().Because(reason);
+            await Assert.That(log.Records.Single(record => record.EventId.Id is 36).Level).IsEqualTo(LogLevel.Error).Because(reason);
         }
 
         // And through the hook, which writes its record and returns.
@@ -421,14 +415,22 @@ internal sealed class RegisterAiTests
             RegistrationIntent.Install,
             "9.9.9",
             image,
-            tools[0],
+            tools[0].Tool,
             new LocalAppDataPaths(data.Path),
             new ScratchUserPath(),
             new ScratchLogonTasks(),
             ScratchLogonTasks.AppId);
 
         await Assert.That(outcome.IsWhatWasAskedFor).IsFalse();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(data.Path, RegistrationRecord.FileName))).Contains("\"outcome\": \"Failed\"");
+        await Assert.That(outcome.Problem!).Contains("is not there");
+
+        using var record = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(data.Path, RegistrationRecord.FileName)));
+
+        await Assert.That(record.RootElement.GetProperty("problem").GetString()).IsEqualTo(outcome.Problem);
+        await Assert.That(record.RootElement.GetProperty("isWhatWasAskedFor").GetBoolean()).IsFalse();
+        await Assert.That(record.RootElement.GetProperty("clients").GetArrayLength()).IsEqualTo(0);
+
+        static FakeRegisterAi answering(ToolRun run) => new() { Answer = run };
     }
 
     /// <summary>
@@ -474,16 +476,18 @@ internal sealed class RegisterAiTests
         var image = await InstalledLayout.CreateAsync(install.Path);
         var (logger, log) = Capture();
 
-        var thrown = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, image, new FakeRegisterAi { Throws = true }, logger);
+        var thrown = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, new FakeRegisterAi { Throws = true }, logger);
 
-        await Assert.That(thrown.Status).IsEqualTo(RegistrationStatus.Failed);
-        await Assert.That(thrown.Detail).Contains("asked to throw");
+        await Assert.That(thrown.Clients).IsEmpty();
+        await Assert.That(thrown.IsWhatWasAskedFor).IsFalse();
+        await Assert.That(thrown.Problem!).Contains("asked to throw");
         await Assert.That(log.Records.Any(record => record.EventId.Id is 8)).IsTrue();
 
         var untouched = new FakeRegisterAi();
-        var refused = await McpRegistrar.ApplyAsync(RegistrationClient.ClaudeCode, RegistrationIntent.Install, @"C:\install\BrowserAI.exe", untouched, logger);
+        var refused = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, @"C:\install\BrowserAI.exe", untouched, logger);
 
-        await Assert.That(refused.Status).IsEqualTo(RegistrationStatus.Refused);
+        await Assert.That(refused.Problem).IsNotNull();
+        await Assert.That(refused.IsWhatWasAskedFor).IsFalse();
         await Assert.That(untouched.Calls).IsEmpty();
         await Assert.That(log.Records.Single(record => record.EventId.Id is 6).Level).IsEqualTo(LogLevel.Error);
     }
@@ -510,54 +514,60 @@ internal sealed class RegisterAiTests
 
         tool.Register("claude-code", server);
 
-        var readings = await RegistrationReader.ReadAsync(tool, RegistrationClient.All, install.Path, server);
+        var readings = await RegistrationReader.ReadAsync(tool, install.Path, server);
         var asked = tool.Calls.Single();
 
         await Assert.That(asked[0]).IsEqualTo("status");
-        await Assert.That(FakeRegisterAi.Option(asked, "--client")).IsEqualTo("all");
-        await Assert.That(FakeRegisterAi.Option(asked, "--scope")).IsEqualTo("user");
-        await Assert.That(asked).DoesNotContain("--project");
+        await Assert.That(asked).DoesNotContain("--harness");
+        await Assert.That(readings.Unanswered).IsNull();
+        await Assert.That(string.Join(", ", readings.Clients.Select(static reading => reading.Client.DisplayName))).IsEqualTo("Claude Code, Codex, DeepSeek Harness");
 
-        var claude = readings[0];
+        var claude = readings.Clients[0];
 
         await Assert.That(claude.ClientPath).IsNotNull();
         await Assert.That(claude.UserScope.Ownership).IsEqualTo(RegistrationOwnership.OursAndPresent);
 
-        // Codex was not found: no client, and nothing read as registered.
-        var codex = readings[1];
+        // Codex was not found: no program, and nothing read as registered.
+        var codex = readings.Clients[1];
 
         await Assert.That(codex.ClientPath).IsNull();
         await Assert.That(codex.UserScope.Ownership).IsEqualTo(RegistrationOwnership.Absent);
-        await Assert.That(codex.Unanswered).IsNull();
-        await Assert.That(ClientState.From(codex, serverComposed: true).StatusSentence()).Contains("was not found on this machine");
+        await Assert.That(ClientState.From(codex, serverComposed: true).StatusSentence()).Contains("Codex was not found on this machine");
     }
 
     /// <summary>
-    /// A RegisterAI that cannot be asked leaves every client unknown: the sentence says
-    /// why, the short form says unknown, and no action is offered.
+    /// A RegisterAI that cannot be asked leaves no app to show, and the state says why in its place:
+    /// an empty list is never no app and never all well.
     /// </summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-26 (previously
+    /// <c>ARegisterAiThatCannotBeAskedLeavesEveryClientUnknownAndOffersNothing</c>)</i>: which apps
+    /// there are is RegisterAI's answer, so without one there is no app to call unknown.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ARegisterAiThatCannotBeAskedLeavesEveryClientUnknownAndOffersNothing()
+    public async Task ARegisterAiThatCannotBeAskedLeavesNoAppToShowAndSaysWhy()
     {
         using var install = await ScratchDirectory.CreateAsync("registerai-unknown");
 
         _ = await InstalledLayout.CreateAsync(install.Path);
 
         var missing = new RegisterAiTool(Path.Combine(install.Path, "current", "payload", "registerai", "RegisterAI.exe"));
-        var readings = await RegistrationReader.ReadAsync(missing, RegistrationClient.All, install.Path, InstalledLayout.ServerIn(install.Path));
+        var readings = await RegistrationReader.ReadAsync(missing, install.Path, InstalledLayout.ServerIn(install.Path));
 
-        foreach (var reading in readings)
-        {
-            var state = ClientState.From(reading, serverComposed: true);
+        await Assert.That(readings.Clients).IsEmpty();
+        await Assert.That(readings.Unanswered!).Contains("could not ask RegisterAI");
+        await Assert.That(readings.Unanswered!).Contains("is not there");
 
-            await Assert.That(reading.Unanswered!).Contains("is not there");
-            await Assert.That(state.StatusSentence()).Contains("could not ask RegisterAI");
-            await Assert.That(state.StatusSentence()).DoesNotContain("was not found on this machine");
-            await Assert.That(state.ShortStatus).IsEqualTo("unknown");
-            await Assert.That(state.MayRegister).IsFalse();
-            await Assert.That(state.MayUnregister).IsFalse();
-        }
+        var state = await AppState.ReadAsync(missing, install.Path);
+
+        await Assert.That(state.Clients).IsEmpty();
+        await Assert.That(state.StatusSentence()).Contains("is not there");
+
+        using var report = JsonDocument.Parse(StatusReport.ToUtf8(state, ApartmentState.STA));
+
+        await Assert.That(report.RootElement.GetProperty("unanswered").GetString()!).Contains("is not there");
+        await Assert.That(report.RootElement.GetProperty("status").GetString()!).Contains("is not there");
     }
 
     /// <summary>
@@ -574,13 +584,14 @@ internal sealed class RegisterAiTests
     /// a registration that silently reads nothing.
     /// </para>
     /// <para>
-    /// <b>The status run reads a scratch configuration.</b> Claude Code's entry is read
-    /// from <c>CLAUDE_CONFIG_DIR</c>, set for that one child, and Codex is not asked.
+    /// <b>The status run reads scratch configurations</b>, of every app RegisterAI knows. <i>Corrected
+    /// 2026-12-26 (previously it named Claude Code alone)</i>: BrowserAI's own read names none.
     /// </para>
     /// <para>
     /// <i>Added 2026-12-21 by addition, the maintainer's 231 b:</i> the reader takes RegisterAI
     /// 0.4.0's <c>toolApproval</c>, its document's <c>version</c> and the action <c>updated</c>.
-    /// Red with RegisterAI 0.3.0 in the payload: its status result has no <c>toolApproval</c>.
+    /// Red with RegisterAI 0.3.0 in the payload: its status result has no <c>toolApproval</c>. <i>And
+    /// 2026-12-26, for 1.0.0</i>: red with 0.4.0 in the payload, which publishes no <c>harness</c>.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -622,8 +633,8 @@ internal sealed class RegisterAiTests
         await Assert.That(string.Join(", ", EnvelopeKeys.Except(envelope))).IsEmpty();
         await Assert.That(string.Join(", ", ToolDocuments.StatusResultKeys.Except(status))).IsEmpty();
         await Assert.That(string.Join(", ", ToolDocuments.ChangeResultKeys.Except(change))).IsEmpty();
-        await Assert.That(string.Join(", ", EntryKeys.Except(entry))).IsEmpty();
-        await Assert.That(string.Join(", ", AdviceKeys.Except(advice))).IsEmpty();
+        await Assert.That(string.Join(", ", ToolDocuments.EntryKeys.Except(entry))).IsEmpty();
+        await Assert.That(string.Join(", ", ToolDocuments.AdviceKeys.Except(advice))).IsEmpty();
 
         // The words the adapter matches on are the ones RegisterAI publishes.
         var actions = root.GetProperty("actions").EnumerateArray().Select(word => word.GetProperty("name").GetString()).ToList();
@@ -640,11 +651,15 @@ internal sealed class RegisterAiTests
         // A real document reads.
         var run = await RunAsync(
             exe,
-            ["status", "--name", McpRegistrar.ServerName, "--client", "claude-code", "--timeout", "10"],
+            ["status", "--name", McpRegistrar.ServerName, "--timeout", "10"],
             homes);
 
         await Assert.That(ToolDocuments.TryRead(run, out var document, out var problem)).IsTrue().Because(problem);
-        await Assert.That(document!.For(RegistrationClient.ClaudeCode.ToolId)!.Before.State).IsEqualTo("absent");
+        await Assert.That(document!.For(TestApps.ClaudeCode.Key)!.Before.State).IsEqualTo("absent");
+
+        // One result per harness it publishes, each with the name it publishes: what BrowserAI shows.
+        await Assert.That(string.Join(", ", document.Results.Select(static result => $"{result.App.Key} {result.App.DisplayName}")))
+            .IsEqualTo(string.Join(", ", root.GetProperty("harnesses").EnumerateArray().Select(static harness => $"{harness.GetProperty("id").GetString()} {harness.GetProperty("name").GetString()}")));
 
         // The control: the same document under another schema number is refused.
         var bumped = run with { Output = run.Output.Replace($"\"schema\": {ToolDocuments.Schema}", $"\"schema\": {ToolDocuments.Schema + 1}", StringComparison.Ordinal) };

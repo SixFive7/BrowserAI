@@ -508,21 +508,21 @@ internal static class SuiteEnvironment
             return new ClientsFound(unknown, unknown);
         }
 
-        return new ClientsFound(answerFor(RegistrationClient.ClaudeCode), answerFor(RegistrationClient.Codex));
+        return new ClientsFound(answerFor(TestApps.ClaudeCode), answerFor(TestApps.Codex));
 
-        ClientAnswer answerFor(RegistrationClient client) => document!.For(client.ToolId) switch
+        ClientAnswer answerFor(AiApp app) => document!.For(app.Key) switch
         {
-            null => new ClientAnswer(null, $"RegisterAI at '{tool.Executable}' answered with no result for {client.ToolId}", Told: false),
+            null => new ClientAnswer(null, $"RegisterAI at '{tool.Executable}' answered with no result for {app.Key}", Told: false),
             { ClientPath: { } path } => new ClientAnswer(path, how, Told: true),
-            var result => new ClientAnswer(null, result.Error ?? $"{client.ToolId} was not found.", Told: true),
+            var result => new ClientAnswer(null, result.Error ?? $"{app.DisplayName} was not found.", Told: true),
         };
     }
 
-    /// <summary>The status command line for both clients, with a <c>--timeout</c>.</summary>
+    /// <summary>The status command line, for every app RegisterAI knows, with a <c>--timeout</c>.</summary>
     /// <param name="timeout">RegisterAI's <c>--timeout</c>.</param>
     /// <returns>The arguments.</returns>
     private static List<string> StatusArguments(TimeSpan timeout) =>
-        McpRegistrar.Arguments("status", RegistrationClient.All, ownedRoot: null, replace: false, command: null, timeout: timeout);
+        McpRegistrar.Arguments("status", apps: null, ownedRoot: null, replace: false, command: null, timeout: timeout);
 
     /// <summary>A span in whole seconds, for a sentence.</summary>
     /// <param name="span">The span.</param>
@@ -1269,8 +1269,8 @@ internal static class SuiteEnvironment
         SuiteCapability.RepositoryPayload => Path.Combine(RepositoryPayload.Layout.Root, "payload.json"),
         SuiteCapability.ProvisionedChromium => BrowserAiPaths.ExpectedChromiumExecutable,
         SuiteCapability.ProvisionedFirefox => BrowserAiPaths.FirefoxExecutable,
-        SuiteCapability.ClientCommandLine => WitnessOf(RegistrationClient.ClaudeCode, (await ClientsRegisterAiFinds.Value).Claude),
-        SuiteCapability.CodexCommandLine => WitnessOf(RegistrationClient.Codex, (await ClientsRegisterAiFinds.Value).Codex),
+        SuiteCapability.ClientCommandLine => WitnessOf(ClaudeProgram, (await ClientsRegisterAiFinds.Value).Claude),
+        SuiteCapability.CodexCommandLine => WitnessOf(CodexProgram, (await ClientsRegisterAiFinds.Value).Codex),
         SuiteCapability.ReleaseInstaller => string.Join(
             "; ",
             new[]
@@ -1286,15 +1286,21 @@ internal static class SuiteEnvironment
         _ => PackagedRelease() ?? Path.Combine(ReleaseLayout.Directory, $"{ReleaseLayout.PackId}-<version>-full.nupkg"),
     };
 
+    /// <summary>Claude Code's program.</summary>
+    private const string ClaudeProgram = "claude.exe";
+
+    /// <summary>Codex's program.</summary>
+    private const string CodexProgram = "codex.exe";
+
     /// <summary>What the coverage block and a refusal say of a client.</summary>
-    /// <param name="client">The client.</param>
+    /// <param name="program">The client's program, by its file name.</param>
     /// <param name="answer">What RegisterAI said of it.</param>
     /// <returns>The witness.</returns>
-    private static string WitnessOf(RegistrationClient client, ClientAnswer answer) => answer switch
+    private static string WitnessOf(string program, ClientAnswer answer) => answer switch
     {
         { Path: { } path } => answer.Why.Length is 0 ? path : $"{path} ({answer.Why})",
-        { Told: true } => $"{client.Executable}, not found: {answer.Why}",
-        _ => $"{client.Executable}, could not tell: {answer.Why}",
+        { Told: true } => $"{program}, not found: {answer.Why}",
+        _ => $"{program}, could not tell: {answer.Why}",
     };
 
     private static string RemedyFor(SuiteCapability capability) => capability switch
@@ -1303,7 +1309,7 @@ internal static class SuiteEnvironment
         SuiteCapability.RepositoryPayload => "Run: pwsh -File build/Build-Payload.ps1",
         SuiteCapability.ProvisionedChromium => "Provision it: BrowserAI downloads it on first use, or run the suite once with a payload present.",
         SuiteCapability.ProvisionedFirefox => "Provision it: BrowserAI downloads it on first use of a Firefox session.",
-        SuiteCapability.ClientCommandLine => $"Install the MCP client, so that '{RegistrationClient.ClaudeCode.Executable}' is on PATH. Nothing is written to it: the real-client arms point it at a scratch configuration directory.",
+        SuiteCapability.ClientCommandLine => $"Install the MCP client, so that '{ClaudeProgram}' is on PATH. Nothing is written to it: the real-client arms point it at a scratch configuration directory.",
         SuiteCapability.CodexCommandLine => "Install the Codex CLI. Nothing is written to it: the real-client arms force CODEX_HOME at a scratch directory and never read the user's own.",
         SuiteCapability.ReleaseInstaller => $"Publish both slices, then run: pwsh -File build/New-Release.ps1 -TestPackOnly, which every gate driver does; or set {ReleaseLayout.FeedVariable} to a directory one has packed into. Nothing is installed by the suite outside a scratch directory: the arm that uses it passes --installto and a scratch data root, and uninstalls what it installed.",
         SuiteCapability.Git => "Install git and run the suite from a checkout rather than from an export. Nothing is written: the only command asked for is 'git ls-files'.",

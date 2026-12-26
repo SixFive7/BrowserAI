@@ -4,7 +4,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
-using BrowserAI.Registration;
 using BrowserAI.Updates;
 
 namespace BrowserAI.App.Page;
@@ -60,10 +59,20 @@ internal static class PageContent
     /// are set up, and what was open is a conversation. <i>Corrected again 2026-10-11, fact 4 of
     /// that day's reader pass (previously "A conversation that was already open sees BrowserAI
     /// only after it is started again.")</i>: a Codex conversation never sees it again, and needs a
-    /// new one, as each client's restart hint says.
+    /// new one. <i>Corrected 2026-12-26 (previously "Below is how Claude Code and Codex are set up now.
+    /// A Claude Code conversation that was already open sees BrowserAI only after it is started again,
+    /// and Codex sees it only in a new conversation.")</i>: RegisterAI knows more apps than two, and a
+    /// new conversation is right in every one of them. The build's wording, for his review.
     /// </remarks>
     public const string FirstRunSentence =
-        "Below is how Claude Code and Codex are set up now. A Claude Code conversation that was already open sees BrowserAI only after it is started again, and Codex sees it only in a new conversation.";
+        "Below is how your AI apps are set up now. A conversation that was already open does not see BrowserAI. Start a new one.";
+
+    /// <summary>What the apps are called together: the home's card, the page behind it and its crumbs.</summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-26 (previously "Claude Code and Codex")</i>: which apps there are is
+    /// RegisterAI's answer. The build's wording, for his review.
+    /// </remarks>
+    public const string AppsTitle = "Your AI apps";
 
     /// <summary>The whole document for one request.</summary>
     /// <param name="view">What is true now.</param>
@@ -249,10 +258,9 @@ internal static class PageContent
 
     /// <summary>A command and its arguments as one line: the command quoted, a flag as it is, and every value in quotes.</summary>
     /// <remarks>
-    /// <b>The rule of the line a person runs by hand, <c>RegistrationClient.Typed</c>,
-    /// since 2026-10-10</b>, round 2 of the texts review, #89 (previously a value was
-    /// quoted only when it held a space), so the install page and the lines it shows in a
-    /// setup's details quote a data root the same way.
+    /// <b>Since 2026-10-10</b>, round 2 of the texts review, #89 (previously a value was
+    /// quoted only when it held a space), so that a data root reads the same with a space as
+    /// without one.
     /// </remarks>
     /// <param name="command">The executable.</param>
     /// <param name="arguments">Its arguments.</param>
@@ -262,7 +270,7 @@ internal static class PageContent
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        return arguments.Count is 0 ? $"\"{command}\"" : $"\"{command}\" {RegistrationClient.Typed(arguments)}";
+        return arguments.Count is 0 ? $"\"{command}\"" : $"\"{command}\" {string.Join(' ', arguments.Select(static argument => argument.StartsWith("--", StringComparison.Ordinal) ? argument : $"\"{argument}\""))}";
     }
 
     /// <summary>
@@ -497,13 +505,44 @@ internal static class PageContent
         : string.Equals(PageWords.AppOf(clientName), "Claude Code", StringComparison.Ordinal) ? "<span class=\"app cc\" aria-hidden=\"true\">CC</span>"
         : "<span class=\"app other\" aria-hidden=\"true\">" + PageIcons.Of("chat") + "</span>";
 
+    /// <summary>The badge of an app RegisterAI named: the two with a colour of their own, and the initials of any other.</summary>
+    /// <param name="name">The app's name.</param>
+    /// <returns>The HTML.</returns>
+    /// <remarks>
+    /// <b>It works for an app nobody here has heard of</b>, added 2026-12-26: the first letters of its
+    /// first two words, or of one word its first two, and an icon for a name that has none.
+    /// </remarks>
+    internal static string AppBadge(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return name switch
+        {
+            "Claude Code" => Badge(Proxy.KnownClients.ClaudeCode),
+            "Codex" => Badge(Proxy.KnownClients.Codex),
+            _ => "<span class=\"app named\" aria-hidden=\"true\">" + (InitialsOf(name) is { Length: > 0 } initials ? Text(initials) : PageIcons.Of("plug")) + "</span>",
+        };
+    }
+
+    private static string InitialsOf(string name)
+    {
+        var words = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(static word => word.EnumerateRunes().Where(Rune.IsLetterOrDigit).ToList())
+            .Where(static letters => letters.Count > 0)
+            .Take(2)
+            .ToList();
+        var initials = words.Count is 1 ? words[0].Take(2) : words.Select(static letters => letters[0]);
+
+        return string.Concat(initials.Select(static letter => Rune.ToUpperInvariant(letter).ToString()));
+    }
+
     /// <summary>The words <c>&lt;title&gt;</c> carries for one page.</summary>
     private static string TitleOf(PageView view, PageKind kind) => kind switch
     {
         PageKind.Sessions => "Conversations and browsers - BrowserAI",
         PageKind.Update => "Update - BrowserAI",
         PageKind.Changelog => "What is new - BrowserAI",
-        PageKind.Setup => "Claude Code and Codex - BrowserAI",
+        PageKind.Setup => AppsTitle + " - BrowserAI",
         PageKind.Storage => "Storage - BrowserAI",
         PageKind.Install => "This install - BrowserAI",
         _ => "BrowserAI",

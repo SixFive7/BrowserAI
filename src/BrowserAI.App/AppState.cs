@@ -47,19 +47,30 @@ internal sealed record AppState
     public required string? ServerRefusal { get; init; }
 
     /// <summary>
-    /// Every MCP client, in <see cref="RegistrationClient.All"/> order, each with
-    /// its own state and its own actions.
+    /// Every app RegisterAI knows, in its order, each with its own state and its own
+    /// actions; empty when <see cref="Unanswered"/> is set.
     /// </summary>
     /// <remarks>
     /// ⚠️ <b>A list since 2026-09-24, and there is deliberately no single
     /// <c>UserScope</c> or <c>ClientPath</c> any more.</b>
-    /// Those read as <i>the</i> client's and silently meant Claude Code's;
+    /// Those read as <i>the</i> client's and silently meant one app's;
     /// keeping them beside the list would be two answers to the same question,
-    /// one of which is only ever right by accident. The order is
-    /// <see cref="RegistrationClient.All"/>'s, so the record on disk, the report
-    /// and the window read the same way.
+    /// one of which is only ever right by accident. <i>Corrected 2026-12-26 (previously in the
+    /// order of BrowserAI's own list of two)</i>: which apps there are, and their order, is
+    /// RegisterAI's answer, so the record on disk, the report and the page read the same way.
     /// </remarks>
     public required IReadOnlyList<ClientState> Clients { get; init; }
+
+    /// <summary>
+    /// Why RegisterAI gave no answer about any app, as whole sentences, or <see langword="null"/>
+    /// when it did.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ <b>Without an answer there is no list to show</b>, and an empty one never means that no
+    /// app is there: <see cref="StatusSentence"/> says this, and so does the page, once.
+    /// <i>Corrected 2026-12-26 (previously on each app's own state).</i>
+    /// </remarks>
+    public string? Unanswered { get; init; }
 
     /// <summary>
     /// BrowserAI's settings, which every start follows: which apps it keeps set up, and whether
@@ -80,47 +91,30 @@ internal sealed record AppState
     public string? LastUpdateCheck { get; init; }
 
     /// <summary>
-    /// The line under the heading: one sentence per client, in order.
+    /// One sentence per app, in order, or why there is none.
     /// </summary>
     /// <remarks>
-    /// ⚠️ <b>Joined and never reduced -- 2026-09-24.</b> Two clients are two
+    /// ⚠️ <b>Joined and never reduced -- 2026-09-24.</b> Two apps are two
     /// states, and any single sentence about both would have to drop one of them:
-    /// a person whose Claude Code registration is fine and whose Codex entry
+    /// a person whose one app is fine and whose other app's entry
     /// belongs to another install must be told the second thing, not reassured
-    /// about the first. Each client's own sentence is
-    /// <see cref="ClientState.StatusSentence"/>, which already names the client it
+    /// about the first. Each app's own sentence is
+    /// <see cref="ClientState.StatusSentence"/>, which already names the app it
     /// is about, so the join needs no labels of its own.
     /// </remarks>
     /// <returns>The sentences, in <see cref="Clients"/> order.</returns>
     public string StatusSentence() =>
-        string.Join(" ", Clients.Select(client => client.StatusSentence()));
+        Unanswered ?? string.Join(" ", Clients.Select(client => client.StatusSentence()));
 
-    /// <summary>
-    /// Every client's state in two or three words, for the line under the
-    /// heading.
-    /// </summary>
-    /// <remarks>
-    /// <b>The heading gets the short form and the body gets the sentences</b>,
-    /// because the heading has one line and two clients to fit on it, while the
-    /// thing that makes a foreign entry actionable is the path -- and that belongs
-    /// where there is room for it.
-    /// </remarks>
-    /// <returns>One clause per client.</returns>
-    public string Headline() =>
-        string.Join("   ", Clients.Select(client => $"{client.Client.DisplayName}: {client.ShortStatus}"));
-
-    /// <summary>Whether any client was found to talk to.</summary>
-    public bool AnyClientFound => Clients.Any(client => client.ClientFound);
-
-    /// <summary>One client's state, by key.</summary>
-    /// <param name="key">The client's <see cref="RegistrationClient.Key"/>.</param>
-    /// <returns>That client's state.</returns>
-    /// <exception cref="InvalidOperationException">No such client was read.</exception>
+    /// <summary>One app's state, by key.</summary>
+    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
+    /// <returns>That app's state.</returns>
+    /// <exception cref="InvalidOperationException">No such app was read.</exception>
     public ClientState For(string key) =>
         Clients.Single(client => string.Equals(client.Client.Key, key, StringComparison.Ordinal));
 
     /// <summary>Reads the whole state.</summary>
-    /// <param name="tool">RegisterAI, which reads every client's registration.</param>
+    /// <param name="tool">RegisterAI, which reads every app's entry.</param>
     /// <param name="dataRoot">
     /// The data root of the process asking, which it was handed as <c>--data-root</c>
     /// or took as the default. <i>A parameter since 2026-10-08 (previously read here
@@ -137,7 +131,6 @@ internal sealed record AppState
         var target = resolution.Target;
         var readings = await RegistrationReader.ReadAsync(
             tool,
-            RegistrationClient.All,
             installRoot ?? target?.InstallRoot,
             target?.Command).ConfigureAwait(false);
 
@@ -148,7 +141,8 @@ internal sealed record AppState
             DataRoot = dataRoot,
             ServerCommand = target?.Command,
             ServerRefusal = resolution.Resolved ? null : resolution.Refusal,
-            Clients = [.. readings.Select(reading => ClientState.From(reading, resolution.Resolved))],
+            Clients = [.. readings.Clients.Select(reading => ClientState.From(reading, resolution.Resolved))],
+            Unanswered = readings.Unanswered,
             Settings = await RegistrationSettingsFile.In(dataRoot).ReadAsync().ConfigureAwait(false),
         };
     }

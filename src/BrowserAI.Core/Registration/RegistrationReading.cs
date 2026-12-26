@@ -3,110 +3,93 @@
 
 namespace BrowserAI.Registration;
 
-/// <summary>What RegisterAI says one client has at user scope, for all of a person's projects.</summary>
-/// <param name="Client">The client.</param>
-/// <param name="ClientPath">The client's executable, or <see langword="null"/> when RegisterAI found none, or could not be asked.</param>
-/// <param name="UserScope">The user-scope entry.</param>
-/// <param name="Advice">What RegisterAI advises about the user-scope entry: restarts, a folder missing from PATH.</param>
-/// <param name="Unanswered">
-/// Why RegisterAI gave no answer about this client, or <see langword="null"/> when it
-/// did. Set, nothing is known about the client, its executable included.
-/// </param>
+/// <summary>What RegisterAI says one app has, for all of a person's projects.</summary>
+/// <param name="Client">The app, as RegisterAI names it.</param>
+/// <param name="ClientPath">The app's executable, or <see langword="null"/> when RegisterAI found none.</param>
+/// <param name="UserScope">The entry.</param>
+/// <param name="Advice">What RegisterAI advises about it, in its own words.</param>
+/// <param name="Error">Why this is not all that was asked for, in RegisterAI's words, or <see langword="null"/>.</param>
 internal sealed record ClientReading(
-    RegistrationClient Client,
+    AiApp Client,
     string? ClientPath,
     RegistrationView UserScope,
     IReadOnlyList<ToolAdvice> Advice,
-    string? Unanswered = null);
+    string? Error = null);
+
+/// <summary>What one read of every app found.</summary>
+/// <param name="Clients">One per app RegisterAI knows, in its order; empty when <paramref name="Unanswered"/> is set.</param>
+/// <param name="Unanswered">
+/// Why RegisterAI gave no answer about any app, as a whole sentence, or <see langword="null"/> when
+/// it did.
+/// </param>
+/// <remarks>
+/// ⚠️ <b>A RegisterAI that could not be asked is never <i>nothing registered</i>, and never no app
+/// at all.</b> Which apps there are is RegisterAI's answer, so without one there is nothing to list,
+/// and the reason stands here for whoever reads it. <i>Corrected 2026-12-26 (previously every app of
+/// BrowserAI's own list then read as unknown, with the reason in each).</i>
+/// </remarks>
+internal sealed record RegistrationReadings(IReadOnlyList<ClientReading> Clients, string? Unanswered);
 
 /// <summary>
-/// Reads what every client has registered, through RegisterAI's <c>status</c>, and
+/// Reads what every app has registered, through RegisterAI's <c>status</c>, and
 /// writes nothing.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>One run for every client, at user scope, and no project is looked for</b>, since
-/// 2026-12-25, the maintainer's words verbatim: <i>"235*"</i>. <i>Until that day a page's read
-/// also walked up from the working directory to each client's project file and asked
-/// RegisterAI about it.</i>
-/// </para>
-/// <para>
-/// ⚠️ <b>A RegisterAI that could not be asked is never <i>nothing registered</i>.</b>
-/// Every client then reads as unknown, with the reason in
-/// <see cref="RegistrationView.Unreadable"/> and no client path, so the window says so
-/// and offers no action.
-/// </para>
+/// <b>One run for every app RegisterAI knows, and no app is named in it</b>, since 2026-12-26, the
+/// maintainer's words verbatim: <i>"I'd rather have outlookai and browserai not specify any speccific
+/// harness and just call registerai."</i> <i>Until 2026-12-25 a page's read also asked about a
+/// project's files, which went with the setup in one project (the maintainer's 235).</i>
 /// </remarks>
 internal static class RegistrationReader
 {
-    /// <summary>Reads every client.</summary>
+    /// <summary>Reads every app.</summary>
     /// <param name="tool">RegisterAI.</param>
-    /// <param name="clients">The clients, in the order a report lists them.</param>
     /// <param name="installRoot">The install root an entry is judged ours under, or null.</param>
     /// <param name="server">This install's server, absolute, or null when there is none to name.</param>
-    /// <returns>One reading per client, in the order given. Never throws for a tool that fails.</returns>
-    public static async Task<IReadOnlyList<ClientReading>> ReadAsync(
-        IRegisterAi tool,
-        IReadOnlyList<RegistrationClient> clients,
-        string? installRoot,
-        string? server)
+    /// <param name="budget">What the run may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/>.</param>
+    /// <returns>What it found. Never throws for a tool that fails.</returns>
+    public static async Task<RegistrationReadings> ReadAsync(IRegisterAi tool, string? installRoot, string? server, RegistrationBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
-        ArgumentNullException.ThrowIfNull(clients);
 
+        var limit = budget ?? RegistrationBudget.Unbounded;
         var run = await tool.RunAsync(
-            McpRegistrar.Arguments("status", clients, installRoot, replace: false, server),
-            McpRegistrar.ToolBudget).ConfigureAwait(false);
+            McpRegistrar.Arguments("status", apps: null, installRoot, replace: false, server, timeout: limit.Timeout),
+            limit.Wait).ConfigureAwait(false);
 
-        var answered = ToolDocuments.TryRead(run, out var document, out var problem);
-        var readings = new List<ClientReading>(clients.Count);
-
-        foreach (var who in clients)
+        if (!ToolDocuments.TryRead(run, out var document, out var problem))
         {
-            var result = answered ? document!.For(who.ToolId) : null;
-
-            if (result is null)
-            {
-                var unknown = Unknown(
-                    $"<{who.DisplayName}'s own configuration>",
-                    tool,
-                    answered ? $"its answer carried nothing about {who.DisplayName}" : problem);
-
-                readings.Add(new ClientReading(who, null, unknown, [], unknown.Unreadable));
-                continue;
-            }
-
-            readings.Add(new ClientReading(who, result.ClientPath, ViewOf(result), result.Advice));
+            return Unanswered(tool, problem);
         }
 
-        return readings;
+        return document!.Results.Count is 0
+            ? Unanswered(tool, document.Error is { Length: > 0 } error ? $"it said {error.TrimEnd('.')}" : "its answer named no app")
+            : new RegistrationReadings([.. document.Results.Select(static result => new ClientReading(result.App, result.ClientPath, ViewOf(result), result.Advice, result.Error))], null);
     }
+
+    private static RegistrationReadings Unanswered(IRegisterAi tool, string problem) =>
+        new([], $"BrowserAI could not ask RegisterAI at '{tool.Executable}' what is registered: {problem}. What is registered is unknown, which is not the same as nothing being registered.");
 
     /// <summary>An entry as BrowserAI names its states.</summary>
     private static RegistrationView ViewOf(ToolResult result)
     {
         var entry = result.Before;
-        var file = result.Config ?? "<the client's own configuration>";
+        var file = result.Config ?? "<the app's own configuration>";
 
         return entry.State switch
         {
-            "ours" => new RegistrationView(file, entry.Command, RegistrationOwnership.OursAndPresent, null, entry.ResolvesTo, entry.ToolApproval),
-            "ours-stale" => new RegistrationView(file, entry.Command, RegistrationOwnership.OursAndStale, null, entry.ResolvesTo, entry.ToolApproval),
-            "foreign" => new RegistrationView(file, entry.Command, RegistrationOwnership.Foreign, null, entry.ResolvesTo),
-            "unreadable" => new RegistrationView(
+            "ours" => new RegistrationView(file, entry.Command, RegistrationOwnership.OursAndPresent, null, entry.ResolvesTo, entry.ToolApproval, entry.Enabled),
+            "ours-stale" => new RegistrationView(file, entry.Command, RegistrationOwnership.OursAndStale, null, entry.ResolvesTo, entry.ToolApproval, entry.Enabled),
+            "foreign" => new RegistrationView(file, entry.Command, RegistrationOwnership.Foreign, null, entry.ResolvesTo, Enabled: entry.Enabled),
+            "absent" => new RegistrationView(file, entry.Command, RegistrationOwnership.Absent, null),
+
+            // Unreadable, unknown, and a word of a later RegisterAI's: nobody may act on it.
+            // An app that was not found reads unknown as well, and is told apart by its path.
+            _ => new RegistrationView(
                 file,
                 null,
                 RegistrationOwnership.Absent,
                 $"{result.Error ?? $"'{file}' could not be read."} What is registered there is unknown, which is not the same as nothing being registered."),
-            _ => new RegistrationView(file, entry.Command, RegistrationOwnership.Absent, null),
         };
     }
-
-    /// <summary>What a client reads as when RegisterAI gave no answer about it.</summary>
-    private static RegistrationView Unknown(string file, IRegisterAi tool, string problem) =>
-        new(
-            file,
-            null,
-            RegistrationOwnership.Absent,
-            $"BrowserAI could not ask RegisterAI at '{tool.Executable}' what is registered: {problem}. What is registered is unknown, which is not the same as nothing being registered.");
 }

@@ -56,14 +56,12 @@ internal sealed class ConfigurationAppTests
         var absent = Claude(StateFor(install.Path, server, null, RegistrationOwnership.Absent));
 
         await Assert.That(absent.StatusSentence()).Contains("Not registered for your Claude Code projects");
-        await Assert.That(absent.ShortStatus).IsEqualTo("not registered");
         await Assert.That(absent.MayRegister).IsTrue();
         await Assert.That(absent.MayUnregister).IsFalse();
 
         var ours = Claude(StateFor(install.Path, server, server, RegistrationOwnership.OursAndPresent));
 
         await Assert.That(ours.StatusSentence()).Contains("Registered for all your Claude Code projects");
-        await Assert.That(ours.ShortStatus).IsEqualTo("registered");
         await Assert.That(ours.MayUnregister).IsTrue();
 
         // ⚠️ THE RE-REGISTER AFFORDANCE. Offered over an entry that is already
@@ -74,7 +72,6 @@ internal sealed class ConfigurationAppTests
         var stale = Claude(StateFor(install.Path, server, server + ".gone", RegistrationOwnership.OursAndStale));
 
         await Assert.That(stale.StatusSentence()).Contains("not there any more");
-        await Assert.That(stale.ShortStatus).IsEqualTo("needs repair");
         await Assert.That(stale.MayRegister).IsTrue();
         await Assert.That(stale.MayUnregister).IsFalse();
 
@@ -98,7 +95,6 @@ internal sealed class ConfigurationAppTests
 
         await Assert.That(foreign.StatusSentence()).Contains("Another BrowserAI is registered with Claude Code at");
         await Assert.That(foreign.StatusSentence()).Contains(@"D:\someone\else");
-        await Assert.That(foreign.ShortStatus).IsEqualTo("another BrowserAI");
         await Assert.That(foreign.MayRegister).IsFalse();
         await Assert.That(foreign.MayUnregister).IsFalse();
 
@@ -108,7 +104,6 @@ internal sealed class ConfigurationAppTests
         var clientless = ours with { ClientPath = null };
 
         await Assert.That(clientless.StatusSentence()).Contains("Claude Code was not found on this machine");
-        await Assert.That(clientless.ShortStatus).IsEqualTo("not found");
         await Assert.That(clientless.MayRegister).IsFalse();
         await Assert.That(clientless.MayUnregister).IsFalse();
 
@@ -120,9 +115,57 @@ internal sealed class ConfigurationAppTests
         };
 
         await Assert.That(unreadable.StatusSentence()).Contains("unknown");
-        await Assert.That(unreadable.ShortStatus).IsEqualTo("unknown");
         await Assert.That(unreadable.MayRegister).IsFalse();
         await Assert.That(unreadable.MayUnregister).IsFalse();
+
+        // Registered, and switched off in the app, which then starts nothing: said, since
+        // 2026-12-26 (previously "Registered for all your ... projects", which was true and
+        // left out why the app had no BrowserAI).
+        var switchedOff = ours with { UserScope = ours.UserScope with { Enabled = false } };
+
+        await Assert.That(switchedOff.StatusSentence()).IsEqualTo("Registered for all your Claude Code projects, and switched off in Claude Code, which does not start it.");
+        await Assert.That((ours with { UserScope = ours.UserScope with { Enabled = true } }).StatusSentence()).IsEqualTo(ours.StatusSentence());
+    }
+
+    /// <summary>
+    /// The state holds one app per result of RegisterAI's answer, one nobody has heard of
+    /// included, each with what RegisterAI says of it; and with no answer it holds no app and the
+    /// reason, in the state's one sentence as well.
+    /// </summary>
+    /// <remarks>
+    /// Red against a state that listed BrowserAI's own two apps: the invented one was not in it,
+    /// and with no answer both were, each unknown.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheStateHoldsTheAppsRegisterAiAnswersWithAndTheReasonWhenItGivesNone()
+    {
+        using var data = await ScratchDirectory.CreateAsync("app-apps-data");
+
+        const string TheirCommand = @"D:\someone\else\current\BrowserAI.exe";
+
+        var tool = new FakeRegisterAi { StatusErrors = { [TestApps.Codex.Key] = "Codex's settings could not all be read." } };
+
+        tool.Knows.Add(TestApps.UnheardHarness);
+
+        foreach (var app in TestApps.All.Append(TestApps.Unheard))
+        {
+            tool.Register(app.Key, TheirCommand);
+        }
+
+        var state = await AppState.ReadAsync(tool, data.Path);
+
+        await Assert.That(state.Unanswered).IsNull();
+        await Assert.That(string.Join(", ", state.Clients.Select(client => client.Client.DisplayName)))
+            .IsEqualTo(string.Join(", ", TestApps.All.Append(TestApps.Unheard).Select(app => app.DisplayName)));
+        await Assert.That(state.For(TestApps.Unheard.Key).UserScope.Ownership).IsEqualTo(RegistrationOwnership.Foreign);
+        await Assert.That(state.StatusSentence()).Contains(TestApps.Unheard.DisplayName);
+
+        var none = await AppState.ReadAsync(new FakeRegisterAi { Answer = new ToolRun(null, string.Empty, string.Empty, TimedOut: false, "Access is denied.") }, data.Path);
+
+        await Assert.That(none.Clients).IsEmpty();
+        await Assert.That(none.Unanswered).Contains("Access is denied.");
+        await Assert.That(none.StatusSentence()).IsEqualTo(none.Unanswered);
     }
 
     /// <summary>
@@ -144,7 +187,15 @@ internal sealed class ConfigurationAppTests
         _ = await InstalledLayout.CreateAsync(install.Path);
 
         var server = InstalledLayout.ServerIn(install.Path);
-        var state = StateFor(install.Path, server, server, RegistrationOwnership.OursAndPresent);
+        var plain = StateFor(install.Path, server, server, RegistrationOwnership.OursAndPresent);
+        var state = plain with
+        {
+            Clients =
+            [
+                plain.Clients[0] with { UserScope = plain.Clients[0].UserScope with { Enabled = true } },
+                plain.Clients[1] with { Error = "It said why.", Advice = [new ToolAdvice("a-later-code", "It says what to do.")] },
+            ],
+        };
         var path = await StatusReport.WriteAsync(state, Path.Combine(output.Path, "nested", "report.json"));
 
         await Assert.That(File.Exists(path)).IsTrue();
@@ -170,20 +221,22 @@ internal sealed class ConfigurationAppTests
         // the page.
         await Assert.That(root.GetProperty("status").GetString()).IsEqualTo(state.StatusSentence());
 
+        await Assert.That(root.GetProperty("unanswered").ValueKind).IsEqualTo(JsonValueKind.Null);
+
         // ONE ENTRY PER CLIENT SINCE 2026-09-24, and nothing at the top level
         // describes a client any more: this file is what somebody attaches when
         // they say it is not working, and with two clients the useful sentence is
         // almost always about which ONE of them is wrong.
         var clients = root.GetProperty("clients").EnumerateArray().ToList();
 
-        await Assert.That(clients.Count).IsEqualTo(RegistrationClient.All.Count);
+        await Assert.That(clients.Count).IsEqualTo(state.Clients.Count);
 
         for (var index = 0; index < clients.Count; index++)
         {
             await Assert.That(clients[index].GetProperty("key").GetString())
-                .IsEqualTo(RegistrationClient.All[index].Key);
+                .IsEqualTo(state.Clients[index].Client.Key);
             await Assert.That(clients[index].GetProperty("displayName").GetString())
-                .IsEqualTo(RegistrationClient.All[index].DisplayName);
+                .IsEqualTo(state.Clients[index].Client.DisplayName);
             await Assert.That(clients[index].GetProperty("status").GetString())
                 .IsEqualTo(state.Clients[index].StatusSentence());
 
@@ -202,6 +255,28 @@ internal sealed class ConfigurationAppTests
         await Assert.That(user.GetProperty("ownership").GetString()).IsEqualTo("OursAndPresent");
         await Assert.That(user.GetProperty("unreadable").ValueKind).IsEqualTo(JsonValueKind.Null);
 
+        // Whether the app has it switched on, and what RegisterAI says of the app, since 2026-12-26.
+        await Assert.That(user.GetProperty("enabled").GetBoolean()).IsTrue();
+        await Assert.That(first.GetProperty("error").ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(first.GetProperty("advice").GetArrayLength()).IsEqualTo(0);
+
+        var second = clients[1];
+
+        await Assert.That(second.GetProperty("userScope").GetProperty("enabled").ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(second.GetProperty("error").GetString()).IsEqualTo("It said why.");
+        await Assert.That(second.GetProperty("advice")[0].GetProperty("code").GetString()).IsEqualTo("a-later-code");
+        await Assert.That(second.GetProperty("advice")[0].GetProperty("text").GetString()).IsEqualTo("It says what to do.");
+
+        // With no answer there is no app to write about, and the reason is in the file.
+        var unanswered = await StatusReport.WriteAsync(plain with { Clients = [], Unanswered = "RegisterAI could not be asked." }, Path.Combine(output.Path, "unanswered.json"));
+
+        using (var said = JsonDocument.Parse(await File.ReadAllTextAsync(unanswered)))
+        {
+            await Assert.That(said.RootElement.GetProperty("clients").GetArrayLength()).IsEqualTo(0);
+            await Assert.That(said.RootElement.GetProperty("unanswered").GetString()).IsEqualTo("RegisterAI could not be asked.");
+            await Assert.That(said.RootElement.GetProperty("status").GetString()).IsEqualTo("RegisterAI could not be asked.");
+        }
+
         // And the argument is only honoured when it carries a path.
         await Assert.That(App.Program.ReportPathFrom(["--report", "x"])).IsEqualTo("x");
         await Assert.That(App.Program.ReportPathFrom(["--report"])).IsNull();
@@ -213,19 +288,16 @@ internal sealed class ConfigurationAppTests
     /// Codex beside it.
     /// </summary>
     /// <remarks>
-    /// <b>Two clients in every state since 2026-09-24</b>, because one is no
-    /// longer a shape the product can be in: <c>AppState.ReadAsync</c> builds a
-    /// <c>ClientState</c> for every member of <c>RegistrationClient.All</c>, and a
-    /// helper that built one would let an arm pass against a state the product
-    /// cannot be in.
+    /// <b>Two clients in every state since 2026-09-24</b>, so that no arm passes against a state
+    /// with one of them. Which apps there are is RegisterAI's answer since 2026-12-26.
     /// </remarks>
     private static AppState StateFor(string installRoot, string server, string? registered, RegistrationOwnership ownership) =>
         StateFor(
             installRoot,
             server,
             [
-                ClientFor(RegistrationClient.ClaudeCode, registered, ownership),
-                ClientFor(RegistrationClient.Codex, null, RegistrationOwnership.Absent),
+                ClientFor(TestApps.ClaudeCode, registered, ownership),
+                ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent),
             ]);
 
     /// <summary>A state carrying the given clients exactly.</summary>
@@ -242,7 +314,7 @@ internal sealed class ConfigurationAppTests
 
     /// <summary>One client's state, constructed and not read.</summary>
     private static ClientState ClientFor(
-        RegistrationClient who,
+        AiApp who,
         string? registered,
         RegistrationOwnership ownership,
         string? clientPath = @"C:\double\client.exe") =>
@@ -255,8 +327,8 @@ internal sealed class ConfigurationAppTests
         };
 
     /// <summary>The Claude Code half of a state, which is what most arms are about.</summary>
-    private static ClientState Claude(AppState state) => state.For(RegistrationClient.ClaudeCode.Key);
+    private static ClientState Claude(AppState state) => state.For(TestApps.ClaudeCode.Key);
 
     /// <summary>The Codex half of a state.</summary>
-    private static ClientState Codex(AppState state) => state.For(RegistrationClient.Codex.Key);
+    private static ClientState Codex(AppState state) => state.For(TestApps.Codex.Key);
 }

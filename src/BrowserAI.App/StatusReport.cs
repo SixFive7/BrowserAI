@@ -54,7 +54,10 @@ internal static class StatusReport
     /// BrowserAI's <c>settings</c>, which every start follows, or why they could not be read.
     /// <i>Since 2026-12-25, before any release carried 4</i>, a client carries no
     /// <c>projectDirectory</c>, no <c>projectScope</c> and no word for its scope: BrowserAI looks
-    /// for no project (the maintainer's 235).
+    /// for no project (the maintainer's 235). <i>Since 2026-12-26, before any release carried 4</i>,
+    /// the apps are the ones RegisterAI answered about, each with what RegisterAI said about it,
+    /// <c>error</c> and <c>advice</c>, and whether the app has its entry switched on,
+    /// <c>enabled</c>; and <c>unanswered</c> says why there is none when RegisterAI gave no answer.
     /// </para>
     /// </remarks>
     public const int SchemaVersion = 4;
@@ -131,12 +134,14 @@ internal static class StatusReport
             WriteNullable(writer, "lastUpdateCheck", state.LastUpdateCheck);
 
             writer.WritePropertyName("settings");
-            WriteSettings(writer, state.Settings);
+            WriteSettings(writer, state.Settings, state.Clients);
+
+            WriteNullable(writer, "unanswered", state.Unanswered);
 
             // ⚠️ ONE ENTRY PER CLIENT -- 2026-09-24. This file is the support
             // artifact somebody attaches when they say it is not working, and
-            // with two clients the useful sentence is almost always about which
-            // ONE of them is wrong. A report that carried the first client's
+            // with more than one app the useful sentence is almost always about which
+            // ONE of them is wrong. A report that carried the first app's
             // answers under unqualified names would be a report that looks
             // complete and is half of one.
             writer.WritePropertyName("clients");
@@ -154,6 +159,18 @@ internal static class StatusReport
                 writer.WritePropertyName("userScope");
                 WriteEntry(writer, client.UserScope);
 
+                WriteNullable(writer, "error", client.Error);
+                writer.WriteStartArray("advice");
+
+                foreach (var advice in client.Advice)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("code", advice.Code);
+                    writer.WriteString("text", advice.Text);
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
                 writer.WriteEndObject();
             }
 
@@ -174,12 +191,26 @@ internal static class StatusReport
         WriteNullable(writer, "command", view.Command);
         writer.WriteString("ownership", view.Ownership.ToString());
         WriteNullable(writer, "toolApproval", view.ToolApproval);
+
+        if (view.Enabled is { } enabled)
+        {
+            writer.WriteBoolean("enabled", enabled);
+        }
+        else
+        {
+            writer.WriteNull("enabled");
+        }
+
         WriteNullable(writer, "unreadable", view.Unreadable);
         writer.WriteEndObject();
     }
 
     /// <summary>BrowserAI's settings as the settings file holds them, or why it could not be read, or <see langword="null"/> where it was not.</summary>
-    private static void WriteSettings(Utf8JsonWriter writer, RegistrationSettingsReading? reading)
+    /// <remarks>
+    /// <b>One switch per app RegisterAI answered about, and one per app a person switched that it
+    /// did not</b>, whose choice is kept in the file for the day it does.
+    /// </remarks>
+    private static void WriteSettings(Utf8JsonWriter writer, RegistrationSettingsReading? reading, IReadOnlyList<ClientState> clients)
     {
         if (reading is not { } read)
         {
@@ -194,9 +225,9 @@ internal static class StatusReport
             writer.WritePropertyName("setUpIn");
             writer.WriteStartObject();
 
-            foreach (var who in RegistrationClient.All)
+            foreach (var key in clients.Select(static client => client.Client.Key).Union(settings.SetUpIn.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal))
             {
-                writer.WriteBoolean(who.Key, settings.IsSetUpIn(who));
+                writer.WriteBoolean(key, settings.IsSetUpIn(key));
             }
 
             writer.WriteEndObject();

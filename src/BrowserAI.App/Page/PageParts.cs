@@ -82,9 +82,10 @@ internal static class PageParts
     /// <summary>How an app is set up, in a few words, with the class its icon is drawn with.</summary>
     /// <remarks>
     /// <b>An entry whose tools a rule in the app's own settings refuses reads as refused</b>, added
-    /// 2026-12-21 from RegisterAI's candidate of 0.5.0, which reads <c>deny</c> for Claude Code
+    /// 2026-12-21 for <c>deny</c>, which RegisterAI reads
     /// where a deny rule of the person's covers the server. It is the person's rule, so it does
-    /// not count as needing them (<see cref="NeedsYou"/>). The build's wording, for his review.
+    /// not count as needing them (<see cref="NeedsYou"/>), and neither does an entry the person
+    /// switched off in the app itself, added 2026-12-26. The build's wording, for his review.
     /// </remarks>
     /// <param name="client">The app's state as the last read found it.</param>
     /// <returns>The words, the state's class and its icon.</returns>
@@ -92,11 +93,11 @@ internal static class PageParts
     {
         ArgumentNullException.ThrowIfNull(client);
 
-        return client.Unanswered is not null ? ("Setup unknown", "warn", "warn")
-            : !client.ClientFound ? ("Not found on this PC", "missing", "minus")
+        return !client.ClientFound ? ("Not found on this PC", "missing", "minus")
             : client.UserScope.Unreadable is not null ? ("Setup unknown", "warn", "warn")
             : client.UserScope.Ownership switch
             {
+                RegistrationOwnership.OursAndPresent when client.UserScope.Enabled is false => ("Set up, switched off in the app", "warn", "warn"),
                 RegistrationOwnership.OursAndPresent when client.UserScope.ToolApproval is ApprovalWords.Deny => ("Set up, its tools refused", "warn", "warn"),
                 RegistrationOwnership.OursAndPresent => ("Set up for all your projects", "ok", "checkCircle"),
                 RegistrationOwnership.OursAndStale => ("Needs repair", "warn", "warn"),
@@ -123,8 +124,7 @@ internal static class PageParts
         ArgumentNullException.ThrowIfNull(client);
 
         return client.ClientFound
-            && (client.Unanswered is not null
-                || client.UserScope.Unreadable is not null
+            && (client.UserScope.Unreadable is not null
                 || client.UserScope.Ownership is RegistrationOwnership.OursAndStale or RegistrationOwnership.Foreign);
     }
 
@@ -134,8 +134,9 @@ internal static class PageParts
 
     /// <summary>A list of words joined the way a sentence lists them.</summary>
     /// <param name="words">The words.</param>
+    /// <param name="by">What stands before the last one.</param>
     /// <returns>One, two joined by <i>and</i>, or a list with <i>and</i> before the last.</returns>
-    public static string Listed(IReadOnlyList<string> words)
+    public static string Listed(IReadOnlyList<string> words, string by = "and")
     {
         ArgumentNullException.ThrowIfNull(words);
 
@@ -143,8 +144,8 @@ internal static class PageParts
         {
             0 => string.Empty,
             1 => words[0],
-            2 => words[0] + " and " + words[1],
-            _ => new StringBuilder(string.Join(", ", words.Take(words.Count - 1))).Append(" and ").Append(words[^1]).ToString(),
+            2 => $"{words[0]} {by} {words[1]}",
+            _ => new StringBuilder(string.Join(", ", words.Take(words.Count - 1))).Append(' ').Append(by).Append(' ').Append(words[^1]).ToString(),
         };
     }
 }

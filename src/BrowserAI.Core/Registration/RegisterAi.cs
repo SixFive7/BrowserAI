@@ -298,64 +298,90 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     }
 }
 
+/// <summary>
+/// One AI app as RegisterAI names it: the id its options and its documents spell, and the name a
+/// person reads.
+/// </summary>
+/// <remarks>
+/// <b>Out of an answer of RegisterAI's, always.</b> BrowserAI keeps no list of apps, the
+/// maintainer's words of 2026-12-26, verbatim: <i>"If at a later date we add more providers and
+/// harnesses to registerai I do not want to have to change the code of browserai or outlookai
+/// other than including the latest registerai."</i> <i>Corrected 2026-12-26 (previously
+/// <c>RegistrationClient</c>, a type with two members that carried each app's name, id, executable,
+/// command lines and the sentence about when a change is seen).</i> RegisterAI's documents call it a
+/// harness; the page says app.
+/// </remarks>
+/// <param name="Key">RegisterAI's <c>harness</c>: the key of the settings file and of the record, and what <c>--harness</c> takes.</param>
+/// <param name="DisplayName">RegisterAI's <c>harnessName</c>.</param>
+internal sealed record AiApp(string Key, string DisplayName);
+
 /// <summary>One entry as RegisterAI reports it.</summary>
 /// <param name="State">absent, ours, ours-stale, foreign, unreadable or unknown.</param>
 /// <param name="Command">The command the entry names.</param>
 /// <param name="ResolvesTo">The file that command resolves to.</param>
 /// <param name="ToolApproval">
-/// Whether the client runs the server's tools without asking, in RegisterAI's one word for
-/// every client: <c>approve</c>, <c>none</c> when its settings say nothing, <c>ask</c> or
+/// Whether the app runs the server's tools without asking, in RegisterAI's one word for
+/// every app: <c>approve</c>, <c>none</c> when its settings say nothing, <c>ask</c> or
 /// <c>deny</c> when a rule of the person's makes it ask or refuses them, another word as the
-/// client has it, or <see langword="null"/> where there is no entry of the caller's and where
-/// the client's settings could not be read. <i>Added 2026-12-21 for RegisterAI 0.4.0, 231 b and
+/// app has it, or <see langword="null"/> where there is no entry of the caller's and where
+/// the app's settings could not be read. <i>Added 2026-12-21 for RegisterAI 0.4.0, 231 b and
 /// 232 b. Corrected 2026-12-25 (previously also "where this RegisterAI does not handle that
-/// client or scope"), for RegisterAI 1.0.0</i>, which reads it for both clients: Claude Code's is
-/// a permission rule in the user's settings.json, and a project's or a managed rule is not read.
+/// client or scope"), for RegisterAI 1.0.0.</i>
 /// </param>
-internal sealed record ToolEntry(string State, string? Command, string? ResolvesTo, string? ToolApproval = null);
+/// <param name="Enabled">
+/// Whether the app has the entry switched on, or <see langword="null"/> where there is none and
+/// where the app does not say. Added 2026-12-26, for RegisterAI 1.0.0.
+/// </param>
+internal sealed record ToolEntry(string State, string? Command, string? ResolvesTo, string? ToolApproval = null, bool? Enabled = null);
 
 /// <summary>A condition RegisterAI tells the caller about.</summary>
 /// <param name="Code">The published code.</param>
-/// <param name="Text">RegisterAI's sentence.</param>
-/// <param name="Command">A command a person can run about it, or null.</param>
-internal sealed record ToolAdvice(string Code, string Text, string? Command);
+/// <param name="Text">RegisterAI's sentence, for a person.</param>
+/// <remarks>
+/// <i>Corrected 2026-12-26 (previously also a <c>Command</c> a person could run), for
+/// RegisterAI 1.0.0, which has none.</i>
+/// </remarks>
+internal sealed record ToolAdvice(string Code, string Text);
 
 /// <summary>The advice codes BrowserAI acts on, which are RegisterAI's own words.</summary>
 /// <remarks>
-/// Added 2026-12-25 for RegisterAI 1.0.0. <c>RegisterAiTests.ThePayloadsRegisterAiWritesTheSchemaThisReaderReads</c>
-/// holds each to what the shipped tool publishes.
+/// <para>
+/// <b>Every other advice is its text, shown to a person as it is</b>, a code of a later
+/// RegisterAI's included. Added 2026-12-25 for RegisterAI 1.0.0, <i>corrected 2026-12-26
+/// (previously four codes, each one app's own: <c>claude-settings-not-set</c>,
+/// <c>codex-settings-not-set</c>, <c>claude-restart-session</c> and <c>codex-new-thread</c>)</i>:
+/// one word for every app since the released contract.
+/// </para>
+/// <para>
+/// <c>RegisterAiTests.ThePayloadsRegisterAiWritesTheSchemaThisReaderReads</c> holds each to what
+/// the shipped tool publishes.
+/// </para>
 /// </remarks>
 internal static class AdviceCodes
 {
-    /// <summary>Claude Code's approval does not read as asked: its settings.json could not be read or written, or a rule of the person's wins. Also when an unregister could not take the rule out.</summary>
-    public const string ClaudeSettingsNotSet = "claude-settings-not-set";
+    /// <summary>What is open in the app does not see the change yet. The page says this one in its own words, which say conversation for every app (the maintainer's 42 a).</summary>
+    public const string RestartSession = "restart-session";
 
-    /// <summary>A Codex setting that was asked for does not read back.</summary>
-    public const string CodexSettingsNotSet = "codex-settings-not-set";
-
-    /// <summary>Claude Code sees the change in a session started after it.</summary>
-    public const string ClaudeRestartSession = "claude-restart-session";
-
-    /// <summary>Codex sees the change in a thread started after it.</summary>
-    public const string CodexNewThread = "codex-new-thread";
+    /// <summary>The approval of the tools does not read as asked, and the text says why. Read so that the page stops saying it once a later reading agrees with the setting.</summary>
+    public const string SettingsNotSet = "settings-not-set";
 
     /// <summary>Every code above.</summary>
-    public static IReadOnlyList<string> All { get; } = [ClaudeSettingsNotSet, CodexSettingsNotSet, ClaudeRestartSession, CodexNewThread];
+    public static IReadOnlyList<string> All { get; } = [RestartSession, SettingsNotSet];
 }
 
-/// <summary>What RegisterAI found and did for one client.</summary>
-/// <param name="Client">The client's id: <c>claude-code</c> or <c>codex</c>.</param>
-/// <param name="ClientPath">The client executable used, or null when none was found.</param>
+/// <summary>What RegisterAI found and did for one app.</summary>
+/// <param name="App">The app.</param>
+/// <param name="ClientPath">The app's executable, or null when none was found.</param>
 /// <param name="Config">The file the entry lives in.</param>
 /// <param name="Before">The entry before anything ran; for status, the answer.</param>
 /// <param name="Action">What was done, or null for status.</param>
 /// <param name="After">The entry afterwards.</param>
-/// <param name="Said">What the client printed while writing.</param>
+/// <param name="Said">What the app printed while writing.</param>
 /// <param name="Advice">Conditions worth telling a person.</param>
-/// <param name="Manual">The line that makes the same change by hand.</param>
+/// <param name="Manual">The line that makes the same change by hand, or null for an app that has none.</param>
 /// <param name="Error">Why the result is not what was asked for, or null.</param>
 internal sealed record ToolResult(
-    string Client,
+    AiApp App,
     string? ClientPath,
     string? Config,
     ToolEntry Before,
@@ -370,15 +396,15 @@ internal sealed record ToolResult(
 /// <param name="Verb">The verb it answers.</param>
 /// <param name="ExitCode">The exit code it states.</param>
 /// <param name="Error">Why the whole run failed, or null.</param>
-/// <param name="Results">One per client.</param>
+/// <param name="Results">One per app RegisterAI knows, or per app it was asked about, in its order.</param>
 /// <param name="Version">The RegisterAI version that wrote it, or <see langword="null"/>.</param>
 internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, IReadOnlyList<ToolResult> Results, string? Version = null)
 {
-    /// <summary>The result for one client, or null when the document carries none.</summary>
-    /// <param name="client">The client's id.</param>
+    /// <summary>The result for one app, or null when the document carries none.</summary>
+    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
     /// <returns>The result.</returns>
-    public ToolResult? For(string client) =>
-        Results.FirstOrDefault(result => string.Equals(result.Client, client, StringComparison.Ordinal));
+    public ToolResult? For(string key) =>
+        Results.FirstOrDefault(result => string.Equals(result.App.Key, key, StringComparison.Ordinal));
 }
 
 /// <summary>
@@ -387,13 +413,14 @@ internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, I
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Schema 2 is the contract, and the only one read.</b> RegisterAI publishes it with
-/// <c>describe</c> and promises a new number for any key or word it renames or removes; new
-/// keys can arrive within a number, so everything not read here is ignored. The payload
-/// carries one RegisterAI, so a second number would be read for a program no install has.
-/// <i>Corrected 2026-12-25 (previously "Schema 1 is the contract."), for RegisterAI 1.0.0</i>,
-/// which took away the keys <c>project</c> and <c>path</c> and the words of the setup in one
-/// project and of the PATH; no key or word read here was among them.
+/// <b>Schema 1 with the keys of RegisterAI 1.0.0 is the contract, and the only one read.</b>
+/// RegisterAI publishes it with <c>describe</c> and promises a new number for any key or word it
+/// renames or removes after 1.0.0; new keys, words and apps can arrive within a number, so
+/// everything not read here is ignored and a word nobody knows is an answer like any other.
+/// ⚠️ <b>RegisterAI 0.4.0 wrote the number 1 as well, with other keys</b>, so a result that lacks
+/// one of the keys below is refused by that key's name and by the version that wrote it, and never
+/// read as an app with nothing registered. <i>Corrected 2026-12-26 (previously "Schema 2 is the
+/// contract, and the only one read.")</i>, for the released contract: 2 was the number of a draft.
 /// <c>RegisterAiTests.ThePayloadsRegisterAiWritesTheSchemaThisReaderReads</c> holds the
 /// shipped tool to it (Q350 a).
 /// </para>
@@ -405,13 +432,25 @@ internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, I
 internal static class ToolDocuments
 {
     /// <summary>The schema number this reader was written for.</summary>
-    public const int Schema = 2;
+    public const int Schema = 1;
 
-    /// <summary>The keys every result carries that this reader needs, by verb.</summary>
-    public static IReadOnlyList<string> StatusResultKeys { get; } = ["client", "clientPath", "config", "state", "command", "resolvesTo", "toolApproval", "advice", "error"];
+    /// <summary>The first RegisterAI whose documents this reader reads.</summary>
+    public const string FirstVersion = "1.0.0";
+
+    /// <summary>The keys that say which app a result is about, in every result.</summary>
+    public static IReadOnlyList<string> PlaceKeys { get; } = ["harness", "harnessName", "harnessPath", "config"];
+
+    /// <summary>The keys of an entry that this reader needs.</summary>
+    public static IReadOnlyList<string> EntryKeys { get; } = ["state", "command", "resolvesTo", "enabled", "toolApproval"];
+
+    /// <summary>The keys a status result carries that this reader needs: the entry's at its own level.</summary>
+    public static IReadOnlyList<string> StatusResultKeys { get; } = [.. PlaceKeys, .. EntryKeys, "advice", "error"];
 
     /// <summary>The keys every register and unregister result carries that this reader needs.</summary>
-    public static IReadOnlyList<string> ChangeResultKeys { get; } = ["client", "clientPath", "config", "before", "action", "after", "said", "advice", "manual", "error"];
+    public static IReadOnlyList<string> ChangeResultKeys { get; } = [.. PlaceKeys, "before", "action", "after", "said", "advice", "manual", "error"];
+
+    /// <summary>The keys of an advice.</summary>
+    public static IReadOnlyList<string> AdviceKeys { get; } = ["code", "text"];
 
     /// <summary>Reads one run's output.</summary>
     /// <param name="run">The run.</param>
@@ -454,6 +493,7 @@ internal static class ToolDocuments
                 return false;
             }
 
+            var version = Text(root, "version");
             var exitCode = root.GetProperty("exitCode").GetInt32();
 
             if (exitCode is 2)
@@ -462,12 +502,20 @@ internal static class ToolDocuments
                 return false;
             }
 
+            var results = root.GetProperty("results").EnumerateArray().ToList();
+
+            if (results.Select(Missing).FirstOrDefault(static key => key is not null) is { } missing)
+            {
+                problem = $"it is RegisterAI {version ?? "<of no version>"}, whose answer carries no '{missing}', and this BrowserAI needs RegisterAI {FirstVersion} or later";
+                return false;
+            }
+
             document = new ToolDocument(
                 Text(root, "verb"),
                 exitCode,
                 Text(root, "error"),
-                [.. root.GetProperty("results").EnumerateArray().Select(Result)],
-                Text(root, "version"));
+                [.. results.Select(Result)],
+                version);
             problem = string.Empty;
 
             return true;
@@ -479,6 +527,31 @@ internal static class ToolDocuments
         }
     }
 
+    /// <summary>The first key this reader needs that a result does not carry, or <see langword="null"/> when it carries every one.</summary>
+    private static string? Missing(JsonElement result)
+    {
+        // Which app it is about comes first, since that is what an older RegisterAI called otherwise.
+        if (Text(result, "harness") is not { Length: > 0 })
+        {
+            return "harness";
+        }
+
+        if (Text(result, "harnessName") is not { Length: > 0 })
+        {
+            return "harnessName";
+        }
+
+        if (!result.TryGetProperty("before", out var before))
+        {
+            return Lacks(result, StatusResultKeys);
+        }
+
+        return Lacks(result, ChangeResultKeys) ?? Lacks(before, EntryKeys) ?? Lacks(result.GetProperty("after"), EntryKeys);
+    }
+
+    private static string? Lacks(JsonElement element, IReadOnlyList<string> keys) =>
+        keys.FirstOrDefault(key => !element.TryGetProperty(key, out _));
+
     private static ToolResult Result(JsonElement result)
     {
         // A status result carries the entry at its own level; a register or
@@ -487,22 +560,25 @@ internal static class ToolDocuments
         var after = result.TryGetProperty("after", out var now) ? Entry(now) : before;
 
         return new ToolResult(
-            Text(result, "client") ?? string.Empty,
-            Text(result, "clientPath"),
+            new AiApp(Text(result, "harness")!, Text(result, "harnessName")!),
+            Text(result, "harnessPath"),
             Text(result, "config"),
             before,
             Text(result, "action"),
             after,
             Text(result, "said"),
-            result.TryGetProperty("advice", out var advice) && advice.ValueKind is JsonValueKind.Array
-                ? [.. advice.EnumerateArray().Select(item => new ToolAdvice(Text(item, "code") ?? string.Empty, Text(item, "text") ?? string.Empty, Text(item, "command")))]
-                : [],
+            [.. result.GetProperty("advice").EnumerateArray().Select(item => new ToolAdvice(Text(item, "code") ?? string.Empty, Text(item, "text") ?? string.Empty))],
             Text(result, "manual"),
             Text(result, "error"));
     }
 
     private static ToolEntry Entry(JsonElement entry) =>
-        new(Text(entry, "state") ?? "unknown", Text(entry, "command"), Text(entry, "resolvesTo"), Text(entry, "toolApproval"));
+        new(
+            Text(entry, "state") ?? "unknown",
+            Text(entry, "command"),
+            Text(entry, "resolvesTo"),
+            Text(entry, "toolApproval"),
+            entry.TryGetProperty("enabled", out var enabled) && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False ? enabled.GetBoolean() : null);
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;

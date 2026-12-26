@@ -31,7 +31,7 @@ namespace BrowserAI.Tests;
 internal sealed partial class RegistrationPassLockTests
 {
     /// <summary>What a pass logs before it waits, up to what it is for.</summary>
-    private const string WaitingLine = "Another set-up of BrowserAI's clients is under way in this install";
+    private const string WaitingLine = "Another set-up of the AI apps is under way in this install";
 
     /// <summary>The version every arm's passes run as.</summary>
     private const string Version = "9.9.9";
@@ -72,9 +72,9 @@ internal sealed partial class RegistrationPassLockTests
         await TheBackgroundEndsAsync(scope, background, shared.Path);
 
         await Assert.That(installed.IsWhatWasAskedFor).IsTrue();
-        await Assert.That((await RegistrationSettingsFile.In(data.Path).ReadAsync()).Settings!.IsSetUpIn(RegistrationClient.Codex)).IsFalse();
-        await Assert.That(await SharedRegisterAi.EntryAsync(shared.Path, RegistrationClient.Codex.ToolId)).IsNull().Because("the settings say Codex is off");
-        await Assert.That(await SharedRegisterAi.EntryAsync(shared.Path, RegistrationClient.ClaudeCode.ToolId)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
+        await Assert.That((await RegistrationSettingsFile.In(data.Path).ReadAsync()).Settings!.IsSetUpIn(SharedRegisterAi.Codex)).IsFalse();
+        await Assert.That(await SharedRegisterAi.EntryAsync(shared.Path, SharedRegisterAi.Codex)).IsNull().Because("the settings say Codex is off");
+        await Assert.That(await SharedRegisterAi.EntryAsync(shared.Path, SharedRegisterAi.ClaudeCode)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
         await Assert.That(File.Exists(SharedRegisterAi.Overlap(shared.Path))).IsFalse().Because("two runs of RegisterAI were under way at once");
     }
 
@@ -115,9 +115,9 @@ internal sealed partial class RegistrationPassLockTests
 
         await TheBackgroundEndsAsync(scope, background, shared.Path);
 
-        foreach (var client in RegistrationClient.All)
+        foreach (var app in new[] { SharedRegisterAi.ClaudeCode, SharedRegisterAi.Codex })
         {
-            await Assert.That(await SharedRegisterAi.EntryAsync(shared.Path, client.ToolId)).IsNull().Because($"{client.DisplayName} still names an install that is gone");
+            await Assert.That(await SharedRegisterAi.EntryAsync(shared.Path, app)).IsNull().Because($"{app} still names an install that is gone");
         }
 
         await Assert.That(File.Exists(SharedRegisterAi.Overlap(shared.Path))).IsFalse().Because("two runs of RegisterAI were under way at once");
@@ -150,12 +150,12 @@ internal sealed partial class RegistrationPassLockTests
         var outcome = await HookAsync(RegistrationIntent.Install, image, tool, data.Path, userPath, tasks, TimeSpan.Zero);
 
         await Assert.That(outcome.IsWhatWasAskedFor).IsTrue();
-        await Assert.That(outcome.Registrations.Count).IsEqualTo(RegistrationClient.All.Count);
+        await Assert.That(outcome.Registrations.Count).IsEqualTo(TestApps.All.Count);
 
-        foreach (var client in RegistrationClient.All)
+        foreach (var client in TestApps.All)
         {
             await Assert.That(outcome.For(client.Key).Status).IsEqualTo(RegistrationStatus.Registered);
-            await Assert.That(tool.UserEntry(client.ToolId)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
+            await Assert.That(tool.UserEntry(client.Key)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
         }
 
         await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsTrue();
@@ -212,10 +212,10 @@ internal sealed partial class RegistrationPassLockTests
         await using var follower = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, log.CreateLogger("follower"), passWait: TimeSpan.Zero);
         await using var other = await HeldByAnotherAsync(install.Path, data.Path);
 
-        var changed = await follower.ChangeAsync(settings => settings.With(RegistrationClient.Codex, on: false));
+        var changed = await follower.ChangeAsync(settings => settings.With(TestApps.Codex.Key, on: false));
         var ran = false;
         var said = await follower.RunAsync(
-            settings => settings.With(RegistrationClient.Codex, on: false),
+            settings => settings.With(TestApps.Codex.Key, on: false),
             _ =>
             {
                 ran = true;
@@ -547,6 +547,5 @@ internal sealed partial class RegistrationPassLockTests
             userPath ?? new ScratchUserPath(),
             tasks ?? new ScratchLogonTasks(),
             ScratchLogonTasks.AppId,
-            clients: RegistrationClient.All,
             passWait: passWait);
 }
