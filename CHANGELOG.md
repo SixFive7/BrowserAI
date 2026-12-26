@@ -403,15 +403,16 @@ more* link to its detail; nothing else depends on it.
 - 🔧 **BrowserAI and every browser it drives now run at low priority, on every machine.**
   Processor priority is Below Normal, so a person's own programs go first whenever both want a
   processor. It holds for the background, the server of every conversation, Node with Playwright,
-  Chromium and Firefox with every process they start, a browser download and its unpacking, the
-  setup of Claude Code and Codex that BrowserAI's page starts, and the updater, whatever the
-  priority of the program that started them. The browsers with their Node, and the downloads, have
-  Low disk priority as well. Until now all of it ran at Normal, with Chromium's graphics process
-  one step above it. On a machine whose processors are all taken BrowserAI waits for one, and a
-  browser takes longer to read what is not in memory yet, because Windows serves such reads
-  between those of other programs. The installer's own steps keep the priority they had, and so
-  does what BrowserAI only opens for the person, their own browser at the settings page or a
-  folder. The log says which priority the background, each conversation's server and a sweep have.
+  Chromium and Firefox with every process they start, a browser download and its unpacking, and
+  the setup of Claude Code and Codex that BrowserAI's page starts, whatever the priority of the
+  program that started them. The browsers with their Node, and the downloads, have Low disk
+  priority as well. Until now all of it ran at Normal, with Chromium's graphics process one step
+  above it. On a machine whose processors are all taken BrowserAI waits for one, and a browser
+  takes longer to read what is not in memory yet, because Windows serves such reads between
+  those of other programs. The installer's own steps, an update's included, keep the priority
+  they had, and so does what BrowserAI only opens for the person, their own browser at the
+  settings page or a folder. The log says which priority the background, each conversation's
+  server and a sweep have.
 
 ### Removed
 
@@ -455,7 +456,8 @@ more* link to its detail; nothing else depends on it.
   it, and the browser of every session went with it. It now waits up to 150 seconds and opens the
   page as soon as the answer comes. After 10 seconds a box says that BrowserAI has not answered
   yet, and what happens if it never does. Only a background that stays silent for the whole 150
-  seconds is restarted.
+  seconds is restarted. If no page opens after that box, a last one says so and names the log.
+  A start made while BrowserAI is being updated now waits for the update.
 
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which

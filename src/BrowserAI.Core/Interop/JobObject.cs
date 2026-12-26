@@ -93,9 +93,6 @@ internal sealed partial class JobObject : IDisposable
     private const uint HandleFlagInherit = 0x00000001;
     private const int ErrorMoreData = 234;
 
-    /// <summary><c>ERROR_PRIVILEGE_NOT_HELD</c>, what Windows refuses a limit on the class with.</summary>
-    private const int ErrorPrivilegeNotHeld = 1314;
-
     /// <summary>Whether a child started in this job is given Low disk priority.</summary>
     private readonly bool _lowersTheDisk;
 
@@ -158,29 +155,32 @@ internal sealed partial class JobObject : IDisposable
     /// <b>Containment comes first.</b> Microsoft's page for the limit says the caller needs
     /// <c>SE_INC_BASE_PRIORITY_NAME</c>, which an ordinary user does not hold, and Windows
     /// 10.0.26300 sets a limit of Below Normal without it, measured 2026-12-26. Where a
-    /// Windows does refuse the limit for want of it, one warning says so and the job is made
-    /// with <see cref="KillOnJobClose"/> alone: its members still inherit the level, and one
-    /// that raises itself keeps what it took, which is a worse level and not a browser that
-    /// cannot start. Any other failure is thrown.
+    /// Windows does refuse the limit, whatever its number, the job is made with
+    /// <see cref="KillOnJobClose"/> alone and one warning gives the number: its members still
+    /// inherit the level, and one that raises itself keeps what it took, which is a worse
+    /// level and not a browser that cannot start. Where the job itself is the problem, making
+    /// it a second time fails too, and that is thrown.
     /// </remarks>
     /// <param name="priorityClass">The class, as <c>SetPriorityClass</c> takes it.</param>
     /// <param name="logger">Where a refusal is said.</param>
     /// <returns>The job.</returns>
-    /// <exception cref="Win32Exception">Windows refused to create it, or refused its limits for another reason than the privilege.</exception>
+    /// <exception cref="Win32Exception">Windows refused to create it, or to have it end its members.</exception>
     internal static JobObject CreateKillOnCloseHeldAt(uint priorityClass, ILogger? logger)
     {
         try
         {
             return Create(KillOnJobClose | LimitPriorityClass, priorityClass, lowersTheDisk: true, logger);
         }
-        catch (Win32Exception refusal) when (refusal.NativeErrorCode is ErrorPrivilegeNotHeld)
+        catch (Win32Exception refusal)
         {
+            var unheld = Create(KillOnJobClose, priorityClass: 0, lowersTheDisk: true, logger);
+
             if (logger is not null)
             {
                 JobPriorityLog.ClassNotHeld(logger, refusal.NativeErrorCode);
             }
 
-            return Create(KillOnJobClose, priorityClass: 0, lowersTheDisk: true, logger);
+            return unheld;
         }
     }
 

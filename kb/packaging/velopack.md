@@ -1446,6 +1446,16 @@ and the library's own comment says 30 s too. The 60 s this article already recor
 the uninstall hook's and the wait for the calling program's exit, never the update
 hook's.
 
+*Read 2026-12-26 by addition, at the same tag, not run with a real update*: **Velopack gives a
+hook no priority of its own.** `run_hook` starts it with `process::run_process`
+(`src/bins/src/windows/util.rs`), which passes `CREATE_NO_WINDOW` and
+`CREATE_UNICODE_ENVIRONMENT` to `CreateProcessW` and no priority class
+(`src/lib-rust/src/process_win.rs`, `run_process`), so a hook takes the class of `Update.exe`,
+and `Update.exe` that of the program that called the library: the library starts it with
+`Process.Start` and sets none either (`UpdateExe.Apply`, `DefaultProcessImpl`). A program that
+runs at Below Normal and applies its own update would so have its hooks run at Below Normal,
+against the same 15 s.
+
 ### Why every hook has a limit, and nothing changes it -- read 2026-11-18
 
 `[FLOATS]` on Velopack **1.2.161**, tag `1.2.161`, commit `92d6a1c9`, and on `develop` at

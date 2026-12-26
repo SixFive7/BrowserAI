@@ -118,6 +118,10 @@ internal static class Program
             "raise-priority" when args.Length is 2 => await PriorityProbe.RaiseAsync(args[1]),
             "lower-priority" when args.Length is 2 => await PriorityProbe.LowerAsync(args[1]),
             "hand-over" when args.Length is 3 => await PriorityProbe.HandOverAsync(args[1], args[2]),
+            // <updater> <reportPath>. What Velopack's updater gets when the product starts it;
+            // and this probe in the updater's place, which Velopack starts with --silent first.
+            "hand-over-update" when args.Length is 3 => await PriorityProbe.HandOverAnUpdateAsync(args[1], args[2]),
+            "--silent" when Environment.GetEnvironmentVariable(PriorityProbe.ReportVariable) is { Length: > 0 } told => await PriorityProbe.TellAsync(told),
             // <browserAi> <workingDirectory> <testPid> <reportPath> <backgroundPipe>.
             // The pipe arrived 2026-10-09: the process a client starts is a relay,
             // which holds no session, and the background it reaches is the arm's.

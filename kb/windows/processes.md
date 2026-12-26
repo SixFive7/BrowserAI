@@ -3128,8 +3128,9 @@ heard or seen Below Normal, one marked high Above Normal and every other Normal,
 preference `dom.ipc.processPriorityManager.enabled` is true, which upstream's default is on
 Windows. The Firefox BrowserAI provisions sets it to false: `playwright.cfg` of build 1588, line
 428, so that a loaded machine does not stall the tabs in the background. So no process of that
-Firefox changed its class in any reading, before or after: each has the level it inherited. Were a later build to switch the preference on, the front tab would be put back at Normal
-from outside, and the job's limit holds that call, the table's *from outside* row above.
+Firefox changed its class in any reading, before or after: each has the level it inherited. Were a
+later build to switch the preference on, the front tab would be put back at Normal from outside,
+and the job's limit holds that call, the table's *from outside* row above.
 
 **No process of either browser changed its disk priority** in any reading, before or after, so
 inheritance carried Low from Node to all of them.
@@ -3146,11 +3147,11 @@ a search of a few minutes; what else follows from that level was not looked into
 
 **What Windows does with it, read in Microsoft's published disk class driver**
 ([Windows-driver-samples, `storage/class/classpnp`](https://github.com/microsoft/Windows-driver-samples/tree/main/storage/class/classpnp),
-its main branch on 2026-12-26): a request at `IoPriorityLow` or lower is an *idle request*, where the disk supports the
-distinction (`ClasspIsIdleRequestSupported`, `classp.h`). Low and Very Low go into one queue. It is
-served once no Normal request is outstanding and 12 ms have passed since the last one
-(`CLASS_IDLE_INTERVAL`), whoever made it, or once in 500 ms while Normal requests keep coming
-(`CLASS_STARVATION_INTERVAL`). So one Normal request now and then makes a Low one wait. The
+its main branch on 2026-12-26): a request at `IoPriorityLow` or lower is an *idle request*, where
+the disk supports the distinction (`ClasspIsIdleRequestSupported`, `classp.h`). Low and Very Low
+go into one queue. It is served once no Normal request is outstanding and 12 ms have passed since
+the last one (`CLASS_IDLE_INTERVAL`), whoever made it, or once in 500 ms while Normal requests keep
+coming (`CLASS_STARVATION_INTERVAL`). So one Normal request now and then makes a Low one wait. The
 sample is not the driver this Windows runs; the measurement agrees with it.
 
 **Measured 2026-12-26 on Windows 11 Pro 10.0.26300, an NVMe disk, 32 processors**, on a machine in
@@ -3166,8 +3167,8 @@ milliseconds. `[FLOATS]` for the Windows build and the disk.
 | 300 pages of a mapped file, not in memory, two runs | 20.6 and 20.3 | 66.5 and 85.2 | 26.0 and 29.3 | 230.8 and 329.3 |
 | 50 write-through writes of 4 KiB, two runs | 9.6 and 9.3 | 11.2 and 13.7 | 9.4 and 10.1 | 42.8 and 359.5 |
 
-Very Low read like Low: a mean of 2.119 in A and 1.792 in B. The spread between the two sets is
-the point: what a Low request costs is decided by what else touches the disk. **Not measured**: a
+Very Low read like Low: a mean of 2.119 in A and 1.792 in B. The two sets differ by up to
+twenty-six times in one row, so a figure here is one moment's and no constant. **Not measured**: a
 disk nothing else uses, a spinning one, and a whole first start of a browser.
 
 **Set from outside, it holds for the threads that are there already.** A process at Normal timed

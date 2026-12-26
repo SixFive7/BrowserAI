@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Interop;
 using Velopack;
+using Velopack.Locators;
 
 namespace BrowserAI.Updates;
 
@@ -46,7 +48,8 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
 
     /// <summary>Builds a client against a feed.</summary>
     /// <param name="feed">The feed, already validated.</param>
-    public VelopackUpdateClient(UpdateFeed feed)
+    /// <param name="locator">Where this install is, or <see langword="null"/> for Velopack's own reading of it: the suite's seam.</param>
+    public VelopackUpdateClient(UpdateFeed feed, IVelopackLocator? locator = null)
     {
         ArgumentNullException.ThrowIfNull(feed);
 
@@ -57,7 +60,8 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
             {
                 ExplicitChannel = feed.Channel,
                 AllowVersionDowngrade = true,
-            });
+            },
+            locator);
     }
 
     /// <inheritdoc />
@@ -156,6 +160,14 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
         // keyboard. restart: true, so Velopack starts BrowserAI again after the
         // apply, and after a failed one too, which is the only way a failure is
         // ever told. waitPid is this process, supplied by Velopack itself.
-        _manager.WaitExitThenApplyUpdates(asset, silent: true, restart: true, restartArgs: [.. restartArguments]);
+        //
+        // At Normal processor priority since 2026-12-26: the updater runs the hooks of the old
+        // and the new version, which Velopack ends after 15 s each and gives no priority of
+        // their own, and they take the updater's. The start it makes afterwards lowers itself.
+        _ = ProcessPriority.AtNormal(() =>
+        {
+            _manager.WaitExitThenApplyUpdates(asset, silent: true, restart: true, restartArgs: [.. restartArguments]);
+            return true;
+        });
     }
 }

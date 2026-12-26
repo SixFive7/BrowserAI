@@ -180,14 +180,15 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       ✅ **Done 2026-12-26**: Below Normal processor priority on every machine, by BrowserAI's own
       doing, whatever the program that starts it has, and Low disk priority as well for the
       browsers with their Node and for the downloads; and what it only opens for the person stays
-      at Normal, as do the installer's hooks. `LowPriorityTests` reads every process of a background
-      and of two clients' servers, with Chromium and Firefox open, and was seen red against the
-      build before it. **For his review**, the build's choices: the level, with the disk's
-      half for the browsers and the downloads alone, the hooks that keep Normal, a person's start
-      that ends a background only after 150 s and says after 10 s that it waits, the sign-in task
-      that keeps priority 5, and a job that is made without the limit, with a warning, where a
-      Windows refuses it. **Not measured**: how much longer a start takes on a machine that is
-      full, which only a machine under load can show, and a browser's whole first start at Low.
+      at Normal, as do the installer's hooks, an update's included. `LowPriorityTests` reads every
+      process of a background and of two clients' servers, with Chromium and Firefox open, and was
+      seen red against the build before it. **For his review**, the build's choices: the level,
+      with the disk's half for the browsers and the downloads alone, the hooks that keep Normal, a
+      person's start that ends a background only after 150 s, says after 10 s that it waits and
+      says so when no page came, the sign-in task that keeps priority 5, and a job that is made
+      without the limit, with a warning, where a Windows refuses it. **Not measured**: how much
+      longer a start takes on a machine that is full, which only a machine under load can show, and
+      a browser's whole first start at Low.
 
 ### Still open, and the maintainer's to choose
 

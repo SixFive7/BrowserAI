@@ -116,7 +116,7 @@ internal static partial class Program
     /// A relay that finds it running from its own install root answers at once with
     /// the update sentence (U2), found by its full image path and never by its name.
     /// </remarks>
-    public const string UpdaterFileName = "Update.exe";
+    public const string UpdaterFileName = BrowserProcesses.UpdaterFileName;
 
     /// <summary>
     /// The argument a client's registration starts the one executable with: serve
@@ -178,9 +178,10 @@ internal static partial class Program
     /// ⚠️ <b>Straight behind the hooks this process lowers itself, since 2026-12-26</b>
     /// (<see cref="ProcessPriority.Lower"/>): a background, a client's relay, a person's start
     /// and every other mode are at Below Normal processor priority whatever started this
-    /// process. <b>A hook keeps the priority the installer gave it</b>, and so does the
-    /// RegisterAI it starts: it lasts seconds, a person waits for it, and Velopack ends one
-    /// that takes longer than its 15 to 60 s. What a hook starts that lives on as BrowserAI is
+    /// process. <b>A hook keeps the priority the installer gave it</b>, an update's as well,
+    /// whose updater the background starts at Normal, and so does the RegisterAI it starts: it
+    /// lasts seconds, a person waits for it, and Velopack ends one that takes longer than its
+    /// 15 to 60 s. What a hook starts that lives on as BrowserAI is
     /// a process of its own and lowers itself here.
     /// </para>
     /// </remarks>

@@ -44,6 +44,9 @@ M:BrowserAI.App.Interop.ShellInterop.OpenUrlAsync(System.String);No test opens a
 M:BrowserAI.App.Interop.ShellInterop.OpenInExplorer(System.String);No test opens a real Explorer window. Hand the page a desktop that records the folder it was asked to open.
 M:BrowserAI.App.Interop.ShellInterop.HandOver(System.String,System.String);No test hands anything to the person's shell. The one call is the priority probe's, which hands over a copy of itself on a desktop nobody sees (added 2026-12-26).
 T:BrowserAI.App.Page.DesktopPageHost;No test uses the page's real desktop: every call it queues opens something on the person's screen. Hand the page a desktop that records what it was asked for.
+; Added 2026-12-26 with the boxes of a person's start: a box takes the foreground of the person at the machine and waits for them.
+M:BrowserAI.Interop.UserPrompt.TellAsync(System.String,System.String);No test shows a real box: it takes the person's foreground and waits for them. Hand PersonStartSettings a TellThePerson that records what it was asked to show.
+M:BrowserAI.Interop.UserPrompt.AskYesNoAsync(System.String,System.String);No test shows a real box. Same rule as TellAsync: hand the caller an answer of the arm's.
 ;
 ; NO TEST MAKES THE PRODUCT'S OWN TOAST SURFACE OR ITS ACTIVATOR'S REAL REGISTRATION.
 ; Added 2026-10-08 with the update toasts (T). WindowsToastSurface is the one type

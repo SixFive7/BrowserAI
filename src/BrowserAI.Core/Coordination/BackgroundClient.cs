@@ -23,7 +23,10 @@ internal enum BackgroundAnswerOutcome
     /// <summary>No background serves the pipe.</summary>
     NoBackground,
 
-    /// <summary>A background took the connection and did not answer within the bound: hung.</summary>
+    /// <summary>
+    /// A background serves the pipe and did not answer within the bound: it took the
+    /// connection and said nothing, or every place on its pipe stayed taken.
+    /// </summary>
     NoAnswer,
 }
 
@@ -62,8 +65,16 @@ internal sealed record BackgroundAnswer(BackgroundAnswerOutcome Outcome, string?
 /// <para>
 /// <b>One request, one answer, one connection</b>, in the JSON-RPC framing of the pipe
 /// (<see cref="BackgroundPipe"/>). The wait is bounded by the caller: a person's start
-/// waits <c>HandOutBound</c> and judges a background that did not answer within it hung
-/// (RESOLUTIONS 10).
+/// judges a background that did not answer within <c>PersonStart.DefaultHungBound</c> hung.
+/// <i>Corrected 2026-12-26 (previously "waits <c>HandOutBound</c> and judges a background
+/// that did not answer within it hung (RESOLUTIONS 10)").</i>
+/// </para>
+/// <para>
+/// <b>A pipe that stays busy for the whole bound is a background that does not answer</b>,
+/// since 2026-12-26 (previously it read as no background at all): the background makes the
+/// next place on its pipe itself, so one that hangs is met by the first to connect as a
+/// silence and by everybody after that as a busy pipe. The answer names no pid then, because
+/// there is no connection to read one from.
 /// </para>
 /// <para>
 /// ⚠️ <b>Asynchronous end to end since 2026-10-11</b>, the maintainer's decision 54, in his
@@ -119,9 +130,14 @@ internal static class BackgroundClient
 
             var left = deadline - Environment.TickCount64;
 
-            if (error is not NamedPipes.ErrorPipeBusy || left <= 0)
+            if (error is not NamedPipes.ErrorPipeBusy)
             {
                 return new BackgroundAnswer(BackgroundAnswerOutcome.NoBackground, null, new Win32Exception(error).Message, null);
+            }
+
+            if (left <= 0)
+            {
+                return Busy(bound);
             }
 
             // Every instance is busy, which lasts the instant between a connect and the
@@ -133,10 +149,16 @@ internal static class BackgroundClient
             }
             catch (OperationCanceledException)
             {
-                return new BackgroundAnswer(BackgroundAnswerOutcome.NoBackground, null, new Win32Exception(error).Message, null);
+                return Busy(bound);
             }
         }
     }
+
+    /// <summary>What a pipe that had no free place for the whole bound says.</summary>
+    /// <param name="bound">The bound.</param>
+    /// <returns>The answer.</returns>
+    private static BackgroundAnswer Busy(TimeSpan bound) =>
+        new(BackgroundAnswerOutcome.NoAnswer, null, string.Create(CultureInfo.InvariantCulture, $"No answer came within {bound.TotalSeconds:0} s, because every place on its pipe was taken."), null);
 
     private static async Task<BackgroundAnswer> ConverseAsync(SafeFileHandle handle, string method, string? parameters, TimeSpan bound, CancellationToken cancellationToken)
     {

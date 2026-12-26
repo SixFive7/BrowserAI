@@ -77,8 +77,8 @@ internal static partial class ShellInterop
     /// <remarks>
     /// <b>What opens is the person's own, and BrowserAI runs low since 2026-12-26</b>
     /// (<see cref="ProcessPriority"/>). Their browser, when it is not running, is started by
-    /// the shell as this process's child and would keep Below Normal and Low for as long as
-    /// they leave it open. <c>ShellExecuteW</c> returns once the shell has started what it
+    /// the shell as this process's child and would keep Below Normal for as long as they
+    /// leave it open. <c>ShellExecuteW</c> returns once the shell has started what it
     /// starts, so the child has its level before this process goes back down.
     /// </remarks>
     /// <param name="verb">The verb.</param>

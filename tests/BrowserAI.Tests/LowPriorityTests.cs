@@ -146,8 +146,14 @@ internal sealed class LowPriorityTests
     /// asked for.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>The second job is the control</b>: the same probe in a job without the limit gets
     /// what it asks for, so the first answer is the job's doing and not the probe's.
+    /// </para>
+    /// <para>
+    /// <b>The level is read from outside once the launch has returned</b>, because the launcher
+    /// sets the disk priority right after the start, and the probe raises itself only after that.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -157,10 +163,22 @@ internal sealed class LowPriorityTests
         using var held = JobObject.CreateKillOnCloseAtLowPriority(logger: null);
         using var free = JobObject.CreateKillOnClose();
 
-        await Assert.That(await ProbeSaysAsync(held, scratch.Path, "raise-priority"))
-            .IsEqualTo("start BelowNormal/Low, AboveNormal answered True BelowNormal, Normal answered True BelowNormal");
-        await Assert.That(await ProbeSaysAsync(free, scratch.Path, "raise-priority"))
+        await Assert.That(await raisedAsync(held, scratch.Path))
+            .IsEqualTo("started at BelowNormal/Low, AboveNormal answered True BelowNormal, Normal answered True BelowNormal");
+        await Assert.That(await raisedAsync(free, scratch.Path))
             .EndsWith("AboveNormal answered True AboveNormal, Normal answered True Normal");
+
+        static async Task<string> raisedAsync(JobObject job, string directory)
+        {
+            var report = Path.Combine(directory, $"raise-{Guid.NewGuid():N}.txt");
+
+            using var probe = await JobLauncher.Start(job, Probe, ["raise-priority", report], directory, PublishedSlice.InheritedEnvironment());
+
+            var started = PriorityProbe.Read(probe.Id);
+            await File.WriteAllTextAsync(report + ".go", "read");
+
+            return $"started at {started}, {await SaidAsync(probe, report)}";
+        }
     }
 
     /// <summary>
@@ -202,6 +220,37 @@ internal sealed class LowPriorityTests
         await Assert.That(await SaidAsync(caller, report)).IsEqualTo("before BelowNormal/Normal, accepted True, after BelowNormal/Normal");
         await Assert.That(await SaidAsync(null, opened)).IsEqualTo("Normal/Normal")
             .Because("what the shell starts for the person takes both levels from the process that asked it");
+    }
+
+    /// <summary>
+    /// Velopack's updater runs at Normal, and the background that starts it is low again
+    /// afterwards.
+    /// </summary>
+    /// <remarks>
+    /// <b>An update's hooks take the updater's class</b>: Velopack starts them with no priority
+    /// of their own, read at 1.2.161 (<c>process_win.rs</c>, <c>run_process</c>), and ends each
+    /// after 15 s. The updater here is a copy of the probe, started by Velopack's own code
+    /// through the product's client, and nothing is applied.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheUpdaterStartsAtNormalSoThatTheHooksOfAnUpdateDo()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("priority-updater");
+
+        var updater = await WithoutAConsoleAsync(await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "updater")));
+        var started = Path.Combine(scratch.Path, "updater.txt");
+        var report = Path.Combine(scratch.Path, "background.txt");
+        var environment = PublishedSlice.InheritedEnvironment();
+
+        environment[PriorityProbe.ReportVariable] = started;
+
+        using var job = JobObject.CreateKillOnClose();
+        using var background = await JobLauncher.Start(job, Probe, ["hand-over-update", updater, report], scratch.Path, environment);
+
+        await Assert.That(await SaidAsync(background, report)).IsEqualTo("before BelowNormal/Normal, after BelowNormal/Normal");
+        await Assert.That(await SaidAsync(null, started)).IsEqualTo("Normal/Normal")
+            .Because("the updater hands its own class to the hooks of the old and the new version");
     }
 
     /// <summary>

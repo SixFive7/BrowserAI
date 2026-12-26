@@ -25,7 +25,7 @@ internal enum BackgroundStopOutcome
     /// <summary>It was asked, and it had not ended when the bound ran out.</summary>
     StillRunning,
 
-    /// <summary>It took the connection and refused, or did not answer.</summary>
+    /// <summary>It refused, or it did not answer: also when every place on its pipe stayed taken.</summary>
     NotAsked,
 }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Globalization;
 using BrowserAI.App;
 using BrowserAI.Coordination;
@@ -38,6 +39,9 @@ internal sealed class PersonStartTests
 {
     /// <summary>The task every arm's start names.</summary>
     private const string TaskName = "BrowserAI.app.scratch sign-in person-start-tests";
+
+    /// <summary>The log every arm's start names in its last box.</summary>
+    private const string LogPath = @"X:\logs\browserai.log";
 
     /// <summary>The path every arm's start gives as its own: a checkout's, with a space in it, so the quoting shows.</summary>
     private const string Executable = @"C:\Users\someone\source\Browser AI\src\BrowserAI\bin\Debug\BrowserAI.exe";
@@ -408,7 +412,7 @@ internal sealed class PersonStartTests
         var hung = await ShowAsync(settings, page: null, logs);
 
         await Assert.That(hung).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
-        await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {pid}) took the connection and is judged hung: No answer came within 0 s.");
+        await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {pid}) is judged hung: No answer came within 0 s.");
         await Assert.That(Lines(logs, 6109)).IsEqualTo($"The hung background (pid {pid}) was not ended: pid {pid} could not be opened: Access is denied.");
         await Assert.That(string.Join(" | ", asked)).IsEqualTo(string.Create(CultureInfo.InvariantCulture, $"{pid} {created} {scratch.InstallRoot}"));
         await Assert.That(tasks.Events).IsEmpty();
@@ -581,9 +585,9 @@ internal sealed class PersonStartTests
             {
                 HandOutBound = PersonStart.LookInterval,
                 HungBound = Coordination.CoordinatorProtocol.HandOutBound,
-                TellThePerson = message =>
+                TellThePerson = (title, message) =>
                 {
-                    told.Enqueue(message);
+                    told.Enqueue($"{title}: {message}");
                     return Task.CompletedTask;
                 },
             };
@@ -591,8 +595,8 @@ internal sealed class PersonStartTests
 
             await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress))
                 .Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
-            await Assert.That(told.First()).IsEqualTo(PersonStart.SlowSentence(settings.HungBound, endsAHungOne: true))
-                .Because("the person was left with nothing on the screen for the whole wait");
+            await Assert.That(string.Join(" | ", told)).IsEqualTo($"{PersonStart.SlowTitle}: {PersonStart.SlowSentence(settings.HungBound, endsAHungOne: true)}")
+                .Because("the person sees one box while the start waits, and the page after it");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6108)).IsEqualTo(1).Because("the start did not judge the background hung");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6110)).IsEqualTo(1).Because("the start did not say it ended the hung background");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6109)).IsEqualTo(0);
@@ -646,7 +650,7 @@ internal sealed class PersonStartTests
             scratch.Settings(tasks) with
             {
                 HandOutBound = PersonStart.LookInterval,
-                TellThePerson = message =>
+                TellThePerson = (_, message) =>
                 {
                     told.Enqueue(message);
                     background.Verbs.Release();
@@ -666,13 +670,175 @@ internal sealed class PersonStartTests
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
             + "\n\nIf there is no answer within 150 seconds of your click, BrowserAI is restarted, which closes every browser it drives.");
-        await Assert.That(Lines(logs, 6114)).IsEqualTo("The background took the connection and has not answered within 0.1 s. This start goes on waiting, up to 150 s, and opens the page when it answers.");
+        await Assert.That(Lines(logs, 6114)).IsEqualTo("The background has not answered within 0.1 s. This start goes on waiting, up to 150 s, and opens the page when it answers.");
         await Assert.That(logs.Records.Count(line => line.EventId.Id is 6108)).IsEqualTo(0);
         await Assert.That(ended).IsEmpty();
         await Assert.That(tasks.Events).IsEmpty();
         await Assert.That(background.Verbs.Stops).IsEqualTo(0);
         await Assert.That(background.Verbs.Pages.Count).IsEqualTo(1).Because("the question stays open, and is not asked again of a background that has it");
         await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(record)).IsTrue();
+    }
+
+    /// <summary>
+    /// A hung background whose pipe another process holds is ended like any other hung one, by
+    /// the pid its record names.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-26</b>: the background makes the next place on its pipe itself, so once
+    /// it hangs the first to connect, a new conversation's relay for one, has the last place and
+    /// every later start finds the pipe busy. That read as no background at all, so nothing was
+    /// ended, the task was asked for one it could not start, and the person waited twice for
+    /// nothing.
+    /// </para>
+    /// <para>
+    /// <b>The stand-in is a process of its own under the scratch install</b>, as in the arm
+    /// above, and the place on its pipe is taken by this process before the start asks. The
+    /// task is there and the run is refused, so the arm ends at the run.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AHungBackgroundWhosePipeAnotherHoldsIsEndedAsWell()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-hung-busy");
+        using var scope = new JobObjectScope();
+
+        var standInImage = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.InstallRoot, "current"));
+        var ready = Path.Combine(scratch.DataRoot, "stand-in.ready");
+
+        var standIn = await scope.LaunchAsync(standInImage, scratch.DataRoot, "background-standin", scratch.PipeName, scratch.RecordPath, ready, "0");
+
+        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
+        await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
+
+        using var another = NamedPipes.OpenClient(scratch.PipeName, out var error);
+
+        await Assert.That(another.IsInvalid).IsFalse().Because($"the place on the pipe was not taken: error {error}");
+
+        var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's task does not start anything.") };
+        using var logs = new CapturingLoggerProvider();
+
+        var shown = await ShowAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
+
+        await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {standIn.Id}) is judged hung: No answer came within 0 s, because every place on its pipe was taken.");
+        await Assert.That(Lines(logs, 6110)).IsEqualTo($"The hung background (pid {standIn.Id}) was ended, its record cleared, and a new one is started through the task.");
+        await Assert.That(await standIn.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+        await Assert.That(File.Exists(scratch.RecordPath)).IsFalse();
+        await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
+        await Assert.That(shown).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+    }
+
+    /// <summary>
+    /// A start shows one box however often it waits, promises a restart only where there is an
+    /// install to start one from, and says in a last box that no page came.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>: the box went with the process when the wait came to nothing, so
+    /// the page it promised did not come and nothing said so; a second wait put a second box
+    /// over it; and a build that is not installed promised a restart it cannot make. The end of
+    /// the hung background is the suite's word and not a deed, so the same silent background
+    /// meets the start twice.
+    /// </remarks>
+    /// <param name="installed">Whether the start belongs to an install.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AStartShowsOneBoxAndALastOneWhenNoPageCame(bool installed)
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-boxes");
+        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
+
+        await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+
+        var told = new ConcurrentQueue<string>();
+        var closed = new ConcurrentQueue<string>();
+        var tasks = new ScriptedLogonTasks();
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        using var logs = new CapturingLoggerProvider();
+
+        var settings = scratch.Settings(tasks) with
+        {
+            InstallRoot = installed ? scratch.InstallRoot : null,
+            HandOutBound = PersonStart.LookInterval,
+            HungBound = PersonStart.LookInterval * 10,
+            EndProcess = static (_, _, _) => null,
+
+            // A box that a person closes a moment later: the start waits for the last one,
+            // because its process ends after it.
+            TellThePerson = async (title, message) =>
+            {
+                told.Enqueue($"{title}: {message}");
+                await Task.Delay(PersonStart.LookInterval);
+                closed.Enqueue(title);
+            },
+        };
+
+        var shown = await ShowAsync(settings, page: null, logs);
+
+        await Assert.That(shown).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(closed).Contains(PersonStart.NoPageTitle).Because("the last box would go with the process before anybody has read it");
+        await Assert.That(string.Join(" | ", told)).IsEqualTo(
+            "BrowserAI has not answered yet: BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
+            + (installed ? "\n\nIf there is no answer within 1 seconds of your click, BrowserAI is restarted, which closes every browser it drives." : string.Empty)
+            + $" | BrowserAI could not open its page: BrowserAI could not open its page, and its log says why:\n\n{LogPath}");
+        await Assert.That(logs.Records.Count(record => record.EventId.Id is 6114)).IsEqualTo(installed ? 2 : 1).Because("an installed start waits a second time, for the background the task was asked for");
+        await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo(installed ? $"run {TaskName} {PersonStart.StartedByPerson}" : string.Empty);
+    }
+
+    /// <summary>
+    /// A start that finds this install's updater running starts no background until it has
+    /// gone, and one that cannot tell goes on.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>: a background that leaves for an update closes the connection a
+    /// start waits on, and the start then asked the task for a new one, in the moments before
+    /// the updater ends whatever runs under the install root. It would have been ended with no
+    /// clean end in its record, which a relay reads as a crash. It waits and does not give up,
+    /// because Velopack's stub starts BrowserAI through the same program.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AStartDuringAnUpdateStartsNoBackground()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-update");
+
+        var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's task does not start anything.") };
+        using var logs = new CapturingLoggerProvider();
+
+        var updating = await ShowAsync(scratch.Settings(tasks) with { FindUpdater = static _ => new MemoryStream(), StartBound = TimeSpan.FromSeconds(1) }, page: null, logs);
+
+        await Assert.That(updating).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(tasks.Events).IsEmpty().Because("the updater would have ended the background the task started");
+        await Assert.That(Lines(logs, 6115)).IsEqualTo("BrowserAI's updater is running, so this start waits up to 1 s for it to end before it starts a background.");
+        await Assert.That(Lines(logs, 6117)).IsEqualTo("BrowserAI's updater still runs after 1 s, so this start opens no page and starts no background. BrowserAI starts again by itself once an update is installed.");
+
+        // One that is gone at the third look, as the one behind Velopack's stub is.
+        var looked = new ConcurrentQueue<string>();
+
+        _ = await ShowAsync(
+            scratch.Settings(tasks) with
+            {
+                FindUpdater = root =>
+                {
+                    looked.Enqueue(root);
+                    return looked.Count < 3 ? new MemoryStream() : null;
+                },
+            },
+            page: null,
+            logs);
+
+        await Assert.That(string.Join(" | ", looked)).IsEqualTo($"{scratch.InstallRoot} | {scratch.InstallRoot} | {scratch.InstallRoot}");
+        await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
+        tasks.Events.Clear();
+
+        _ = await ShowAsync(scratch.Settings(tasks) with { FindUpdater = static _ => throw new Win32Exception(5) }, page: null, logs);
+
+        await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
+        await Assert.That(Lines(logs, 6116)).IsEqualTo("This start could not check whether BrowserAI's updater is running, so it goes on as if it is not.");
     }
 
     /// <summary>
@@ -719,7 +885,7 @@ internal sealed class PersonStartTests
                     HandOutBound = PersonStart.LookInterval,
 
                     // The stand-in ends when its standard input closes, with the question open.
-                    TellThePerson = async _ => await standIn.StandardInput.DisposeAsync(),
+                    TellThePerson = async (_, _) => await standIn.StandardInput.DisposeAsync(),
                 },
                 page: null,
                 logs);
@@ -828,6 +994,7 @@ internal sealed class PersonStartTests
 
             // Nobody is told anything unless an arm says how: a box would be on the person's screen.
             TellThePerson = null,
+            LogPath = LogPath,
         };
 
         /// <inheritdoc />

@@ -361,8 +361,7 @@ internal sealed record BackgroundFinderSettings
     public Func<string, Task<ScheduledTaskReading>> ReadTask { get; init; } = ScheduledTasks.StateOfAsync;
 
     /// <summary>Finds this install's updater by its full image path: the suite's seam.</summary>
-    public Func<string, IDisposable?> FindUpdater { get; init; } =
-        static installRoot => BrowserProcesses.FirstRunning(Path.Combine(installRoot, Program.UpdaterFileName));
+    public Func<string, IDisposable?> FindUpdater { get; init; } = BrowserProcesses.RunningUpdaterOf;
 }
 
 /// <summary>Source-generated log messages for <see cref="BackgroundFinder"/>.</summary>

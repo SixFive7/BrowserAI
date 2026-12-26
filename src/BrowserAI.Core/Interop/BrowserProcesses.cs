@@ -188,6 +188,15 @@ internal static partial class BrowserProcesses
         return new StrayScan(candidates, enumerated, opened, spellings);
     }
 
+    /// <summary>The file name Velopack gives its updater, directly under the install root.</summary>
+    public const string UpdaterFileName = "Update.exe";
+
+    /// <summary>One install's updater, while it runs: found by its full image path and never by its name.</summary>
+    /// <param name="installRoot">The install root it lies in.</param>
+    /// <returns>The updater, or <see langword="null"/> when it does not run. The caller owns it.</returns>
+    /// <exception cref="Win32Exception">The process list could not be read at all.</exception>
+    public static WatchedProcess? RunningUpdaterOf(string installRoot) => FirstRunning(Path.Combine(installRoot, UpdaterFileName));
+
     /// <summary>
     /// The first live process running <b>exactly</b> one executable, held open
     /// for waiting on and for nothing else.

@@ -98,13 +98,14 @@ internal static class ProcessBounds
 
     /// <summary>
     /// How long a person's start waits for a background the task started to open its
-    /// pipe: 30 s. The value of <c>PersonStart.DefaultStartBound</c>.
+    /// pipe, and before that for BrowserAI's updater to end where it runs: 30 s. The value of
+    /// <c>PersonStart.DefaultStartBound</c>.
     /// </summary>
     public static TimeSpan PersonStartBound { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How long a background that took a person's start's question may leave it unanswered
-    /// before that start judges it hung and ends it: 150 s, <see cref="ClientLimits.StricterToolCall"/>
+    /// How long a background may leave a person's start's question unanswered, or its pipe
+    /// taken, before that start judges it hung and ends it: 150 s, <see cref="ClientLimits.StricterToolCall"/>
     /// halved. The value of <c>PersonStart.DefaultHungBound</c>.
     /// </summary>
     /// <remarks>

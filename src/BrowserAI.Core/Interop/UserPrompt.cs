@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// The one question BrowserAI ever asks a human, the two notices it ever shows, and the
+/// The one question BrowserAI ever asks a human, the few notices it ever shows, and the
 /// only channel it has for them.
 /// </summary>
 /// <remarks>
@@ -15,8 +15,9 @@ namespace BrowserAI.Interop;
 /// (<c>Registration.DataRootDisposal</c>) asks whether the data root should go with the
 /// program; since 2026-10-10 a person's start of a shipping copy outside the
 /// standard folder says why nothing was set up (<see cref="TellAsync"/>, the maintainer's 21);
-/// and since 2026-12-26 a person's start says that the background has not answered yet
-/// (<c>App.PersonStart</c>), the build's choice, for the maintainer's review.
+/// and since 2026-12-26 a person's start says that the background has not answered yet, and
+/// after that that no page came (<c>App.PersonStart</c>), the build's choice, for the
+/// maintainer's review.
 /// Nothing on the serving path may reach this: a dialog from a background MCP server is
 /// an invisible hang, which is the whole reason <c>Runtime.BrowserConfiguration</c>
 /// refuses the browser features that prompt. <i>Corrected 2026-10-10 (previously "There

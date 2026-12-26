@@ -1199,7 +1199,7 @@ review corrected, a person's start's 6102, 6104, 6106 to 6109, 6112 and 6113 and
 sentence the hooks' sign-in task step reports when it fails, are held word for word up to
 any reason Windows supplies, in `PersonStartTests` and `SignInTaskTests`. They are read
 through the formatter the product's own log uses, which is what printed a `TimeSpan` as
-`00:00:30` and a missing code as `(null)`. *6114, added 2026-12-26, is held the
+`00:00:30` and a missing code as `(null)`. *6114 to 6117, added 2026-12-26, are held the
 same way.* Three cases cannot be provoked the way a person's start or a hook meets them:
 
 | What | How the suite reaches it |

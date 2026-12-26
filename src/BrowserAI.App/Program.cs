@@ -312,7 +312,8 @@ internal static class Program
                 StartedBy = firstRun ? PersonStart.StartedByTheInstaller : PersonStart.StartedByPerson,
 
                 // A start that writes the address to a file is the suite's, and nobody watches it.
-                TellThePerson = writeAddress is null ? static message => UserPrompt.TellAsync(PersonStart.SlowTitle, message) : null,
+                TellThePerson = writeAddress is null ? UserPrompt.TellAsync : null,
+                LogPath = log.CurrentFile ?? paths.LogDirectory,
             },
             page,
             logger).ConfigureAwait(false);

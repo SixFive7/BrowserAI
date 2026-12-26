@@ -35,8 +35,8 @@ namespace BrowserAI.Interop;
 /// ([kb](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26)).
 /// Every BrowserAI process but an installer's hook lowers its processor priority before it
 /// does any work (<see cref="Lower"/>), so it holds whatever started it: a client at Normal,
-/// the Task Scheduler, the installer. What it starts inherits that, which is how the updater
-/// and the background's RegisterAI get it. A child tree goes into a job of the product's
+/// the Task Scheduler, the installer. What it starts inherits that, which is how the
+/// background's RegisterAI gets it. A child tree goes into a job of the product's
 /// (<see cref="JobObject.CreateKillOnCloseAtLowPriority"/>), which holds the class of a member
 /// that raises itself, as Chromium's GPU process does, and whose child
 /// <see cref="JobLauncher"/> gives Low disk priority right after the start
@@ -46,7 +46,8 @@ namespace BrowserAI.Interop;
 /// <para>
 /// <b>What BrowserAI only opens for the person keeps Normal</b> (<see cref="AtNormal"/>):
 /// their browser and a folder are theirs, and the shell starts a browser that is not
-/// running as this process's child.
+/// running as this process's child. <b>So does Velopack's updater</b>, which runs the hooks
+/// of an update and hands them its own class.
 /// </para>
 /// <para>
 /// <b>Never a raise.</b> A start that already has a lower level, <c>start /low</c> for
@@ -159,19 +160,22 @@ internal static partial class ProcessPriority
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>For a call that hands something to the person's shell, and nothing else.</b> The
-    /// shell starts a browser that is not running yet as this process's child, and the child
-    /// takes its class from this process at that moment. This process's disk priority was
-    /// never lowered, so there is nothing of it to put right.
+    /// <b>For two calls, and nothing else</b>: the one that hands something to the person's
+    /// shell, which starts a browser that is not running yet as this process's child, and the
+    /// one that starts Velopack's updater, whose hooks are timed and waited for
+    /// (<see cref="Updates.VelopackUpdateClient"/>). The child takes its class from this process
+    /// at that moment. This process's disk priority was never lowered, so there is nothing of
+    /// it to put right.
     /// </para>
     /// <para>
     /// <b>It is the whole process that goes up, for as long as the call takes</b>, because
     /// Windows has no call that gives another process's child a level. What this process
     /// starts on another thread in the same moment would take Normal, except a browser, whose
     /// job holds the class; and a shell that does not return leaves the process there. In an
-    /// installed BrowserAI every hand-off is made by a process that starts nothing else, a
-    /// person's start or a folder link's; one that is not installed has no folder links, and
-    /// its background opens the folder itself.
+    /// installed BrowserAI every hand-off is made by a process that starts nothing else: a
+    /// person's start, a folder link's, or a background that has closed its sessions for an
+    /// update. One that is not installed has no folder links, and its background opens the
+    /// folder itself.
     /// </para>
     /// </remarks>
     /// <typeparam name="T">What the call answers.</typeparam>

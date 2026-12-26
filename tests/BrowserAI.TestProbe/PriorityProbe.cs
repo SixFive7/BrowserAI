@@ -6,7 +6,10 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using BrowserAI.App.Interop;
 using BrowserAI.Interop;
+using BrowserAI.Updates;
 using Microsoft.Win32.SafeHandles;
+using Velopack;
+using Velopack.Locators;
 
 namespace BrowserAI.TestProbe;
 
@@ -159,7 +162,7 @@ internal static partial class PriorityProbe
 
     /// <summary>
     /// The variable that names the report of a probe started with no argument, which is how
-    /// the shell starts a program it is handed.
+    /// the shell starts a program it is handed, or with Velopack's for its updater.
     /// </summary>
     public const string ReportVariable = "PRIORITY_PROBE_REPORT";
 
@@ -168,17 +171,24 @@ internal static partial class PriorityProbe
     /// <returns>Zero.</returns>
     public static Task<int> TellAsync(string reportPath) => ReportAsync(reportPath, Own().ToString());
 
-    /// <summary>Asks for higher classes, one after the other, and writes what it had after each.</summary>
-    /// <param name="reportPath">Where it goes, one line per moment.</param>
+    /// <summary>
+    /// Waits until the arm has read its level from outside, then asks for higher classes, one
+    /// after the other, and writes what it had after each.
+    /// </summary>
+    /// <param name="reportPath">Where it goes; the same path with <c>.go</c> behind it is the arm's word that it has read.</param>
     /// <returns>Zero.</returns>
-    public static Task<int> RaiseAsync(string reportPath)
+    public static async Task<int> RaiseAsync(string reportPath)
     {
-        var start = Own();
+        while (!File.Exists(reportPath + ".go"))
+        {
+            await Task.Delay(25);
+        }
+
         var above = AskForClass(AboveNormal);
         var aboveLevel = Own();
         var normal = AskForClass(Normal);
 
-        return ReportAsync(reportPath, $"start {start}, AboveNormal answered {above} {NameOf(aboveLevel.PriorityClass)}, Normal answered {normal} {NameOf(Own().PriorityClass)}");
+        return await ReportAsync(reportPath, $"AboveNormal answered {above} {NameOf(aboveLevel.PriorityClass)}, Normal answered {normal} {NameOf(Own().PriorityClass)}");
     }
 
     /// <summary>
@@ -235,6 +245,34 @@ internal static partial class PriorityProbe
 #pragma warning restore RS0030
 
         return await ReportAsync(reportPath, $"before {before}, accepted {accepted}, after {Own()}");
+    }
+
+    /// <summary>
+    /// Lowers itself as every BrowserAI does and hands an update to Velopack's updater through
+    /// the product's own client, with a program of the suite's in the updater's place.
+    /// </summary>
+    /// <remarks>
+    /// <b>Velopack's own code makes the start</b>, with no window, and what it starts here is a
+    /// copy of this probe that writes its level and ends: nothing is applied. The locator is
+    /// Velopack's own for tests, which starts a program the way its real one does.
+    /// </remarks>
+    /// <param name="updater">The program in the updater's place.</param>
+    /// <param name="reportPath">Where this process's levels before and after go.</param>
+    /// <returns>Zero.</returns>
+    public static Task<int> HandOverAnUpdateAsync(string updater, string reportPath)
+    {
+        BecomeNormal();
+        ProcessPriority.Lower();
+
+        var before = Own();
+        var folder = Path.GetDirectoryName(updater)!;
+        var asset = new VelopackAsset { PackageId = "BrowserAI.app.scratch", Version = SemanticVersion.Parse("9.9.9"), FileName = "none.nupkg" };
+
+        new VelopackUpdateClient(UpdateFeed.Create("https://example.invalid/feed"), new TestVelopackLocator("BrowserAI.app.scratch", "1.0.0", folder, folder, folder, updater)).ApplyAndRestartAfterThisProcessExits(
+            new UpdateCandidate { Version = "9.9.9", IsDowngrade = false, DeltaCount = 0, FullPackageSize = 0, PackId = "BrowserAI.app.scratch", Native = asset },
+            []);
+
+        return ReportAsync(reportPath, $"before {before}, after {Own()}");
     }
 
     private static async Task<int> ReportAsync(string reportPath, string text)

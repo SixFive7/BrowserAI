@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using BrowserAI.Coordination;
@@ -60,13 +61,20 @@ internal sealed record PersonStartSettings
     public TimeSpan HungBound { get; init; } = PersonStart.DefaultHungBound;
 
     /// <summary>
-    /// Tells the person that BrowserAI has not answered yet, after <see cref="HandOutBound"/>,
-    /// or <see langword="null"/> for a start nobody is watching. What it returns is not waited
-    /// for: the box stands until the person closes it or this process ends.
+    /// Shows the person a box with a title and a text, and completes once it is closed; or
+    /// <see langword="null"/> for a start nobody is watching. It is asked at most twice: after
+    /// <see cref="HandOutBound"/> that BrowserAI has not answered yet, which is not waited
+    /// for, and, after that box alone, that no page came, which is.
     /// </summary>
-    public required Func<string, Task>? TellThePerson { get; init; }
+    public required Func<string, string, Task>? TellThePerson { get; init; }
 
-    /// <summary>How long a background the task started has to open its pipe.</summary>
+    /// <summary>The log this start writes to, for the box that says no page came.</summary>
+    public required string LogPath { get; init; }
+
+    /// <summary>Finds this install's updater by its full image path, while it runs: the suite's seam.</summary>
+    public Func<string, IDisposable?> FindUpdater { get; init; } = BrowserProcesses.RunningUpdaterOf;
+
+    /// <summary>How long a background the task started has to open its pipe, and how long the updater is waited for before the task is asked.</summary>
     public TimeSpan StartBound { get; init; } = PersonStart.DefaultStartBound;
 
     /// <summary>What the task's <c>$(Arg0)</c> carries for this start, which the background's first tab reads as its occasion.</summary>
@@ -115,7 +123,14 @@ internal sealed record PersonStartSettings
 /// processor or the disk looks like one that hangs, and since that day it runs below every
 /// program at Normal. After <see cref="PersonStartSettings.HandOutBound"/> the person is told
 /// that it has not answered yet, and the question stays open: the page opens the moment it is
-/// answered.
+/// answered. A start shows that box once, however often it waits, and one that showed it and
+/// gets no page says so in a last one.
+/// </para>
+/// <para>
+/// ⚠️ <b>While this install's updater runs no background is started</b>, since 2026-12-26
+/// (<see cref="PersonStartSettings.FindUpdater"/>): during an update the old one has left for
+/// it, the updater ends whatever runs under the install root, and the start it makes afterwards
+/// asks for the new one.
 /// </para>
 /// </remarks>
 internal static partial class PersonStart
@@ -134,6 +149,9 @@ internal static partial class PersonStart
 
     /// <summary>The title of the box a person meets when BrowserAI has not answered their start yet.</summary>
     public const string SlowTitle = "BrowserAI has not answered yet";
+
+    /// <summary>The title of the box a person meets when that wait came to no page.</summary>
+    public const string NoPageTitle = "BrowserAI could not open its page";
 
     /// <summary>How often the pipe is looked for while it waits.</summary>
     public static TimeSpan LookInterval { get; } = ProcessBounds.PersonStartLookInterval;
@@ -157,8 +175,21 @@ internal static partial class PersonStart
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(logger);
 
+        var box = new WaitingBox(settings, logger);
+        var shown = await ShowAsync(settings, page, box, logger).ConfigureAwait(false);
+
+        if (shown.Outcome is not PersonStartOutcome.Shown)
+        {
+            await box.SayThatNoPageCameAsync().ConfigureAwait(false);
+        }
+
+        return shown;
+    }
+
+    private static async Task<(PersonStartOutcome Outcome, string? Address)> ShowAsync(PersonStartSettings settings, string? page, WaitingBox box, ILogger logger)
+    {
         var parameters = page is { Length: > 0 } named ? $"{{\"page\":\"{JsonEncodedText.Encode(named)}\"}}" : null;
-        var answer = await AskForThePageAsync(settings, parameters, endsAHungOne: true, logger).ConfigureAwait(false);
+        var answer = await AskForThePageAsync(settings, parameters, box, endsAHungOne: settings.InstallRoot is not null).ConfigureAwait(false);
 
         switch (answer.Outcome)
         {
@@ -182,7 +213,7 @@ internal static partial class PersonStart
                 break;
         }
 
-        return await StartThroughTheTaskAsync(settings, parameters, logger).ConfigureAwait(false);
+        return await StartThroughTheTaskAsync(settings, parameters, box, logger).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -198,15 +229,15 @@ internal static partial class PersonStart
     /// </remarks>
     /// <param name="settings">Where the background is.</param>
     /// <param name="parameters">The question's parameters.</param>
+    /// <param name="box">Tells the person.</param>
     /// <param name="endsAHungOne">Whether a background that stays silent is then ended, for what the person is told.</param>
-    /// <param name="logger">Where it reports.</param>
     /// <returns>What came back: <see cref="BackgroundAnswerOutcome.NoAnswer"/> only once the whole bound has passed.</returns>
-    private static async Task<BackgroundAnswer> AskForThePageAsync(PersonStartSettings settings, string? parameters, bool endsAHungOne, ILogger logger)
+    private static async Task<BackgroundAnswer> AskForThePageAsync(PersonStartSettings settings, string? parameters, WaitingBox box, bool endsAHungOne)
     {
         var deadline = Environment.TickCount64 + (long)settings.HungBound.TotalMilliseconds;
 
         using var over = new CancellationTokenSource();
-        var telling = TellWhenItTakesLongAsync(settings, endsAHungOne, logger, over.Token);
+        var telling = box.TellWhenItTakesLongAsync(endsAHungOne, over.Token);
 
         try
         {
@@ -233,29 +264,55 @@ internal static partial class PersonStart
         }
     }
 
-    /// <summary>Tells the person after a while that the background has not answered, unless it has.</summary>
-    /// <param name="settings">How long that is, and how the person is told.</param>
-    /// <param name="endsAHungOne">Whether a background that stays silent is then ended.</param>
+    /// <summary>What one start shows the person: one box while it waits, and a last one when no page came.</summary>
+    /// <param name="settings">How the person is told, and after how long.</param>
     /// <param name="logger">Where it reports.</param>
-    /// <param name="over">Ends the wait: the question has come out.</param>
-    /// <returns>A task that ends once the person is being told, or need not be.</returns>
-    private static async Task TellWhenItTakesLongAsync(PersonStartSettings settings, bool endsAHungOne, ILogger logger, CancellationToken over)
+    private sealed class WaitingBox(PersonStartSettings settings, ILogger logger)
     {
-        try
+        private bool _shown;
+
+        /// <summary>Tells the person after a while that the background has not answered, unless it has.</summary>
+        /// <param name="endsAHungOne">Whether a background that stays silent is then ended.</param>
+        /// <param name="over">Ends the wait: the question has come out.</param>
+        /// <returns>A task that ends once the person is being told, or need not be.</returns>
+        public async Task TellWhenItTakesLongAsync(bool endsAHungOne, CancellationToken over)
         {
-            await Task.Delay(settings.HandOutBound, over).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
+            try
+            {
+                await Task.Delay(settings.HandOutBound, over).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            PersonStartLog.StillWaiting(logger, settings.HandOutBound.TotalSeconds, settings.HungBound.TotalSeconds);
+
+            if (_shown || settings.TellThePerson is not { } tell)
+            {
+                return;
+            }
+
+            _shown = true;
+
+            // Not waited for: the page opens when the answer comes, and the box goes with this
+            // process, whoever is first.
+            _ = tell(SlowTitle, SlowSentence(settings.HungBound, endsAHungOne));
         }
 
-        PersonStartLog.StillWaiting(logger, settings.HandOutBound.TotalSeconds, settings.HungBound.TotalSeconds);
-
-        // Not waited for: the page opens when the answer comes, and the box goes with this
-        // process, whoever is first.
-        _ = settings.TellThePerson?.Invoke(SlowSentence(settings.HungBound, endsAHungOne));
+        /// <summary>
+        /// Says that no page came, to a person who was told that it would, and waits until the
+        /// box is closed, because this process ends after it and takes both boxes along.
+        /// </summary>
+        /// <returns>The box, or nothing for a start that showed none.</returns>
+        public Task SayThatNoPageCameAsync() =>
+            _shown && settings.TellThePerson is { } tell ? tell(NoPageTitle, NoPageSentence(settings.LogPath)) : Task.CompletedTask;
     }
+
+    /// <summary>What a person who was told to wait is told when no page came.</summary>
+    /// <param name="logPath">The log.</param>
+    /// <returns>The sentence.</returns>
+    internal static string NoPageSentence(string logPath) => $"BrowserAI could not open its page, and its log says why:\n\n{logPath}";
 
     /// <summary>What the person is told while the background has not answered.</summary>
     /// <param name="hungBound">How long it has before it is judged hung.</param>
@@ -270,7 +327,7 @@ internal static partial class PersonStart
             : Waiting;
     }
 
-    private static async Task<(PersonStartOutcome Outcome, string? Address)> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, ILogger logger)
+    private static async Task<(PersonStartOutcome Outcome, string? Address)> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, WaitingBox box, ILogger logger)
     {
         if (settings.InstallRoot is not { } installRoot)
         {
@@ -285,6 +342,11 @@ internal static partial class PersonStart
             // (previously this took the not-installed line above, which told the person
             // the build is not installed), the texts review's #166.
             PersonStartLog.NoTaskName(logger, installRoot);
+            return (PersonStartOutcome.NotShown, null);
+        }
+
+        if (!await TheUpdaterHasGoneAsync(settings, installRoot, logger).ConfigureAwait(false))
+        {
             return (PersonStartOutcome.NotShown, null);
         }
 
@@ -332,7 +394,7 @@ internal static partial class PersonStart
 
         while (Environment.TickCount64 < deadline)
         {
-            var answer = await AskForThePageAsync(settings, parameters, endsAHungOne: false, logger).ConfigureAwait(false);
+            var answer = await AskForThePageAsync(settings, parameters, box, endsAHungOne: false).ConfigureAwait(false);
 
             switch (answer.Outcome)
             {
@@ -355,6 +417,58 @@ internal static partial class PersonStart
         // TimeSpan itself, which a log line prints as 00:00:30), the texts review's #170.
         PersonStartLog.NoPipeInTime(logger, taskName, settings.StartBound.TotalSeconds);
         return (PersonStartOutcome.NotShown, null);
+    }
+
+    /// <summary>Waits until this install's updater does not run, for <see cref="PersonStartSettings.StartBound"/> at most.</summary>
+    /// <remarks>
+    /// <b>Waited for, because it runs for two reasons that look alike.</b> It installs an
+    /// update, from the moment the background hands it one until it has started BrowserAI
+    /// again. And Velopack's stub in the install root starts BrowserAI through it
+    /// (<c>Update.exe start</c>), where it is gone a moment later and the person wants a page.
+    /// A start that waits through an update is ended by the updater with everything else under
+    /// the install root, or opens its page afterwards.
+    /// </remarks>
+    /// <param name="settings">How it is looked for.</param>
+    /// <param name="installRoot">The install root it lies in.</param>
+    /// <param name="logger">Where it reports.</param>
+    /// <returns><see langword="false"/> when it still runs once the bound has passed.</returns>
+    private static async Task<bool> TheUpdaterHasGoneAsync(PersonStartSettings settings, string installRoot, ILogger logger)
+    {
+        var deadline = Environment.TickCount64 + (long)settings.StartBound.TotalMilliseconds;
+        var waiting = false;
+
+        while (TheUpdaterRuns(settings, installRoot, logger))
+        {
+            if (!waiting)
+            {
+                waiting = true;
+                PersonStartLog.WaitsForTheUpdater(logger, settings.StartBound.TotalSeconds);
+            }
+
+            if (Environment.TickCount64 >= deadline)
+            {
+                PersonStartLog.UpdaterStillRuns(logger, settings.StartBound.TotalSeconds);
+                return false;
+            }
+
+            await Task.Delay(LookInterval).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private static bool TheUpdaterRuns(PersonStartSettings settings, string installRoot, ILogger logger)
+    {
+        try
+        {
+            using var updater = settings.FindUpdater(installRoot);
+            return updater is not null;
+        }
+        catch (Win32Exception failure)
+        {
+            PersonStartLog.UpdaterNotChecked(logger, failure);
+            return false;
+        }
     }
 
     private static async Task ClearARecordedCrashAsync(PersonStartSettings settings, ILogger logger)
@@ -390,13 +504,18 @@ internal static partial class PersonStart
 
     private static async Task<bool> EndTheHungBackgroundAsync(PersonStartSettings settings, int? processId, string? why, ILogger logger)
     {
-        PersonStartLog.Hung(logger, processId ?? 0, Clause(why ?? "no reason given"));
+        var record = await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
 
-        if (processId is not { } pid
-            || await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false) is not { } record
-            || record.ProcessId != pid)
+        // A pipe that stayed busy gave no connection to read a pid from, and the record has it.
+        // What the record names is verified below like any other: its creation time, and its
+        // image under the install root.
+        var asked = processId ?? record?.ProcessId;
+
+        PersonStartLog.Hung(logger, asked ?? 0, Clause(why ?? "no reason given"));
+
+        if (record is null || asked is not { } pid || record.ProcessId != pid)
         {
-            PersonStartLog.HungNotEnded(logger, processId ?? 0, "its pid is not the one the background's record names, so it is not known to be BrowserAI's");
+            PersonStartLog.HungNotEnded(logger, asked ?? 0, "its pid is not the one the background's record names, so it is not known to be BrowserAI's");
             return false;
         }
 
@@ -493,7 +612,10 @@ internal static partial class PersonStartLog
     // The texts polish, 2026-10-10, pages #214 and #217 (previously "took the connection
     // and did not answer: {Why}. This start judges it hung." and "... did not answer
     // either: {Why}"): the reason says how it did not answer.
-    [LoggerMessage(EventId = 6108, Level = LogLevel.Warning, Message = "The background (pid {ProcessId}) took the connection and is judged hung: {Why}.")]
+    //
+    // Corrected 2026-12-26 (previously "took the connection and is judged hung"): one whose
+    // pipe stayed busy took none.
+    [LoggerMessage(EventId = 6108, Level = LogLevel.Warning, Message = "The background (pid {ProcessId}) is judged hung: {Why}.")]
     public static partial void Hung(ILogger logger, int processId, string why);
 
     // As 6108, the texts review's #173: three of the reasons BrowserProcesses gives for a
@@ -504,7 +626,8 @@ internal static partial class PersonStartLog
     [LoggerMessage(EventId = 6110, Level = LogLevel.Warning, Message = "The hung background (pid {ProcessId}) was ended, its record cleared, and a new one is started through the task.")]
     public static partial void HungEnded(ILogger logger, int processId);
 
-    [LoggerMessage(EventId = 6111, Level = LogLevel.Error, Message = "The background the task started took the connection and is judged hung too: {Why}")]
+    // Corrected 2026-12-26, as 6108 (previously "took the connection and is judged hung too").
+    [LoggerMessage(EventId = 6111, Level = LogLevel.Error, Message = "The background the task started is judged hung too: {Why}")]
     public static partial void NewBackgroundHung(ILogger logger, string why);
 
     // Added 2026-10-10, the texts review's #166: an installed build whose pack id is
@@ -523,6 +646,15 @@ internal static partial class PersonStartLog
 
     // Added 2026-12-26 with the bound of 150 s: a slow background is waited for, and the
     // log says since when the person has been told so.
-    [LoggerMessage(EventId = 6114, Level = LogLevel.Warning, Message = "The background took the connection and has not answered within {Seconds} s. This start goes on waiting, up to {HungSeconds} s, and opens the page when it answers.")]
+    [LoggerMessage(EventId = 6114, Level = LogLevel.Warning, Message = "The background has not answered within {Seconds} s. This start goes on waiting, up to {HungSeconds} s, and opens the page when it answers.")]
     public static partial void StillWaiting(ILogger logger, double seconds, double hungSeconds);
+
+    [LoggerMessage(EventId = 6115, Level = LogLevel.Information, Message = "BrowserAI's updater is running, so this start waits up to {Seconds} s for it to end before it starts a background.")]
+    public static partial void WaitsForTheUpdater(ILogger logger, double seconds);
+
+    [LoggerMessage(EventId = 6117, Level = LogLevel.Warning, Message = "BrowserAI's updater still runs after {Seconds} s, so this start opens no page and starts no background. BrowserAI starts again by itself once an update is installed.")]
+    public static partial void UpdaterStillRuns(ILogger logger, double seconds);
+
+    [LoggerMessage(EventId = 6116, Level = LogLevel.Warning, Message = "This start could not check whether BrowserAI's updater is running, so it goes on as if it is not.")]
+    public static partial void UpdaterNotChecked(ILogger logger, Exception failure);
 }
