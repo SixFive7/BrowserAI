@@ -27,7 +27,10 @@ internal enum UpdateHoldState
 /// ([kb](../../../kb/mcp/protocol.md#claude-code-re-launches-a-dead-server-transparently-and-never-re-lists-its-tools)):
 /// the VS Code extension and <c>claude -p</c> start a dead stdio server again at
 /// their next call, the terminal UI never does, and Codex never does on the
-/// failure path.
+/// failure path. <i>Corrected 2026-12-26 at Claude Code 2.1.358 (previously "the
+/// terminal UI never does"):</i> it starts one that ended inside a turn again within
+/// that turn and refuses its tools from the next turn on, so a person still has to
+/// choose Reconnect.
 /// </remarks>
 internal enum RelayReconnect
 {

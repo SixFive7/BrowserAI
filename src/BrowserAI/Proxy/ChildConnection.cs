@@ -116,8 +116,9 @@ internal sealed class ChildConnection : IAsyncDisposable
     /// prefers <c>2026-07-28</c> and probes the child with <c>server/discover</c>
     /// first, bounded by <c>DiscoverProbeTimeout</c> -- five seconds by default.
     /// A child that drops the unknown method instead of answering costs that on
-    /// <i>every</i> spawn, against a ~300 ms baseline, and it presents as
-    /// "browser automation got slow" with no error anywhere.
+    /// <i>every</i> spawn, against a baseline of about 450 to 500 ms, and it presents
+    /// as "browser automation got slow" with no error anywhere. <i>Corrected
+    /// 2026-12-26 (previously "a ~300 ms baseline", which had no dated run).</i>
     /// </para>
     /// <para>
     /// It is a provenance stamp, not a target: <c>@playwright/mcp</c> caps here, and
@@ -148,8 +149,8 @@ internal sealed class ChildConnection : IAsyncDisposable
     /// <para>
     /// <b>What is on the far side of it is a node process starting.</b> The child
     /// is <c>node.exe</c> loading <c>cli.js</c> out of a bundled payload; a warm
-    /// spawn hands shakes in roughly 300 ms, and a cold one on a contended machine
-    /// takes seconds. Sixty seconds is therefore not a hang detector at all on a
+    /// spawn hands shakes in about half a second (<i>corrected 2026-12-26, previously
+    /// "roughly 300 ms"</i>), and a cold one on a contended machine takes seconds. Sixty seconds is therefore not a hang detector at all on a
     /// loaded box -- it is a promptness assertion on somebody else's process
     /// start. Ten minutes is more than two orders of magnitude above the warm
     /// cost and <b>must never be reached by a slow machine</b>; a child that has

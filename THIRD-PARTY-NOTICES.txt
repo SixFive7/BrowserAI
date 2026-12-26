@@ -119,6 +119,10 @@ Browsers provisioned on first run - downloaded, never redistributed
              firefox\omni.ja and chrome/browser/content/browser/license.html
              within firefox\browser\omni.ja, which is what about:license
              renders.
+             firefox\omni.ja also holds six licence files that license.html does
+             not name, for pdf.js's character maps and its fonts, the SIL Open
+             Font License 1.1 among them, under
+             chrome/pdfjs/content/web/ (read 2026-12-25 at firefox-1588).
 
   Both families share ffmpeg and winldd, fetched into the same root.
   ffmpeg-<revision> carries COPYING.LGPLv2.1 in its own directory; winldd ships

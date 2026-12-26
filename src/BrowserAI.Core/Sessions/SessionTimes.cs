@@ -99,7 +99,8 @@ internal static class SessionTimes
     /// <b>The longest, of what was measured</b>: Chromium's <c>localStorage</c> about
     /// 1 s with the switch every launch carries, its session file 2.5 s, its
     /// preferences 10 s and its cache index 20 s; Firefox's <c>localStorage</c> 5 s,
-    /// its cookies at once, and its session file two 15 s timers in series while
+    /// its cookies about half a second since Firefox 162 (<i>corrected 2026-12-25,
+    /// previously "at once"</i>), and its session file two 15 s timers in series while
     /// somebody is at the machine. Firefox's session file waits up to an hour once
     /// nobody is, which a clean close writes anyway. Q378, the maintainer's words of
     /// 2026-10-04, verbatim: <i>"30 sec. fits nicely in the 1 min. we set under d4.1"</i>,

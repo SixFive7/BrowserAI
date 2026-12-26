@@ -163,10 +163,12 @@
       every referenced project, and a project still carrying a decorated string
       is linked into the same AOT binary.
 
-      Nothing populates SourceRevisionId in this repository today, so the
-      decoration cannot currently fire. That is exactly why this is set now:
-      the day something does (SourceLink, a CI step, a build script), it would
-      arm silently. The guard is BuildVersionTests, which asserts the shipped
+      SourceRevisionId is populated in every git repository, by the SourceLink
+      the SDK itself brings, so this property is the one thing that stops the
+      decoration. Corrected 2026-12-25 at SDK 11.0.101 (previously "Nothing
+      populates SourceRevisionId in this repository today, so the decoration
+      cannot currently fire"), where a new repository with nothing set came out
+      decorated. The guard is BuildVersionTests, which asserts the shipped
       attribute carries no build metadata at all, so this property being
       dropped is a red suite and not an hourly restart.
     -->

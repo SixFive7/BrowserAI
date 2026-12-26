@@ -69,8 +69,9 @@
 
 .PARAMETER Limit
     The size at which the per-entry links are abandoned for headlines alone.
-    Defaults to GitHub's documented 125,000 characters; a parameter so a test
-    can drive the fallback without a 125,000-character fixture.
+    Defaults to the 125,000 characters GitHub's own refusal names, which its
+    documentation does not; a parameter so a test can drive the fallback without
+    a 125,000-character fixture.
 
 .PARAMETER Repository
     The repository the footer link points into.

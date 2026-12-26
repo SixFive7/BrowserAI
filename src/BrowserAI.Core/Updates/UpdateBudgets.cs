@@ -123,6 +123,8 @@ internal sealed record UpdateBudgets
     /// stalled manifest fetch ended only on Velopack's own
     /// <c>HttpClient.Timeout</c>, <b>30 minutes</b>, taken as the default
     /// ([kb](../../../kb/packaging/velopack.md#what-bounds-a-stalled-download-and-a-stalled-check----measured-2026-09-23)).
+    /// <i>Corrected 2026-12-25 @ Velopack 1.2.161 by addition:</i> it makes a failed
+    /// request a second time, so that stalled check ends at 60 minutes and not 30.
     /// 30 minutes of check plus a download inside its own 30-minute
     /// <see cref="AbsoluteBudget"/> is 60 against a 45-minute
     /// <see cref="CrashTripwire"/>, so a pass in which every timer behaved could

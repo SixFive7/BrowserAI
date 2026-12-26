@@ -614,9 +614,11 @@ elseif (-not $SkipPublish) {
             $publishArgs += "-p:MinVerVersionOverride=$PackVersion"
         }
 
-        # -v:normal, because ILC's own console output is what is being read and
-        # a quieter verbosity drops it. Redirected to a file and not
-        # streamed: a grandchild that inherits the pipe keeps it open after the
+        # -v:normal, because ILC's own console output is what is being read. SDK
+        # 11.0.101 prints its 'will always throw' line at the default verbosity
+        # as well, read 2026-12-25; asking for it here depends on no default.
+        # Redirected to a file and not streamed: a grandchild that inherits the
+        # pipe keeps it open after the
         # command has exited, and the declared timeout then never fires.
         & dotnet publish @publishArgs *>&1 | Tee-Object -FilePath $ilcLog | Out-Null
         $publishExit = $LASTEXITCODE

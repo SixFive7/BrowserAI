@@ -103,12 +103,13 @@
     the machine that can run the publish already has the compiler; what is
     needed is only to find it the same way.
 
-    ILC runs findvcvarsall.bat, which asks vswhere for
-    Microsoft.VisualStudio.Component.VC.Tools.x86.x64 and then reads back
-    link.exe's directory and %LIB%. That script is not reusable here for one
-    reason: it echoes LIB and NOT INCLUDE, and a cl.exe with no INCLUDE cannot
-    find stdio.h. So the same vswhere query is made here and vcvarsall.bat is
-    called directly, which sets PATH, INCLUDE and LIB together.
+    ILC asks vswhere for Microsoft.VisualStudio.Component.VC.Tools.x86.x64 and
+    then reads back link.exe's directory and %LIB%, in commands that stand in
+    Microsoft.NETCore.Native.Windows.targets since 11.0.0 (corrected 2026-12-25,
+    previously "ILC runs findvcvarsall.bat", which the package no longer has).
+    They are not reusable here for one reason: they echo LIB and NOT
+    INCLUDE, and a cl.exe with no INCLUDE cannot find stdio.h. So the same
+    vswhere query is made here and vcvarsall.bat is called directly, which sets PATH, INCLUDE and LIB together.
 
     Reading ILC's own private $(_CppToolsDirectory) was the other candidate and
     was rejected: it is an underscore-prefixed property of a file whose header
