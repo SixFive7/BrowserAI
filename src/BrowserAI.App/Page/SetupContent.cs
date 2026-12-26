@@ -119,12 +119,14 @@ internal static class SetupContent
     /// <remarks>
     /// <b>The same reading as the line under the home's card</b>, <see cref="PageParts.SetupOf"/>,
     /// in the same order: an app that is not on this PC first, then what its own settings say.
-    /// A reason RegisterAI gave stands under it on the card, in RegisterAI's words.
+    /// A reason RegisterAI gave stands under it on the card, in RegisterAI's words. An app it could
+    /// not read has that reason alone, because every one of them says that what is registered there
+    /// is not known.
     /// </remarks>
     /// <param name="client">The app's state.</param>
     /// <param name="told">What RegisterAI's own words on the card say already, which this leaves to them.</param>
-    /// <returns>The sentence.</returns>
-    public static string Sentence(ClientState client, Told told = default)
+    /// <returns>The sentence, or <see langword="null"/> where RegisterAI's words say all of it.</returns>
+    public static string? Sentence(ClientState client, Told told = default)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -137,7 +139,7 @@ internal static class SetupContent
 
         if (client.UserScope.Unreadable is not null)
         {
-            return $"BrowserAI cannot tell how {app} is set up.";
+            return told.Unread ? null : $"BrowserAI cannot tell how {app} is set up.";
         }
 
         return client.UserScope.Ownership switch
@@ -228,16 +230,17 @@ internal static class SetupContent
             : client.UserScope.Ownership is RegistrationOwnership.Absent or RegistrationOwnership.Foreign);
 
     /// <summary>What RegisterAI's own words on an app's card say already, so that the card does not say it in ours beside them.</summary>
+    /// <param name="Unread">That what the app has could not be read, and why.</param>
     /// <param name="Foreign">Whose entry it is and what it starts.</param>
     /// <param name="SwitchedOff">That the entry is switched off in the app.</param>
     /// <param name="Approval">Why the approval is not as asked, or could not be read.</param>
-    internal readonly record struct Told(bool Foreign, bool SwitchedOff, bool Approval);
+    internal readonly record struct Told(bool Unread, bool Foreign, bool SwitchedOff, bool Approval);
 
     /// <summary>Which of the card's facts stand there in RegisterAI's words.</summary>
     /// <remarks>
     /// <b>Added 2026-12-26, when RegisterAI began to write its sentences for the person who reads
-    /// them</b>: an entry of another program, one that is switched off and a rule that wins then stood
-    /// twice on a card, in two wordings. By the codes, and never by the words, which are its own to
+    /// them</b>: an app that could not be read, an entry of another program, one that is switched off
+    /// and a rule that wins then stood twice on a card, in two wordings. By the codes, and never by the words, which are its own to
     /// change.
     /// </remarks>
     /// <param name="client">The app's state.</param>
@@ -252,6 +255,7 @@ internal static class SetupContent
         var error = stands && last?.Report.Error is { Length: > 0 };
 
         return new Told(
+            Unread: (client.Error ?? client.UserScope.Unreadable) is { Length: > 0 },
             Foreign: client.UserScope.Ownership is RegistrationOwnership.Foreign && error && last!.Report.Status is RegistrationStatus.Refused,
             SwitchedOff: says(AdviceCodes.EntryDisabled),
             Approval: (client.Error is not null && client.UserScope.ToolApproval is null)
@@ -423,7 +427,7 @@ internal static class SetupContent
         var html = new StringBuilder("<article class=\"card app-card\" id=\"client-").Append(PageContent.Text(who.Key)).Append("\">")
             .Append("<div class=\"head\">").Append(PageContent.AppBadge(name))
             .Append("<h2>").Append(PageContent.Text(name)).Append("</h2>").Append(PageParts.SetupLine(client, settings, last)).Append("</div>\n")
-            .Append("<p>").Append(PageContent.Text(Sentence(client, told))).Append("</p>\n");
+            .Append(Sentence(client, told) is { } sentence ? $"<p>{PageContent.Text(sentence)}</p>\n" : string.Empty);
 
         if (ApprovalSentence(client, settings, told) is { } approval)
         {

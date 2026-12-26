@@ -898,8 +898,8 @@ internal sealed partial class PageRegistrationTests
 
     /// <summary>
     /// What RegisterAI's sentences on a card say already is not said in BrowserAI's own beside them:
-    /// whose entry it is, that it is switched off, and which rule asks or refuses. What theirs do not
-    /// say stays.
+    /// whose entry it is, that it is switched off, which rule asks or refuses, and that the app could
+    /// not be read. What theirs do not say stays.
     /// </summary>
     /// <remarks>
     /// Red against the card of the morning of 2026-12-26, which said each of these twice once
@@ -926,8 +926,11 @@ internal sealed partial class PageRegistrationTests
         var works = $"Every new {name} conversation can use BrowserAI, in any folder.";
         var faults = new List<string>();
 
-        (string What, ClientState Client, RegistrationSettings Settings, RegistrationReport? Last, string Sentence, string? Approval)[] cases =
+        (string What, ClientState Client, RegistrationSettings Settings, RegistrationReport? Last, string? Sentence, string? Approval)[] cases =
         [
+            ("an app whose settings could not be read, which the reading says", unread(Theirs), on, null, null, null),
+            ("an app whose settings could not be read, and a start that changed nothing for it", unread(Theirs), on, new RegistrationReport(RegistrationStatus.Refused, "All of it.", null, null, Error: Theirs + " Nothing was changed."), null, null),
+            ("an app whose settings could not be read, no reason given", unread(string.Empty), on, null, $"BrowserAI cannot tell how {name} is set up.", null),
             ("another program's entry, refused by the last start", foreign, on, refused, $"BrowserAI is not set up for your {name} projects.", null),
             ("another program's entry, nothing said of it", foreign, on, null, $"Another BrowserAI is set up in {name}, at {Other}. Nothing here changes it.", null),
             ("another program's entry, in an app that is switched off", foreign, on.With(app.Key, on: false), refused, $"Another BrowserAI is set up in {name}, at {Other}. Nothing here changes it.", null),
@@ -948,8 +951,8 @@ internal sealed partial class PageRegistrationTests
         foreach (var (what, client, settings, last, sentence, approval) in cases)
         {
             var card = SetupContent.AppCard(client, settings, last is null ? null : SaidAt(at, last), at, offerActions: false);
-            var expected = $"</div>\n<p>{PageContent.Text(sentence)}</p>\n{(approval is null ? string.Empty : $"<p class=\"approval-line\">{PageContent.Text(approval)}</p>\n")}";
-            var theirs = (last is not null && settings.IsSetUpIn(app.Key)) || client.Error is not null || client.Advice.Count > 0;
+            var expected = $"</div>\n{(sentence is null ? string.Empty : $"<p>{PageContent.Text(sentence)}</p>\n")}{(approval is null ? string.Empty : $"<p class=\"approval-line\">{PageContent.Text(approval)}</p>\n")}";
+            var theirs = (last is not null && settings.IsSetUpIn(app.Key)) || client.Error is not null || client.Advice.Count > 0 || client.UserScope.Unreadable is { Length: > 0 };
 
             if (!card.Contains(expected + (theirs ? "<div class=\"app-said" : string.Empty), StringComparison.Ordinal) || card.Contains(PageContent.Text(Theirs), StringComparison.Ordinal) != theirs)
             {
@@ -967,6 +970,13 @@ internal sealed partial class PageRegistrationTests
         }
 
         static ClientState advised(ClientState client, string code) => client with { Advice = [new ToolAdvice(code, Theirs)] };
+
+        ClientState unread(string why)
+        {
+            var client = ClientFor(app, null, RegistrationOwnership.Absent);
+
+            return client with { UserScope = client.UserScope with { Unreadable = why } };
+        }
     }
 
     /// <summary>
