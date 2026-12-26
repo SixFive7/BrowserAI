@@ -71,3 +71,16 @@ c3497ea02f6f6eabd1b7f1b4a40cfe8fdf5be7793f79e64302dfad9934743db3  row152/arms/pw
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  row152/arms/pw-headed-plain/stderr.txt  0 bytes
 aff09e3f9c17231d50837a2f485ccdeebd90d9eb197ca270c4219f56749c18ad  row152/arms/pw-headed-plain/stdout.txt  3668 bytes
 ed1cf73a053741a2de28f212c5c5f8cd95f0b6125c0d89d7b83c379c7e724c5a  row152/arms/pw-headed-plain/windows.log  3555 bytes
+0453fa15a4f1f58029482787b172be0e98183a4db8c90b633a5570fd1a4cf1b2  par7/background.stderr.txt  129566 bytes
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  par7/chromium-window-resumes-lang-1.stderr.txt  0 bytes
+7039d0b204d5881cefb9035d078197b63e1746cdff30ba3a9dc632d8b3d5aaf9  par7/config-chromium-hidden.json  1706 bytes
+700d5959e2eb95ae5d1f99634da9d7cd58b8cd91475e76b2bd66d7d568a73525  par7/config-chromium-window.json  1570 bytes
+09ed11ac6cabb1fbdcf7d3e4924be74077e44a791b0341dc7d3d1503aa2bb85d  par7/config-firefox-hidden.json  1503 bytes
+3e75c18bbc8878852ea9ef814ecfd97aa1c449291b8e2434e0c6e1500c93eb80  par7/config-firefox-window.json  1504 bytes
+a1f6f485fb1b9df38091b5c15360900ae0fb904a85c4427d4a17c9f3272783d8  par7/events.jsonl  66004 bytes
+eff58253a01b02f2863d3dca681fac1ce2f53df9c2394915c8f88d74abf4104c  par7/processes.jsonl  836527 bytes
+324480b78b07f664bcc5ab8dc34fcaf5f19ce467a02a51c16658fad959f95e80  par7/relay.stderr.txt  1121 bytes
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  par7/stderr.txt  0 bytes
+e741e708fc29ff7c78de51dbcbd885af267b71d94fea0a59d33f97579006c06e  par7/stdout.txt  55407 bytes
+e3bda1c980b689d248d00f1d7b80906abd24668bd7428d9cfa2cf0f3ebb62787  par7/summary.json  18628 bytes
+3db7150f1759f3042ab2b791498ebdcedb09fb9e13068e7b4dd15e4b13a49126  par7/windows.log  189063 bytes

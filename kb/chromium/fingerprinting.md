@@ -288,7 +288,9 @@ Nothing was changed for it.
 each browser, the TLS hello and the HTTP/2 opening included, and no outside site was asked anything.
 *Plain* is the same program started with nothing but a new profile and an address. *Session* is that
 browser through a published BrowserAI with a window. Two rounds of an arm, where there are two, say
-which readings vary by themselves; the tables hold only what does not.
+which readings vary by themselves; the tables hold only what does not. They were read again on
+2026-12-26 with the first page of a session kept apart from the tab a resume brings back, and no
+entry changed.
 
 ⭐ **A server can tell a session from the plain browser on the first request, and what gives it
 away is language, time zone, the TLS hello and what the page is allowed, never the user agent or
@@ -341,10 +343,13 @@ session's config, all of it reads as it does through BrowserAI. ✅ *Measured:*
 for the colour, `--disable-popup-blocking`, `ThirdPartyStoragePartitioning` under `--disable-features`, `--disable-back-forward-cache`,
 `Emulation.setFocusEmulationEnabled` with the two background switches for the tab, and the light
 scheme Playwright emulates when none is asked for; BrowserAI's own `--enable-features=WebMCP` for
-WebMCP. **Not established** are two causes. What starts the audio context was not looked for. And
-the 400 address changes: `--disable-ipc-flooding-protection` is among Playwright's switches, but the
-plain start with only the field trials switched off made all 400 as well, in a window that was not
-shown yet, so the trials, the window or both may be what holds a plain start at 200.
+WebMCP; and `--disable-ipc-flooding-protection` for the 400 address changes. Chromium's own
+`navigation_rate_limiter.cc`, at the tag 160.0.8195.19, holds a page at 200 of them while the page is
+younger than ten seconds and lets 200 more through once it is older. A plain page 5.7 s
+old was held at 200, and sessions' pages of 3.9 to 4.9 s made all 400. Two plain pages of an earlier run made
+all 400 too; they were slow, because Chromium counted them as hidden, and their age was not
+recorded. **Not established** is what starts the audio context. Playwright makes
+its own calls into a page with `userGesture: true`, which may be it, and that was not tried.
 
 ### Firefox
 
@@ -387,16 +392,32 @@ Ireland. For these three the clock is the same at every hour looked at, one in s
 
 ### What came up beside the question
 
-- ⚠️ **In 2 of 13 Chromium sessions with a locale of their own, a page read the browser's own
-  language when it started, and the session's a while later, without being loaded again.** Both times
-  it was the session's first page, reached from an address on another host, and its request had
-  carried the session's locale. The second time its zone and its date format were the browser's too,
-  and at its last reading all of them were the session's; the first time the zone was already the
-  session's, and the page was not read twice then. So Playwright's per-page settings can land after a
-  page's first script, and a site that asks once, at the start, keeps the wrong answer. Why is not
-  established, and it is an open row of the [hazard index](../../HAZARDS.md#hazard-index). It did not
-  come back in twenty-one pages of one session, half opened by address and half by a click, nor in
-  twenty-one of a Firefox session or in the six other Firefox sessions.
+- ⚠️ **The page of a tab that a resume brings back can run its first script with the browser's own
+  language and time zone, in a Chromium session, and have the session's a moment later.** One session
+  with `locale` `ja-JP` and `timezone` `Asia/Tokyo` was closed and resumed fifteen times: in seven the
+  page's first script read the machine's own language, `Intl` locale and zone, and a script 10 to 73 ms
+  later read the session's in all fifteen. In three sessions of default settings, resumed once each, the
+  first script read the browser's own language three times and its zone once. The first page of a session
+  did in none of five, twenty more opened in one read the session's when the rig's script asked, and in
+  Firefox none of eleven tabs brought back did.
+  A page that asks once, as it starts, keeps the wrong answer, and a run that passes `locale` or
+  `timezone` to test another market can meet it.
+  **Why**, read in Playwright's source: `--restore-last-session` has Chromium open the tab as it starts, and
+  Playwright sets both per page once it has attached. It makes a new page wait for that, with
+  `waitForDebuggerOnStart`, and cannot do so with one that is already running; Firefox it tells for the
+  whole browser context at once. It is the gap measured
+  [for the user agent on 2026-10-04](#a-hidden-chromium-sends-the-headed-user-agent-derived-from-the-browser----built-and-measured-2026-10-04).
+  BrowserAI writes both settings into the child's configuration before the browser is started and makes
+  no call in between, so no order of its calls would close it. **What the command line can do**, measured in the payload's own child
+  over fifteen more restarts: with `--accept-lang=ja-JP` and `--lang=ja-JP` the first script read `ja-JP`
+  as its language in all fifteen, and in seven still the machine's zone, with `ja` for the `Intl` locale. Chromium
+  has no switch for the zone, and its ICU asks Windows alone. Nor can the tab be held back that way:
+  a launch with a profile waits for a first page, so `--no-startup-window` would leave it waiting; that was
+  read and not tried. An open row of the [hazard index](../../HAZARDS.md#hazard-index).
+  *Corrected 2026-12-26 (previously "In 2 of 13 Chromium sessions with a locale of their own, a page read
+  the browser's own language when it started, and the session's a while later, without being loaded again",
+  of the session's first page): the rig wrote the readings of the tab brought back over those of the
+  first page, which the age each page now sends with them showed.*
 - ⚠️ **Granting `clipboard-read` turns seven other permissions from `granted` into `denied`**, for a
   page of a Chromium session: `clipboard-write`, `accelerometer`, `gyroscope`, `magnetometer`,
   `background-sync`, `payment-handler` and `screen-wake-lock` read `granted` in the plain browser
