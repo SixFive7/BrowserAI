@@ -109,12 +109,18 @@ more* link to its detail; nothing else depends on it.
   browser call holds the session before they step to it, because a call lets go of the countdown
   only after its answer is sent.
 
+- ✅ **A gate sees a line about BrowserAI left in DeepSeek Harness's own settings, or taken away.**
+  The snapshot either side of every gate run reads the lines that name BrowserAI in
+  `~/.dsh/cordis.patch.yml` and in the desktop profile's file of the same name, and nothing else
+  of them, and a difference stops the gate.
+
 - ✅ **A gate sees a rule about BrowserAI left in Claude Code's own settings, or taken away.**
   From 1.0.0 on RegisterAI writes that rule itself, in the folder `CLAUDE_CONFIG_DIR` names, else
   in the person's own. The snapshot either side of every gate run lists the `allow`, `ask` and `deny`
   rules of `~/.claude/settings.json` that name BrowserAI, and nothing else of that file, and a
   difference stops the gate. A test holds every RegisterAI the suite or a build script starts to
-  scratch folders for both apps; one arm and the payload's build script named none.
+  scratch folders for every app, and for the user profile the apps themselves look in; one arm and
+  the payload's build script named none.
 
 - ✅ **The RegisterAI payload arm signs its one GitHub API read in with the token `gh` holds.**
   Unsigned, the read counted against the 60 calls an hour GitHub gives one address, and in one
@@ -364,10 +370,26 @@ more* link to its detail; nothing else depends on it.
   its status page wait 30 seconds, and an uninstall gives it what stopping the background has left
   of its 60. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 174.
 
-- ✨ **Every start keeps BrowserAI set up in Claude Code and Codex the way its settings say.**
-  An install, an update and each start of BrowserAI's background read how BrowserAI is set up
-  for all of a person's projects in each app, and change an app's entry only where it differs
-  from BrowserAI's settings. An app is kept set up unless a person switches it off on the setup
+- ✨ **BrowserAI is set up in every AI app RegisterAI knows, DeepSeek Harness among them.**
+  Until now BrowserAI named Claude Code and Codex when it registered. It names no app any more:
+  RegisterAI, the small program that writes the entries, sets BrowserAI up in every app it knows
+  that is on your PC, today those two and DeepSeek Harness, and an app a later RegisterAI learns
+  needs no change in BrowserAI. The page is called *Your AI apps* and has a card for each of
+  them, with what RegisterAI says of it on the card itself: why a change failed, the command that
+  makes it by hand where the app has one, and anything you should know. When RegisterAI gives no
+  answer the page says so once and shows no card. Switch an app off there and BrowserAI is taken
+  out of that one only.
+
+  BrowserAI also knows DeepSeek Harness when it connects. The pages and the messages an agent
+  reads call it by that name, where they would have shown the name and version of a part inside
+  it, and say what it does after an update: it tries to reconnect for about two and a half
+  minutes, and has to be restarted after that. [`DECISIONS.md`](DECISIONS.md) has the decision,
+  the maintainer's of 2026-12-26.
+
+- ✨ **Every start keeps BrowserAI set up in your AI apps the way its settings say.**
+  An install, an update and each start of BrowserAI's background ask RegisterAI to set BrowserAI
+  up for all of a person's projects in each app, and it changes an app's entry only where that
+  differs from BrowserAI's settings. An app is kept set up unless a person switches it off on the setup
   page; switched off, BrowserAI's own entry there is removed, and no start puts it back. That
   switch takes the place of the button that removed BrowserAI from all of an app's projects. An
   entry another install of BrowserAI wrote is never touched. The pass runs after the background
@@ -375,34 +397,36 @@ more* link to its detail; nothing else depends on it.
   settings say writes nothing at all. [`DECISIONS.md`](DECISIONS.md) has the decision, the
   maintainer's 229.
 
-- ✨ **Claude Code and Codex may use every BrowserAI tool without asking, from the first install on.**
+- ✨ **Your AI apps may use every BrowserAI tool without asking, from the first install on.**
   An install, an update and each start of BrowserAI give the approval where an app's own settings
   give none. For Claude Code, BrowserAI writes one rule, `mcp__browserai__*`, under
   `permissions.allow` in your own `settings.json`, which is in `.claude` in your user folder or in
   the folder `CLAUDE_CONFIG_DIR` names, and leaves the rest of that file as it was. For Codex it
-  sets one line of BrowserAI's own entry. The rule goes out again with BrowserAI's entry, when you
-  switch Claude Code off on the setup page and when you uninstall BrowserAI.
+  sets one line of BrowserAI's own entry. DeepSeek Harness never asks and has no setting for it.
+  The rule goes out again with BrowserAI's entry, when you switch Claude Code off on the setup
+  page and when you uninstall BrowserAI.
 
   One switch on the setup page, *Let apps use every BrowserAI tool without asking*, takes the
-  approval back from both apps while BrowserAI stays set up there, also one you wrote yourself,
-  and gives it again, which takes out an `ask` rule you wrote for BrowserAI alone. Until you use
-  that switch, it counts as on and takes out nothing of yours.
+  approval back from Claude Code and Codex while BrowserAI stays set up there, also one you wrote
+  yourself, and gives it again, which takes out an `ask` rule you wrote for BrowserAI alone. Until
+  you use that switch, it counts as on and takes out nothing of yours.
 
   A rule of your own that refuses BrowserAI's tools, or that makes Claude Code ask before every
   server's, wins, and BrowserAI leaves it there. The setup page says for each app what its
-  settings say now. When `settings.json` could not be read or written, the page says that with
-  the reason, and each start of BrowserAI tries again; when Codex does not keep the approval,
-  BrowserAI asks once, and again only after Codex, the setting or BrowserAI has changed.
+  settings say now. When `settings.json` could not be read or written, or an app does not keep the
+  approval, the page says that with the reason, and each start of BrowserAI tries again.
   [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 231 b and 232 b.
 
-- 🔧 **A test install sets BrowserAI up only in the Claude Code and Codex homes it was given.**
-  The install hook reads `CLAUDE_CONFIG_DIR` and `CODEX_HOME` once, as the installer's environment
-  names them, and writes them into the background's task as `--claude-config-dir` and
-  `--codex-home`, because a program the Task Scheduler starts never sees its starter's
-  environment. Only a test install and a build that is not installed honour them. Handed both,
-  its RegisterAI reads and changes the apps' entries there and nowhere else; handed fewer, it
+- 🔧 **A test install sets BrowserAI up only in the settings folders it was given.**
+  The install hook reads one variable, `BROWSERAI_HARNESS_HOMES`, once from the installer's
+  environment, and writes each folder it names into the background's task as
+  `--harness-home <VARIABLE>=<folder>`, because a program the Task Scheduler starts never sees its
+  starter's environment. Only a test install and a build that is not installed honour them. Its
+  RegisterAI then reads and changes the apps' entries there and nowhere else, and handed none it
   starts no RegisterAI at all, for a start or for a read of the setup page. The shipping install
-  ignores both, and the suite hands every background it starts scratch homes of its own.
+  ignores them. The suite asks the RegisterAI in its payload which apps there are and which
+  variable moves each app's settings, hands every program it starts a scratch folder for each,
+  and stops by name at an app it finds no variable for, before it starts anything.
 
 - ✅ **The repository's two Claude Code hooks are plain ASCII with no byte order mark, held by a test.**
   Both asked in their headers for a mark and for ASCII text, and nothing read either. Windows
@@ -423,7 +447,7 @@ more* link to its detail; nothing else depends on it.
   Processor priority is Below Normal, so a person's own programs go first whenever both want a
   processor. It holds for the background, the server of every conversation, Node with Playwright,
   Chromium and Firefox with every process they start, a browser download and its unpacking, and
-  the setup of Claude Code and Codex that BrowserAI's page starts, whatever the priority of the
+  the setup of your AI apps that BrowserAI's page starts, whatever the priority of the
   program that started them. The browsers with their Node, and the downloads, have Low disk
   priority as well. Until now all of it ran at Normal, with Chromium's graphics process one step
   above it. On a machine whose processors are all taken BrowserAI waits for one, and a browser

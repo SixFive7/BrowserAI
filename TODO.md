@@ -389,28 +389,24 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `tests/`, and it names a path under `src/BrowserAI/Artifacts/` once the anchor is
       dropped, which is the control. The note at the marker says so. #4735 was closed unmerged
       by the stale bot on 2026-11-21, so `!.vscode/mcp.json` stays.
-- [ ] **RegisterAI 1.0.0 into the payload, which the code already reads for.** 231 b and 232 b
-      ask for every BrowserAI tool to be usable without asking in every app, and RegisterAI
-      0.4.0 did that in Codex alone. Since 2026-12-25 BrowserAI reads schema 2 and no other,
-      and reads, says and follows the approval RegisterAI 1.0.0 keeps in Claude Code's
-      `settings.json`. That release was not out that day, and more may change before it is: its
-      contract, changelog and code were read at its commit `693f41c`. **Until it is in the payload
-      every run of the suite is red**, because the payload's 0.4.0 writes schema 1. Red in a
-      filtered run of 2026-12-25 with 0.4.0, and green the same day with a build of that commit in
-      a scratch copy's payload: the session's end, which cannot tell whether the clients are
-      installed; `ThePayloadsRegisterAiWritesTheSchemaThisReaderReads`;
-      `ATestPackHandedBothHomesHandsExactlyThoseToRegisterAi`;
-      `ThePayloadsRegisterAiRegistersBrowserAiWithBothRealClients`;
-      `ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough`;
-      `ARealCodexThreadListsAtFirstConnectAndIsNeverRefused`;
-      `ABrowserAiRegisteredInCodexServesACallAndLeavesNothingThatHoldsAnUpdate`; and
-      `InstallingTwiceOverOneRootLeavesTheDataRootByteIdentical`. **What to do:** once 1.0.0 is
-      released, compare its changelog and its `describe` with what `RegisterAi.cs` reads and with
-      the suite's own `FakeClaudeSettings`, take it through [the review](UPSTREAM-REVIEW.md) like
-      any upstream, build the payload with it, run those arms, and measure on scratch homes what
-      it does with a rule of the person's and with a file it cannot use, into
-      [the kb](kb/mcp/protocol.md#the-approval-registerai-040-writes-and-what-it-takes-away----measured-2026-12-21)
-      beside 0.4.0's.
+- [ ] **RegisterAI 1.0.0 into the payload, which the code already calls.** 231 b and 232 b
+      ask for every BrowserAI tool to be usable without asking in every app, and the maintainer's
+      words of 2026-12-26 for [every AI app RegisterAI knows, and none named](DECISIONS.md#every-ai-app-registerai-knows-and-none-named-decided-2026-12-26).
+      BrowserAI calls 1.0.0 that way, reads its answer and shows it, and refuses an answer without
+      the keys 1.0.0 added. Its documents carry schema 1, as 0.4.0's do. *Corrected 2026-12-26
+      (previously "Since 2026-12-25 BrowserAI reads schema 2 and no other", written against a
+      draft).* That release was not out that day: the calls were built against a preview,
+      `1.0.0-alpha.0.97`, which is never shipped, and whose stamp is in no commit.
+      **Until 1.0.0 is in the payload every run of the suite is red**: with 0.4.0 there the suite
+      learns from no `describe` which variables keep it away from a person's own settings, starts no
+      app and fails at the session's end, and with a preview there the arms that compare the payload
+      with the committed stamp, the drift check and the review stay red. **What to do**, once it is
+      released: compare its contract, changelog and `describe` with what is built here, take it
+      through [the review](UPSTREAM-REVIEW.md) like any upstream, build the payload with it, run the
+      whole suite from both shells, and take
+      [the measured runs](kb/mcp/protocol.md#what-one-run-of-registerai-100-costs-with-three-apps----measured-2026-12-26)
+      again with it. An option that leaves one app out of the default call, which RegisterAI may
+      get, would replace the `status` before a `register` in `RegistrationRuns`, and nothing else.
 - [x] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.
