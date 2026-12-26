@@ -194,6 +194,11 @@ more* link to its detail; nothing else depends on it.
   the timeout's text the first arm waits for is held to upstream's, and that session's next
   screenshot must be whole.
 
+- ✅ **The arm that writes files inside and outside a session asks for its screenshot again as well.**
+  The same five seconds ran out on a Chromium's screenshot in a full run on 2026-12-26, and the arm
+  that checks where a session may write went red. It takes that one answer the way the Firefox arm
+  does, and every other refusal still fails it.
+
 - ✅ **The dashboard's wording arm no longer reads the folder it runs from as words of the page.**
   The arm refuses words such as relay, client and pid anywhere a page shows them, and the page's
   BrowserAI card names its install and data folders, which in the suite are folders of the copy of
@@ -384,7 +389,8 @@ more* link to its detail; nothing else depends on it.
   that is on your PC, today those two and DeepSeek Harness, and an app a later RegisterAI learns
   needs no change in BrowserAI. The page is called *Your AI apps* and has a card for each of
   them, with what RegisterAI says of it on the card itself: why a change failed, the command that
-  makes it by hand where the app has one, and anything you should know. When BrowserAI could not
+  makes it by hand where the app has one, and anything you should know. What RegisterAI says there
+  BrowserAI does not repeat in words of its own, and the page says what RegisterAI is. When BrowserAI could not
   set itself up in an app, the home page says so too, with the way to that card. When RegisterAI
   gives no answer the page says so once and shows no card. Switch an app off there and BrowserAI
   is taken out of that one only.
