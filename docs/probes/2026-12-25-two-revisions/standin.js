@@ -16,8 +16,9 @@
 //   STANDIN_SCOPE     cacheScope of the tool list at 2026-07-28, "private" when unset.
 //   STANDIN_DIE       end this server after this many tools/call answers, once per marker.
 //   STANDIN_DIED      the marker file that makes it once.
-//   STANDIN_CLOSE     "1": every open subscriptions/listen is answered with its closing
-//                     result before that end.
+//   STANDIN_CLOSE     what every open subscriptions/listen gets before that end: "result" (or
+//                     "1"), its closing result; "cancelled", a notifications/cancelled that
+//                     names it; "result+cancelled" or "cancelled+result", both in that order.
 //   STANDIN_REFUSE    "1": the first tools/call of a server that was asked for no list is
 //                     refused with an isError sentence, with a list-changed notification
 //                     first where the revision allows one.
@@ -35,7 +36,7 @@ const TTL = Number(process.env.STANDIN_TTL || 0);
 const SCOPE = process.env.STANDIN_SCOPE || 'private';
 const DIE = Number(process.env.STANDIN_DIE || 0);
 const DIED = process.env.STANDIN_DIED || '';
-const CLOSE = process.env.STANDIN_CLOSE === '1';
+const CLOSE = (process.env.STANDIN_CLOSE || '').replace(/^1$/, 'result').split('+').filter(Boolean);
 const REFUSE = process.env.STANDIN_REFUSE === '1';
 const BARE = process.env.STANDIN_BARE === '1';
 const SLOW = Number(process.env.STANDIN_SLOW || 0);
@@ -135,8 +136,12 @@ function onRequest(frame) {
         fs.writeFileSync(DIED, String(process.pid));
         log({ event: 'ending', after: calls });
 
-        for (const id of CLOSE ? listens.keys() : []) {
-          send({ jsonrpc: '2.0', id, result: { resultType: 'complete', _meta: { [META + 'subscriptionId']: id, [META + 'serverInfo']: info } } });
+        for (const id of listens.keys()) {
+          for (const end of CLOSE) {
+            send(end === 'result'
+              ? { jsonrpc: '2.0', id, result: { resultType: 'complete', _meta: { [META + 'subscriptionId']: id, [META + 'serverInfo']: info } } }
+              : { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id, reason: 'The server is ending.' } });
+          }
         }
 
         setTimeout(() => process.exit(0), 250);

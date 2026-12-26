@@ -330,8 +330,16 @@ internal sealed partial class RelayEngine
 
     /// <summary>
     /// Ends every open subscription with an answer, which tells the client that the relay
-    /// ended it and did not break.
+    /// ended it and did not break, and then with the cancellation the revision requires.
     /// </summary>
+    /// <remarks>
+    /// <b>In that order, since 2026-12-26</b> (previously the answer alone). The revision asks
+    /// for each on a page of its own and says nothing of the order. Claude Code 2.1.358 takes
+    /// the pair in this order for the graceful end it takes the answer alone for, and in the
+    /// other one it records an error, because the cancellation has ended the subscription the
+    /// answer is for
+    /// ([kb](../../../kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
+    /// </remarks>
     /// <returns>A task that completes once each is answered.</returns>
     private async Task CloseTheSubscriptionsAsync()
     {
@@ -339,6 +347,9 @@ internal sealed partial class RelayEngine
         {
             _ = _subscriptions.Remove(id);
             await AnswerClientAsync(id, RelayFrame.Read(RelayWire.Result(id, new JsonObject { ["_meta"] = Naming(id) }))).ConfigureAwait(false);
+            await WriteToClientAsync(RelayWire.Notification(
+                NotificationMethods.CancelledNotification,
+                new JsonObject { ["requestId"] = Value(id), ["reason"] = "BrowserAI is updating and this server is ending." })).ConfigureAwait(false);
         }
     }
 
@@ -387,10 +398,10 @@ internal sealed partial class RelayEngine
         }
     }
 
-    private static JsonObject Naming(RequestId subscription) => new()
-    {
-        [MetaKeys.SubscriptionId] = subscription.Id is long number ? JsonValue.Create(number) : JsonValue.Create(subscription.ToString()),
-    };
+    private static JsonObject Naming(RequestId subscription) => new() { [MetaKeys.SubscriptionId] = Value(subscription) };
+
+    private static JsonValue Value(RequestId id) =>
+        id.Id is long number ? JsonValue.Create(number) : JsonValue.Create(id.ToString());
 
     /// <summary>One request at the later revision that has not been answered.</summary>
     /// <param name="isToolList">Whether it is <c>tools/list</c>, whose answer says how long it may be kept.</param>

@@ -312,8 +312,12 @@ internal sealed partial class RelayTests
 
     /// <summary>
     /// An open subscription is not a call in flight, so it holds no update up, and the
-    /// relay's end closes it with an answer.
+    /// relay's end closes it with an answer and then with a cancellation that names it.
     /// </summary>
+    /// <remarks>
+    /// <b>The cancellation since 2026-12-26</b>: the revision has a server send one for a
+    /// subscription it ends, and an answer as well.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnOpenSubscriptionHoldsNoUpdateUpAndIsAnsweredWhenTheRelayEndsForOne()
@@ -343,6 +347,12 @@ internal sealed partial class RelayTests
         await Assert.That(closed.IdText).IsEqualTo("listen:0");
         await Assert.That(Json.Text(closed.Result?["_meta"], SubscriptionKey)).IsEqualTo("listen:0").Because(closed.Text);
         await IsAtTheNewRevisionAsync(closed);
+
+        var cancelled = await rig.NextAsync();
+
+        await Assert.That(cancelled.Method).IsEqualTo("notifications/cancelled").Because(cancelled.Text);
+        await Assert.That(cancelled.IdText).IsNull();
+        await Assert.That(Json.Text(cancelled.Params, "requestId")).IsEqualTo("listen:0");
         await Assert.That((await rig.EndedAsync()).Reason).IsEqualTo(RelayEnding.ForAnUpdate);
     }
 
