@@ -39,6 +39,9 @@ internal interface IPageRoutes
 
     /// <summary>Whether a tab may be opened here from another port of this PC (<see cref="PageGate.OpensFromAnotherPort"/>).</summary>
     bool OpensFromAnotherPort => false;
+
+    /// <summary>The path the listener's cookie is for (<see cref="PageGate.CookiePath"/>): every one, unless everything it serves lies under one.</summary>
+    string CookiePath => "/";
 }
 
 /// <summary>
@@ -182,7 +185,7 @@ internal sealed partial class PageListener : IAsyncDisposable
         {
             listener._application.Run(listener.ServeAsync);
             await listener._application.StartAsync(CancellationToken.None).ConfigureAwait(false);
-            listener._gate = new PageGate(port, PageGate.NewToken()) { OpensFromAnotherPort = routes.OpensFromAnotherPort };
+            listener._gate = new PageGate(port, PageGate.NewToken()) { OpensFromAnotherPort = routes.OpensFromAnotherPort, CookiePath = routes.CookiePath };
 
             if (tookAnother)
             {

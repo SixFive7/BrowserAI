@@ -60,7 +60,7 @@ internal sealed class TraceViewerTests
         await Assert.That(address.Host).IsEqualTo("127.0.0.1");
         await Assert.That(address.Port).IsNotEqualTo(rig.Gate.Port);
         await Assert.That(address.AbsoluteUri).DoesNotContain(rig.Gate.Token);
-        await Assert.That(address.AbsoluteUri).EndsWith("/index.html?localServer=&trace=file%3Fpath%3Dtrace-1.json");
+        await Assert.That(address.AbsoluteUri).EndsWith("/index.html?localServer=&trace=file%3Fpath%3Dtrace-1.json%26opened%3D1");
 
         // The page's port is another origin on the same site, which is what a browser says of
         // the link's own navigation. The token leaves the address as the page's own does.
@@ -69,12 +69,12 @@ internal sealed class TraceViewerTests
         var traded = await SendAsync(address, address.PathAndQuery, fromThePage);
 
         await Assert.That(traded.Status).IsEqualTo(303).Because(traded.Raw);
-        await Assert.That(traded.Header("Set-Cookie")!).StartsWith($"browserai-{address.Port}=").And.EndsWith("; Path=/; HttpOnly; SameSite=Strict");
+        await Assert.That(traded.Header("Set-Cookie")!).StartsWith($"browserai-{address.Port}=").And.EndsWith("; HttpOnly; SameSite=Strict");
 
         var plain = traded.Header("Location")!;
 
         await Assert.That(plain).DoesNotContain(address.Segments[1]);
-        await Assert.That(plain).IsEqualTo("/" + address.Segments[2] + "index.html?localServer=&trace=file%3Fpath%3Dtrace-1.json");
+        await Assert.That(plain).IsEqualTo("/" + address.Segments[2] + "index.html?localServer=&trace=file%3Fpath%3Dtrace-1.json%26opened%3D1");
 
         var viewer = await SendAsync(address, plain, [.. fromThePage, "Cookie: " + traded.Header("Set-Cookie")!.Split(';')[0]]);
 
@@ -112,6 +112,17 @@ internal sealed class TraceViewerTests
 
         await Assert.That(new Uri(second.Header("Location")!).Port).IsEqualTo(address.Port);
         await Assert.That(rig.Viewers.Count).IsEqualTo(1);
+
+        // The same trace opened again has another address: the viewer keeps what it read under
+        // each, and an agent may have recorded more since. The list behind it is the same one.
+        var again = new Uri((await rig.OpenAsync(trace)).Header("Location")!);
+
+        await Assert.That(again.Query).IsNotEqualTo(address.Query);
+        await Assert.That(again.Segments.SequenceEqual(address.Segments)).IsTrue();
+
+        var relisted = await SendAsync(again, Prefix(again) + "file?path=trace-1.json&opened=3", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Dest: empty");
+
+        await Assert.That(JsonNode.Parse(relisted.Body)!["entries"]!.AsArray().Count).IsEqualTo(listed.Count);
     }
 
     /// <summary>
@@ -193,10 +204,6 @@ internal sealed class TraceViewerTests
     /// included; from another site nothing; and a recorded file is never a document in a
     /// frame.
     /// </summary>
-    /// <remarks>
-    /// <b>The root is the point</b>: upstream's own server redirects <c>/</c> to the address
-    /// with its secret in it, so whoever finds the port has the folder.
-    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheViewerAnswersOnlyTheAddressItsLinkOpened()
@@ -211,6 +218,11 @@ internal sealed class TraceViewerTests
 
         // The control: the same request with the address the link opened.
         await Assert.That((await SendAsync(address, root + "assets/viewer.js", "Sec-Fetch-Site: none")).Status).IsEqualTo(200);
+
+        // Its cookie is for its own path: a browser sends one for every path to every port of
+        // this PC, and enough of them would fill the requests of BrowserAI's own page.
+        await Assert.That((await SendAsync(address, root + "index.html", "Sec-Fetch-Site: none")).Header("Set-Cookie")!)
+            .IsEqualTo($"browserai-{address.Port}={address.Segments[1].TrimEnd('/')}; Path=/{address.Segments[2]}; HttpOnly; SameSite=Strict");
 
         foreach (var (target, headers) in new (string, string[])[]
         {
@@ -279,8 +291,9 @@ internal sealed class TraceViewerTests
 
         rig.Page.Clock.Advance(SessionTimes.TraceViewerLinger);
 
+        // The count goes down before the listener has stopped, so the port is waited for as well.
         await Assert.That(await WaitForAsync(() => rig.Viewers.Count is 0)).IsTrue();
-        await Assert.That(await RefusesAsync(address.Port)).IsTrue();
+        await Assert.That(await WaitForAsync(() => RefusesAsync(address.Port))).IsTrue();
 
         var again = new Uri((await rig.OpenAsync(trace)).Header("Location")!);
 
@@ -315,12 +328,15 @@ internal sealed class TraceViewerTests
         }
     }
 
-    /// <summary>A build whose payload carries no trace viewer names its traces and links none.</summary>
+    /// <summary>
+    /// A build whose payload carries no trace viewer names its traces and links none, and a
+    /// link on a page drawn while it had one says what is missing.
+    /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task WithNoViewerInThePayloadATraceIsNamedAndNotLinked()
     {
-        await using var served = await ServedAsync(viewer: false);
+        await using var served = await ServedAsync("no-viewer");
 
         var rig = await RigAsync(served);
 
@@ -329,12 +345,84 @@ internal sealed class TraceViewerTests
         await Assert.That(page).Contains("trace-1.trace");
         await Assert.That(page).DoesNotContain("href=\"trace?id=");
         await Assert.That(page).DoesNotContain("trace viewer");
+
+        var followed = await rig.OpenAsync((await rig.TracesAsync()).Single(entry => entry.Name is "trace-1.trace"));
+
+        await Assert.That(followed.Status).IsEqualTo(404);
+        await Assert.That(followed.Body).IsEqualTo(PageService.ViewerIsMissing);
+        await Assert.That(rig.Viewers.Count).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// The published background links a session's trace on its own page, and the link opens
+    /// the payload's viewer on it.
+    /// </summary>
+    /// <remarks>
+    /// <b>The one arm that holds the product's own wiring</b>: every other hands the page a
+    /// viewer itself. The trace is a file laid in the session's folder, so no browser starts.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ThePublishedBackgroundOpensATraceInThePayloadsOwnViewer()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+        await SuiteEnvironment.RequireProvisionedChromiumAsync();
+        PublishedSlice.EnsureFresh();
+
+        using var scratch = await ScratchDirectory.CreateAsync("published-trace");
+
+        var session = Path.Combine(scratch.Path, "traced");
+
+        await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
+
+        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        var opened = await client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = session,
+                ["purpose"] = "the suite reading a trace's link on the published background's page",
+                ["browser"] = ProvisionedBrowsers.Chromium,
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            },
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(opened.ToJsonString());
+
+        var traces = Directory.CreateDirectory(Path.Combine(session, "output", "traces")).FullName;
+
+        await File.WriteAllTextAsync(Path.Combine(traces, "trace-1.trace"), "recorded");
+
+        var trace = (await CensusPageSessions.TracesOfAsync([session]))[session].Single();
+        var address = await PageOfAsync(client.BackgroundPipe!);
+        var page = string.Empty;
+
+        // The page reads its sessions when it is opened and draws them when they are in.
+        await Assert.That(await WaitForAsync(async () => (page = (await RawHttp.OpenPageAsync(address)).Body).Contains("trace-1.trace", StringComparison.Ordinal))).IsTrue().Because(page);
+        await Assert.That(page).Contains($"href=\"trace?id={trace.Id}\"");
+
+        var uri = new Uri(address);
+        var followed = await RawHttp.SendAsync(uri.Port, RawHttp.Get(
+            uri.Port, $"/{uri.Segments[1]}trace?id={trace.Id}", $"Host: 127.0.0.1:{uri.Port}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
+
+        await Assert.That(followed.Status).IsEqualTo(303).Because(followed.Raw);
+
+        var location = new Uri(followed.Header("Location")!);
+
+        await Assert.That((await RawHttp.OpenPageAsync(location.AbsoluteUri)).Body).IsEqualTo(await File.ReadAllTextAsync(Path.Combine(RepositoryPayload.Layout.TraceViewer, "index.html")));
+        await Assert.That((await FileAsync(location, "trace-1.trace")).Body).IsEqualTo("recorded");
     }
 
     /// <summary>
     /// In a real browser, the link on the conversations page opens a trace the published
     /// server recorded, in a tab of its own, and Playwright's viewer shows what the agent
-    /// did and the page it did it on.
+    /// did and the page it did it on. Opened while the trace held less, it shows what the
+    /// trace holds when it is opened again.
     /// </summary>
     /// <remarks>
     /// <b>What only a browser says</b>: that the link's navigation arrives as this suite
@@ -413,12 +501,35 @@ internal sealed class TraceViewerTests
 
             var trace = (await rig.TracesAsync()).Single();
 
+            // The trace as it was before the click, which is what a person finds who opens it
+            // while the agent is still recording.
+            var whole = await File.ReadAllLinesAsync(trace.Path);
+            var early = whole.TakeWhile(line => !line.Contains("\"method\":\"click\"", StringComparison.Ordinal)).ToArray();
+
+            await Assert.That(early.Length).IsBetween(1, whole.Length - 1);
+            await File.WriteAllLinesAsync(trace.Path, early);
+
             _ = await callAsync("browser_navigate", new JsonObject { ["url"] = await rig.HandOutAsync(PageKind.Sessions) + "&id=" + CensusPageSessions.IdOf(session) });
             await Assert.That(await WaitForAsync(() => rig.Page.Page.Tabs?.Connected is 1)).IsTrue();
 
-            _ = await callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
-            await Assert.That(await WaitForAsync(async () => (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Contains("/index.html?localServer=&trace=", StringComparison.Ordinal))).IsTrue();
-            _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = 1 });
+            // The link, and the tab it opened in front: the page's own tab is the first.
+            async Task followAsync(int tab)
+            {
+                _ = await callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
+                await Assert.That(await WaitForAsync(async () => (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Split("/index.html?localServer=&trace=").Length > tab)).IsTrue();
+                _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = tab });
+            }
+
+            await followAsync(1);
+
+            await Assert.That(await WaitForAsync(async () => (await readAsync("() => document.body.innerText")).Contains("Navigate", StringComparison.Ordinal)))
+                .IsTrue()
+                .Because(await readAsync("() => location.href + ' ' + document.body.innerText"));
+            await Assert.That(await readAsync("() => document.body.innerText")).DoesNotContain("Click");
+
+            await File.WriteAllLinesAsync(trace.Path, whole);
+            _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = 0 });
+            await followAsync(2);
 
             // What the agent did, in the viewer's own list of actions.
             await Assert.That(await WaitForAsync(async () => (await readAsync("() => document.body.innerText")).Contains("Click", StringComparison.Ordinal)))
@@ -450,9 +561,36 @@ internal sealed class TraceViewerTests
 
     // ---- The rig ------------------------------------------------------------------
 
-    /// <summary>The page with a trace viewer, or as a build whose payload carries none serves it.</summary>
-    private static Task<PageRig> ServedAsync(string? viewerFolder = null, bool viewer = true) =>
-        PageRig.CreateAsync(traces: page => viewer ? new TraceViewers(viewerFolder ?? Path.Combine(page.Folder, "viewer"), page.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance) : null);
+    /// <summary>The address the published background's page hands a person's start for the conversations.</summary>
+    private static async Task<string> PageOfAsync(string pipe)
+    {
+        string? address = null;
+        WireFrame? answer = null;
+
+        await Assert.That(await WaitForAsync(async () =>
+        {
+            using var start = await BackgroundPipeClient.ConnectAsync(pipe);
+
+            await start.SendAsync(new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = BackgroundPipe.IdPrefix + "start-1",
+                ["method"] = BackgroundPipe.Show,
+                ["params"] = new JsonObject { ["page"] = "sessions" },
+            }.ToJsonString());
+
+            answer = await start.NextAsync();
+            address = Json.Text(answer.Result, "address");
+            return address is not null;
+        })).IsTrue().Because(answer?.Text ?? "no answer");
+
+        return address!;
+    }
+
+    /// <summary>The page with the trace viewer of a folder, which is made in the rig's own unless it is another's.</summary>
+    /// <param name="viewer">The folder; <c>viewer</c> is the one <see cref="RigAsync"/> makes.</param>
+    private static Task<PageRig> ServedAsync(string viewer = "viewer") =>
+        PageRig.CreateAsync(traces: page => new TraceViewers(Path.Combine(page.Folder, viewer), page.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance));
 
     private static async Task<TraceRig> RigAsync(PageRig page)
     {
@@ -491,7 +629,7 @@ internal sealed class TraceViewerTests
 
         public PageGate Gate => Page.Gate;
 
-        public TraceViewers Viewers => Page.Page.Traces!;
+        public TraceViewers Viewers => Page.Page.Traces;
 
         public Task<string> HandOutAsync(PageKind kind) => Page.HandOutAsync(kind);
 

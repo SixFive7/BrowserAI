@@ -380,10 +380,30 @@ internal sealed class ConversationsMapTests
             var fold = list[list.IndexOf($"id=\"d-sess-{id}\"", StringComparison.Ordinal)..];
 
             await Assert.That(fold[..fold.IndexOf("</details>", StringComparison.Ordinal)]).Contains(row);
+
+            // The fold says it is in there, to somebody who has not opened it.
+            await Assert.That(fold).Contains($"<summary id=\"d-sess-{id}-s\">Last used, folder and size</summary>");
         }
 
-        await Assert.That(ConversationsContent.Signature(usedAt(Now))).IsNotEqualTo(ConversationsContent.Signature(usedAt(recent)));
-        await Assert.That(ConversationsContent.Signature(usedAt(recent))).IsEqualTo(ConversationsContent.Signature(usedAt(recent)));
+        await Assert.That(ConversationsContent.Signature(usedAt(Now), Now)).IsNotEqualTo(ConversationsContent.Signature(usedAt(recent), Now));
+        await Assert.That(ConversationsContent.Signature(usedAt(recent), Now)).IsEqualTo(ConversationsContent.Signature(usedAt(recent), Now));
+    }
+
+    /// <summary>
+    /// A tab left open past midnight is sent the page again, because a time of today is
+    /// written without its date and that of yesterday with it.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATimeOfTodayIsWrittenWithItsDateOnceTheDayHasPassed()
+    {
+        var snapshot = CensusPageSessions.Compose(
+            Now,
+            [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, [new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: false, Kept: true, LastUsedAt: Now)]))],
+            []);
+
+        await Assert.That(ConversationsContent.Signature(snapshot, Now)).IsEqualTo(ConversationsContent.Signature(snapshot, Now));
+        await Assert.That(ConversationsContent.Signature(snapshot, Now.AddDays(1))).IsNotEqualTo(ConversationsContent.Signature(snapshot, Now));
     }
 
     /// <summary>

@@ -393,12 +393,13 @@ more* link to its detail; nothing else depends on it.
   A trace is what `browser_start_tracing` records in a session. The link opens it in a new tab,
   with every action the agent took, the page as it was at each one, its console and its requests.
   BrowserAI serves the viewer and that session's traces to this PC only, apart from its own page,
-  and stops an hour after the last request; the link opens them again. A trace that was deleted or
+  and stops an hour after the last request; the link opens them again. While an agent is still
+  recording, following the link again shows what has come in since. A trace that was deleted or
   renamed since the page listed it answers with a sentence that says so.
 
 - ✨ **The conversations page now says when each browser session was last used.**
-  **Last used** stands in a session's panel and in its row of the list: the time of the last call
-  that named the session or, for one with a window, of the last key or click in it.
+  **Last used** stands in a session's panel and, in the list, under the fold that names it: the
+  time of the last call that named the session or, for one with a window, of the last key or click in it.
 
 ### Removed
 

@@ -162,10 +162,13 @@ internal sealed class PageGate
 
     /// <summary>
     /// What the listener sets when it trades the token in an address for a cookie: this
-    /// port's cookie, for every path of this origin, unread by any script and sent by no other
+    /// port's cookie, for <see cref="CookiePath"/>, unread by any script and sent by no other
     /// site's page (74 a).
     /// </summary>
-    public string SetCookie => $"{CookieName}={Token}; Path=/; HttpOnly; SameSite=Strict";
+    public string SetCookie => $"{CookieName}={Token}; Path={CookiePath}; HttpOnly; SameSite=Strict";
+
+    /// <summary>The path the browser sends the cookie for: every path, unless the listener serves under one.</summary>
+    public string CookiePath { get; init; } = "/";
 
     /// <summary>
     /// Whether a tab may be opened here from another port of this PC: the trace viewer's,

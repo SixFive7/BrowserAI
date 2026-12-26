@@ -120,8 +120,9 @@ internal static class ConversationsContent
     /// conversation named, and sends every tab a new state when it moves.
     /// </remarks>
     /// <param name="snapshot">The sessions, as the watch peeked them.</param>
+    /// <param name="now">The moment of the look: a time of today is written without its date, so the page changes at midnight.</param>
     /// <returns>The signature.</returns>
-    public static string Signature(SessionsSnapshot snapshot)
+    public static string Signature(SessionsSnapshot snapshot, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -139,7 +140,7 @@ internal static class ConversationsContent
             {
                 _ = text.Append("|s:").Append(session.Id).Append(';').Append(session.Purpose).Append(';').Append(session.BrowserOpen).Append(';').Append(session.Headed)
                     .Append(';').Append(session.Kept).Append(';').Append(session.DrivenThrough).Append(';').Append(session.IdleCloseAt?.ToUnixTimeMilliseconds())
-                    .Append(';').Append(session.Traces.Count).Append(';').Append(session.LastUsedAt?.ToUnixTimeMilliseconds());
+                    .Append(';').Append(session.Traces.Count).Append(';').Append(LastUsed(session, now));
             }
         }
 
@@ -559,11 +560,14 @@ internal static class ConversationsContent
     /// </remarks>
     private static void AppendLastUsed(StringBuilder html, PageView view, SessionEntry session)
     {
-        if (session.LastUsedAt is { } at)
+        if (LastUsed(session, view.Now) is { } at)
         {
-            _ = html.Append("<dt>Last used</dt><dd>").Append(PageWords.When(at, view.Now)).Append("</dd>");
+            _ = html.Append("<dt>Last used</dt><dd>").Append(at).Append("</dd>");
         }
     }
+
+    /// <summary>When a session was last used, in the words the page says it in, or <see langword="null"/> where nothing said.</summary>
+    private static string? LastUsed(SessionEntry session, DateTimeOffset now) => session.LastUsedAt is { } at ? PageWords.When(at, now) : null;
 
     /// <summary>A session's traces as a row of a definition list, each a link that opens it, with what a trace is.</summary>
     /// <remarks>
@@ -655,9 +659,14 @@ internal static class ConversationsContent
         return html.Append("<p class=\"convo-foot\">").Append(PageIcons.Of("info")).Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect))).Append("</p></article>\n").ToString();
     }
 
+    /// <summary>What a session's fold in the list says is under it.</summary>
+    private static string FoldLabel(SessionEntry session) =>
+        (session.LastUsedAt is null ? "Folder" : "Last used, folder") + (session.Traces.Count > 0 ? ", size and traces" : " and size");
+
     /// <summary>One session's row in the list.</summary>
     /// <remarks>
-    /// <b>Its folder, size and traces fold away under the row</b> since 2026-10-12, with who
+    /// <b>When it was last used, its folder, its size and its traces fold away under the row</b>
+    /// since 2026-10-12, the first of them since 2026-12-25, with who
     /// deletes the folder: the row's <i>Details</i> button led to the session page for them,
     /// which is dropped.
     /// </remarks>
@@ -670,7 +679,7 @@ internal static class ConversationsContent
             .Append("<p class=\"sess-purpose\">").Append(PageContent.Text(session.Purpose is { Length: > 0 } purpose ? purpose : "No purpose recorded")).Append("</p>")
             .Append("<p class=\"sess-line\">").Append(PageParts.Line(session, working, now)).Append("</p>")
             .Append("<details class=\"sess-more\" id=\"").Append(PageContent.Text(fold)).Append("\"><summary id=\"").Append(PageContent.Text(fold)).Append("-s\">")
-            .Append(session.Traces.Count > 0 ? "Folder, size and traces" : "Folder and size").Append("</summary><dl>");
+            .Append(FoldLabel(session)).Append("</summary><dl>");
 
         AppendLastUsed(html, view, session);
 

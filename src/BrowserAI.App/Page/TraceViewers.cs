@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers;
+using System.Globalization;
 using System.Text.Json;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -37,12 +38,20 @@ namespace BrowserAI.App.Page;
 /// first address trades it for a cookie of its port. What stays in the path is a name made
 /// for the folder, which opens nothing by itself and is there for the viewer's service
 /// worker: a browser keeps one for as long as it likes, under the path it was registered
-/// from, and one registered for a whole port would answer whatever listens there next.
+/// from, and one registered for a whole port would answer whatever listens there next. The
+/// cookie is kept to that path as well: a browser sends one set for <c>/</c> to every port
+/// of 127.0.0.1, so some hundred folders opened in one run of it would take the requests of
+/// BrowserAI's own page past <see cref="PageListener.MaximumHeaderBytes"/>.
 /// </para>
 /// <para>
 /// <b>It ends an hour after its last request</b> (<see cref="SessionTimes.TraceViewerLinger"/>)
 /// or with the background: the viewer reads the folder as the person clicks through it and
 /// says nothing when its tab closes. The link opens a new one.
+/// </para>
+/// <para>
+/// <b>Each opening has an address of its own</b>: the viewer's service worker keeps what it
+/// read of a trace under the address it was given for it, so a trace opened while an agent
+/// was still recording it would open as it was then for as long as that worker ran.
 /// </para>
 /// </remarks>
 /// <param name="viewer">The folder of the viewer's own files, in the payload.</param>
@@ -53,6 +62,9 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Folder> _open = [with(StringComparer.OrdinalIgnoreCase)];
     private volatile bool _ended;
+
+    /// <summary>Whether the viewer is there to open a trace in: a damaged install, or an upstream that moved it, has none.</summary>
+    public bool IsThere => File.Exists(Path.Combine(viewer, "index.html"));
 
     /// <summary>How many trace folders are served now.</summary>
     public int Count => _open.Count;
@@ -159,6 +171,7 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         private PageListener? _listener;
         private ITimer? _quiet;
         private long _lastRequest;
+        private int _openings;
 
         /// <summary>What the folder held when it was last listed: each file's name as the viewer asks for it, and its path.</summary>
         private Dictionary<string, string> _files;
@@ -198,6 +211,9 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         /// <inheritdoc />
         public bool OpensFromAnotherPort => true;
 
+        /// <inheritdoc />
+        public string CookiePath => "/" + _name;
+
         /// <summary>Lists the viewer and the folder and starts the listener.</summary>
         /// <returns>The folder, or <see langword="null"/> when either is not there.</returns>
         public static async Task<Folder?> OpenAsync(string viewer, string directory, TimeProvider clock, ILogger logger)
@@ -220,7 +236,8 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         /// <b>The trace is named <c>.json</c></b>: that is how the viewer asks for a list of the
         /// files a trace is made of, and the only way it opens one that is not a ZIP archive,
         /// which is every trace <c>browser_start_tracing</c> writes. <c>localServer</c> has it
-        /// take no trace from another window.
+        /// take no trace from another window, and <c>opened</c>, which nothing reads, makes the
+        /// address a new one. Upstream's own UI mode adds a timestamp there for the same reason.
         /// </remarks>
         /// <param name="name">The trace's file name.</param>
         /// <returns>The address, or <see langword="null"/> when the file is gone.</returns>
@@ -229,9 +246,16 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
             _files = await FileSystemThread.RunAsync(() => Listed(Directory)).ConfigureAwait(false);
             _lastRequest = _clock.GetTimestamp();
 
-            return _files.ContainsKey(name)
-                ? _listener!.Gate.Root + _name + "index.html?localServer=&trace=" + Uri.EscapeDataString(AddressOfFile(Path.GetFileNameWithoutExtension(name) + ".json"))
-                : null;
+            if (!_files.ContainsKey(name))
+            {
+                return null;
+            }
+
+            _openings++;
+
+            var list = string.Create(CultureInfo.InvariantCulture, $"{AddressOfFile(Path.GetFileNameWithoutExtension(name) + ".json")}&opened={_openings}");
+
+            return _listener!.Gate.Root + _name + "index.html?localServer=&trace=" + Uri.EscapeDataString(list);
         }
 
         /// <summary>Ends the folder once nothing has asked for it for the hour.</summary>

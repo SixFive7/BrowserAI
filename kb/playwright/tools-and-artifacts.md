@@ -1811,14 +1811,19 @@ Testing 155.0.8059.12, headless, over one trace of a click on a button:
 - **The replayed page is a frame of the viewer's own origin**, `snapshot.html` and
   what the service worker answers under it, so whatever else that origin serves is
   within reach of a page the trace recorded.
-- **Upstream's own server, `show-trace`, is a process of its own**, read in the same
-  bundle, and has no gate like the one BrowserAI's page stands behind, so the product
-  serves the files itself.
+- **The service worker keeps each trace it loaded under the whole `trace` address it was
+  given**, read in `sw.bundle.js` of the same build, so the same address opens the trace as it
+  was the first time for as long as the worker runs. Upstream's own UI mode adds a
+  `timestamp` to that address; the product adds a number that goes up with each opening.
+- **Upstream's own server for it, `show-trace`, is a process of its own**, which
+  BrowserAI would have to end before an update; the product serves the files itself,
+  behind the gate its page has.
 
 **Re-establish** with [`docs/probes/2026-12-25-trace-viewer`](../../docs/probes/2026-12-25-trace-viewer/README.md)
 for the two addresses, and with `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`,
 which has the built product write a trace and opens it from the page's link in
-Chromium and in Firefox on every full run.
+Chromium and in Firefox on every full run, first with only its beginning on disk and then
+whole.
 
 ### A browser's registry title is its MCP client's name, so every BrowserAI session is titled alike
 
