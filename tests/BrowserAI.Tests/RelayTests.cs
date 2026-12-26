@@ -369,7 +369,8 @@ internal sealed partial class RelayTests
     /// <remarks>
     /// D8 a, D10 and R (2026-10-08): the hold and the hang are half of Codex's 300 s per
     /// tool call; U1: the countdown is ten minutes, fixed; item 6 of the build brief:
-    /// looks every 500 ms while holding and every 2 s otherwise.
+    /// looks every 2 s, and faster while a call is held, at 100 ms since 2026-12-26
+    /// (previously 500 ms).
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -380,7 +381,7 @@ internal sealed partial class RelayTests
         await Assert.That(RelayConstants.HoldBound).IsEqualTo(codexToolCallLimit / 2);
         await Assert.That(RelayConstants.HangBound).IsEqualTo(codexToolCallLimit / 2);
         await Assert.That(RelayConstants.ProbeInterval).IsEqualTo(TimeSpan.FromSeconds(10));
-        await Assert.That(RelayConstants.LookWhileHolding).IsEqualTo(TimeSpan.FromMilliseconds(500));
+        await Assert.That(RelayConstants.LookWhileHolding).IsEqualTo(TimeSpan.FromMilliseconds(100));
         await Assert.That(RelayConstants.LookWhileIdle).IsEqualTo(TimeSpan.FromSeconds(2));
         await Assert.That(RelayConstants.IdleCountdown).IsEqualTo(TimeSpan.FromMinutes(10));
         await Assert.That(RelayConstants.ActivityReportGap).IsEqualTo(TimeSpan.FromSeconds(1));

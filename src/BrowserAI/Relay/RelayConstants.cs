@@ -52,14 +52,23 @@ internal static class RelayConstants
     /// </remarks>
     public static TimeSpan ProbeInterval { get; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>How often the relay looks for the background while it holds a call: 500 ms.</summary>
+    /// <summary>How often the relay looks for the background while it holds a call: 100 ms.</summary>
     /// <remarks>
-    /// <b>About one start of the background through the Task Scheduler</b>, measured at
-    /// 514 to 674 ms (the one-binary measurement of 2026-10-04): a held call waits for
-    /// the background and not for the relay's next look. Looking costs one failed pipe
-    /// open.
+    /// <para>
+    /// <b>A held call waits for the relay's next look once the background is up</b>, so this
+    /// is the longest wait the relay adds of its own. It is the pace at which a person's start
+    /// looks (<see cref="ProcessBounds.PersonStartLookInterval"/>). A look costs one failed
+    /// pipe open, and calls are held for <see cref="HoldBound"/> at most.
+    /// </para>
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-26 (previously 500 ms, "About one start of the background through
+    /// the Task Scheduler, measured at 514 to 674 ms (the one-binary measurement of 2026-10-04):
+    /// a held call waits for the background and not for the relay's next look"):</i> the
+    /// background serves its pipe 131 to 176 ms after its task is run, and the first call after
+    /// a sign-in then waited 422 to 472 ms more for the next look, measured that day.
+    /// </para>
     /// </remarks>
-    public static TimeSpan LookWhileHolding { get; } = TimeSpan.FromMilliseconds(500);
+    public static TimeSpan LookWhileHolding { get; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>How often the relay looks for the background while it holds nothing: 2 s.</summary>
     /// <remarks>

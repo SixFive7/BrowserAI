@@ -65,8 +65,8 @@ internal sealed partial class RelayTests
         await rig.SendAsync(RelayRig.CallFrame("1"));
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
-        // Look by look, so that the look that finds the background comes half a
-        // second before the call's deadline.
+        // Look by look, so that the look that finds the background comes one look
+        // before the call's deadline.
         var looks = (int)((RelayConstants.HoldBound - RelayConstants.LookWhileHolding) / RelayConstants.LookWhileHolding);
 
         for (var look = 1; look < looks; look++)

@@ -73,6 +73,11 @@ more* link to its detail; nothing else depends on it.
   that opens the older way, at 2025-11-25, reads the answers it read before, and the tools, their
   answers and what a model is handed are the same at both.
 
+- 🔧 **A call made while BrowserAI is still starting goes on sooner once it is up.**
+  The first call after a sign-in waits for BrowserAI's background program, and BrowserAI looked
+  for it every half second. The program was up after 0.14 seconds, and the call then waited
+  another 0.42 to 0.47 seconds for the next look. It looks every tenth of a second now.
+
 - ⬆️ **BrowserAI speaks MCP through ModelContextProtocol 2.5.0, up from 2.2.0.**
   When a client cancels a browser call, the SDK now tells the browser's server itself. Until this
   release it never did, because of a defect upstream fixed in 2.4.0, and BrowserAI sent that
