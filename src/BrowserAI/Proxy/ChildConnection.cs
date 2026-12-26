@@ -92,6 +92,15 @@ internal sealed class ChildConnection : IAsyncDisposable
         // the child's own order still exists. link.Session is what ChildLink is
         // for -- see deviation 7 -- and RelayInArrivalOrderAsync is where the
         // wait happens.
+        //
+        // ⚠️ IT CANNOT KEEP A CALL TO A CHILD THAT HAS DIED WAITING ON A CALLER THAT
+        // IS SLOW OR GONE, though the SDK faults such a call only once every running
+        // handler has returned (re-verification row 132): the one thing this one waits
+        // for is the write to the caller's relay, which reads the background's pipe
+        // into a queue without a bound whether or not its client reads, a relay that
+        // has gone fails that write or is not written to at all, and the shipped child
+        // sends no progress in the first place (row 104, read again 2026-12-26 at
+        // @playwright/mcp 0.0.88).
         _progressRelay = client.RegisterNotificationHandler(
             NotificationMethods.ProgressNotification,
             (notification, token) => link.Session.RelayInArrivalOrderAsync(notification, relay, token));
