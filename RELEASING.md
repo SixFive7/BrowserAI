@@ -130,8 +130,10 @@ here, by addition, and the rehearsal is not repeated at later cuts unless he ask
    publish. That is 103 b's search for the stamped heading, made over the whole changelog
    in every one of the six runs ([Testing](TESTING.md#a-release-run-gates-the-cut-it-ships)).
    *Since 2026-12-26, by addition,* a run fails too while the working tree holds anything the
-   tagged commit does not, a new file that git does not ignore included, so nothing in this
-   checkout is changed between the tag and the end of the sixth run.
+   tagged commit does not, a new file that git does not ignore included. What step 4 and the
+   runs write is ignored (`artifacts/`, `Releases/`, `payload/`, `.work/`, every `bin` and
+   `obj`), so between the tag and the end of the sixth run `git status` in this checkout says
+   nothing.
    The body goes to its readers and to the maintainer while the runs go
    ([his 101 b](DECISIONS.md#licence-release-policy-and-the-tool-surface)), so a go given
    ahead of the runs is given on the body that ships.
