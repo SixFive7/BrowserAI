@@ -203,9 +203,10 @@ def codex_thread(case, number, calls):
     asked = task_run["ran"][0] if running else None
     with open(os.path.join(out, f"codex-{case.replace(' ', '-')}-{number}.txt"), "w", encoding="utf-8", newline="\n") as kept: kept.write(ran.stdout + "\n--- standard error ---\n" + ran.stderr)
     relays = sorted(set(relay_starts().items()) - before, key=lambda one: one[1]); first = Model.seen[0] if Model.seen else None
-    rows.append(("codex", case, ms(first["when"], relays[0][1]) if first and relays else None, bool(first and first["ours"])))
+    before_it = [one for one in relays if first and one[1] < first["when"]]  # Codex can start its server twice: the last one before the request is the thread's
+    rows.append(("codex", case, ms(first["when"], before_it[-1][1]) if before_it else None, bool(first and first["ours"])))
     say("codex", case=case, run=number, free_commit_gb=free, machine_busy_percent=busy(load), exit=ran.returncode, relays=len(relays), requests=len(Model.seen),
-        relay_after_codex_ms=ms(relays[0][1], started) if relays else None,
+        relays_after_codex_ms=[ms(one[1], started) for one in relays],
         first_request_after_relay_ms=rows[-1][2],
         offered=first and first["ours"], other_tools=first and first["others"],
         task_after_codex_ms=ms(asked, started) if asked else None,
