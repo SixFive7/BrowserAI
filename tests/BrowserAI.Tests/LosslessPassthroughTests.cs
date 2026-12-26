@@ -304,6 +304,47 @@ internal sealed class LosslessPassthroughTests
     }
 
     /// <summary>
+    /// An answer that quotes a page's text cut in the middle of a character comes back
+    /// as the child wrote it, on the two answers whose text BrowserAI reads.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26.</b> JavaScript cuts a string by its code units, so a page's
+    /// title may end in half of a surrogate pair, and the child writes it as an escape.
+    /// .NET hands such a string over to nobody: the scan for upstream's install advice in
+    /// an error answer and the look for a screenshot's file each threw on it, and the
+    /// caller got an internal error where the child had answered.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnAnswerWithHalfACharacterInItsTextComesBackAsTheChildWroteIt()
+    {
+        const string Title = @"{""type"":""text"",""text"":""### Page\n- Page Title: cut here \ud83d""}";
+
+        await isForwardedAsync("browser_navigate", @"{""content"":[" + Title + @"],""isError"":true}");
+        await isForwardedAsync("browser_take_screenshot", @"{""content"":[" + Title + "]}");
+
+        static async Task isForwardedAsync(string tool, string result)
+        {
+            await using var sessions = await RigSessionEnvironment.CreateAsync(child =>
+                child.Tools[tool] = new FakeToolBehaviour { RawResult = result });
+
+            await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+            var response = await rig.Client.SendAsync("tools/call", new JsonObject
+            {
+                ["name"] = tool,
+                ["arguments"] = new JsonObject
+                {
+                    [SessionToolSurface.SessionParameter] = rig.Session!,
+                    [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+                },
+            });
+
+            await Assert.That(Text(JsonSpan.MemberOf(response.Frame, "result"))).IsEqualTo(result).Because(tool);
+        }
+    }
+
+    /// <summary>
     /// The index of the first differing byte, or <c>-1</c> when the two are
     /// identical. Length mismatches report at the end of the shorter span.
     /// </summary>

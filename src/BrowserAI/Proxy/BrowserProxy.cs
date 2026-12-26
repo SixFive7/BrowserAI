@@ -1725,7 +1725,11 @@ internal sealed class BrowserProxy : IAsyncDisposable
     private JsonObject? Remediate(JsonRpcResponse response)
     {
         // `GetValueKind()` and not `GetValue<bool>()`: the latter throws on
-        // `"isError": 5`, which a misbehaving child can send.
+        // `"isError": 5`, which a misbehaving child can send. The text is read
+        // through `WireJson` since 2026-12-26, because an error answer carries the
+        // page's own words, and a page may cut a string in the middle of a
+        // character: the read threw on it, and the caller got an internal error in
+        // place of the answer.
         if (response.Result is not JsonObject result
             || result["content"] is not JsonArray
             || result["isError"]?.GetValueKind() is not JsonValueKind.True)
@@ -1739,7 +1743,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         foreach (var block in (JsonArray)copy["content"]!)
         {
             if (block is not JsonObject text
-                || (text["text"] as JsonValue)?.GetValue<string>() is not { } original
+                || WireJson.Text(text["text"]) is not { } original
                 || ProvisioningRemediation.Rewrite(original, _sessions.BrowsersDirectory) is not { } replacement)
             {
                 continue;

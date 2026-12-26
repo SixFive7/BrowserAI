@@ -504,12 +504,15 @@ more* link to its detail; nothing else depends on it.
   "project" ran Codex in the person's own home; it changed nothing there. The page and
   `--report` look for no project file any more, because the setup in one project is removed.
 
-- 🐛 **A message with half a character in its name no longer ends the connection.**
+- 🐛 **A message with half a character in it no longer ends the connection.**
   JSON can carry half of a two-part character, which an emoji cut in two leaves behind, and no
-  text can hold one. In a request's method or id, or in the name of the tool it called, it ended
-  the part of BrowserAI that serves the app, and with it every tool of that conversation. Such a
-  message is now answered with an error, or passed over where the broken part is the id an answer
-  would need, and the connection goes on.
+  text can hold one. In a request's method or id, in the call of a tool or in the name an app
+  gives itself, it ended the part of BrowserAI that serves the app, and with it every tool of that
+  conversation. In a cancellation it interrupted every call the app had running, and a field
+  written twice did the same in both. Such a message is now answered, with an error where it
+  cannot be served, or passed over where the broken part is the id an answer would need, and the
+  connection goes on. A page's title cut that way no longer costs the caller the answer to a call
+  that failed, or to a screenshot.
 
 - 🐛 **BrowserAI no longer starts a file that is not a program in place of RegisterAI, Node or a browser.**
   Each of them is read first, and a file whose header does not declare a Windows program is

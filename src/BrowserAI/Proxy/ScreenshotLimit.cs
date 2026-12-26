@@ -4,6 +4,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Proxy;
@@ -267,14 +268,15 @@ internal static class ScreenshotLimit
 
         foreach (var block in content)
         {
-            if (block is not JsonObject text
-                || text["text"] is not JsonValue value
-                || value.GetValueKind() is not JsonValueKind.String)
+            // Through `WireJson`, because the block may carry the page's own title,
+            // and a title cut in the middle of a character is no text: that answer
+            // is not judged, and goes back as upstream wrote it.
+            if (block is not JsonObject text || WireJson.Text(text["text"]) is not { } said)
             {
                 continue;
             }
 
-            foreach (var line in value.GetValue<string>().Split('\n'))
+            foreach (var line in said.Split('\n'))
             {
                 var trimmed = line.TrimEnd('\r', ' ');
                 var label = trimmed.IndexOf("[Screenshot", StringComparison.Ordinal);

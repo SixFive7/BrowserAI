@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -28,6 +29,8 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal static class ModernResult
 {
+    private static readonly byte[] ServerKey = Text(MetaKeys.ServerInfo);
+
     private static readonly byte[] ServerMember =
         [.. Text($"\"{MetaKeys.ServerInfo}\":"), .. RelayWire.Json(JsonSerializer.SerializeToNode(BrowserProxy.CallerFacingOptions().ServerInfo!, McpJsonUtilities.DefaultOptions.GetTypeInfo<Implementation>())!)];
 
@@ -144,11 +147,11 @@ internal static class ModernResult
                 shape = shape with
                 {
                     IsEmpty = false,
-                    HasType = shape.HasType || reader.ValueTextEquals("resultType"u8),
-                    HasCaching = shape.HasCaching || reader.ValueTextEquals("ttlMs"u8) || reader.ValueTextEquals("cacheScope"u8),
+                    HasType = shape.HasType || WireJson.IsNamed(in reader, "resultType"u8),
+                    HasCaching = shape.HasCaching || WireJson.IsNamed(in reader, "ttlMs"u8) || WireJson.IsNamed(in reader, "cacheScope"u8),
                 };
 
-                var isMeta = reader.ValueTextEquals("_meta"u8);
+                var isMeta = WireJson.IsNamed(in reader, "_meta"u8);
 
                 _ = reader.Read();
 
@@ -178,7 +181,7 @@ internal static class ModernResult
             {
                 empty = false;
 
-                if (reader.ValueTextEquals(MetaKeys.ServerInfo))
+                if (WireJson.IsNamed(in reader, ServerKey))
                 {
                     inside = null;
                 }

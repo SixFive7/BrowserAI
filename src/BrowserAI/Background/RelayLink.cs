@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Coordination;
 using BrowserAI.Protocol;
@@ -259,8 +260,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     private void Report(RelayNotice notice) => _notice(this, notice);
 
     private static DateTimeOffset? IdleAtIn(JsonNode? parameters) =>
-        parameters?["idleAt"] is JsonValue value
-        && value.TryGetValue<string>(out var text)
+        WireJson.Text(WireJson.Member(parameters, "idleAt")) is { } text
         && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
             ? at
             : null;
@@ -269,17 +269,14 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     /// <param name="parameters">The call's parameters.</param>
     /// <returns>The thread.</returns>
     private static string? ThreadIn(JsonNode? parameters) =>
-        parameters is JsonObject named
-        && named.TryGetPropertyValue("_meta", out var meta) && meta is JsonObject metadata
-        && metadata.TryGetPropertyValue("threadId", out var thread) && thread is JsonValue value
-        && value.TryGetValue<string>(out var text) && text.Length > 0
-            ? text
+        WireJson.Text(WireJson.Member(WireJson.Member(parameters, "_meta"), "threadId")) is { Length: > 0 } thread
+            ? thread
             : null;
 
     private static RequestId? RequestIdIn(JsonNode? parameters) =>
-        parameters?["requestId"] is JsonValue value
-            ? value.TryGetValue<string>(out var text) ? new RequestId(text)
-            : value.TryGetValue<long>(out var number) ? new RequestId(number)
+        WireJson.Member(parameters, "requestId") is JsonValue value
+            ? WireJson.Text(value) is { } text ? new RequestId(text)
+            : value.GetValueKind() is JsonValueKind.Number && value.TryGetValue<long>(out var number) ? new RequestId(number)
             : null
             : null;
 }

@@ -4,6 +4,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Relay;
@@ -117,7 +118,7 @@ internal sealed class RelayFrame
 
             while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
             {
-                var wanted = reader.ValueTextEquals(name);
+                var wanted = WireJson.IsNamed(in reader, name);
 
                 if (!reader.Read())
                 {
@@ -162,7 +163,7 @@ internal sealed class RelayFrame
 
             while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
             {
-                var wanted = reader.ValueTextEquals(name);
+                var wanted = WireJson.IsNamed(in reader, name);
 
                 if (!reader.Read())
                 {
@@ -178,7 +179,7 @@ internal sealed class RelayFrame
                 }
             }
         }
-        catch (JsonException)
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
             // As above.
         }
@@ -208,7 +209,7 @@ internal sealed class RelayFrame
 
             while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
             {
-                var wanted = reader.ValueTextEquals(name);
+                var wanted = WireJson.IsNamed(in reader, name);
 
                 if (!reader.Read())
                 {

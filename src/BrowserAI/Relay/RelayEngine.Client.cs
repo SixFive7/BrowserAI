@@ -71,11 +71,9 @@ internal sealed partial class RelayEngine
     private static bool IsPing(RelayFrame frame) =>
         frame.Kind is FrameKind.Request && frame.Method is RequestMethods.Ping;
 
-    private static JsonNode? Member(JsonNode? node, string name) =>
-        node is JsonObject owner && owner.TryGetPropertyValue(name, out var value) ? value : null;
+    private static JsonNode? Member(JsonNode? node, string name) => WireJson.Member(node, name);
 
-    private static string? Text(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+    private static string? Text(JsonNode? node) => WireJson.Text(node);
 
     private static bool Flag(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;

@@ -502,6 +502,74 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// A client's frame that holds what .NET hands over to nobody, half of a surrogate pair or
+    /// one key twice, ends no relay's connection: each call is answered, nothing stays counted
+    /// as in flight, and the next call is served.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, for a cancellation whose <c>requestId</c> was half a character:
+    /// the relay passes a client's frame on as it was written, and what the pump read of it
+    /// threw outside everything that catches, so the connection closed and every call the
+    /// client had running was answered as interrupted. The pump reads a call's metadata for the
+    /// thread it names and a cancellation for the call it names, and each of them is here.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AFrameThatCannotBeReadEndsNoRelaysConnection()
+    {
+        string[] unreadable = ["\"\\ud800\":1", "\"x\":\"\\ud83d\"", "\"x\":1,\"x\":2"];
+
+        List<string> notifications =
+        [
+            "{\"requestId\":\"\\ud83d\"}",
+            "[1]",
+            "\"\\ud83d\"",
+            .. from members in unreadable select "{" + members + ",\"requestId\":1}",
+        ];
+
+        List<string> calls =
+        [
+            "{\"name\":\"\\ud83d\",\"arguments\":{}}",
+            "{\"name\":\"browserai_list\",\"arguments\":{},\"_meta\":{\"threadId\":\"\\ud83d\"}}",
+            "{\"name\":\"browserai_list\",\"arguments\":{},\"_meta\":{\"threadId\":\"a\",\"threadId\":\"b\"}}",
+            "{\"name\":\"browserai_list\",\"arguments\":{},\"_meta\":[1]}",
+            "[1]",
+            .. from members in unreadable
+               from shape in new[]
+               {
+                   "{\"name\":\"browserai_list\",\"arguments\":{}," + members + "}",
+                   "{\"name\":\"browserai_list\",\"arguments\":{},\"_meta\":{" + members + "}}",
+                   "{\"name\":\"browserai_list\",\"arguments\":{" + members + "}}",
+               }
+               select shape,
+        ];
+
+        await using var rig = await BackgroundServerRig.StartAsync();
+        using var relay = await rig.ConnectARelayAsync();
+
+        foreach (var parameters in notifications)
+        {
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":" + parameters + "}");
+            await Assert.That((await relay.RequestAsync("ping", [])).Result).IsNotNull().Because(parameters);
+        }
+
+        for (var at = 0; at < calls.Count; at++)
+        {
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":\"call-" + at.ToString(CultureInfo.InvariantCulture) + "\",\"method\":\"tools/call\",\"params\":" + calls[at] + "}");
+            _ = await relay.AnswerToAsync($"call-{at.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        await Assert.That((await relay.RequestAsync("ping", [])).Result).IsNotNull();
+        await Assert.That(rig.Roster.Read().Single().CallInFlight).IsFalse();
+
+        // And the pump reads on: an ordinary call is served.
+        var listed = await relay.RequestAsync("tools/call", new JsonObject { ["name"] = "browserai_list", ["arguments"] = new JsonObject() });
+
+        await Assert.That(listed.IsToolError).IsFalse().Because(listed.Text);
+        await Assert.That(listed.Result).IsNotNull().Because(listed.Text);
+    }
+
+    /// <summary>
     /// A second background on the same pipe name fails as it is made, with the access
     /// denied that <c>FILE_FLAG_FIRST_PIPE_INSTANCE</c> answers, and the first serves on;
     /// once the first has gone, the name can be taken again.

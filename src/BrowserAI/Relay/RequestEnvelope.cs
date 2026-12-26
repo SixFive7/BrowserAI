@@ -4,6 +4,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -83,7 +84,7 @@ internal sealed class RequestEnvelope
 
             return new RequestEnvelope(wellFormed: true, members[MetaKeys.ClientInfo] as JsonObject, token);
         }
-        catch (Exception unreadable) when (unreadable is JsonException or ArgumentException or InvalidOperationException)
+        catch (Exception unreadable) when (WireJson.IsUnreadable(unreadable))
         {
             // A value of the wrong shape, a key written twice, or a string that is no text.
             return new RequestEnvelope(wellFormed: false, client: null, token);
@@ -101,24 +102,14 @@ internal sealed class RequestEnvelope
                 ? asked.Deserialize(McpJsonUtilities.DefaultOptions.GetTypeInfo<SubscriptionsListenNotifications>())
                 : null;
         }
-        catch (Exception unreadable) when (unreadable is JsonException or ArgumentException or InvalidOperationException)
+        catch (Exception unreadable) when (WireJson.IsUnreadable(unreadable))
         {
             return null;
         }
     }
 
-    private static string? Revision(ReadOnlySpan<byte> meta)
-    {
-        try
-        {
-            return RelayFrame.StringMember(meta, "io.modelcontextprotocol/protocolVersion"u8);
-        }
-        catch (InvalidOperationException)
-        {
-            // A string that is no text names no revision.
-            return null;
-        }
-    }
+    private static string? Revision(ReadOnlySpan<byte> meta) =>
+        RelayFrame.StringMember(meta, "io.modelcontextprotocol/protocolVersion"u8);
 
     private static bool Reads<T>(JsonObject members, string key, bool required, JsonTypeInfo<T> type)
         where T : class =>
