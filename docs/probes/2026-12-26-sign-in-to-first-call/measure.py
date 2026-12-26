@@ -181,12 +181,12 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.answer("".join(f"event: {one['type']}\ndata: {json.dumps(one)}\n\n" for one in events).encode(), "text/event-stream")
 
 def relay_starts():
-    """Every relay the data root's process log names, by the line each writes as it starts to watch its client: creation time by pid."""
+    """Every relay the data root's process log names, by the line each writes as it starts to watch its client: creation time by pid and creation time, because Windows hands a pid out again."""
     folder, found = os.path.join(data, "logs"), {}
     for name in os.listdir(folder) if os.path.isdir(folder) else ():
         for line in open(os.path.join(folder, name), encoding="utf-8", errors="replace"):
             stamp = re.search(r"pid=(\d+)@(\d+)\s+BrowserAI\.Startup.*Watching the MCP client", line)
-            if stamp: found.setdefault(int(stamp[1]), int(stamp[2]))
+            if stamp: found[int(stamp[1]), int(stamp[2])] = int(stamp[2])
     return found
 def codex_thread(case, number, calls):
     """One `codex exec`: when its first model request went out after its BrowserAI started, and what it offered."""
