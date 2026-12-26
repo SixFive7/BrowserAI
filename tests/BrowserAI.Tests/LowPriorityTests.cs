@@ -548,7 +548,7 @@ internal sealed class LowPriorityTests
             {
                 var environment = PublishedSlice.InheritedEnvironment();
                 var report = Path.Combine(directory, label + ".txt");
-                var (claude, codex) = await PublishedBackground.ClientHomesAsync();
+                var homes = await PublishedBackground.HomesAsync();
 
                 var starter = await JobLauncher.Start(
                     job,
@@ -556,8 +556,7 @@ internal sealed class LowPriorityTests
                     [
                         "run-at-normal", PublishedSlice.Executable, report,
                         Program.BackgroundArgument, BackgroundPipe.PipeArgument, pipe,
-                        Registration.ClientHomes.ClaudeConfigDirArgument, claude,
-                        Registration.ClientHomes.CodexHomeArgument, codex,
+                        .. homes.Homes.Arguments,
                     ],
                     directory,
                     environment);

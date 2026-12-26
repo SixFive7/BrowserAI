@@ -1065,10 +1065,20 @@ internal sealed partial class HouseRuleTests
     /// against synthetic seeded and unseeded controls.
     /// </para>
     /// <para>
+    /// <b>Since 2026-12-26 the seeding is in one place, and so is the naming.</b>
+    /// <see cref="ScratchHomes"/> makes the folders of every AI app the payload's
+    /// RegisterAI knows and seeds Claude Code's, and no other file gives one of those
+    /// variables a folder, so an arm can neither hand over an unseeded one nor hand
+    /// over one app's folder and forget another's. Watched red against this tree
+    /// before the last arm was moved onto it. <i>Previously a value assigned to the
+    /// configuration-directory variable had to name the seeding on its own line,
+    /// which three sites did, and Codex's home was nobody's rule.</i>
+    /// </para>
+    /// <para>
     /// <b>What it reads is the line</b>, which is the same limit every scan in
-    /// this file has: a value assigned to the configuration-directory variable
-    /// must name the seam on that line. A path computed two statements earlier
-    /// and handed over in a variable is outside it.
+    /// this file has: a variable whose name reaches the block some other way is
+    /// outside it, and what such a child reaches is the empty folder of
+    /// <see cref="HomeCanaries"/>, which fails the run.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -1076,90 +1086,70 @@ internal sealed partial class HouseRuleTests
     public async Task EveryScratchClientConfigurationIsSeededAsOnboardedBeforeTheClientRuns()
     {
         var offenders = new List<string>();
-        var sites = 0;
+        var made = new List<string>();
 
         foreach (var file in RepositoryLayout.SourceFilesUnder(["tests"], ["*.cs"]))
         {
             var code = await RepositoryLayout.ReadCodeAsync(file);
-            var unseeded = Unseeded(code);
 
-            sites += PointsAtAConfigurationDirectory(code).Count;
-            offenders.AddRange(unseeded.Select(line =>
-                $"{Relative(file)}: {line} -- this hands the real client a configuration"
-                + $" directory, so the value has to come through {Seam} rather than naming the"
-                + " directory directly: an empty one reads as a machine nobody has signed in on"));
+            if (code.Contains(Seam + "(", StringComparison.Ordinal))
+            {
+                made.Add(file.Name);
+            }
+
+            offenders.AddRange(NamesAnAppsFolder(code).Select(line =>
+                $"{Relative(file)}: {line} -- this hands a real client the folder of its settings, and that"
+                + $" comes from {nameof(ScratchHomes)} alone, which makes every app's and seeds Claude Code's:"
+                + " an empty one reads as a machine nobody has signed in on, and a missing one is the person's own"));
         }
 
-        await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
+        // Two arms of the clearance hand a script a folder where the client's settings are not,
+        // and that script starts no client.
+        await Assert.That(string.Join(Environment.NewLine, offenders.Where(offender => !offender.Contains("SuiteCoverageTests.", StringComparison.Ordinal)))).IsEmpty();
 
-        // ⚠️ THE CONTROLS, synthetic because a guarded tree is indistinguishable
-        // from a scan whose needle stopped matching. The variable's name is
-        // composed so that this file does not put itself in scope.
-        // ⚠️ The scope type's name is composed from `Sandbox` and not
-        // written, for the reason that constant exists: spelled out, these four
-        // lines put THIS file inside
-        // EveryArmInAFileThatOverridesTheEnvironmentRunsBesideNothing's own
-        // scan, and it reported seventeen arms of this class. Watched red
-        // 2026-09-22 while planting the arm above.
-        var raw = "            [RegistrationTests." + ConfigVariable + "] = clientConfig.Path,";
-        var factory = "    private static " + Sandbox + " PointTheClientAt(string directory) => new(" + ConfigVariable + ", directory);";
+        // Not vacuous over the tree: the one place that seeds, and the two arms that are let through.
+        await Assert.That(string.Join(", ", made)).IsEqualTo("ScratchHomes.cs");
+        await Assert.That(offenders.Count).IsEqualTo(2);
 
-        await Assert.That(PointsAtAConfigurationDirectory(raw).Count).IsEqualTo(1);
-        await Assert.That(Unseeded(raw).Count).IsEqualTo(1);
-        await Assert.That(PointsAtAConfigurationDirectory(factory).Count).IsEqualTo(1);
-        await Assert.That(Unseeded(factory).Count).IsEqualTo(1);
+        // THE CONTROLS, synthetic because a guarded tree is indistinguishable from a
+        // scan whose needle stopped matching. The names are composed so that this file does
+        // not put itself in scope.
+        foreach (var name in HarnessVariables.KnownToday.Select(variable => "\"" + variable + "\"").Concat(["HarnessVariables." + nameof(HarnessVariables.CodexHome)]))
+        {
+            await Assert.That(NamesAnAppsFolder("            [" + name + "] = clientConfig.Path,").Count).IsEqualTo(1);
+            await Assert.That(NamesAnAppsFolder("        using var scope = new(" + name + ", directory);").Count).IsEqualTo(1);
+            await Assert.That(NamesAnAppsFolder("        Environment.SetEnvironmentVariable(" + name + ", directory);").Count).IsEqualTo(1);
 
-        // And the same two lines WITH the seam are not reported, so the rule is
-        // about the seeding and not about naming the variable.
-        var seededRaw = "            [RegistrationTests." + ConfigVariable + "] = " + Seam + "(clientConfig.Path),";
-        var seededFactory = "    private static " + Sandbox + " PointTheClientAt(string directory) => new(" + ConfigVariable + ", " + Seam + "(directory));";
-
-        await Assert.That(PointsAtAConfigurationDirectory(seededRaw).Count).IsEqualTo(1);
-        await Assert.That(Unseeded(seededRaw)).IsEmpty();
-        await Assert.That(Unseeded(seededFactory)).IsEmpty();
-
-        // The declaration of the constant itself is not a site: it names the
-        // variable and assigns no directory to it.
-        var declaration = "    internal const string " + ConfigVariable + " = \"CLAUDE_\" + \"CONFIG_DIR\";";
-
-        await Assert.That(PointsAtAConfigurationDirectory(declaration)).IsEmpty();
-
-        // Not vacuous over the tree: the three sites as of 2026-09-22 -- two in
-        // the real-installer arms and the registration factory.
-        await Assert.That(sites).IsGreaterThanOrEqualTo(3);
+            // A line that reads one hands nothing over.
+            await Assert.That(NamesAnAppsFolder("        var read = homes.Environment[" + name + "];")).IsEmpty();
+        }
     }
 
-    /// <summary>The seam that seeds a scratch configuration directory.</summary>
+    /// <summary>The seeding of a scratch configuration directory, composed so that this file is not a place that does it.</summary>
     private const string Seam = nameof(OnboardedClientConfig) + "." + nameof(OnboardedClientConfig.SeedAsync);
 
-    /// <summary>
-    /// The configuration-directory constant's name, composed so this file is not
-    /// its own offender.
-    /// </summary>
-    private const string ConfigVariable = "Config" + "DirectoryVariable";
-
-    /// <summary>Lines that give the client a configuration directory to use.</summary>
+    /// <summary>Lines that name the folder an AI app keeps its settings in, for a process.</summary>
     /// <remarks>
-    /// <b>Two shapes, because both are in this tree.</b> A dictionary entry
-    /// keyed on the constant, and a constructor argument beside it -- which is how
-    /// the registration factory is written, and which a scan looking only for the
-    /// first would miss entirely. A line that merely declares the constant
-    /// assigns no directory and is neither.
+    /// <b>Three shapes</b>: an entry of a block, a constructor's argument, and a call that sets
+    /// the variable. A line that reads one, or declares its name, gives no folder.
     /// </remarks>
     /// <param name="code">The file's text, comment-only lines already blanked.</param>
     /// <returns>One trimmed line per site.</returns>
-    private static List<string> PointsAtAConfigurationDirectory(string code) =>
+    private static List<string> NamesAnAppsFolder(string code) =>
         [.. code.Split('\n')
-            .Where(line => line.Contains(ConfigVariable, StringComparison.Ordinal)
-                && !line.Contains("const string " + ConfigVariable, StringComparison.Ordinal)
-                && (line.Contains("] =", StringComparison.Ordinal) || line.Contains("new(", StringComparison.Ordinal)))
+            .Where(line => AppVariableNames.Any(name =>
+                line.Contains("[" + name + "] =", StringComparison.Ordinal)
+                || line.Contains("(" + name + ",", StringComparison.Ordinal)))
             .Select(line => line.Trim())];
 
-    /// <summary>The sites that do not pass their directory through the seam.</summary>
-    /// <param name="code">The file's text, comment-only lines already blanked.</param>
-    /// <returns>One trimmed line per uncovered site.</returns>
-    private static List<string> Unseeded(string code) =>
-        [.. PointsAtAConfigurationDirectory(code).Where(line => !line.Contains(Seam, StringComparison.Ordinal))];
+    /// <summary>How a line of the suite can name one of the apps' variables: quoted, or by its constant.</summary>
+    private static readonly string[] AppVariableNames =
+    [
+        .. HarnessVariables.KnownToday.Select(variable => "\"" + variable + "\""),
+        "HarnessVariables." + nameof(HarnessVariables.ClaudeConfigDir),
+        "HarnessVariables." + nameof(HarnessVariables.CodexHome),
+        "HarnessVariables." + nameof(HarnessVariables.DeepSeekHome),
+    ];
 
     /// <summary>The member an attribute block belongs to, for the failure message.</summary>
     /// <param name="lines">The file's lines.</param>

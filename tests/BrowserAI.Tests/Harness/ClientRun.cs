@@ -43,6 +43,11 @@ internal sealed class ClientRun : IDisposable
     /// asked the stub nothing but <c>HEAD /api/hello</c>, and exited, so the arm saw one
     /// server process and failed on its own premise with nothing to say about why. The
     /// rig's shell drivers unset the same variables for the same reason.
+    /// <i>Corrected 2026-12-26 (previously with <c>CLAUDE_CONFIG_DIR</c> and
+    /// <c>CODEX_HOME</c>)</i>: this test host names empty folders of its own under both, and
+    /// under every other app's, from its first moment (<see cref="HomeCanaries"/>), so a client
+    /// an arm hands no folder reaches those, where taking the variables out sent it to the
+    /// person's own.
     /// </remarks>
     public static IReadOnlyList<string> ParentClientVariables { get; } =
     [
@@ -50,11 +55,9 @@ internal sealed class ClientRun : IDisposable
         "CLAUDE_CODE_ENTRYPOINT",
         "CLAUDE_CODE_SESSION_ID",
         "CLAUDE_CODE_CHILD_SESSION",
-        "CLAUDE_CONFIG_DIR",
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
-        "CODEX_HOME",
 
         // Which MCP revision each client opens with, where its user chose one
         // (2026-12-25): an arm that says what a client does by itself may not be handed

@@ -162,9 +162,9 @@ internal static class HookRegistration
             version,
             Environment.ProcessPath,
 
-            // The client homes the installer named, since 2026-12-21: the test pack's hooks
-            // run RegisterAI on those homes and on no others (ClientHomes.ToolFor).
-            ClientHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed),
+            // The folders of the AI apps' settings the installer named, since 2026-12-21: the test
+            // pack's hooks run RegisterAI on those and on no others (HarnessHomes.ToolFor).
+            HarnessHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed),
             new LocalAppDataPaths(overridden.DataRoot),
             RegistryUserPathStore.User,
             ScheduledTasks.Instance,

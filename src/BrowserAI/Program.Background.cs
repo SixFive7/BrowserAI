@@ -382,11 +382,11 @@ internal static partial class Program
 
         using var inbox = new CoordinatorInbox();
 
-        // The clients' homes this start honours (ClientHomes, 2026-12-21): none of its own for
-        // the shipping pack; for the test pack, the ones its task's action names, without which
-        // it starts no RegisterAI at all, its page's reads included.
-        var homes = await ClientHomes.ForStartAsync(ClientHomes.In(args), installRoot, InstallLocation.AppId).ConfigureAwait(false);
-        var tool = ClientHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
+        // The folders of the AI apps' settings this start honours (HarnessHomes, 2026-12-21):
+        // none of its own for the shipping pack; for the test pack, the ones its task's action
+        // names, without which it starts no RegisterAI at all, its page's reads included.
+        var homes = await HarnessHomes.ForStartAsync(HarnessHomes.In(args), installRoot, InstallLocation.AppId).ConfigureAwait(false);
+        var tool = HarnessHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
 
         // Under the registrar's own category, the hooks' too, since 2026-10-10, round 2 of the
         // texts review, #177 (previously the background's logger): its records are numbered

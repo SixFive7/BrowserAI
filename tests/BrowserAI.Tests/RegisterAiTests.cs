@@ -597,13 +597,9 @@ internal sealed class RegisterAiTests
 
         using var scratch = await ScratchDirectory.CreateAsync("registerai-schema");
 
-        // Both homes for each of the two starts, `describe` included since 2026-12-25,
-        // although it reads no client.
-        var homes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["CLAUDE_CONFIG_DIR"] = scratch.Path,
-            ["CODEX_HOME"] = Directory.CreateDirectory(Path.Combine(scratch.Path, "codex")).FullName,
-        };
+        // Every app's folder for each of the two starts, `describe` included since
+        // 2026-12-25, although it reads no app.
+        var homes = (await ScratchHomes.CreateAsync(scratch.Path)).In([]);
 
         var described = await RunAsync(exe, ["describe"], homes);
 

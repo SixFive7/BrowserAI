@@ -45,8 +45,8 @@
          it. Otherwise nothing is written.
       2. RegisterAI.exe --version must exit 0 and print a version; taken from a
          release, it must be the release's own tag. It is started with
-         CLAUDE_CONFIG_DIR and CODEX_HOME at folders under the payload's .cache,
-         since 2026-12-25: RegisterAI 1.0.0 writes Claude Code's settings.json
+         CLAUDE_CONFIG_DIR, CODEX_HOME and, since 2026-12-26, DSH_HOME at folders
+         under the payload's .cache: RegisterAI 1.0.0 writes the apps' settings
          itself, and no start of it by this repository names the person's own.
       3. The file is copied to <PayloadRoot>\registerai\RegisterAI.exe, and the
          copy is hashed again.
@@ -197,11 +197,13 @@ Write-Host "sha256: $actual (matches $sumsName)"
 # ---------------------------------------------------------------------------
 
 # With scratch homes for this one start, and the caller's own put back after it.
-$homes = @{ CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; CODEX_HOME = $env:CODEX_HOME }
+# `HarnessHomesTests` holds that every app the payload's RegisterAI knows is among them.
+$homes = @{ CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; CODEX_HOME = $env:CODEX_HOME; DSH_HOME = $env:DSH_HOME }
 $env:CLAUDE_CONFIG_DIR = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'claude'
 $env:CODEX_HOME = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'codex'
+$env:DSH_HOME = Join-Path $PayloadRoot '.cache' 'registerai-homes' 'dsh'
 try {
-    New-Item -ItemType Directory -Force -Path $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME | Out-Null
+    New-Item -ItemType Directory -Force -Path $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME, $env:DSH_HOME | Out-Null
     $printed = (& $exe --version | Out-String).Trim()
     $exited = $LASTEXITCODE
 }

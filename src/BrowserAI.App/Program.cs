@@ -250,11 +250,11 @@ internal static class Program
         // and must not pay for that or start anybody's CLI. The report reads it
         // here, and the page reads it each time a tab loads its status page. Since
         // 2026-12-21 with the client homes this start honours, which for an installed
-        // test pack are the ones its task names (ClientHomes).
+        // test pack are the ones its task names (HarnessHomes).
         if (ReportPathFrom(args) is { Length: > 0 } report)
         {
-            var homes = await ClientHomes.ForStartAsync(ClientHomes.In(args), InstallLocation.RootAppDir, InstallLocation.AppId).ConfigureAwait(false);
-            var tool = ClientHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
+            var homes = await HarnessHomes.ForStartAsync(HarnessHomes.In(args), InstallLocation.RootAppDir, InstallLocation.AppId).ConfigureAwait(false);
+            var tool = HarnessHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
             var written = await StatusReport.WriteAsync(await AppState.ReadAsync(tool, paths.RootAppDir).ConfigureAwait(false), report).ConfigureAwait(false);
             AppLog.ReportWritten(logger, written);
             return 0;

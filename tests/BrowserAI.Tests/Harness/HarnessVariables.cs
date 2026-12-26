@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using BrowserAI.Registration;
+
+namespace BrowserAI.Tests.Harness;
+
+/// <summary>
+/// The variables that move the settings of every AI app the payload's RegisterAI knows, worked out
+/// from what that RegisterAI says of itself, so that no test ever reads or writes a person's own.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why it is worked out and not listed, 2026-12-26.</b> BrowserAI's own call names no app, so a
+/// RegisterAI that learns one more writes that app's settings as well, and an arm that moved only
+/// the apps somebody had thought of would write the person's own file of the new one. The set comes
+/// from <c>RegisterAI.exe describe</c>: each app's <c>config</c> opens with the variable that moves it,
+/// as <c>%NAME%</c>.
+/// </para>
+/// <para>
+/// <b>It fails, and never leaves one out.</b> An app whose <c>config</c> opens with no variable, or
+/// with one of the profile's own, which RegisterAI and the app find the profile by and which moves
+/// nothing (<see cref="OfTheProfile"/>), stops every arm that asks for the set, by name
+/// (<see cref="FromDescribe"/>). And the set is tried before it is handed out: RegisterAI's
+/// <c>status</c> under a scratch folder for each variable has to name every app's file below its
+/// own folder, with no app's program started (<see cref="HoldAsync"/>).
+/// </para>
+/// </remarks>
+internal static partial class HarnessVariables
+{
+    /// <summary>Claude Code's.</summary>
+    public const string ClaudeConfigDir = "CLAUDE_CONFIG_DIR";
+
+    /// <summary>Codex's.</summary>
+    public const string CodexHome = "CODEX_HOME";
+
+    /// <summary>DeepSeek Harness's.</summary>
+    public const string DeepSeekHome = "DSH_HOME";
+
+    /// <summary>
+    /// The three known on 2026-12-26: what <c>describe</c> itself is started with, which reads no
+    /// app's settings, and what the test host's own environment names from its first moment
+    /// (<see cref="HomeCanaries"/>). The set an arm is handed is <see cref="AllAsync"/>, never this.
+    /// </summary>
+    public static IReadOnlyList<string> KnownToday { get; } = [ClaudeConfigDir, CodexHome, DeepSeekHome];
+
+    /// <summary>
+    /// The profile's own variables, which move no app's settings: RegisterAI asks Windows for the
+    /// profile and does not read them.
+    /// </summary>
+    internal static IReadOnlySet<string> OfTheProfile { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ALLUSERSPROFILE", "PROGRAMDATA", "PUBLIC", "SYSTEMDRIVE", "SYSTEMROOT", "WINDIR", "TEMP", "TMP",
+    };
+
+    private static readonly Lazy<Task<IReadOnlyList<string>>> All = new(AskAsync);
+
+    /// <summary>Every variable, asked of the payload's RegisterAI once in a run and tried before it is handed out.</summary>
+    /// <returns>The variables, by name.</returns>
+    /// <exception cref="InvalidOperationException">An app yields none, or its file does not move with it.</exception>
+    public static Task<IReadOnlyList<string>> AllAsync() => All.Value;
+
+    /// <summary>The variable of each app a <c>describe</c> document names.</summary>
+    /// <param name="described">The document.</param>
+    /// <returns>The variable for each app's id.</returns>
+    /// <exception cref="InvalidOperationException">An app yields none, or the document names no app.</exception>
+    internal static IReadOnlyDictionary<string, string> FromDescribe(string described)
+    {
+        using var document = JsonDocument.Parse(described);
+
+        if (!document.RootElement.TryGetProperty("harnesses", out var harnesses) || harnesses.ValueKind is not JsonValueKind.Array || harnesses.GetArrayLength() is 0)
+        {
+            throw new InvalidOperationException("RegisterAI's describe names no app under 'harnesses', so which variables keep the suite away from a person's own settings is not known, and nothing is started.");
+        }
+
+        var variables = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var harness in harnesses.EnumerateArray())
+        {
+            var id = harness.GetProperty("id").GetString()!;
+            var config = harness.TryGetProperty("config", out var written) && written.ValueKind is JsonValueKind.String ? written.GetString()! : string.Empty;
+
+            if (Head().Match(config) is not { Success: true } head || OfTheProfile.Contains(head.Groups["name"].Value))
+            {
+                throw new InvalidOperationException(
+                    $"RegisterAI's app '{id}' names no variable of its own that moves its settings (its config reads '{config}'), so a test that starts RegisterAI would read and write the person's own. Nothing is started until {nameof(HarnessVariables)} knows how to move them.");
+            }
+
+            variables.Add(id, head.Groups["name"].Value);
+        }
+
+        return variables;
+    }
+
+    /// <summary>Holds that every app's file is below the folder its variable names.</summary>
+    /// <param name="tool">RegisterAI, started with <paramref name="folders"/>.</param>
+    /// <param name="variables">The variable of each app.</param>
+    /// <param name="folders">The scratch folder of each variable.</param>
+    /// <returns>The check.</returns>
+    /// <exception cref="InvalidOperationException">An app's file is elsewhere, or RegisterAI does not say where it is.</exception>
+    internal static async Task HoldAsync(IRegisterAi tool, IReadOnlyDictionary<string, string> variables, IReadOnlyDictionary<string, string> folders)
+    {
+        // A program that is not there for every app, so that none is started: a status then still
+        // names the file each app's entry is in.
+        var missing = Path.Combine(folders.Values.First(), "no-app-here");
+        List<string> arguments = ["status", "--name", McpRegistrar.ServerName, "--timeout", "10"];
+
+        foreach (var id in variables.Keys)
+        {
+            arguments.AddRange(["--harness-exe", $"{id}={Path.Combine(missing, id + ".exe")}"]);
+        }
+
+        var run = await tool.RunAsync(arguments, McpRegistrar.ToolBudget);
+
+        if (run.Failure is { } failure)
+        {
+            throw new InvalidOperationException($"RegisterAI at '{tool.Executable}' could not be asked where the apps' settings are: {failure}");
+        }
+
+        using var document = JsonDocument.Parse(run.Output);
+
+        var places = document.RootElement.GetProperty("results").EnumerateArray()
+            .ToDictionary(result => result.GetProperty("harness").GetString()!, result => result.GetProperty("config").GetString(), StringComparer.Ordinal);
+
+        foreach (var (id, variable) in variables)
+        {
+            var folder = folders[variable];
+
+            if (!places.TryGetValue(id, out var place) || place is null || !place.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"RegisterAI says the settings of '{id}' are in '{place ?? "<not said>"}' with {variable} at '{folder}', so that variable does not keep the suite away from the person's own. Nothing is started.");
+            }
+        }
+    }
+
+    private static async Task<IReadOnlyList<string>> AskAsync()
+    {
+        // As composed and never swept, for the reason SuiteEnvironment's own question gives: this
+        // may be the first thing a child test host asks.
+        var scratch = Path.Combine(ScratchRoot.PathAsComposed, $"harness-variables-{Guid.NewGuid():N}");
+
+        try
+        {
+            var described = await new RegisterAiTool(RepositoryPayload.RegisterAi, FoldersIn(scratch, KnownToday)).RunAsync(["describe"], McpRegistrar.ToolBudget);
+
+            if (described.Failure is { } failure)
+            {
+                throw new InvalidOperationException($"The payload's RegisterAI could not be asked which apps it knows: {failure}. Run: pwsh -File build/Get-RegisterAi.ps1");
+            }
+
+            var variables = FromDescribe(described.Output);
+            var all = KnownToday.Union(variables.Values, StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
+            var folders = FoldersIn(scratch, all);
+
+            await HoldAsync(new RegisterAiTool(RepositoryPayload.RegisterAi, folders), variables, folders);
+
+            return all;
+        }
+        finally
+        {
+            _ = ScratchDirectory.RemoveTree(scratch);
+        }
+    }
+
+    /// <summary>A folder below a directory for each variable, made.</summary>
+    private static Dictionary<string, string> FoldersIn(string directory, IReadOnlyList<string> variables) =>
+        variables.ToDictionary(variable => variable, variable => Directory.CreateDirectory(Path.Combine(directory, variable)).FullName, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The variable at the head of an app's <c>config</c>.</summary>
+    [GeneratedRegex(@"^%(?<name>[A-Za-z_][A-Za-z0-9_]*)%\\")]
+    private static partial Regex Head();
+}

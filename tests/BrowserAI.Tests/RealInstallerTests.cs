@@ -125,26 +125,24 @@ internal sealed partial class RealInstallerTests
         var paths = new LocalAppDataPaths(dataRoot.Path);
         var planted = await PlantAsync(paths);
 
-        // ⚠️ CODEX_HOME IS THE THIRD VARIABLE SINCE 2026-09-24, AND IT IS THE ONE
-        // THAT STOPS A WRITE. The install and uninstall hooks register with Codex
-        // now, and Codex has no scope flag: `codex mcp add` writes whichever
-        // configuration CODEX_HOME names. Left alone, this arm's real installer
-        // would run the maintainer's own codex.exe against his own ~\.codex and,
-        // finding no entry there, write one -- which is not something a test may
-        // do to somebody's machine, and is not something the clearance snapshot
-        // would have caught before this line existed.
+        // ⚠️ THE FOLDERS OF EVERY AI APP'S SETTINGS ARE THE VARIABLE THAT STOPS A
+        // WRITE. The install and uninstall hooks set BrowserAI up in every app RegisterAI
+        // knows, and an app writes whichever folder its own variable names. Left alone,
+        // this arm's real installer would write the maintainer's own settings, which is
+        // not something a test may do to somebody's machine. One variable since
+        // 2026-12-26, which the install hook reads once and writes into the task's action
+        // (HarnessHomes); previously CLAUDE_CONFIG_DIR and, since 2026-09-24, CODEX_HOME.
         //
         // AND THE UPDATE FEED SINCE 2026-10-09, an empty scratch folder: the install
         // hook reads the installer's BROWSERAI_UPDATE_FEED once and writes it into the
         // task's action as --update-source, beside the data root, and this arm holds
         // both arguments where the hook wrote them.
-        var codexHome = Directory.CreateDirectory(Path.Combine(clientConfig.Path, "codex")).FullName;
+        var homes = await ScratchHomes.CreateAsync(clientConfig.Path);
 
         using var sandbox = new EnvironmentScope(new Dictionary<string, string?>
         {
-            [RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(clientConfig.Path),
+            [HarnessHomes.InstallerVariable] = homes.Homes.InstallerValue,
             [BrowserAiPaths.AppRootOverride] = dataRoot.Path,
-            [RegistrationTests.CodexHomeVariable] = codexHome,
             [UpdateConfiguration.FeedVariable] = feed.Path,
         });
 
@@ -176,7 +174,7 @@ internal sealed partial class RealInstallerTests
 
         try
         {
-            await InstallTwiceAndUninstall(setup, installRoot, dataRoot, logs, planted, new ClientSandbox(clientConfig.Path, codexHome, feed.Path));
+            await InstallTwiceAndUninstall(setup, installRoot, dataRoot, logs, planted, new ClientSandbox(homes, feed.Path));
         }
         finally
         {
@@ -359,13 +357,14 @@ internal sealed partial class RealInstallerTests
         using var clientConfig = await ScratchDirectory.CreateAsync("two-roots-client");
         using var logs = await ScratchDirectory.CreateAsync("two-roots-logs");
 
-        // The same three variables every arm here sets, for the reason the first
-        // arm gives: the hooks register with both clients and write a record.
+        // The same variables every arm here sets, for the reason the first arm gives:
+        // the hooks set BrowserAI up in every app and write a record.
+        var homes = await ScratchHomes.CreateAsync(clientConfig.Path);
+
         using var sandbox = new EnvironmentScope(new Dictionary<string, string?>
         {
-            [RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(clientConfig.Path),
+            [HarnessHomes.InstallerVariable] = homes.Homes.InstallerValue,
             [BrowserAiPaths.AppRootOverride] = dataRoot.Path,
-            [RegistrationTests.CodexHomeVariable] = Directory.CreateDirectory(Path.Combine(clientConfig.Path, "codex")).FullName,
         });
 
         var realKeyBefore = ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}");
@@ -376,11 +375,8 @@ internal sealed partial class RealInstallerTests
         try
         {
             // The key's own root first, then the root the key no longer names.
-            // The two homes the scope above names, which the installer reads once.
-            var homes = new ClientHomes(clientConfig.Path, Path.Combine(clientConfig.Path, "codex"));
-
-            await InstallTwoRootsAndUninstall(setup, namedRootFirst.Path, namedRootSecond.Path, uninstallTheNamedRootFirst: true, logs.Path, dataRoot.Path, homes);
-            await InstallTwoRootsAndUninstall(setup, otherRootFirst.Path, otherRootSecond.Path, uninstallTheNamedRootFirst: false, logs.Path, dataRoot.Path, homes);
+            await InstallTwoRootsAndUninstall(setup, namedRootFirst.Path, namedRootSecond.Path, uninstallTheNamedRootFirst: true, logs.Path, dataRoot.Path, homes.Homes);
+            await InstallTwoRootsAndUninstall(setup, otherRootFirst.Path, otherRootSecond.Path, uninstallTheNamedRootFirst: false, logs.Path, dataRoot.Path, homes.Homes);
         }
         finally
         {
@@ -417,7 +413,7 @@ internal sealed partial class RealInstallerTests
     /// <param name="uninstallTheNamedRootFirst">Whether the first uninstall is the root the key names.</param>
     /// <param name="logs">Where Velopack's own logs go.</param>
     /// <param name="dataRoot">The scratch data root the installer named, which each task's action carries.</param>
-    /// <param name="homes">The scratch client homes the installer named, which each task's action carries since 2026-12-21.</param>
+    /// <param name="homes">The scratch folders of the apps' settings the installer named, which each task's action carries since 2026-12-21.</param>
     /// <returns>The assertion task.</returns>
     private static async Task InstallTwoRootsAndUninstall(
         string setup,
@@ -426,7 +422,7 @@ internal sealed partial class RealInstallerTests
         bool uninstallTheNamedRootFirst,
         string logs,
         string dataRoot,
-        ClientHomes homes)
+        HarnessHomes homes)
     {
         var order = uninstallTheNamedRootFirst ? "named-first" : "other-first";
 
@@ -454,8 +450,8 @@ internal sealed partial class RealInstallerTests
         // take each off with its root. Corrected 2026-10-09 (previously "starting that
         // root's app with the sign-in argument", `--sign-in $(Arg0)`): the task starts
         // the resident background since S a.
-        // ⚠️ And the client homes the installer named, since 2026-12-21: the test pack's
-        // background hands exactly those to RegisterAI (ClientHomes).
+        // ⚠️ And the folders of the apps' settings the installer named, since 2026-12-21: the
+        // test pack's background hands exactly those to RegisterAI (HarnessHomes).
         var background = SignInTask.ArgumentsFor(dataRoot, updateSource: null, homes);
 
         await Assert.That(await SignInCommandOfAsync(first, background)).IsEqualTo(Path.Combine(first, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
@@ -515,10 +511,9 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>The scratch client configurations and the update feed an arm's installer is given.</summary>
-    /// <param name="ClaudeConfig">The directory <c>CLAUDE_CONFIG_DIR</c> names, seeded as onboarded.</param>
-    /// <param name="CodexHome">The directory <c>CODEX_HOME</c> names.</param>
+    /// <param name="Homes">The folders of every AI app's settings.</param>
     /// <param name="UpdateFeed">The empty folder <c>BROWSERAI_UPDATE_FEED</c> names.</param>
-    private sealed record ClientSandbox(string ClaudeConfig, string CodexHome, string UpdateFeed);
+    private sealed record ClientSandbox(ScratchHomes Homes, string UpdateFeed);
 
     /// <summary>
     /// What a Task Scheduler definition says about the three things the hooks set: the
@@ -746,9 +741,8 @@ internal sealed partial class RealInstallerTests
 
         using var sandbox = new EnvironmentScope(new Dictionary<string, string?>
         {
-            [RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(clientConfig.Path),
+            [HarnessHomes.InstallerVariable] = (await ScratchHomes.CreateAsync(clientConfig.Path)).Homes.InstallerValue,
             [BrowserAiPaths.AppRootOverride] = dataRoot.Path,
-            [RegistrationTests.CodexHomeVariable] = Directory.CreateDirectory(Path.Combine(clientConfig.Path, "codex")).FullName,
         });
 
         var realKeyBefore = ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}");
@@ -1011,7 +1005,7 @@ internal sealed partial class RealInstallerTests
         // id, under the user's own classes, starting the one executable.
         var app = Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
         var taskName = SignInTask.NameFor(ReleaseLayout.TestPackId, installRoot.Path);
-        var action = SignInTask.ArgumentsFor(dataRoot.Path, sandbox.UpdateFeed, new ClientHomes(sandbox.ClaudeConfig, sandbox.CodexHome));
+        var action = SignInTask.ArgumentsFor(dataRoot.Path, sandbox.UpdateFeed, sandbox.Homes.Homes);
         var task = await StoredTaskOfAsync(taskName);
         var saved = Path.Combine(installRoot.Path, SignInTask.SavedDefinitionFileName);
         var kept = File.Exists(saved) ? StoredTask.Parse(await File.ReadAllTextAsync(saved)) : null;
@@ -1030,8 +1024,8 @@ internal sealed partial class RealInstallerTests
             await Assert.That(kept?.Arguments).IsEqualTo(action);
             await Assert.That(kept?.InstancesPolicy).IsEqualTo(StoredTask.IgnoreNew);
 
-            await Assert.That(await ClaudeEntryInAsync(sandbox.ClaudeConfig)).IsEqualTo(Spelled(relay));
-            await Assert.That(await CodexEntryInAsync(sandbox.CodexHome)).IsEqualTo(Spelled(relay));
+            await Assert.That(await ClaudeEntryInAsync(sandbox.Homes.ClaudeConfig)).IsEqualTo(Spelled(relay));
+            await Assert.That(await CodexEntryInAsync(sandbox.Homes.CodexHome)).IsEqualTo(Spelled(relay));
 
             await Assert.That(ToastActivatorOf(aumid)).IsEqualTo(ExpectedToastActivator(aumid, app));
 
@@ -1077,8 +1071,8 @@ internal sealed partial class RealInstallerTests
         {
             await Assert.That(await ScheduledTasks.DefinitionOfAsync(taskName)).IsNull();
             await Assert.That(File.Exists(saved)).IsFalse();
-            await Assert.That(await ClaudeEntryInAsync(sandbox.ClaudeConfig)).IsNull();
-            await Assert.That(await CodexEntryInAsync(sandbox.CodexHome)).IsNull();
+            await Assert.That(await ClaudeEntryInAsync(sandbox.Homes.ClaudeConfig)).IsNull();
+            await Assert.That(await CodexEntryInAsync(sandbox.Homes.CodexHome)).IsNull();
             await Assert.That(ToastActivatorOf(aumid)).IsNull();
             await Assert.That(LinkSchemeOf(TestScheme)).IsNull();
             await Assert.That(LinkSchemeOf(LinkScheme.ShippingScheme)).IsEqualTo(shippingScheme);

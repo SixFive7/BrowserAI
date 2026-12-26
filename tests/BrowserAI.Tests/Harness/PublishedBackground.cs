@@ -136,9 +136,9 @@ internal static class PublishedBackground
             arguments.AddRange([Program.DataRootArgument, root]);
         }
 
-        // ⚠️ AND SCRATCH CLIENT HOMES, since 2026-12-21. A build that is not installed hands the
-        // homes it is given to RegisterAI (ClientHomes), so the page's reads of each app's user
-        // scope in a background the suite started read Claude Code and Codex in these folders and
+        // ⚠️ AND SCRATCH HOMES FOR EVERY AI APP, since 2026-12-21. A build that is not installed
+        // hands the folders it is given to RegisterAI (HarnessHomes), so the page's reads of each
+        // app's user scope in a background the suite started read every app in these folders and
         // never in the person's own; its start's pass sets nothing up, because a build that is not
         // installed is never registered. Before this, a page read there ran the published RegisterAI
         // on whatever homes the background's environment named, and on the person's own where it
@@ -147,9 +147,7 @@ internal static class PublishedBackground
         // .codex is a home RegisterAI's runs read (HomesInUse), so from a folder under the
         // profile it reads no project in the person's own .codex."), when the page's read of a
         // project went with the setup in one project.
-        var (claude, codex) = await ClientHomesAsync();
-
-        arguments.AddRange([Registration.ClientHomes.ClaudeConfigDirArgument, claude, Registration.ClientHomes.CodexHomeArgument, codex]);
+        arguments.AddRange((await HomesAsync()).Homes.Arguments);
 
         var background = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, workingDirectory, environment);
 
@@ -182,26 +180,19 @@ internal static class PublishedBackground
     }
 
     /// <summary>
-    /// The scratch folders every background the suite starts is handed as Claude Code's
-    /// configuration folder and Codex's home, made once per run, the first seeded as an
-    /// onboarded configuration as every scratch configuration the suite hands the client is.
+    /// The scratch folders every background the suite starts is handed for the AI apps' settings,
+    /// made once per run by the first background of it.
     /// </summary>
-    /// <returns>The two folders.</returns>
-    public static Task<(string Claude, string Codex)> ClientHomesAsync() => Homes.Value;
+    /// <returns>The set.</returns>
+    public static Task<ScratchHomes> HomesAsync() => Homes.Value;
 
-    /// <summary>The two folders, made and seeded by the first background of the run.</summary>
-    private static readonly Lazy<Task<(string Claude, string Codex)>> Homes = new(MakeClientHomesAsync);
+    /// <summary>The set, made by the first background of the run.</summary>
+    private static readonly Lazy<Task<ScratchHomes>> Homes = new(MakeHomesAsync);
 
-    /// <summary>Makes the two folders and seeds the first.</summary>
-    /// <returns>The two folders.</returns>
-    private static async Task<(string Claude, string Codex)> MakeClientHomesAsync()
-    {
-        var homes = Path.Combine(await ScratchRoot.PathAsync(), "client-homes");
-
-        return (
-            await OnboardedClientConfig.SeedAsync(Path.Combine(homes, "claude")),
-            Directory.CreateDirectory(Path.Combine(homes, "codex")).FullName);
-    }
+    /// <summary>Makes the set.</summary>
+    /// <returns>The set.</returns>
+    private static async Task<ScratchHomes> MakeHomesAsync() =>
+        await ScratchHomes.CreateAsync(Path.Combine(await ScratchRoot.PathAsync(), "harness-homes"));
 
     /// <summary>Whether a background's record names this process as a background that runs.</summary>
     /// <remarks>

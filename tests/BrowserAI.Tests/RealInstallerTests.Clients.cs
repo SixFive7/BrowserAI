@@ -358,9 +358,10 @@ internal sealed partial class RealInstallerTests
             ["mcpServers"] = new JsonObject { [McpRegistrar.ServerName] = entry!.DeepClone() },
         }.ToJsonString());
 
-        return await ClientRun.StartAsync(claude, folder, new Dictionary<string, string>(StringComparer.Ordinal)
+        var homes = await ScratchHomes.CreateAsync(Path.Combine(folder, "homes"));
+
+        return await ClientRun.StartAsync(claude, folder, new Dictionary<string, string>(homes.Environment, StringComparer.OrdinalIgnoreCase)
         {
-            [RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(Path.Combine(folder, "home")),
             ["ANTHROPIC_BASE_URL"] = model.Address,
             ["ANTHROPIC_API_KEY"] = "stub-key-not-real",
             ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1",
@@ -378,7 +379,7 @@ internal sealed partial class RealInstallerTests
             "--verbose",
             "Work in the BrowserAI session.",
         ],
-        without: [BrowserAiPaths.AppRootOverride, UpdateConfiguration.FeedVariable]);
+        without: [BrowserAiPaths.AppRootOverride, UpdateConfiguration.FeedVariable, HarnessHomes.InstallerVariable]);
     }
 
     /// <summary>Starts a real Codex app-server over the home the install hook registered BrowserAI in.</summary>
@@ -403,7 +404,7 @@ internal sealed partial class RealInstallerTests
             _ = environment.Remove(inherited);
         }
 
-        environment[RegistrationTests.CodexHomeVariable] = install.CodexHome;
+        _ = install.Homes.In(environment);
 
         return await RawStdioClient.StartAsync(
             codex,

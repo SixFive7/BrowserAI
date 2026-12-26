@@ -136,7 +136,7 @@ internal static class SettingsRegistration
 
         try
         {
-            // A test pack handed no client homes starts no RegisterAI at all (ClientHomes).
+            // A test pack handed no folders of the apps' settings starts no RegisterAI at all (HarnessHomes).
             if (tool is RefusingRegisterAi refusing)
             {
                 RegistrationLog.NotFollowed(logger, intent, refusing.Why);

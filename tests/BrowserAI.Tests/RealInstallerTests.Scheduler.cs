@@ -810,8 +810,8 @@ internal sealed partial class RealInstallerTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The sandbox</b>: <c>CLAUDE_CONFIG_DIR</c> and <c>CODEX_HOME</c> at scratch, so
-    /// the hooks' RegisterAI writes no real client configuration; <c>BROWSERAI_ROOT</c> at
+    /// <b>The sandbox</b>: <c>BROWSERAI_HARNESS_HOMES</c> naming a scratch folder for every AI
+    /// app's settings, so the hooks' RegisterAI writes no real configuration; <c>BROWSERAI_ROOT</c> at
     /// the arm's data root and <c>BROWSERAI_UPDATE_FEED</c> at an empty scratch folder, the
     /// two the install hook reads once and writes into the task's action, so the
     /// background the scheduler starts asks no feed on the network and keeps its data in
@@ -851,27 +851,28 @@ internal sealed partial class RealInstallerTests
             _feed = feed;
 
             DataRoot = dataRoot ?? _dataRoot!.Path;
-            ClaudeConfig = _clientConfig.Path;
-            CodexHome = Directory.CreateDirectory(Path.Combine(_clientConfig.Path, "codex")).FullName;
         }
 
         /// <summary>
-        /// Points the installer's environment at this install's scratch directories, the
-        /// client's configuration seeded as onboarded first.
+        /// Makes the scratch folders of the apps' settings and points the installer's
+        /// environment at this install's scratch directories.
         /// </summary>
         /// <remarks>
-        /// <b>Out of the constructor since 2026-10-11</b>, because the seed is written with
+        /// <b>Out of the constructor since 2026-10-11</b>, because the folders are made with
         /// asynchronous writes (decision 63) and a constructor cannot await.
         /// </remarks>
         /// <returns>The task.</returns>
-        private async Task SandboxAsync() =>
+        private async Task SandboxAsync()
+        {
+            Homes = await ScratchHomes.CreateAsync(_clientConfig.Path);
+
             _sandbox = new EnvironmentScope(new Dictionary<string, string?>
             {
-                [RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(ClaudeConfig),
+                [HarnessHomes.InstallerVariable] = Homes.Homes.InstallerValue,
                 [BrowserAiPaths.AppRootOverride] = DataRoot,
-                [RegistrationTests.CodexHomeVariable] = CodexHome,
                 [UpdateConfiguration.FeedVariable] = Feed,
             });
+        }
 
         /// <summary>The install root.</summary>
         public string InstallRoot => _installRoot.Path;
@@ -885,11 +886,14 @@ internal sealed partial class RealInstallerTests
         /// <summary>Where the setup log, the address files and the relays' working directory are.</summary>
         public string Logs => _logs.Path;
 
+        /// <summary>The scratch folders of every AI app's settings, made before the installer runs.</summary>
+        public ScratchHomes Homes { get; private set; } = null!;
+
         /// <summary>The scratch Claude Code configuration.</summary>
-        public string ClaudeConfig { get; }
+        public string ClaudeConfig => Homes.ClaudeConfig;
 
         /// <summary>The scratch Codex home.</summary>
-        public string CodexHome { get; }
+        public string CodexHome => Homes.CodexHome;
 
         /// <summary>How <c>Setup.exe</c> exited.</summary>
         public int SetupExitCode { get; private set; } = -1;
@@ -906,8 +910,8 @@ internal sealed partial class RealInstallerTests
         /// <summary>The task the install hook registers.</summary>
         public string TaskName => SignInTask.NameFor(ReleaseLayout.TestPackId, InstallRoot);
 
-        /// <summary>The task's action, as the install hook writes it from the installer's settings, the client homes included since 2026-12-21.</summary>
-        public string TaskAction => SignInTask.ArgumentsFor(DataRoot, Feed, new ClientHomes(ClaudeConfig, CodexHome));
+        /// <summary>The task's action, as the install hook writes it from the installer's settings, the folders of the apps' settings included since 2026-12-21.</summary>
+        public string TaskAction => SignInTask.ArgumentsFor(DataRoot, Feed, Homes.Homes);
 
         /// <summary>The background's pipe, for this install and this data root.</summary>
         public string Pipe => BackgroundPipe.NameFor(InstallRoot, DataRoot);

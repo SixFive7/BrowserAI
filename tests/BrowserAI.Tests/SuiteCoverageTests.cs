@@ -239,6 +239,12 @@ internal static class SuiteCoverage
     /// </summary>
     /// <remarks>
     /// <para>
+    /// <b>Five refusals since 2026-12-26 (previously four)</b>, the build's choice, for his
+    /// review: a run in which a process it started read or wrote an AI app's settings without
+    /// an arm's own folders, and so reached the empty ones this test host names from its first
+    /// moment, fails in every mode. See <see cref="HomeCanaries"/>.
+    /// </para>
+    /// <para>
     /// <b>Four refusals since 2026-12-21 (previously three)</b>, the build's choice, for
     /// his review: a run that could not tell whether a client is installed, because
     /// RegisterAI was asked and gave no answer that could be read, fails in every mode.
@@ -326,6 +332,15 @@ internal static class SuiteCoverage
         {
             refusals.Add(couldNotTell);
         }
+
+        // THE FIFTH, since 2026-12-26: a run in which a process reached an AI app's settings
+        // without an arm's own folders fails in every mode. See HomeCanaries.
+        if (HomeCanaries.Refusal(HomeCanaries.Reached()) is { } reached)
+        {
+            refusals.Add(reached);
+        }
+
+        HomeCanaries.RemoveWhenEmpty();
 
         if (refusals.Count is not 0)
         {

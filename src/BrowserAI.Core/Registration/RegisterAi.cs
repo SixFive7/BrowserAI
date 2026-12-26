@@ -61,8 +61,8 @@ internal interface IRegisterAi
 /// <param name="executable">The tool's full path.</param>
 /// <param name="environment">
 /// Variables every run gets on top of this process's own, or <see langword="null"/>.
-/// The product passes the clients' homes a start was handed, through
-/// <see cref="ClientHomes.ToolFor"/>, and none for the shipping pack; an arm that points a
+/// The product passes the folders of the AI apps' settings a start was handed, through
+/// <see cref="HarnessHomes.ToolFor"/>, and none for the shipping pack; an arm that points a
 /// client at a scratch home passes it here, so no other arm inherits it. <i>Corrected
 /// 2026-12-21 (previously "The product passes none").</i>
 /// </param>

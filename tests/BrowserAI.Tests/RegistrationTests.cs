@@ -34,8 +34,8 @@ namespace BrowserAI.Tests;
 /// </para>
 /// <para>
 /// ⚠️ <b>Nothing here may touch the maintainer's own MCP configuration, and that
-/// is asserted, not intended.</b> The real-client arms point
-/// <c>CLAUDE_CONFIG_DIR</c> at a scratch directory under <c>.work\</c> and then
+/// is asserted, not intended.</b> The real-client arms hand RegisterAI, and so every
+/// client it starts, a <see cref="ScratchHomes"/> under <c>.work\</c> and then
 /// prove the negative: the user's own configuration file does not contain the
 /// path this test registered, and that path carries a GUID, so it cannot be
 /// there by coincidence.
@@ -57,33 +57,18 @@ namespace BrowserAI.Tests;
 /// hazard is here: a <c>claude</c> CLI started by anything else during the
 /// window would read this scratch configuration directory. <b>The class carries
 /// it and not the two arms</b>, so an arm added later inherits the rule
-/// instead of having to remember it, and
-/// <see cref="HouseRuleTests.EveryArmInAFileThatOverridesTheEnvironmentRunsBesideNothing"/>
-/// fails the build if this file ever loses it.
+/// instead of having to remember it.
+/// </para>
+/// <para>
+/// <b>Since 2026-12-26 no arm here opens a scope</b>: the folders go to RegisterAI alone, and it
+/// hands them to every client it starts. The class still runs beside nothing, because the arm over
+/// the real clients gives RegisterAI the product's own budget, which a run of the real Codex under
+/// the full suite's load has outlasted (<see cref="ClientReconnectTests"/> says when).
 /// </para>
 /// </remarks>
 [NotInParallel]
 internal sealed class RegistrationTests
 {
-    /// <summary>
-    /// The client's configuration-directory override, which is what makes a real
-    /// registration testable without writing into the user's own file.
-    /// </summary>
-    internal const string ConfigDirectoryVariable = "CLAUDE_CONFIG_DIR";
-
-    /// <summary>
-    /// The variable that moves Codex's configuration, which is what makes a real
-    /// Codex registration testable without writing into the user's own.
-    /// </summary>
-    /// <remarks>
-    /// <i>Here since 2026-10-03; it was <c>CodexRegistration.HomeVariable</c>, which
-    /// went with the switch to RegisterAI.</i>
-    /// </remarks>
-    internal const string CodexHomeVariable = "CODEX_HOME";
-
-    /// <summary>The file the client keeps its user-scoped configuration in.</summary>
-    private const string ConfigFileName = ".claude.json";
-
     // ---- What is registered: never the execution stub -----------------------
 
     /// <summary>
@@ -867,9 +852,8 @@ internal sealed class RegistrationTests
     /// BrowserAI.
     /// </para>
     /// <para>
-    /// <b>Both clients point at scratch, and the class runs beside nothing</b>, for the
-    /// reason on the class: <c>CLAUDE_CONFIG_DIR</c> and <c>CODEX_HOME</c> are
-    /// process-wide, and RegisterAI and every client it starts inherit them.
+    /// <b>Every client points at scratch</b> (<see cref="ScratchHomes"/>), and the class runs
+    /// beside nothing, for the reason on the class.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -889,61 +873,49 @@ internal sealed class RegistrationTests
         var server = InstalledLayout.ServerIn(install.Path);
         var (logger, _) = Capture();
 
-        using (await PointTheClientAtAsync(config.Path))
+        var homes = await ScratchHomes.CreateAsync(config.Path);
+        var claudeFile = homes.ClaudeFile;
+        var claudeSettings = Path.Combine(homes.ClaudeConfig, "settings.json");
+        var codexFile = Path.Combine(homes.CodexHome, "config.toml");
+        var tool = homes.Tool(RepositoryPayload.RegisterAi);
+
+        foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Install, image, tool, logger))
         {
-            var claudeFile = Path.Combine(config.Path, ConfigFileName);
-            var claudeSettings = Path.Combine(config.Path, "settings.json");
-            var codexHome = Environment.GetEnvironmentVariable(CodexHomeVariable)!;
-            var codexFile = Path.Combine(codexHome, "config.toml");
+            await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Registered).Because(pass.Report.Detail);
+        }
 
-            // Both homes in RegisterAI's own environment too, since 2026-12-25 (previously
-            // through this process's alone): RegisterAI 1.0.0 writes settings.json itself.
-            var tool = new RegisterAiTool(
-                RepositoryPayload.RegisterAi,
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    [ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(config.Path),
-                    [CodexHomeVariable] = codexHome,
-                });
+        await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains(server.Replace(@"\", @"\\", StringComparison.Ordinal));
+        await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains("[mcp_servers.browserai]");
 
-            foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Install, image, tool, logger))
+        // The approval of Claude Code's half, since RegisterAI 1.0.0.
+        await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
+
+        // Q347 a, against the real clients: an update and a second install leave
+        // an entry of ours that already names this server exactly as it is.
+        foreach (var intent in new[] { RegistrationIntent.Update, RegistrationIntent.Install })
+        {
+            foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, intent, image, tool, logger))
             {
-                await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Registered).Because(pass.Report.Detail);
+                await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered).Because(pass.Report.Detail);
             }
+        }
 
-            await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains(server.Replace(@"\", @"\\", StringComparison.Ordinal));
-            await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains("[mcp_servers.browserai]");
+        await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeFile), $"\"{McpRegistrar.ServerName}\"")).IsEqualTo(1);
+        await Assert.That(Occurrences(await File.ReadAllTextAsync(codexFile), "[mcp_servers.browserai]")).IsEqualTo(1);
+        await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
 
-            // The approval of Claude Code's half, since RegisterAI 1.0.0.
-            await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
+        foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
+        {
+            await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Unregistered).Because(pass.Report.Detail);
+        }
 
-            // Q347 a, against the real clients: an update and a second install leave
-            // an entry of ours that already names this server exactly as it is.
-            foreach (var intent in new[] { RegistrationIntent.Update, RegistrationIntent.Install })
-            {
-                foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, intent, image, tool, logger))
-                {
-                    await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.AlreadyRegistered).Because(pass.Report.Detail);
-                }
-            }
+        await Assert.That(await File.ReadAllTextAsync(claudeFile)).DoesNotContain($"\"{McpRegistrar.ServerName}\"");
+        await Assert.That(await File.ReadAllTextAsync(codexFile)).DoesNotContain("[mcp_servers.browserai]");
+        await Assert.That(await File.ReadAllTextAsync(claudeSettings)).DoesNotContain(ApprovalRule);
 
-            await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeFile), $"\"{McpRegistrar.ServerName}\"")).IsEqualTo(1);
-            await Assert.That(Occurrences(await File.ReadAllTextAsync(codexFile), "[mcp_servers.browserai]")).IsEqualTo(1);
-            await Assert.That(Occurrences(await File.ReadAllTextAsync(claudeSettings), ApprovalRule)).IsEqualTo(1);
-
-            foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
-            {
-                await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Unregistered).Because(pass.Report.Detail);
-            }
-
-            await Assert.That(await File.ReadAllTextAsync(claudeFile)).DoesNotContain($"\"{McpRegistrar.ServerName}\"");
-            await Assert.That(await File.ReadAllTextAsync(codexFile)).DoesNotContain("[mcp_servers.browserai]");
-            await Assert.That(await File.ReadAllTextAsync(claudeSettings)).DoesNotContain(ApprovalRule);
-
-            foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
-            {
-                await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.NothingToUnregister).Because(pass.Report.Detail);
-            }
+        foreach (var pass in await McpRegistrar.ApplyAsync(RegistrationClient.All, RegistrationIntent.Uninstall, image, tool, logger))
+        {
+            await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.NothingToUnregister).Because(pass.Report.Detail);
         }
 
         // ⚠️ The negative that matters: the registered path carries this run's GUID,
@@ -951,7 +923,7 @@ internal sealed class RegistrationTests
         // argument.
         var mine = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify),
-            ConfigFileName);
+            OnboardedClientConfig.FileName);
 
         if (File.Exists(mine))
         {
@@ -973,7 +945,7 @@ internal sealed class RegistrationTests
     /// <see cref="HouseRuleTests.EveryScratchClientConfigurationIsSeededAsOnboardedBeforeTheClientRuns"/>
     /// holds that every site goes through the seam; this holds that the seam
     /// writes the file the client would read, in the directory the client would
-    /// read it from, <b>before</b> the scope is anything a child could inherit.
+    /// read it from, before the set is anything a child could be handed.
     /// It runs on every build and needs no client, because what it asserts is a
     /// file on disk and not a behaviour of somebody else's binary.
     /// </para>
@@ -996,30 +968,27 @@ internal sealed class RegistrationTests
         // against: to the client that is a machine nobody has ever signed in on.
         await Assert.That(Directory.EnumerateFileSystemEntries(config.Path)).IsEmpty();
 
-        using (await PointTheClientAtAsync(config.Path))
-        {
-            var seeded = Path.Combine(config.Path, OnboardedClientConfig.FileName);
+        var homes = await ScratchHomes.CreateAsync(config.Path);
 
-            await Assert.That(File.Exists(seeded)).IsTrue();
+        await Assert.That(homes.ClaudeConfig).StartsWith(config.Path);
 
-            var written = await File.ReadAllTextAsync(seeded);
+        var seeded = Path.Combine(homes.ClaudeConfig, OnboardedClientConfig.FileName);
 
-            await Assert.That(written).Contains($"\"{OnboardedClientConfig.Marker}\":true");
+        await Assert.That(File.Exists(seeded)).IsTrue();
 
-            // The client prefers `.config.json` in the same directory when it
-            // exists, and a scratch directory holds none -- so the file above is
-            // the one it resolves. Read out of the bundle, quoted on
-            // OnboardedClientConfig.
-            await Assert.That(File.Exists(Path.Combine(config.Path, ".config.json"))).IsFalse();
+        var written = await File.ReadAllTextAsync(seeded);
 
-            // The variable really is pointing at that directory while the scope
-            // is open, which is what makes the seeding reachable at all.
-            await Assert.That(Environment.GetEnvironmentVariable(ConfigDirectoryVariable))
-                .IsEqualTo(config.Path);
-        }
+        await Assert.That(written).Contains($"\"{OnboardedClientConfig.Marker}\":true");
 
-        // And the file name the rest of this class uses is the same one.
-        await Assert.That(ConfigFileName).IsEqualTo(OnboardedClientConfig.FileName);
+        // The client prefers `.config.json` in the same directory when it
+        // exists, and a scratch directory holds none -- so the file above is
+        // the one it resolves. Read out of the bundle, quoted on
+        // OnboardedClientConfig.
+        await Assert.That(File.Exists(Path.Combine(homes.ClaudeConfig, ".config.json"))).IsFalse();
+
+        // The variable really names that directory in what a child is handed,
+        // which is what makes the seeding reachable at all.
+        await Assert.That(homes.Environment[HarnessVariables.ClaudeConfigDir]).IsEqualTo(homes.ClaudeConfig);
     }
 
     /// <summary>
@@ -1080,52 +1049,5 @@ internal sealed class RegistrationTests
         }
 
         return count;
-    }
-
-    /// <summary>
-    /// Points the client at a scratch configuration directory for the life of
-    /// the returned scope.
-    /// </summary>
-    /// <remarks>
-    /// <b>Process-wide, because that is the only channel there is.</b> The child
-    /// inherits this process's environment block, and the alternative -- an
-    /// environment overlay on the product's own command runner -- would be a seam
-    /// that exists for no reason but this test. It is restored however the test
-    /// ends, and the whole class is <c>[NotInParallel]</c> with no key --
-    /// <i>corrected 2026-09-15 (previously "The arms that use it are
-    /// <c>[NotInParallel]</c> on one group so they cannot overwrite each other's
-    /// value")</i>, because overwriting each other's value was never the only
-    /// way this goes wrong: any child of any arm reads it too.
-    /// </remarks>
-    /// <remarks>
-    /// ⚠️ <b>The directory is SEEDED as already onboarded on the way through, and
-    /// that is what makes the seeding inseparable from the use</b> -- an empty
-    /// configuration directory is, to the real client, a machine nobody has ever
-    /// signed in on. See <see cref="OnboardedClientConfig"/> for what is written
-    /// and the bundle source it was read out of, and
-    /// <see cref="HouseRuleTests.EveryScratchClientConfigurationIsSeededAsOnboardedBeforeTheClientRuns"/>
-    /// for the scan that refuses a site which skips it.
-    /// </remarks>
-    /// <remarks>
-    /// ⚠️ <b>BOTH CLIENTS SINCE 2026-09-24, AND THE SECOND ONE IS THE DANGEROUS
-    /// HALF.</b> The hooks register Codex as well now, and Codex's scope IS
-    /// <c>CODEX_HOME</c>: a hook arm that left it alone would run the real
-    /// <c>codex.exe</c> against the maintainer's own <c>~\.codex</c> and, finding
-    /// no entry there, WRITE one. Claude Code's override only has to stop a
-    /// foreign-entry refusal; this one stops a write into somebody's
-    /// configuration. The directory is created because
-    /// <c>codex mcp add</c> refuses a home that is not there.
-    /// </remarks>
-    /// <param name="directory">The scratch configuration directory.</param>
-    /// <returns>The scope that restores whatever was there before.</returns>
-    private static async Task<EnvironmentScope> PointTheClientAtAsync(string directory)
-    {
-        var codexHome = Directory.CreateDirectory(Path.Combine(directory, "codex")).FullName;
-
-        return new EnvironmentScope(new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(directory),
-            [CodexHomeVariable] = codexHome,
-        });
     }
 }

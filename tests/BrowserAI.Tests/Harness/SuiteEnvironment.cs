@@ -382,8 +382,8 @@ internal static class SuiteEnvironment
     /// </para>
     /// <para>
     /// ⚠️ <b>The run reads scratch configuration.</b> RegisterAI asks Codex for its list
-    /// to answer, so <c>CODEX_HOME</c> and <c>CLAUDE_CONFIG_DIR</c> are set on that one
-    /// child to a scratch folder, and no variable of this process moves. A payload with
+    /// to answer, so the folder of every app's settings is set on that one child to a
+    /// scratch folder (<see cref="ScratchHomes"/>), and no variable of this process moves. A payload with
     /// no RegisterAI finds no client, and the witness says why.
     /// </para>
     /// <para>
@@ -455,15 +455,7 @@ internal static class SuiteEnvironment
 
         try
         {
-            var tool = new RegisterAiTool(
-                exe,
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["CLAUDE_CONFIG_DIR"] = Directory.CreateDirectory(homes).FullName,
-                    ["CODEX_HOME"] = Directory.CreateDirectory(Path.Combine(homes, "codex")).FullName,
-                });
-
-            return await FindClientsAsync(tool);
+            return await FindClientsAsync((await ScratchHomes.CreateAsync(homes)).Tool(exe));
         }
         finally
         {

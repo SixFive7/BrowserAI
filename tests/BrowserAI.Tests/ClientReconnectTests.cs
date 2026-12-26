@@ -38,7 +38,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// ⚠️ <b>NOTHING HERE TOUCHES THE MAINTAINER'S OWN STATE, and each half of that
 /// is a deliberate override.</b> <c>CLAUDE_CONFIG_DIR</c> is a scratch directory
-/// seeded through <see cref="OnboardedClientConfig"/>; <c>CODEX_HOME</c> is a
+/// seeded through <see cref="ScratchHomes"/>; <c>CODEX_HOME</c> is a
 /// scratch directory with a <c>config.toml</c> this file writes; the model is a
 /// local HTTP stub, so <b>no credential is used and no inference happens
 /// anywhere</b>; and <see cref="BrowserAiPaths.DataRootArgument"/> points the
@@ -196,7 +196,7 @@ internal sealed class ClientReconnectTests
         var work = Directory.CreateDirectory(Path.Combine(await ScratchRoot.PathAsync(), run));
         var port = FreePort();
 
-        var configuration = await OnboardedClientConfig.SeedAsync(Path.Combine(work.FullName, "cfg"));
+        var homes = await ScratchHomes.CreateAsync(Path.Combine(work.FullName, "homes"));
         var project = Directory.CreateDirectory(Path.Combine(work.FullName, "proj")).FullName;
         var sessions = Directory.CreateDirectory(Path.Combine(work.FullName, "sessions")).FullName;
         var appRoot = await ScratchRoot.CreateUnderProfileAsync(run);
@@ -246,9 +246,8 @@ internal sealed class ClientReconnectTests
                 ["STUB_SCRIPT"] = $"{call}||{call}||{call}||{call}||text:done",
             });
 
-        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        var environment = new Dictionary<string, string>(homes.Environment, StringComparer.OrdinalIgnoreCase)
         {
-            ["CLAUDE_CONFIG_DIR"] = configuration,
             ["ANTHROPIC_BASE_URL"] = $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}",
             ["ANTHROPIC_API_KEY"] = "stub-key-not-real",
             ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1",
@@ -384,7 +383,8 @@ internal sealed class ClientReconnectTests
 
         var run = $"suite-cx-{Guid.NewGuid():N}"[..20];
         var work = Directory.CreateDirectory(Path.Combine(await ScratchRoot.PathAsync(), run));
-        var home = Directory.CreateDirectory(Path.Combine(work.FullName, "codexhome")).FullName;
+        var homes = await ScratchHomes.CreateAsync(Path.Combine(work.FullName, "homes"));
+        var home = homes.CodexHome;
         var sessions = Directory.CreateDirectory(Path.Combine(work.FullName, "sessions")).FullName;
         var appRoot = await ScratchRoot.CreateUnderProfileAsync(run);
 
@@ -435,10 +435,9 @@ internal sealed class ClientReconnectTests
         using var driver = await StartNodeAsync(
             Path.Combine(Rig, "appserver.js"),
             work,
-            new Dictionary<string, string>(StringComparer.Ordinal)
+            new Dictionary<string, string>(homes.Environment, StringComparer.OrdinalIgnoreCase)
             {
                 ["CODEX_EXE"] = codex,
-                ["CODEX_HOME"] = home,
                 ["DRIVER_LOG"] = Path.Combine(work.FullName, $"{run}.driver.log"),
             },
             steps);
@@ -574,7 +573,8 @@ internal sealed class ClientReconnectTests
 
         var run = $"suite-cu-{Guid.NewGuid():N}"[..20];
         var work = Directory.CreateDirectory(Path.Combine(await ScratchRoot.PathAsync(), run));
-        var home = Directory.CreateDirectory(Path.Combine(work.FullName, "codexhome")).FullName;
+        var homes = await ScratchHomes.CreateAsync(Path.Combine(work.FullName, "homes"));
+        var home = homes.CodexHome;
         var sessions = Directory.CreateDirectory(Path.Combine(work.FullName, "sessions")).FullName;
         var install = Directory.CreateDirectory(Path.Combine(work.FullName, "install")).FullName;
         var appRoot = await ScratchRoot.CreateUnderProfileAsync(run);
@@ -591,17 +591,11 @@ internal sealed class ClientReconnectTests
         // ---- Registered the product's way --------------------------------------
         var image = Path.Combine(current, RegistrationTarget.AppFileName);
         var server = Path.Combine(current, RegistrationTarget.AppFileName);
-        // ⚠️ BOTH HOMES, since 2026-12-21 (previously CODEX_HOME alone). The arm asks
-        // nothing of Claude Code, and every start of RegisterAI in this suite is handed
-        // both homes anyway, so that no release of it can reach the person's own files
-        // for a client the arm did not name.
-        var tool = new RegisterAiTool(
-            RegisterAiTool.Beside(image).Executable,
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                [RegistrationTests.CodexHomeVariable] = home,
-                [RegistrationTests.ConfigDirectoryVariable] = await OnboardedClientConfig.SeedAsync(Path.Combine(work.FullName, "claudehome")),
-            });
+        // ⚠️ EVERY APP'S FOLDER, since 2026-12-21 (previously CODEX_HOME alone), and since
+        // 2026-12-26 of every app the payload's RegisterAI knows. The arm asks nothing of
+        // the others, and every start of RegisterAI in this suite is handed the whole set
+        // anyway, so that no release of it can reach the person's own files.
+        var tool = homes.Tool(RegisterAiTool.Beside(image).Executable);
 
         // ⚠️ THE HOME IS PROVEN BEFORE ANYTHING IS WRITTEN: RegisterAI names the
         // configuration it reads, and a variable that did not reach it would name
@@ -686,10 +680,9 @@ internal sealed class ClientReconnectTests
         using var driver = await StartNodeAsync(
             Path.Combine(Rig, "appserver.js"),
             work,
-            new Dictionary<string, string>(StringComparer.Ordinal)
+            new Dictionary<string, string>(homes.Environment, StringComparer.OrdinalIgnoreCase)
             {
                 ["CODEX_EXE"] = codex,
-                ["CODEX_HOME"] = home,
                 ["DRIVER_LOG"] = driverLog,
 
                 // Long enough that the app-server's own exit, if it comes, is on

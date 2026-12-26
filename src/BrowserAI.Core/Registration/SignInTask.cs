@@ -219,12 +219,12 @@ internal static partial class SignInTask
     /// <param name="dataRoot">The data root the installer named, or <see langword="null"/> for the default.</param>
     /// <param name="updateSource">The update source the installer named, or <see langword="null"/> for the production feed.</param>
     /// <param name="homes">
-    /// The client homes the installer named, or <see langword="null"/> for none: written as
-    /// <c>--claude-config-dir</c> and <c>--codex-home</c> since 2026-12-21, for the test pack
-    /// and a build that is not installed (<see cref="ClientHomes"/>).
+    /// The folders of the AI apps' settings the installer named, or <see langword="null"/> for none:
+    /// written as one <c>--harness-home</c> each since 2026-12-26, for the test pack and a build that
+    /// is not installed (<see cref="HarnessHomes"/>).
     /// </param>
     /// <returns>The arguments.</returns>
-    public static string ArgumentsFor(string? dataRoot, string? updateSource, ClientHomes? homes = null)
+    public static string ArgumentsFor(string? dataRoot, string? updateSource, HarnessHomes? homes = null)
     {
         var arguments = BackgroundArgument;
 
@@ -238,14 +238,9 @@ internal static partial class SignInTask
             arguments += $" {UpdateSource.Argument} \"{updateSource.TrimEnd('\\', '/')}\"";
         }
 
-        if (homes?.ClaudeConfigDir is { Length: > 0 } claude)
+        foreach (var (variable, folder) in homes?.Folders ?? HarnessHomes.None.Folders)
         {
-            arguments += $" {ClientHomes.ClaudeConfigDirArgument} \"{WithoutTrailingSeparators(claude)}\"";
-        }
-
-        if (homes?.CodexHome is { Length: > 0 } codex)
-        {
-            arguments += $" {ClientHomes.CodexHomeArgument} \"{WithoutTrailingSeparators(codex)}\"";
+            arguments += $" {HarnessHomes.Argument} \"{variable}={WithoutTrailingSeparators(folder)}\"";
         }
 
         return arguments + " " + StartedByArgument + " $(Arg0)";
@@ -300,28 +295,32 @@ internal static partial class SignInTask
     /// <returns>The update source.</returns>
     public static string? UpdateSourceIn(string? definition) => QuotedIn(definition, SavedUpdateSource());
 
-    /// <summary>The Claude Code folder a definition's action names, or <see langword="null"/>.</summary>
+    /// <summary>The folders of the AI apps' settings a definition's action names.</summary>
     /// <remarks>
-    /// <b>How a start handed no <c>--claude-config-dir</c> finds its install's</b>, since
-    /// 2026-12-21, the way <see cref="DataRootIn"/> finds the data root. A folder that is not
-    /// fully qualified is none.
+    /// <b>How a start handed no <c>--harness-home</c> finds its install's</b>, since 2026-12-21,
+    /// the way <see cref="DataRootIn"/> finds the data root: every one the action names, and none
+    /// when one of them cannot be used (<see cref="HarnessHomes.Of"/>).
     /// </remarks>
     /// <param name="definition">The task's XML, or <see langword="null"/>.</param>
-    /// <returns>The folder.</returns>
-    public static string? ClaudeConfigDirIn(string? definition) =>
-        QuotedIn(definition, SavedClaudeConfigDir()) is { } folder && Path.IsPathFullyQualified(folder) ? folder : null;
-
-    /// <summary>The Codex home a definition's action names, or <see langword="null"/>.</summary>
-    /// <param name="definition">The task's XML, or <see langword="null"/>.</param>
-    /// <returns>The folder.</returns>
-    public static string? CodexHomeIn(string? definition) =>
-        QuotedIn(definition, SavedCodexHome()) is { } folder && Path.IsPathFullyQualified(folder) ? folder : null;
+    /// <returns>The folders.</returns>
+    public static HarnessHomes HarnessHomesIn(string? definition) =>
+        ArgumentsIn(definition) is { } arguments
+            ? HarnessHomes.Of(SavedHarnessHome().Matches(arguments).Select(match => match.Groups["value"].Value))
+            : HarnessHomes.None;
 
     /// <summary>One quoted value of a definition's action, as <see cref="ArgumentsFor"/> writes it.</summary>
     /// <param name="definition">The task's XML, or <see langword="null"/>.</param>
     /// <param name="argument">The argument and its value.</param>
     /// <returns>The value, or <see langword="null"/>.</returns>
-    private static string? QuotedIn(string? definition, Regex argument)
+    private static string? QuotedIn(string? definition, Regex argument) =>
+        ArgumentsIn(definition) is { } arguments && argument.Match(arguments) is { Success: true } named
+            ? named.Groups["value"].Value
+            : null;
+
+    /// <summary>The arguments of a definition's action.</summary>
+    /// <param name="definition">The task's XML, or <see langword="null"/>.</param>
+    /// <returns>The arguments, or <see langword="null"/>.</returns>
+    private static string? ArgumentsIn(string? definition)
     {
         if (definition is not { Length: > 0 })
         {
@@ -330,12 +329,8 @@ internal static partial class SignInTask
 
         try
         {
-            var arguments = XDocument.Parse(definition).Descendants()
+            return XDocument.Parse(definition).Descendants()
                 .FirstOrDefault(element => element.Name.LocalName == "Arguments")?.Value;
-
-            return arguments is not null && argument.Match(arguments) is { Success: true } named
-                ? named.Groups["value"].Value
-                : null;
         }
         catch (System.Xml.XmlException)
         {
@@ -351,13 +346,9 @@ internal static partial class SignInTask
     [GeneratedRegex(@"(^|\s)--update-source\s+""(?<value>[^""]+)""")]
     private static partial Regex SavedUpdateSource();
 
-    /// <summary>The Claude Code folder in an action's arguments, quoted as <see cref="ArgumentsFor"/> writes it.</summary>
-    [GeneratedRegex(@"(^|\s)--claude-config-dir\s+""(?<value>[^""]+)""")]
-    private static partial Regex SavedClaudeConfigDir();
-
-    /// <summary>The Codex home in an action's arguments, quoted as <see cref="ArgumentsFor"/> writes it.</summary>
-    [GeneratedRegex(@"(^|\s)--codex-home\s+""(?<value>[^""]+)""")]
-    private static partial Regex SavedCodexHome();
+    /// <summary>Each folder of an AI app's settings in an action's arguments, quoted as <see cref="ArgumentsFor"/> writes it.</summary>
+    [GeneratedRegex(@"(^|\s)--harness-home\s+""(?<value>[^""]+)""")]
+    private static partial Regex SavedHarnessHome();
 
     /// <summary>
     /// The definition the hooks last wrote for an install, whether or not the scheduler
