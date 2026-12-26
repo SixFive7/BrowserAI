@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Globalization;
 using BrowserAI.Interop;
 
 namespace BrowserAI.Tests.Harness;
@@ -60,9 +61,24 @@ internal static class PlantedProcess
         string directory,
         string root)
     {
+        var planted = Path.Combine(directory, "planted-process.exe");
+
+        return (await StartAsync(scope, planted, root), planted);
+    }
+
+    /// <summary>Copies a runnable image to one path, starts it, and waits until the product's own enumeration can see it.</summary>
+    /// <param name="scope">The scope whose job ends it.</param>
+    /// <param name="planted">Where the image goes, its file name included.</param>
+    /// <returns>The running process.</returns>
+    /// <exception cref="InvalidOperationException">It never became visible.</exception>
+    public static Task<LaunchedProcess> StartAtAsync(JobObjectScope scope, string planted) =>
+        StartAsync(scope, planted, Path.GetDirectoryName(planted)!);
+
+    private static async Task<LaunchedProcess> StartAsync(JobObjectScope scope, string planted, string root)
+    {
         ArgumentNullException.ThrowIfNull(scope);
 
-        var planted = Path.Combine(directory, "planted-process.exe");
+        var directory = Path.GetDirectoryName(planted)!;
 
         _ = Directory.CreateDirectory(directory);
         await TestFiles.CopyAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"), planted, overwrite: true);
@@ -82,6 +98,44 @@ internal static class PlantedProcess
             await Task.Delay(25).ConfigureAwait(false);
         }
 
-        return (process, planted);
+        return process;
+    }
+
+    /// <summary>
+    /// Copies a runnable image into <paramref name="directory"/> and creates a process of it
+    /// that never runs: its main thread waits for a resume that does not come.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>What a start that is cut off leaves</b>, and what a reading of processes misses when
+    /// it takes the path out of the process's own memory, which such a process has not filled
+    /// in. A process suspended after it ran keeps its path there, so it would not do.
+    /// </para>
+    /// <para>
+    /// <b>The scope's job holds it</b>, as the child of <c>BrowserAI.TestProbe.exe
+    /// launch-suspended</c>, which has exited by the time this returns.
+    /// </para>
+    /// </remarks>
+    /// <param name="scope">The scope whose job ends it.</param>
+    /// <param name="directory">The folder its image is planted in.</param>
+    /// <returns>Its pid and where its image was planted.</returns>
+    /// <exception cref="InvalidOperationException">It was not created.</exception>
+    public static async Task<(int ProcessId, string ImagePath)> CreateSuspendedInAsync(JobObjectScope scope, string directory)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        var planted = Path.Combine(directory, "suspended-process.exe");
+        var report = Path.Combine(directory, "suspended-process.txt");
+
+        _ = Directory.CreateDirectory(directory);
+        await TestFiles.CopyAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"), planted, overwrite: true);
+
+        var launcher = await scope.LaunchAsync(Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe"), directory, "launch-suspended", planted, report);
+        var exited = await launcher.WaitForExitAsync(TestDefaults.ProcessHang);
+        var said = File.Exists(report) ? await File.ReadAllTextAsync(report) : "<no report>";
+
+        return exited && int.TryParse(said.Split(' ')[0], NumberStyles.None, CultureInfo.InvariantCulture, out var processId)
+            ? (processId, planted)
+            : throw new InvalidOperationException($"The launcher probe reported '{said}' for '{planted}'. It said: {await scope.SaidByAsync(launcher.Id)}");
     }
 }

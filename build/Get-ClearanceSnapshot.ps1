@@ -94,12 +94,15 @@
          browser it started. Every process whose full image path lies under
          %LOCALAPPDATA%\BrowserAI-test-scratch is named with its pid, its creation time
          and that path, selected by the path and never by an image name, in
-         `build/Get-ScratchProcesses.ps1`; a process whose path Windows does not give
-         this user, an elevated one, is not seen. A run under way has such processes of
+         `build/Get-ScratchProcesses.ps1`; a process Windows does not let this user
+         open, an elevated one among them, is not seen. ONE LEFT SUSPENDED IS, since
+         2026-12-26 (previously it was read as having no path, and the reading said
+         `none`): a client or a RegisterAI whose starter was ended inside its start is
+         left that way, and holds the folder. A run under way has such processes of
          its own, so this reading says something only under the lock that keeps other
          runs away, which is where a gate driver takes it.
          `SuiteCoverageTests.TheClearanceNamesAProcessLeftRunningFromTheScratchFolder`
-         holds it.
+         and `.TheClearanceNamesAProcessLeftSuspendedInTheScratchFolder` hold it.
 
       9. The toasts' activator under HKCU\Software\Classes -- ADDED 2026-10-10 with
          the maintainer's 9 a. The install and update hooks register a COM class for
@@ -145,6 +148,11 @@
     followed by a line `  remove with: <command>`, the PowerShell or `reg` line
     that clears it, which the four drivers print when their before snapshot
     flags anything and they refuse to start. Printed, never run.
+    ⚠️ AND A READING OF SOMETHING THAT MUST BE ABSENT IS FLAGGED WHEN IT FAILS, since
+    2026-12-26. It wrote `UNREADABLE` and the reason until then, the same line either
+    side of a run, so the two compared equal and the gate called the machine clean.
+    Such a line has no `remove with:`, because nobody knows yet what is there.
+    `SuiteCoverageTests.AReadingOfWhatMustBeAbsentThatFailsIsFlagged` holds it.
 
 .PARAMETER Tag
     Names the snapshot file under `.work/clearance/`.
@@ -181,6 +189,18 @@ $PSStyle.OutputRendering = 'PlainText'
 # A path in a printed command, single-quoted the way PowerShell reads it back.
 function Quote([string] $text) { "'" + $text.Replace("'", "''") + "'" }
 
+# A reading that says whether something is left behind which must be absent. One that
+# fails says nothing about that, so its failure is flagged the way a leftover is and the
+# drivers start nothing on it: until 2026-12-26 it printed a line no driver looked for, or
+# the word a clean reading prints. Every error stops it, one a cmdlet only reports
+# included, and the lines it wrote before that are kept. `SuiteCoverageTests.
+# AReadingOfWhatMustBeAbsentThatFailsIsFlagged` holds it.
+function Read-WhatMustBeAbsent([scriptblock] $Reading) {
+    $ErrorActionPreference = 'Stop'
+    try { & $Reading }
+    catch { '  UNREADABLE <<< MUST BE ABSENT, and this reading failed: {0}' -f ($_.Exception.Message -replace '\s+', ' ') }
+}
+
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $out = @()
 
@@ -197,10 +217,12 @@ else {
     $out += 'ARP BrowserAI.app ABSENT'
 }
 
-$test = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$uninstall\BrowserAI.app.test")
-$out += ('ARP BrowserAI.app.test: ' + $(if ($test) { 'PRESENT <<< MUST BE ABSENT' } else { 'ABSENT' }))
-if ($test) {
-    $out += ('  remove with: reg delete "HKCU\{0}\BrowserAI.app.test" /f, once its InstallLocation, {1}, is under %LocalAppData%\BrowserAI-test-scratch and gone' -f $uninstall, $test.GetValue('InstallLocation', '<none>'))
+$out += Read-WhatMustBeAbsent {
+    $test = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$uninstall\BrowserAI.app.test")
+    'ARP BrowserAI.app.test: ' + $(if ($test) { 'PRESENT <<< MUST BE ABSENT' } else { 'ABSENT' })
+    if ($test) {
+        ('  remove with: reg delete "HKCU\{0}\BrowserAI.app.test" /f, once its InstallLocation, {1}, is under %LocalAppData%\BrowserAI-test-scratch and gone' -f $uninstall, $test.GetValue('InstallLocation', '<none>'))
+    }
 }
 
 # 3. The registration, out of the client's own file and never by starting the
@@ -241,9 +263,12 @@ else {
 }
 
 $staging = Join-Path $env:TEMP 'velopack_BrowserAI.app'
-$out += ('TEMP velopack_BrowserAI.app: ' + $(if (Test-Path $staging) { 'PRESENT <<< MUST BE ABSENT' } else { 'ABSENT' }))
-if (Test-Path $staging) {
-    $out += ('  remove with: Remove-Item -LiteralPath {0} -Recurse -Force, once no BrowserAI update is being applied' -f (Quote $staging))
+$out += Read-WhatMustBeAbsent {
+    $stagingLeft = Test-Path -LiteralPath $staging
+    'TEMP velopack_BrowserAI.app: ' + $(if ($stagingLeft) { 'PRESENT <<< MUST BE ABSENT' } else { 'ABSENT' })
+    if ($stagingLeft) {
+        '  remove with: Remove-Item -LiteralPath {0} -Recurse -Force, once no BrowserAI update is being applied' -f (Quote $staging)
+    }
 }
 
 $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\BrowserAI.lnk'
@@ -256,10 +281,12 @@ else {
 
 # The suite's own, which Velopack names after the test pack's title.
 $suiteShortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\BrowserAI (suite).lnk'
-$suiteShortcutLeft = Test-Path -LiteralPath $suiteShortcut
-$out += ('StartMenu BrowserAI (suite).lnk: ' + $(if ($suiteShortcutLeft) { 'PRESENT <<< MUST BE ABSENT' } else { 'ABSENT' }))
-if ($suiteShortcutLeft) {
-    $out += ('  remove with: Remove-Item -LiteralPath {0}' -f (Quote $suiteShortcut))
+$out += Read-WhatMustBeAbsent {
+    $suiteShortcutLeft = Test-Path -LiteralPath $suiteShortcut
+    'StartMenu BrowserAI (suite).lnk: ' + $(if ($suiteShortcutLeft) { 'PRESENT <<< MUST BE ABSENT' } else { 'ABSENT' })
+    if ($suiteShortcutLeft) {
+        '  remove with: Remove-Item -LiteralPath {0}' -f (Quote $suiteShortcut)
+    }
 }
 
 # 6. The Codex registration: the browserai entry of ~/.codex/config.toml and
@@ -365,28 +392,30 @@ function Test-UnderScratch([string] $entry, [string] $scratch) {
 }
 
 $out += "--- HKCU\$EnvironmentKey Path, read raw ---"
-$environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($EnvironmentKey)
-if ($environment -and ($environment.GetValueNames() -contains 'Path')) {
-    $kind = $environment.GetValueKind('Path')
-    $text = [string] $environment.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-    $hash = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::Unicode.GetBytes($text)))
-    $out += ('  kind={0} chars={1} sha256={2}' -f $kind, $text.Length, $hash)
-    $ours = @($text.Split(';') | Where-Object { $_ -match 'BrowserAI' })
-    $out += '  entries naming BrowserAI: ' + $(if ($ours.Count -gt 0) { $ours -join ' | ' } else { 'none' })
+$out += Read-WhatMustBeAbsent {
+    $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($EnvironmentKey)
+    if ($environment -and ($environment.GetValueNames() -contains 'Path')) {
+        $kind = $environment.GetValueKind('Path')
+        $text = [string] $environment.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $hash = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::Unicode.GetBytes($text)))
+        ('  kind={0} chars={1} sha256={2}' -f $kind, $text.Length, $hash)
+        $ours = @($text.Split(';') | Where-Object { $_ -match 'BrowserAI' })
+        '  entries naming BrowserAI: ' + $(if ($ours.Count -gt 0) { $ours -join ' | ' } else { 'none' })
 
-    # 230 a, 2026-12-15: an entry under the suite's scratch folder is one a cut-off run
-    # left behind, and it must be absent. Each distinct entry is named once, with a line
-    # that removes every occurrence of it, compared as the value holds it, case for case.
-    $scratch = Join-Path ([System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData, [System.Environment+SpecialFolderOption]::DoNotVerify)) 'BrowserAI-test-scratch'
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $left = @($text.Split(';') | Where-Object { (Test-UnderScratch $_ $scratch) -and $seen.Add($_) })
-    $out += '  entries under %LOCALAPPDATA%\BrowserAI-test-scratch: ' + $(if ($left.Count -gt 0) { ($left -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
-    foreach ($entry in $left) {
-        $out += ('  remove with: $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey({0}, $true); $environment.SetValue(''Path'', (@($environment.GetValue(''Path'', '''', ''DoNotExpandEnvironmentNames'').Split('';'') | Where-Object {{ $_ -cne {1} }}) -join '';''), $environment.GetValueKind(''Path'')); $environment.Dispose()' -f (Quote $EnvironmentKey), (Quote $entry))
+        # 230 a, 2026-12-15: an entry under the suite's scratch folder is one a cut-off run
+        # left behind, and it must be absent. Each distinct entry is named once, with a line
+        # that removes every occurrence of it, compared as the value holds it, case for case.
+        $scratch = Join-Path ([System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData, [System.Environment+SpecialFolderOption]::DoNotVerify)) 'BrowserAI-test-scratch'
+        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        $left = @($text.Split(';') | Where-Object { (Test-UnderScratch $_ $scratch) -and $seen.Add($_) })
+        '  entries under %LOCALAPPDATA%\BrowserAI-test-scratch: ' + $(if ($left.Count -gt 0) { ($left -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
+        foreach ($entry in $left) {
+            ('  remove with: $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey({0}, $true); $environment.SetValue(''Path'', (@($environment.GetValue(''Path'', '''', ''DoNotExpandEnvironmentNames'').Split('';'') | Where-Object {{ $_ -cne {1} }}) -join '';''), $environment.GetValueKind(''Path'')); $environment.Dispose()' -f (Quote $EnvironmentKey), (Quote $entry))
+        }
     }
-}
-else {
-    $out += '  Path ABSENT'
+    else {
+        '  Path ABSENT'
+    }
 }
 
 # 8. The per-user logon task (Q282 a). The install and update hooks register one
@@ -398,37 +427,31 @@ else {
 # is how a planted build derives its own. Read through the scheduler's own COM object,
 # which only reads here; each task by name and the SHA-256 of the definition it stores.
 $out += '--- Task Scheduler root folder, the sign-in tasks ---'
-try {
+$out += Read-WhatMustBeAbsent {
     $scheduler = New-Object -ComObject Schedule.Service
     $scheduler.Connect()
     $all = @($scheduler.GetFolder('\').GetTasks(1))
     $realTasks = @($all | Where-Object { $_.Name -like 'BrowserAI.app sign-in *' } | Sort-Object Name)
     if ($realTasks.Count -eq 0) {
-        $out += '  BrowserAI.app sign-in: none'
+        '  BrowserAI.app sign-in: none'
     }
     foreach ($task in $realTasks) {
         $digest = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::Unicode.GetBytes([string] $task.Xml)))
-        $out += ('  {0} sha256={1}' -f $task.Name, $digest)
+        ('  {0} sha256={1}' -f $task.Name, $digest)
     }
     $testTasks = @($all | Where-Object { $_.Name -like 'BrowserAI.app.*' } | Sort-Object Name)
-    $out += '  tasks of a test pack, BrowserAI.app.*: ' + $(if ($testTasks.Count -gt 0) { ($testTasks.Name -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
+    '  tasks of a test pack, BrowserAI.app.*: ' + $(if ($testTasks.Count -gt 0) { ($testTasks.Name -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
     foreach ($task in $testTasks) {
-        $out += ('  remove with: Unregister-ScheduledTask -TaskPath ''\'' -TaskName {0} -Confirm:$false' -f (Quote $task.Name))
+        ('  remove with: Unregister-ScheduledTask -TaskPath ''\'' -TaskName {0} -Confirm:$false' -f (Quote $task.Name))
     }
-}
-catch {
-    $out += "  UNREADABLE: $($_.Exception.Message)"
 }
 
 # And what such a task starts: a process running from the suite's scratch folder. The
 # listing is a script of its own, because it reads processes and this one compares the
 # names of tasks and files, and NeverByImageNameTests refuses the two in one file.
 $out += '--- processes running from %LOCALAPPDATA%\BrowserAI-test-scratch ---'
-try {
-    $out += @(& (Join-Path $PSScriptRoot 'Get-ScratchProcesses.ps1'))
-}
-catch {
-    $out += "  UNREADABLE: $($_.Exception.Message)"
+$out += Read-WhatMustBeAbsent {
+    @(& (Join-Path $PSScriptRoot 'Get-ScratchProcesses.ps1'))
 }
 
 # 9. The toasts' activator (9 a, 2026-10-10). The class an application id's toasts
@@ -475,13 +498,13 @@ function Get-ActivatorReading([string] $id) {
 }
 
 $out += "--- HKCU\$ClassesKey, the toasts' activator ---"
-try {
+$out += Read-WhatMustBeAbsent {
     $realActivator = Get-ActivatorReading 'velopack.BrowserAI.app'
-    $out += ('  velopack.BrowserAI.app class {0}: CustomActivator={1} starts={2}' -f $realActivator.Class,
+    ('  velopack.BrowserAI.app class {0}: CustomActivator={1} starts={2}' -f $realActivator.Class,
         $(if ($null -ne $realActivator.Value) { $realActivator.Value } else { 'ABSENT' }),
         $(if ($null -ne $realActivator.Command) { $realActivator.Command } else { 'ABSENT' }))
     $testActivator = Get-ActivatorReading 'velopack.BrowserAI.app.test'
-    $out += ('  velopack.BrowserAI.app.test class {0}: {1}' -f $testActivator.Class,
+    ('  velopack.BrowserAI.app.test class {0}: {1}' -f $testActivator.Class,
         $(if ($testActivator.Present) {
             'PRESENT <<< MUST BE ABSENT (CustomActivator={0} starts={1})' -f $(if ($null -ne $testActivator.Value) { $testActivator.Value } else { 'ABSENT' }), $(if ($null -ne $testActivator.Command) { $testActivator.Command } else { 'ABSENT' })
         }
@@ -496,11 +519,8 @@ try {
         if ($null -ne $testActivator.Value) {
             $removal += 'Remove-ItemProperty -LiteralPath {0} -Name CustomActivator' -f (Quote "HKCU:\$ClassesKey\AppUserModelId\velopack.BrowserAI.app.test")
         }
-        $out += '  remove with: ' + ($removal -join '; ')
+        '  remove with: ' + ($removal -join '; ')
     }
-}
-catch {
-    $out += "  UNREADABLE: $($_.Exception.Message)"
 }
 
 # 10. The folder links' scheme (55 a and 72 a, 2026-10-11). The shipping pack's is
@@ -523,17 +543,14 @@ function Get-SchemeReading([string] $scheme) {
 }
 
 $out += "--- HKCU\$ClassesKey, the folder links' scheme ---"
-try {
+$out += Read-WhatMustBeAbsent {
     $realScheme = Get-SchemeReading 'browserai'
-    $out += ('  browserai: {0}' -f $(if ($realScheme.Present) { 'starts=' + $(if ($null -ne $realScheme.Command) { $realScheme.Command } else { 'ABSENT' }) } else { 'ABSENT' }))
+    ('  browserai: {0}' -f $(if ($realScheme.Present) { 'starts=' + $(if ($null -ne $realScheme.Command) { $realScheme.Command } else { 'ABSENT' }) } else { 'ABSENT' }))
     $testScheme = Get-SchemeReading 'browserai-test'
-    $out += ('  browserai-test: {0}' -f $(if ($testScheme.Present) { 'PRESENT <<< MUST BE ABSENT (starts=' + $(if ($null -ne $testScheme.Command) { $testScheme.Command } else { 'ABSENT' }) + ')' } else { 'ABSENT' }))
+    ('  browserai-test: {0}' -f $(if ($testScheme.Present) { 'PRESENT <<< MUST BE ABSENT (starts=' + $(if ($null -ne $testScheme.Command) { $testScheme.Command } else { 'ABSENT' }) + ')' } else { 'ABSENT' }))
     if ($testScheme.Present) {
-        $out += ('  remove with: Remove-Item -LiteralPath {0} -Recurse' -f (Quote "HKCU:\$ClassesKey\browserai-test"))
+        ('  remove with: Remove-Item -LiteralPath {0} -Recurse' -f (Quote "HKCU:\$ClassesKey\browserai-test"))
     }
-}
-catch {
-    $out += "  UNREADABLE: $($_.Exception.Message)"
 }
 
 # 11. The tool-list records of this checkout's test hosts (160 c, 2026-10-13). A
@@ -545,7 +562,7 @@ catch {
 # split as ToolListRecordFile.ClientOf splits them. Nothing else in the folder is
 # read: the maintainer's own records are his clients', and they come and go.
 $out += "--- the data root's tool-lists, the records of this checkout's test hosts ---"
-try {
+$out += Read-WhatMustBeAbsent {
     $hostsFolder = Join-Path $root '.work' 'clearance' 'test-hosts'
     $hosts = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     if (Test-Path -LiteralPath $hostsFolder) {
@@ -561,13 +578,10 @@ try {
                 $parts.Count -eq 3 -and $hosts.Contains($parts[0] + '-' + $parts[1])
             } | ForEach-Object { $_.Name } | Sort-Object)
     }
-    $out += '  keyed by a test host: ' + $(if ($left.Count -gt 0) { ($left -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
+    '  keyed by a test host: ' + $(if ($left.Count -gt 0) { ($left -join ' | ') + ' <<< MUST BE ABSENT' } else { 'none' })
     foreach ($name in $left) {
-        $out += ('  remove with: Remove-Item -LiteralPath {0}' -f (Quote (Join-Path $records $name)))
+        ('  remove with: Remove-Item -LiteralPath {0}' -f (Quote (Join-Path $records $name)))
     }
-}
-catch {
-    $out += "  UNREADABLE: $($_.Exception.Message)"
 }
 
 $directory = Join-Path $root '.work' 'clearance'

@@ -450,11 +450,22 @@ readings, each marked `MUST BE ABSENT` with a `remove with:` line.**
   its pid, its creation time and its path, and chooses it by that path
   (`build/Get-ScratchProcesses.ps1`); its removal line ends the pid only while both still
   match. `SuiteCoverageTests.TheClearanceNamesAProcessLeftRunningFromTheScratchFolder`
-  leaves one and runs that line. **It says something only under the installer lock**, which
+  leaves one and runs that line. *Since 2026-12-26 the path is asked of the kernel, through
+  a handle*: WMI and `Get-Process` give none for a process left suspended, which is what a
+  client or a RegisterAI becomes when its starter is ended inside its start, and
+  `SuiteCoverageTests.TheClearanceNamesAProcessLeftSuspendedInTheScratchFolder` leaves one.
+  **It says something only under the installer lock**, which
   a driver holds from before its first snapshot to its end: a snapshot taken by hand while a
   run is under way names that run's own processes.
 - **The suite's own Start Menu shortcut, `BrowserAI (suite).lnk`**, which its uninstall
   removes. `SuiteCoverageTests.TheClearanceNamesTheSuitesOwnShortcutLeftBehind` holds it.
+
+*Added 2026-12-26 by addition:* **a reading of something that must be absent says `MUST BE
+ABSENT` when it fails, too.** Until then it wrote `UNREADABLE` and its reason, the same line
+before and after a run, so a reading that could not be taken compared equal and the gate
+called the machine clean. Such a line carries no `remove with:`, because what has to be
+cleared is not known. `SuiteCoverageTests.AReadingOfWhatMustBeAbsentThatFailsIsFlagged` holds
+it.
 
 ⚠️ **Between two runs, wait for `.work\test-scratch` to be released, not
 for the first run to report.** *Added 2026-09-15.* A test host that has printed
