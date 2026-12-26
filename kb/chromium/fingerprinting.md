@@ -289,6 +289,39 @@ evaluating `JSON.stringify({ ua: navigator.userAgent, webdriver: navigator.webdr
 work, a `dom.webdriver.enabled` that changes nothing cannot be told from a prefs
 channel that was never wired up.
 
+### How long the ask takes at low priority, and what running out of time cost -- measured 2026-12-26
+
+**Measured 2026-12-26** with a copy of the provisioned Chrome for Testing 160.0.8195.19 on Windows 11
+Pro 10.0.26300, an NVMe disk, a machine in ordinary use: `chrome.exe --headless --dump-dom` started
+as `HeadedUserAgent` starts it, at Normal in both priorities and at Below Normal with Low disk
+priority, with the browser's files in memory and with them put out of it first. *Beside* is beside
+eight of the suite's browser classes running once. All 81 asks answered. Seconds, median and slowest
+of 8 to 12: `[FLOATS]`
+
+| | Normal, files in memory | Normal, files not in memory | low, files in memory | low, files not in memory |
+|---|---|---|---|---|
+| Alone | 0.61 / 0.78 | 0.75 / 7.01 | 1.14 / 8.95 | 1.42 / 8.10 |
+| Beside | 0.70 / 1.31 | 0.83 / 6.79 | 1.28 / 7.94 | 1.64 / 15.41 |
+
+On the same machine under a heavier load of other work the ask took 8.1, 16.4 and 21.5 s the same
+day at Normal. BrowserAI gave it 30 s, and at low priority that is not a bound a healthy browser is
+sure to meet.
+
+**What running out of time cost.** A hidden session was launched with its own user agent, and the
+build was remembered as one that cannot be asked, so every hidden session after it said
+`HeadlessChrome` too, for as long as the background ran. Read in `HeadedUserAgent.ForAsync`, and
+`HeadedUserAgentTests.AnAskThatRanOutOfTimeIsAskedAgainByTheNextLaunch` went red on it.
+
+✅ **Changed 2026-12-26.** The ask has two minutes (`SessionTimes.HeadedUserAgentAskBound`), one that
+ran out of time is asked again by the next hidden launch, and launches that waited while another
+asked take its outcome, so that several sessions opened at once wait for one ask. The ask stays at
+low priority. **Not measured**: a spinning disk, and an ask while the machine's disk is busy for
+minutes.
+
+`ask_rig.py` in [`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md)
+re-establishes the table, and
+[the evidence batch](../../docs/evidence/2026-12-26-low-priority/README.md) holds its lines.
+
 ## What a server and a page can tell between BrowserAI's browser and the same browser started plainly -- measured 2026-12-25
 
 `[FLOATS]` `@playwright/mcp` **0.0.88**, `playwright-core` **1.67.0-alpha-2026-12-17**, Chrome

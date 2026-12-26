@@ -26,7 +26,8 @@ under half a minute, one request at a time. None of them puts load on the machin
 `end_rig.py` is the one that starts BrowserAI: backgrounds and relays of the program it is given, on
 pipes with names of their own, with the browsers that are provisioned on the machine, headless, in
 session folders beside its output, and all of it in a job that ends with the rig. It opens and ends
-four browsers at a time and serves its page to them from the loopback address.
+four browsers at a time and serves its page to them from the loopback address. `ask_rig.py` starts the
+copy of Chromium it is given, headless, one at a time, each with a profile of its own that it removes.
 
 ## Files
 
@@ -39,6 +40,7 @@ four browsers at a time and serves its page to them from the loopback address.
 | `disk_priority.py` | What Low and Very Low disk priority cost beside Normal, for small reads, for a file and mapped pages that are not in memory and for write-through writes; whether a disk priority set from outside holds for the threads a process has and for what it starts then; and the undocumented job limit. Leaves its files in the folder it was given |
 
 | `end_rig.py` | How long a session's browser takes to end: the time from a `browserai_close` and from a `browserai_destroy` to the answer, to the end of every process of the session's tree, and to a session folder that can be deleted. One line of JSON per close and destroy |
+| `ask_rig.py` | How long a Chromium takes to answer what `HeadedUserAgent` asks it, at Normal and at low priority, with its files in memory and with them put out of it. Opens every file of the browser's folder for writing, so give it a copy |
 | `ending_process.py` | What Windows says of a process that has been told to end and has not finished ending: the job's list and count, its exit code, its handle and its files |
 
 ## Run it
@@ -49,6 +51,7 @@ uv run --no-project python -I page_priority.py
 uv run --no-project python -I limit_classes.py
 uv run --no-project python -I disk_priority.py <an empty folder>
 uv run --no-project python -I ending_process.py <an empty folder>
+uv run --no-project python -I ask_rig.py <a copy of chrome-win64> <an empty folder> 100 alone
 uv run --no-project python end_rig.py <the program> <a work folder>/end.jsonl 100 normal,low alone
 pwsh -NoProfile -File task_priority.ps1 -PythonW <path to pythonw.exe> -Out <an empty folder>
 ```

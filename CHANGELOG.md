@@ -493,6 +493,13 @@ more* link to its detail; nothing else depends on it.
   It now waits until every process of the session is gone, for up to 30 seconds, and so do a close,
   a resume and an update.
 
+- 🐛 **A slow moment no longer makes every hidden Chromium session name itself HeadlessChrome.**
+  Before the first hidden session BrowserAI asks its Chromium for the user agent a visible window
+  sends, and gave it 30 seconds. When a busy machine needed longer, that session and every hidden one
+  after it, until BrowserAI was restarted, told each site that it was a hidden browser. The ask now
+  has two minutes, one that ran out of time is made again by the next hidden session, and sessions
+  opened at the same moment wait for one ask together.
+
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which
   is a Firefox one or one saved as `.webm`, with its own advice to run an install command, and

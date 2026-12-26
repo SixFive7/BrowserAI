@@ -163,6 +163,9 @@ internal static class Program
             // told to end and not gone (2026-12-26); see EndingProbe.
             "hold-at-its-end" when args.Length is 4 =>
                 await EndingProbe.HoldAsync(int.Parse(args[1], CultureInfo.InvariantCulture), args[2], args[3]),
+            // The arguments BrowserAI asks a Chromium for its user agent with. A copy of this
+            // probe stands in for the browser (2026-12-26); see UserAgentStandIn.
+            "--headless" when args.Length > 2 && args[^2] is "--dump-dom" => await UserAgentStandIn.AnswerAsync(),
             // A child that writes nothing until its input ends, and one that writes a line.
             "quiet" when args.Length is 1 => await StarvedPoolProbe.QuietAsync(),
             "say" when args.Length is 2 => await StarvedPoolProbe.SayAsync(args[1]),

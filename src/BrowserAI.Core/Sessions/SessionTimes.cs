@@ -234,9 +234,10 @@ internal static class SessionTimes
 
     /// <summary>
     /// How long asking a browser build for its headed user agent may take before
-    /// BrowserAI launches with its own: 30 s. The value of <c>HeadedUserAgent.AskBound</c>.
+    /// BrowserAI launches with its own: 2 minutes. The value of <c>HeadedUserAgent.AskBound</c>,
+    /// whose remarks say why it is no longer 30 s.
     /// </summary>
-    public static TimeSpan HeadedUserAgentAskBound { get; } = TimeSpan.FromSeconds(30);
+    public static TimeSpan HeadedUserAgentAskBound { get; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// How recently an instance directory may have been touched and still be spared by

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
@@ -133,6 +134,65 @@ internal sealed class HeadedUserAgentTests
         await File.AppendAllTextAsync(executable, " any more");
 
         await Assert.That(await HeadedUserAgent.ForAsync(executable, revision, NullLogger.Instance, CancellationToken.None)).IsNull();
+    }
+
+    /// <summary>
+    /// An ask that ran out of time is not held against the browser: the next hidden launch
+    /// asks again, and gets the answer.
+    /// </summary>
+    /// <remarks>
+    /// <b>The defect</b>: the first slow moment cost every hidden session its user agent until
+    /// the background ended, which can be weeks, because a build an ask had failed for was not
+    /// asked again. Watched red against that. The browser is a stand-in
+    /// (<c>UserAgentStandIn</c>) that answers once the arm gives it something to say.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnAskThatRanOutOfTimeIsAskedAgainByTheNextLaunch()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("ua-slow");
+        var standIn = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "chromium", "chrome-win64"));
+
+        await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, NullLogger.Instance, CancellationToken.None, TimeSpan.FromMilliseconds(200))).IsNull();
+
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(standIn)!, "answer.txt"), Hidden);
+
+        await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, NullLogger.Instance, CancellationToken.None, TestDefaults.ProcessHang))
+            .IsEqualTo(HeadedUserAgent.Headed(Hidden));
+    }
+
+    /// <summary>
+    /// Launches that come while the browser is being asked wait for that ask and take what it
+    /// gave: they do not ask one after the other.
+    /// </summary>
+    /// <remarks>
+    /// An ask may take <see cref="HeadedUserAgent.AskBound"/>, two minutes, and Codex gives a
+    /// call five, so three sessions opened at once on a browser that never answers would have
+    /// the last one given up. Watched red against launches that each asked.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task LaunchesThatWaitForAnAskTakeItsOutcome()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("ua-together");
+        using var log = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(log));
+        var logger = loggers.CreateLogger("ua-together");
+        var standIn = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "chromium", "chrome-win64"));
+
+        // Each has read the count of asks before the call that starts it returns, so all three
+        // are there before the first ask can end.
+        var launches = Enumerable.Range(0, 3)
+            .Select(_ => HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TimeSpan.FromMilliseconds(500)))
+            .ToArray();
+
+        foreach (var launch in launches)
+        {
+            await Assert.That(await launch).IsNull();
+        }
+
+        await Assert.That(log.Records.Count(record => record.Message.Contains("did not finish in", StringComparison.Ordinal))).IsEqualTo(1);
+        await Assert.That(log.Records.Count(record => record.Message.Contains("this launch waited for it", StringComparison.Ordinal))).IsEqualTo(2);
     }
 
     /// <summary>
