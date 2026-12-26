@@ -451,7 +451,9 @@ Microsoft.Extensions.* - MIT
 BrowserAI.exe links the Microsoft.Extensions libraries it uses from the ASP.NET
 Core shared framework, Microsoft.AspNetCore.App, which the product references
 since 2026-10-08, when the server and the configuration app became one
-executable. They are MIT, and none has a file of its own in this artifact. The
+executable. They are MIT, and none has a file of its own in this artifact; the
+one file of that framework that is in it, aspnetcorev2_inprocess.dll, is MIT
+as well. The
 win-x64 runtime pack of that framework, 11.0.0, names
 https://github.com/dotnet/dotnet as its repository, MIT as its licence and
 "Copyright (c) .NET Foundation and Contributors" in its own LICENSE.txt, read
