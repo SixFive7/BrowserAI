@@ -97,7 +97,7 @@ def measure(values):
     pathlib.Path(values.scratch).mkdir(parents=True, exist_ok=True)
     before, files = firefox_values(), person_files()
     result = desk.run(command, values.scratch, out, hidden=not values.visible, purpose="arms", timeout=values.timeout)
-    registry = restore_firefox(before, [root for root in (values.data_root, values.firefox_copy) if root])
+    registry = restore_firefox(before, [pathlib.Path(root).resolve() for root in (values.data_root, values.firefox_copy) if root])
     record = {"result": result, "registry": registry, "personFilesUnchanged": files == person_files(), "personFilesRead": sorted(files)}
     (out / "run.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
     print(json.dumps(record))

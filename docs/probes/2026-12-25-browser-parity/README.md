@@ -43,8 +43,11 @@ browser in turn, and the comparison says per reading whether two browsers answer
   other as it was. There is no such arm for Chrome, because a Chrome started from anywhere writes
   under the registry key the person's own Chrome keeps its preference checksums in.
 - ⚠️ **What `own.mjs` writes describes a person's own browser.** It belongs in scratch, and only
-  what `compare.py --counts-only` says about it belongs in a record. The page takes out of the
-  browser again what it stored there.
+  what `compare.py --counts-only` says about it belongs in a record. The page takes its storage,
+  cookie, cache, database and service worker out of the browser again. **What stays behind is a few
+  lines in that browser's history**, all addresses of this page on `localhost` and `127.0.0.1`,
+  because a page cannot remove those; the 400 address changes, which could each become such a line,
+  are not asked of a person's browser. The page says so when it is done.
 
 ## Running it
 
@@ -68,6 +71,15 @@ node own.mjs --out <new folder in scratch>      then http://localhost:47825/ in 
 
 **Keep one hold of the lock short.** Give each run a few arms; `compare.py` reads any number of
 folders together.
+
+**The canvas digests of the evidence are of another drawing**: one emoji of it was changed on
+2026-12-26 after those runs, so a digest is compared inside one set of runs and never with them.
+
+**`chromium-window-tabs` and `firefox-window-tabs`** open twenty-one pages in one session, by
+address and by a click in turn, and read the language of each twice; `compare.py` leaves them out,
+and their counts are in `outcome.tabs`. **A plain Chrome for Testing loads no page at its first start
+in a new profile on the machine this was written on**, so a plain arm that is asked for nothing in
+15 s is closed and started again, up to five times, and `outcome.starts` says how often.
 
 **Two rounds of one arm come first.** A reading that differs between them cannot tell two arms
 apart, and `compare.py` counts it as varying by itself. Extension order in Chromium's hello is one

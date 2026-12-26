@@ -7,7 +7,8 @@
 //   node own.mjs --out <new folder> [--port 47825] [--browsers 2] [--hours 12]
 //
 // Whoever is at the machine opens http://localhost:<port>/ in one browser after the other, one at a
-// time, and leaves the tab in front until it says Done, which takes under a minute. Each browser's
+// time, and leaves the tab in front until it says Done, which takes under a minute. What the page
+// stored is taken out again; its own few addresses stay in that browser's history. Each browser's
 // reading is written to <out>\own-<family>-<n>.json; the server ends when that many browsers are done,
 // or after the hours are over. What it writes describes a person's own browser: it stays in the folder,
 // and compare.py --counts-only turns it into same or different per channel.

@@ -106,7 +106,7 @@ groups.canvas = async () => {
     pen.fillStyle = gradient; pen.fillRect(0, 0, 420, 160);
     pen.fillStyle = '#fff'; pen.font = '18px Arial'; pen.fillText('Sphinx of black quartz, judge my vow 0123', 8, 28);
     pen.font = 'italic 16px "Times New Roman"'; pen.fillText('\u00c5ngstr\u00f6m \u4e2d\u6587 \u0439\u0446\u0443\u043a', 8, 56);
-    pen.font = '28px "Segoe UI Emoji"'; pen.fillText('\u{1F600}\u{1F9ED}\u{1F1F3}\u{1F1F1}', 8, 96);
+    pen.font = '28px "Segoe UI Emoji"'; pen.fillText('\u{1F600}\u{1F9ED}\u{1F1FA}\u{1F1F3}', 8, 96);
     pen.globalCompositeOperation = 'multiply'; for (const [x, colour] of [[300, '#f0f'], [330, '#0ff'], [360, '#ff0']]) { pen.fillStyle = colour; pen.beginPath(); pen.arc(x, 90, 34, 0, Math.PI * 2, true); pen.fill(); }
     pen.globalCompositeOperation = 'source-over'; pen.strokeStyle = '#123'; pen.lineWidth = 1.5; pen.bezierCurveTo(20, 120, 180, 60, 400, 150); pen.stroke();
     return canvas;
@@ -203,9 +203,13 @@ groups.behaviour = async () => {
   if (popup && typeof popup === 'object') { await sleep(500); attempt(() => popup.close()); }
   const before = location.href;
   let refused = 0;
-  for (let index = 1; index <= 400; index++) { try { history.replaceState(null, '', `#flood${index}`); } catch { refused++; } }
-  result.lastOf400UrlChanges = location.hash; result.urlChangesThatThrew = refused;
-  attempt(() => history.replaceState(null, '', before));
+  // Each change of address may become a line of the browsing history, so a person's own browser is not asked.
+  if (query.has('own')) result.lastOf400UrlChanges = result.urlChangesThatThrew = 'not asked';
+  else {
+    for (let index = 1; index <= 400; index++) { try { history.replaceState(null, '', `#flood${index}`); } catch { refused++; } }
+    result.lastOf400UrlChanges = location.hash; result.urlChangesThatThrew = refused;
+    attempt(() => history.replaceState(null, '', before));
+  }
   const frame = document.createElement('iframe');
   frame.style.display = 'none';
   const told = new Promise((resolve) => addEventListener('message', (event) => { if (event.data?.thirdParty) resolve(event.data.thirdParty); }));

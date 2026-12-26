@@ -18,12 +18,13 @@ import re
 
 # Readings that hold the rig's own addresses, ports or the clock.
 PORT = re.compile(r"(127\.0\.0\.1|localhost):\d+")
+UNREAD, NO_FRAMES = {"group": "missing"}, {"frames": "not read"}
 LISTS = {"windowNames", "navigatorNames", "documentNames", "elementNames", "styleNames"}
 
 
 def plain(value):
     if isinstance(value, str):
-        return PORT.sub(r"\1:port", re.sub(r"run=[\w-]+", "run=*", value))
+        return PORT.sub(r"\1:port", re.sub(r"(own=1&)?run=[\w-]+", "run=*", value))
     return value
 
 
@@ -32,7 +33,7 @@ def flatten(run):
     groups = run["groups"]
     out = collections.defaultdict(dict)
     for name in ("identity", "surface", "media", "permissions", "metrics", "canvas", "webgl", "fonts", "audio", "storage", "behaviour", "backforward", "background", "later", "tls"):
-        for key, value in (groups.get(name) or {"group": "missing"}).items():
+        for key, value in (groups.get(name) or UNREAD).items():
             out["tls" if name == "tls" else name][key] = tuple(value) if isinstance(value, list) else plain(value)
     fresh = [hello for hello in run["hellos"] if not hello["resumes"]]
     if fresh:
@@ -45,7 +46,7 @@ def flatten(run):
         out["tls"]["ja3"] = f"{len({hello['ja3'] for hello in fresh})} values in {len(fresh)} hellos" if len(orders) > 1 else first["ja3"]
     else:
         out["tls"]["ja4"] = "no hello read"
-    for key, value in (run.get("http2") or {"frames": "not read"}).items():
+    for key, value in (run.get("http2") or NO_FRAMES).items():
         out["http2"][key] = tuple(value) if isinstance(value, list) else value
     for request in run["requests"]:
         if request["path"] not in ("/first", "/", "/collect.js"):
@@ -107,20 +108,27 @@ def main():
         alone = [name for name in (left, right) if len(arms[name]) < 2]
         print(f"\n## {left} ({len(arms[left])} rounds) against {right} ({len(arms[right])} rounds){'; one round only: ' + ', '.join(alone) if alone else ''}")
         for channel in sorted({channel for run in arms[left] + arms[right] for channel in run}):
+            # A channel one arm never answered says nothing about a difference.
+            unread = [name for name in (left, right) if not any(run.get(channel, UNREAD) not in (UNREAD, NO_FRAMES) for run in arms[name])]
+            if unread:
+                print(f"\n{channel}: not read of {' or '.join(unread)}")
+                continue
             keys = sorted({key for run in arms[left] + arms[right] for key in run[channel]})
-            same, varies, different = 0, [], {}
+            same, varies, different, skipped = 0, [], {}, []
             for key in keys:
                 a, b = values_of(arms[left], channel, key), values_of(arms[right], channel, key)
-                if a == b and len(a) == 1:
+                if '"not asked"' in a | b:
+                    skipped.append(key)
+                elif a == b and len(a) == 1:
                     same += 1
                 elif a & b or (channel == "tls" and key == "ja3"):
                     varies.append(key)
                 else:
                     different[key] = difference(channel, key, a, b)
-            print(f"\n{channel}: {same} of {len(keys)} the same" + (f"; varies by itself: {', '.join(varies)}" if varies else ""))
+            print(f"\n{channel}: {same} of {len(keys) - len(skipped)} the same" + (f"; varies by itself: {', '.join(varies)}" if varies else "") + (f"; not asked of one of the two: {', '.join(skipped)}" if skipped else ""))
             for key, text in different.items():
                 print(f"  DIFFERENT {key}" + ("" if values.counts_only else f": {text}"))
-            record.setdefault(pair, {})[channel] = {"readings": len(keys), "same": same, "varies": varies, "different": sorted(different) if values.counts_only else different}
+            record.setdefault(pair, {})[channel] = {"readings": len(keys) - len(skipped), "same": same, "varies": varies, "different": sorted(different) if values.counts_only else different}
     if values.json:
         pathlib.Path(values.json).write_text(json.dumps(record, indent=1), encoding="utf-8")
 
