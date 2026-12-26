@@ -2929,7 +2929,8 @@ of each part. Everything it was read from:
 [`docs/evidence/2026-12-26-sign-in-to-first-call`](../../docs/evidence/2026-12-26-sign-in-to-first-call/README.md).
 **The machine was in use**: 22 to 51 % of its processor time in the first two parts and 39 to
 94 % in Codex's, with 15.4 to 17.5 GB of memory to hand out. **This build does not
-lower its own priority**, and nothing here was taken with a BrowserAI that does.
+lower its own priority**; the build that does was measured three hours later, at the end of this
+entry.
 
 **A server that starts at the same moment as the background**, which is a sign-in that reopens
 an editor. All but the first two rows count from the moment the sign-in task was asked for; the
@@ -2991,6 +2992,27 @@ design before this one took 614 to 727 ms to the same answer when it started col
 spread above but three rows: when the pipe was served, when the relay connected and the time
 between Codex's two servers come out of the install's log, with the batch's
 `derived/figures.py.txt`, written for eight runs.
+
+✅ **Run again the same day, 10:02:15Z to 10:03:15Z, on the build that runs at Below Normal, looks
+every 100 ms while it holds a call and answers Codex at the revision it opens with**, BrowserAI
+2.0.1-alpha.0.290 at `b6af71b1`, eight runs of each part, everything else the same:
+
+| | Minimum | Median | Maximum | The median before |
+|---|--:|--:|--:|--:|
+| No background at all: `tools/list` answered | 61.1 ms | 68.7 ms | 72.9 ms | 78.5 ms |
+| The background serves its pipe | 117.1 ms | 123.0 ms | 136.1 ms | 137.6 ms |
+| From there until the relay is connected | 61.9 ms | 68.6 ms | 77.8 ms | 459.9 ms |
+| The first call, `browserai_list`, answered | 188.5 ms | 195.3 ms | 209.2 ms | 603.7 ms |
+| The first session open | 575.0 ms | 600.8 ms | 2,320.3 ms | 979.5 ms |
+| The first page loaded | 1,067.1 ms | 1,120.4 ms | 2,818.5 ms | 1,593.0 ms |
+| Codex's first request, from the start of its server | 124.3 ms | 137.6 ms | 303.9 ms | two groups |
+
+**The first call after a sign-in is answered in a third of the time**, and what went is the pause
+between two looks. Every Codex thread had all 72 tools in its first request again, 24 of 24, and
+**`codex exec` started its server once**, 24 of 24. **What the low priority costs cannot be read off
+these two runs**: the machine was quieter in the second, 10 to 32 % of its processor time in use, and
+in a quiet minute a lower class gives way to nobody. Three of the eight first sessions took 1.1 to
+2.3 s to open, the five others 0.58 to 0.60 s; what those three waited for was not looked for.
 
 ## Firefox against Chromium: the standing cost ratios
 

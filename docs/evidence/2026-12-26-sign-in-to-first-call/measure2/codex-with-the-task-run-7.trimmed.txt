@@ -1,0 +1,10 @@
+{"type":"thread.started","thread_id":"01a2b1cd-d0ac-7d10-be03-984c3f540a02"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `scripted` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.","severity":"warning"}}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"browserai","tool":"browserai_list","arguments":{"directory":"<out>\\project"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"browserai","tool":"browserai_list","arguments":{"directory":"<out>\\project"},"result":{"content":[{"type":"text","text":"No BrowserAI sessions under '<out>\\project'. That is an answer, not an error: sessions live wherever a caller put them, and this tool only reports what is under the path you named."}],"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"BrowserAI","version":"2.0.1-alpha.0.290"}},"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"done"}}
+{"type":"turn.completed","usage":{"input_tokens":2,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":2,"reasoning_output_tokens":0}}
+
+--- standard error ---
+Reading additional input from stdin. Close stdin to start the turn.

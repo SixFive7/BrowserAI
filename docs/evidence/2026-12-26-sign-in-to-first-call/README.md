@@ -19,7 +19,16 @@ then was. Every line carries the share of the processor time in use while it was
 17.5 GB of memory.
 
 **This build does not lower its own priority**, and the sign-in task starts it at Normal. The
-rig records no process's priority. Nothing here was taken with a BrowserAI that lowers its own.
+rig records no process's priority. Nothing in this run was taken with a BrowserAI that lowers its
+own.
+
+**A second run, the same day from 10:02:15Z to 10:03:15Z**, on the build that does: BrowserAI
+2.0.1-alpha.0.290, commit `b6af71b1`, where every process of it runs at Below Normal, a held call is
+looked after every 100 ms and Codex gets the protocol revision it opens with. The rig, the clients,
+the payload and the machine are the same ones. The machine was quieter: 10 to 32 % of its processor
+time was in use and Windows could hand out 46.1 to 46.6 GB. The install's log names the priority of
+each start: the background's is `BelowNormal/Normal`, and the servers' `BelowNormal/Low`, whose Low
+disk priority came from what started the rig.
 
 ## Cited by
 
@@ -36,6 +45,8 @@ rig records no process's priority. Nothing here was taken with a BrowserAI that 
 | `measure1/runs.trimmed.jsonl` | The rig's own lines: every run with its figures, the memory and the load beside them, and the spreads at the end |
 | `measure1/codex-<case>-<run>` | What each `codex exec` wrote |
 | `measure1/logs-browserai-20261226-000.trimmed.log` | The install's own process log over the whole run |
+| `measure2/` | The second run, in the same files as the first |
+| `derived/figures-2.txt` | What `derived/figures.py.txt` printed over the second run. It stops where it would print Codex's slow group, because that run has none |
 | `derived/figures.py.txt`, `derived/figures.txt` | A script over the two above and what it printed: when each background served its pipe and when the relay connected, the two groups of Codex's times, and the time between the two servers of a run |
 | `derived/walls.py.txt`, `derived/walls.txt` | The same for the time Codex itself gives for each call to BrowserAI |
 | `late-server/server.py.txt`, `late-server/try.py.txt`, `late-server/result.trimmed.txt` | The control: the server that answers after 40 s, the script that starts both clients against it with and without a longer start limit, and what it printed. `offered` lists BrowserAI's tools in a client's first model request, Codex's as a number and Claude Code's by name |
@@ -56,6 +67,6 @@ whole under a name with `.txt` behind it. [`originals.sha256`](originals.sha256)
 SHA-256, byte count and path of every file as it was written, the two scripts under `derived`
 apart, which are here as they ran.
 
-Left out: the installer's own log, with its digest in [`left-out.sha256`](left-out.sha256); and
+Left out: the installer's own log of each run, with its digest in [`left-out.sha256`](left-out.sha256); and
 without one the two client homes, the update feed, the project folder and the sessions, which
 the lines above name.

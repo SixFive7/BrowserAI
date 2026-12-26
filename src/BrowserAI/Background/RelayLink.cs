@@ -49,6 +49,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     private readonly ConcurrentDictionary<RequestId, byte> _calls = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonRpcMessage>> _asked = new(StringComparer.Ordinal);
     private readonly Action<RelayLink, RelayNotice> _notice;
+    private readonly Action _leftIdle;
     private long _nextId;
     private int _disposed;
 
@@ -59,15 +60,21 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     /// <param name="inner">The pipe's transport. Owned from here.</param>
     /// <param name="name">The connection's name, for the log.</param>
     /// <param name="notice">What to do when the relay reports activity or withdraws a yes, or a call starts or ends; called on the pump's thread.</param>
+    /// <param name="leftIdle">
+    /// What to do once the relay has closed its connection with every call of its client
+    /// answered or cancelled; called on the pump's thread, before <see cref="Closed"/> completes.
+    /// </param>
     /// <param name="loggerFactory">Where the transport logs.</param>
-    public RelayLink(PipeServerTransport inner, string name, Action<RelayLink, RelayNotice> notice, ILoggerFactory loggerFactory)
+    public RelayLink(PipeServerTransport inner, string name, Action<RelayLink, RelayNotice> notice, Action leftIdle, ILoggerFactory loggerFactory)
         : base(name, loggerFactory)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(notice);
+        ArgumentNullException.ThrowIfNull(leftIdle);
 
         _inner = inner;
         _notice = notice;
+        _leftIdle = leftIdle;
         SetConnected();
         Closed = Task.Run(PumpAsync, CancellationToken.None);
     }
@@ -177,7 +184,11 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                 _ = waiting.TrySetCanceled();
             }
 
-            if (!_calls.IsEmpty)
+            if (_calls.IsEmpty)
+            {
+                _leftIdle();
+            }
+            else
             {
                 _calls.Clear();
                 _notice(this, RelayNotice.CallsChanged);

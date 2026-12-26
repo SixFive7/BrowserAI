@@ -493,6 +493,12 @@ more* link to its detail; nothing else depends on it.
   It now waits until every process of the session is gone, for up to 30 seconds, and so do a close,
   a resume and an update.
 
+- 🐛 **A session whose conversation has just ended is free for the next one at once.**
+  The conversation that ended counted as there until the outcome of its last call was in the
+  session's record, which a busy disk holds up. One that began in that moment and used the same
+  session was refused, in words that said the ended one *is driving it right now*. It is counted as
+  gone from the moment it closes its connection now, unless a call of it is still unanswered.
+
 - 🔧 **Unpacking a downloaded browser may now take an hour, where it was stopped after ten minutes.**
   The unpacking gives way to every other program that uses the disk, so it can take long on a
   machine whose disk is busy, and stopping it threw the whole download away. One that writes

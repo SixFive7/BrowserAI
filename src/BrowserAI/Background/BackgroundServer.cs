@@ -570,7 +570,13 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
         var transport = new PipeServerTransport(stream, $"BrowserAI relay {greeting.Id}", _loggerFactory);
 #pragma warning restore CA2000
 
-        var link = new RelayLink(transport, $"BrowserAI relay link {greeting.Id}", (_, notice) => _roster.Heard(greeting.Id, notice), _loggerFactory);
+        // ⚠️ A CLIENT THAT LEFT WITH NOTHING UNANSWERED HAS LEFT WHEN ITS CONNECTION CLOSES,
+        // 2026-12-26 (previously only the detach below said so). The MCP server's end waits
+        // for every handler, and one whose answer has gone out still writes the call's
+        // outcome to the session's store, which a busy disk holds up. A conversation that
+        // began in that moment was told that the one that had gone was driving the session
+        // right now, seen in a full run of the suite that day.
+        var link = new RelayLink(transport, $"BrowserAI relay link {greeting.Id}", (_, notice) => _roster.Heard(greeting.Id, notice), () => connection.End(), _loggerFactory);
 
         await using var linkScope = link.ConfigureAwait(false);
 

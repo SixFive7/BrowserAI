@@ -9,6 +9,7 @@ using BrowserAI.Coordination;
 using BrowserAI.Interop;
 using BrowserAI.Relay;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1210,6 +1211,95 @@ internal sealed class BackgroundServerTests
             // Nothing may stay held past the arm, whatever it asserted.
             _ = navigate.TrySetResult();
             _ = snapshot.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// A client that left with every call answered no longer drives its session from the
+    /// moment its connection closes, so the next client's call takes the session over while
+    /// the last call's outcome still waits for the session's store.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-26</b>, after a full run in which the relay a client started next was
+    /// refused with <i>is driving it right now</i> about a relay whose process had ended. A
+    /// call's outcome is written after its answer has gone out, and the background counted
+    /// the client as there until that write was done, which a busy disk holds up.
+    /// </para>
+    /// <para>
+    /// <b>The write lock the arm holds on the session's store stands in for that disk</b>: it
+    /// is taken while the child holds the call, so the call's own row is there, its answer
+    /// goes out, and its outcome waits. Nothing here is timed: the arm waits until the
+    /// connection counts as ended and only then sends the next client's call.
+    /// </para>
+    /// <para>
+    /// <b>Planted red 2026-12-26</b> against a link that said nothing when its relay left:
+    /// the connection counted as open until the outcome's own wait for the store had run
+    /// out, 2 min 17 s into the arm, and by then the session was let go of as any other.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientThatLeftWithNothingUnansweredNoLongerDrivesItsSessionWhileItsLastOutcomeWaitsForTheStore()
+    {
+        var navigate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour { HoldUntil = navigate.Task };
+                child.Tools["browser_snapshot"] = new FakeToolBehaviour();
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+            },
+            opensDefaultSession: false);
+
+        await using var rig = await BackgroundServerRig.StartAsync(sessions: sessions);
+
+        try
+        {
+            var directory = Path.Combine(sessions.Root, "left-with-an-outcome-to-write");
+
+            using var next = await rig.ConnectARelayAsync();
+            using var leaving = await rig.ConnectARelayAsync();
+
+            var opened = await leaving.RequestAsync("tools/call", Init(directory));
+
+            await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+            var session = rig.Host.Sessions.Find(directory)!;
+            var left = session.AttachedTo!;
+
+            await leaving.SendAsync(Call("last", directory, "browser_navigate"));
+            await BackgroundServerRig.WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the last call never reached the session's child");
+
+            using var store = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile);
+
+            store.Execute("BEGIN IMMEDIATE;");
+            navigate.SetResult();
+
+            var (last, _) = await leaving.AnswerToAsync("last");
+
+            await Assert.That(last.IsToolError).IsFalse().Because(last.ToolText);
+
+            leaving.Dispose();
+
+            await BackgroundServerRig.WaitUntilAsync(() => !left.IsOpen, "a client that left with every call answered still counts as driving its session while its last call's outcome waits for the store");
+
+            // The outcome still waits, so the connection's whole end, which lets the session
+            // go, has not come.
+            await Assert.That(session.AttachedTo).IsSameReferenceAs(left)
+                .Because("the connection's whole end had come before it counted as ended, so a client that left goes on driving its session until its last outcome is written");
+
+            await next.SendAsync(Call("taken-over", directory, "browser_snapshot"));
+            store.Execute("COMMIT;");
+
+            var (answer, _) = await next.AnswerToAsync("taken-over");
+
+            await Assert.That(answer.IsToolError).IsFalse().Because(answer.ToolText);
+        }
+        finally
+        {
+            _ = navigate.TrySetResult();
         }
     }
 
