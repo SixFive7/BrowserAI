@@ -1,0 +1,53 @@
+// A scripted Anthropic Messages API stub: node ccm.js <port> <policy.json>. No credential, no model.
+// The policy is read again on every request: { logDir, prefix, load, script: ["ping"|{tool,input,before}|"END", ...] }.
+// Stateless: the calls and finished turns already in the conversation say where in the script it is.
+'use strict';
+const http = require('http'); const fs = require('fs'); const path = require('path');
+const [port, POLICY] = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = () => Math.round((performance.timeOrigin + performance.now()) * 10) / 10;
+const blocks = (m) => (Array.isArray(m.content) ? m.content : [{ type: 'text', text: String(m.content) }]);
+const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => b.text ?? `[${b.type}${b.tool_name ? ':' + b.tool_name : ''}]`).join('') : '');
+let n = 0;
+http.createServer((req, res) => {
+  let raw = ''; req.on('data', (c) => { raw += c; }); req.on('end', async () => {
+    const at = now(); const P = JSON.parse(fs.readFileSync(POLICY, 'utf8')); fs.mkdirSync(P.logDir, { recursive: true });
+    const url = req.url.split('?')[0]; const rec = (o) => fs.appendFileSync(path.join(P.logDir, 'model.jsonl'), JSON.stringify(Object.assign({ t: at }, o)) + '\n');
+    if (url.endsWith('/count_tokens')) { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"input_tokens":100}'); return; }
+    if (!url.endsWith('/v1/messages')) { res.writeHead(req.method === 'HEAD' ? 200 : 404, { 'content-type': 'application/json' }); res.end(req.method === 'HEAD' ? undefined : '{"type":"error","error":{"type":"not_found_error","message":"stub"}}'); return; }
+    const body = JSON.parse(raw); const id = ++n; const px = P.prefix || 'mcp__sv__';
+    if (P.keep) fs.writeFileSync(path.join(P.logDir, `body-${String(id).padStart(4, '0')}.json`), raw);
+    const tools = body.tools || []; const names = tools.map((t) => t.name);
+    const mine = tools.filter((t) => t.name && t.name.startsWith('mcp__'));
+    const uses = []; const results = []; const by = new Map(); let ends = 0; const searched = [];
+    for (const m of body.messages || []) for (const b of blocks(m)) {
+      if (b.type === 'tool_use') { by.set(b.id, b.name); if (b.name.startsWith(px)) uses.push(b.name); if (b.name === 'ToolSearch') searched.push(String(b.input.query)); }
+      if (b.type === 'tool_result') { const x = text(b.content); results.push({ tool: by.get(b.tool_use_id), is_error: b.is_error === true, len: x.length, head: x.slice(0, 260), tail: x.slice(-120), cut: (x.match(/.{0,40}(?:truncated|persisted-output).{0,60}/g) || []).slice(0, 3) }); }
+      if (m.role === 'assistant' && b.type === 'text' && b.text.includes('stub-turn-finished')) ends++;
+    }
+    const mentioned = [...new Set(raw.match(/mcp__[A-Za-z0-9-]+__[A-Za-z0-9_]+/g) || [])];
+    const script = P.script || []; let u = uses.length, e = ends, pos = 0;
+    while (pos < script.length) { if (script[pos] === 'END') { if (!e) break; e--; } else { if (!u) break; u--; } pos++; }
+    const s = script[pos]; const step = s && s !== 'END' ? (typeof s === 'string' ? { tool: s } : s) : null;
+    const side = !names.length || (P.sideModel && String(body.model).includes(P.sideModel));
+    let act = { text: 'stub-turn-finished' };
+    if (side) act = { text: 'stub-side-answer' };
+    else {
+      const missing = mentioned.filter((x) => x.startsWith(px) && !names.includes(x) && !searched.some((q) => q.includes(x)));
+      const want = P.load === 'all' ? missing : P.load && step ? missing.filter((x) => x === px + step.tool) : [];
+      if (want.length && names.includes('ToolSearch')) act = { tool: 'ToolSearch', input: { query: 'select:' + want.join(','), max_results: 50 } };
+      else if (step) { if (step.before) await sleep(step.before); if (step.waitFile) while (!fs.existsSync(step.waitFile)) await sleep(20); act = { tool: px + step.tool, input: step.input || {} }; }
+    }
+    const instr = /INSTR-START [\s\S]*?(?=<<END-INSTR>>|\[truncated\])/.exec(raw);
+    rec({ n: id, side, model: body.model, tools: names.length, toolSearch: names.includes('ToolSearch'), offered: mine.map((t) => ({ name: t.name, desc: (t.description || '').length, tail: (t.description || '').slice(-28), defer: t.defer_loading, params: Object.fromEntries(Object.entries((t.input_schema || {}).properties || {}).map(([k, v]) => [k, (v.description || '').length])) })), named: mentioned.filter((x) => !names.includes(x)), instr: raw.includes('INSTR-START') ? { len: instr ? instr[0].length : null, whole: raw.includes('<<END-INSTR>>'), after: instr ? raw.substr(instr.index + instr[0].length - 6, 24) : null } : null, uses, ends, results, act: act.tool || act.text, input: act.input, sentAt: now() });
+    const mid = `msg_${process.pid}_${id}`; const usage = { input_tokens: 10, output_tokens: 1 };
+    const block = act.tool ? { type: 'tool_use', id: `toolu_${process.pid}_${id}`, name: act.tool, input: act.input } : { type: 'text', text: act.text };
+    if (body.stream === false || body.stream === undefined) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: mid, type: 'message', role: 'assistant', model: body.model, content: [block], stop_reason: act.tool ? 'tool_use' : 'end_turn', stop_sequence: null, usage })); return; }
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const w = (ev, d) => res.write(`event: ${ev}\ndata: ${JSON.stringify(Object.assign({ type: ev }, d))}\n\n`);
+    w('message_start', { message: { id: mid, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage } });
+    w('content_block_start', { index: 0, content_block: act.tool ? { ...block, input: {} } : { type: 'text', text: '' } });
+    w('content_block_delta', { index: 0, delta: act.tool ? { type: 'input_json_delta', partial_json: JSON.stringify(act.input) } : { type: 'text_delta', text: act.text } });
+    w('content_block_stop', { index: 0 }); w('message_delta', { delta: { stop_reason: act.tool ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 5 } }); w('message_stop', {}); res.end();
+  });
+}).listen(Number(port), '127.0.0.1', () => fs.writeFileSync(POLICY + '.listening', `${process.pid}`));

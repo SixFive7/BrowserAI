@@ -1,0 +1,11 @@
+SDK 11.0.101, 2026-12-25. Each command also carried -p:UseSharedCompilation=false -nodeReuse:false --nologo.
+The script is ../row-42/run.sh.txt, for rows 42 43 52 54 55 and 57.
+
+#### ROW 43
+== no CentralPackageFloatingVersionsEnabled
+$ dotnet restore r43/P.csproj
+   exit 1
+   <scratch>\probe\msb\r43\P.csproj : error NU1011: The following PackageVersion items cannot specify a floating version: Mono.Cecil. For more information on how to enable this functionality for projects using Central Package Management, visit https://aka.ms/nu1011
+== control: with it
+$ dotnet restore r43/P.csproj -p:Allow=true
+   exit 0

@@ -422,7 +422,8 @@ shipped `ModelContextProtocol.Core.dll`, 2026-08-18: constructing
 `InitializationTimeout = 00:01:00` and `DiscoverProbeTimeout = 00:00:05`. Sixty
 seconds is not a hang detector when what is on the far side of it is `node.exe`
 loading `cli.js` out of a bundled payload on a contended machine -- a warm spawn
-hands shakes in ~300 ms, and the failure it produces, `Initialization timed
+hands shakes in about 450 to 500 ms *(measured 2026-12-25, previously "in ~300 ms", which
+had no dated run)*, and the failure it produces, `Initialization timed
 out`, carries **no elapsed time, no child identity and none of the child's
 stderr**. Measured at `SuiteParallelism.Unbounded` before it was set explicitly:
 **46 `Initialization timed out` failures in one twenty-run session**, not one of
@@ -514,6 +515,15 @@ on `SendRequestAsync` -- `McpClient.Completion` exists and is
 `GetCompletionDetailsAsync(_transport.MessageReader.Completion)`, but nothing on
 the request path reads it.
 
+*Added 2026-12-25, measured @ `ModelContextProtocol` 2.5.0 and .NET 11.0.1, and the same
+in the 2.2.0 source:* **the walk waits first for every incoming message that is still being
+handled.** With one notification handler held open, a request pending at the close was still
+waiting 5 s after it, and was faulted 1 ms after that handler returned. So a handler that
+never returns keeps every pending request waiting. BrowserAI's one handler, for progress,
+waits only for a write to the relay's pipe, which the relay reads into a queue without a bound
+whether or not its client reads, so a slow or gone caller cannot hold the fault up, by reading
+our source and the SDK's on 2026-12-26 and not by a run.
+
 **The mid-call case is the same mechanism working**, which is why one shape of
 this was already answered and the other was not: a request pending when the
 close happens IS in the table when the walk runs, and comes back as
@@ -552,7 +562,11 @@ and .NET 10.0.12, with a seam awaited in `BrowserProxy`'s forwarded call after t
 sent and before the row was settled, on a full-page Chromium screenshot past the line, which
 BrowserAI refuses: started while the seam held, the rig's teardown had not returned 30 s later,
 returned 59 ms after the seam let go, and the screenshot's row read once the rig was gone said
-`failed`. Which step of the teardown waits was not measured. `[FLOATS]` on `ModelContextProtocol`
+`failed`. Which step of the teardown waits was not measured. *Measured
+2026-12-25 @ 2.5.0 and .NET 11.0.1, over the SDK's own server with the same order of steps:
+two of them do. `RunAsync` does not end while the call is held, which the rig bounds, and
+`McpServer.DisposeAsync`, called alone, had not returned after 10 s and returned 12 ms after
+the call was let go. Both wait for the handlers still in flight.* `[FLOATS]` on `ModelContextProtocol`
 **2.2.0**: a release whose teardown stopped waiting for a call in flight would let an arm that
 reads its row once the rig is gone read it before the handler settles it, which turns red only
 on the runs that lose the race, so it has [re-verification](../re-verification.md) row 223.
@@ -657,7 +671,10 @@ arrival number handed out there is wire order **by construction and not by
 timing**, and `RelayInArrivalOrderAsync` makes each relay wait for its turn. Only
 a notification that will be relayed takes a number, because a ticket nobody
 returns would park every later one behind it forever. **Re-establish the
-DEFECT** the way the paragraph above says. **Re-establish the FIX** by running
+DEFECT** the way the paragraph above says *(corrected 2026-12-25: by a reading of
+the code and not by a run, that test goes through the relay, which restores the order, so it
+cannot show the defect. Write a burst to a handler of the SDK's own client: at 2.5.0, 12 of
+12 rounds of 16 arrived out of order, and none of 3 rounds written 30 ms apart)*. **Re-establish the FIX** by running
 `LosslessPassthroughTests.ABurstOfChildNotificationsReachesTheCallerInTheOrderTheChildWroteIt`:
 12 rounds of 16, which reported **11 rounds out of order** with the relay
 unsequenced -- `1,8,4,14,3,16,6,5,10,11,9,12,7,2,13,15` was the first of them --

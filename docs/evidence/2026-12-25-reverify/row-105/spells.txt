@@ -1,0 +1,21 @@
+== chromium-outside exit 0 ms 24921 revision dir at 12854
+ spells of 0.7 s or more with no byte changed: [(23080, 23860, '780 ms', 714490923, 0)]
+  phase before from 14 root 0 temp 0 
+  phase download from 1568 root 86 temp 47872 .links
+  phase extract from 12854 root 3359289 temp 329271858 .links,chromium-1259
+  download 43 samples, 42 differ from the one before
+  extract 47 samples, 42 differ from the one before
+== firefox-outside exit 0 ms 39677 revision dir at 9767
+ spells of 0.7 s or more with no byte changed: [(11, 1921, '1910 ms', 0, 0), (2215, 4293, '2078 ms', 86, 0), (11603, 12711, '1108 ms', 58550113, 134618278), (20321, 21619, '1298 ms', 212657270, 134618278), (32369, 34569, '2200 ms', 375678670, 0), (35091, 35872, '781 ms', 379703916, 0)]
+  phase before from 11 root 0 temp 0 
+  phase download from 4556 root 86 temp 3165384 .links
+  phase extract from 9767 root 3027985 temp 134618278 .links,firefox-1588
+  download 20 samples, 19 differ from the one before
+  extract 114 samples, 70 differ from the one before
+== firefox-inside exit 0 ms 82297 revision dir at 61574
+ spells of 0.7 s or more with no byte changed: [(6, 803, '797 ms', 0, 0), (1067, 12691, '11624 ms', 86, 0), (14008, 16492, '2484 ms', 86, 1514880), (17559, 19808, '2249 ms', 86, 3320832), (20616, 22911, '2295 ms', 86, 3451904), (23454, 25651, '2197 ms', 86, 5328576), (27307, 28182, '875 ms', 86, 7474816), (29071, 30661, '1590 ms', 86, 9919744), (30933, 31987, '1054 ms', 86, 9936128), (32394, 33551, '1157 ms', 86, 9968896), (34550, 37070, '2520 ms', 86, 10378496), (38108, 39776, '1668 ms', 86, 12545821), (42084, 43469, '1385 ms', 86, 13594397), (45816, 46693, '877 ms', 86, 35862348), (47492, 49607, '2115 ms', 86, 35927884), (50468, 51786, '1318 ms', 86, 39007965), (52575, 53365, '790 ms', 86, 54553600), (64465, 65316, '851 ms', 30061585, 134618278), (66108, 66881, '773 ms', 52130833, 134618278), (68953, 69789, '836 ms', 57083301, 134618278), (76046, 77260, '1214 ms', 379703916, 0)]
+  phase before from 6 root 0 temp 0 
+  phase download from 12948 root 86 temp 262144 .links
+  phase extract from 61574 root 86 temp 134618278 .links,firefox-1588
+  download 151 samples, 58 differ from the one before
+  extract 76 samples, 44 differ from the one before

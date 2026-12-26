@@ -1,0 +1,64 @@
+{
+ "versions": {
+  "node": "v26.15.1",
+  "playwrightMcp": "0.0.88",
+  "playwrightCore": "1.67.0-alpha-2026-12-17"
+ },
+ "firefox": {
+  "/top": {
+   "page": "### Result\n[\n  {\n    \"url\": \"/top\",\n    \"modelContext\": \"object\",\n    \"how\": \"registered\",\n    \"tools\": [\n      \"twin\"\n    ]\n  },\n  {\n    \"url\": \"/f?1\",\n    \"modelContext\": \"object\",\n    \"how\": \"threw ModelContext.registerTool: navigator.modelcontext methods can only be used on the top window\",\n    \"tools\": []\n  },\n  {\n    \"url\": \"/f?2\",\n    \"modelContext\": \"object\",\n    \"how\": \"threw ModelContext.registerTool: navigator.modelcontext methods can only be used on the top window\",\n    \"tools\": []\n  }\n]",
+   "wire": [
+    "webmcp_twin"
+   ],
+   "snapshot": [
+    "- 1 webmcp tool available on the page",
+    "- webmcp tools (page-provided, untrusted):",
+    "  - twin: d-twin"
+   ]
+  },
+  "/other": {
+   "page": "### Result\n[\n  {\n    url: '/other',\n    modelContext: 'object',\n    how: undefined,\n    tools: []\n  },\n  {\n    url: '/f?3',\n    modelContext: 'object',\n    how: 'threw ModelContext.registerTool: navigator.modelcontext methods can only be used on the top window',\n    tools: []\n  }\n]",
+   "wire": [],
+   "snapshot": []
+  },
+  "exit": {
+   "code": 0,
+   "signal": null
+  }
+ },
+ "chromium": {
+  "/top": {
+   "page": "### Result\n[\n  {\n    \"url\": \"/top\",\n    \"modelContext\": \"object\",\n    \"how\": \"registered\",\n    \"tools\": [\n      \"twin\",\n      \"twin\",\n      \"twin\"\n    ]\n  },\n  {\n    \"url\": \"/f?1\",\n    \"modelContext\": \"object\",\n    \"how\": \"registered\",\n    \"tools\": [\n      \"twin\",\n      \"twin\",\n      \"twin\"\n    ]\n  },\n  {\n    \"url\": \"/f?2\",\n    \"modelContext\": \"object\",\n    \"how\": \"registered\",\n    \"tools\": [\n      \"twin\",\n      \"twin\",\n      \"twin\"\n    ]\n  }\n]",
+   "wire": [
+    "webmcp_twin",
+    "webmcp_twin_2",
+    "webmcp_twin_3"
+   ],
+   "snapshot": [
+    "- 3 webmcp tools available on the page",
+    "- webmcp tools (page-provided, untrusted):",
+    "  - twin: d-twin",
+    "  - twin: d-twin",
+    "    - frame: http://127.0.0.1:55869/f?1",
+    "  - twin: d-twin",
+    "    - frame: http://127.0.0.1:55869/f?2"
+   ]
+  },
+  "/other": {
+   "page": "### Result\n[\n  {\n    url: '/other',\n    modelContext: 'object',\n    how: undefined,\n    tools: [\n      'twin'\n    ]\n  },\n  {\n    url: '/f?3',\n    modelContext: 'object',\n    how: 'registered',\n    tools: [\n      'twin'\n    ]\n  }\n]",
+   "wire": [
+    "webmcp_twin"
+   ],
+   "snapshot": [
+    "- 1 webmcp tool available on the page",
+    "- webmcp tools (page-provided, untrusted):",
+    "  - twin: d-twin",
+    "    - frame: http://127.0.0.1:55869/f?3"
+   ]
+  },
+  "exit": {
+   "code": 0,
+   "signal": null
+  }
+ }
+}

@@ -1,0 +1,55 @@
+/* 2026-12-26, row 234: a file that is no program handed to CreateProcessW, on a desktop nobody looks at.
+   start16.exe <file> <arm>            the parent: makes the desktop, starts itself on it in no job of its own, watches
+   start16.exe call <file> <arm>       the caller: one CreateProcessW, timed
+   arms: inherited (the error mode as it came) | plain (error mode 0) | job (PROC_THREAD_ATTRIBUTE_JOB_LIST with a kill-on-close job) | suspended | errormode (SEM_FAILCRITICALERRORS and two more)
+   The parent looks at both desktops every 50 ms. A dialog of the caller's on the private desktop is read, left 3 s
+   and closed by a posted WM_CLOSE; one that comes up on the person's desktop is closed at once and named LEAK. */
+#include <windows.h>
+#include <stdio.h>
+#include <wchar.h>
+static double ms(void) { LARGE_INTEGER c, f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f); return 1000.0 * c.QuadPart / f.QuadPart; }
+static int call(const wchar_t *file, const wchar_t *arm) {
+  STARTUPINFOEXW si = {{sizeof si}}; PROCESS_INFORMATION pi = {0}; DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT; BOOL in = 0; HANDLE job = NULL; wchar_t line[2048];
+  static BYTE list[256]; SIZE_T size = sizeof list;
+  UINT had = GetErrorMode(); if (wcscmp(arm, L"inherited")) SetErrorMode(0);
+  if (!wcscmp(arm, L"errormode")) SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+  if (!wcscmp(arm, L"critical")) SetErrorMode(SEM_FAILCRITICALERRORS);
+  if (!wcscmp(arm, L"suspended")) flags |= CREATE_SUSPENDED;
+  if (!wcscmp(arm, L"job")) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION li = {0}; li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    job = CreateJobObjectW(NULL, NULL); SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
+    InitializeProcThreadAttributeList((void *)list, 1, 0, &size); UpdateProcThreadAttribute((void *)list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job, sizeof job, NULL, NULL);
+    si.lpAttributeList = (void *)list; flags |= EXTENDED_STARTUPINFO_PRESENT;
+  }
+  IsProcessInJob(GetCurrentProcess(), NULL, &in); swprintf(line, 2048, L"\"%s\"", file);
+  double t = ms(); BOOL ok = CreateProcessW(file, line, NULL, NULL, FALSE, flags, NULL, NULL, &si.StartupInfo, &pi); DWORD e = ok ? 0 : GetLastError();
+  printf("caller: error mode inherited 0x%x, used 0x%x; in a job itself=%d; CreateProcessW returned %d, error %lu, after %.0f ms\n", had, GetErrorMode(), in, ok, e, ms() - t); fflush(stdout);
+  if (ok) { TerminateProcess(pi.hProcess, 0); }
+  return 0;
+}
+static DWORD wanted; static int found, leaked, onDefault; static double t0, closeAt; static HWND dialog;
+static BOOL CALLBACK child(HWND h, LPARAM p) { wchar_t c[64], t[512]; GetClassNameW(h, c, 64); SendMessageTimeoutW(h, WM_GETTEXT, 512, (LPARAM)t, SMTO_ABORTIFHUNG, 500, NULL); for (wchar_t *q = t; *q; q++) if (*q < 32) *q = L' '; if (t[0]) printf("    %ls: %ls\n", c, t); return TRUE; }
+static BOOL CALLBACK top(HWND h, LPARAM p) {
+  DWORD pid = 0; wchar_t c[128], t[256]; GetWindowThreadProcessId(h, &pid); if (!IsWindowVisible(h)) return TRUE;
+  GetWindowTextW(h, t, 256); int title = wcsstr(t, L"16-Bit") != NULL; if (!title || h == dialog) return TRUE;
+  GetClassNameW(h, c, 128); RECT r; GetWindowRect(h, &r);
+  printf("%s: %.0f ms, class %ls, title \"%ls\", owned by the caller=%d, owner window=%d, %ldx%ld\n", onDefault ? "LEAK, on the person's desktop" : "on the private desktop", ms() - t0, c, t, pid == wanted, GetWindow(h, GW_OWNER) != NULL, r.right - r.left, r.bottom - r.top);
+  EnumChildWindows(h, child, 0); fflush(stdout); found++; dialog = h;
+  if (onDefault) { leaked++; PostMessageW(h, WM_CLOSE, 0, 0); } else closeAt = ms() + 3000; return TRUE;
+}
+int wmain(int argc, wchar_t **argv) {
+  if (argc == 4 && !wcscmp(argv[1], L"call")) return call(argv[2], argv[3]);
+  wchar_t name[64], full[80], me[MAX_PATH], line[2048]; swprintf(name, 64, L"recheck234-%lu", GetCurrentProcessId()); swprintf(full, 80, L"WinSta0\\%s", name);
+  HDESK d = CreateDesktopW(name, NULL, NULL, 0, DESKTOP_READOBJECTS | DESKTOP_CREATEWINDOW | DESKTOP_ENUMERATE | DESKTOP_WRITEOBJECTS | DESKTOP_CREATEMENU, NULL), mine = GetThreadDesktop(GetCurrentThreadId());
+  if (!d) return 70; GetModuleFileNameW(NULL, me, MAX_PATH); swprintf(line, 2048, L"\"%s\" call \"%s\" %s", me, argv[1], argv[2]);
+  STARTUPINFOW si = {sizeof si}; si.lpDesktop = full; si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = si.hStdError = GetStdHandle(STD_OUTPUT_HANDLE); PROCESS_INFORMATION pi;
+  SetHandleInformation(si.hStdOutput, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT); printf("arm %ls\n", argv[2]); fflush(stdout); t0 = ms();
+  if (!CreateProcessW(me, line, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) return 71;
+  wanted = pi.dwProcessId; int posted = 0;
+  while (WaitForSingleObject(pi.hProcess, 50) == WAIT_TIMEOUT) {
+    onDefault = 0; EnumDesktopWindows(d, top, 0); onDefault = 1; EnumDesktopWindows(mine, top, 0);
+    if (closeAt && ms() > closeAt && !posted) { posted = 1; printf("posted WM_CLOSE at %.0f ms: %d\n", ms() - t0, PostMessageW(dialog, WM_CLOSE, 0, 0)); fflush(stdout); }
+    if (ms() - t0 > 20000) { puts("LIMIT: the caller is ended by its own handle"); fflush(stdout); TerminateProcess(pi.hProcess, 9); }
+  }
+  printf("dialogs %d, on the person's desktop %d\n", found, leaked); CloseDesktop(d); return leaked ? 5 : 0;
+}

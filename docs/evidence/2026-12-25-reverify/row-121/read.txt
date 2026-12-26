@@ -1,0 +1,66 @@
+83: @playwright/mcp 0.0.83, playwright-core 1.64.0-alpha-1790635538000, coreBundle.js sha256 cd6730be1bbcff00771a0fc1390f200306d28428ce68e305420ca623cb39cdeb
+85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+83: ['      "--disable-field-trial-config",', '      // https://source.chromium.org/chromium/chromium/src/+/main:testing/variations/README.md', '      "--disable-background-networking",']
+85: ['      "--disable-field-trial-config",', '      // https://source.chromium.org/chromium/chromium/src/+/main:testing/variations/README.md', '      "--disable-background-networking",']
+88: ['      "--disable-field-trial-config",', '      // https://source.chromium.org/chromium/chromium/src/+/main:testing/variations/README.md', '      "--disable-background-networking",']
+
+    chromiumSwitches = (options) => [
+      "--disable-field-trial-config",
+      // https://source.chromium.org/chromium/chromium/src/+/main:testing/variations/README.md
+      "--disable-background-networking",
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-back-forward-cache",
+      // Avoids surprises like main request not being intercepted during page.goBack().
+      "--disable-breakpad",
+      "--disable-component-extensions-with-background-pages",
+      "--disable-component-update",
+      // Avoids unneeded network activity after startup.
+      "--no-default-browser-check",
+      "--disable-default-apps",
+      "--disable-dev-shm-usage",
+      "--disable-edgeupdater",
+      // Disables Edge-specific updater on mac.
+      "--disable-extensions",
+      "--disable-features=" + disabledFeatures.join(","),
+      "--enable-features=" + enabledFeatures().join(","),
+      "--allow-pre-commit-input",
+      "--disable-hang-monitor",
+      "--disable-ipc-flooding-protection",
+      "--disable-popup-blocking",
+      "--disable-prompt-on-repost",
+      "--disable-renderer-backgrounding",
+      "--disable-updater-scheduler",
+      // Prevents Edge-specific updater from being launched when Edge is launched on mac.
+      "--force-color-profile=srgb",
+      "--metrics-recording-only",
+      // Skip the on-device model performance benchmark, as Chrome for Testing does.
+      // See https://github.com/microsoft/playwright/issues/43992
+      "--optimization-guide-performance-class=8",
+      "--no-first-run",
+      "--password-store=basic",
+      "--use-mock-keychain",
+      // See https://chromium-review.googlesource.com/c/chromium/src/+/2436773
+      "--no-service-autorun",
+      // https://chromium-review.googlesource.com/c/chromium/src/+/4853540
+      "--disable-search-engine-choice-screen",
+      // https://issues.chromium.org/41491762
+      "--unsafely-disable-devtools-self-xss-warnings",
+      // See https://issues.chromium.org/issues/40277080
+      "--enable-unsafe-swiftshader",
+      // Edge can potentially restart on Windows (msRelaunchNoCompatLayer) which looses its file descriptors (stdout/stderr) and CDP (3/4). Disable until fixed upstream.
+      "--edge-skip-compat-layer-relaunch",
+      // Chrome for Testing enables the stack sampling profiler, which crashes the browser on Windows
+      // when it unwinds the main thread. See https://github.com/microsoft/playwright/issues/43327
+      "--disable-stack-profiler",
+      // This disables Chrome for Testing infobar that is visible in the persistent context.
+      // The switch is ignored everywhere else, including Chromium/Chrome/Edge.
+      "--disable-infobars",
+      // Prevents the "three dots" menu crash in IdentityManager::HasPrimaryAccount for ephemeral contexts.
+      options?.android ? "" : "--disable-sync",
+      // Prevents relaunching as non-admin when started from an elevated process on Windows.
+      // See https://issues.chromium.org/u/1/issues/435410220
+      "--do-not-de-elevate"
+    ].filter(Boolean);

@@ -1,0 +1,32 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace ExitRig;
+
+/// <summary>What each of this process's own standard handles is, asked before anything reads or writes them.</summary>
+static unsafe class StdHandles
+{
+    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationFile(IntPtr h, long* iosb, void* buf, uint len, int cls);
+    [DllImport("ntdll.dll")] static extern int NtQueryObject(IntPtr h, int cls, void* buf, uint len, out uint need);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr ReOpenFile(IntPtr h, uint access, uint share, uint flags);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+    public static string Describe(int n, uint reopenAccess)
+    {
+        var h = GetStdHandle(n);
+        if (h == IntPtr.Zero || h == new IntPtr(-1)) return "none";
+        var iosb = stackalloc long[2];
+        uint mode = 0, access = 0; var pipe = stackalloc uint[10];
+        int s1 = NtQueryInformationFile(h, iosb, &mode, 4, 16);
+        int s2 = NtQueryInformationFile(h, iosb, &access, 4, 8);
+        int s3 = NtQueryInformationFile(h, iosb, pipe, 40, 24);
+        var buf = stackalloc byte[2048]; string name = "";
+        int s4 = NtQueryObject(h, 1, buf, 2048, out _); int s5 = NtQueryInformationFile(h, iosb, buf + 1024, 1024, 9); string fileName = s5 == 0 ? new string((char*)(buf + 1028), 0, *(int*)(buf + 1024) / 2) : ""; if (s4 == 0) { var u = (ushort*)buf; var p = *(char**)(buf + 8); name = p == null ? "(no name)" : new string(p, 0, u[0] / 2); }
+        var r = ReOpenFile(h, reopenAccess, 3, 0x40000000); var e = Marshal.GetLastPInvokeError(); var reopened = r != new IntPtr(-1) && r != IntPtr.Zero; if (reopened) CloseHandle(r);
+        string modes = s1 != 0 ? $"mode status 0x{s1:X8}" : (mode & 0x20) != 0 ? "FILE_SYNCHRONOUS_IO_NONALERT" : (mode & 0x10) != 0 ? "FILE_SYNCHRONOUS_IO_ALERT" : "OVERLAPPED";
+        string pipes = s3 != 0 ? $"not a pipe, 0x{s3:X8}" : $"{(pipe[0] == 0 ? "byte" : "message")} mode, configuration {pipe[1]} (0 in, 1 out, 2 duplex), max instances {pipe[2]}, quotas {pipe[4]}/{pipe[6]}, end {(pipe[9] == 0 ? "client" : "server")}";
+        return $"{modes} (0x{mode:X}), access 0x{access:X}, {pipes}, name \"{name}\" (NtQueryObject 0x{s4:X8}), file name \"{fileName}\" (0x{s5:X8}), ReOpenFile overlapped: {(reopened ? "ACCEPTED" : "refused, " + e.ToString(CultureInfo.InvariantCulture))}";
+    }
+}

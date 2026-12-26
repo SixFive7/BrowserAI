@@ -1,0 +1,10 @@
+#!/bin/bash
+# One turn of the lock: row 191 through a scratch BrowserAI, then row 108's double launches.
+C="$(cd "$(dirname "$0")/.." && pwd -W)"
+R="C:/Source/SixFive7/BrowserAI/.work/wt/recheck"
+N="$R/payload/node/node.exe"
+X="$R/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe"
+D="$(cygpath -m "$USERPROFILE")/Downloads/tmp-recheck-C"
+run() { pwsh -NoProfile -NonInteractive -File "$C/rig/HiddenDesktop.ps1" -Purpose "recheck-$1" -App "$N" -CommandLine "$2" -WorkingDirectory "$C" -Log "$C/run/desk/$1.log" -TimeoutSec "$3"; echo "$1 exit $?"; }
+run row191 "\"$N\" \"$C/rig/row191.cjs\" \"$X\" \"$D\" \"$C/run/row191\"" 600
+run row108 "\"$N\" \"$C/rig/row108.cjs\" \"$C/run/row108\"" 900

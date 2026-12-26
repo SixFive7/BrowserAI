@@ -1,0 +1,5 @@
+    989.1	browser	firefox 162.0
+   8590.8	round0	kill_to_exit_ms=26.6 gap_ms=0 rebind_attempts=1 rebind_ok_ms_after_exit=519.7 page_reconnected=true reconnect_ms_after_rebind=4540 reconnect_ms_after_exit=5059 link=connected write_after=204
+  14287.5	round1	kill_to_exit_ms=87.7 gap_ms=0 rebind_attempts=1 rebind_ok_ms_after_exit=566.2 page_reconnected=true reconnect_ms_after_rebind=4452 reconnect_ms_after_exit=5018 link=connected write_after=204
+  19967.5	round2	kill_to_exit_ms=33.2 gap_ms=0 rebind_attempts=1 rebind_ok_ms_after_exit=212.9 page_reconnected=true reconnect_ms_after_rebind=4840 reconnect_ms_after_exit=5053 link=connected write_after=204
+  21171.4	done	0

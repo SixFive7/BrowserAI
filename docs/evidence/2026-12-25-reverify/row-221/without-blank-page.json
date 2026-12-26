@@ -1,0 +1,55 @@
+{
+ "what": "Firefox 162.0 (firefox-1588) under playwright-core 1.67.0-alpha-2026-12-17, through the payload's own @playwright/mcp 0.0.88 cli.js, headless. Launch times on a machine at 94 to 99% CPU from other work. about:blank left out through ignoreDefaultArgs (blank.mjs with that one change), a page served with Cache-Control: no-store, its server ended (one-dead) or still answering (one-alive).",
+ "arms": [
+  {
+   "stage": "noblank",
+   "arm": "one-dead",
+   "started": "2026-12-26T00:09:51.770Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": true,
+     "launchMs": 180351,
+     "launchError": "### Error\nTimeoutError: async initializeServer: Timeout 180000ms exceeded.\nCall log:\n  - <launching> %USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588",
+     "firstList": [],
+     "lastList": null,
+     "allListedAfterMs": null,
+     "firefoxSelectedBefore": [],
+     "selectMs": null,
+     "closeBlankError": null,
+     "closeBlankMs": null,
+     "finalTabs": [],
+     "snapshotError": null,
+     "errorPage": [],
+     "closedMs": null
+    }
+   ]
+  },
+  {
+   "stage": "noblank",
+   "arm": "one-alive",
+   "started": "2026-12-26T00:09:32.853Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": true,
+     "launchMs": 3673,
+     "launchError": null,
+     "firstList": [
+      "page current (restore-stall page)"
+     ],
+     "lastList": null,
+     "allListedAfterMs": null,
+     "firefoxSelectedBefore": [],
+     "selectMs": null,
+     "closeBlankError": null,
+     "closeBlankMs": null,
+     "finalTabs": [],
+     "snapshotError": null,
+     "errorPage": [],
+     "closedMs": null
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+# codex-rs/rmcp-client/src/local_stdio_transport.rs at rust-v0.180.0-alpha.5.1, lines 196 to 210
+        let (tx, rx) = oneshot::channel();
+        self.discovery = Some(Discovery {
+            finished: Some(tx),
+            outcome: None,
+            // Aim for three seconds of discovery. Reserve at least a quarter of short
+            // timeouts and half of longer ones for a fresh initialize.
+            retry_at: timeout.and_then(|limit| {
+                let probe_timeout = Duration::from_secs(3).clamp(limit / 2, limit - limit / 4);
+                tokio::time::Instant::now().checked_add(probe_timeout)
+            }),
+            probe_id: None,
+            initialize_id: None,
+        });
+        rx
+    }
+
+# the stand-in's own log of the run with startup_timeout_sec = 4: one process wrote to it, the second start
+1798232972.077 pid=8344 started
+1798232972.078 pid=8344 received initialize id=0 
+1798232972.329 pid=8344 alive
+...
+1798232972.078 pid=8344 received initialize id=0 
+1798232972.329 pid=8344 alive

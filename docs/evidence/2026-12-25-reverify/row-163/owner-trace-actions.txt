@@ -1,0 +1,9 @@
+The actions in the owner trace, with the line of dashboard-probe.cjs each came from:
+  Frame.evaluateExpression line 290
+  Frame.title line 294
+  Frame.goto line 312
+The requests in its network log:
+  GET http://127.0.0.1:52213/icon.png 200
+  GET http://127.0.0.1:52213/icon.png 200
+  GET http://127.0.0.1:52213/other 200
+  GET http://127.0.0.1:52213/page?owner-own-goto 200

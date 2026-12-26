@@ -1,0 +1,8 @@
+// big.js <batchdir>: per run, what the client got of the 70,000 bytes (length and SHA-256), the first request the server got after its start, and the windows new on the desktop
+const fs=require('fs'),path=require('path'),c=require('crypto');const h=b=>b.length+' '+c.createHash('sha256').update(b).digest('hex').slice(0,16);const d=process.argv[2];
+const walk=p=>fs.existsSync(p)?fs.readdirSync(p,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(p,e.name)):[path.join(p,e.name)]):[];
+for(const r of fs.readdirSync(d).filter(x=>fs.existsSync(path.join(d,x,'result.json')))){const p=path.join(d,r);let got='-';
+ for(const f of walk(path.join(p,'cfg','projects')).filter(f=>/tool-results/.test(f)))got=h(fs.readFileSync(f));
+ for(const l of fs.readFileSync(path.join(p,'client-stdout.full.log'),'utf8').split('\n'))if(/item.completed/.test(l)&&/mcp_tool_call|mcpToolCall/.test(l)){try{const j=JSON.parse(l.slice(l.indexOf('{'))),i=j.item||j.params.item;const t=((i.result||{}).content||[]).map(x=>x.text||'').join('');got=h(Buffer.from(t,'utf8'))}catch(e){got='err '+e.message}}
+ const st=fs.readdirSync(p).find(f=>/^stub-\d+\.log$/.test(f));const L=st?fs.readFileSync(path.join(p,st),'utf8').split('\n').map(x=>x.split('\t')):[];const t=x=>x&&new Date(x[0].slice(0,23)+'Z').getTime();const s=L.find(x=>x[3]==='START'),f=L.find(x=>x[3]==='IN');const m=L.filter(x=>x[3]==='IN').map(x=>(x[4].match(/method=(\S+)/)||[])[1]);const n=fs.readdirSync(p).filter(f=>/^stub-\d+\.log$/.test(f)).length;
+ console.log(r.padEnd(14),'got',got,'| starts',n,'| first message after',t(f)-t(s),'ms |',m.join(' '))}

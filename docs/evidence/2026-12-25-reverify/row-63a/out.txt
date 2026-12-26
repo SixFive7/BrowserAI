@@ -1,0 +1,13 @@
+dotnet build SdkProbe.csproj -c Release -p:UseSharedCompilation=false -nodeReuse:false (0 warnings), then SdkProbe.exe, twice, 2026-12-25.
+.NET 11.0.1, ModelContextProtocol.Core 2.5.0 from the NuGet cache, lib/net11.0, sha256 e6bba9530ae24b9e727fcf8b707aa45c342b95f653be4cd58e7d99e6a514be75.
+The rig is ../row-23/SdkProbe.csproj.txt, Program.cs.txt and Rig.cs.txt.
+
+######## second run
+== row 63a: the order a client's notification handler sees, 12 rounds of 16 written in order
+rounds out of order: 12 of 12; the first: round 1: 1,3,2,4,16,15,14,13,12,11,10,9,8,7,6,5
+control, the same 16 written 30 ms apart: rounds out of order 0 of 3
+
+
+######## first run
+== row 63a: the order a client's notification handler sees, 12 rounds of 16 written in order
+rounds out of order: 12 of 12; the first: round 1: 16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1

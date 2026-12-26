@@ -1,0 +1,91 @@
+// 2026-12-25: rows 133, 134 and 135 of kb/re-verification.md on the payload's own cli.js, in
+// BrowserAI's configuration. The page registers its tools through the browser's own interface,
+// because a page-made object yields nothing since playwright-core 1.66.
+// Usage: node webmcp.mjs <run root, must not exist>
+import fs from 'node:fs';
+import path from 'node:path';
+import { Child, serve, sessionConfig, sleep, versions, report } from './lib.mjs';
+
+const root = process.argv[2];
+if (fs.existsSync(root)) throw new Error('the run root exists');
+const dir = (n) => { const d = path.join(root, n); fs.mkdirSync(d, { recursive: true }); return d; };
+const out = { versions, started: new Date().toISOString() };
+const LONG = 'long_' + 'abcdefghij'.repeat(6) + 'KLMNO'; // 70 characters
+const register = (tools) => `<script>
+const mc = document.modelContext ?? navigator.modelContext; window.how = [];
+for (const t of ${tools}) { try { const p = mc.registerTool(t); window.how.push(t.name + ': registered'); p?.catch?.((e) => window.how.push(t.name + ': rejected ' + e.message)); } catch (e) { window.how.push(t.name + ': threw ' + e.message); } }
+</script>`;
+const ok = (n, extra = '') => `{ name: '${n}', description: 'PAGE-TEXT-${n}'${extra}, inputSchema: { type: 'object', properties: { who: { type: 'string', description: 'PAGE-PARAM' } } }, execute: async (input) => ({ content: [{ type: 'text', text: 'ANSWER-${n} ' + JSON.stringify(input) }] }) }`;
+const pages = {
+  '/two': '<title>two</title><p>two tools</p>' + register(`[${ok('probe_tool_alpha', ", title: 'Alpha', annotations: { readOnlyHint: true }")}, ${ok('probe_tool_beta')}]`),
+  '/names': '<title>names</title>' + register(`[${ok('raw_name_here', ", title: 'Human Title'")}, ${ok('do.the.thing')}, ${ok('Do The Thing!')}, ${ok(LONG)}, ${ok('twin')}, ${ok('twin')}]`) + '<iframe src="/twin?1"></iframe><iframe src="/twin?2"></iframe>',
+  '/twin': '<title>twin</title>' + register(`[${ok('twin')}]`),
+  '/hung': '<title>hung</title><p>hung</p>' + register(`[{ name: 'never', description: 'never answers', inputSchema: { type: 'object', properties: {} }, execute: () => new Promise(() => {}) }, ${ok('quick')}]`),
+  '/plain': '<title>plain</title><p>plain page</p>',
+};
+const site = await serve((req, res) => { const p = new URL(req.url, 'http://x').pathname; res.writeHead(pages[p] ? 200 : 404, { 'content-type': 'text/html' }); res.end(pages[p] ? '<!doctype html>' + pages[p] : 'no'); });
+const block = (text) => { const l = text.split('\n'); const i = l.findIndex((x) => x.includes('webmcp tools (page-provided')); if (i < 0) return null; const o = [l[i]]; for (let j = i + 1; j < l.length && /^\s+- /.test(l[j]) && !/^- /.test(l[j]); j++) o.push(l[j]); return o; };
+
+for (const family of ['chromium', 'firefox']) {
+  const r = out[family] = {};
+  // Row 133: the list and the text, with webmcp left at upstream's default and with it off.
+  for (const mode of ['default', 'off']) {
+    const run = dir(`${family}-133-${mode}`);
+    const c = await new Child(run, ['--config', sessionConfig(run, family, (f) => { if (mode === 'off') f.webmcp = false; })]).start();
+    const before = (await c.tools()).map((t) => t.name);
+    const nav = await c.call('browser_navigate', { url: site.origin + '/two' });
+    const after = (await c.tools()).map((t) => t.name);
+    const snap = await c.call('browser_snapshot');
+    const added = after.filter((n) => !before.includes(n));
+    r['row133-' + mode] = { capabilities: c.init.result.capabilities, before: before.length, after: after.length, added,
+      listChanged: c.notifications.filter((n) => n.method === 'notifications/tools/list_changed').length,
+      navigateHeader: nav.text.split('\n').filter((l) => /webmcp/i.test(l)), snapshotBlock: block(snap.text), pageTextInSnapshot: snap.text.includes('PAGE-TEXT-probe_tool_alpha'),
+      page: (await c.call('browser_evaluate', { function: '() => window.how' })).text, userAgent: site.log.at(-1)?.ua,
+      call: added[0] ? (await c.call(added[0], { who: 'rig' })).text : null };
+    await c.call('browser_close'); r['row133-' + mode].exit = await c.end();
+  }
+  // Row 134: names, titles, the cut and the suffixes.
+  {
+    const run = dir(`${family}-134`);
+    const c = await new Child(run, ['--config', sessionConfig(run, family)]).start();
+    const before = new Set((await c.tools()).map((t) => t.name));
+    await c.call('browser_navigate', { url: site.origin + '/names' });
+    await sleep(500);
+    const list = (await c.tools()).filter((t) => !before.has(t.name));
+    const snap = await c.call('browser_snapshot');
+    r.row134 = { longNameLength: LONG.length, page: (await c.call('browser_evaluate', { function: '() => window.how' })).text,
+      wire: list.map((t) => ({ name: t.name, length: t.name.length, afterPrefix: t.name.slice(7).length, title: t.annotations?.title, description: t.description.slice(0, 400) })), snapshotBlock: block(snap.text) };
+    const cut = list.find((t) => t.name.startsWith('webmcp_long_')); const third = list.find((t) => t.name === 'webmcp_twin_3');
+    if (cut) r.row134.cutCall = (await c.call(cut.name, { who: 'cut' })).text;
+    if (third) r.row134.thirdCall = (await c.call(third.name, { who: 'third' })).text;
+    await c.call('browser_close'); r.row134.exit = await c.end();
+  }
+  // Row 135: a call nothing settles, what else the child answers meanwhile, and what ends it.
+  {
+    const run = dir(`${family}-135`);
+    const c = await new Child(run, ['--config', sessionConfig(run, family)]).start();
+    const o = r.row135 = {};
+    const arm = async () => { await c.call('browser_navigate', { url: site.origin + '/hung' }); const s = { t0: performance.now(), done: null }; c.call('webmcp_never', {}, 60000).then((a) => { s.done = { atMs: Math.round(performance.now() - s.t0), isError: a.isError, text: a.text.slice(0, 400) }; }); return s; };
+    const at = async (s, ms, name, args) => { await sleep(Math.max(0, ms - (performance.now() - s.t0))); const pending = !s.done; const a = await c.call(name, args); return { atMs: ms, tool: name, pendingBefore: pending, pendingAfter: !s.done, ms: a.ms, isError: a.isError, text: a.text.slice(0, 160) }; };
+    const one = await arm();
+    o.whilePending = [await at(one, 1000, 'browser_snapshot'), await at(one, 3000, 'webmcp_quick', { who: 'second' }), await at(one, 5000, 'browser_tabs', { action: 'list' }), await at(one, 10000, 'browser_snapshot'), await at(one, 25000, 'browser_snapshot')];
+    while (!one.done) await sleep(50);
+    o.ownEnd = one.done;
+    const two = await arm(); await sleep(1500);
+    let s0 = performance.now(); const n = await c.call('browser_navigate', { url: site.origin + '/plain' });
+    while (!two.done && performance.now() - s0 < 35000) await sleep(5);
+    o.navigation = { releasedMs: two.done ? Math.round(two.done.atMs - (s0 - two.t0)) : null, navigateMs: n.ms, answer: two.done };
+    await c.call('browser_tabs', { action: 'new' });
+    const three = await arm(); await sleep(1500);
+    s0 = performance.now(); const k = await c.call('browser_tabs', { action: 'close' });
+    while (!three.done && performance.now() - s0 < 35000) await sleep(5);
+    o.tabClose = { releasedMs: three.done ? Math.round(three.done.atMs - (s0 - three.t0)) : null, closeMs: k.ms, answer: three.done };
+    o.healthy = (await c.call('browser_snapshot')).isError;
+    await c.call('browser_close'); o.exit = await c.end();
+  }
+}
+site.close();
+out.ended = new Date().toISOString();
+report(path.join(root, 'result.json'), out);
+console.log(JSON.stringify(out, null, 1));
+process.exit(0);

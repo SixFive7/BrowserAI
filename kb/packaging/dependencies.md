@@ -71,6 +71,11 @@ names no later date.** The payload and the provisioned trees of `@playwright/mcp
 that day by [re-verification row 26](../re-verification.md), the payload out of a real
 publish and the trees out of the browsers root, and what moved is in that row,
 `THIRD-PARTY-NOTICES.txt` and `README.md`'s third-party tables: no headline term moved.
+*2026-12-25, by addition:* read again at the same versions and unchanged. Firefox's
+`omni.ja` holds more licence files than its `license.html`: pdf.js brings one for its
+character maps (Adobe) and, at 1588, five for its fonts, Arimo, Liberation, Noto and Tinos
+under the SIL Open Font License 1.1 and one of Unicode, and `license.html` names none of
+those fonts.
 
 ⚠️ **THE FIREFOX TERMS MOVED, AND THIS IS THE ROLL THIS ROW EXISTS FOR.** Every
 other cell is unmoved to the byte. `browserVersion` went 155.0 → 156.0, which is

@@ -1,0 +1,19 @@
+{
+  "arm": "r220-88-switch-taken-out",
+  "startedUtc": "2026-12-25T22:55:05.116Z",
+  "seconds": 16.7,
+  "said": "READY 71792 none",
+  "switchOnCommandLine": false,
+  "browser": "chromium-1259",
+  "threads": 62,
+  "crBrowserMain": 1,
+  "stackSamplingProfiler": 0,
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 1461,
+    "stillAliveAtExit": []
+  }
+}

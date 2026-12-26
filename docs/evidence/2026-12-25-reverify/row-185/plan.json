@@ -1,0 +1,86 @@
+[
+ {
+  "id": "work-cr-base-r1",
+  "kind": "work",
+  "browser": "chromium",
+  "lever": "base",
+  "rep": 1,
+  "secs": 60
+ },
+ {
+  "id": "work-cr-noaggr-r1",
+  "kind": "work",
+  "browser": "chromium",
+  "lever": "noaggr",
+  "rep": 1,
+  "secs": 60,
+  "dropArgs": [
+   "--enable-aggressive-domstorage-flushing"
+  ]
+ },
+ {
+  "id": "work-cr-cdpflush1s-r1",
+  "kind": "work",
+  "browser": "chromium",
+  "lever": "cdpflush1s",
+  "rep": 1,
+  "secs": 60,
+  "flushKind": "cdp-clearorigin",
+  "flushEveryMs": 1000
+ },
+ {
+  "id": "work-fx-base-r1",
+  "kind": "work",
+  "browser": "firefox",
+  "lever": "base",
+  "rep": 1,
+  "secs": 60
+ },
+ {
+  "id": "work-fx-ss1000-r1",
+  "kind": "work",
+  "browser": "firefox",
+  "lever": "ss1000",
+  "rep": 1,
+  "secs": 60,
+  "extraPrefs": {
+   "browser.sessionstore.interval": 1000,
+   "browser.sessionstore.interval.idle": 1000
+  }
+ },
+ {
+  "id": "form-fx-base-r1",
+  "kind": "work",
+  "page": "form",
+  "browser": "firefox",
+  "lever": "base",
+  "rep": 1,
+  "secs": 60
+ },
+ {
+  "id": "form-fx-ss1000-r1",
+  "kind": "work",
+  "page": "form",
+  "browser": "firefox",
+  "lever": "ss1000",
+  "rep": 1,
+  "secs": 60,
+  "extraPrefs": {
+   "browser.sessionstore.interval": 1000,
+   "browser.sessionstore.interval.idle": 1000
+  }
+ },
+ {
+  "id": "form-fx-ss0-r1",
+  "kind": "work",
+  "page": "form",
+  "browser": "firefox",
+  "lever": "ss0",
+  "rep": 1,
+  "secs": 60,
+  "extraPrefs": {
+   "browser.sessionstore.interval": 0,
+   "browser.sessionstore.interval.idle": 0
+  }
+ }
+]

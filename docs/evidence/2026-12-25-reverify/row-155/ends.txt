@@ -1,0 +1,65 @@
+# per run: how each start of the server ended; the one that served the thread is the first
+chg0-A-r1 | start 1: 3 calls, no end of input seen
+chg0-A-r2 | start 1: 3 calls, no end of input seen
+chg0-A-r3 | start 1: 3 calls, no end of input seen
+chg1-A-r1 | start 1: 3 calls, no end of input seen
+chg1-A-r2 | start 1: 3 calls, no end of input seen
+chg1-A-r3 | start 1: 3 calls, no end of input seen
+crash-A-r1 | start 1: 1 calls, no end of input seen, exited by itself; start 2: 1 calls, no end of input seen
+crash-A-r2 | start 1: 1 calls, no end of input seen, exited by itself; start 2: 1 calls, no end of input seen
+crash-A-r3 | start 1: 1 calls, no end of input seen, exited by itself; start 2: 1 calls, no end of input seen
+dead-A-r1 | start 1: 1 calls, no end of input seen, exited by itself; start 2: 1 calls, no end of input seen
+dead-A-r2 | start 1: 1 calls, no end of input seen, exited by itself; start 2: 1 calls, no end of input seen
+dead-A-r3 | start 1: 1 calls, no end of input seen, exited by itself; start 2: 1 calls, no end of input seen
+dNew-A-r1 | start 1: 0 calls, no end of input seen
+dNew-A-r2 | start 1: 0 calls, no end of input seen
+dNew-A-r3 | start 1: 0 calls, no end of input seen
+dNo-A-r1 | start 1: 1 calls, no end of input seen
+dNo-A-r2 | start 1: 1 calls, no end of input seen
+dNo-A-r3 | start 1: 1 calls, no end of input seen
+dNone-A-r1 | start 1: 0 calls, no end of input seen
+dNone-A-r2 | start 1: 0 calls, no end of input seen
+dNone-A-r3 | start 1: 0 calls, no end of input seen
+dOne-A-r1 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+dOne-A-r2 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+dOne-A-r3 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+dTwo-A-r1 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+dTwo-A-r2 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+dTwo-A-r3 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+lerr-A-r1 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+lerr-A-r2 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+lerr-A-r3 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+lerrThread-A-r1 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+lerrThread-A-r2 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+lerrThread-A-r3 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+status-A-r1 | start 1: 1 calls, no end of input seen; start 2: 0 calls, end of input, exited by itself; start 3: 0 calls, no end of input seen; start 4: 0 calls, end of input, exited by itself
+status-A-r2 | start 1: 1 calls, no end of input seen; start 2: 0 calls, end of input, exited by itself; start 3: 0 calls, no end of input seen; start 4: 0 calls, end of input, exited by itself
+status-A-r3 | start 1: 1 calls, no end of input seen; start 2: 0 calls, end of input, exited by itself; start 3: 0 calls, no end of input seen; start 4: 0 calls, end of input, exited by itself
+chg0-E-r1 | start 1: 2 calls, no end of input seen
+chg0-E-r2 | start 1: 2 calls, no end of input seen
+chg0-E-r3 | start 1: 2 calls, no end of input seen
+crash-E-r1 | start 1: 1 calls, no end of input seen, exited by itself
+crash-E-r2 | start 1: 1 calls, no end of input seen, exited by itself
+crash-E-r3 | start 1: 1 calls, no end of input seen, exited by itself
+dead-E-r1 | start 1: 1 calls, no end of input seen, exited by itself
+dead-E-r2 | start 1: 1 calls, no end of input seen, exited by itself
+dead-E-r3 | start 1: 1 calls, no end of input seen, exited by itself
+dNew-E-r1 | start 1: 0 calls, no end of input seen
+dNew-E-r2 | start 1: 0 calls, no end of input seen
+dNew-E-r3 | start 1: 0 calls, no end of input seen
+dNo-E-r1 | start 1: 1 calls, no end of input seen
+dNo-E-r2 | start 1: 1 calls, no end of input seen
+dNo-E-r3 | start 1: 1 calls, no end of input seen
+dNone-E-r1 | start 1: 0 calls, no end of input seen
+dNone-E-r2 | start 1: 0 calls, no end of input seen
+dNone-E-r3 | start 1: 0 calls, no end of input seen
+dOne-E-r1 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+dOne-E-r2 | start 1: 0 calls, no end of input seen; start 2: 1 calls, no end of input seen
+dOne-E-r3 | start 1: 0 calls, no end of input seen; start 2: 0 calls, no end of input seen
+lerr-E-r1 | start 1: 0 calls, no end of input seen
+lerr-E-r2 | start 1: 0 calls, no end of input seen
+lerr-E-r3 | start 1: 0 calls, no end of input seen
+plain-E-r1 | start 1: 1 calls, no end of input seen
+plain-E-r2 | start 1: 1 calls, no end of input seen
+plain-E-r3 | start 1: 1 calls, no end of input seen
+runs 63 ; runs in which a server that served a call saw an end of its input: 0

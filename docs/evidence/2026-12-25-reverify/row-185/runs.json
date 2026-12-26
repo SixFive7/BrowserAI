@@ -1,0 +1,337 @@
+{
+ "what": "orchestrate.ps1 of docs/probes/2026-10-03-durability over plan.json, one run a setting, each over 60 s. Windows 11 Pro 10.0.26300, playwright-core 1.67.0-alpha-2026-12-17 and node v26.15.1 of the @playwright/mcp 0.0.88 payload, Chrome for Testing 160.0.8195.19 (chromium-1259), Firefox 162.0 (firefox-1588), headless, 2026-12-26. The form cells were paced at 200 ms between two fills, where the October cells filled without a pause.",
+ "runs": [
+  {
+   "id": "work-cr-base-r1",
+   "startedUtc": "2026-12-26T05:40:51.2395133Z",
+   "lever": "base",
+   "secs": 60,
+   "io": {
+    "readOps": 4638,
+    "writeOps": 6010,
+    "otherOps": 8644,
+    "readBytes": 1847999,
+    "writeBytes": 3339469,
+    "otherBytes": 256889,
+    "cpuUserMs": 719.0,
+    "cpuKernelMs": 1188.0
+   },
+   "idleMsAtStart": 8577328,
+   "idleMsAtEnd": 8637703,
+   "page": {
+    "run": "work-cr-base-r1",
+    "secs": 60,
+    "samples": 1200,
+    "lagP50": -3.600000001490116,
+    "lagP95": 11.699999995529652,
+    "lagP99": 12.699999995529652,
+    "lagMax": 13.800000004470348,
+    "ops": {
+     "ls": 600,
+     "cookie": 60,
+     "idb": 30,
+     "push": 12
+    },
+    "lsSetItemMsTotal": 45.799999959766865,
+    "elapsedMs": 60014.5,
+    "flushes": 0,
+    "flushMs": 0,
+    "wallMs": 60371
+   },
+   "sessionFileWrites": null
+  },
+  {
+   "id": "work-cr-noaggr-r1",
+   "startedUtc": "2026-12-26T05:42:05.6403458Z",
+   "lever": "noaggr",
+   "dropArgs": [
+    "--enable-aggressive-domstorage-flushing"
+   ],
+   "secs": 60,
+   "io": {
+    "readOps": 4421,
+    "writeOps": 5406,
+    "otherOps": 4441,
+    "readBytes": 1788135,
+    "writeBytes": 2774458,
+    "otherBytes": 115031,
+    "cpuUserMs": 781.0,
+    "cpuKernelMs": 672.0
+   },
+   "idleMsAtStart": 8651703,
+   "idleMsAtEnd": 8712031,
+   "page": {
+    "run": "work-cr-noaggr-r1",
+    "secs": 60,
+    "samples": 1200,
+    "lagP50": -3.600000001490116,
+    "lagP95": 11.899999998509884,
+    "lagP99": 12.800000004470348,
+    "lagMax": 17.399999998509884,
+    "ops": {
+     "ls": 600,
+     "cookie": 60,
+     "idb": 30,
+     "push": 12
+    },
+    "lsSetItemMsTotal": 48.900000020861626,
+    "elapsedMs": 60008.69999999553,
+    "flushes": 0,
+    "flushMs": 0,
+    "wallMs": 60337
+   },
+   "sessionFileWrites": null
+  },
+  {
+   "id": "work-cr-cdpflush1s-r1",
+   "startedUtc": "2026-12-26T05:43:19.4017502Z",
+   "lever": "cdpflush1s",
+   "flushKind": "cdp-clearorigin",
+   "flushEveryMs": 1000,
+   "secs": 60,
+   "io": {
+    "readOps": 5202,
+    "writeOps": 7128,
+    "otherOps": 9218,
+    "readBytes": 2292542,
+    "writeBytes": 4765029,
+    "otherBytes": 260539,
+    "cpuUserMs": 1141.0,
+    "cpuKernelMs": 1188.0
+   },
+   "idleMsAtStart": 8725578,
+   "idleMsAtEnd": 8786656,
+   "page": {
+    "run": "work-cr-cdpflush1s-r1",
+    "secs": 60,
+    "samples": 1200,
+    "lagP50": -3.6999999955296516,
+    "lagP95": 11.899999998509884,
+    "lagP99": 13.199999995529652,
+    "lagMax": 25.5,
+    "ops": {
+     "ls": 600,
+     "cookie": 60,
+     "idb": 30,
+     "push": 12
+    },
+    "lsSetItemMsTotal": 46.30000001192093,
+    "elapsedMs": 60010,
+    "flushes": 54,
+    "flushMs": 5433,
+    "wallMs": 61077
+   },
+   "sessionFileWrites": null
+  },
+  {
+   "id": "work-fx-base-r1",
+   "startedUtc": "2026-12-26T05:44:33.9857855Z",
+   "lever": "base",
+   "secs": 60,
+   "io": {
+    "readOps": 3111,
+    "writeOps": 4410,
+    "otherOps": 16337,
+    "readBytes": 4915375,
+    "writeBytes": 19191369,
+    "otherBytes": 225844,
+    "cpuUserMs": 1906.0,
+    "cpuKernelMs": 1375.0
+   },
+   "idleMsAtStart": 8802141,
+   "idleMsAtEnd": 8862328,
+   "page": {
+    "run": "work-fx-base-r1",
+    "secs": 60,
+    "samples": 1181,
+    "lagP50": 0,
+    "lagP95": 2,
+    "lagP99": 15,
+    "lagMax": 70,
+    "ops": {
+     "ls": 590,
+     "cookie": 59,
+     "idb": 29,
+     "push": 11
+    },
+    "lsSetItemMsTotal": 34,
+    "elapsedMs": 60043,
+    "flushes": 0,
+    "flushMs": 0,
+    "wallMs": 60194
+   },
+   "sessionFileWrites": 4
+  },
+  {
+   "id": "work-fx-ss1000-r1",
+   "startedUtc": "2026-12-26T05:45:50.0167274Z",
+   "lever": "ss1000",
+   "extraPrefs": {
+    "browser.sessionstore.interval": 1000,
+    "browser.sessionstore.interval.idle": 1000
+   },
+   "secs": 60,
+   "io": {
+    "readOps": 3095,
+    "writeOps": 4422,
+    "otherOps": 18408,
+    "readBytes": 4916689,
+    "writeBytes": 19255780,
+    "otherBytes": 246294,
+    "cpuUserMs": 1359.0,
+    "cpuKernelMs": 1500.0
+   },
+   "idleMsAtStart": 8878938,
+   "idleMsAtEnd": 8939141,
+   "page": {
+    "run": "work-fx-ss1000-r1",
+    "secs": 60,
+    "samples": 1192,
+    "lagP50": 0,
+    "lagP95": 1,
+    "lagP99": 2,
+    "lagMax": 8,
+    "ops": {
+     "ls": 596,
+     "cookie": 59,
+     "idb": 29,
+     "push": 11
+    },
+    "lsSetItemMsTotal": 37,
+    "elapsedMs": 60047,
+    "flushes": 0,
+    "flushMs": 0,
+    "wallMs": 60199
+   },
+   "sessionFileWrites": 12
+  },
+  {
+   "id": "form-fx-base-r1",
+   "startedUtc": "2026-12-26T05:47:06.6978962Z",
+   "lever": "base",
+   "secs": 60,
+   "io": {
+    "readOps": 64496,
+    "writeOps": 69060,
+    "otherOps": 13954,
+    "readBytes": 41485275,
+    "writeBytes": 47321454,
+    "otherBytes": 239344,
+    "cpuUserMs": 11594.0,
+    "cpuKernelMs": 5406.0
+   },
+   "idleMsAtStart": 8955578,
+   "idleMsAtEnd": 9015656,
+   "page": {
+    "run": "form-fx-base-r1",
+    "secs": 60,
+    "fields": 300,
+    "samples": 1171,
+    "lagP50": 0,
+    "lagP95": 6,
+    "lagP99": 20,
+    "lagMax": 71,
+    "ops": {
+     "input": 261,
+     "scroll": 1171
+    },
+    "elapsedMs": 60023,
+    "fills": 261,
+    "fillMs": 4398,
+    "fillErr": 0,
+    "flushes": 0,
+    "flushMs": 0,
+    "wallMs": 60079
+   },
+   "sessionFileWrites": 4
+  },
+  {
+   "id": "form-fx-ss1000-r1",
+   "startedUtc": "2026-12-26T05:48:24.9083173Z",
+   "lever": "ss1000",
+   "extraPrefs": {
+    "browser.sessionstore.interval": 1000,
+    "browser.sessionstore.interval.idle": 1000
+   },
+   "secs": 60,
+   "io": {
+    "readOps": 66299,
+    "writeOps": 70788,
+    "otherOps": 16807,
+    "readBytes": 41973534,
+    "writeBytes": 47832839,
+    "otherBytes": 233290,
+    "cpuUserMs": 12391.0,
+    "cpuKernelMs": 6688.0
+   },
+   "idleMsAtStart": 9035000,
+   "idleMsAtEnd": 9095172,
+   "page": {
+    "run": "form-fx-ss1000-r1",
+    "secs": 60,
+    "fields": 300,
+    "samples": 1190,
+    "lagP50": 0,
+    "lagP95": 1,
+    "lagP99": 4,
+    "lagMax": 18,
+    "ops": {
+     "input": 267,
+     "scroll": 1190
+    },
+    "elapsedMs": 60009,
+    "fills": 267,
+    "fillMs": 3813,
+    "fillErr": 0,
+    "flushes": 0,
+    "flushMs": 0,
+    "wallMs": 60166
+   },
+   "sessionFileWrites": 32
+  },
+  {
+   "id": "form-fx-ss0-r1",
+   "startedUtc": "2026-12-26T05:49:42.7374517Z",
+   "lever": "ss0",
+   "extraPrefs": {
+    "browser.sessionstore.interval": 0,
+    "browser.sessionstore.interval.idle": 0
+   },
+   "secs": 60,
+   "io": {
+    "readOps": 69640,
+    "writeOps": 76900,
+    "otherOps": 20442,
+    "readBytes": 41889181,
+    "writeBytes": 47804345,
+    "otherBytes": 278348,
+    "cpuUserMs": 13703.0,
+    "cpuKernelMs": 5797.0
+   },
+   "idleMsAtStart": 9113750,
+   "idleMsAtEnd": 9173922,
+   "page": {
+    "run": "form-fx-ss0-r1",
+    "secs": 60,
+    "fields": 300,
+    "samples": 1178,
+    "lagP50": 0,
+    "lagP95": 2,
+    "lagP99": 19,
+    "lagMax": 39,
+    "ops": {
+     "input": 268,
+     "scroll": 1178
+    },
+    "elapsedMs": 60005,
+    "fills": 268,
+    "fillMs": 3877,
+    "fillErr": 0,
+    "flushes": 0,
+    "flushMs": 0,
+    "wallMs": 60163
+   },
+   "sessionFileWrites": 30
+  }
+ ]
+}

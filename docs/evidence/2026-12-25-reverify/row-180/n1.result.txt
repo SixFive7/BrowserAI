@@ -1,0 +1,7 @@
+      8.9	mode	app
+     27.5	sink_port	56521
+     41.2	launched	pid=8628 in=976 out=988
+     41.3	command_line	<scratch>\run\103\browsers\chromium-1259\chrome-win64\chrome.exe --remote-debugging-pipe --remote-debugging-io-pipes=976,988 --user-data-dir=<scratch>\run\180\profiles\n1 --no-first-run --no-default-browser-check --app=data:text/html,<title>BrowserAI</title> --window-size=980,720 --window-position=60,60 --proxy-server=http://127.0.0.1:56521 --log-net-log=<scratch>\run\180\out\n1.netlog.json --disable-infobars
+    884.8	product	Chrome/160.0.8195.19
+ 483214.3	idle_done	sink_requests=20
+ 489711.3	ended	how=cdp exited=True exit_code=0 ms_after_request=6295 pipe_read_ended=True pipe_read_ended_ms_after_request=2624 read_end_error=109

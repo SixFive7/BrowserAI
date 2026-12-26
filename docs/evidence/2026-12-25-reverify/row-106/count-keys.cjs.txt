@@ -1,0 +1,10 @@
+// Row 106: the keys of the two blocks, by evaluating each tObject(...) call with a stand-in that returns its keys.
+const fs=require('fs');
+for (const [k,f] of Object.entries({83:'payload-0.0.83-registerai-0.3.0',85:'payload-0.0.85-registerai-0.3.0',88:'payload-0.0.88-registerai-0.4.0'})) {
+  const t=fs.readFileSync('C:/Source/SixFive7/BrowserAI/.work/'+f+'/mcp/node_modules/playwright-core/lib/coreBundle.js','utf8');
+  const keys=n=>{ const i=t.indexOf('scheme.'+n+' = tObject('); const e=t.indexOf('\n    });',i); const src=t.slice(t.indexOf('=',i)+1,e+7).replace(/;\s*$/,'');
+    const stub=new Proxy({}, {has:()=>true,get:(_,p)=>p===Symbol.unscopables?undefined:p==='tObject'?((r,o={})=>({...r,...o})):()=>0});
+    return Object.keys(new Function('s','with(s){return '+src+'}')(stub)); };
+  const a=keys('BrowserNewContextParams'),b=keys('BrowserTypeLaunchPersistentContextParams');
+  console.log(k,'BrowserNewContextParams',a.length,'BrowserTypeLaunchPersistentContextParams',b.length,'| first alone:',a.filter(x=>!b.includes(x)).join(','),'| second alone',b.filter(x=>!a.includes(x)).length+':',b.filter(x=>!a.includes(x)).join(','));
+}

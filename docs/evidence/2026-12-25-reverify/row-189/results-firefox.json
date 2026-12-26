@@ -1,0 +1,1339 @@
+{
+  "family": "firefox",
+  "base": "http://127.0.0.1:57770",
+  "started": "2026-12-26T06:30:15.224Z",
+  "serverInfo": {
+    "name": "BrowserAI",
+    "version": "2.0.1-alpha.0.177"
+  },
+  "tools": 72,
+  "cost": [
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 33,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 33,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 35,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 44,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 37,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 47,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 39,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 57,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 31,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 31,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 33,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 32,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 31,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 34,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 50,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 41,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 30,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 31,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 38,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "ms": 36,
+      "isError": false,
+      "error": null,
+      "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+      "url": null,
+      "reported": {
+        "sections": [
+          "Result"
+        ],
+        "page": false,
+        "console": false,
+        "download": false
+      },
+      "bytes": 56191,
+      "where": [
+        "output\\look.png"
+      ]
+    }
+  ],
+  "files": {
+    "before": [
+      {
+        "file": "browserai.data",
+        "bytes": 4096
+      },
+      {
+        "file": "browserai.data-shm",
+        "bytes": 32768
+      },
+      {
+        "file": "browserai.data-wal",
+        "bytes": 57712
+      },
+      {
+        "file": "browserai.lock",
+        "bytes": 105
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-21-893Z.yml",
+        "bytes": 5233
+      }
+    ],
+    "after": [
+      {
+        "file": "browserai.data",
+        "bytes": 4096
+      },
+      {
+        "file": "browserai.data-shm",
+        "bytes": 32768
+      },
+      {
+        "file": "browserai.data-wal",
+        "bytes": 251352
+      },
+      {
+        "file": "browserai.lock",
+        "bytes": 105
+      },
+      {
+        "file": "output\\look.png",
+        "bytes": 56191
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-21-893Z.yml",
+        "bytes": 5233
+      }
+    ],
+    "end": [
+      {
+        "file": "browserai.data",
+        "bytes": 4096
+      },
+      {
+        "file": "browserai.data-shm",
+        "bytes": 32768
+      },
+      {
+        "file": "browserai.data-wal",
+        "bytes": 671592
+      },
+      {
+        "file": "browserai.lock",
+        "bytes": 105
+      },
+      {
+        "file": "downloads\\474af3a1-b540-4e22-a405-22173d60d7e5",
+        "bytes": 25
+      },
+      {
+        "file": "downloads\\5ceac7d8-130c-4cb4-99f1-64abf9f6bf84",
+        "bytes": 25
+      },
+      {
+        "file": "downloads\\80c5ac21-8b16-4447-82db-872487dfebc5",
+        "bytes": 25
+      },
+      {
+        "file": "downloads\\8a53e85b-7a43-438a-9f36-3ca96c2ccfc1",
+        "bytes": 25
+      },
+      {
+        "file": "downloads\\ac66aece-151b-4d5c-b95b-7e5496a5b089",
+        "bytes": 25
+      },
+      {
+        "file": "downloads\\b70bb373-89a7-40e0-9384-317f66cc6222",
+        "bytes": 25
+      },
+      {
+        "file": "downloads\\d4e5f36e-2463-41e7-9891-76edc28c12bc",
+        "bytes": 25
+      },
+      {
+        "file": "downloads\\f67be6e7-b281-45f3-882e-785eedecd33b",
+        "bytes": 25
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-08-516Z.log",
+        "bytes": 115
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-12-160Z.log",
+        "bytes": 115
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-15-753Z.log",
+        "bytes": 115
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-19-366Z.log",
+        "bytes": 116
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-22-979Z.log",
+        "bytes": 116
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-26-635Z.log",
+        "bytes": 115
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-30-308Z.log",
+        "bytes": 117
+      },
+      {
+        "file": "output\\console-2026-12-26T06-31-33-937Z.log",
+        "bytes": 116
+      },
+      {
+        "file": "output\\look.png",
+        "bytes": 56191
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-21-893Z.yml",
+        "bytes": 5233
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-23-398Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-27-505Z.yml",
+        "bytes": 42
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-31-602Z.yml",
+        "bytes": 42
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-35-724Z.yml",
+        "bytes": 42
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-39-830Z.yml",
+        "bytes": 42
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-39-927Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-42-974Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-46-183Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-49-277Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-30-52-299Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-06-382Z.png",
+        "bytes": 56191
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-06-424Z.png",
+        "bytes": 56191
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-07-460Z.png",
+        "bytes": 56191
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-07-533Z.png",
+        "bytes": 56191
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-08-604Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-12-234Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-15-833Z.yml",
+        "bytes": 5357
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-19-444Z.yml",
+        "bytes": 5419
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-23-083Z.yml",
+        "bytes": 5419
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-26-731Z.yml",
+        "bytes": 5419
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-30-396Z.yml",
+        "bytes": 5419
+      },
+      {
+        "file": "output\\page-2026-12-26T06-31-34-034Z.yml",
+        "bytes": 5419
+      },
+      {
+        "file": "output\\rig-download-1.txt",
+        "bytes": 25
+      },
+      {
+        "file": "output\\rig-download-2.txt",
+        "bytes": 25
+      },
+      {
+        "file": "output\\rig-download-3.txt",
+        "bytes": 25
+      },
+      {
+        "file": "output\\rig-download-4.txt",
+        "bytes": 25
+      },
+      {
+        "file": "output\\rig-download-5.txt",
+        "bytes": 25
+      },
+      {
+        "file": "output\\rig-download-6.txt",
+        "bytes": 25
+      },
+      {
+        "file": "output\\rig-download-7.txt",
+        "bytes": 25
+      },
+      {
+        "file": "output\\rig-download.txt",
+        "bytes": 25
+      }
+    ]
+  },
+  "beside": [
+    {
+      "label": "navigate to a page that answers in four seconds",
+      "round": 0,
+      "alone": {
+        "tool": "browser_navigate",
+        "ms": 4108,
+        "isError": false,
+        "error": null,
+        "head": "### Page | - Page URL: http://127.0.0.1:57770/slow?0.41478600219187167 | - Page Title: slow",
+        "url": "http://127.0.0.1:57770/slow?0.41478600219187167",
+        "reported": {
+          "sections": [
+            "Page",
+            "Snapshot r3"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_navigate",
+        "ms": 4097,
+        "isError": false,
+        "error": null,
+        "head": "### Page | - Page URL: http://127.0.0.1:57770/slow?0.802598827587875 | - Page Title: slow",
+        "url": "http://127.0.0.1:57770/slow?0.802598827587875",
+        "reported": {
+          "sections": [
+            "Page",
+            "Snapshot r4"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 67,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png) | ### Page",
+        "url": "http://127.0.0.1:57770/slow?0.41478600219187167",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      }
+    },
+    {
+      "label": "navigate to a page that answers in four seconds",
+      "round": 1,
+      "alone": {
+        "tool": "browser_navigate",
+        "ms": 4122,
+        "isError": false,
+        "error": null,
+        "head": "### Page | - Page URL: http://127.0.0.1:57770/slow?0.5030798062091622 | - Page Title: slow",
+        "url": "http://127.0.0.1:57770/slow?0.5030798062091622",
+        "reported": {
+          "sections": [
+            "Page",
+            "Snapshot r5"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_navigate",
+        "ms": 4105,
+        "isError": false,
+        "error": null,
+        "head": "### Page | - Page URL: http://127.0.0.1:57770/slow?0.35580853733738627 | - Page Title: slow",
+        "url": "http://127.0.0.1:57770/slow?0.35580853733738627",
+        "reported": {
+          "sections": [
+            "Page",
+            "Snapshot r6"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 28,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png) | ### Page",
+        "url": "http://127.0.0.1:57770/slow?0.5030798062091622",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      }
+    },
+    {
+      "label": "wait for three seconds",
+      "round": 0,
+      "alone": {
+        "tool": "browser_wait_for",
+        "ms": 3179,
+        "isError": false,
+        "error": null,
+        "head": "### Result | Waited for 3 seconds | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Snapshot r7",
+            "Snapshot changes since r7"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_wait_for",
+        "ms": 3113,
+        "isError": false,
+        "error": null,
+        "head": "### Result | Waited for 3 seconds | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Snapshot r7",
+            "Snapshot changes since r7"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 37,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      }
+    },
+    {
+      "label": "wait for three seconds",
+      "round": 1,
+      "alone": {
+        "tool": "browser_wait_for",
+        "ms": 3057,
+        "isError": false,
+        "error": null,
+        "head": "### Result | Waited for 3 seconds | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Snapshot r7",
+            "Snapshot changes since r7"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_wait_for",
+        "ms": 3026,
+        "isError": false,
+        "error": null,
+        "head": "### Result | Waited for 3 seconds | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Snapshot r7",
+            "Snapshot changes since r7"
+          ],
+          "page": true,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 33,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      }
+    },
+    {
+      "label": "evaluate a script that keeps the page busy for three seconds",
+      "round": 0,
+      "alone": {
+        "tool": "browser_evaluate",
+        "ms": 3518,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_evaluate",
+        "ms": 3513,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 2025,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      }
+    },
+    {
+      "label": "evaluate a script that keeps the page busy for three seconds",
+      "round": 1,
+      "alone": {
+        "tool": "browser_evaluate",
+        "ms": 3509,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_evaluate",
+        "ms": 3514,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 2017,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      }
+    },
+    {
+      "label": "an agent taking its own screenshot",
+      "round": 0,
+      "alone": {
+        "tool": "browser_take_screenshot",
+        "ms": 28,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\page-2026-12-26T06-31-06-382Z.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_take_screenshot",
+        "ms": 42,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\page-2026-12-26T06-31-06-424Z.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 30,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      }
+    },
+    {
+      "label": "an agent taking its own screenshot",
+      "round": 1,
+      "alone": {
+        "tool": "browser_take_screenshot",
+        "ms": 37,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\page-2026-12-26T06-31-07-460Z.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "withPicture": {
+        "tool": "browser_take_screenshot",
+        "ms": 73,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\page-2026-12-26T06-31-07-533Z.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 33,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png)",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "label": "events during the agent call",
+      "round": 0,
+      "alone": {
+        "tool": "browser_evaluate",
+        "ms": 3550,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\" | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": true,
+          "download": true
+        }
+      },
+      "withPicture": {
+        "tool": "browser_evaluate",
+        "ms": 3515,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 38,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png) | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": true,
+          "download": true
+        }
+      }
+    },
+    {
+      "label": "events during the agent call",
+      "round": 1,
+      "alone": {
+        "tool": "browser_evaluate",
+        "ms": 3528,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\" | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": true,
+          "download": true
+        }
+      },
+      "withPicture": {
+        "tool": "browser_evaluate",
+        "ms": 3530,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"done\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 29,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png) | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": true,
+          "download": true
+        }
+      }
+    },
+    {
+      "label": "events between two agent calls",
+      "round": 0,
+      "alone": {
+        "tool": "browser_evaluate",
+        "ms": 515,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"retitled between 0.9622770919525292\" | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": false,
+          "download": true
+        }
+      },
+      "withPicture": {
+        "tool": "browser_evaluate",
+        "ms": 518,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"retitled between 0.906867081113339\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 36,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png) | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": true,
+          "download": true
+        }
+      }
+    },
+    {
+      "label": "events between two agent calls",
+      "round": 1,
+      "alone": {
+        "tool": "browser_evaluate",
+        "ms": 509,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"retitled between 0.8130366312091029\" | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": false,
+          "download": true
+        }
+      },
+      "withPicture": {
+        "tool": "browser_evaluate",
+        "ms": 519,
+        "isError": false,
+        "error": null,
+        "head": "### Result | \"retitled between 0.9368021918040975\"",
+        "url": null,
+        "reported": {
+          "sections": [
+            "Result"
+          ],
+          "page": false,
+          "console": false,
+          "download": false
+        }
+      },
+      "picture": {
+        "tool": "browser_take_screenshot",
+        "ms": 52,
+        "isError": false,
+        "error": null,
+        "head": "### Result | - [Screenshot of viewport](<scratch>\\holdF2\\sessions\\look-firefox\\look-firefox\\output\\look.png) | ### Page",
+        "url": "http://127.0.0.1:57770/",
+        "reported": {
+          "sections": [
+            "Result",
+            "Page",
+            "Events"
+          ],
+          "page": true,
+          "console": false,
+          "download": true
+        }
+      }
+    }
+  ],
+  "init": {
+    "isError": false
+  },
+  "userAgent": "### Result\n\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0\"",
+  "finished": "2026-12-26T06:31:38.254Z"
+}

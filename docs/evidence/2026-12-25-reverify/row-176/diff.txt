@@ -1,0 +1,369 @@
+# diff of the client files between the snapshots go.sh takes after each verb
+
+=== 00-seed -> 01-claude-add-user
+diff -r -U1 "x176/a/sandbox/t1/snap/00-seed/Zo\303\253_O'Brien_.claude.json" "x176/a/sandbox/t1/snap/01-claude-add-user/Zo\303\253_O'Brien_.claude.json"
+--- "x176/a/sandbox/t1/snap/00-seed/Zo\303\253_O'Brien_.claude.json"	2026-12-25 22:27:47.132530300 +0100
++++ "x176/a/sandbox/t1/snap/01-claude-add-user/Zo\303\253_O'Brien_.claude.json"	2026-12-25 22:27:51.478289600 +0100
+@@ -3,3 +3,2 @@
+   "installMethod": "native",
+-  "autoUpdates": false,
+   "projects": {
+@@ -18,5 +17,17 @@
+       "env": {}
++    },
++    "browserai": {
++      "type": "stdio",
++      "command": "<scratch>\\x176\\a\\sandbox\\t1\\Zo<U+00EB> O'Brien\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.Server.exe",
++      "args": [],
++      "env": {}
+     }
+   },
+-  "userID": "seed"
+-}
++  "userID": "seed",
++  "firstStartTime": "2026-12-25T21:27:50.593Z",
++  "firstStartVersion": "2.1.358",
++  "machineID": "<cut>",
++  "seenNotifications": {},
++  "hasResetAutoModeOptInForDefaultOffer": true,
++  "migrationVersion": 15
++}
+\ No newline at end of file
+diff -r -U1 x176/a/sandbox/t1/snap/00-seed/_files-changed-since-start.txt x176/a/sandbox/t1/snap/01-claude-add-user/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/00-seed/_files-changed-since-start.txt	2026-12-25 22:27:48.572526500 +0100
++++ x176/a/sandbox/t1/snap/01-claude-add-user/_files-changed-since-start.txt	2026-12-25 22:27:52.359865600 +0100
+@@ -0,0 +1,6 @@
++./out-c0-version.txt
++./out-c1-add-user.txt
++./runlog.txt
++./Zo<U+00EB> O'Brien/.claude.json
++./Zo<U+00EB> O'Brien/backups/.claude.json.backup.1798234070693
++./Zo<U+00EB> O'Brien/settings.json
+diff -r -U1 x176/a/sandbox/t1/snap/00-seed/_tree.txt x176/a/sandbox/t1/snap/01-claude-add-user/_tree.txt
+--- x176/a/sandbox/t1/snap/00-seed/_tree.txt	2026-12-25 22:27:48.955584600 +0100
++++ x176/a/sandbox/t1/snap/01-claude-add-user/_tree.txt	2026-12-25 22:27:52.939488500 +0100
+@@ -2,2 +2,4 @@
+ ./.t0
++./out-c0-version.txt
++./out-c1-add-user.txt
+ ./project
+@@ -6,2 +8,3 @@
+ ./project/.mcp.json
++./runlog.txt
+ ./tmp
+@@ -17 +20,4 @@
+ ./Zo<U+00EB> O'Brien/AppData/Roaming
++./Zo<U+00EB> O'Brien/backups
++./Zo<U+00EB> O'Brien/backups/.claude.json.backup.1798234070693
++./Zo<U+00EB> O'Brien/settings.json
+
+=== 01-claude-add-user -> 02-claude-add-user-again
+diff -r -U1 x176/a/sandbox/t1/snap/01-claude-add-user/_files-changed-since-start.txt x176/a/sandbox/t1/snap/02-claude-add-user-again/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/01-claude-add-user/_files-changed-since-start.txt	2026-12-25 22:27:52.359865600 +0100
++++ x176/a/sandbox/t1/snap/02-claude-add-user-again/_files-changed-since-start.txt	2026-12-25 22:27:56.273913300 +0100
+@@ -2,2 +2,3 @@
+ ./out-c1-add-user.txt
++./out-c2-add-user-again.txt
+ ./runlog.txt
+diff -r -U1 x176/a/sandbox/t1/snap/01-claude-add-user/_tree.txt x176/a/sandbox/t1/snap/02-claude-add-user-again/_tree.txt
+--- x176/a/sandbox/t1/snap/01-claude-add-user/_tree.txt	2026-12-25 22:27:52.939488500 +0100
++++ x176/a/sandbox/t1/snap/02-claude-add-user-again/_tree.txt	2026-12-25 22:27:56.476841300 +0100
+@@ -4,2 +4,3 @@
+ ./out-c1-add-user.txt
++./out-c2-add-user-again.txt
+ ./project
+
+=== 02-claude-add-user-again -> 03-claude-add-project
+diff -r -U1 x176/a/sandbox/t1/snap/02-claude-add-user-again/_files-changed-since-start.txt x176/a/sandbox/t1/snap/03-claude-add-project/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/02-claude-add-user-again/_files-changed-since-start.txt	2026-12-25 22:27:56.273913300 +0100
++++ x176/a/sandbox/t1/snap/03-claude-add-project/_files-changed-since-start.txt	2026-12-25 22:28:00.297100200 +0100
+@@ -3,2 +3,4 @@
+ ./out-c2-add-user-again.txt
++./out-c3-add-project.txt
++./project/.mcp.json
+ ./runlog.txt
+diff -r -U1 x176/a/sandbox/t1/snap/02-claude-add-user-again/_tree.txt x176/a/sandbox/t1/snap/03-claude-add-project/_tree.txt
+--- x176/a/sandbox/t1/snap/02-claude-add-user-again/_tree.txt	2026-12-25 22:27:56.476841300 +0100
++++ x176/a/sandbox/t1/snap/03-claude-add-project/_tree.txt	2026-12-25 22:28:00.870450600 +0100
+@@ -5,2 +5,3 @@
+ ./out-c2-add-user-again.txt
++./out-c3-add-project.txt
+ ./project
+diff -r -U1 x176/a/sandbox/t1/snap/02-claude-add-user-again/project_.mcp.json x176/a/sandbox/t1/snap/03-claude-add-project/project_.mcp.json
+--- x176/a/sandbox/t1/snap/02-claude-add-user-again/project_.mcp.json	2026-12-25 22:27:55.737805800 +0100
++++ x176/a/sandbox/t1/snap/03-claude-add-project/project_.mcp.json	2026-12-25 22:27:58.714911600 +0100
+@@ -4,5 +4,14 @@
+       "command": "npx",
+-      "args": ["-y", "@example/teammate-mcp"]
++      "args": [
++        "-y",
++        "@example/teammate-mcp"
++      ]
++    },
++    "browserai": {
++      "type": "stdio",
++      "command": "${LOCALAPPDATA}/BrowserAI.app/current/BrowserAI.Server.exe",
++      "args": [],
++      "env": {}
+     }
+   }
+-}
++}
+\ No newline at end of file
+
+=== 03-claude-add-project -> 04-claude-remove-project
+diff -r -U1 x176/a/sandbox/t1/snap/03-claude-add-project/_files-changed-since-start.txt x176/a/sandbox/t1/snap/04-claude-remove-project/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/03-claude-add-project/_files-changed-since-start.txt	2026-12-25 22:28:00.297100200 +0100
++++ x176/a/sandbox/t1/snap/04-claude-remove-project/_files-changed-since-start.txt	2026-12-25 22:28:15.495162900 +0100
+@@ -4,2 +4,4 @@
+ ./out-c3-add-project.txt
++./out-c3b-add-project-again.txt
++./out-c4-remove-project.txt
+ ./project/.mcp.json
+diff -r -U1 x176/a/sandbox/t1/snap/03-claude-add-project/_tree.txt x176/a/sandbox/t1/snap/04-claude-remove-project/_tree.txt
+--- x176/a/sandbox/t1/snap/03-claude-add-project/_tree.txt	2026-12-25 22:28:00.870450600 +0100
++++ x176/a/sandbox/t1/snap/04-claude-remove-project/_tree.txt	2026-12-25 22:28:17.534540400 +0100
+@@ -6,2 +6,4 @@
+ ./out-c3-add-project.txt
++./out-c3b-add-project-again.txt
++./out-c4-remove-project.txt
+ ./project
+diff -r -U1 x176/a/sandbox/t1/snap/03-claude-add-project/project_.mcp.json x176/a/sandbox/t1/snap/04-claude-remove-project/project_.mcp.json
+--- x176/a/sandbox/t1/snap/03-claude-add-project/project_.mcp.json	2026-12-25 22:27:58.714911600 +0100
++++ x176/a/sandbox/t1/snap/04-claude-remove-project/project_.mcp.json	2026-12-25 22:28:12.314104100 +0100
+@@ -8,8 +8,2 @@
+       ]
+-    },
+-    "browserai": {
+-      "type": "stdio",
+-      "command": "${LOCALAPPDATA}/BrowserAI.app/current/BrowserAI.Server.exe",
+-      "args": [],
+-      "env": {}
+     }
+
+=== 04-claude-remove-project -> 05-claude-remove-user
+diff -r -U1 "x176/a/sandbox/t1/snap/04-claude-remove-project/Zo\303\253_O'Brien_.claude.json" "x176/a/sandbox/t1/snap/05-claude-remove-user/Zo\303\253_O'Brien_.claude.json"
+--- "x176/a/sandbox/t1/snap/04-claude-remove-project/Zo\303\253_O'Brien_.claude.json"	2026-12-25 22:28:09.553230000 +0100
++++ "x176/a/sandbox/t1/snap/05-claude-remove-user/Zo\303\253_O'Brien_.claude.json"	2026-12-25 22:28:24.274716500 +0100
+@@ -17,8 +17,2 @@
+       "env": {}
+-    },
+-    "browserai": {
+-      "type": "stdio",
+-      "command": "<scratch>\\x176\\a\\sandbox\\t1\\Zo<U+00EB> O'Brien\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.Server.exe",
+-      "args": [],
+-      "env": {}
+     }
+diff -r -U1 x176/a/sandbox/t1/snap/04-claude-remove-project/_files-changed-since-start.txt x176/a/sandbox/t1/snap/05-claude-remove-user/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/04-claude-remove-project/_files-changed-since-start.txt	2026-12-25 22:28:15.495162900 +0100
++++ x176/a/sandbox/t1/snap/05-claude-remove-user/_files-changed-since-start.txt	2026-12-25 22:28:30.974972700 +0100
+@@ -6,2 +6,3 @@
+ ./out-c4-remove-project.txt
++./out-c5-remove-user.txt
+ ./project/.mcp.json
+diff -r -U1 x176/a/sandbox/t1/snap/04-claude-remove-project/_tree.txt x176/a/sandbox/t1/snap/05-claude-remove-user/_tree.txt
+--- x176/a/sandbox/t1/snap/04-claude-remove-project/_tree.txt	2026-12-25 22:28:17.534540400 +0100
++++ x176/a/sandbox/t1/snap/05-claude-remove-user/_tree.txt	2026-12-25 22:28:31.711552300 +0100
+@@ -8,2 +8,3 @@
+ ./out-c4-remove-project.txt
++./out-c5-remove-user.txt
+ ./project
+
+=== 05-claude-remove-user -> 11-codex-add-user
+diff -r -U1 "x176/a/sandbox/t1/snap/05-claude-remove-user/Zo\303\253_O'Brien_.codex_config.toml" "x176/a/sandbox/t1/snap/11-codex-add-user/Zo\303\253_O'Brien_.codex_config.toml"
+--- "x176/a/sandbox/t1/snap/05-claude-remove-user/Zo\303\253_O'Brien_.codex_config.toml"	2026-12-25 22:28:25.911354500 +0100
++++ "x176/a/sandbox/t1/snap/11-codex-add-user/Zo\303\253_O'Brien_.codex_config.toml"	2026-12-25 22:28:39.299276400 +0100
+@@ -15 +15,4 @@
+ FOO = "bar"
++
++[mcp_servers.browserai]
++command = '''<scratch>\x176\a\sandbox\t1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe'''
+diff -r -U1 x176/a/sandbox/t1/snap/05-claude-remove-user/_files-changed-since-start.txt x176/a/sandbox/t1/snap/11-codex-add-user/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/05-claude-remove-user/_files-changed-since-start.txt	2026-12-25 22:28:30.974972700 +0100
++++ x176/a/sandbox/t1/snap/11-codex-add-user/_files-changed-since-start.txt	2026-12-25 22:28:39.888114900 +0100
+@@ -7,2 +7,5 @@
+ ./out-c5-remove-user.txt
++./out-c6-remove-user-again.txt
++./out-x0-version.txt
++./out-x1-add-user.txt
+ ./project/.mcp.json
+@@ -10,2 +13,3 @@
+ ./Zo<U+00EB> O'Brien/.claude.json
++./Zo<U+00EB> O'Brien/.codex/config.toml
+ ./Zo<U+00EB> O'Brien/backups/.claude.json.backup.1798234070693
+diff -r -U1 x176/a/sandbox/t1/snap/05-claude-remove-user/_tree.txt x176/a/sandbox/t1/snap/11-codex-add-user/_tree.txt
+--- x176/a/sandbox/t1/snap/05-claude-remove-user/_tree.txt	2026-12-25 22:28:31.711552300 +0100
++++ x176/a/sandbox/t1/snap/11-codex-add-user/_tree.txt	2026-12-25 22:28:40.483156800 +0100
+@@ -9,2 +9,5 @@
+ ./out-c5-remove-user.txt
++./out-c6-remove-user-again.txt
++./out-x0-version.txt
++./out-x1-add-user.txt
+ ./project
+@@ -19,2 +22,4 @@
+ ./Zo<U+00EB> O'Brien/.codex/config.toml
++./Zo<U+00EB> O'Brien/.codex/tmp
++./Zo<U+00EB> O'Brien/.codex/tmp/arg0-windows
+ ./Zo<U+00EB> O'Brien/AppData
+
+=== 11-codex-add-user -> 12-codex-add-user-again
+diff -r -U1 x176/a/sandbox/t1/snap/11-codex-add-user/_files-changed-since-start.txt x176/a/sandbox/t1/snap/12-codex-add-user-again/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/11-codex-add-user/_files-changed-since-start.txt	2026-12-25 22:28:39.888114900 +0100
++++ x176/a/sandbox/t1/snap/12-codex-add-user-again/_files-changed-since-start.txt	2026-12-25 22:28:42.639739800 +0100
+@@ -10,2 +10,3 @@
+ ./out-x1-add-user.txt
++./out-x2-add-user-again.txt
+ ./project/.mcp.json
+diff -r -U1 x176/a/sandbox/t1/snap/11-codex-add-user/_tree.txt x176/a/sandbox/t1/snap/12-codex-add-user-again/_tree.txt
+--- x176/a/sandbox/t1/snap/11-codex-add-user/_tree.txt	2026-12-25 22:28:40.483156800 +0100
++++ x176/a/sandbox/t1/snap/12-codex-add-user-again/_tree.txt	2026-12-25 22:28:42.837419200 +0100
+@@ -12,2 +12,3 @@
+ ./out-x1-add-user.txt
++./out-x2-add-user-again.txt
+ ./project
+
+=== 12-codex-add-user-again -> 13-codex-add-project
+diff -r -U1 x176/a/sandbox/t1/snap/12-codex-add-user-again/_files-changed-since-start.txt x176/a/sandbox/t1/snap/13-codex-add-project/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/12-codex-add-user-again/_files-changed-since-start.txt	2026-12-25 22:28:42.639739800 +0100
++++ x176/a/sandbox/t1/snap/13-codex-add-project/_files-changed-since-start.txt	2026-12-25 22:28:47.400273500 +0100
+@@ -11,2 +11,6 @@
+ ./out-x2-add-user-again.txt
++./out-x3-list-json.txt
++./out-x4-get-json.txt
++./out-x5-add-project.txt
++./project/.codex/config.toml
+ ./project/.mcp.json
+diff -r -U1 x176/a/sandbox/t1/snap/12-codex-add-user-again/_tree.txt x176/a/sandbox/t1/snap/13-codex-add-project/_tree.txt
+--- x176/a/sandbox/t1/snap/12-codex-add-user-again/_tree.txt	2026-12-25 22:28:42.837419200 +0100
++++ x176/a/sandbox/t1/snap/13-codex-add-project/_tree.txt	2026-12-25 22:28:47.567216900 +0100
+@@ -13,2 +13,5 @@
+ ./out-x2-add-user-again.txt
++./out-x3-list-json.txt
++./out-x4-get-json.txt
++./out-x5-add-project.txt
+ ./project
+@@ -16,2 +19,4 @@
+ ./project/.codex/config.toml
++./project/.codex/tmp
++./project/.codex/tmp/arg0-windows
+ ./project/.mcp.json
+diff -r -U1 x176/a/sandbox/t1/snap/12-codex-add-user-again/project_.codex_config.toml x176/a/sandbox/t1/snap/13-codex-add-project/project_.codex_config.toml
+--- x176/a/sandbox/t1/snap/12-codex-add-user-again/project_.codex_config.toml	2026-12-25 22:28:42.461189100 +0100
++++ x176/a/sandbox/t1/snap/13-codex-add-project/project_.codex_config.toml	2026-12-25 22:28:46.840993600 +0100
+@@ -4 +4,4 @@
+ args = ["-y", "@example/teammate-mcp"]
++
++[mcp_servers.browserai]
++command = "BrowserAI.Server.exe"
+
+=== 13-codex-add-project -> 14-codex-remove-project
+diff -r -U1 x176/a/sandbox/t1/snap/13-codex-add-project/_files-changed-since-start.txt x176/a/sandbox/t1/snap/14-codex-remove-project/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/13-codex-add-project/_files-changed-since-start.txt	2026-12-25 22:28:47.400273500 +0100
++++ x176/a/sandbox/t1/snap/14-codex-remove-project/_files-changed-since-start.txt	2026-12-25 22:28:53.567365400 +0100
+@@ -14,2 +14,4 @@
+ ./out-x5-add-project.txt
++./out-x6-list-project.txt
++./out-x7-remove-project.txt
+ ./project/.codex/config.toml
+diff -r -U1 x176/a/sandbox/t1/snap/13-codex-add-project/_tree.txt x176/a/sandbox/t1/snap/14-codex-remove-project/_tree.txt
+--- x176/a/sandbox/t1/snap/13-codex-add-project/_tree.txt	2026-12-25 22:28:47.567216900 +0100
++++ x176/a/sandbox/t1/snap/14-codex-remove-project/_tree.txt	2026-12-25 22:28:53.914572500 +0100
+@@ -16,2 +16,4 @@
+ ./out-x5-add-project.txt
++./out-x6-list-project.txt
++./out-x7-remove-project.txt
+ ./project
+diff -r -U1 x176/a/sandbox/t1/snap/13-codex-add-project/project_.codex_config.toml x176/a/sandbox/t1/snap/14-codex-remove-project/project_.codex_config.toml
+--- x176/a/sandbox/t1/snap/13-codex-add-project/project_.codex_config.toml	2026-12-25 22:28:46.840993600 +0100
++++ x176/a/sandbox/t1/snap/14-codex-remove-project/project_.codex_config.toml	2026-12-25 22:28:53.385548000 +0100
+@@ -4,4 +4 @@
+ args = ["-y", "@example/teammate-mcp"]
+-
+-[mcp_servers.browserai]
+-command = "BrowserAI.Server.exe"
+
+=== 14-codex-remove-project -> 15-codex-remove-user
+diff -r -U1 "x176/a/sandbox/t1/snap/14-codex-remove-project/Zo\303\253_O'Brien_.codex_config.toml" "x176/a/sandbox/t1/snap/15-codex-remove-user/Zo\303\253_O'Brien_.codex_config.toml"
+--- "x176/a/sandbox/t1/snap/14-codex-remove-project/Zo\303\253_O'Brien_.codex_config.toml"	2026-12-25 22:28:52.464470400 +0100
++++ "x176/a/sandbox/t1/snap/15-codex-remove-user/Zo\303\253_O'Brien_.codex_config.toml"	2026-12-25 22:28:57.674425700 +0100
+@@ -15,4 +15 @@
+ FOO = "bar"
+-
+-[mcp_servers.browserai]
+-command = '''<scratch>\x176\a\sandbox\t1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe'''
+diff -r -U1 x176/a/sandbox/t1/snap/14-codex-remove-project/_files-changed-since-start.txt x176/a/sandbox/t1/snap/15-codex-remove-user/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/14-codex-remove-project/_files-changed-since-start.txt	2026-12-25 22:28:53.567365400 +0100
++++ x176/a/sandbox/t1/snap/15-codex-remove-user/_files-changed-since-start.txt	2026-12-25 22:28:59.693028800 +0100
+@@ -16,2 +16,3 @@
+ ./out-x7-remove-project.txt
++./out-x8-remove-user.txt
+ ./project/.codex/config.toml
+diff -r -U1 x176/a/sandbox/t1/snap/14-codex-remove-project/_tree.txt x176/a/sandbox/t1/snap/15-codex-remove-user/_tree.txt
+--- x176/a/sandbox/t1/snap/14-codex-remove-project/_tree.txt	2026-12-25 22:28:53.914572500 +0100
++++ x176/a/sandbox/t1/snap/15-codex-remove-user/_tree.txt	2026-12-25 22:29:00.016122800 +0100
+@@ -18,2 +18,3 @@
+ ./out-x7-remove-project.txt
++./out-x8-remove-user.txt
+ ./project
+
+=== 15-codex-remove-user -> 20-claude-add-over-unparseable
+diff -r -U1 "x176/a/sandbox/t1/snap/15-codex-remove-user/Zo\303\253_O'Brien_.claude.json" "x176/a/sandbox/t1/snap/20-claude-add-over-unparseable/Zo\303\253_O'Brien_.claude.json"
+--- "x176/a/sandbox/t1/snap/15-codex-remove-user/Zo\303\253_O'Brien_.claude.json"	2026-12-25 22:28:55.945056900 +0100
++++ "x176/a/sandbox/t1/snap/20-claude-add-over-unparseable/Zo\303\253_O'Brien_.claude.json"	2026-12-25 22:29:04.072969300 +0100
+@@ -1,27 +1 @@
+-{
+-  "numStartups": 42,
+-  "installMethod": "native",
+-  "projects": {
+-    "C:/work/demo": {
+-      "allowedTools": [],
+-      "mcpServers": {}
+-    }
+-  },
+-  "mcpServers": {
+-    "other": {
+-      "type": "stdio",
+-      "command": "C:\\Tools\\other\\other-mcp.exe",
+-      "args": [
+-        "--flag"
+-      ],
+-      "env": {}
+-    }
+-  },
+-  "userID": "seed",
+-  "firstStartTime": "2026-12-25T21:27:50.593Z",
+-  "firstStartVersion": "2.1.358",
+-  "machineID": "<cut>",
+-  "seenNotifications": {},
+-  "hasResetAutoModeOptInForDefaultOffer": true,
+-  "migrationVersion": 15
+-}
+\ No newline at end of file
++{ "mcpServers": { "other": { "command": "x" }, }
+\ No newline at end of file
+diff -r -U1 x176/a/sandbox/t1/snap/15-codex-remove-user/_files-changed-since-start.txt x176/a/sandbox/t1/snap/20-claude-add-over-unparseable/_files-changed-since-start.txt
+--- x176/a/sandbox/t1/snap/15-codex-remove-user/_files-changed-since-start.txt	2026-12-25 22:28:59.693028800 +0100
++++ x176/a/sandbox/t1/snap/20-claude-add-over-unparseable/_files-changed-since-start.txt	2026-12-25 22:29:06.196497200 +0100
+@@ -1 +1,2 @@
++./before-corrupt.json
+ ./out-c0-version.txt
+@@ -8,2 +9,3 @@
+ ./out-c6-remove-user-again.txt
++./out-c7-add-over-unparseable.txt
+ ./out-x0-version.txt
+@@ -17,2 +19,3 @@
+ ./out-x8-remove-user.txt
++./out-x9-remove-user-again.txt
+ ./project/.codex/config.toml
+@@ -23,2 +26,3 @@
+ ./Zo<U+00EB> O'Brien/backups/.claude.json.backup.1798234070693
++./Zo<U+00EB> O'Brien/backups/.claude.json.corrupted.1798234142859
+ ./Zo<U+00EB> O'Brien/settings.json
+diff -r -U1 x176/a/sandbox/t1/snap/15-codex-remove-user/_tree.txt x176/a/sandbox/t1/snap/20-claude-add-over-unparseable/_tree.txt
+--- x176/a/sandbox/t1/snap/15-codex-remove-user/_tree.txt	2026-12-25 22:29:00.016122800 +0100
++++ x176/a/sandbox/t1/snap/20-claude-add-over-unparseable/_tree.txt	2026-12-25 22:29:06.340075000 +0100
+@@ -2,2 +2,3 @@
+ ./.t0
++./before-corrupt.json
+ ./out-c0-version.txt
+@@ -10,2 +11,3 @@

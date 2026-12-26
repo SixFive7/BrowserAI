@@ -1,0 +1,22 @@
+83: @playwright/mcp 0.0.83, playwright-core 1.64.0-alpha-1790635538000, coreBundle.js sha256 cd6730be1bbcff00771a0fc1390f200306d28428ce68e305420ca623cb39cdeb
+85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+83: 
+  9505: var import_dns, import_http, import_http2, import_https, import_net, HttpsProxyAgent, SocksProxyAgent, getProxyForUrl, NET_DEFAULT_TIMEOUT, dualStackLookup, happyEyeballsOptions;
+  9519: NET_DEFAULT_TIMEOUT = 3e4;
+  11346: NET_DEFAULT_TIMEOUT: () => NET_DEFAULT_TIMEOUT,
+  34928: const downloadSocketTimeout = +(downloadSocketTimeoutEnv || "0") || NET_DEFAULT_TIMEOUT;
+  34927: const downloadSocketTimeoutEnv = getFromENV("PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT");
+85: 
+  9942: var import_dns, import_http, import_http2, import_https, import_net, HttpsProxyAgent, SocksProxyAgent, getProxyForUrl, NET_DEFAULT_TIMEOUT, dualStackLookup, happyEyeballsOptions;
+  9956: NET_DEFAULT_TIMEOUT = 3e4;
+  11788: NET_DEFAULT_TIMEOUT: () => NET_DEFAULT_TIMEOUT,
+  35449: const downloadSocketTimeout = +(downloadSocketTimeoutEnv || "0") || NET_DEFAULT_TIMEOUT;
+  35448: const downloadSocketTimeoutEnv = getFromENV("PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT");
+88: 
+  10037: var import_dns, import_http, import_http2, import_https, import_net, HttpsProxyAgent, SocksProxyAgent, getProxyForUrl, NET_DEFAULT_TIMEOUT, dualStackLookup, happyEyeballsOptions;
+  10051: NET_DEFAULT_TIMEOUT = 3e4;
+  11937: NET_DEFAULT_TIMEOUT: () => NET_DEFAULT_TIMEOUT,
+  36017: const downloadSocketTimeout = +(downloadSocketTimeoutEnv || "0") || NET_DEFAULT_TIMEOUT;
+  36016: const downloadSocketTimeoutEnv = getFromENV("PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT");

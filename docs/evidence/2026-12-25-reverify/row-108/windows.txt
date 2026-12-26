@@ -1,0 +1,52 @@
+2026-12-25T21:45:40.462Z DESKTOP WinSta0\BrowserAI-behave-recheck-row108-cc648308484e45d48009cfaf827fbae8
+2026-12-25T21:45:40.785Z HOOK error=''
+2026-12-25T21:45:40.861Z START pid=70900 app=C:/Source/SixFive7/BrowserAI/.work/wt/recheck/payload/node/node.exe cmd="C:/Source/SixFive7/BrowserAI/.work/wt/recheck/payload/node/node.exe" "C:/Source/SixFive7/BrowserAI/.work/round-20261225/recheck/out/C/rig/row108.cjs" "C:/Source/SixFive7/BrowserAI/.work/round-20261225/recheck/out/C/run/row108"
+2026-12-25T21:45:42.946Z PRIVATE pids=12 windows=2 pid=10692 hwnd=0x540788 class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=10692 hwnd=0xed12e0 class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T21:45:53.639Z PRIVATE pids=4 windows=0 
+2026-12-25T21:46:05.311Z PRIVATE pids=14 windows=3 pid=52836 hwnd=0x14705b8 class=Static rect=1732,1008,2123,1160 title= | pid=52836 hwnd=0x17079c class=UAC_InputIndicatorOverlayWnd rect=0,0,0,0 title= | pid=52836 hwnd=0x6906b0 class=#32770 rect=1725,1008,2130,1167 title=Firefox
+2026-12-25T21:46:05.831Z PRIVATE pids=14 windows=3 pid=52836 hwnd=0x17079c class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=52836 hwnd=0x5014c6 class=UAC Input Indicator rect=3742,2062,3792,2112 title= | pid=52836 hwnd=0x6906b0 class=#32770 rect=1725,1008,2130,1167 title=Firefox
+2026-12-25T21:49:00.777Z PRIVATE pids=12 windows=0 
+2026-12-25T21:49:06.133Z EVENTS 1 | create | chrome.exe | ANIMATION_TIMER_HWND
+2026-12-25T21:49:06.154Z EVENTS 1 | create | chrome.exe | Base_PowerMessageWindow
+2026-12-25T21:49:06.173Z EVENTS 4 | create | chrome.exe | Chrome_MessageWindow
+2026-12-25T21:49:06.193Z EVENTS 3 | create | chrome.exe | Chrome_WidgetWin_0
+2026-12-25T21:49:06.214Z EVENTS 1 | create | chrome.exe | Chrome_WidgetWin_1
+2026-12-25T21:49:06.235Z EVENTS 2 | create | chrome.exe | CiceroUIWndFrame
+2026-12-25T21:49:06.256Z EVENTS 1 | create | chrome.exe | CicLoaderWndClass
+2026-12-25T21:49:06.275Z EVENTS 2 | create | chrome.exe | CicMarshalWndClass
+2026-12-25T21:49:06.296Z EVENTS 1 | create | chrome.exe | crashpad_SessionEndWatcher
+2026-12-25T21:49:06.317Z EVENTS 3 | create | chrome.exe | IME
+2026-12-25T21:49:06.338Z EVENTS 1 | create | chrome.exe | Input Switch Message Worker Window
+2026-12-25T21:49:06.361Z EVENTS 6 | create | chrome.exe | OleMainThreadWndClass
+2026-12-25T21:49:06.380Z EVENTS 1 | create | chrome.exe | SystemUserAdapterWindowClass
+2026-12-25T21:49:06.398Z EVENTS 1 | create | chrome.exe | Touch Tooltip Window
+2026-12-25T21:49:06.416Z EVENTS 1 | create | chrome.exe | UAC Input Indicator
+2026-12-25T21:49:06.435Z EVENTS 1 | create | chrome.exe | UAC_InputIndicatorOverlayWnd
+2026-12-25T21:49:06.454Z EVENTS 1 | create | firefox.exe | #32770
+2026-12-25T21:49:06.472Z EVENTS 1 | create | firefox.exe | ANIMATION_TIMER_HWND
+2026-12-25T21:49:06.496Z EVENTS 1 | create | firefox.exe | Chrome_MessagePumpWindow
+2026-12-25T21:49:06.524Z EVENTS 2 | create | firefox.exe | CiceroUIWndFrame
+2026-12-25T21:49:06.549Z EVENTS 1 | create | firefox.exe | CicLoaderWndClass
+2026-12-25T21:49:06.574Z EVENTS 2 | create | firefox.exe | CicMarshalWndClass
+2026-12-25T21:49:06.600Z EVENTS 3 | create | firefox.exe | IME
+2026-12-25T21:49:06.624Z EVENTS 1 | create | firefox.exe | Input Switch Message Worker Window
+2026-12-25T21:49:06.649Z EVENTS 1 | create | firefox.exe | Mozilla_firefox-default_C:\Source\SixFive7\BrowserAI\.work\roun*\recheck\out\C\run\row108\firefox\profile_RemoteWindow
+2026-12-25T21:49:06.671Z EVENTS 1 | create | firefox.exe | MSCTFIME UI
+2026-12-25T21:49:06.693Z EVENTS 2 | create | firefox.exe | nsAppShell:EventWindowClass
+2026-12-25T21:49:06.713Z EVENTS 2 | create | firefox.exe | OleMainThreadWndClass
+2026-12-25T21:49:06.733Z EVENTS 1 | create | firefox.exe | Static
+2026-12-25T21:49:06.751Z EVENTS 1 | create | firefox.exe | SystemUserAdapterWindowClass
+2026-12-25T21:49:06.770Z EVENTS 1 | create | firefox.exe | Touch Tooltip Window
+2026-12-25T21:49:06.788Z EVENTS 1 | create | firefox.exe | UAC Input Indicator
+2026-12-25T21:49:06.806Z EVENTS 1 | create | firefox.exe | UAC_InputIndicatorOverlayWnd
+2026-12-25T21:49:06.823Z EVENTS 8 | create | pwsh.exe | OleMainThreadWndClass
+2026-12-25T21:49:06.842Z EVENTS 1 | foreground | firefox.exe | #32770
+2026-12-25T21:49:06.859Z EVENTS 1 | show | chrome.exe | UAC Input Indicator
+2026-12-25T21:49:06.877Z EVENTS 1 | show | chrome.exe | UAC_InputIndicatorOverlayWnd
+2026-12-25T21:49:06.895Z EVENTS 1 | show | firefox.exe | #32770
+2026-12-25T21:49:06.913Z EVENTS 1 | show | firefox.exe | Static
+2026-12-25T21:49:06.932Z EVENTS 1 | show | firefox.exe | UAC Input Indicator
+2026-12-25T21:49:06.951Z EVENTS 1 | show | firefox.exe | UAC_InputIndicatorOverlayWnd
+2026-12-25T21:49:06.991Z UNSHOWN top-level windows seen without WS_VISIBLE by the poll: 24; 6 IME; 4 CiceroUIWndFrame; 3 Chrome_WidgetWin_0; 2 CicLoaderWndClass; 2 Touch Tooltip Window; 2 UAC Input Indicator; 1 Base_PowerMessageWindow; 1 Chrome_WidgetWin_1; 1 crashpad_SessionEndWatcher; 1 Mozilla_firefox-default_C:\Source\SixFive7\BrowserAI\.work\round-20261225\recheck\out\C\run\row108\firefox\profile_RemoteWindow; 1 MSCTFIME UI
+2026-12-25T21:49:07.008Z SUMMARY exit=0 ticks=404 maxJobPids=17 ticksWithPrivateWindows=366 leaked=False
+2026-12-25T21:49:07.029Z END processes still in the job before it closed: 0

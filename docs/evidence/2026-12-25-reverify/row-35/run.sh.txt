@@ -1,0 +1,27 @@
+#!/bin/bash
+# rows 35 and 232
+export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+F="-p:UseSharedCompilation=false -nodeReuse:false -v:minimal --nologo"
+q() { grep -E 'NU[0-9]{4}|error|warn|Warning|Restored|up-to-date' | sort -u | sed 's/^/   /' ; }
+r() { local w=$1; shift; echo "== $w"; echo "\$ dotnet restore $*"; dotnet restore "$@" -p:UseSharedCompilation=false -nodeReuse:false > last.log 2>&1; echo "   exit $?"; q < last.log; }
+echo "SDK $(dotnet --version)"; echo "NuGet $(dotnet nuget --version | tail -1)"
+for v in 1.0.0 1.1.0; do dotnet pack dep/Probe.Dep.csproj -c Release -p:Version=$v -o packed $F > pack.log 2>&1 || cat pack.log; done
+rm -f feed/*.nupkg implicit/feed/*.nupkg consumer/packages.lock.json implicit/packages.lock.json
+echo; echo "#### ROW 35"
+cp packed/Probe.Dep.1.0.0.nupkg feed/
+r "A: the feed holds 1.0.0, plain restore writes the lock" consumer/Consumer.csproj; uv run --no-project python -I lock.py consumer/packages.lock.json
+cp packed/Probe.Dep.1.1.0.nupkg feed/
+r "B: 1.1.0 is on the feed, one-step locked restore" consumer/Consumer.csproj --locked-mode; uv run --no-project python -I lock.py consumer/packages.lock.json
+r "B2: 1.1.0 is on the feed, plain restore with the lock present" consumer/Consumer.csproj; uv run --no-project python -I lock.py consumer/packages.lock.json
+r "D: both flags at once" consumer/Consumer.csproj --locked-mode --force-evaluate; uv run --no-project python -I lock.py consumer/packages.lock.json
+echo "   (the lock is put back to 1.0.0 for C)"; rm consumer/packages.lock.json; rm feed/Probe.Dep.1.1.0.nupkg; r "A again" consumer/Consumer.csproj; cp packed/Probe.Dep.1.1.0.nupkg feed/
+r "C: --force-evaluate" consumer/Consumer.csproj --force-evaluate; uv run --no-project python -I lock.py consumer/packages.lock.json
+r "C2: then the locked verify" consumer/Consumer.csproj --locked-mode; uv run --no-project python -I lock.py consumer/packages.lock.json
+echo; echo "#### ROW 232"
+cp packed/Probe.Dep.1.0.0.nupkg implicit/feed/
+r "1: implicit packages asked for as SDK 11.0.100 does, feed holds 1.0.0" implicit/Implicit.csproj -p:OldSdk=true; uv run --no-project python -I lock.py implicit/packages.lock.json
+cp packed/Probe.Dep.1.1.0.nupkg implicit/feed/
+r "2 (control): the same request, 1.1.0 on the feed: the lock is used" implicit/Implicit.csproj -p:OldSdk=true; uv run --no-project python -I lock.py implicit/packages.lock.json
+cp implicit/packages.lock.json implicit/lock.old.json
+r "3: locked mode under SDK 11.0.101's own request" implicit/Implicit.csproj --locked-mode; uv run --no-project python -I lock.py implicit/packages.lock.json
+r "4: plain restore under SDK 11.0.101's own request" implicit/Implicit.csproj; uv run --no-project python -I lock.py implicit/packages.lock.json

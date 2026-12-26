@@ -1,0 +1,62 @@
+# corrupt.sh: a .claude.json that is not JSON, then an empty one, then one with a byte order mark
+[k1-add] rc=1 ms=1432 :: claude mcp add browserai --scope user -- <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe
+[k2-remove] rc=1 ms=993 :: claude mcp remove other --scope user
+[k3-list] rc=1 ms=1006 :: claude mcp list
+[k4-get] rc=1 ms=985 :: claude mcp get other
+[k5-addproject] rc=1 ms=929 :: claude mcp add browserai --scope project -- BrowserAI.exe
+[k6-add-empty] rc=0 ms=619 :: claude mcp add browserai --scope user -- <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe
+[k7-add-bom] rc=0 ms=634 :: claude mcp add browserai --scope user -- <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe
+
+== out-k1-add.txt
+
+Claude configuration file at <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json is corrupted: JSON Parse error: Property name must be a string literal
+The corrupted file has been backed up to: <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\backups\.claude.json.corrupted.1798234251816
+
+Configuration error in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json: JSON Parse error: Property name must be a string literal
+No backup of this file was found.
+Fix the JSON in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json, or move the file aside to start with default settings.
+
+== out-k2-remove.txt
+
+Claude configuration file at <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json is corrupted: JSON Parse error: Property name must be a string literal
+The corrupted file has already been backed up.
+
+Configuration error in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json: JSON Parse error: Property name must be a string literal
+No backup of this file was found.
+Fix the JSON in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json, or move the file aside to start with default settings.
+
+== out-k3-list.txt
+
+Claude configuration file at <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json is corrupted: JSON Parse error: Property name must be a string literal
+The corrupted file has already been backed up.
+
+Configuration error in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json: JSON Parse error: Property name must be a string literal
+No backup of this file was found.
+Fix the JSON in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json, or move the file aside to start with default settings.
+
+== out-k4-get.txt
+
+Claude configuration file at <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json is corrupted: JSON Parse error: Property name must be a string literal
+The corrupted file has already been backed up.
+
+Configuration error in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json: JSON Parse error: Property name must be a string literal
+No backup of this file was found.
+Fix the JSON in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json, or move the file aside to start with default settings.
+
+== out-k5-addproject.txt
+
+Claude configuration file at <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json is corrupted: JSON Parse error: Property name must be a string literal
+The corrupted file has already been backed up.
+
+Configuration error in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json: JSON Parse error: Property name must be a string literal
+No backup of this file was found.
+Fix the JSON in <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json, or move the file aside to start with default settings.
+
+== out-k6-add-empty.txt
+Claude configuration file at <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json was empty and no backup holds anything: starting with defaults.
+Added stdio MCP server browserai with command: <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe to user config
+File modified: <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json
+
+== out-k7-add-bom.txt
+Added stdio MCP server browserai with command: <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe to user config
+File modified: <scratch>\x176\a\sandbox\c1\Zo<U+00EB> O'Brien\.claude.json

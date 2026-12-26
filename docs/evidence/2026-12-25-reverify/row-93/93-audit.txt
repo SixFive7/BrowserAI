@@ -1,0 +1,33 @@
+declarations under src that carry [LibraryImport] or [DllImport]: 141
+of them without SetLastError = true: 55
+  Module 22 Initialize, LibVersion, ErrorString, OpenV2, CloseV2, ErrorMessage, BusyTimeout, Exec, LastInsertRowId, Changes, PrepareV2, Step, FinalizeStatement, BindText, BindBlob, BindInt64, BindNull, ColumnType, ColumnInt64, ColumnText, ColumnBlob, ColumnBytes
+  combase.dll 5 RoActivateInstance, RoGetActivationFactory, WindowsCreateString, WindowsGetStringRawBuffer, WindowsDeleteString
+  kernel32.dll 6 DeleteProcThreadAttributeList, GetCurrentProcess, GetCurrentProcess, GetCurrentProcess, GetDriveTypeW, GetTickCount
+  ntdll.dll 2 NtQueryInformationProcess, NtQueryInformationProcess
+  ole32.dll 7 CoInitializeEx, CoUninitialize, CoCreateInstance, CoRegisterClassObject, CoRevokeClassObject, CoIncrementMTAUsage, CoDecrementMTAUsage
+  rstrtmgr.dll 4 RmStartSession, RmRegisterResources, RmGetList, RmEndSession
+  shell32.dll 1 GetCurrentProcessExplicitAppUserModelID
+  user32.dll 8 GetForegroundWindow, GetLastInputInfo, GetWindowTextLengthW, GetWindowTextW, InternalGetWindowText, GetWindowThreadProcessId, DispatchMessageW, DefWindowProcW
+per file, all / without:
+   src/BrowserAI.App/Interop/ShellInterop.cs 1 0
+   src/BrowserAI.Core/Interop/BrowserProcesses.cs 10 0
+   src/BrowserAI.Core/Interop/EnvironmentBroadcast.cs 1 0
+   src/BrowserAI.Core/Interop/JobLauncher.cs 11 1
+   src/BrowserAI.Core/Interop/JobObject.cs 9 0
+   src/BrowserAI.Core/Interop/LaunchedProcess.cs 3 0
+   src/BrowserAI.Core/Interop/NamedPipes.cs 17 1
+   src/BrowserAI.Core/Interop/NativeFile.cs 2 0
+   src/BrowserAI.Core/Interop/ProcessLiveness.cs 7 3
+   src/BrowserAI.Core/Interop/ProcessUsage.cs 9 1
+   src/BrowserAI.Core/Interop/TaskScheduler.cs 3 3
+   src/BrowserAI.Core/Interop/Toasts.cs 10 10
+   src/BrowserAI.Core/Interop/UserPrompt.cs 1 0
+   src/BrowserAI.Core/Interop/VolumeIdentity.cs 4 1
+   src/BrowserAI/Interop/ClientLiveness.cs 4 0
+   src/BrowserAI/Interop/CoalescableTimer.cs 3 0
+   src/BrowserAI/Interop/InputActivity.cs 4 3
+   src/BrowserAI/Interop/MessageWindows.cs 5 4
+   src/BrowserAI/Interop/RestartManager.cs 4 4
+   src/BrowserAI/Interop/SessionEndWindow.cs 8 2
+   src/BrowserAI/Interop/StandardInput.cs 3 0
+   src/BrowserAI/Storage/Sqlite.cs 22 22

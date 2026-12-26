@@ -1,0 +1,123 @@
+# Read 2026-12-25: codex-rs/rmcp-client/src/protocol_mode.rs and rmcp_client.rs of openai/codex, at the tags rust-v0.155.0-alpha.9.2, 0.162.1, 0.169.0, 0.178.0-alpha.5 and 0.180.0-alpha.5.1
+
+sha256 of protocol_mode.rs:
+c472aa882c4c66a1d5b1459d4836a1ed507e1c9ecbb86b63b22c7444f0b62cd1 *0.155.0-alpha.9.2/protocol_mode.rs
+c472aa882c4c66a1d5b1459d4836a1ed507e1c9ecbb86b63b22c7444f0b62cd1 *0.162.1/protocol_mode.rs
+97c542a37e5dbe30f735815b0a5c3c3892c8a9e1b5d8e386922d88a12135a06c *0.169.0/protocol_mode.rs
+7a773624837c131c22f3ed00e6af2168d0a91bedfb74a38b28028d8571d9ef0a *0.178.0-alpha.5/protocol_mode.rs
+7a773624837c131c22f3ed00e6af2168d0a91bedfb74a38b28028d8571d9ef0a *0.180.0-alpha.5.1/protocol_mode.rs
+
+lines naming DiscoverLocalStdio per tag (0.155 and 0.162.1 have none):
+0.155.0-alpha.9.2/protocol_mode.rs:0
+0.162.1/protocol_mode.rs:0
+0.169.0/protocol_mode.rs:4
+0.178.0-alpha.5/protocol_mode.rs:4
+0.180.0-alpha.5.1/protocol_mode.rs:4
+
+## protocol_mode.rs at 0.180.0-alpha.5.1, lines 16 to 60
+/// MCP compatibility policy selected once when a Codex session is created.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum McpProtocolMode {
+    /// Preserve the existing MCP initialization and OAuth behavior.
+    #[default]
+    Legacy,
+    /// Allow the MCP 2026-07-28 discovery and request lifecycle.
+    V20260728,
+    /// Probe an eligible local stdio server even when its launch config omits a version.
+    DiscoverLocalStdio,
+}
+
+impl McpProtocolMode {
+    /// Returns the newest protocol version this compatibility policy can use.
+    pub fn preferred_protocol_version(self) -> ProtocolVersion {
+        match self {
+            Self::Legacy => ProtocolVersion::V_2025_06_18,
+            Self::V20260728 | Self::DiscoverLocalStdio => ProtocolVersion::V_2026_07_28,
+        }
+    }
+
+    pub(crate) fn client_lifecycle(self) -> ClientLifecycleMode {
+        match self {
+            Self::Legacy => ClientLifecycleMode::Initialize,
+            Self::V20260728 | Self::DiscoverLocalStdio => ClientLifecycleMode::Auto {
+                preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+                legacy_version: Some(ProtocolVersion::V_2025_06_18),
+            },
+        }
+    }
+
+    /// Selects the stdio handshake from the client policy and the server's declared version.
+    pub fn stdio_mode(self, requested_version: Option<&OsStr>) -> io::Result<Self> {
+        match (self, requested_version) {
+            (Self::Legacy, _) => Ok(Self::Legacy),
+            (Self::DiscoverLocalStdio, None) => Ok(Self::DiscoverLocalStdio),
+            (Self::V20260728, None) => Ok(Self::Legacy),
+            (_, Some(version)) if version == OsStr::new("2026-07-28") => Ok(Self::V20260728),
+            (_, Some(version)) => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "unsupported CODEX_MCP_PROTOCOL_VERSION `{}` for stdio MCP server; expected `2026-07-28`",
+                    version.to_string_lossy()
+                ),
+            )),
+
+## rmcp_client.rs at 0.180.0-alpha.5.1, lines 2089 to 2147: the second start
+        let started = time::Instant::now();
+        let handshake = async {
+            let initial = handshake_timeout(timeout, transport).await;
+            if let Some(reason) = rejection.as_ref().and_then(|error| error.get()) {
+                anyhow::bail!("MCP request hook rejected the message: {reason}");
+            }
+            let mode = if let Some((reply, _)) = discovery.as_mut() {
+                let outcome = reply.try_recv();
+                match &initial {
+                    Ok(Err(error)) => stdio_handshake::restart_mode(error, outcome.ok())?,
+                    Err(_)
+                        if matches!(
+                            outcome,
+                            Ok(DiscoveryOutcome::RetryLegacy)
+                                | Err(tokio::sync::oneshot::error::TryRecvError::Closed)
+                        ) =>
+                    {
+                        Some(McpProtocolMode::Legacy)
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let (Some(mode), Some((_, process))) = (mode, discovery) else {
+                return initial?.map_err(|source| {
+                    let status = match &self.transport_recipe {
+                        TransportRecipe::StreamableHttp { handshake, .. } => {
+                            handshake
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .last_error_status
+                        }
+                        _ => None,
+                    };
+                    HandshakeError { source, status }.into()
+                });
+            };
+            let retry_timeout = if mode == McpProtocolMode::Legacy {
+                timeout
+            } else {
+                // A modern version re-offer stays within the original deadline.
+                timeout.map(|limit| limit.saturating_sub(started.elapsed()))
+            };
+            handshake_timeout(retry_timeout, async {
+                process
+                    .terminate(StdioTermination::Restart)
+                    .await
+                    .context("stop stdio server before handshake restart")?;
+                let fresh = self.launch_stdio_replacement(mode).await?;
+                // A confirmed modern helper doesn't need another legacy probe timer.
+                // Windows can still select initialize if it could not contain the new process.
+                let lifecycle = match fresh.protocol_mode() {
+                    McpProtocolMode::DiscoverLocalStdio => {
+                        rmcp::service::ClientLifecycleMode::Discover {
+                            preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+                        }
+                    }
+                    mode => mode.client_lifecycle(),

@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+//
+// THE LAYOUT ORACLE'S INPUT, AND IT IS DELIBERATELY SHORT.
+//
+// Microsoft.Windows.CsWin32 generates a declaration for every name in this
+// file, from Windows' own metadata. Nothing here is used by the product --
+// BrowserAI hand-writes its interop and the decision not to adopt CsWin32 is
+// recorded in TODO.md. These seven structs exist so InteropLayoutTests can
+// compare the hand-written definitions against Microsoft's, which is the only
+// thing in this repository that checks them against the vendor and not
+// against the last person who read the header.
+//
+// ONLY STRUCTS. No functions: a generated P/Invoke would be a second way to
+// call Windows sitting in the test assembly, and the point of the oracle is to
+// check the declarations we ship, not to provide an alternative to them.
+//
+// AND NOT EVERY STRUCT, SAID HERE AND NOT LEFT TO BE REDISCOVERED.
+// NativeFile.Overlapped is hand-written and checked, but its
+// oracle is System.Threading.NativeOverlapped and not this file: CsWin32
+// refuses the name outright -- `error PInvoke003: This API will not be
+// generated. Use System.Threading.NativeOverlapped instead`, measured
+// 2026-08-24 -- so adding OVERLAPPED below turns the build red instead of
+// producing a comparison. InteropLayoutTests says the same thing where the
+// substitution is made.
+//
+// Adding a name here is cheap; adding one and not asserting on it is how this
+// file becomes a dependency nobody can justify. Every name below is asserted.
+//
+// AND FOUR COM INTERFACES SINCE 2026-09-25, added by addition: the Task
+// Scheduler's ITaskService, ITaskFolder, IRegisteredTask and IRunningTask, which
+// the product declares by hand through [GeneratedComInterface] for the per-user
+// logon task (Q282 a). They are types and not functions, so the rule above holds:
+// nothing here calls them, and InteropLayoutTests reads each one's GUID, its
+// methods' order and their arity by reflection and compares the product's slots
+// with them. VARIANT is NOT here: CsWin32 refuses it in COM interface mode --
+// `error PInvoke003: This API will not be generated. Use object instead of VARIANT
+// when in COM interface mode`, measured 2026-09-25 -- so the hand-written VARIANT's
+// oracle is the framework's own ComVariant, the way OVERLAPPED's is
+// NativeOverlapped.
+//
+// AND LASTINPUTINFO SINCE 2026-10-08, added by addition: the struct the visible-input
+// check (F4 a) hands GetLastInputInfo, which Windows refuses unless cbSize is set,
+// and whose dwTime is the whole of what the check reads.
+//
+// AND WNDCLASSEXW AND MSG SINCE 2026-10-08, added by addition: the class and the
+// message of the background's hidden top-level window, the one window it keeps so
+// that a sign-out, a shutdown and the Task Scheduler's End reach it (S a).
+//
+// AND TWO MORE COM INTERFACES SINCE 2026-10-08, added by addition: the update
+// toast's activator, INotificationActivationCallback, and the class factory COM
+// asks it for, IClassFactory, which the product declares by hand through
+// [GeneratedComInterface] and implements through [GeneratedComClass].
+// ToastInteropTests reads each one's GUID and its methods' order and arity. The
+// Windows Runtime interfaces the toasts call are NOT here: they are not in the
+// metadata CsWin32 reads, and their oracle is the metadata Windows ships in
+// System32\WinMetadata.
+//
+// AND PROCESS_MEMORY_COUNTERS_EX2 AND JOBOBJECT_BASIC_ACCOUNTING_INFORMATION SINCE 2026-10-12,
+// added by addition: what one process uses and what a session's job has used, which the
+// page's CPU and memory read (59 b).
+
+STARTUPINFOW
+STARTUPINFOEXW
+PROCESS_INFORMATION
+SECURITY_ATTRIBUTES
+IO_COUNTERS
+JOBOBJECT_BASIC_LIMIT_INFORMATION
+JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+PROCESS_MEMORY_COUNTERS_EX2
+TOKEN_USER
+LASTINPUTINFO
+WNDCLASSEXW
+MSG
+ITaskService
+ITaskFolder
+IRegisteredTask
+IRunningTask
+INotificationActivationCallback
+IClassFactory
+VARIANT

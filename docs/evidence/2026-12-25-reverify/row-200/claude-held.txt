@@ -1,0 +1,12 @@
+held1-P-r1           starts 0 | tools/list 120 | first request 1124 tool by name | later: 1305 in full, 2446 in full | tools/call 1389 | cancelled 0 | exit 0
+held1-P-r2           starts 0 | tools/list 79 | first request 1006 tool by name | later: 1081 in full, 2181 in full | tools/call 1122 | cancelled 0 | exit 0
+held1-S-r1           starts 0 | tools/list 27 | first request 299 tool by name | later: 336 in full, 1390 in full | tools/call 368 | cancelled 0 | exit 0
+held1-S-r2           starts 0 | tools/list 209 | first request 387 tool by name | later: 426 in full, 1526 in full | tools/call 491 | cancelled 0 | exit 0
+held30-P-r1          starts 0 | tools/list 27 | first request 292 tool by name | later: 340 in full, 30547 in full | tools/call 531 | cancelled 0 | exit 0
+held30-P-r2          starts 0 | tools/list 34 | first request 1071 tool by name | later: 1114 in full, 31175 in full | tools/call 1146 | cancelled 0 | exit 0
+held30-S-r1          starts 0 | tools/list 47 | first request 2277 tool by name | later: 2337 in full, 32495 in full | tools/call 2463 | cancelled 0 | exit 0
+held30-S-r2          starts 0 | tools/list 22 | first request 822 tool by name | later: 899 in full, 30943 in full | tools/call 925 | cancelled 0 | exit 0
+held90-P-r1          starts 0 | tools/list 18 | first request 544 tool by name | later: 593 in full, 90697 in full | tools/call 617 | cancelled 0 | exit 0
+held90-P-r2          starts 0 | tools/list 88 | first request 4197 tool by name | later: 4335 in full, 94508 in full | tools/call 4472 | cancelled 0 | exit 0
+held90-S-r1          starts 0 | tools/list 51 | first request 492 tool by name | later: 592 in full, 90845 in full | tools/call 632 | cancelled 0 | exit 0
+held90-S-r2          starts 0 | tools/list 29 | first request 910 tool by name | later: 1035 in full, 91100 in full | tools/call 1072 | cancelled 0 | exit 0

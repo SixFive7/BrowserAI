@@ -1,0 +1,10 @@
+{"playwrightCore":"1.67.0-alpha-2026-12-17","node":"v26.15.1","seeded":125,"listMs":912.6,"msPerEntry":7.301,"cpuMs":156,"returned":0,"reaped":125,"realBefore":0,"realAfter":0}
+{"playwrightCore":"1.67.0-alpha-2026-12-17","node":"v26.15.1","seeded":250,"listMs":1317.4,"msPerEntry":5.27,"cpuMs":235,"returned":0,"reaped":250,"realBefore":0,"realAfter":0}
+{"playwrightCore":"1.67.0-alpha-2026-12-17","node":"v26.15.1","seeded":500,"listMs":2013.8,"msPerEntry":4.028,"cpuMs":390,"returned":0,"reaped":500,"realBefore":0,"realAfter":0}
+{"playwrightCore":"1.67.0-alpha-2026-12-17","node":"v26.15.1","seeded":1000,"listMs":6600.8,"msPerEntry":6.601,"cpuMs":796,"returned":0,"reaped":1000,"realBefore":0,"realAfter":0}
+{"playwrightCore":"1.67.0-alpha-2026-12-17","node":"v26.15.1","seeded":2000,"listMs":8890.7,"msPerEntry":4.445,"cpuMs":1375,"returned":0,"reaped":2000,"realBefore":0,"realAfter":0}
+{"playwrightCore":"1.67.0-alpha-2026-12-17","node":"v26.15.1","seeded":3762,"listMs":7602.7,"msPerEntry":2.021,"cpuMs":2859,"returned":0,"reaped":3762,"realBefore":0,"realAfter":0}
+control: the same planted registry read by 1.66.0-alpha-2026-11-09, today's node
+{"playwrightCore":"1.66.0-alpha-2026-11-09","node":"v26.15.1","seeded":125,"listMs":902.7,"msPerEntry":7.222,"cpuMs":563,"returned":0,"reaped":125,"realBefore":0,"realAfter":0}
+{"playwrightCore":"1.66.0-alpha-2026-11-09","node":"v26.15.1","seeded":250,"listMs":1493.1,"msPerEntry":5.972,"cpuMs":1204,"returned":0,"reaped":250,"realBefore":0,"realAfter":0}
+{"playwrightCore":"1.66.0-alpha-2026-11-09","node":"v26.15.1","seeded":500,"listMs":5184.3,"msPerEntry":10.369,"cpuMs":3359,"returned":0,"reaped":500,"realBefore":0,"realAfter":0}

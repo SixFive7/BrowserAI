@@ -1,0 +1,100 @@
+// 2026-12-25: rows 13, 14, 20 and 113 of kb/re-verification.md, on the payload's own cli.js.
+// Usage: node rows-13-14-20-113.mjs <run root, must not exist>
+import fs from 'node:fs';
+import path from 'node:path';
+import { Child, serve, sessionConfig, environment, sleep, versions, report } from './lib.mjs';
+
+const root = process.argv[2];
+if (fs.existsSync(root)) throw new Error('the run root exists');
+const dir = (n) => { const d = path.join(root, n); fs.mkdirSync(d, { recursive: true }); return d; };
+const out = { versions, started: new Date().toISOString() };
+
+const PAGE = `<!doctype html><title>rows</title><p>page</p><script>
+localStorage.setItem('ls-key', 'ls-value');
+window.done = new Promise((resolve, reject) => { const q = indexedDB.open('probe-db', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('store');
+  q.onerror = () => reject(q.error);
+  q.onsuccess = () => { const t = q.result.transaction('store', 'readwrite'); t.objectStore('store').put('idb-value', 'idb-key'); t.oncomplete = () => resolve('written'); }; });
+</script>`;
+const site = await serve((req, res) => {
+  res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': ['plain=plain-value; Path=/', 'locked=locked-value; Path=/; HttpOnly'] });
+  res.end(PAGE);
+});
+
+// Row 13: upstream's default capabilities, a cookie a page cannot read.
+out.row13 = {};
+for (const family of ['chromium', 'firefox']) {
+  const run = dir(`row-13-${family}`);
+  const c = await new Child(run, ['--config', sessionConfig(run, family, (f) => { delete f.capabilities; })]).start();
+  const r = { listed: (await c.tools()).map((t) => t.name) };
+  r.count = r.listed.length; r.inDefault = r.listed.includes('browser_run_code_unsafe'); delete r.listed;
+  r.navigate = (await c.call('browser_navigate', { url: site.origin + '/' })).isError;
+  r.pageSees = (await c.call('browser_evaluate', { function: '() => document.cookie' })).text;
+  r.codeSees = (await c.call('browser_run_code_unsafe', { code: 'async (page) => ({ cookies: (await page.context().cookies()).map(c => ({ name: c.name, value: c.value, httpOnly: c.httpOnly })), require: typeof require, process: typeof process, setTimeout: typeof setTimeout, fetch: typeof fetch, Buffer: typeof Buffer })' })).text;
+  r.userAgent = site.log.at(-1)?.ua;
+  await c.call('browser_close'); r.exit = await c.end();
+  out.row13[family] = r;
+}
+
+// Row 14: a storage state of a page that wrote IndexedDB, with upstream's own option as the control.
+out.row14 = {};
+for (const family of ['chromium', 'firefox']) {
+  const run = dir(`row-14-${family}`);
+  const c = await new Child(run, ['--config', sessionConfig(run, family)]).start();
+  await c.call('browser_navigate', { url: site.origin + '/' });
+  const r = { written: (await c.call('browser_evaluate', { function: '() => window.done' })).text };
+  const s = await c.call('browser_storage_state', { filename: path.join(run, 'output', 'state.json') });
+  r.answer = s.text; r.isError = s.isError;
+  const state = JSON.parse(fs.readFileSync(path.join(run, 'output', 'state.json'), 'utf8'));
+  r.toolState = { cookies: state.cookies.map((x) => x.name), origins: state.origins.map((o) => ({ keys: Object.keys(o), localStorage: o.localStorage })), textHasIdbValue: JSON.stringify(state).includes('idb-value') };
+  r.control = (await c.call('browser_run_code_unsafe', { code: 'async (page) => { const s = await page.context().storageState({ indexedDB: true }); return { originKeys: s.origins.map(o => Object.keys(o)), hasIdbValue: JSON.stringify(s).includes("idb-value") }; }' })).text;
+  await c.call('browser_close'); r.exit = await c.end();
+  out.row14[family] = r;
+}
+
+// Row 113: secrets set, the configuration asked for.
+{
+  const run = dir('row-113');
+  const secret = 'sk-live-' + 'made-up-for-this-run-0123456789';
+  const c = await new Child(run, ['--config', sessionConfig(run, 'chromium', (f) => { f.secrets = { MY_TOKEN: secret, COMMON: 'chromium' }; })]).start();
+  const a = await c.call('browser_get_config');
+  out.row113 = {
+    isError: a.isError, valueInFrame: a.raw.includes(secret), replaced: a.text.includes('<secret>MY_TOKEN</secret>'),
+    lines: a.text.split('\n').filter((l) => l.includes('<secret>')),
+    browserNameLine: a.text.split('\n').find((l) => l.includes('browserName')),
+  };
+  // The same call without secrets: the control for the lines above.
+  const run2 = dir('row-113-control');
+  const c2 = await new Child(run2, ['--config', sessionConfig(run2, 'chromium')]).start();
+  const b = await c2.call('browser_get_config');
+  out.row113.control = { anySecretTag: b.text.includes('<secret>'), browserNameLine: b.text.split('\n').find((l) => l.includes('browserName')) };
+  // The over-firing on a page's own text, in a snapshot.
+  const page = await serve((q, s) => { s.writeHead(200, { 'content-type': 'text/html' }); s.end('<title>t</title><p>about chromium and prechromiumpost</p>'); });
+  const n = await c.call('browser_navigate', { url: page.origin + '/' });
+  out.row113.snapshotOfAPage = (await c.call('browser_snapshot')).text.split('\n').filter((l) => /about|secret/.test(l));
+  page.close();
+  await c.call('browser_close');
+  out.row113.exits = [await c.end(), await c2.end()];
+}
+
+// Row 20: what a killed child leaves in the registry, bound and not, and what a clean close leaves.
+out.row20 = [];
+for (const [family, bind, how] of [['chromium', true, 'kill'], ['firefox', true, 'kill'], ['chromium', false, 'kill'], ['firefox', false, 'kill'], ['chromium', true, 'close'], ['firefox', true, 'close'], ['chromium', true, 'close-isolated']]) {
+  const run = dir(`row-20-${family}-${bind ? 'bind' : 'unbound'}-${how}`);
+  const env = environment(run);
+  const c = await new Child(run, ['--config', sessionConfig(run, family, (f) => { if (bind) f.browser.bind = true; if (how === 'close-isolated') { f.browser.isolated = true; delete f.browser.userDataDir; } })], { env }).start();
+  const nav = await c.call('browser_navigate', { url: site.origin + '/' });
+  const registry = env.PWTEST_SERVER_REGISTRY;
+  const list = () => fs.readdirSync(registry, { recursive: true }).map(String);
+  const r = { family, bind, how, navigateError: nav.isError, live: list() };
+  if (how === 'kill') { c.proc.kill(); r.exit = await c.exited; } else { await c.call('browser_close'); r.exit = await c.end(); }
+  await sleep(3000);
+  r.after = list();
+  if (r.after[0]) { const d = JSON.parse(fs.readFileSync(path.join(registry, r.after[0]), 'utf8')); r.descriptorKeys = Object.keys(d); r.title = d.title; }
+  out.row20.push(r);
+}
+site.close();
+out.ended = new Date().toISOString();
+report(path.join(root, 'result.json'), out);
+console.log(JSON.stringify(out, null, 1));
+process.exit(0);

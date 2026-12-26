@@ -1,0 +1,86 @@
+Every step of the six runs, from each run's own result.json (steps not about the wedge left out).
+
+== chromium armedcloseresume run 1: completed, child exited when its stdin ended: True
+  init.serverInfo: {"name": "Playwright", "version": "1.67.0-alpha-2026-12-17"}
+  navigateStart: answered in 1558 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65185/p/start | - Page Title: /p/start | - Console: 1 errors, 0 warnin
+  arm: answered in 519 ms, isError False, paused False ### Result | "armed"
+  closeAsFirstCallAfterArm: NO ANSWER in 10000 ms, isError None, paused None 
+  snapshotInWedge: answered in 73 ms, isError False, paused True ### Page | - Page URL: http://127.0.0.1:65185/p/start | - Page Title: /p/start | - Console: 1 errors, 0 warnin
+  getConfigInWedge: answered in 5 ms, isError False, paused True 
+  tabsNewInWedge: answered in 89 ms, isError False, paused True ### Result | - 0: [/p/start](http://127.0.0.1:65185/p/start) | - 1: (current) [](about:blank) | ### Paused | -
+  secondCloseInWedge: answered in 7 ms, isError False, paused True ### Result | No open tabs. Navigate to a URL to create one. | ### Paused | - Close context at <path> <path> | 
+  snapshotAfterSecondClose: answered in 36 ms, isError False, paused True ### Open tabs | - 0: [/p/start](http://127.0.0.1:65185/p/start) | - 1: (current) [](about:blank) | ### Page | 
+  resumeInWedge: answered in 66 ms, isError False, paused False ### Events | - Current tab was closed: about:blank | - Current tab was closed: http://127.0.0.1:65185/p/start
+  firstCloseAfterResume: answered in 2200 ms, isError False, paused False ### Result | No open tabs. Navigate to a URL to create one.
+  navigateAfter: answered in 729 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65185/p/after-wedge | - Page Title: /p/after-wedge | - Console: 1 erro
+  final.navigate: answered in 78 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65185/p/check-armedcloseresume | - Page Title: /p/check-armedcloseresu
+== chromium armedcloseresume run 2: completed, child exited when its stdin ended: True
+  init.serverInfo: {"name": "Playwright", "version": "1.67.0-alpha-2026-12-17"}
+  navigateStart: answered in 1709 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65246/p/start | - Page Title: /p/start | - Console: 1 errors, 0 warnin
+  arm: answered in 521 ms, isError False, paused False ### Result | "armed"
+  closeAsFirstCallAfterArm: NO ANSWER in 10000 ms, isError None, paused None 
+  snapshotInWedge: answered in 43 ms, isError False, paused True ### Page | - Page URL: http://127.0.0.1:65246/p/start | - Page Title: /p/start | - Console: 1 errors, 0 warnin
+  getConfigInWedge: answered in 6 ms, isError False, paused True 
+  tabsNewInWedge: answered in 116 ms, isError False, paused True ### Result | - 0: [/p/start](http://127.0.0.1:65246/p/start) | - 1: (current) [](about:blank) | ### Paused | -
+  secondCloseInWedge: answered in 8 ms, isError False, paused True ### Result | No open tabs. Navigate to a URL to create one. | ### Paused | - Close context at <path> <path> | 
+  snapshotAfterSecondClose: answered in 51 ms, isError False, paused True ### Open tabs | - 0: [/p/start](http://127.0.0.1:65246/p/start) | - 1: (current) [](about:blank) | ### Page | 
+  resumeInWedge: answered in 74 ms, isError False, paused False ### Events | - Current tab was closed: about:blank | - Current tab was closed: http://127.0.0.1:65246/p/start
+  firstCloseAfterResume: answered in 4751 ms, isError False, paused False ### Result | No open tabs. Navigate to a URL to create one.
+  navigateAfter: answered in 865 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65246/p/after-wedge | - Page Title: /p/after-wedge | - Console: 1 erro
+  final.navigate: answered in 139 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65246/p/check-armedcloseresume | - Page Title: /p/check-armedcloseresu
+== chromium armedcloseresume run 3: completed, child exited when its stdin ended: True
+  init.serverInfo: {"name": "Playwright", "version": "1.67.0-alpha-2026-12-17"}
+  navigateStart: answered in 2491 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:58335/p/start | - Page Title: /p/start | - Console: 1 errors, 0 warnin
+  arm: answered in 519 ms, isError False, paused False ### Result | "armed"
+  closeAsFirstCallAfterArm: NO ANSWER in 10000 ms, isError None, paused None 
+  snapshotInWedge: answered in 127 ms, isError False, paused True ### Page | - Page URL: http://127.0.0.1:58335/p/start | - Page Title: /p/start | - Console: 1 errors, 0 warnin
+  getConfigInWedge: answered in 5 ms, isError False, paused True 
+  tabsNewInWedge: answered in 114 ms, isError False, paused True ### Result | - 0: [/p/start](http://127.0.0.1:58335/p/start) | - 1: (current) [](about:blank) | ### Paused | -
+  secondCloseInWedge: answered in 4 ms, isError False, paused True ### Result | No open tabs. Navigate to a URL to create one. | ### Paused | - Close context at <path> <path> | 
+  snapshotAfterSecondClose: answered in 30 ms, isError False, paused True ### Open tabs | - 0: [/p/start](http://127.0.0.1:58335/p/start) | - 1: (current) [](about:blank) | ### Page | 
+  resumeInWedge: answered in 62 ms, isError False, paused False ### Events | - Current tab was closed: about:blank | - Current tab was closed: http://127.0.0.1:58335/p/start
+  firstCloseAfterResume: answered in 896 ms, isError False, paused False ### Result | No open tabs. Navigate to a URL to create one.
+  navigateAfter: answered in 2127 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:58335/p/after-wedge | - Page Title: /p/after-wedge | - Console: 1 erro
+  final.navigate: answered in 109 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:58335/p/check-armedcloseresume | - Page Title: /p/check-armedcloseresu
+== firefox armedcloseresume run 1: completed, child exited when its stdin ended: True
+  init.serverInfo: {"name": "Playwright", "version": "1.67.0-alpha-2026-12-17"}
+  navigateStart: answered in 4052 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65186/p/start | - Page Title: /p/start | ### Snapshot r1 | - [Snapshot
+  arm: answered in 517 ms, isError False, paused False ### Result | "armed"
+  closeAsFirstCallAfterArm: NO ANSWER in 10000 ms, isError None, paused None 
+  snapshotInWedge: answered in 22 ms, isError False, paused True ### Page | - Page URL: http://127.0.0.1:65186/p/start | - Page Title: /p/start | ### Snapshot r2 | ```yaml | -
+  getConfigInWedge: answered in 4 ms, isError False, paused True 
+  tabsNewInWedge: answered in 453 ms, isError False, paused True ### Result | - 0: [/p/start](http://127.0.0.1:65186/p/start) | - 1: (current) [](about:blank) | ### Paused | -
+  secondCloseInWedge: answered in 10 ms, isError False, paused True ### Result | No open tabs. Navigate to a URL to create one. | ### Paused | - Close context at <path> <path> | 
+  snapshotAfterSecondClose: answered in 57 ms, isError False, paused True ### Open tabs | - 0: [/p/start](http://127.0.0.1:65186/p/start) | - 1: (current) [](about:blank) | ### Page | 
+  resumeInWedge: answered in 608 ms, isError False, paused False ### Events | - Current tab was closed: about:blank
+  firstCloseAfterResume: answered in 610 ms, isError False, paused False ### Result | No open tabs. Navigate to a URL to create one.
+  navigateAfter: answered in 4312 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65186/p/after-wedge | - Page Title: /p/after-wedge | ### Snapshot r1 |
+  final.navigate: answered in 771 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65186/p/check-armedcloseresume | - Page Title: /p/check-armedcloseresu
+== firefox armedcloseresume run 2: completed, child exited when its stdin ended: True
+  init.serverInfo: {"name": "Playwright", "version": "1.67.0-alpha-2026-12-17"}
+  navigateStart: answered in 6289 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65257/p/start | - Page Title: /p/start | ### Snapshot r1 | - [Snapshot
+  arm: answered in 520 ms, isError False, paused False ### Result | "armed"
+  closeAsFirstCallAfterArm: NO ANSWER in 10000 ms, isError None, paused None 
+  snapshotInWedge: answered in 44 ms, isError False, paused True ### Page | - Page URL: http://127.0.0.1:65257/p/start | - Page Title: /p/start | ### Snapshot r2 | ```yaml | -
+  getConfigInWedge: answered in 5 ms, isError False, paused True 
+  tabsNewInWedge: answered in 446 ms, isError False, paused True ### Result | - 0: [/p/start](http://127.0.0.1:65257/p/start) | - 1: (current) [](about:blank) | ### Paused | -
+  secondCloseInWedge: answered in 6 ms, isError False, paused True ### Result | No open tabs. Navigate to a URL to create one. | ### Paused | - Close context at <path> <path> | 
+  snapshotAfterSecondClose: answered in 56 ms, isError False, paused True ### Open tabs | - 0: [/p/start](http://127.0.0.1:65257/p/start) | - 1: (current) [](about:blank) | ### Page | 
+  resumeInWedge: answered in 1168 ms, isError False, paused False ### Events | - Current tab was closed: about:blank
+  firstCloseAfterResume: answered in 1170 ms, isError False, paused False ### Result | No open tabs. Navigate to a URL to create one.
+  navigateAfter: answered in 2157 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65257/p/after-wedge | - Page Title: /p/after-wedge | ### Snapshot r1 |
+  final.navigate: answered in 132 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:65257/p/check-armedcloseresume | - Page Title: /p/check-armedcloseresu
+== firefox armedcloseresume run 3: completed, child exited when its stdin ended: True
+  init.serverInfo: {"name": "Playwright", "version": "1.67.0-alpha-2026-12-17"}
+  navigateStart: answered in 6980 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:58345/p/start | - Page Title: /p/start | ### Snapshot r1 | - [Snapshot
+  arm: answered in 514 ms, isError False, paused False ### Result | "armed"
+  closeAsFirstCallAfterArm: NO ANSWER in 10000 ms, isError None, paused None 
+  snapshotInWedge: answered in 72 ms, isError False, paused True ### Page | - Page URL: http://127.0.0.1:58345/p/start | - Page Title: /p/start | ### Snapshot r2 | ```yaml | -
+  getConfigInWedge: answered in 7 ms, isError False, paused True 
+  tabsNewInWedge: answered in 490 ms, isError False, paused True ### Result | - 0: [/p/start](http://127.0.0.1:58345/p/start) | - 1: (current) [](about:blank) | ### Paused | -
+  secondCloseInWedge: answered in 8 ms, isError False, paused True ### Result | No open tabs. Navigate to a URL to create one. | ### Paused | - Close context at <path> <path> | 
+  snapshotAfterSecondClose: answered in 89 ms, isError False, paused True ### Open tabs | - 0: [/p/start](http://127.0.0.1:58345/p/start) | - 1: (current) [](about:blank) | ### Page | 
+  resumeInWedge: answered in 590 ms, isError False, paused False ### Events | - Current tab was closed: about:blank
+  firstCloseAfterResume: answered in 601 ms, isError False, paused False ### Result | No open tabs. Navigate to a URL to create one.
+  navigateAfter: answered in 2217 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:58345/p/after-wedge | - Page Title: /p/after-wedge | ### Snapshot r1 |
+  final.navigate: answered in 126 ms, isError False, paused False ### Page | - Page URL: http://127.0.0.1:58345/p/check-armedcloseresume | - Page Title: /p/check-armedcloseresu

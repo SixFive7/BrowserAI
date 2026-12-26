@@ -1,0 +1,7 @@
+// disc.js <batchdir> <scenario prefix>...: the opening on the wire per run: each start with ms from the first one, each request with its revision, each answer
+const fs=require('fs'),path=require('path');const J=f=>{try{return fs.readFileSync(f,'utf8').trim().split('\n').filter(Boolean).map(l=>JSON.parse(l))}catch{return[]}};
+const [dir,...pre]=process.argv.slice(2);
+for(const n of fs.readdirSync(dir).filter(x=>fs.existsSync(path.join(dir,x,'result.json'))&&(!pre.length||pre.some(p=>x.startsWith(p)))).sort()){
+ const w=J(path.join(dir,n,'sv.jsonl')),m=J(path.join(dir,n,'model.jsonl')).filter(x=>!x.side);const t0=w.length?w[0].t:0;const o=[];
+ for(const e of w){const at=Math.round(e.t-t0);if(e.ev==='START')o.push('start@'+at);else if(e.dir==='in'&&e.method&&!/^notifications/.test(e.method)){const r=e.rev;o.push(e.method+(r?'('+r+')':''))}else if(e.dir==='out'){if(e.error)o.push('-> '+e.error)}}
+ const f=m[0]||{};console.log(n.replace(/,/,'T').padEnd(14),o.join(' ').slice(0,400),'| first model request',m[0]?((f.offered||[]).length||(f.named||[]).length?'with the tool':'without the tool')+', '+Math.round(m[0].t-t0)+' ms':'none')}

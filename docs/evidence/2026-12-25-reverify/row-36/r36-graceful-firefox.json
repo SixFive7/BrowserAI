@@ -1,0 +1,16 @@
+{
+  "arm": "r36-graceful-firefox",
+  "startedUtc": "2026-12-25T22:52:24.825Z",
+  "seconds": 13.6,
+  "navIsError": false,
+  "processes": 7,
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 757,
+    "stillAliveAtExit": []
+  },
+  "survivors": 0
+}

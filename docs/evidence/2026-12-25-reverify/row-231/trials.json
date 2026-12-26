@@ -1,0 +1,1048 @@
+[
+  {
+    "trial": "armed-01",
+    "armed": true,
+    "commitChargeBefore": "64,4 %",
+    "registerAiPid": 36748,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 890.3,
+    "killedAtMs": 880.72,
+    "killedOnPid": 63356,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 63356,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 880.16,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 36748,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 32.31,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 78600,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 38.36,
+        "runningAfter3s": false,
+        "cpuMs": 0.0,
+        "threads": ""
+      },
+      {
+        "pid": 63356,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 880.16,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "32.31 msg=6 pid=36748 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "38.36 msg=6 pid=78600 C:\\Windows\\System32\\conhost.exe",
+      "880.16 msg=6 pid=63356 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "884.27 msg=7 pid=36748",
+      "889.06 msg=7 pid=78600",
+      "4036.87 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-02",
+    "armed": true,
+    "commitChargeBefore": "65,0 %",
+    "registerAiPid": 84180,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 108.2,
+    "killedAtMs": 87.87,
+    "killedOnPid": 83800,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 83800,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 87.59,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 84180,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 8.31,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 72364,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 17.11,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 83800,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 87.59,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "8.31 msg=6 pid=84180 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "17.11 msg=6 pid=72364 C:\\Windows\\System32\\conhost.exe",
+      "87.59 msg=6 pid=83800 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "104.52 msg=7 pid=84180",
+      "106.77 msg=7 pid=72364",
+      "3171.26 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-03",
+    "armed": true,
+    "commitChargeBefore": "66,1 %",
+    "registerAiPid": 63996,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 149.5,
+    "killedAtMs": 142.0,
+    "killedOnPid": 84748,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 84748,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 141.7,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 63996,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 8.62,
+        "runningAfter3s": false,
+        "cpuMs": 62.5,
+        "threads": ""
+      },
+      {
+        "pid": 88912,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 16.37,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 84748,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 141.7,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "8.62 msg=6 pid=63996 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "16.37 msg=6 pid=88912 C:\\Windows\\System32\\conhost.exe",
+      "141.70 msg=6 pid=84748 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "144.16 msg=7 pid=63996",
+      "151.80 msg=7 pid=88912",
+      "3185.59 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-04",
+    "armed": true,
+    "commitChargeBefore": "66,3 %",
+    "registerAiPid": 81664,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 99.6,
+    "killedAtMs": 92.58,
+    "killedOnPid": 86040,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 86040,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 92.31,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 81664,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 14.85,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 88556,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 20.41,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 86040,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 92.31,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "14.85 msg=6 pid=81664 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "20.41 msg=6 pid=88556 C:\\Windows\\System32\\conhost.exe",
+      "92.31 msg=6 pid=86040 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "95.72 msg=7 pid=81664",
+      "100.28 msg=7 pid=88556",
+      "3167.99 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-05",
+    "armed": true,
+    "commitChargeBefore": "66,0 %",
+    "registerAiPid": 49492,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 74.5,
+    "killedAtMs": 68.31,
+    "killedOnPid": 89060,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 89060,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 68.05,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 49492,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 6.86,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 71536,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 9.84,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 89060,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 68.05,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "6.86 msg=6 pid=49492 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "9.84 msg=6 pid=71536 C:\\Windows\\System32\\conhost.exe",
+      "68.05 msg=6 pid=89060 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "70.38 msg=7 pid=49492",
+      "73.99 msg=7 pid=71536",
+      "3147.05 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-06",
+    "armed": true,
+    "commitChargeBefore": "66,3 %",
+    "registerAiPid": 52932,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 157.9,
+    "killedAtMs": 151.54,
+    "killedOnPid": 26480,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 26480,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 151.26,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 52932,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 9.07,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 49580,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 11.71,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 26480,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 151.26,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "9.07 msg=6 pid=52932 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "11.71 msg=6 pid=49580 C:\\Windows\\System32\\conhost.exe",
+      "151.26 msg=6 pid=26480 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "154.56 msg=7 pid=52932",
+      "157.23 msg=7 pid=49580",
+      "3274.11 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-07",
+    "armed": true,
+    "commitChargeBefore": "66,4 %",
+    "registerAiPid": 70056,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 152.8,
+    "killedAtMs": 140.47,
+    "killedOnPid": 19272,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 19272,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 140.09,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 70056,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 7.12,
+        "runningAfter3s": false,
+        "cpuMs": 78.1,
+        "threads": ""
+      },
+      {
+        "pid": 91720,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 11.19,
+        "runningAfter3s": false,
+        "cpuMs": 0.0,
+        "threads": ""
+      },
+      {
+        "pid": 19272,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 140.09,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "7.12 msg=6 pid=70056 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "11.19 msg=6 pid=91720 C:\\Windows\\System32\\conhost.exe",
+      "140.09 msg=6 pid=19272 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "145.99 msg=7 pid=70056",
+      "151.77 msg=7 pid=91720",
+      "3197.14 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-08",
+    "armed": true,
+    "commitChargeBefore": "65,5 %",
+    "registerAiPid": 91892,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 894.5,
+    "killedAtMs": 885.77,
+    "killedOnPid": 41908,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 41908,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 885.49,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 91892,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 15.05,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 84932,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 149.49,
+        "runningAfter3s": false,
+        "cpuMs": 62.5,
+        "threads": ""
+      },
+      {
+        "pid": 41908,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 885.49,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "15.05 msg=6 pid=91892 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "149.49 msg=6 pid=84932 C:\\Windows\\System32\\conhost.exe",
+      "885.49 msg=6 pid=41908 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "889.08 msg=7 pid=91892",
+      "892.54 msg=7 pid=84932",
+      "3983.12 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-09",
+    "armed": true,
+    "commitChargeBefore": "65,1 %",
+    "registerAiPid": 64060,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 78.7,
+    "killedAtMs": 73.14,
+    "killedOnPid": 91780,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 91780,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 72.83,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 64060,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 9.88,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 75588,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 13.02,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 91780,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 72.83,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "9.88 msg=6 pid=64060 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "13.02 msg=6 pid=75588 C:\\Windows\\System32\\conhost.exe",
+      "72.83 msg=6 pid=91780 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "75.28 msg=7 pid=64060",
+      "78.28 msg=7 pid=75588",
+      "3118.33 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "armed-10",
+    "armed": true,
+    "commitChargeBefore": "65,2 %",
+    "registerAiPid": 44060,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 98.8,
+    "killedAtMs": 91.43,
+    "killedOnPid": 72236,
+    "clientLeftSuspended": true,
+    "client": {
+      "pid": 72236,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 91.05,
+      "runningAfter3s": true,
+      "cpuMs": 0.0,
+      "threads": "Wait/Suspended"
+    },
+    "processes": [
+      {
+        "pid": 44060,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 8.6,
+        "runningAfter3s": false,
+        "cpuMs": 93.8,
+        "threads": ""
+      },
+      {
+        "pid": 32428,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 14.34,
+        "runningAfter3s": false,
+        "cpuMs": 0.0,
+        "threads": ""
+      },
+      {
+        "pid": 72236,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 91.05,
+        "runningAfter3s": true,
+        "cpuMs": 0.0,
+        "threads": "Wait/Suspended"
+      }
+    ],
+    "events": [
+      "8.60 msg=6 pid=44060 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "14.34 msg=6 pid=32428 C:\\Windows\\System32\\conhost.exe",
+      "91.05 msg=6 pid=72236 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "95.62 msg=7 pid=44060",
+      "101.90 msg=7 pid=32428",
+      "3136.68 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "control-01",
+    "armed": false,
+    "commitChargeBefore": "64,9 %",
+    "registerAiPid": 30568,
+    "registerAiEnded": true,
+    "registerAiExit": 4,
+    "registerAiEndedAtMs": 142.6,
+    "killedAtMs": -1.0,
+    "killedOnPid": 0,
+    "clientLeftSuspended": false,
+    "client": {
+      "pid": 91188,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 57.78,
+      "runningAfter3s": false,
+      "cpuMs": 15.6,
+      "threads": ""
+    },
+    "processes": [
+      {
+        "pid": 30568,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 6.66,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 88096,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 9.67,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 91188,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 57.78,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 85480,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 76.65,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      }
+    ],
+    "events": [
+      "6.66 msg=6 pid=30568 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "9.67 msg=6 pid=88096 C:\\Windows\\System32\\conhost.exe",
+      "57.78 msg=6 pid=91188 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "76.65 msg=6 pid=85480 C:\\Windows\\System32\\conhost.exe",
+      "124.72 msg=7 pid=91188",
+      "126.95 msg=7 pid=85480",
+      "138.16 msg=7 pid=30568",
+      "141.27 msg=7 pid=88096",
+      "142.75 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": "{\n  \"tool\": \"registerai\",\n  \"version\": \"0.4.0\",\n  \"schema\": 1,\n  \"verb\": \"status\",\n  \"dryRun\": false,\n  \"exitCode\": 4,\n  \"error\": null,\n  \"server\": {\n    \"name\": \"browserai\",\n    \"command\": null,\n    \"args\": [],\n    \"env\": []\n  },\n  \"results\": [\n    {\n      \"client\": \"codex\",\n      \"scope\": \"user\",\n      \"project\": null,\n      \"clientPath\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\standin\\\\codex-standin.exe\",\n      \"config\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\codex-home\\\\config.toml\",\n      \"state\": \"unreadable\",\n      \"command\": null,\n      \"args\": [],\n      \"env\": [],\n      \"resolvesTo\": null,\n      \"toolApproval\": null,\n      \"codex\": null,\n      \"advice\": [],\n      \"error\": \"'codex mcp list --json' exited 1, so what Codex has registered is not known.\"\n    }\n  ],\n  \"path\": {\n    \"where\": \"HKEY_CURRENT_USER\\\\Environment\\\\Path\",\n    \"folder\": null,\n    \"action\": null,\n    \"announced\": null,\n    \"dead\": [],\n    \"error\": null\n  }\n}\n"
+  },
+  {
+    "trial": "control-02",
+    "armed": false,
+    "commitChargeBefore": "65,0 %",
+    "registerAiPid": 90560,
+    "registerAiEnded": true,
+    "registerAiExit": 4,
+    "registerAiEndedAtMs": 187.2,
+    "killedAtMs": -1.0,
+    "killedOnPid": 0,
+    "clientLeftSuspended": false,
+    "client": {
+      "pid": 31792,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 74.54,
+      "runningAfter3s": false,
+      "cpuMs": 31.2,
+      "threads": ""
+    },
+    "processes": [
+      {
+        "pid": 90560,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 7.16,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 15676,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 11.27,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 31792,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 74.54,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 69756,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 88.99,
+        "runningAfter3s": false,
+        "cpuMs": 0.0,
+        "threads": ""
+      }
+    ],
+    "events": [
+      "7.16 msg=6 pid=90560 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "11.27 msg=6 pid=15676 C:\\Windows\\System32\\conhost.exe",
+      "74.54 msg=6 pid=31792 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "88.99 msg=6 pid=69756 C:\\Windows\\System32\\conhost.exe",
+      "173.32 msg=7 pid=31792",
+      "178.44 msg=7 pid=69756",
+      "182.46 msg=7 pid=90560",
+      "187.98 msg=7 pid=15676",
+      "189.65 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": "{\n  \"tool\": \"registerai\",\n  \"version\": \"0.4.0\",\n  \"schema\": 1,\n  \"verb\": \"status\",\n  \"dryRun\": false,\n  \"exitCode\": 4,\n  \"error\": null,\n  \"server\": {\n    \"name\": \"browserai\",\n    \"command\": null,\n    \"args\": [],\n    \"env\": []\n  },\n  \"results\": [\n    {\n      \"client\": \"codex\",\n      \"scope\": \"user\",\n      \"project\": null,\n      \"clientPath\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\standin\\\\codex-standin.exe\",\n      \"config\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\codex-home\\\\config.toml\",\n      \"state\": \"unreadable\",\n      \"command\": null,\n      \"args\": [],\n      \"env\": [],\n      \"resolvesTo\": null,\n      \"toolApproval\": null,\n      \"codex\": null,\n      \"advice\": [],\n      \"error\": \"'codex mcp list --json' exited 1, so what Codex has registered is not known.\"\n    }\n  ],\n  \"path\": {\n    \"where\": \"HKEY_CURRENT_USER\\\\Environment\\\\Path\",\n    \"folder\": null,\n    \"action\": null,\n    \"announced\": null,\n    \"dead\": [],\n    \"error\": null\n  }\n}\n"
+  },
+  {
+    "trial": "late-01",
+    "armed": true,
+    "commitChargeBefore": "65,1 %",
+    "registerAiPid": 65364,
+    "registerAiEnded": true,
+    "registerAiExit": 4,
+    "registerAiEndedAtMs": 252.2,
+    "killedAtMs": 194.9,
+    "killedOnPid": 19156,
+    "clientLeftSuspended": false,
+    "client": {
+      "pid": 19156,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 81.19,
+      "runningAfter3s": false,
+      "cpuMs": 62.5,
+      "threads": ""
+    },
+    "processes": [
+      {
+        "pid": 65364,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 6.49,
+        "runningAfter3s": false,
+        "cpuMs": 78.1,
+        "threads": ""
+      },
+      {
+        "pid": 11412,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 16.43,
+        "runningAfter3s": false,
+        "cpuMs": 62.5,
+        "threads": ""
+      },
+      {
+        "pid": 19156,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 81.19,
+        "runningAfter3s": false,
+        "cpuMs": 62.5,
+        "threads": ""
+      },
+      {
+        "pid": 75172,
+        "image": "",
+        "newAtMs": 194.92,
+        "runningAfter3s": false,
+        "cpuMs": -1.0,
+        "threads": ""
+      }
+    ],
+    "events": [
+      "6.49 msg=6 pid=65364 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "16.43 msg=6 pid=11412 C:\\Windows\\System32\\conhost.exe",
+      "81.19 msg=6 pid=19156 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "194.92 msg=6 pid=75172 ",
+      "194.93 msg=7 pid=19156",
+      "194.94 msg=7 pid=75172",
+      "247.18 msg=7 pid=65364",
+      "251.84 msg=7 pid=11412",
+      "255.04 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": "{\n  \"tool\": \"registerai\",\n  \"version\": \"0.4.0\",\n  \"schema\": 1,\n  \"verb\": \"status\",\n  \"dryRun\": false,\n  \"exitCode\": 4,\n  \"error\": null,\n  \"server\": {\n    \"name\": \"browserai\",\n    \"command\": null,\n    \"args\": [],\n    \"env\": []\n  },\n  \"results\": [\n    {\n      \"client\": \"codex\",\n      \"scope\": \"user\",\n      \"project\": null,\n      \"clientPath\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\standin\\\\codex-standin.exe\",\n      \"config\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\codex-home\\\\config.toml\",\n      \"state\": \"unreadable\",\n      \"command\": null,\n      \"args\": [],\n      \"env\": [],\n      \"resolvesTo\": null,\n      \"toolApproval\": null,\n      \"codex\": null,\n      \"advice\": [],\n      \"error\": \"'codex mcp list --json' exited 1, so what Codex has registered is not known.\"\n    }\n  ],\n  \"path\": {\n    \"where\": \"HKEY_CURRENT_USER\\\\Environment\\\\Path\",\n    \"folder\": null,\n    \"action\": null,\n    \"announced\": null,\n    \"dead\": [],\n    \"error\": null\n  }\n}\n"
+  },
+  {
+    "trial": "late-02",
+    "armed": true,
+    "commitChargeBefore": "64,7 %",
+    "registerAiPid": 91912,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 242.0,
+    "killedAtMs": 196.74,
+    "killedOnPid": 53392,
+    "clientLeftSuspended": false,
+    "client": {
+      "pid": 53392,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 87.56,
+      "runningAfter3s": false,
+      "cpuMs": 31.2,
+      "threads": ""
+    },
+    "processes": [
+      {
+        "pid": 91912,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 7.39,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 22556,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 14.68,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 53392,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 87.56,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 85664,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 196.76,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      }
+    ],
+    "events": [
+      "7.39 msg=6 pid=91912 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "14.68 msg=6 pid=22556 C:\\Windows\\System32\\conhost.exe",
+      "87.56 msg=6 pid=53392 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "196.76 msg=6 pid=85664 C:\\Windows\\System32\\conhost.exe",
+      "236.96 msg=7 pid=91912",
+      "246.14 msg=7 pid=22556",
+      "297.78 msg=7 pid=53392",
+      "341.11 msg=7 pid=85664",
+      "343.31 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "late-03",
+    "armed": true,
+    "commitChargeBefore": "65,2 %",
+    "registerAiPid": 21572,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 218.9,
+    "killedAtMs": 211.33,
+    "killedOnPid": 40312,
+    "clientLeftSuspended": false,
+    "client": {
+      "pid": 40312,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 99.98,
+      "runningAfter3s": false,
+      "cpuMs": 15.6,
+      "threads": ""
+    },
+    "processes": [
+      {
+        "pid": 21572,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 28.26,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 80116,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 33.85,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 40312,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 99.98,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 87968,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 211.36,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      }
+    ],
+    "events": [
+      "28.26 msg=6 pid=21572 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "33.85 msg=6 pid=80116 C:\\Windows\\System32\\conhost.exe",
+      "99.98 msg=6 pid=40312 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "211.36 msg=6 pid=87968 C:\\Windows\\System32\\conhost.exe",
+      "211.44 msg=7 pid=40312",
+      "212.56 msg=7 pid=87968",
+      "214.97 msg=7 pid=21572",
+      "218.01 msg=7 pid=80116",
+      "219.41 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  },
+  {
+    "trial": "late-04",
+    "armed": true,
+    "commitChargeBefore": "64,1 %",
+    "registerAiPid": 87120,
+    "registerAiEnded": true,
+    "registerAiExit": 4,
+    "registerAiEndedAtMs": 144.4,
+    "killedAtMs": 167.66,
+    "killedOnPid": 83704,
+    "clientLeftSuspended": false,
+    "client": {
+      "pid": 83704,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 67.17,
+      "runningAfter3s": false,
+      "cpuMs": 31.2,
+      "threads": ""
+    },
+    "processes": [
+      {
+        "pid": 87120,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 10.49,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 84364,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 13.26,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 83704,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 67.17,
+        "runningAfter3s": false,
+        "cpuMs": 31.2,
+        "threads": ""
+      },
+      {
+        "pid": 85900,
+        "image": "",
+        "newAtMs": 167.69,
+        "runningAfter3s": false,
+        "cpuMs": -1.0,
+        "threads": ""
+      }
+    ],
+    "events": [
+      "10.49 msg=6 pid=87120 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "13.26 msg=6 pid=84364 C:\\Windows\\System32\\conhost.exe",
+      "67.17 msg=6 pid=83704 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "167.69 msg=6 pid=85900 ",
+      "167.70 msg=7 pid=83704",
+      "167.71 msg=7 pid=85900",
+      "167.71 msg=7 pid=87120",
+      "167.71 msg=7 pid=84364",
+      "167.71 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": "{\n  \"tool\": \"registerai\",\n  \"version\": \"0.4.0\",\n  \"schema\": 1,\n  \"verb\": \"status\",\n  \"dryRun\": false,\n  \"exitCode\": 4,\n  \"error\": null,\n  \"server\": {\n    \"name\": \"browserai\",\n    \"command\": null,\n    \"args\": [],\n    \"env\": []\n  },\n  \"results\": [\n    {\n      \"client\": \"codex\",\n      \"scope\": \"user\",\n      \"project\": null,\n      \"clientPath\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\standin\\\\codex-standin.exe\",\n      \"config\": \"C:\\\\Source\\\\SixFive7\\\\BrowserAI\\\\.work\\\\round-20261225\\\\recheck\\\\out\\\\W\\\\run\\\\231\\\\codex-home\\\\config.toml\",\n      \"state\": \"unreadable\",\n      \"command\": null,\n      \"args\": [],\n      \"env\": [],\n      \"resolvesTo\": null,\n      \"toolApproval\": null,\n      \"codex\": null,\n      \"advice\": [],\n      \"error\": \"'codex mcp list --json' exited 1, so what Codex has registered is not known.\"\n    }\n  ],\n  \"path\": {\n    \"where\": \"HKEY_CURRENT_USER\\\\Environment\\\\Path\",\n    \"folder\": null,\n    \"action\": null,\n    \"announced\": null,\n    \"dead\": [],\n    \"error\": null\n  }\n}\n"
+  },
+  {
+    "trial": "late-05",
+    "armed": true,
+    "commitChargeBefore": "64,6 %",
+    "registerAiPid": 89868,
+    "registerAiEnded": true,
+    "registerAiExit": 1,
+    "registerAiEndedAtMs": 479.0,
+    "killedAtMs": 472.66,
+    "killedOnPid": 71848,
+    "clientLeftSuspended": false,
+    "client": {
+      "pid": 71848,
+      "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+      "newAtMs": 364.08,
+      "runningAfter3s": false,
+      "cpuMs": 46.9,
+      "threads": ""
+    },
+    "processes": [
+      {
+        "pid": 89868,
+        "image": "<worktree>\\payload\\registerai\\RegisterAI.exe",
+        "newAtMs": 11.6,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 90624,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 29.05,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      },
+      {
+        "pid": 71848,
+        "image": "<scratch>\\run\\231\\standin\\codex-standin.exe",
+        "newAtMs": 364.08,
+        "runningAfter3s": false,
+        "cpuMs": 46.9,
+        "threads": ""
+      },
+      {
+        "pid": 64252,
+        "image": "C:\\Windows\\System32\\conhost.exe",
+        "newAtMs": 472.68,
+        "runningAfter3s": false,
+        "cpuMs": 15.6,
+        "threads": ""
+      }
+    ],
+    "events": [
+      "11.60 msg=6 pid=89868 <worktree>\\payload\\registerai\\RegisterAI.exe",
+      "29.05 msg=6 pid=90624 C:\\Windows\\System32\\conhost.exe",
+      "364.08 msg=6 pid=71848 <scratch>\\run\\231\\standin\\codex-standin.exe",
+      "472.68 msg=6 pid=64252 C:\\Windows\\System32\\conhost.exe",
+      "475.45 msg=7 pid=89868",
+      "478.61 msg=7 pid=90624",
+      "490.39 msg=7 pid=71848",
+      "493.16 msg=7 pid=64252",
+      "494.73 msg=4 pid=0"
+    ],
+    "jobEnded": true,
+    "stillRunningAfterJobEnd": 0,
+    "registerAiStdout": ""
+  }
+]

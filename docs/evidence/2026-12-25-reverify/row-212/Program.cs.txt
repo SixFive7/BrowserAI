@@ -1,0 +1,21 @@
+internal static class Program
+{
+#if SYNC
+    // The control: the same attribute on a synchronous entry point.
+    [STAThread]
+    private static int Main()
+    {
+        Console.WriteLine("synchronous Main: " + Thread.CurrentThread.GetApartmentState() + " thread " + Environment.CurrentManagedThreadId + " aot " + !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported);
+        return 0;
+    }
+#else
+    [STAThread]
+    private static async Task<int> Main()
+    {
+        Console.WriteLine("before await: " + Thread.CurrentThread.GetApartmentState() + " thread " + Environment.CurrentManagedThreadId + " aot " + !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported);
+        await Task.Yield();
+        Console.WriteLine("after await: " + Thread.CurrentThread.GetApartmentState() + " thread " + Environment.CurrentManagedThreadId);
+        return 0;
+    }
+#endif
+}

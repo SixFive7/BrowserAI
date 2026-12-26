@@ -1,0 +1,26 @@
+/* 2026-12-26, row 114, the arm with the flag: a console child started WITH CREATE_NO_WINDOW and no other way,
+   both output streams redirected, from a parent that called FreeConsole, on the ordinary desktop. Every new
+   visible top-level window is counted whatever its class, and told apart by whether its owner's console or
+   process belongs to this run. This program has no arm without the flag. */
+#include <windows.h>
+#include <stdio.h>
+#include <wchar.h>
+static HWND had[8192]; static int nHad, fresh, consoles; static FILE *out; static DWORD child;
+static BOOL CALLBACK note(HWND h, LPARAM p) { if (IsWindowVisible(h) && nHad < 8192) had[nHad++] = h; return TRUE; }
+static BOOL CALLBACK see(HWND h, LPARAM p) { if (!IsWindowVisible(h)) return TRUE; for (int i = 0; i < nHad; i++) if (had[i] == h) return TRUE; if (nHad < 8192) had[nHad++] = h;
+  wchar_t c[128]; DWORD pid = 0; GetClassNameW(h, c, 128); GetWindowThreadProcessId(h, &pid); fresh++;
+  int con = !wcscmp(c, L"ConsoleWindowClass") || !wcscmp(c, L"CASCADIA_HOSTING_WINDOW_CLASS") || !wcscmp(c, L"PseudoConsoleWindow"); consoles += con;
+  fprintf(out, "  new visible window, class %ls, owned by the child=%d\n", c, pid == child); return TRUE; }
+int main(void) {
+  out = fopen("flag.txt", "a"); setvbuf(out, NULL, _IONBF, 0); BOOL freed = FreeConsole(); fprintf(out, "FreeConsole=%d, GetConsoleWindow=%p\n", freed, (void *)GetConsoleWindow());
+  for (int i = 1; i <= 3; i++) {
+    SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE}; HANDLE r1, w1, r2, w2; CreatePipe(&r1, &w1, &sa, 0); CreatePipe(&r2, &w2, &sa, 0); SetHandleInformation(r1, HANDLE_FLAG_INHERIT, 0); SetHandleInformation(r2, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si = {sizeof si}; si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = w1; si.hStdError = w2; PROCESS_INFORMATION pi; wchar_t line[] = L"C:\\Windows\\System32\\cmd.exe /d /c ping -n 4 127.0.0.1 >nul";
+    nHad = fresh = consoles = 0; EnumWindows(note, 0); int before = nHad; ULONGLONG t = GetTickCount64();
+    if (!CreateProcessW(L"C:\\Windows\\System32\\cmd.exe", line, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) { fprintf(out, "CreateProcess %lu\n", GetLastError()); return 70; }
+    child = pi.dwProcessId; CloseHandle(w1); CloseHandle(w2);
+    while (WaitForSingleObject(pi.hProcess, 50) == WAIT_TIMEOUT) { EnumWindows(see, 0); if (GetTickCount64() - t > 15000) { TerminateProcess(pi.hProcess, 9); break; } }
+    fprintf(out, "round %d, CREATE_NO_WINDOW set: %d visible windows before, the child ran %llu ms, new visible windows %d, of them a console's %d\n", i, before, GetTickCount64() - t, fresh, consoles);
+    CloseHandle(pi.hProcess); CloseHandle(pi.hThread); CloseHandle(r1); CloseHandle(r2);
+  }
+  return 0; }

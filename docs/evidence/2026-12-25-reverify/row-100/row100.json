@@ -1,0 +1,46 @@
+{
+ "first": {
+  "what": "ffmpeg",
+  "pid": 17024,
+  "code": 0,
+  "ms": 3454,
+  "lines": [
+   "t+857 Downloading FFmpeg (playwright ffmpeg v1013) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-win64.zip",
+   "t+2097 FFmpeg (playwright ffmpeg v1013) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r100-root\\ffmpeg-1013",
+   "t+2099 Downloading Winldd (playwright winldd v1007) from https://cdn.playwright.dev/dbazure/download/playwright/builds/winldd/1007/winldd-win64.zip",
+   "t+3414 Winldd (playwright winldd v1007) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r100-root\\winldd-1007"
+  ],
+  "markers": {
+   "ffmpeg-1013": "INSTALLATION_COMPLETE",
+   "winldd-1007": "INSTALLATION_COMPLETE"
+  },
+  "sizes": {
+   ".links": 86,
+   "ffmpeg-1013": 4025246,
+   "winldd-1007": 258560
+  }
+ },
+ "between": {
+  "ffmpeg-1013": "INSTALLATION_COMPLETE"
+ },
+ "second": {
+  "what": "ffmpeg",
+  "pid": 86904,
+  "code": 0,
+  "ms": 1460,
+  "lines": [
+   "t+644 Downloading Winldd (playwright winldd v1007) from https://cdn.playwright.dev/dbazure/download/playwright/builds/winldd/1007/winldd-win64.zip",
+   "t+1436 Winldd (playwright winldd v1007) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r100-root\\winldd-1007"
+  ],
+  "markers": {
+   "ffmpeg-1013": "INSTALLATION_COMPLETE",
+   "winldd-1007": "INSTALLATION_COMPLETE"
+  },
+  "sizes": {
+   ".links": 86,
+   "ffmpeg-1013": 4025246,
+   "winldd-1007": 258560
+  },
+  "ffmpegUntouched": true
+ }
+}

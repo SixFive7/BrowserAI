@@ -1,0 +1,95 @@
+Row 160, carried 2026-12-25: read at the tag 1.2.161 beside a comparison of the files the fact rests on.
+Last run: 2026-09-24 at Velopack 1.2.158, docs/evidence/2026-09-24-coordinator-lifecycle. The spurious line was met 13 times 2026-10-08 at 1.2.161, docs/evidence/2026-10-08-step0/velopack.
+Velopack read in a clone of velopack/velopack with every tag: 1.2.0 f2edcbca, 1.2.158 3c7f52c1, 1.2.161 92d6a1c9.
+$ git diff --stat 1.2.158 1.2.161 -- src/lib-csharp src/lib-rust src/bins           src/bins/src/shared/runtime_arch.rs | 33 +++++++++++++++++++++++----------
+
+$ git show 1.2.161:src/bins/src/shared/util_common.rs          lines 10 to 30
+   10      WaitParent,
+   11      WaitPid(u32),
+   12  }
+   13  
+   14  pub fn operation_wait(wait: OperationWait) {
+   15      if let OperationWait::WaitPid(pid) = wait {
+   16          if let Err(e) = process::wait_for_pid_to_exit(pid, Some(Duration::from_secs(60))) {
+   17              warn!("Failed to wait for process ({}) to exit ({}). Continuing...", pid, e);
+   18          }
+   19      } else if let OperationWait::WaitParent = wait {
+   20          if let Err(e) = process::wait_for_parent_to_exit(Some(Duration::from_secs(60))) {
+   21              warn!("Failed to wait for parent process to exit ({}). Continuing...", e);
+   22          }
+   23      } else {
+   24          debug!("NoWait was specified, will not wait for any process before continuing.");
+   25      }
+   26  }
+   27  
+   28  pub fn retry_io<F, T, E>(op: F) -> Result<T, E>
+   29  where
+   30      F: Fn() -> Result<T, E>,
+
+$ git show 1.2.161:src/lib-rust/src/process_win.rs          lines 440 to 500
+  440      Ok(SafeProcessHandle { handle, pid: dwprocessid })
+  441  }
+  442  
+  443  pub fn kill_pid(pid: u32) -> IoResult<()> {
+  444      let handle = open_process(PROCESS_TERMINATE, false, pid)?;
+  445      kill_process(handle)?;
+  446      Ok(())
+  447  }
+  448  
+  449  #[derive(Debug)]
+  450  pub enum WaitResult {
+  451      WaitTimeout,
+  452      ExitCode(u32),
+  453      NoWaitRequired,
+  454  }
+  455  
+  456  impl WaitResult {
+  457      pub fn code(&self) -> Option<u32> {
+  458          match self {
+  459              WaitResult::WaitTimeout => None,
+  460              WaitResult::ExitCode(c) => Some(*c),
+  461              WaitResult::NoWaitRequired => None,
+  462          }
+  463      }
+  464  }
+  465  
+  466  pub fn wait_for_process_to_exit<T: AsRef<HANDLE>>(process: T, dur: Option<Duration>) -> IoResult<WaitResult> {
+  467      let process = *process.as_ref();
+  468      if process.is_invalid() {
+  469          return Ok(WaitResult::NoWaitRequired);
+  470      }
+  471  
+  472      let ms = if let Some(dur) = dur {
+  473          let ms = duration_to_ms(dur);
+  474          info!("Waiting {}ms for process handle to exit.", ms);
+  475          ms
+  476      } else {
+  477          info!("Waiting indefinitely process handle to exit.");
+  478          INFINITE
+  479      };
+  480  
+  481      unsafe {
+  482          match WaitForSingleObject(process, ms) {
+  483              WAIT_OBJECT_0 => {}
+  484              WAIT_TIMEOUT => return Ok(WaitResult::WaitTimeout),
+  485              _ => return Err(IoError::last_os_error()),
+  486          }
+  487  
+  488          let mut exit_code = 0;
+  489          GetExitCodeProcess(process, &mut exit_code)?;
+  490          Ok(WaitResult::ExitCode(exit_code))
+  491      }
+  492  }
+  493  
+  494  pub fn wait_for_pid_to_exit(pid: u32, dur: Option<Duration>) -> IoResult<WaitResult> {
+  495      info!("Waiting for process pid-{} to exit.", pid);
+  496      let handle = open_process(PROCESS_SYNCHRONIZE, false, pid)?;
+  497      wait_for_process_to_exit(handle, dur)
+  498  }
+  499  
+  500  pub fn wait_for_parent_to_exit(dur: Option<Duration>) -> IoResult<WaitResult> {
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+e832f9655e  e832f9655e  e832f9655e  src/bins/src/shared/util_common.rs
+d85cc50a4a  d85cc50a4a  d85cc50a4a  src/lib-rust/src/process_win.rs
+

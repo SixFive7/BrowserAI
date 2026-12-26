@@ -1,0 +1,2 @@
+<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally><CentralPackageFloatingVersionsEnabled Condition="'$(Allow)' == 'true'">true</CentralPackageFloatingVersionsEnabled></PropertyGroup>
+<ItemGroup><PackageVersion Include="Mono.Cecil" Version="*" /></ItemGroup></Project>

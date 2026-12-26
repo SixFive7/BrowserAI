@@ -1,0 +1,19 @@
+[Warning] No staging userId in file '<scratch>\dp-work\root\packages\.betaId', creating a new one. 
+[Information] Generated new staging userId: fc3931a6-64b5-4e21-a386-a0000495ee37 
+[Information] Downloading release file 'releases.win.json' from 'http://127.0.0.1:54515/releases.win.json?arch=x64&os=win&rid=win-x64&id=BrowserAI.app&localVersion=2.0.1-reverify.3'. 
+[Information] Found newer remote release available (2.0.1-reverify.3 -> 2.0.1-reverify.4). 
+OFFER 2.0.1-reverify.4, base 2.0.1-reverify.3, deltas 1: BrowserAI.app-2.0.1-reverify.4-delta.nupkg 143098
+[Information] Downloading delta 2.0.1-reverify.4 
+[Information] Downloading 'BrowserAI.app-2.0.1-reverify.4-delta.nupkg' from 'http://127.0.0.1:54515/BrowserAI.app-2.0.1-reverify.4-delta.nupkg'. 
+[Information] All delta packages downloaded and verified. 
+[Information] Applying 1 patches to BrowserAI.app-2.0.1-reverify.3-full.nupkg. 
+[Information] Delta update download complete. Package moved to: <scratch>\dp-work\root\packages\BrowserAI.app-2.0.1-reverify.4-full.nupkg 
+[Information] Extracting new Update.exe to <scratch>\dp-work\root\Update.exe 
+[Information] Cleaning up incomplete and delta packages from packages directory. 
+STAGED after 12,9 s; UpdatePendingRestart 2.0.1-reverify.4
+PACKAGES .betaId 35 sha256 3E1FAFB49FF6A0FB
+PACKAGES .velopack_lock 0 sha256 E3B0C44298FC1C14
+PACKAGES BrowserAI.app-2.0.1-reverify.4-full.nupkg 60661488 sha256 2A0756BD49EE0E59
+FEED     BrowserAI.app-2.0.1-reverify.4-full.nupkg 60661373 sha256 C1C3678F8AF8E455
+ASKED 200 releases.win.json 822
+ASKED 200 BrowserAI.app-2.0.1-reverify.4-delta.nupkg 143098

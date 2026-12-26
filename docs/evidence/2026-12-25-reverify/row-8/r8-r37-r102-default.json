@@ -1,0 +1,72 @@
+{
+  "arm": "r8-r37-r102-default",
+  "startedUtc": "2026-12-25T22:49:17.359Z",
+  "seconds": 26.5,
+  "navIsError": false,
+  "outputMaxSizeKey": false,
+  "topKeys": [
+    "browser",
+    "codegen",
+    "timeouts",
+    "capabilities",
+    "outputDir",
+    "console",
+    "network",
+    "server",
+    "snapshot",
+    "configFile"
+  ],
+  "console": {},
+  "chromiumSandboxInConfig": true,
+  "consoleFiles": [
+    {
+      "f": "console-2026-12-25T22-49-21-336Z.log",
+      "said": [
+        "RC-INFO",
+        "RC-LOG",
+        "RC-WARN",
+        "RC-ERROR"
+      ]
+    }
+  ],
+  "toolByLevel": {
+    "info": [
+      "RC-INFO",
+      "RC-LOG",
+      "RC-WARN",
+      "RC-ERROR"
+    ],
+    "debug": [
+      "RC-DEBUG",
+      "RC-INFO",
+      "RC-LOG",
+      "RC-WARN",
+      "RC-ERROR"
+    ]
+  },
+  "processes": 10,
+  "browserProcesses": 9,
+  "noSandbox": 0,
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 443,
+    "stillAliveAtExit": []
+  },
+  "survivors17sLater": 0,
+  "exitType": "Normal",
+  "launchTree": [
+    "conhost.exe ",
+    "chrome.exe ",
+    "chrome.exe crashpad-handler",
+    "chrome.exe gpu-process",
+    "chrome.exe utility",
+    "chrome.exe utility",
+    "chrome.exe renderer",
+    "chrome.exe renderer",
+    "chrome.exe renderer",
+    "chrome.exe crashpad-handler"
+  ]
+}

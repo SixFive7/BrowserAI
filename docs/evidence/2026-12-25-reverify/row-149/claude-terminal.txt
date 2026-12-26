@@ -1,0 +1,154 @@
+# Claude Code 2.1.358 terminal UI in a pseudoconsole: dead0 and crash0 end inside a turn, gap ends between two turns, gapRe has /mcp, sv, Reconnect pressed after that
+== dead0-T-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@47 <ERR-32601@117 >initialize[2025-11-25]@124 <ok@126 >inited@135 >LIST@137 <ok@138 >CALL(ping)@4223 <ok@4224 EXIT@4573(code 0)
+  L2: START@7409 >DISC[2026-07-28]@7422 <ERR-32601@7424 >initialize[2025-11-25]@7426 <ok@7427 >inited@7427 >CALL(ping)@7429 <ok@7434 STDIN_END@19308 EXIT@19309(code 0)
+  M2@4123 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M3@4193 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M4@4319 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 87460"
+  M5@7463 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 74228"
+  M7@11119 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 74228"
+  M8@15182 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M9@15208 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== dead0-T-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@8 <ERR-32601@10 >initialize[2025-11-25]@16 <ok@17 >inited@18 >LIST@22 <ok@23 >CALL(ping)@3423 <ok@3424 EXIT@3677(code 0)
+  L2: START@6063 >DISC[2026-07-28]@6071 <ERR-32601@6073 >initialize[2025-11-25]@6075 <ok@6076 >inited@6078 >CALL(ping)@6079 <ok@6081 STDIN_END@16490 EXIT@16490(code 0)
+  M12@3357 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M13@3391 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M14@3444 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=29 "pong 1 from launch 1 pid 7496"
+  M15@6103 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 83636"
+  M17@9392 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 83636"
+  M18@13439 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M19@13471 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== dead0-T-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@13 <ERR-32601@20 >initialize[2025-11-25]@30 <ok@32 >inited@43 >LIST@49 <ok@50 >CALL(ping)@2910 <ok@2911 EXIT@3176(code 0)
+  L2: START@5559 >DISC[2026-07-28]@5566 <ERR-32601@5567 >initialize[2025-11-25]@5568 <ok@5569 >inited@5570 >CALL(ping)@5572 <ok@5573 STDIN_END@16181 EXIT@16182(code 0)
+  M22@2834 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M23@2885 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M24@2940 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 91572"
+  M25@5596 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 76812"
+  M27@9017 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 76812"
+  M28@13054 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M29@13082 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== crash0-T-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@60 <ERR-32601@62 >initialize[2025-11-25]@77 <ok@88 >inited@97 >LIST@106 <ok@107 >CALL(ping)@2925 <ok@2926 EXIT@3179(code 3)
+  L2: START@6149 >DISC[2026-07-28]@6156 <ERR-32601@6157 >initialize[2025-11-25]@6158 <ok@6159 >inited@6159 >CALL(ping)@6160 <ok@6161 STDIN_END@16904 EXIT@16905(code 0)
+  M32@2870 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M33@2902 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M34@2950 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 91680"
+  M35@6181 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 75892"
+  M37@9426 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 75892"
+  M38@13475 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M39@13539 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== crash0-T-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@17 <ERR-32601@19 >initialize[2025-11-25]@54 <ok@58 >inited@63 >LIST@81 <ok@84 >CALL(ping)@3138 <ok@3139 EXIT@3404(code 3)
+  L2: START@5769 >DISC[2026-07-28]@5774 <ERR-32601@5775 >initialize[2025-11-25]@5776 <ok@5777 >inited@5778 >CALL(ping)@5778 <ok@5779 STDIN_END@16689 EXIT@16690(code 0)
+  M42@3053 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M43@3121 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M44@3159 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 76952"
+  M45@5793 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 63136"
+  M47@9230 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 63136"
+  M48@13258 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M49@13284 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== crash0-T-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@74 <ERR-32601@76 >initialize[2025-11-25]@111 <ok@113 >inited@118 >LIST@124 <ok@127 >CALL(ping)@2260 <ok@2262 EXIT@2525(code 3)
+  L2: START@4899 >DISC[2026-07-28]@4904 <ERR-32601@4905 >initialize[2025-11-25]@4906 <ok@4906 >inited@4907 >CALL(ping)@4907 <ok@4908 STDIN_END@15761 EXIT@15762(code 0)
+  M52@2178 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M53@2223 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M54@2305 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 58012"
+  M55@4920 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 17956"
+  M57@8417 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 17956"
+  M58@12510 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M59@12570 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== gap-T-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@11 <ERR-32601@13 >initialize[2025-11-25]@31 <ok@33 >inited@37 >LIST@44 <ok@46 >CALL(ping)@3029 <ok@3030 EXIT@3289(code 0)
+  M2@2939 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M3@2992 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M4@3072 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 33480"
+  M6@10029 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 33480"
+  M7@11616 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M8@14172 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M10@20399 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M11@20502 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== gap-T-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@15 <ERR-32601@17 >initialize[2025-11-25]@26 <ok@27 >inited@29 >LIST@34 <ok@35 >CALL(ping)@2820 <ok@2821 EXIT@3082(code 0)
+  M13@2762 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M14@2801 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M15@2846 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 44616"
+  M17@9869 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 44616"
+  M18@11420 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M19@13941 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M21@20542 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M22@20591 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== gap-T-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@12 <ERR-32601@16 >initialize[2025-11-25]@47 <ok@50 >inited@57 >LIST@70 <ok@71 >CALL(ping)@2977 <ok@2978 EXIT@3242(code 0)
+  M24@2888 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M25@2945 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M26@2998 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 89440"
+  M28@10239 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 89440"
+  M29@11837 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M30@14381 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M32@20810 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M33@20866 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+== gapRe-T-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@18 <ERR-32601@21 >initialize[2025-11-25]@43 <ok@53 >inited@65 >LIST@72 <ok@74 >CALL(ping)@3212 <ok@3214 EXIT@3470(code 0)
+  M35@2873 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M36@2970 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M37@3236 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 92316"
+  M39@10071 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 92316"
+  M40@11623 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M42@29512 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M43@29536 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=152 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' was disabled by the user. Co"
+  M44@31121 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=152 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' was disabled by the user. Co"
+== gapRe-T-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@11 <ERR-32601@13 >initialize[2025-11-25]@71 <ok@73 >inited@78 >LIST@82 <ok@83 >CALL(ping)@2912 <ok@2914 EXIT@3169(code 0)
+  M46@2814 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M47@2864 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M48@2964 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 87908"
+  M50@9249 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 87908"
+  M51@10789 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M53@29020 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M54@29055 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=152 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' was disabled by the user. Co"
+  M55@30594 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=152 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' was disabled by the user. Co"
+== gapRe-T-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@46 <ERR-32601@47 >initialize[2025-11-25]@57 <ok@58 >inited@63 >LIST@71 <ok@72 >CALL(ping)@2824 <ok@2825 EXIT@3089(code 0)
+  M57@2759 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M58@2806 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M59@2844 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 33596"
+  M61@9832 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 33596"
+  M62@11443 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M64@29461 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M65@29528 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=152 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' was disabled by the user. Co"
+  M66@31151 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=152 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' was disabled by the user. Co"
+== gapRe-T-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@17 <ERR-32601@19 >initialize[2025-11-25]@25 <ok@28 >inited@32 >LIST@34 <ok@35 >CALL(ping)@2477 <ok@2478 EXIT@2732(code 0)
+  L2: START@22670 >DISC[2026-07-28]@22682 <ERR-32601@22684 >initialize[2025-11-25]@22687 <ok@22688 >inited@22691 >LIST@22691 <ok@22692 >CALL(ping)@28575 <ok@28577 >CALL(ping)@30129 <ok@30129 STDIN_END@33278 EXIT@33278(code 0)
+  M2@2409 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M3@2455 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M4@2506 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 57876"
+  M6@9531 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 57876"
+  M7@11146 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M9@28556 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M10@28605 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 42356"
+  M11@30169 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 42356"
+== gapRe-T-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@6 <ERR-32601@8 >initialize[2025-11-25]@15 <ok@19 >inited@21 >LIST@26 <ok@27 >CALL(ping)@2901 <ok@2902 EXIT@3167(code 0)
+  L2: START@23645 >DISC[2026-07-28]@23651 <ERR-32601@23653 >initialize[2025-11-25]@23654 <ok@23654 >inited@23655 >LIST@23656 <ok@23657 >CALL(ping)@28989 <ok@28990 >CALL(ping)@30581 <ok@30583 STDIN_END@33956 EXIT@33957(code 0)
+  M13@2846 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M14@2886 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M15@2920 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 83992"
+  M17@9635 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 83992"
+  M18@11165 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M20@28938 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M21@29050 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 88704"
+  M22@30618 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 88704"
+== gapRe-T-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@12 <ERR-32601@16 >initialize[2025-11-25]@42 <ok@43 >inited@51 >LIST@58 <ok@59 >CALL(ping)@3165 <ok@3166 EXIT@3425(code 0)
+  L2: START@22436 >DISC[2026-07-28]@22446 <ERR-32601@22447 >initialize[2025-11-25]@22452 <ok@22453 >inited@22454 >LIST@22460 <ok@22461 >CALL(ping)@28810 <ok@28816 >CALL(ping)@30514 <ok@30515 STDIN_END@33951 EXIT@34084(code 0)
+  M24@3077 tools=15 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M25@3123 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M26@3186 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 92980"
+  M28@9699 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 92980"
+  M29@11255 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M31@28715 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=201 "<tool_use_error>Error: No such tool available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue w"
+  M32@28915 tools=16 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 91472"
+  M33@30836 tools=16 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 91472"

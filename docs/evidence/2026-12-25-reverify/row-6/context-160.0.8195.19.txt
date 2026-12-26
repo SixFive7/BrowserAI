@@ -1,0 +1,87 @@
+chrome/browser/chrome_browser_main.cc:   // but should run on startup if extended to handle crashes/hangs/patches.
+chrome/browser/chrome_browser_main.cc:   // Also, better to run once here than once for each HWND's WM_QUERYENDSESSION.
+chrome/browser/chrome_browser_main.cc:   if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
+chrome/browser/chrome_browser_main.cc:           switches::kBrowserTest)) {
+chrome/browser/chrome_browser_main.cc:     ChromeBrowserMainPartsWin::RegisterApplicationRestart(
+chrome/browser/chrome_browser_main.cc:         *base::CommandLine::ForCurrentProcess());
+chrome/browser/chrome_browser_main.cc:   }
+--
+chrome/browser/contextual_tasks/contextual_tasks_ui_service.cc:   // Don't intercept WebUI tests
+chrome/browser/contextual_tasks/contextual_tasks_ui_service.cc:   if (url.path() == "/test_loader.html" ||
+chrome/browser/contextual_tasks/contextual_tasks_ui_service.cc:       base::CommandLine::ForCurrentProcess()->HasSwitch(
+chrome/browser/contextual_tasks/contextual_tasks_ui_service.cc:           switches::kBrowserTest)) {
+chrome/browser/contextual_tasks/contextual_tasks_ui_service.cc:     return false;
+chrome/browser/contextual_tasks/contextual_tasks_ui_service.cc:   }
+chrome/browser/contextual_tasks/contextual_tasks_ui_service.cc: 
+--
+chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.cc:     // which would cause the OS call to be made in browser tests that don't
+chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.cc:     // directly override the prefs handler.
+chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.cc:     const auto* command_line = base::CommandLine::ForCurrentProcess();
+chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.cc:     if (command_line->HasSwitch(switches::kBrowserTest) ||
+chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.cc:         command_line->HasSwitch(switches::kTestType) ||
+chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.cc:         command_line->GetProgram().BaseName().value().find(FILE_PATH_LITERAL(
+chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.cc:             "interactive_ui_tests")) != base::FilePath::StringType::npos) {
+--
+content/browser/browser_main_loop.cc: CreateMemoryPressureMonitor(const base::CommandLine& command_line) {
+content/browser/browser_main_loop.cc:   // Behavior of browser tests should not depend on things outside of their
+content/browser/browser_main_loop.cc:   // control (like the amount of memory on the system running the tests).
+content/browser/browser_main_loop.cc:   if (command_line.HasSwitch(switches::kBrowserTest))
+content/browser/browser_main_loop.cc:     return nullptr;
+content/browser/browser_main_loop.cc: 
+content/browser/browser_main_loop.cc:   std::unique_ptr<memory_pressure::MultiSourceMemoryPressureMonitor> monitor;
+--
+content/browser/webid/in_memory_federated_permission_context.cc:   const base::CommandLine* current_command_line =
+content/browser/webid/in_memory_federated_permission_context.cc:       base::CommandLine::ForCurrentProcess();
+content/browser/webid/in_memory_federated_permission_context.cc:   return current_command_line->HasSwitch("run-web-tests") ||
+content/browser/webid/in_memory_federated_permission_context.cc:          current_command_line->HasSwitch(switches::kBrowserTest) ||
+content/browser/webid/in_memory_federated_permission_context.cc:          current_command_line->HasSwitch(switches::kTestType);
+content/browser/webid/in_memory_federated_permission_context.cc: }
+content/browser/webid/in_memory_federated_permission_context.cc: 
+--
+content/public/test/browser_test_base.cc:   // disable themselves based on the switch below (to ensure that browser tests
+content/public/test/browser_test_base.cc:   // behave deterministically / do not flakily change behavior based on external
+content/public/test/browser_test_base.cc:   // factors).
+content/public/test/browser_test_base.cc:   command_line->AppendSwitch(switches::kBrowserTest);
+content/public/test/browser_test_base.cc: 
+content/public/test/browser_test_base.cc:   // Override the child process connection timeout since tests can exceed that
+content/public/test/browser_test_base.cc:   // when sharded.
+--
+content/shell/app/shell_content_main.cc: #if BUILDFLAG(IS_MAC)
+content/shell/app/shell_content_main.cc: int ContentMain(int argc, const char** argv) {
+content/shell/app/shell_content_main.cc:   bool is_browsertest = false;
+content/shell/app/shell_content_main.cc:   std::string browser_test_flag(std::string("--") + switches::kBrowserTest);
+content/shell/app/shell_content_main.cc:   for (int i = 0; i < argc; ++i) {
+content/shell/app/shell_content_main.cc:     if (browser_test_flag == UNSAFE_BUFFERS(argv[i])) {
+content/shell/app/shell_content_main.cc:       is_browsertest = true;
+--
+content/shell/browser/shell_browser_main_parts.cc: namespace {
+content/shell/browser/shell_browser_main_parts.cc: GURL GetStartupURL() {
+content/shell/browser/shell_browser_main_parts.cc:   base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+content/shell/browser/shell_browser_main_parts.cc:   if (command_line->HasSwitch(switches::kBrowserTest))
+content/shell/browser/shell_browser_main_parts.cc:     return GURL();
+content/shell/browser/shell_browser_main_parts.cc: 
+content/shell/browser/shell_browser_main_parts.cc: #if BUILDFLAG(IS_ANDROID)
+--
+content/shell/browser/shell_content_browser_client.cc:       // content_test_launcher.cc and instead uses shell_main.cc. So give a
+content/shell/browser/shell_content_browser_client.cc:       // signal
+content/shell/browser/shell_content_browser_client.cc:       // to shell_main.cc that it's a browser test.
+content/shell/browser/shell_content_browser_client.cc:       switches::kBrowserTest,
+content/shell/browser/shell_content_browser_client.cc: #endif
+content/shell/browser/shell_content_browser_client.cc:       switches::kCrashDumpsDir,
+content/shell/browser/shell_content_browser_client.cc:       switches::kEnableCrashReporter,
+--
+fuchsia_web/webengine/renderer/web_engine_content_renderer_client.cc:       // Behavior of browser tests should not depend on things outside of their
+fuchsia_web/webengine/renderer/web_engine_content_renderer_client.cc:       // control (like the amount of memory on the system running the tests).
+fuchsia_web/webengine/renderer/web_engine_content_renderer_client.cc:       !base::CommandLine::ForCurrentProcess()->HasSwitch(
+fuchsia_web/webengine/renderer/web_engine_content_renderer_client.cc:           switches::kBrowserTest)) {
+fuchsia_web/webengine/renderer/web_engine_content_renderer_client.cc:     memory_pressure_monitor_ =
+fuchsia_web/webengine/renderer/web_engine_content_renderer_client.cc:         std::make_unique<memory_pressure::MultiSourceMemoryPressureMonitor>();
+fuchsia_web/webengine/renderer/web_engine_content_renderer_client.cc:     memory_pressure_monitor_->MaybeStartPlatformVoter();
+--
+fuchsia_web/webengine/test/web_engine_test_launcher.cc:   // Indicate to all processes that they are being run as part of a browser
+fuchsia_web/webengine/test/web_engine_test_launcher.cc:   // test, so that dependencies which might compromise test isolation
+fuchsia_web/webengine/test/web_engine_test_launcher.cc:   // won't be used (e.g. memory pressure).
+fuchsia_web/webengine/test/web_engine_test_launcher.cc:   command_line->AppendSwitch(switches::kBrowserTest);
+fuchsia_web/webengine/test/web_engine_test_launcher.cc: 
+fuchsia_web/webengine/test/web_engine_test_launcher.cc:   if (!command_line->HasSwitch(switches::kUseSchedulerRoles)) {
+fuchsia_web/webengine/test/web_engine_test_launcher.cc:     command_line->AppendSwitchASCII(switches::kUseSchedulerRoles, "unused");

@@ -1,0 +1,16 @@
+run	scenario	clientExit	waitTimeout	serverExit	inTreeStandinExit	taskkillSeen	stillAliveAfterSettle	hostBrowserAfterSettle	hostBrowserAfter3sMore	release	afterRelease
+b1-r1	b1	0		1	1	0		alive pid=87240	alive pid=87240	released wasAlive=True diedWithin10s=True code=0	exited pid=87240 code=0
+b1-r2	b1	0		1	1	1		alive pid=92608	alive pid=92608	released wasAlive=True diedWithin10s=True code=0	exited pid=92608 code=0
+b1-r3	b1	0		1	1	1		alive pid=12396	alive pid=12396	released wasAlive=True diedWithin10s=True code=0	exited pid=12396 code=0
+b2-r1	b2	1		0	0	0		alive pid=86524	alive pid=86524	released wasAlive=True diedWithin10s=True code=0	exited pid=86524 code=0
+b2-r2	b2	1		0	0	0		alive pid=12408	alive pid=12408	released wasAlive=True diedWithin10s=True code=0	exited pid=12408 code=0
+b2-r3	b2	1		0	0	0		alive pid=87448	alive pid=87448	released wasAlive=True diedWithin10s=True code=0	exited pid=87448 code=0
+d1-r1	d1	0		1	0	0		alive pid=91584	alive pid=91584	released wasAlive=True diedWithin10s=True code=0	exited pid=91584 code=0
+d1-r2	d1	0		1	0	0		alive pid=73144	alive pid=73144	released wasAlive=True diedWithin10s=True code=0	exited pid=73144 code=0
+d1-r3	d1	0		1	0	0		alive pid=79952	alive pid=79952	released wasAlive=True diedWithin10s=True code=0	exited pid=79952 code=0
+d2-r1	d2	0		1	0	0		alive pid=89764	alive pid=89764	released wasAlive=True diedWithin10s=True code=0	exited pid=89764 code=0
+d2-r2	d2	0		1	0	0		alive pid=64692	alive pid=64692	released wasAlive=True diedWithin10s=True code=0	exited pid=64692 code=0
+d2-r3	d2	0		1	0	0		alive pid=91580	alive pid=91580	released wasAlive=True diedWithin10s=True code=0	exited pid=91580 code=0
+e5-r1	e5	0		0	0	0		alive pid=68072	alive pid=68072	released wasAlive=True diedWithin10s=True code=0	exited pid=68072 code=0
+e5-r2	e5	0		0	0	0		alive pid=74052	alive pid=74052	released wasAlive=True diedWithin10s=True code=0	exited pid=74052 code=0
+e5-r3	e5	0		0	0	0		alive pid=80964	alive pid=80964	released wasAlive=True diedWithin10s=True code=0	exited pid=80964 code=0

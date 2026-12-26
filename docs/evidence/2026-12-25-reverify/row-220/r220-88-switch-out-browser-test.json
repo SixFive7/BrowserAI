@@ -1,0 +1,19 @@
+{
+  "arm": "r220-88-switch-out-browser-test",
+  "startedUtc": "2026-12-25T22:55:24.833Z",
+  "seconds": 51,
+  "said": "READY 69604 browsertest",
+  "switchOnCommandLine": false,
+  "browser": "chromium-1259",
+  "threads": 62,
+  "crBrowserMain": 1,
+  "stackSamplingProfiler": 0,
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 21234,
+    "stillAliveAtExit": []
+  }
+}

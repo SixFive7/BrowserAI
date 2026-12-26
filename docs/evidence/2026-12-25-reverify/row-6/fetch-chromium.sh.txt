@@ -1,0 +1,21 @@
+#!/bin/bash
+# Row 6: chromium/src at one tag, its commit and trees, then every C++ and Objective-C++ source blob.
+set -e
+R=$1; TAG=$2
+export GIT_TERMINAL_PROMPT=0
+[ -d "$R" ] || git init -q --bare "$R"
+cd "$R"
+git config remote.origin.url https://chromium.googlesource.com/chromium/src
+git config remote.origin.promisor true
+git config remote.origin.partialclonefilter blob:none
+git config pack.threads 2; git config index.threads 1; git config gc.auto 0
+echo "trees $(date -u +%T)"
+git fetch -q --depth 1 --filter=blob:none origin "refs/tags/$TAG:refs/tags/$TAG"
+git rev-parse "$TAG^{commit}"
+git ls-tree -r "$TAG" > tree-$TAG.txt
+wc -l tree-$TAG.txt
+awk -F'\t' '$2 ~ /\.(cc|h|mm|cpp|m|inc|c|hpp|rs|swift|java|kt|py|gn|gni|cxx)$/ {split($1,a," "); if (a[2]=="blob") print a[3]}' tree-$TAG.txt | sort -u > oids-$TAG.txt
+wc -l oids-$TAG.txt
+echo "blobs $(date -u +%T)"
+git -c fetch.negotiationAlgorithm=noop fetch origin --no-tags --no-write-fetch-head --recurse-submodules=no --filter=blob:none --stdin < oids-$TAG.txt
+echo "done $(date -u +%T)"

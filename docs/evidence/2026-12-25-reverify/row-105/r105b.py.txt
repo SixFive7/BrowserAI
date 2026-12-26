@@ -1,0 +1,19 @@
+import json,sys
+d=json.load(open(sys.argv[1]))
+for k,v in d.items():
+    s=v['series']; print('==',k,'exit',v['code'],'ms',v['ms'],'revision dir at',v['revisionDirAt'])
+    # spells where root+temp did not change
+    start=s[0]; spells=[]
+    for a,b in zip(s,s[1:]):
+        if (b['root'],b['temp'])!=(start['root'],start['temp']):
+            if a['t']-start['t']>=700: spells.append((start['t'],a['t'],start['root'],start['temp']))
+            start=b
+    print(' spells of 0.7 s or more with no byte changed:',[(x,y,f'{y-x} ms',r,t) for x,y,r,t in spells])
+    prev=None
+    for x in s:
+        ph='download' if x['temp'] and x['t']<v['revisionDirAt'] else ('extract' if x['t']>=v['revisionDirAt'] else 'before')
+        if ph!=prev: print('  phase',ph,'from',x['t'],'root',x['root'],'temp',x['temp'],x['dirs']); prev=ph
+    for ph,lo,hi in (('download',0,v['revisionDirAt']),('extract',v['revisionDirAt'],v['ms'])):
+        xs=[x for x in s if lo<=x['t']<hi and (ph=='extract' or x['temp'])]
+        n=sum(1 for a,b in zip(xs,xs[1:]) if (a['root'],a['temp'])!=(b['root'],b['temp']))
+        print(' ',ph,len(xs),'samples,',n,'differ from the one before')

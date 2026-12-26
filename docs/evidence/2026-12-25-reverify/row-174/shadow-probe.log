@@ -1,0 +1,79 @@
+playwright-core 1.67.0-alpha-2026-12-17 node v26.15.1
+=== chromium 160.0.8195.19
+- heading "Shadow roots" [level=1]
+- paragraph: Text in an open root
+- button "Open root button"
+{
+ "version": "160.0.8195.19",
+ "buttonsByRole": 1,
+ "closedButtonByRole": 0,
+ "closedTextByText": 0,
+ "openButtonByRole": 1,
+ "hostBox": {
+  "x": 8,
+  "y": 114.875,
+  "width": 1264,
+  "height": 88
+ },
+ "titleAfterMouseClick": "closed root button clicked",
+ "cdpAxTreeHasClosedButton": true,
+ "cdpAxTreeHasClosedText": true,
+ "cdpAxTreeExcerpt": [
+  "RootWebArea: closed root button clicked",
+  "heading: Shadow roots",
+  "button: Open root button",
+  "button: Closed root button",
+  "StaticText: Shadow roots",
+  "StaticText: Text in an open root",
+  "StaticText: Open root button",
+  "StaticText: Text in a closed root",
+  "StaticText: Closed root button",
+  "InlineTextBox: Shadow roots",
+  "InlineTextBox: Text in an open root",
+  "InlineTextBox: Open root button",
+  "InlineTextBox: Text in a closed root",
+  "InlineTextBox: Closed root button"
+ ]
+}
+=== firefox 162.0
+- heading "Shadow roots" [level=1]
+- paragraph: Text in an open root
+- button "Open root button"
+{
+ "version": "162.0",
+ "buttonsByRole": 1,
+ "closedButtonByRole": 0,
+ "closedTextByText": 0,
+ "openButtonByRole": 1,
+ "hostBox": {
+  "x": 8,
+  "y": 116.86666870117188,
+  "width": 1264,
+  "height": 89
+ },
+ "titleAfterMouseClick": "closed root button clicked"
+}
+=== @playwright/mcp chromium 0.0.88 {"name":"Playwright","version":"1.67.0-alpha-2026-12-17"}
+### Page
+- Page URL: http://127.0.0.1:63265/
+- Page Title: closed shadow root
+### Snapshot r1
+```yaml
+- generic [active] [ref=e1]:
+  - heading "Shadow roots" [level=1] [ref=e2]
+  - generic [ref=e3]:
+    - paragraph [ref=e4]: Text in an open root
+    - button "Open root button" [ref=e5]
+```
+=== @playwright/mcp firefox 0.0.88 {"name":"Playwright","version":"1.67.0-alpha-2026-12-17"}
+### Page
+- Page URL: http://127.0.0.1:63265/
+- Page Title: closed shadow root
+### Snapshot r1
+```yaml
+- generic [active] [ref=e1]:
+  - heading "Shadow roots" [level=1] [ref=e2]
+  - generic [ref=e3]:
+    - paragraph [ref=e4]: Text in an open root
+    - button "Open root button" [ref=e5]
+```

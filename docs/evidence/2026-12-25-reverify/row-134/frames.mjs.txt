@@ -1,0 +1,23 @@
+// 2026-12-25: row 134, the page's own tools per frame. One page with a tool and two same-origin
+// frames with one each, in both families, through the payload's own cli.js: what the page itself
+// can list in each frame, and what the child lists. Usage: node frames.mjs <run root>
+import fs from 'node:fs';
+import path from 'node:path';
+import { Child, serve, sessionConfig, sleep, versions, report } from './lib.mjs';
+const root = process.argv[2]; if (fs.existsSync(root)) throw new Error('the run root exists');
+const out = { versions };
+const reg = (n) => `<script>window.how='none';const mc=document.modelContext??navigator.modelContext;if(mc){try{const p=mc.registerTool({name:'${n}',description:'d-${n}',inputSchema:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'ANSWER ${n}'}]})});window.how='registered';p?.catch?.((e)=>window.how='rejected '+e.message)}catch(e){window.how='threw '+e.message}}</script>`;
+const pages = { '/top': '<title>top</title>' + reg('twin') + '<iframe src="/f?1"></iframe><iframe src="/f?2"></iframe>', '/f': '<title>f</title>' + reg('twin'), '/other': '<title>other</title>' + '<p>no tool here</p><iframe src="/f?3"></iframe>' };
+const site = await serve((q, s) => { const p = new URL(q.url, 'http://x').pathname; s.writeHead(pages[p] ? 200 : 404, { 'content-type': 'text/html' }); s.end('<!doctype html>' + (pages[p] ?? '')); });
+const look = `async () => { const one = async (w) => { const mc = w.document.modelContext ?? w.navigator.modelContext; let tools = null; try { tools = (await mc?.getTools?.())?.map?.((t) => t.name) ?? null; } catch (e) { tools = String(e.message); } return { url: w.location.pathname + w.location.search, modelContext: typeof mc, how: w.how, tools }; }; return [await one(window), ...await Promise.all([...document.querySelectorAll('iframe')].map((f) => one(f.contentWindow)))]; }`;
+for (const family of ['firefox', 'chromium']) {
+  const run = path.join(root, family); fs.mkdirSync(run, { recursive: true });
+  const c = await new Child(run, ['--config', sessionConfig(run, family)]).start();
+  const r = out[family] = {};
+  for (const p of ['/top', '/other']) {
+    await c.call('browser_navigate', { url: site.origin + p }); await sleep(1500);
+    r[p] = { page: (await c.call('browser_evaluate', { function: look })).text, wire: (await c.tools()).filter((t) => t.name.startsWith('webmcp_')).map((t) => t.name), snapshot: (await c.call('browser_snapshot')).text.split('\n').filter((l) => /webmcp|twin|frame: /.test(l)) };
+  }
+  await c.call('browser_close'); r.exit = await c.end();
+}
+site.close(); report(path.join(root, 'result.json'), out); console.log(JSON.stringify(out, null, 1)); process.exit(0);

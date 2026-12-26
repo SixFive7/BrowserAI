@@ -1,0 +1,54 @@
+req0-A-r1            starts 0 | tools/list 37 | first request 743 tool in full | later: 962 in full | tools/call 829 | cancelled 0 | exit 0
+req0-A-r2            starts 0 | tools/list 41 | first request 558 tool in full | later: 707 in full | tools/call 624 | cancelled 0 | exit 0
+req0-A-r3            starts 0 | tools/list 24 | first request 486 tool in full | later: 689 in full | tools/call 586 | cancelled 0 | exit 0
+req0-E-r1            starts 0 | tools/list 28 | first request 1659 tool in full | later: 1823 in full | tools/call 1727 | cancelled 0 | exit 0
+req0-E-r2            starts 0 | tools/list 22 | first request 682 tool in full | later: 942 in full | tools/call 764 | cancelled 0 | exit 0
+req0-E-r3            starts 0 | tools/list 130 | first request 1209 tool in full | later: 1460 in full | tools/call 1315 | cancelled 0 | exit 0
+req3000-A-r1         starts 0 | tools/list 3221 | first request 10771 tool in full | later: 13401 in full | tools/call 12195 | cancelled 0 | exit 0
+req3000-A-r2         starts 0 | tools/list 3158 | first request 3883 tool in full | later: 4127 in full | tools/call 3982 | cancelled 0 | exit 0
+req3000-A-r3         starts 0 | tools/list 3065 | first request 3558 tool in full | later: 3747 in full | tools/call 3631 | cancelled 0 | exit 0
+req3000-E-r1         starts 0 | tools/list 3144 | first request 3643 tool in full | later: 3890 in full | tools/call 3761 | cancelled 0 | exit 0
+req3000-E-r2         starts 0 | tools/list 3034 | first request 3893 tool in full | later: 4399 in full | tools/call 4123 | cancelled 0 | exit 0
+req3000-E-r3         starts 0 | tools/list 3032 | first request 3466 tool in full | later: 3637 in full | tools/call 3534 | cancelled 0 | exit 0
+reqDie-A-r1          starts 0,256 | tools/list - | first request none tool - | later: - | tools/call - | cancelled 0 | exit 0
+reqDie-A-r2          starts 0,196 | tools/list - | first request none tool - | later: - | tools/call - | cancelled 0 | exit 0
+reqDie-A-r3          starts 0,2029 | tools/list - | first request none tool - | later: - | tools/call - | cancelled 0 | exit 0
+reqDie-E-r1          starts 0,309 | tools/list - | first request none tool - | later: - | tools/call - | cancelled 0 | exit 1
+reqDie-E-r2          starts 0,320 | tools/list - | first request none tool - | later: - | tools/call - | cancelled 0 | exit 1
+reqDie-E-r3          starts 0,253 | tools/list - | first request none tool - | later: - | tools/call - | cancelled 0 | exit 1
+slow0-A-r1           starts 0 | tools/list 15 | first request 209 tool in full | later: 345 in full | tools/call 263 | cancelled 0 | exit 0
+slow0-A-r2           starts 0 | tools/list 28 | first request 282 tool in full | later: 492 in full | tools/call 344 | cancelled 0 | exit 0
+slow0-A-r3           starts 0 | tools/list 126 | first request 2351 tool in full | later: 2798 in full | tools/call 2417 | cancelled 0 | exit 0
+slow0-E-r1           starts 0 | tools/list 17 | first request 235 tool in full | later: 403 in full | tools/call 323 | cancelled 0 | exit 0
+slow0-E-r2           starts 0 | tools/list 22 | first request 476 tool in full | later: 612 in full | tools/call 533 | cancelled 0 | exit 0
+slow0-E-r3           starts 0 | tools/list 19 | first request 262 tool in full | later: 398 in full | tools/call 318 | cancelled 0 | exit 0
+slow1500-A-r1        starts 0 | tools/list 1598 | first request 1355 tool NOT there | later: 1479 NOT there | tools/call - | cancelled 0 | exit 0
+slow1500-A-r2        starts 0 | tools/list 1530 | first request 5633 tool in full | later: 6405 in full | tools/call 5800 | cancelled 0 | exit 0
+slow1500-A-r3        starts 0 | tools/list 1524 | first request 2310 tool NOT there | later: 2605 in full | tools/call - | cancelled 0 | exit 0
+slow1500-E-r1        starts 0 | tools/list 1554 | first request 6163 tool in full | later: 6471 in full | tools/call 6283 | cancelled 0 | exit 0
+slow1500-E-r2        starts 0 | tools/list 1568 | first request 1280 tool NOT there | later: 1519 NOT there | tools/call - | cancelled 0 | exit 0
+slow1500-E-r3        starts 0 | tools/list - | first request 950 tool NOT there | later: 1085 NOT there | tools/call - | cancelled 0 | exit 0
+slow3000-A-r1        starts 0 | tools/list 3144 | first request 10036 tool in full | later: 11304 in full | tools/call 10798 | cancelled 0 | exit 0
+slow3000-A-r2        starts 0 | tools/list 3113 | first request 1175 tool NOT there | later: 1319 NOT there | tools/call - | cancelled 0 | exit 0
+slow3000-A-r3        starts 0 | tools/list 3021 | first request 2861 tool NOT there | later: 2995 NOT there | tools/call - | cancelled 0 | exit 0
+slow3000-E-r1        starts 0 | tools/list 3044 | first request 2805 tool NOT there | later: 5151 in full | tools/call - | cancelled 0 | exit 0
+slow3000-E-r2        starts 0 | tools/list - | first request 459 tool NOT there | later: 793 NOT there | tools/call - | cancelled 0 | exit 0
+slow3000-E-r3        starts 0 | tools/list - | first request 1399 tool NOT there | later: 1544 NOT there | tools/call - | cancelled 0 | exit 0
+slow500-A-r1         starts 0 | tools/list 542 | first request 901 tool in full | later: 1035 in full | tools/call 957 | cancelled 0 | exit 0
+slow500-A-r2         starts 0 | tools/list 550 | first request 818 tool in full | later: 1012 in full | tools/call 896 | cancelled 0 | exit 0
+slow500-A-r3         starts 0 | tools/list 539 | first request 802 tool in full | later: 1050 in full | tools/call 898 | cancelled 0 | exit 0
+slow500-E-r1         starts 0 | tools/list 527 | first request 699 tool in full | later: 815 in full | tools/call 743 | cancelled 0 | exit 0
+slow500-E-r2         starts 0 | tools/list 527 | first request 690 tool in full | later: 831 in full | tools/call 738 | cancelled 0 | exit 0
+slow500-E-r3         starts 0 | tools/list 534 | first request 743 tool in full | later: 934 in full | tools/call 811 | cancelled 0 | exit 0
+held1-A-r1           starts 0 | tools/list 25 | first request 3403 tool in full | later: 4679 in full | tools/call 3507 | cancelled 0 | exit 0
+held1-A-r2           starts 0 | tools/list 20 | first request 16451 tool in full | later: 20555 in full | tools/call 17390 | cancelled 0 | exit 0
+held1-E-r1           starts 0 | tools/list 34 | first request 311 tool in full | later: 1521 in full | tools/call 387 | cancelled 0 | exit 0
+held1-E-r2           starts 0 | tools/list 19 | first request 208 tool in full | later: 1377 in full | tools/call 260 | cancelled 0 | exit 0
+held30-A-r1          starts 0 | tools/list 18 | first request 2614 tool in full | later: 32754 in full | tools/call 2674 | cancelled 0 | exit 0
+held30-A-r2          starts 0 | tools/list 20 | first request 3372 tool in full | later: 33537 in full | tools/call 3431 | cancelled 0 | exit 0
+held30-E-r1          starts 0 | tools/list 37 | first request 470 tool in full | later: 30649 in full | tools/call 555 | cancelled 0 | exit 0
+held30-E-r2          starts 0 | tools/list 22 | first request 262 tool in full | later: 30466 in full | tools/call 347 | cancelled 0 | exit 0
+held90-A-r1          starts 0 | tools/list 19 | first request 2894 tool in full | later: 94902 in full | tools/call 2977 | cancelled 0 | exit 0
+held90-A-r2          starts 0 | tools/list 20 | first request 2998 tool in full | later: 93259 in full | tools/call 3073 | cancelled 0 | exit 0
+held90-E-r1          starts 0 | tools/list 18 | first request 297 tool in full | later: 90494 in full | tools/call 387 | cancelled 0 | exit 0
+held90-E-r2          starts 0 | tools/list 21 | first request 851 tool in full | later: 91921 in full | tools/call 1842 | cancelled 0 | exit 0

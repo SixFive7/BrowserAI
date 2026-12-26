@@ -1,0 +1,64 @@
+Row 177, read 2026-12-25. The measurement was run on 2026-12-26: run.txt, with the redirect proved first in prove.txt.
+
+The two pages the entry cites, fetched with curl:
+- learn.microsoft.com/dotnet/core/tools/troubleshoot-usage-issues (page dated 2026-07-27): the CLI "tries to add the default location to the PATH environment variable on its first usage."
+- learn.microsoft.com/dotnet/core/tools/dotnet-environment-variables (page dated 2026-11-11): DOTNET_ADD_GLOBAL_TOOLS_TO_PATH "Specifies whether to add global tools to the PATH environment variable. The default is true."
+
+The code SDK 11.0.101 ships, read with ilspycmd 11.3.0.10298 -t <type>:
+dotnet.dll                        sha256 ab9a8a7d39777ff1a0fb426c25ab9fdad1e7c955ee5d5eaaec0f967ae1367784
+Microsoft.DotNet.Configurer.dll   sha256 a0d1ca61463f90b380057678053c73632ea8422c487d241cd282380c92383891
+
+
+######## DotnetFirstTimeUseConfigurer.Configure, first lines
+	public void Configure()
+	{
+		if (_dotnetFirstRunConfiguration.AddGlobalToolsToPath && !_toolPathSentinel.Exists())
+		{
+			_pathAdder.AddPackageExecutablePathToUserPath();
+			_toolPathSentinel.Create();
+		}
+
+######## CliFolderPathCalculator.WindowsNonExpandedToolsShimPath
+	public static string WindowsNonExpandedToolsShimPath
+	{
+		get
+		{
+			if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOTNET_CLI_HOME")))
+			{
+				return ToolsShimPath;
+			}
+			return "%USERPROFILE%\\.dotnet\\tools";
+		}
+	}
+
+######## WindowsEnvironmentPath.AddPackageExecutablePathToUserPath
+	public void AddPackageExecutablePathToUserPath()
+	{
+		if (PackageExecutablePathExists())
+		{
+			return;
+		}
+		string text = _environmentPathEditor.Get(SdkEnvironmentVariableTarget.CurrentUser);
+		try
+		{
+			if (text == null)
+			{
+				_environmentPathEditor.Set(_nonExpandedPackageExecutablePath, SdkEnvironmentVariableTarget.CurrentUser);
+				return;
+			}
+			if (text.EndsWith(';'))
+			{
+				text = text.Substring(0, text.Length - 1);
+			}
+			_environmentPathEditor.Set(text + ";" + _nonExpandedPackageExecutablePath, SdkEnvironmentVariableTarget.CurrentUser);
+		}
+		catch (SecurityException)
+		{
+			_reporter.WriteLine(string.Format(CliStrings.FailedToSetToolsPathEnvironmentVariable, _expandedPackageExecutablePath).Yellow());
+		}
+	}
+
+######## FirstRunExperience
+bool environmentVariableAsBool2 = environmentProvider.GetEnvironmentVariableAsBool(EnvironmentVariableNames.DOTNET_ADD_GLOBAL_TOOLS_TO_PATH, defaultValue: true);
+private static readonly string s_toolPathSentinelFileName = Product.Version + ".toolpath.sentinel";
+string value = Path.Combine(CliFolderPathCalculator.DotnetUserProfileFolderPath, s_toolPathSentinelFileName);

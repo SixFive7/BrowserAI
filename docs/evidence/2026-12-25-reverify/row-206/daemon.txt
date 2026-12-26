@@ -1,0 +1,19 @@
+# when the terminal UI had ended, when its servers ended (codex app-server daemon stop ran 30 s after /quit)
+28467586.567	2026-12-25T22:01:53.0974654Z	33776	observer	EXIT	pid=74860 role=client code=0 (0x00000000) exitUtc=2026-12-25T22:01:53.0874624Z qpcSeen=28467586.527
+28497411.301	2026-12-25T22:02:22.9231995Z	33776	harness	EXEC_START	pid=85132 <scratch>\bin\codex-npm\package\vendor\x86_64-pc-windows-msvc\bin\codex.exe app-server daemon stop
+28497767.639	2026-12-25T22:02:23.2795544Z	33776	observer	EXIT	pid=2720 role=idstub code=1 (0x00000001) exitUtc=2026-12-25T22:02:23.2719947Z qpcSeen=28497767.597
+28498176.193	2026-12-25T22:02:23.6881162Z	33776	harness	EXEC_END	pid=85132 done=True code=0 out={"status":"stopped","backend":"pid","managedCodexPath":"<scratch>\\packages/app-server-daemon\\current\\bin\\codex.exe","managedCodexVersion":"0.180.0-alpha.5.1","socketPat
+28508660.996	2026-12-25T22:02:34.1732739Z	33776	observer	EXIT	pid=93376 role=client code=0 (0x00000000) exitUtc=2026-12-25T22:02:34.1631291Z qpcSeen=28508660.958
+28538508.688	2026-12-25T22:03:04.0219397Z	33776	harness	EXEC_START	pid=40884 <scratch>\bin\codex-npm\package\vendor\x86_64-pc-windows-msvc\bin\codex.exe app-server daemon stop
+28538776.016	2026-12-25T22:03:04.2892748Z	33776	observer	EXIT	pid=23060 role=idstub code=1 (0x00000001) exitUtc=2026-12-25T22:03:04.2829175Z qpcSeen=28538775.983
+28539158.316	2026-12-25T22:03:04.6715879Z	33776	harness	EXEC_END	pid=40884 done=True code=0 out={"status":"stopped","backend":"pid","managedCodexPath":"<scratch>\\packages/app-server-daemon\\current\\bin\\codex.exe","managedCodexVersion":"0.180.0-alpha.5.1","socketPat
+28550403.131	2026-12-25T22:03:15.9167813Z	33776	observer	EXIT	pid=75848 role=client code=0 (0x00000000) exitUtc=2026-12-25T22:03:15.9072381Z qpcSeen=28550403.099
+28580219.447	2026-12-25T22:03:45.7340845Z	33776	harness	EXEC_START	pid=73560 <scratch>\bin\codex-npm\package\vendor\x86_64-pc-windows-msvc\bin\codex.exe app-server daemon stop
+28580469.672	2026-12-25T22:03:45.9843239Z	33776	observer	EXIT	pid=93572 role=idstub code=1 (0x00000001) exitUtc=2026-12-25T22:03:45.9700619Z qpcSeen=28580469.631
+28580880.148	2026-12-25T22:03:46.3948054Z	33776	harness	EXEC_END	pid=73560 done=True code=0 out={"status":"stopped","backend":"pid","managedCodexPath":"<scratch>\\packages/app-server-daemon\\current\\bin\\codex.exe","managedCodexVersion":"0.180.0-alpha.5.1","socketPat
+28162819.356	2026-12-25T21:56:48.3201205Z	26884	observer	EXIT	pid=93720 role=idstub code=1 (0x00000001) exitUtc=2026-12-25T21:56:48.3149210Z qpcSeen=28162819.329
+28162980.689	2026-12-25T21:56:48.4814582Z	26884	observer	EXIT	pid=24188 role=client code=0 (0x00000000) exitUtc=2026-12-25T21:56:48.4709599Z qpcSeen=28162980.667
+28174826.183	2026-12-25T21:57:00.3273464Z	26884	observer	EXIT	pid=73752 role=idstub code=1 (0x00000001) exitUtc=2026-12-25T21:57:00.3222160Z qpcSeen=28174826.166
+28175011.112	2026-12-25T21:57:00.5122814Z	26884	observer	EXIT	pid=76672 role=client code=0 (0x00000000) exitUtc=2026-12-25T21:57:00.4968866Z qpcSeen=28175011.081
+28186726.616	2026-12-25T21:57:12.2281747Z	26884	observer	EXIT	pid=83772 role=idstub code=1 (0x00000001) exitUtc=2026-12-25T21:57:12.2234994Z qpcSeen=28186726.591
+28186905.666	2026-12-25T21:57:12.4072309Z	26884	observer	EXIT	pid=64576 role=client code=0 (0x00000000) exitUtc=2026-12-25T21:57:12.3903243Z qpcSeen=28186905.635

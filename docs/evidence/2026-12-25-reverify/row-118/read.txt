@@ -1,0 +1,56 @@
+microsoft.dotnet.ilcompiler, build/ folder, read 2026-12-25
+10.0.13  findvcvarsall.bat: present, sha256 581b2dbd203bd614
+10.0.14  findvcvarsall.bat: present, sha256 581b2dbd203bd614
+10.0.15  findvcvarsall.bat: present, sha256 581b2dbd203bd614
+10.0.16  findvcvarsall.bat: present, sha256 581b2dbd203bd614
+11.0.0   findvcvarsall.bat: absent
+11.0.1   findvcvarsall.bat: absent
+11.0.0 Microsoft.NETCore.Native.targets sha256 d1b980014a34e9cc8b28810ca2faef0f1071b2f5675fb9716db5c506cbe29aa7
+11.0.1 Microsoft.NETCore.Native.targets sha256 d1b980014a34e9cc8b28810ca2faef0f1071b2f5675fb9716db5c506cbe29aa7
+11.0.0 Microsoft.NETCore.Native.Windows.targets sha256 262fa05c2f024b3207dae7da4a41e6afd778eda3794bb491e496ae3ded50a4c4
+11.0.1 Microsoft.NETCore.Native.Windows.targets sha256 262fa05c2f024b3207dae7da4a41e6afd778eda3794bb491e496ae3ded50a4c4
+
+== 11.0.1 Microsoft.NETCore.Native.Windows.targets, the inline command that took the script's place
+      <_FindVCVarsallOutput Condition="'$(_FindVCVarsallCacheValid)' == 'true'">$(_FindVCVarsallCachedOutput)</_FindVCVarsallOutput>
+      <_VCVarsAllFound Condition="'$(_FindVCVarsallCacheValid)' == 'true'">0</_VCVarsAllFound>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(IlcUseEnvironmentalTools)' != 'true' and '$(_FindVCVarsallCacheValid)' != 'true'">
+      <_FindVCVarsallCommand><![CDATA[
+call "$(_FindVCVarsallVSInstallationPath)\vc\Auxiliary\Build\vcvarsall.bat" $(_FindVCVarsallVCEnvironment) > NUL 2> NUL
+if errorlevel 1 exit /b 1
+for /F "delims=" %%W in ('where link') do (
+  for %%A in ("%%W") do echo %%~dpA#
+  goto :CAPTURE_LIB_PATHS
+)
+exit /b 1
+:CAPTURE_LIB_PATHS
+if "%LIB%" == "" exit /b 1
+echo %LIB%
+]]></_FindVCVarsallCommand>
+
+== INCLUDE in that file as a variable: 0 lines; %LIB%: 2 lines (the control)
+
+== who reads what, 11.0.1
+95:    <LinkNativeDependsOn>IlcCompile</LinkNativeDependsOn>
+106:    <IlcCompileDependsOn Condition="'$(BuildingFrameworkLibrary)' != 'true'">Compile;ComputeIlcCompileInputs</IlcCompileDependsOn>
+107:    <IlcCompileDependsOn Condition="'$(IlcMultiModule)' == 'true' and '$(BuildingFrameworkLibrary)' != 'true'">$(IlcCompileDependsOn);BuildFrameworkLib</IlcCompileDependsOn>
+108:    <IlcCompileDependsOn>$(IlcCompileDependsOn);ComputeAggregateExecutableInputs;SetupOSSpecificProps</IlcCompileDependsOn>
+238:  <Target Name="WriteIlcRspFileForCompilation"
+286:      <IlcArg Include="@(DirectPInvoke->'--directpinvoke:%(Identity)')" />
+347:  <Target Name="IlcCompile"
+350:      DependsOnTargets="WriteIlcRspFileForCompilation;$(IlcCompileDependsOn)">
+376:  <Target Name="LinkNative"
+379:      DependsOnTargets="$(LinkNativeDependsOn)">
+39:  <Target Name="SetupOSSpecificProps" DependsOnTargets="$(IlcDynamicBuildPropertyDependencies)">
+96:      <LinkerArg Include="@(NativeLibrary->'&quot;%(Identity)&quot;')" />
+
+== the publish of 79f23a48 of 2026-12-25, its own response files
+340:--directpinvoke:e_sqlite3
+10:"<worktree>\src\BrowserAI\obj\sqlite\win-x64\sqlite3.lib"
+
+== the published BrowserAI.exe of that publish (28884992 bytes): strings
+imports ['ADVAPI32.dll', 'CRYPT32.dll', 'IPHLPAPI.DLL', 'KERNEL32.dll', 'OLEAUT32.dll', 'USER32.dll', 'WS2_32.dll', 'api-ms-win-core-synch-l1-2-0.dll', 'api-ms-win-crt-convert-l1-1-0.dll', 'api-ms-win-crt-heap-l1-1-0.dll', 'api-ms-win-crt-locale-l1-1-0.dll', 'api-ms-win-crt-math-l1-1-0.dll', 'api-ms-win-crt-runtime-l1-1-0.dll', 'api-ms-win-crt-stdio-l1-1-0.dll', 'api-ms-win-crt-string-l1-1-0.dll', 'api-ms-win-crt-time-l1-1-0.dll', 'bcrypt.dll', 'ncrypt.dll', 'ole32.dll']
+e_sqlite3                utf8 count 0 utf16 count 0
+3.55.0                   utf8 count 3 utf16 count 0
+2026-12-07 14:18:39      utf8 count 1 utf16 count 0

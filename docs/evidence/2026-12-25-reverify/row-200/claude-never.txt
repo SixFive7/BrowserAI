@@ -1,0 +1,23 @@
+# a call never answered, claude -p, Claude Code 2.1.358: the wire, ms from the server start
+0 START 
+11 in server/discover
+13 out 
+18 in initialize
+20 out 
+21 in notifications/initialized
+25 in tools/list
+26 out 
+822 in tools/call
+1801430 STDIN_END 
+1801430 EXIT 
+
+# the model requests after it
+752 -
+799 {"tool":"ToolSearch","is_error":false,"len":30,"head":"[tool_reference:mcp__sv__ping]","tail":"[tool_reference:mcp__sv__ping]","cut":[]}
+1801414 {"tool":"mcp__sv__ping","is_error":true,"len":286,"head":"MCP server \"sv\" tool \"ping\" sent no response or progress for 1800s; aborting. If this server is configured in your MCP settings, set a per-server \"timeout\" (ms) to allow longer silent runs for just this server; otherwise set CLAUDE_CODE
+
+# debug log lines
+2026-12-25T21:42:24.715Z [DEBUG] MCP server "sv": Tool 'ping' aborting: no response or progress notification for 1800s (idle timeout 1800s)
+2026-12-25T21:42:24.715Z [DEBUG] MCP server "sv": Tool 'ping' failed after 1800s: MCP server "sv" tool "ping" sent no response or progress for 1800s; aborting. If this server is configured in your MCP settings, set a per-server "timeout" (ms) to allow longer silent runs for just this server; otherwi
+
+# tool_progress records in the client output: 60

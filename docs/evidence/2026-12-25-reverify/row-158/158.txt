@@ -1,0 +1,16 @@
+probe mode 158 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:15:34Z
+Environment.TickCount64          25688744 then 25688744
+GetTickCount64                   25688734 then 25688734
+QueryUnbiasedInterruptTime / 1e4 25688744
+GetTickCount64 minus unbiased: -10 ms, the time this machine slept since boot
+over 1.5 s, 22780437 readings with both clocks still: equal to GetTickCount64 3.3 %, equal to QueryUnbiasedInterruptTime 100.0 %
+steps of Environment.TickCount64, ms x times: 1 x 1052, 2 x 212, 3 x 1, 21 x 1
+Environment.TickCount64 is nearer QueryUnbiasedInterruptTime, 10 ms from the first and 0 ms from the second
+probe mode 158 | Windows 10.0.26300.10253 26H2 | .NET 10.0.16 | 2026-12-25T21:15:36Z
+Environment.TickCount64          25690718 then 25690718
+GetTickCount64                   25690718 then 25690718
+QueryUnbiasedInterruptTime / 1e4 25690722
+GetTickCount64 minus unbiased: -4 ms, the time this machine slept since boot
+over 1.5 s, 23050098 readings with both clocks still: equal to GetTickCount64 100.0 %, equal to QueryUnbiasedInterruptTime 3.5 %
+steps of Environment.TickCount64, ms x times: 15 x 36, 16 x 60
+Environment.TickCount64 is nearer GetTickCount64, 0 ms from the first and -4 ms from the second

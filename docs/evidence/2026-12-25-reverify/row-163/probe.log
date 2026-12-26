@@ -1,0 +1,52 @@
+[+   308 ms] E0 real registry (names only) before: 0
+[+   310 ms] E0 scratch registry: <scratch>\runs\holdG\steps\dash\reg sockets dir: <scratch>\runs\holdG\steps\dash\sock TEMP: <scratch>\runs\holdG\steps\dash\tmp
+[+   332 ms] E0 page server http://127.0.0.1:52213/page
+[+  1087 ms] E1 owner bound guid=browser@993a13d408ff1c691f8724abfbdb43c8 endpoint=\\.\pipe\pw-<hash>-browser-browser@993a13-43e75a7f
+[+  1088 ms] E1 scratch registry holds ["browser@993a13d408ff1c691f8724abfbdb43c8"] real registry count 0 (was 0)
+[+  1089 ms] E1 descriptor keys ["playwrightVersion","playwrightLib","title","browser","endpoint","workspaceDir"] browser keys ["guid","browserName","launchOptions","userDataDir"] launchOptions keys ["userDataDir","channel","ignoreAllDefaultArgs","handleSIGINT","handleSIGTERM","headless","noDefaultViewport","viewport","selectorEngines"]
+[+  1144 ms] E2 planted dead descriptors 5 scratch now 6
+[+  1155 ms] E3 dashboard pid 21932
+[+  1698 ms] E3 dashboard url http://127.0.0.1:52242 after 542 ms; stdout: Listening on http://127.0.0.1:52242 stderr: 
+[+  1722 ms] E3 GET / -> 302 ./13d69fb725a00ff47fa48080fae13b46/
+[+  1723 ms] E3 GET / with Host evil.example -> 403 ; Host attacker.localtest.me -> 403
+[+  1723 ms] E3 GET /index.html without the prefix -> 404 ; with it -> 200 headers {"content-type":"text/html","content-length":"1081","date":"Fri, 25 Dec 2026 21:41:34 GMT","connection":"keep-alive","keep-alive":"timeout=5"}
+[+  1724 ms] E3 traversal -> 404 404 ; OPTIONS with evil Origin -> 200 {"date":"Fri, 25 Dec 2026 21:41:34 GMT","connection":"keep-alive","keep-alive":"timeout=5","transfer-encoding":"chunked"}
+[+  1731 ms] E4 ws from Origin https://evil.example -> {"ok":true,"value":"refused: unexpected-response 403"} ; without the prefix -> {"ok":true,"value":"refused: socket hang up"}
+[+  1734 ms] E4 ws open from its own origin -> {"ok":true}
+[+  3305 ms] E4 first non-empty sessions after 65 ms: ["zoomout-c-owner"]
+[+  3306 ms] E4 scratch registry after the listing: ["browser@993a13d408ff1c691f8724abfbdb43c8"] dead left: 0
+[+  3306 ms] E4 a session entry carries keys ["playwrightVersion","playwrightLib","title","browser","endpoint","workspaceDir"] and clientInfo carries ["version","workspaceDirHash","daemonProfilesDir","homeDir"]
+[+  4312 ms] E5 tabs: [{"title":"owner page","url":"http://127.0.0.1:52213/page","hasFavicon":true}]
+[+  5431 ms] E5 /icon.png requests: before dashboard 0 after listing 9
+[+  7973 ms] E5 after one owner navigation: /icon.png requests 9 -> 11
+[+ 11041 ms] E6 selectTab -> {"id":1} first frame after 40 ms; frames in ~3 s: 7 ; first frame 7097 bytes, jpeg: true viewport [1000,700]
+[+ 12496 ms] E7 typed via dashboard, owner reads input value: "hi"
+[+ 12497 ms] E7 navigate -> {"id":6} ; owner page.url() now http://127.0.0.1:52213/other title navigated by the dashboard
+[+ 12497 ms] E7 screenshot -> 5039 bytes png; aria: - heading "other" [level=1] [ref=f2e2] [box=8,8,984,37]
+[+ 13550 ms] E9 newTab -> {"id":8} ; owner context pages 1 -> 2
+[+ 13771 ms] E8 owner trace written <scratch>\runs\holdG\steps\dash\evidence\owner-trace.zip 3991 bytes
+[+ 13779 ms] E10 debuggerPause -> {"id":10}
+[+ 13781 ms] E10 dashboard connection A closed WITHOUT resuming
+[+ 27302 ms] E10 owner page.evaluate after the dashboard left -> {"ok":false,"timedOut":true,"label":"owner evaluate after the dashboard left","ms":12000} after 12007 ms
+[+ 27305 ms] E10 owner-side ctx.debugger.resume() -> {"ok":true} ; next evaluate -> {"ok":true,"value":43}
+[+ 27334 ms] E11 B listed true ; D listed true
+[+ 27336 ms] E11 B closed; D stays
+[+ 39498 ms] E11 after B left, did D see the second browser arrive within 10 s? false
+[+ 39509 ms] E11 control: a fresh connection E sees the second browser? true
+[+ 42050 ms] E12 first load: list shown after 264 ms
+[+ 42338 ms] E12 reload 1 -> list shown after 225 ms
+[+ 42614 ms] E12 reload 2 -> list shown after 219 ms
+[+ 42894 ms] E12 reload 3 -> list shown after 228 ms
+[+ 43180 ms] E12 reload 4 -> list shown after 218 ms
+[+ 43470 ms] E12 reload 5 -> list shown after 234 ms
+[+ 43759 ms] E12 reload 6 -> list shown after 221 ms
+[+ 44037 ms] E12 reload 7 -> list shown after 226 ms
+[+ 44309 ms] E12 reload 8 -> list shown after 213 ms
+[+ 45854 ms] E12 reload 9 -> list shown after 223 ms
+[+ 46155 ms] E12 reload 10 -> list shown after 233 ms
+[+ 58846 ms] E12 second tab listed after 68 ms; after the first tab closed, it showed a newly bound browser after null ms (null = never within 10 s)
+[+ 60445 ms] E13 closeSession(owner) -> {"ok":true,"value":{"id":1}} ; owner browser disconnected: 63 ms ; isConnected false
+[+ 60445 ms] E13 scratch registry after the close: ["browser@2472046307b5cf885ed005de3b3f461e","browser@993a13d408ff1c691f8724abfbdb43c8","browser@c70d04c9f2c0b674ca6e2b49f7376045"]
+[+ 62444 ms] dashboard exited code=null sig=SIGTERM
+[+ 63865 ms] E14 real registry after: 0 ; entries that existed before and are missing now: 0 []
+[+ 63866 ms] E14 dashboard child exitCode null killed true

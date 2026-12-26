@@ -117,7 +117,11 @@ again with no warning.
 review's input**, the same as a float the daily check found. Re-establish with the
 SDK that wrote the committed locks and a newer patch side by side: publish with the
 newer one and read `git diff -- "**/packages.lock.json"` for a changed `requested`
-range on an implicit package. `[FLOATS]`
+range on an implicit package. `[FLOATS]` *Added 2026-12-25 @ SDK 11.0.101:* a restore with
+`--locked-mode` stops at such a lock, exit 1 with NU1004, "The package reference
+Microsoft.DotNet.ILCompiler version has changed from [11.0.0, ) to [11.0.1, )", so only a
+plain restore moves the floats without a word. Measured on one SDK, with the older request set
+by property.
 
 ## A fresh `DOTNET_CLI_HOME` writes the real user `PATH` -- measured 2026-09-25
 
@@ -135,10 +139,27 @@ location to the PATH environment variable on its first usage", and
 [environment variables](https://learn.microsoft.com/dotnet/core/tools/dotnet-environment-variables#net-sdk-and-cli-environment-variables),
 read 2026-10-03). **So a rig that sets `DOTNET_CLI_HOME` sets
 `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false` with it, or leaves it unset.** The SDK
-version was not recorded. [Evidence](../docs/evidence/2026-09-25-registrar-survey/README.md),
-`first-pass/notes/INCIDENTS.md`. **Re-establish only as a disposable Windows
-user**: hash `HKCU\Environment\Path`, run any `dotnet` command under a new
-`DOTNET_CLI_HOME`, and hash it again.
+version of that day was not recorded. [Evidence](../docs/evidence/2026-09-25-registrar-survey/README.md),
+`first-pass/notes/INCIDENTS.md`.
+
+✅ **Run again 2026-12-26 on .NET SDK 11.0.101, with nobody's `PATH` written.** A small program
+pointed its own `HKEY_CURRENT_USER` at a scratch key with `RegOverridePredefKey`, proved with a
+harmless value and a managed read that the redirect held, and ran the SDK inside its own process
+through `hostfxr`.
+
+| `dotnet nuget locals http-cache --list` | The scratch user's `Path` afterwards | Marker files |
+|---|---|---|
+| first run under a new `DOTNET_CLI_HOME` | `<home>\.dotnet\tools` appended | `11.0.101.dotnetFirstUseSentinel`, `11.0.101.toolpath.sentinel` |
+| second run, the same home | unchanged | the same two |
+| first run, new home, `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false` | nothing appended | the first only |
+
+The real value's hash was the same before and after every arm. The code the SDK ships says the
+same: `DotnetFirstTimeUseConfigurer.Configure` calls `AddPackageExecutablePathToUserPath` when the
+switch is on and its marker file is absent, and both the marker and the folder it adds are under
+`DOTNET_CLI_HOME` when that is set. **Re-establish it that way**, with the rig in
+[the evidence](../docs/evidence/2026-12-25-reverify/README.md), `row-177/`: prove the redirect
+first, and hash the real `HKCU\Environment\Path` before and after. *Corrected 2026-12-26
+(previously "Re-establish only as a disposable Windows user").*
 
 ## npm, for a vendored payload
 
@@ -1032,7 +1053,12 @@ found; but `%INCLUDE%` is never echoed, and a `cl` with no `INCLUDE` cannot
 resolve `stdio.h`. So [`build/Sqlite.targets`](../build/Sqlite.targets) makes
 the same `vswhere` query and calls `vcvarsall.bat` itself, which sets `PATH`,
 `INCLUDE` and `LIB` together. `[FLOATS]` -- it reads a private layout of the ILC
-package, and re-verification row 121 covers it.
+package, and re-verification row 118 covers it *(corrected 2026-12-25, previously "row 121")*.
+*Corrected 2026-12-25 @ ILC 11.0.1 (previously "`Microsoft.NETCore.Native.Windows.targets`
+runs `findvcvarsall.bat`"):* **the package holds no such script since 11.0.0**; 10.0.13 to
+10.0.16 still do. Its commands stand inline in that same file, as `_FindVCVarsallCommand` in
+`SetupOSSpecificProps`. They still echo `link.exe`'s directory and `%LIB%` and not
+`%INCLUDE%`, so what `build/Sqlite.targets` does itself is still needed.
 
 ⚠️ **`IntermediateOutputPath` is EMPTY inside a `.targets` imported from the
 project body**, and using it there is silent, not loud: the archive lands
@@ -1092,6 +1118,14 @@ down here as one instead of left to read like a measurement in
 [`build/New-ReleaseNotes.ps1`](../build/New-ReleaseNotes.ps1)'s parameter list.
 
 `[FLOATS]` -- it is GitHub's field and they may move it, in either direction.
+
+*Corrected 2026-12-25 (previously "that number has no source in this repository"):* **the
+number is GitHub's own, read from its refusal.** The API answers `Validation Failed` on a
+release's `body` with `body is too long (maximum is 125000 characters)`, quoted in
+jutzig/github-release-plugin issue 55 of 2024-06-20 and in apache/maven pull request 14212
+of 2026-12-01. The documentation still names no maximum, and GitHub's OpenAPI description
+gives the field no `maxLength` where 96 other schemas have one. It is cited and not
+measured here: no over-length release of our own was made.
 
 **Nothing here tested it, and the reason is stated**: testing it means
 publishing a release with an over-length body and reading the refusal, and the

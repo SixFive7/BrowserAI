@@ -1,0 +1,19 @@
+{
+  "arm": "r220-88-as-upstream-launches",
+  "startedUtc": "2026-12-25T22:54:43.890Z",
+  "seconds": 17,
+  "said": "READY 77160 upstream",
+  "switchOnCommandLine": true,
+  "browser": "chromium-1259",
+  "threads": 63,
+  "crBrowserMain": 1,
+  "stackSamplingProfiler": 0,
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 1647,
+    "stillAliveAtExit": []
+  }
+}

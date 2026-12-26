@@ -1,0 +1,5 @@
+# rig/instr.js over the last request of each run: the server sent instructions of 4,096 and of 4,097 characters
+cutI4096-P-r1 body-0003.json as it stands there: 4102 characters; unescaped: 4096 ; ends: "xxxxxxxxxxxxxxxxxxxxx&lt;&lt;END-INSTR>>"
+cutI4096-P-r2 body-0006.json as it stands there: 4102 characters; unescaped: 4096 ; ends: "xxxxxxxxxxxxxxxxxxxxx&lt;&lt;END-INSTR>>"
+cutI4097-P-r1 body-0009.json as it stands there: 4115 characters; unescaped: 4109 ; ends: "xxxxxxxxx&lt;&lt;END-INSTR>... [truncated]"
+cutI4097-P-r2 body-0012.json as it stands there: 4115 characters; unescaped: 4109 ; ends: "xxxxxxxxx&lt;&lt;END-INSTR>... [truncated]"

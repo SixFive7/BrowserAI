@@ -1,0 +1,15 @@
+#!/bin/bash
+# Row 137: which of the feed files vpk's local source reads. args: a Releases folder, a scratch folder
+R=$1; F=$2; P=BrowserAI.app-2.0.0-full.nupkg
+mkdir -p "$F"/{all,json-only,no-json,legacy-only}
+cp "$R"/{$P,RELEASES,assets.win.json,releases.win.json} "$F/all/"
+cp "$R"/{$P,releases.win.json} "$F/json-only/"
+cp "$R"/{$P,RELEASES,assets.win.json} "$F/no-json/"
+cp "$R"/{RELEASES,assets.win.json} "$F/legacy-only/"
+vpk --help --legacyConsole | head -2
+for d in all json-only no-json legacy-only; do
+  echo "== $d holds: $(ls "$F/$d" | tr '\n' ' ')"
+  vpk download local --path "$(cygpath -w "$F/$d")" -o "$(cygpath -w "$F/out-$d")" -c win --legacyConsole --verbose
+  echo "exit $?"
+  ls -l "$F/out-$d" 2>/dev/null | tail -n +2 | awk '{print "   wrote", $5, $NF}'
+done

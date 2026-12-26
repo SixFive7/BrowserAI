@@ -1,0 +1,62 @@
+# Claude Code 2.1.358: what it does with each answer to its opening server/discover. P = claude -p, S = the stream-json transport, T = the terminal UI in a pseudoconsole. ms from the server's start.
+# the stand-in's answer: dNo = -32601; dOne = -32022 naming [2025-11-25] (BrowserAI's); dNew = -32022 naming [2026-07-28]; dBoth = -32022 naming both; dLater = -32022 naming [2027-01-01]; dNone = -32022 naming []
+## dNo
+dNo-T-r1       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 2809 ms
+dNo-T-r2       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 2827 ms
+dNo-T-r3       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 2741 ms
+dNo-P-r1       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 737 ms
+dNo-P-r2       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 701 ms
+dNo-P-r3       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 548 ms
+dNo-S-r1       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 645 ms
+dNo-S-r2       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 597 ms
+dNo-S-r3       start@0 server/discover(2026-07-28) -> -32601 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 616 ms
+## dOne
+dOne-T-r1      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 2874 ms
+dOne-T-r2      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 4356 ms
+dOne-T-r3      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 3110 ms
+dOne-P-r1      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 264 ms
+dOne-P-r2      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 371 ms
+dOne-P-r3      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 228 ms
+dOne-S-r1      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 956 ms
+dOne-S-r2      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 507 ms
+dOne-S-r3      start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 745 ms
+## dNew
+dNew-T-r1      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 3403 ms
+dNew-T-r2      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 3918 ms
+dNew-T-r3      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 2749 ms
+dNew-P-r1      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 272 ms
+dNew-P-r2      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 378 ms
+dNew-P-r3      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 234 ms
+dNew-S-r1      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 257 ms
+dNew-S-r2      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 276 ms
+dNew-S-r3      start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 355 ms
+## dBoth
+dBoth-T-r1     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 3218 ms
+dBoth-T-r2     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 2953 ms
+dBoth-T-r3     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 2924 ms
+dBoth-P-r1     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 247 ms
+dBoth-P-r2     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 209 ms
+dBoth-P-r3     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 226 ms
+dBoth-S-r1     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 216 ms
+dBoth-S-r2     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 166 ms
+dBoth-S-r3     start@0 server/discover(2026-07-28) -> -32022 server/discover(2026-07-28) -> -32022 | first model request without the tool, 168 ms
+## dLater
+dLater-T-r1    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 3008 ms
+dLater-T-r2    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 2879 ms
+dLater-T-r3    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 3186 ms
+dLater-P-r1    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 228 ms
+dLater-P-r2    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 170 ms
+dLater-P-r3    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 200 ms
+dLater-S-r1    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 190 ms
+dLater-S-r2    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 218 ms
+dLater-S-r3    start@0 server/discover(2026-07-28) -> -32022 | first model request without the tool, 220 ms
+## dNone
+dNone-T-r1     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 2940 ms
+dNone-T-r2     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 2931 ms
+dNone-T-r3     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 2776 ms
+dNone-P-r1     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 273 ms
+dNone-P-r2     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 174 ms
+dNone-P-r3     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 270 ms
+dNone-S-r1     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 662 ms
+dNone-S-r2     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 629 ms
+dNone-S-r3     start@0 server/discover(2026-07-28) -> -32022 initialize(2025-11-25) tools/list tools/call | first model request with the tool, 779 ms

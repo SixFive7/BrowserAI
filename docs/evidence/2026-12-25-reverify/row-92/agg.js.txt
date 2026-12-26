@@ -1,0 +1,8 @@
+// agg.js <batchdir> <cuts|sizes|wire> [scenario prefix]: one line per scenario and mode, the runs that agree counted together
+const fs=require('fs'),path=require('path'); const [dir,what,pre]=process.argv.slice(2); const jl=f=>fs.existsSync(f)?fs.readFileSync(f,'utf8').split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l)}catch{return{}}}):[];
+const g=new Map(); const add=(k,v)=>{const m=g.get(k)||new Map(); m.set(v,(m.get(v)||0)+1); g.set(k,m)};
+for(const n of fs.readdirSync(dir).filter(n=>/-r\d+$/.test(n)&&(!pre||n.startsWith(pre)))){const d=path.join(dir,n),k=n.replace(/-r\d+$/,'').replace(/-,$/,'-T'); const mo=jl(path.join(d,'model.jsonl'));
+ if(what==='cuts'){const last=mo.filter(m=>m.offered&&m.offered.length).pop()||{offered:[]}; const first=mo.find(m=>m.tools)||{}; add(k,`first request ${first.tools} tools, search=${first.toolSearch}, ${ (first.offered||[]).length} of ours in full, ${(first.named||[]).length} by name | last: `+last.offered.map(t=>`${t.name}:${t.desc}${/truncated/.test(t.tail)?'(cut)':''}${Object.values(t.params||{}).some(x=>x>5000)?' param '+Math.max(...Object.values(t.params)):''}`).join(' ')+` | instructions ${JSON.stringify((last.instr||first.instr||{}).len)} whole=${(last.instr||first.instr||{}).whole}`)}
+ if(what==='sizes'){const o=[]; mo.forEach((m,i)=>{ const p=mo[i-1]; if(p&&p.input&&p.input.size&&m.results){const r=m.results[m.results.length-1]; o.push(`${p.input.size}->${r.len}${r.err?'e':''}`)}}); add(k,o.join(' '))}
+ if(what==='wire'){const w=jl(path.join(d,'sv.jsonl')); add(k,w.filter(x=>x.dir||x.ev).map(x=>x.ev||x.method).join(' ')||JSON.stringify(Object.keys(w[0]||{})))}}
+for(const [k,m] of [...g].sort()) for(const [v,c] of m) console.log(`${k} x${c}: ${v}`);

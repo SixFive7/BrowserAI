@@ -1,0 +1,48 @@
+Row 126, carried 2026-12-25: read at the tag 1.2.161 beside a comparison of the files the fact rests on.
+Last run: 2026-09-24 at Velopack 1.2.158, docs/evidence/2026-09-24-velopack-rows.
+Velopack read in a clone of velopack/velopack with every tag: 1.2.0 f2edcbca, 1.2.158 3c7f52c1, 1.2.161 92d6a1c9.
+$ git diff --stat 1.2.158 1.2.161 -- src/lib-csharp src/lib-rust src/bins           src/bins/src/shared/runtime_arch.rs | 33 +++++++++++++++++++++++----------
+
+$ git show 1.2.161:src/lib-csharp/VelopackApp.cs          lines 222 to 239
+  222                      return;
+  223                  }
+  224              }
+  225  
+  226              // some initial setup/state
+  227              var myVersion = locator.CurrentlyInstalledVersion;
+  228              if (myVersion == null) {
+  229                  return;
+  230              }
+  231  
+  232              var firstrun = !String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VELOPACK_FIRSTRUN"));
+  233              var restarted = !String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VELOPACK_RESTART"));
+  234              var localPackages = locator.GetLocalPackages();
+  235              var latestLocal = locator.GetLatestLocalFullPackage();
+  236  
+  237              Environment.SetEnvironmentVariable("VELOPACK_FIRSTRUN", null);
+  238              Environment.SetEnvironmentVariable("VELOPACK_RESTART", null);
+  239  
+
+$ git show 1.2.161:src/bins/src/commands/start_windows_impl.rs          lines 118 to 133
+  118  
+  119      let current = locator.get_current_dir();
+  120      info!("About to launch: '{:?}' in dir '{:?}'", exe_to_execute, current);
+  121  
+  122      let mut cmd = Process::new(&exe_to_execute);
+  123      cmd.current_dir(&current);
+  124  
+  125      if let Some(args) = exe_args {
+  126          cmd.args(args);
+  127      } else if let Some(args) = legacy_args {
+  128          cmd.raw_arg(args);
+  129      }
+  130  
+  131      let cmd = cmd.spawn()?;
+  132      let _ = unsafe { AllowSetForegroundWindow(cmd.id()) };
+  133      Ok(())
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+790aa172d0  790aa172d0  790aa172d0  src/lib-csharp/VelopackApp.cs
+ffb21eca6e  ffb21eca6e  ffb21eca6e  src/bins/src/commands/start_windows_impl.rs
+e460d3b59e  e460d3b59e  e460d3b59e  src/bins/src/stub.rs
+

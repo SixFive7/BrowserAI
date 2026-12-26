@@ -1,0 +1,29 @@
+// 2026-12-25. The window the second headless Firefox of row 108 opened: the same two servers on one
+// profile, 15 seconds, while the launcher reads every visible window of the job on the private
+// desktop with its text. The launcher's job ends both browsers.  node row108-dialog.cjs <out folder>
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const L = require('./lib.cjs');
+const OUT = process.argv[2];
+fs.mkdirSync(OUT, { recursive: true });
+const log = L.makeLog(path.join(OUT, 'dialog.log'));
+function open(n) {
+  const mine = path.join(OUT, 's' + n); fs.mkdirSync(mine, { recursive: true });
+  fs.writeFileSync(path.join(mine, 'config.json'), JSON.stringify({ browser: { browserName: 'firefox', userDataDir: path.join(OUT, 'profile'), launchOptions: { headless: true } }, outputDir: path.join(mine, 'output') }, null, 2));
+  return new L.Raw(L.NODE, [L.CLI, '--config', path.join(mine, 'config.json')], { cwd: mine, env: L.cleanEnv(mine), stderrPath: path.join(mine, 'stderr.log') });
+}
+(async () => {
+  const first = open(1); await first.open();
+  log('first', { isError: (await first.call('browser_navigate', { url: 'data:text/html,<p>first</p>' })).isError, firefoxOf: L.tree(first.pid).filter((p) => /firefox/i.test(p.exe) && !/-contentproc/.test(p.cmd)).map((p) => p.pid) });
+  await L.sleep(4000);
+  log('second starts');
+  const second = open(2); await second.open();
+  second.call('browser_navigate', { url: 'data:text/html,<p>second</p>' }, 200000).then((r) => log('second answered', r.ms));
+  await L.sleep(8000);
+  const t = L.tree(second.pid).filter((p) => /firefox/i.test(p.exe));
+  log('second after 8 s', t.map((p) => ({ pid: p.pid, headlessOnItsCommandLine: /-headless/.test(p.cmd) })));
+  await L.sleep(7000);
+  log('done');
+  process.exit(0);
+})().catch((e) => { log('FAILED', String(e)); process.exit(1); });

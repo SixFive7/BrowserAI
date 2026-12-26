@@ -1,0 +1,39 @@
+83: @playwright/mcp 0.0.83, playwright-core 1.64.0-alpha-1790635538000, coreBundle.js sha256 cd6730be1bbcff00771a0fc1390f200306d28428ce68e305420ca623cb39cdeb
+85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+83: 5 occurrences
+  67340: const maxSize = this._context.config.outputMaxSize;
+  74181: "outputMaxSize": "number",
+  74438: outputMaxSize: cliOptions.outputMaxSize,
+  74494: options.outputMaxSize = numberParser(e.PLAYWRIGHT_MCP_OUTPUT_MAX_SIZE);
+85: 5 occurrences
+  68221: const maxSize = this._context.config.outputMaxSize;
+  75142: "outputMaxSize": "number",
+  75398: outputMaxSize: cliOptions.outputMaxSize,
+  75456: options.outputMaxSize = numberParser(e.PLAYWRIGHT_MCP_OUTPUT_MAX_SIZE);
+88: 5 occurrences
+  69534: const maxSize = this._context.config.outputMaxSize;
+  76687: "outputMaxSize": "number",
+  76967: outputMaxSize: cliOptions.outputMaxSize,
+  77030: options.outputMaxSize = numberParser(e.PLAYWRIGHT_MCP_OUTPUT_MAX_SIZE);
+
+88 defaultConfig:
+    defaultConfig = {
+      browser: {
+        launchOptions: {},
+        contextOptions: {}
+      },
+      codegen: defaultCodegenLanguage,
+      timeouts: {
+        action: 5e3,
+        navigation: 6e4,
+        expect: 5e3,
+        settle: 500
+      }
+    };
+function pickDefined(obj) {
+  return Object.fromEntries(
+    Object.entries(obj ?? {}).filter(([_, v]) => v !== void 0)
+  );
+}

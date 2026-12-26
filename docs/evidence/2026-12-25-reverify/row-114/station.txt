@@ -1,0 +1,6 @@
+FreeConsole=1; the station is not visible (flags 0x0); GetConsoleWindow=0000000000000000
+visible windows on the person's desktop before: 163
+round 1, CREATE_NO_WINDOW not set
+  309 ms: a new console window on the person's desktop, class CASCADIA_HOSTING_WINDOW_CLASS
+  674 ms: a new console window on the person's desktop, class PseudoConsoleWindow
+  the child ended after 3705 ms; new visible windows: 0; console windows new on the person's desktop: 2

@@ -1,0 +1,3 @@
+# Every process with its parent, as JSON. Read only. The caller walks down from a pid it started.
+$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine | ConvertTo-Json -Depth 3 -Compress

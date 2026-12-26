@@ -1,0 +1,19 @@
+{
+  "arm": "r112-chromium-with",
+  "startedUtc": "2026-12-25T22:53:41.449Z",
+  "seconds": 6.7,
+  "navIsError": false,
+  "ms": 1223,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('data:text/html,<p>permission</p>');\n```\n### Page\n- Page URL: data:text/html,<p>permission</p>\n### Snapshot r1\n- [Snapshot](output\\page-2026-12-25T22-53-44-194Z.yml)",
+  "secondIsError": false,
+  "secondText": "### Ran Playwright code\n```js\nawait page.goto('data:text/html,<p>again</p>');\n```\n### Page\n- Page URL: data:text/html,<p>again</p>\n### Snapshot r2\n- [Snapshot](output\\page-2026-12-25T22-53-44-298Z.yml",
+  "browserProcessesLeft": 8,
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 528,
+    "stillAliveAtExit": []
+  }
+}

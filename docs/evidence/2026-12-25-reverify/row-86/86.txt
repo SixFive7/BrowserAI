@@ -1,0 +1,11 @@
+probe mode 86 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:06:41Z
+-- aaa\held.txt held open, FileShare.None
+before: ., aaa, aaa\held.txt, aaa\sibling.txt, top.txt, zzz, zzz\deeper, zzz\deeper\y.txt, zzz\x.txt
+Directory.Delete threw IOException 0x80070020: The process cannot access the file 'held.txt' because it is being used by another process.
+after:  ., aaa, aaa\held.txt
+walk:   ., aaa, aaa\held.txt
+walk refused: aaa\held.txt, aaa, .
+-- control: nothing held
+before: ., aaa, aaa\held.txt, aaa\sibling.txt, top.txt, zzz, zzz\deeper, zzz\deeper\y.txt, zzz\x.txt
+Directory.Delete returned
+after:  (the tree is gone)

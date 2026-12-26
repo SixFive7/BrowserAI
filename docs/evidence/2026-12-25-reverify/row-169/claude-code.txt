@@ -1,0 +1,43 @@
+# tk.py over the batch cc4: Claude Code 2.1.358, a = claude -p finishing, b1 = the stream-json input closed; d<ms> = what the server needs after the end of its input. ms after the server's end of input; 'code 1' = killed
+a-d0-r1      end of input yes self-exit exit     +5 taskkill none
+a-d0-r2      end of input yes self-exit exit     +3 taskkill none
+a-d0-r3      end of input yes self-exit exit     +5 taskkill none
+a-d100-r1    end of input yes self-exit exit   +137 taskkill none
+a-d100-r2    end of input yes self-exit exit   +121 taskkill none
+a-d100-r3    end of input yes self-exit exit   +123 taskkill none
+a-d1000-r1   end of input yes self-exit exit  +1009 taskkill +305
+a-d1000-r2   end of input yes self-exit exit  +1006 taskkill +353
+a-d1000-r3   end of input yes self-exit exit  +1016 taskkill +305
+a-d15000-r1  end of input yes code 1    exit  +1436 taskkill +307
+a-d15000-r2  end of input yes code 1    exit  +1445 taskkill +307
+a-d15000-r3  end of input yes code 1    exit  +2536 taskkill +515
+a-d200-r1    end of input yes self-exit exit   +218 taskkill none
+a-d200-r2    end of input yes self-exit exit   +217 taskkill none
+a-d200-r3    end of input yes self-exit exit   +225 taskkill none
+a-d3000-r1   end of input yes code 1    exit  +1390 taskkill +306
+a-d3000-r2   end of input yes code 1    exit  +1388 taskkill +304
+a-d3000-r3   end of input yes code 1    exit  +2650 taskkill +846
+a-d500-r1    end of input yes self-exit exit   +513 taskkill +314
+a-d500-r2    end of input yes self-exit exit   +508 taskkill +305
+a-d500-r3    end of input yes self-exit exit   +515 taskkill +305
+b1-d0-r1     end of input yes self-exit exit     +5 taskkill none
+b1-d0-r2     end of input yes self-exit exit     +3 taskkill none
+b1-d0-r3     end of input yes self-exit exit    +10 taskkill none
+b1-d100-r1   end of input yes self-exit exit   +117 taskkill none
+b1-d100-r2   end of input yes self-exit exit   +145 taskkill none
+b1-d100-r3   end of input yes self-exit exit   +126 taskkill none
+b1-d1000-r1  end of input yes self-exit exit  +1019 taskkill +320
+b1-d1000-r2  end of input yes self-exit exit  +1029 taskkill +307
+b1-d1000-r3  end of input yes self-exit exit  +1054 taskkill +310
+b1-d15000-r1 end of input yes code 1    exit  +1388 taskkill +304
+b1-d15000-r2 end of input yes code 1    exit  +1386 taskkill +306
+b1-d15000-r3 end of input yes code 1    exit  +1378 taskkill +310
+b1-d200-r1   end of input yes self-exit exit   +206 taskkill none
+b1-d200-r2   end of input yes self-exit exit   +355 taskkill +371
+b1-d200-r3   end of input yes self-exit exit   +227 taskkill +303
+b1-d3000-r1  end of input yes code 1    exit  +1508 taskkill +318
+b1-d3000-r2  end of input yes code 1    exit  +1700 taskkill +394
+b1-d3000-r3  end of input yes code 1    exit  +1430 taskkill +308
+b1-d500-r1   end of input yes self-exit exit   +507 taskkill +330
+b1-d500-r2   end of input yes self-exit exit   +510 taskkill +304
+b1-d500-r3   end of input yes self-exit exit   +517 taskkill +318

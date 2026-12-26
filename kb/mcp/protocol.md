@@ -76,7 +76,7 @@ and shipped `2026-07-28` support on the spec's release date. `[FLOATS]`
 **`DiscoverProbeTimeout` is 5 seconds by default.** With the client version left
 unpinned, the client probes the child with `server/discover` first; if the child
 drops the unknown method instead of answering, **every child spawn costs a flat
-5 s against a ~300 ms baseline**, presenting as "browser automation got slow"
+5 s against a baseline of about 450 to 500 ms**, presenting as "browser automation got slow"
 with no error anywhere. The SDK's own test base class pins it explicitly, citing
 [csharp-sdk#1701](https://github.com/modelcontextprotocol/csharp-sdk/issues/1701)
 -- CI slowness tripped the probe there. *Read 2026-11-17*: #1701 is still open, labelled
@@ -85,6 +85,17 @@ bug, area-tests, ready for work and P3, milestone 2.x, unchanged since 2026-08-0
 #1701 is still open with the same labels and milestone, its `updatedAt` 2026-07-27T10:41:04Z, which
 is earlier than the 2026-08-09 named above; and the 5 s default is unchanged at ModelContextProtocol
 2.5.0, read off the shipped `lib/net11.0` assembly. `[FLOATS]`
+
+*Measured 2026-12-25 @ ModelContextProtocol 2.5.0 on .NET 11.0.1 by addition (previously
+"a ~300 ms baseline", which had no dated run).* A probe timed `McpClient.CreateAsync` from
+the spawn of the payload's `node` with its `@playwright/mcp` (Playwright
+1.67.0-alpha-2026-12-17) to a connected client, pinned to `2025-11-25` and unpinned in
+turn, three batches of ten pairs on a machine doing other work. In the two quieter batches
+the best was 449 ms pinned and 428 ms unpinned, the medians 507 and 481 ms pinned and 509
+and 498 ms unpinned; under heavy load the best was 536 and 602 ms. **So the baseline is
+about 450 to 500 ms here, and the probe adds nothing to it**, because this child answers
+the unknown `server/discover` with an error instead of dropping it. The flat 5 s would be
+ten times the start.
 
 > **Asserted, not remembered, since 2026-08-16.**
 > `FakeChildHarnessTests.TheClientPinIsWhatSkipsTheDiscoverProbe` reads the 5 s
@@ -96,8 +107,8 @@ is earlier than the 2026-08-09 named above; and the 5 s default is unchanged at 
 > double that answers instantly -- so a probe running to its timeout is a defect
 > to surface fast, not latency to tolerate. That is also why the row's
 > wall-clock half is now [row 16a](../re-verification.md) and stays
-> manual: a deliberately short pin cannot measure the ~300 ms production
-> baseline.
+> manual: a deliberately short pin cannot measure the production
+> baseline of about 450 to 500 ms.
 
 ## The client: Claude Code
 
@@ -120,6 +131,14 @@ design rests on: **for a tool the client defers, nothing but its name
 reaches the model until something fetches the schema**, so `instructions` is
 the only channel *this server* can count on. `[FLOATS]` on a client version
 this project does not control.
+
+*Run again 2026-12-25 @ Claude Code 2.1.358 by addition, and unchanged:* inside a live
+session, all 72 tool names of this server came as a bare list under the same sentence, its
+`instructions` in full, and `browserai_list`'s whole definition once it was asked for. Two
+tools of another server came with full schemas unasked. What decides it per tool was
+captured too: a stand-in server with nine tools marked one of them with `_meta:
+{"anthropic/alwaysLoad": true}`, and that one arrived with its description and schema in
+the first request while the other eight arrived by name, 9 of 9.
 
 **Server `instructions` and every tool description are truncated silently at
 2 KB.** The tail simply does not exist and nothing a server can see reports it.
@@ -231,6 +250,19 @@ everything past 2,048.
 > not measured: loading a description through tool search takes a model turn that calls
 > the search. `ModelSurfaceTests` still holds every string to 2,048, which is inside both
 > limits. [Evidence](../../docs/evidence/2026-11-17-description-limit/README.md).
+>
+> *Run again 2026-12-25 @ Claude Code 2.1.358 by addition, and unchanged, with the second
+> figure measured.* A stand-in server and a local model stub, through `claude -p`, the
+> stream-json transport and the terminal UI, three runs each. With
+> `ENABLE_TOOL_SEARCH=false`, descriptions of 2,048, 2,049, 4,095 and 4,096 characters
+> arrived whole, and 4,097, 5,000, 16,385 and 20,000 as their first 4,096 and the
+> 13-character suffix; `instructions` of 4,097 were cut the same way,
+> and of 4,096 arrived whole in two further runs, through `claude -p` alone and with the
+> client's defaults. With the client's defaults and a turn that loaded every tool through `ToolSearch`,
+> 2,048, 4,097, 16,383 and 16,384 arrived whole, and 16,385 and 20,000 as 16,384 and the
+> suffix, 9 of 9. The 20,000-character parameter description was whole in both. In the
+> captured request a `<` inside `instructions` is written `&lt;`, which BrowserAI's own
+> instructions do not contain.
 
 **What it means for BrowserAI: nothing is truncated, and nothing ever was.**
 Measured against the same capture with the shipped binary registered, the surface
@@ -298,6 +330,18 @@ per-connection tool list -- SEP-2567 stands -- but the cited issues need re-dati
 > with `"listChanged":true` declared it re-listed at once, 3 of 3 and 6 of 6. So a
 > re-list is a property of the pair, and this product's half of it is not there.
 > [Evidence](../../docs/evidence/2026-10-03-q369-tool-list-refresh/README.md).
+>
+> *Corrected 2026-12-25 @ Claude Code 2.1.358 by addition (previously "The handler is
+> registered only for a server that declares `capabilities.tools.listChanged`").* **The
+> client re-lists for a server that declares `"tools":{}` too, on a first connection.** A
+> stand-in answered its first call and sent the notification at once: against `"tools":{}`
+> the client sent `tools/list` again 9 of 9, 2 to 411 ms after it, through `claude -p`,
+> the stream-json transport and the terminal UI, three runs each, and with
+> `"listChanged":true` 6 of 6; the tool that only the second list held was then in the
+> model's next request. The bundle could not be read for the gate: at 2.1.356 and 2.1.358
+> `claude.exe` carries no readable JavaScript any more. So BrowserAI could now move a live
+> Claude Code session to a new tool list by sending the notification, which at 2.1.288 it
+> could not.
 
 > ⚠️ *Re-dated 2026-11-17 by addition, read through GitHub's API on 2026-10-14 and
 > 2026-11-17, unchanged between the two.* **#13646** was closed as a duplicate by its own
@@ -430,6 +474,13 @@ that reason and says in place that it cannot currently fire.
 `initialize` with a chosen `protocolVersion`, one arm per value, with the exact
 echo as the control. The rig is `.work/assumed-2026-09-23/src/probes/`; the output
 is `probe-C-negotiation.txt`.
+
+*Run again 2026-12-25 @ ModelContextProtocol 2.5.0 (4e4544d1) on .NET 11.0.1 by addition,
+and unchanged:* the same seven arms answered as at 2.2.0.
+`McpClientOptions.DiscoverProbeTimeout` reads 5 s by default there. The rig named above no
+longer stands in `.work`, which is cleared of what nobody touched for a month, so the run
+used a new probe of one project and one stand-in server; it is kept with that day's
+evidence.
 
 ## Registering with Codex, and what its startup timeout costs -- measured 2026-09-24
 
@@ -770,6 +821,66 @@ read `.claude.json`, `config.toml` and `mcp-registration.json`, and send `browse
 on the pipe. Between steps send `browserai/show` with the page `setup` and turn the
 switches in a BrowserAI session. About seven minutes. Never name a real home.
 
+### The same questions at codex-cli 0.180.0-alpha.5.1 -- measured 2026-12-25
+
+On scratch homes, with RegisterAI 0.4.0 out of the payload and no window.
+
+**What Codex's own verbs do is unchanged.** Three `mcp add` calls in a row and a `mcp
+remove` of a server that is not there each exit 0; the entry is the same literal string;
+`mcp list --json` is the same bare array with the same keys. `mcp add --help` now also
+lists `--disable`, `--oauth-client-id`, `--oauth-client-secret`,
+`--oauth-client-registration` and `--oauth-resource`, and still nothing that writes
+`startup_timeout_sec`; `-c mcp_servers.browserai.startup_timeout_sec=30`, before or behind
+the verb, exits 1 with *"failed to load bootstrap configuration ... invalid transport in
+`mcp_servers.browserai`"* and writes nothing. RegisterAI 0.4.0 can write the key since
+that release, through Codex's app-server, with `--codex-startup-timeout`; BrowserAI does
+not ask it to.
+
+**The limits are unchanged**, with [the rig of
+2026-12-21](../../docs/probes/2026-12-21-codex-time-limits/README.md): a stand-in that
+answers `initialize` after 45 s is started twice and reported failed at 60.055 and 60.075
+s, with `startup_timeout_sec = 60` it is ready at 45.96 and 46.10 s, with 4 s one that
+answers after 9 s fails at 7.03 s, below; a call is given up at 300.002 s, answered at
+330.003 s with `tool_timeout_sec = 700`, and with 5 s it fails at 5.005 to 5.021 s whether
+or not the server sends progress.
+
+**A server that says nothing to `server/discover` is asked again in the old way, on the
+same connection, after about ten seconds.** With the default limits a stand-in that never
+answers that question was sent `initialize` 9.65 to 9.83 s after its start and served, on
+one start, 6 of 6 through `codex exec` and `codex app-server`. A short start limit ends it
+sooner: read in `local_stdio_transport.rs` (lines 200 to 206) at
+`rust-v0.180.0-alpha.5.1`, the question may stand for 3 s, but no less than half of the
+limit and no more than three quarters of it, and then the process is ended and started
+again with `initialize` alone. One run shows that: with `startup_timeout_sec = 4` on the
+busy machine the first process had written nothing after 3 s, a second one was sent
+`initialize`, and Codex reported the server failed at 7.028 s, where 2026-12-21 had 8.043
+s for a first process that did refuse the question.
+
+**The approval line is unchanged**: a first register wrote it, a second one wrote nothing,
+`--tool-approval unset` took that one line out and kept the table, a register without the
+word wrote it again, and an unregister left the file at 0 bytes.
+
+**The manifest names an older CLI than the app that is running.**
+`%LOCALAPPDATA%\OpenAI\Codex\chrome-native-hosts-v2.json` was last written on 2026-11-12,
+says app version 26.1002.52244, and names `~\.codex\plugins\.plugin-appserver\codex.exe`,
+a file of 2026-11-05 whose SHA-256, `925c7d06...`, is the one that answered
+0.166.0-alpha.6 on 2026-11-17. The app running that day was the package 26.1218.6710.0,
+whose own `app\resources\codex.exe` is 0.180.0-alpha.5.1, and no entry of the manifest
+names it. RegisterAI 0.4.0 looks on the PATH, in `~\.local\bin`, in that manifest and in
+npm's global folder, in that order. So on a PC that has only the desktop app, BrowserAI
+would be registered through a CLI fourteen minor versions behind the app that then reads
+the entry. That route was not run today, because the machine measured has a small starter
+outside the app, which calls itself a proxy for the app's `codex.exe`, in one of the places
+looked at first.
+
+**BrowserAI's own handshake is far inside these limits in use.** The figure of 2026-09-24
+came from a build that asked a child for its tool list. In the logs of the installed
+2.0.0, 346 Codex connections of nine versions, 0.171.0-alpha.13.2 to 0.180.0-alpha.5.1,
+had their `initialize` answered in the background 47 to 1,636 ms after the relay's process
+was created, median 73 and 95th 200 ms; the relay answers the client before it greets the
+background, so the client had its answer no later than that. A run of today's published
+build beside a stopwatch was not made.
+
 ## How long BrowserAI's registration with Codex takes -- measured 2026-11-17
 
 `[FLOATS]` `[MACHINE]` codex-cli **0.166.0-alpha.6**, RegisterAI **0.3.0** as BrowserAI
@@ -839,6 +950,30 @@ names: `run-registerai.ps1` takes one run with the installed BrowserAI's Registe
 `series.ps1` takes serial runs, and `tabulate.ps1` and `stats.ps1` print the tables. The
 paths are compiled in. A first start after a reboot has to be taken before anything else
 on the machine starts Codex.
+
+### With RegisterAI 0.4.0, on a busy machine -- measured 2026-12-25
+
+codex-cli 0.180.0-alpha.5.1, RegisterAI **0.4.0**, Claude Code 2.1.358, the same rig with
+`--timeout 30`, 30 runs one at a time into fresh scratch homes between 23:05Z and 23:22Z,
+while other work held the processor at 94 to 100 %. Every run exited 0.
+
+*Corrected for RegisterAI 0.4.0 (previously "then Codex's `mcp list --json`, `mcp add` and
+`mcp list --json`"): six Codex starts, not three. The times are an addition, taken under
+load, and no correction of those above:*
+
+| Condition | Runs | End to end | The app-server call | Every other Codex call | Claude Code's `mcp add` |
+|---|--:|---|---|---|---|
+| Both clients, Codex through a starter outside the app | 10 | 7,970 to 15,863 ms, median 11,565 | 2,177 to 4,540 ms | 461 to 1,838 ms | 2,056 to 10,143 ms |
+| Codex alone, the same way | 10 | 6,886 to 19,805 ms, median 13,127 | 1,918 to 11,087 ms | 539 to 5,457 ms | - |
+| Codex alone, the app's own `codex.exe` named | 10 | 3,760 to 18,425 ms, median 4,800 | 1,345 to 7,034 ms | 174 to 4,229 ms | - |
+
+**RegisterAI 0.4.0 starts Codex six times where 0.3.0 did three times**: `mcp list
+--json`, `mcp add`, `mcp list --json`, `mcp get`, `app-server`, `mcp get`. The app-server
+writes the tool approval, and it was the longest of the six in 28 of 30 runs. The slowest
+registration used 19.8 s of the 30 s BrowserAI allows.
+
+**Not established:** the same on a quiet machine, so how much of this is the release and
+how much the load is open; the first start after a reboot; and a real Codex home.
 
 ## What Codex hands a stdio server, and how it ends one -- measured 2026-09-24
 
@@ -910,6 +1045,30 @@ the driver that polled that pid every 100 ms after the EOF, which is one
 `setInterval` around `process.kill(pid, 0)`. *Added 2026-12-25 by addition:* that copy
 and the logs of the three rounds are in
 [the evidence](../../docs/evidence/2026-09-24-codex-eof/README.md).
+
+*Corrected 2026-12-25 @ codex-cli 0.180.0-alpha.5.1 (previously "Codex ends a server by
+TERMINATING it, not by closing its stdin" and "The server's own log carries no
+end-of-stream line and no client-exit line").* Codex closes the server's input now and
+ends its process right behind it. A stand-in in .NET read an end of its input in 4 of 12
+runs, 3 to 25 ms before it was ended
+([below](#what-each-client-does-to-a-stdio-server-when-the-session-ends----measured-2026-10-03));
+a stand-in in Node, in 47 runs through `app-server` and `exec` whose server had served a
+call, never did. In the logs of the installed BrowserAI 2.0.0, 194 of 346 relays that
+Codex 0.171.0-alpha.13.2 to 0.180.0-alpha.5.1 had started logged that their client went
+away, a third at 0.180.0-alpha.5.1; a relay without that line was ended first or was
+still running when the logs were read, on 2026-12-26.
+
+*Run again 2026-12-25 @ codex-cli 0.180.0-alpha.5.1 by addition.* `WINDOWS_CORE_ENV_VARS`
+in `codex-rs` is the same list at `rust-v0.155.0-alpha.9.2` and `rust-v0.180.0-alpha.5.1`,
+read side by side; a stand-in server received 17 names of it under `codex exec`, `codex
+app-server` and both forms of the terminal UI, 12 of 12, because the rig's own environment
+held no `PROGRAMFILES(X86)`, `SHELL` or `SYSTEMDRIVE`, and never the marker variable or a
+`BROWSERAI_ROOT` set on the client. `codex mcp list`, `list --json`, `get`, `add` and
+`remove` under a `CODEX_HOME` that does not exist each exit 1 with *CODEX_HOME points to
+..., but that path does not exist* and create nothing. *Corrected the same day (previously
+"`tmp\` and `tmp\arg0\`")*: the two empty folders a run leaves are `tmp\` and
+`tmp\arg0-windows\`. The published server of this tree was not driven here, so the times
+above stand as measured.
 
 ## Codex expands nothing in a server's command, and finds a bare name on the server's PATH -- measured 2026-09-24
 
@@ -1064,6 +1223,20 @@ authentication and deferred-start fields. None of those changes expands a variab
 in `command`. So the measurement speaks for 0.169.0 by this reading and not by identity;
 the rig has not been run against it.
 
+*Run again 2026-12-25 @ codex-cli 0.180.0-alpha.5.1 by addition, and unchanged:* the rig
+of 2026-10-10, `matrix.sh`, `matrix2.sh` and `matrix4.sh`, three rounds each, 48
+app-server runs under scratch homes. The eight spellings started 0 of 48; a bare
+`BrowserAI.exe` started 24 of 24 through Codex's own PATH, 0 of 6 for a Codex started
+before the install, and the other copy 3 of 3; the entry with its own `env.PATH` started
+33 of 33; and 48 of 48 user-scope controls started. The table of starts, answers and
+received arguments is the same as that of 2026-10-10 line for line. What differs is how
+often a status list starts a project's entry, which [the section
+below](#every-status-list-starts-one-more-copy-of-each-codex-server----measured-2026-09-24)
+has. At `rust-v0.180.0-alpha.5.1` `program_resolver.rs` and `utils.rs` are byte-identical
+to `rust-v0.162.1`; `stdio_server_launcher.rs` is not, and still resolves the program through
+`program_resolver::resolve`. [openai/codex#2680](https://github.com/openai/codex/issues/2680)
+is still open, last updated 2026-12-06.
+
 ## Claude Code finds a bare name in a project entry on the PATH it was started with -- measured 2026-10-10
 
 `[FLOATS]` **Measured 2026-10-10 @ Claude Code 2.1.296**, Windows 11 Pro 10.0.26300, with the
@@ -1096,6 +1269,10 @@ folder can no longer be since the same day's 21. RegisterAI 0.3.0 wrote the entr
 scratch profiles, and each run's `result.json` holds what `claude mcp list` said and every
 launch the stand-in recorded. Never against the real `~/.claude`.
 
+*Run again 2026-12-25 @ Claude Code 2.1.358 by addition, and unchanged:* 9 of 9, 3 of 3
+and 3 of 3, the absolute control 15 of 15, no console window. BrowserAI's own setup in one
+project was removed the same day, so the product writes no such entry any more.
+
 ## Every status list starts one more copy of each Codex server -- measured 2026-09-24
 
 `[FLOATS]` codex-cli **0.155.0-alpha.9.2**, Windows 10.0.26200, from the same Q288 runs
@@ -1122,6 +1299,19 @@ desktop app does was not measured either. See [the hazard index](../../HAZARDS.m
 **Re-establish** with the evidence batch's rig: `result.json` of any run carries both
 lists' `serverInfo` and every tool call's own launch record, and `summary.json`'s rows
 put the pids side by side.
+
+*Corrected 2026-12-25 @ codex-cli 0.180.0-alpha.5.1 by addition (previously "It starts
+each configured server again").* **A list without a thread id now starts the user's
+servers only.** In 48 app-server runs of the project-registration rig it named the one
+user entry and no project entry, and each project entry was started twice per run, by the
+thread and by the list with the thread's id; at 0.162.0-alpha.2 the same rig counted three
+starts for the project the app-server ran in. For a server of the user's configuration it
+is as measured: three lists in each of three runs of a stand-in started nine copies, each
+with a pid of its own, sent `server/discover`, `initialize`, `tools/list`,
+`resources/list` and `resources/templates/list`. After a list without a thread id the
+copy's input is closed and it exits by itself, 16 to 27 ms after its start, 6 of 6; after
+a list with one it is ended without that, and when was not logged, 3 of 3. How much of its own start a published BrowserAI
+finishes in that time was again not measured.
 
 ## What a client does when the server exits, and what the pipe decides -- measured 2026-09-24
 
@@ -1385,6 +1575,43 @@ and the runs that omitted `--strict-mcp-config` also connected this repository's
 own committed `.mcp.json` servers, which is noted in the batch because it is
 visible in the captures.
 
+*Corrected 2026-12-25 @ Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 by addition
+(previously "terminal UI never started a dead stdio server again").* That a re-dialled
+connection is listed after its first call was already recorded on 2026-12-21. The same
+arms ran against a new stand-in and local model stubs, with tool search on, three runs per
+arm and transport.
+
+**`claude -p` and the stream-json transport re-dial on the next call and list a second
+later.** The second server is sent `server/discover`, `initialize`,
+`notifications/initialized` and the call, no list before the call, and then `tools/list`
+1.0 to 1.2 s after its handshake although it sent no notification, 24 of 24 that stayed
+open that long; three `claude -p` runs that ended sooner had no list. With a notification
+sent right after its first answer it is listed at once and once more at about 1.0 s, 6 of
+6. A server that ended while the stream-json session was idle is started again the same
+way on the next turn's call, 3 of 3.
+
+**A failed re-dial is tried twice and then never again.** A second start that exits before
+its handshake is followed by a third 0.1 to 0.4 s later. If that one works the call is
+served, 6 of 6; if it fails too the call answers that the server is not connected, and
+nothing is started again in that session, the next turn included, 12 of 12.
+
+**The terminal UI is its own case.** A server that ends inside a turn is started again on
+the next call of the same turn and serves it, 6 of 6 (clean exit and crash), and that
+connection is never listed. From the next turn on the client answers *No such tool
+available: mcp__sv__ping. Its MCP server 'sv' has disconnected. Continue without this
+tool; it becomes callable again only if the server reconnects.* while that second server
+is still running, 6 of 6. A server that ends between two turns is not started again, 6 of
+6, and `/mcp`, the server, *Reconnect* starts it, lists it and serves it, 3 of 3. So a
+person at the terminal still has to reconnect by hand.
+
+**Codex is unchanged**: after a clean exit and after a crash the second call and a new
+turn answer *Transport closed*, `config/mcpServer/reload` starts the server again and the
+next turn is served, 6 of 6; `codex exec` never starts a second one, 6 of 6;
+`list_changed` is ignored with and without the capability declared, 9 of 9. Every second
+start of Claude Code's was the child of the same client process, 60 of 60, with a client
+pid 4 higher holding in none. BrowserAI's own refusal and its record of the tool list were
+not run here; the suite's `ClientReconnectTests` hold them.
+
 ## What each client does when `tools/list` fails at the first connection -- measured 2026-09-25
 
 `[FLOATS]` **Claude Code 2.1.282** and **codex-cli 0.155.0-alpha.9.2**, BrowserAI
@@ -1457,6 +1684,20 @@ BrowserAI built to do it, because only the stand-in did.
 **Re-establish** with the rig: the run scripts drive each client against the
 stand-in and the stubs, `runs-index.json` in the evidence lists all 51 runs, and
 `texts.json` holds every sentence byte for byte.
+
+*Corrected 2026-12-25 @ Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 by addition
+(previously "with `"tools":{}` the notification was ignored and the session stayed
+toolless").* The first-connection arms ran again with tool search on, three runs per arm
+and transport. **Claude Code** sends `tools/list` four times, 250, 500 and 1,000 ms apart,
+then stays connected with no tool. When the server then sends
+`notifications/tools/list_changed` the client lists again and the tool is called, with
+`"tools":{}` declared 9 of 9 (`claude -p`, the stream-json transport, the terminal UI) and
+with `"listChanged":true` 6 of 6. The error's text was in no request to the model; what
+the model is told since is `ToolSearch`'s own sentence, that these MCP servers are
+connected but listing their tools failed, and to treat it as a failure to load them.
+**Codex** lists once, ends the server and marks it failed; `config/mcpServer/reload` and a
+new thread each start it again and serve, 3 of 3 each, and `codex exec` runs its turn
+without the tool, 3 of 3.
 
 ## What Q261's refusal does at the other end -- measured 2026-09-24
 
@@ -1643,6 +1884,17 @@ stub, pass `--debug-file`, and read `<run>.wire.jsonl`, `<run>.requests.jsonl`
 and the debug log. **Never against the real client configuration or the default
 app root.**
 
+*Added 2026-12-25 @ Claude Code 2.1.358 by addition, against a stand-in server and not
+against BrowserAI:* what 2.1.353 did holds, and it holds for any server that declares
+`"tools":{}`. The re-dialled connection sent the call before any list, 6 of 6, three over
+`claude -p` and three over the stream-json transport; the stand-in sent
+`notifications/tools/list_changed` right after its first answer, and the client's
+`tools/list` came 1 to 43 ms later, and once more about 1.0 s after the handshake. On the
+connection the client had opened itself the notification brought a list in 2 to 411 ms, 9
+of 9, the terminal UI among them. Tool search was on in all of them. The refusal's own
+sentence and the retry behind it were not run again on this date; the arm named above
+holds them.
+
 ### A Codex thread lists before it calls, so it never meets the refusal, 3/3
 
 **`initialize`, `notifications/initialized`, `tools/list`, `tools/call`** -- in
@@ -1654,6 +1906,13 @@ why Codex needs the *new thread* remedy and not a retry: it is not that a
 Codex thread meets the refusal and cannot recover, it is that a Codex thread never
 meets it, and the case the remedy addresses is a thread whose server was replaced
 and which Codex will not re-dial at all.
+
+*Run again 2026-12-25 @ codex-cli 0.180.0-alpha.5.1 and unchanged in the order:* against a
+stand-in server every start that got a call was listed before it, 18 of 18, through `codex
+app-server` and `codex exec`. Codex now opens with `server/discover` and starts BrowserAI
+a second time after its refusal of that request ([the
+entry](#codex-opens-with-serverdiscover-too-and-starts-a-refusing-server-twice----measured-2026-12-25));
+the second start is the one that is listed and called.
 
 **Re-establish it** with `cc-q261.sh <run> <port> 5` and `cx-q261.sh <run>` out of
 the rig, after `dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64
@@ -1762,6 +2021,43 @@ server instance and `tools\summarize.py` and `tools\ranges.py` print the table.
 The positive controls in `runs\controls` are the first thing to run: each
 signature the analysis reads, planted by a fake client.
 
+### How each client ends a server at Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 -- measured 2026-12-25
+
+The same rig, on a machine that other work kept busy. Claude Code 2.1.358's CLI is byte
+for byte the binary the VS Code extension of that version ships (SHA-256
+`3aa9da6362ba934b...`), so one binary was driven: 21 ends of `claude -p` finishing and 21
+of the stream-json input closed, at delays of 0, 100, 200, 500, 1,000, 3,000 and 15,000
+ms.
+
+**Claude Code is as at 2.1.326.** End of input reached the server in 42 of 42, and
+`taskkill /T /F` was started after it in all 26 runs that started one, 303 to 515 ms after
+it in 25 and 846 ms in one. Servers that needed 0 to 1,000 ms got out every time, 30 of
+30, where one of six had been killed at 1,000 ms on 2026-11-17; at 3,000 and 15,000 ms
+none did, killed 1,378 to 2,650 ms after the end of input.
+
+*Corrected by these runs (previously "Codex never closes a server's stdin."):* **Codex
+closes the server's input now and ends its job right behind it.** Twelve ends of codex-cli
+0.180.0-alpha.5.1, six of `codex exec` finishing and six of the app-server's stdin closed, at delays of 100
+and 15,000 ms only:
+the server read an end of its input in 4 of 12, and was dead 3 to 25 ms later; in the
+other 8 it died without reading one. Every server ended with exit code 1 by its job, 261
+to 307 ms before `codex exec` itself and 9 to 76 ms after the app-server's stdin was
+closed. Read at that tag, `StdioServerTransport::close` in `stdio_server_launcher.rs`
+starts the process cleanup before it closes the pipes on Unix only, and on Windows the
+cleanup starts when the transport is dropped, which is after; 0.178.0-alpha.5 has the same
+lines. So an end of input under Codex is no time to do anything in.
+
+The rig's 15 controls were driven twice, and the six with `taskkill` begun a third time
+and ended after two. Closes, self-exits and `TerminateProcess` came out as recorded, 9 of
+9, twice; of the controls that need `taskkill`, 3 of 6 did at 22:45Z and none of six at
+23:23Z, because `taskkill /PID <server> /T /F` started by the rig's own fake client took
+15 s to 5 minutes on the busy machine and the control's server leaves by itself after 15
+s. The same command took 1.1 to 2.8 s in the 12 runs above whose server was killed, which
+carry its signature. The killed client was run again with the stub of [the windowless
+server](#a-windowless-server-at-claude-code-21358-and-codex-cli-01800-alpha51----measured-2026-12-25):
+a terminated `claude` took its server with it 2.8 to 10.7 ms later and a terminated `codex
+app-server` 15.5 to 570 ms later, with no end of input, 6 of 6 each.
+
 ## The clients' own registration commands in a sandbox, and the tools that would register for them -- measured 2026-09-25
 
 `[FLOATS]` **Claude Code 2.1.282** and **codex-cli 0.155.0-alpha.9.2**, copied into
@@ -1788,6 +2084,25 @@ file's header comment were gone, and `startup_timeout_sec = 20` came back as
 `20.0`; the comments at the top of the file survived. ⚠️ **Claude Code resets a
 configuration it cannot parse**: with `~/.claude.json` not valid JSON it moved the
 file to `backups\.claude.json.corrupted.<ms>` and started a fresh one.
+
+*Corrected 2026-12-25 @ Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 by addition,
+with the same rig (previously "Codex's own `add` rewrites the server tables" and "Claude
+Code resets a configuration it cannot parse").* **Codex's `add` and `remove` keep the
+whole file now**: after an add, a second add and a remove, at user and at project scope,
+the comment above another server's table, the comment at the end of one of its lines, the
+project file's header comment and `startup_timeout_sec = 20` were all as they had been,
+and only the entry itself came and went. **Claude Code no longer replaces a file it cannot
+parse.** `add` at user and project scope, `remove`, `list` and `get` each exited 1, said
+*"Configuration error in ...\.claude.json"* and *"Fix the JSON in ..., or move the file
+aside to start with default settings"*, and saved one copy of it as
+`backups\.claude.json.corrupted.<ms>`. After `add` at user scope the file was byte for byte
+as it had been; the hashes taken after the other verbs were not kept. An empty file was taken as
+defaults, with a line that says so, and a file with a byte order mark was read. So a
+registration of BrowserAI fails on such a file and costs the person nothing. The refusals,
+the exit codes, `${LOCALAPPDATA}` and the apostrophe path are as written above. The times
+cannot be set beside those above, because other work kept the machine busy in all three
+rounds: 508 to 2,509 ms per Claude Code verb, median 747 of 21, and 203 to 1,227 ms per
+Codex verb, median 507 of 27.
 
 ⛔ **What the third-party registrars did is kept as why none was adopted.** All
 three were run against the same sandbox:
@@ -1867,6 +2182,14 @@ somewhere between 10,100 and 12,000 for an error result and between 50,000 and
 60,000 for an ordinary one, and Codex's at or just below 12,000; no run sat
 between. Whether the cut is counted in characters or in tokens. The VS Code
 extension itself and the Codex desktop app were not driven.
+
+*Run again 2026-12-25 @ Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 by addition,
+and unchanged, with the cut points closer.* Claude Code: an error result of 11,000
+characters is whole and one of 12,000 is cut to 10,039; an ordinary one of 50,000 is whole
+and one of 50,001 becomes a file and a preview, 9 of 9 over `claude -p`, the stream-json
+transport and the terminal UI, which had not been driven before. Codex: 11,500 is whole
+and 12,000 is cut to 12,018, error or not, one run through `codex exec` and one through
+`codex app-server`, which had not been driven before either.
 
 **Re-establish** with the batch's rig: `node sizes.js <batch> <clients> <sizes>
 <repeats>` starts both API stubs, runs each client against `bigserver.js` at each
@@ -2011,6 +2334,63 @@ offers but does not implement. *Done 2026-12-25*, and the row says what would re
 each connection to its transcript, both printing counts only; `opening.py` sends
 the two openings to any BrowserAI server; and the test above is the standing
 check on the server's half.
+
+### Codex opens with `server/discover` too, and starts a refusing server twice -- measured 2026-12-25
+
+Claude Code 2.1.358 through `claude -p`, the stream-json transport and the terminal UI,
+and codex-cli 0.180.0-alpha.5.1 through `codex exec` and `codex app-server`, three runs of
+each against a stand-in server that answers `server/discover` in one of six ways and
+everything else at once. The machine was busy, so the times are upper readings.
+
+| The answer to `server/discover` | Claude Code, 9 runs each | Codex, 6 runs each |
+|---|---|---|
+| `-32601`, no such method | `initialize` at `2025-11-25` on the same connection, tools served | `initialize` at `2025-06-18` on the same connection, tools served |
+| `-32022` naming `["2025-11-25"]`, as BrowserAI's SDK answers | the same | **the server is ended and started a second time**, 127 to 1,185 ms after the first, and the second start gets `initialize` alone; tools served, in 5 of 6 in the first turn |
+| `-32022` naming `["2025-11-25", "2025-06-18"]` | not run | the same second start, 3 of 3 through the app-server |
+| `-32022` naming `["2026-07-28"]` | asks once more, then no connection | asks once more, then no tools |
+| `-32022` naming both | asks once more, then no connection | not run |
+| `-32022` naming `["2027-01-01"]` | no connection, no second question | not run |
+| `-32022` naming nothing | `initialize`, tools served | no tools, no second start |
+| no answer at all | `initialize` on the same connection 2.3 to 2.9 s after the start, tools served, 6 of 6 | `initialize` on the same connection 9.65 to 9.83 s after the start, tools served, 6 of 6 |
+
+*Corrected by these runs (previously "**Codex is not affected, read in its own code.**"
+and "Its modern mode would fail"):* since `rust-v0.169.0` Codex has a third mode,
+`DiscoverLocalStdio` in `protocol_mode.rs`, which probes a local stdio server whose entry
+names no version, and the file is byte for byte the same at 0.178.0-alpha.5 and
+0.180.0-alpha.5.1. It is what a plain BrowserAI entry gets. An entry cannot turn it off:
+`CODEX_MCP_PROTOCOL_VERSION` takes `2026-07-28` and nothing else. When the answer is a
+refusal that names an older revision, `rmcp_client.rs` stops the process and launches a
+new one in the legacy mode.
+
+**So a start of BrowserAI under Codex is two starts, and the installed one's logs show
+it.** `twice.py`, run on 2026-12-26, read an installed 2.0.0's logs for relays that
+a client started and that never reached the background, followed within 15 s by one of the
+same client that did:
+
+| Client | Connections that were the second start of a pair | Between the two starts |
+|---|---|---|
+| Claude Code 2.1.332 to 2.1.358 | none | |
+| Codex 0.171.0-alpha.13.2 to 0.180.0-alpha.5.1, nine versions | 345 of 346 | 8 to 1,641 ms, medians 71 to 342 ms by version |
+
+The first turn can go out in between: in one of the three `codex exec` runs the second
+start came 1,185 ms after the first, the first request 189 ms after that, and it carried
+no BrowserAI tool. A server that answered `-32601` was served on the connection it had.
+*Added the same day:* BrowserAI refuses neither client any more. It answers
+`server/discover` at `2026-07-28` since 2026-12-25, so its second start under Codex is gone
+([below](#both-revisions-served----measured-2026-12-25)); 2.0.0 and older still meet it.
+
+**Claude Code's half stands as written above**, and the installed server's record agrees:
+`count.py` found every connection to an installed 2.0.0 working at `2025-11-25`.
+
+**The server's half was run on the SDK alone.** A `ModelContextProtocol` 2.5.0 server
+given the one option BrowserAI gives it, `ProtocolVersion = "2025-11-25"`, answered
+`server/discover` and `tools/list` at `2026-07-28` with `-32022` and
+`"supported":["2025-11-25"]`, and `initialize` with `2025-11-25` whether `2024-11-05`,
+`2025-06-18`, `2026-07-28` or `1999-01-01` was offered. With the option left null it
+listed `2026-07-28` to `server/discover` and refused `initialize` after it. The stand-in
+above sent the same code, message and data, and answered `initialize` with `2025-11-25` to
+Codex's `2025-06-18` as this server does. The published build of this tree was not started
+for this entry.
 
 ## Both revisions served -- measured 2026-12-25
 
@@ -2219,6 +2599,32 @@ and the client-exit rig with the four files it gained here (`WindowWatch`, `Root
 scratch configuration; compare against the batch's `runs/m1/cells.tsv` and
 `runs/m1k/cells.tsv`.
 
+### A windowless server at Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 -- measured 2026-12-25
+
+The same two stub programs and the same rig, 36 runs, three per cell, on a machine that
+other work kept busy, so the times are not comparable with those above and only the order
+is.
+
+| Client, and how it ended | Both forms, 3 of 3 each |
+|---|---|
+| `claude -p`, normal, and the stream-json transport, stdin closed | end of input first, `taskkill /PID /T /F` 304 to 388 ms after it, exit code 1 |
+| the stream-json transport, `claude` terminated | no end of input, dead 2.8 to 10.7 ms after the client, exit code 0 |
+| `codex exec`, and `codex app-server` with its stdin closed | the job ended, exit code 1, 5 to 163 ms after the app-server's stdin was closed and before the client was gone; the stub read an end of its input in 2 of 12 |
+| `codex app-server` terminated | no end of input, dead 15.5 to 570 ms after it, exit code 0 |
+
+Every server was listed and called, the 70,000 bytes reached the client with their SHA-256
+unchanged 36 of 36, and stderr reached it. No windowless server had a console or a
+`conhost`, and no server and no process of a run owned a window. Four runs saw new windows
+on the desktop, all of other programs. Codex passes `STARTF_USESTDHANDLES` alone and its
+console form gets a console of its own, as 0.160 did.
+
+**Both clients open with `server/discover` now**, and this stub, built on
+`ModelContextProtocol` 2.2.0 with no revision set, accepted it: neither client sent an
+`initialize`, and both listed and called over `2026-07-28` on the one start. So a server
+that implements that revision costs Codex one start, where BrowserAI's refusal [costs
+two](#codex-opens-with-serverdiscover-too-and-starts-a-refusing-server-twice----measured-2026-12-25).
+Claude Code writes the large result as raw text to `tool-results\*.txt` now, not as JSON.
+
 ## When each client's first turn goes out, and a call held behind it -- measured 2026-10-04
 
 `[FLOATS]` Claude Code **2.1.288** (`-p`, and the VS Code stream-json transport),
@@ -2324,6 +2730,49 @@ model stubs, `ccsum.py.txt` and `cxsum.py.txt` the tables), one batch at a time 
 each client under a scratch home; compare against each batch's `table.tsv` under
 `runs/`.
 
+### The first turn and a held call at Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1 -- measured 2026-12-25
+
+The same questions, against a stand-in of the same shape and local stand-ins for the
+models, on a machine that other work kept busy, so a time below is an upper reading.
+
+**Claude Code now tells the model that a server is still connecting, and waits for it when
+it is called.** At user scope the first request still goes out without the tools of a
+server that has not answered: 1.4 to 3.4 s after the server's start, 18 of 18 with a
+server that needed 2.5, 3 or 10 s, through `claude -p` and the stream-json transport. The
+conversation then carries this text, which the runs of October did not record: *"The
+following MCP servers are still connecting -- their tools (typically named
+mcp__<server>__*) are not yet available but will appear shortly: ... If the user's request
+might be served by one of these servers (even if they didn't name it explicitly), call
+ToolSearch with a relevant keyword -- ToolSearch will wait for connecting servers and
+search their tools once available. Do not report a capability as unavailable without first
+searching."* And a call that the scripted model made for the missing tool right away was
+not refused: it was held until the server had answered and was then served, 18 of 18, for
+up to 10 s. So a slow start of BrowserAI under Claude Code costs the model a wait and no
+longer the tool.
+
+| Registered through | The server needed | First request, and the tool in it |
+|---|---|---|
+| `~/.claude.json` | 1.5 s | 1.7 to 3.6 s, with the tool 5 of 6 |
+| `~/.claude.json` | 2.5, 3 or 10 s | 1.4 to 3.4 s, without it 18 of 18 |
+| `--mcp-config` | 3 or 10 s | right after the answer, with it 12 of 12 |
+| `--mcp-config` | 35 s | 27.3 s, without it 6 of 6; a call for it then answers "No such tool available"; the client's log says "Starting connection with timeout of 30000ms" and "Connection failed after 27236ms", and up to 27348ms in the six runs |
+
+**A stdio call that never answers is still abandoned after 30 minutes**, now run to its
+end: an error result at 1,800.6 s, *"sent no response or progress for 1800s; aborting"*,
+with a heartbeat every 30 s before it and no `notifications/cancelled` to the server.
+
+**Codex is unchanged.** `exec` and `app-server`, three runs of each: a server that needed
+0.5 s was in the first request 6 of 6; one that needed 1.5 or 3 s was left out 9 of 12,
+and the three that had it were first requests that went out 5.6, 6.2 and 10.0 s after the
+start on the busy machine. `DEFAULT_OPTIONAL_MCP_STARTUP_GRACE` is still one second
+(`codex-mcp/src/mcp/mod.rs:238` at 0.180.0-alpha.5.1). `required = true` waited for a 3 s
+start 6 of 6, and with a server that died on `initialize` no conversation opened 6 of 6,
+after a second start 0.2 to 2.0 s later. A call was given up at 300.002 s, and with
+`tool_timeout_sec = 700` answered at 330.003 s.
+
+**Held calls** of 1, 30 and 90 s were waited for and delivered 12 of 12 in each client,
+none cancelled.
+
 ## What a stdio server can see of the client that started it -- measured 2026-10-08
 
 `[FLOATS]` on the clients' releases: Claude Code **2.1.294**, the installed CLI, and
@@ -2399,6 +2848,28 @@ latter's real command line is `-c features.code_mode_host=true app-server
 end**, read out of the ten relays running that day at Claude Code 2.1.296 and
 `codex-mcp-client 0.162.0-alpha.17.2`, and no reopen makes one overlapped:
 [kb](../windows/processes.md#both-clients-hand-a-server-synchronous-pipe-ends-and-no-call-makes-them-overlapped----measured-2026-10-11).
+
+*Run again 2026-12-25 @ Claude Code 2.1.358, the CLI and the extension's binary being the
+same bytes, and codex-cli 0.180.0-alpha.5.1 by addition, and unchanged in what tells the
+clients apart.* The same rig, three runs per arm: the recommended test named 30 of 30
+runs, 18 of Claude Code and 12 of Codex, and the environment alone 12 of 30; an inherited
+`CLAUDE_CODE_ENTRYPOINT` read `claude-vscode` in 6 of 6. With `/quit` typed in the default
+Codex terminal UI its server lived on for the 30 s watched and ended with `codex
+app-server daemon stop`, 3 of 3; with `--no-daemon` it ended 0.16 to 0.17 s before the
+terminal UI, 3 of 3.
+
+What moved beside it. **Codex opens with `server/discover` at `2026-07-28` as well**, 12
+of 12 *(previously "`initialize` and `tools/list`, no roots")*, and its `initialize`
+declares `extensions: {"codex/connection-lease": {}}` beside what it declared; [row 198's
+section](#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08)
+has what it does with the answer. The VS Code extension now writes
+`--max-thinking-tokens=31999`, `--thinking-display=summarized`,
+`--permission-prompt-tool=stdio` and `--permission-mode=bypassPermissions`, which were two
+arguments each. No `codex app-server daemon pid-update-loop` process was seen in the three
+runs *(previously "survived even `daemon stop`, 4 of 4")*. The background server needs
+Codex's whole package: the executable alone, copied out of the desktop app, answered that
+"this CLI has no complete local package". Its home was limited to about 64 characters
+again by the length of a socket path.
 
 **What it does not establish.** Hosts not run: the Agent SDK, the Claude desktop app,
 JetBrains and the Codex IDE extension. (2) was not driven through VS Code, because
@@ -2519,6 +2990,37 @@ scores each source against what the person saw; every client under a scratch
 configuration, with the project servers refused in its scratch user settings, and against
 the local model stubs. Compare against `runs/score.txt` and the four tables.
 
+*Run again 2026-12-25 @ Claude Code 2.1.358, the CLI and the extension's binary being the
+same bytes, and codex-cli 0.180.0-alpha.5.1 by addition.* The same batches with the same
+rig: 21 emulated tabs, 18 terminal runs, 15 `claude -p` runs and 18 Codex runs. The score
+is that of 2026-10-08 in every count: the file and the rule named 21 of 21 tabs and 18 of
+18 terminal runs, and `CLAUDE_CODE_SESSION_ID` 18 of 21 tabs. What moved:
+
+*Corrected (previously "the custom title from the end, then the start; the AI title the
+same way").* **A rename now has a file of its own.** The client writes
+`<config>\projects\<slug>\<sessionId>\custom-title.json`, `{"customTitle": ..., "by":
+"user", "at": ...}`, and the extension's `extension.js` at 2.1.358 reads the custom title
+from the last 64 KB, then from that file, then from the first 64 KB, and only then the AI
+title; the first that is not empty wins, and each is taken from whole lines whose `type` is
+the title's own. In three renamed terminal sessions the title was written into the record
+again at the end of each turn, but up to 512,671 bytes apart inside one, so during a long
+turn neither end of the record need hold it, and a reader of the record alone falls back to
+the AI title or the first prompt. BrowserAI was one until 2026-12-26; since then
+`ClaudeCodeTitle` reads that file in the extension's place. It still finds a title by its
+field name as text, which differs where another record carries a field of that name. The order
+was read in the extension's source and not measured on a screen.
+
+*Corrected (previously "an AI title never changes it").* **The process file's `name`
+follows the AI title**, with `nameSource` `auto`, in every tab and terminal run that had
+one. In 4 of 15 `claude -p` runs that resumed a session or named its id the file did not
+exist yet when the server started, and did by its first call.
+
+**Codex names a terminal thread by itself.** Its terminal UI asks the model for "a
+concise, single-line task title of at most 36 characters", and `session_index.jsonl` held
+a `thread_name` for 6 of 6 terminal threads that nobody had named, the first message here,
+because the stub gave no title; `exec` and `app-server` threads got none until one was
+named. `_meta` carries `progressToken` beside the six members named above.
+
 ### A Codex thread's first message -- measured 2026-10-10
 
 `[FLOATS]` on Codex's own files, which it documents nowhere: codex-cli **0.162.0**, the
@@ -2548,6 +3050,13 @@ index does not name called by its first message
   still in its log**: an `immutable=1` open, which does not read the log, finds no
   `threads` table. In the three under `runs/cx` the file is 262,144 bytes and holds the
   five threads of each.
+
+*Run again 2026-12-25 @ codex-cli 0.180.0-alpha.5.1 by addition, and unchanged:* over the
+four Codex homes of 18 new runs the `threads` table's `title` is the thread's first
+message and the first `UserMessage` item carries it, 18 of 18, starting 95,939 to 97,315
+bytes into the rollout, past the first 64 KB and inside the first 1 MiB. `name` is set for
+the terminal UI's threads too. A thread nobody typed into has a rollout of 22,511 bytes
+with no `UserMessage` in it and no row in the table, 3 of 3.
 
 **What a read leaves beside a database in write-ahead-log mode**, measured the same day
 with Python's SQLite 3.50.4 in an empty scratch folder: with a writer holding every row in

@@ -1,0 +1,17 @@
+{
+  "arm": "r102-key-false",
+  "startedUtc": "2026-12-25T22:50:07.173Z",
+  "seconds": 10.2,
+  "navIsError": false,
+  "resolvedChromiumSandbox": false,
+  "browserProcesses": 8,
+  "carryingNoSandbox": 7,
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 4155,
+    "stillAliveAtExit": []
+  }
+}

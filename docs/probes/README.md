@@ -19,6 +19,16 @@ a run gets a date.
 browsers root, the real Add/Remove key, the real client registration. Each
 README says so where it applies. Read it before running anything.
 
+⚠️ **A hidden desktop does not hold a console window.** *Added 2026-12-26.* A console program
+started without `CREATE_NO_WINDOW` can get its window on the screen of the person at the
+machine, also when it was started on a window station nobody sees:
+[measured that day](../../kb/windows/processes.md#redirecting-a-childs-streams-does-not-suppress-its-console-window----measured-2026-08-23).
+A rig that relies on a hidden desktop, `HiddenDesktop.ps1` in
+[`2026-10-04-lifetime`](2026-10-04-lifetime/README.md) and
+[`2026-10-04-behave`](2026-10-04-behave/README.md) among them, sets the flag, or Node's
+`windowsHide: true`, on every console program it starts. Its leak check finds windows by the
+process ids of its job, and the terminal's window belongs to no process of the job.
+
 ## Why this is under `docs/` and not under `build/`
 
 ⚠️ **ONE FILE KEEPS THESE HERE NOW, AND IT IS A REAL VIOLATION -- *corrected

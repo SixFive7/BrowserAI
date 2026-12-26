@@ -1,0 +1,14 @@
+2026-12-25T22:26:03.128Z DESKTOP WinSta0\BrowserAI-behave-annotate-c999bf094dfd499a84ade98a1039f82d
+2026-12-25T22:26:03.354Z START pid=94104 app=<repository>\payload\node\node.exe cmd=node.exe "<scratch>\rig\row94.mjs" "<scratch>\runs\hold94\steps"
+2026-12-25T22:26:05.436Z PRIVATE pids=8 windows=2 pid=55056 hwnd=0x203dc class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=55056 hwnd=0x30322 class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:26:10.533Z PRIVATE pids=21 windows=3 pid=49920 hwnd=0x11814a0 class=Chrome_WidgetWin_1 rect=100,100,1380,900 title=_text/html, | pid=55056 hwnd=0x203dc class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=55056 hwnd=0x30322 class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:26:11.563Z PRIVATE pids=22 windows=3 pid=49920 hwnd=0x11814a0 class=Chrome_WidgetWin_1 rect=100,100,1380,900 title=Playwright Dashboard | pid=55056 hwnd=0x203dc class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=55056 hwnd=0x30322 class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:27:09.305Z PRIVATE pids=17 windows=2 pid=55056 hwnd=0x203dc class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=55056 hwnd=0x30322 class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:27:12.364Z PRIVATE pids=6 windows=0 
+2026-12-25T22:27:16.447Z PRIVATE pids=12 windows=2 pid=81784 hwnd=0x30370 class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=81784 hwnd=0x6039a class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:27:21.337Z PRIVATE pids=22 windows=4 pid=62652 hwnd=0x161638 class=Static rect=107,100,1373,893 title= | pid=62652 hwnd=0x2a1694 class=Chrome_WidgetWin_1 rect=100,100,1380,900 title=data:text/html, | pid=81784 hwnd=0x30370 class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=81784 hwnd=0x6039a class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:27:22.405Z PRIVATE pids=21 windows=3 pid=62652 hwnd=0x2a1694 class=Chrome_WidgetWin_1 rect=100,100,1380,900 title=Playwright Dashboard | pid=81784 hwnd=0x30370 class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=81784 hwnd=0x6039a class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:28:20.252Z PRIVATE pids=12 windows=2 pid=81784 hwnd=0x30370 class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=81784 hwnd=0x6039a class=UAC Input Indicator rect=3742,2062,3792,2112 title=
+2026-12-25T22:28:23.263Z PRIVATE pids=0 windows=0 
+2026-12-25T22:28:23.299Z SUMMARY exit=0 ticks=137 maxJobPids=24 ticksWithPrivateWindows=131 leaked=False
+2026-12-25T22:28:24.206Z END processes still in the job before it closed: 0

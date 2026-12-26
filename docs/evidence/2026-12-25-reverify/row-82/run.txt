@@ -1,0 +1,41 @@
+Row 82, run 2026-12-25 at SDK 11.0.101 and MinVer 8.0.0.
+
+SDK 11.0.101, MinVer 8.0.0
+== row 82
+commits 72, no tag at all:
+{"Properties":{"MinVerVersion":"0.0.0-alpha.0.71","AssemblyVersion":"0.0.0.0","FileVersion":"0.0.0.0","InformationalVersion":"0.0.0-alpha.0.71\u002Bc1ebe25f12bff1b19e06842f76f3ffbf53dc58c9"}}
+on the annotated tag v0.1.0:
+{"Properties":{"MinVerVersion":"0.1.0","AssemblyVersion":"0.0.0.0","FileVersion":"0.1.0.0","InformationalVersion":"0.1.0\u002Bc1ebe25f12bff1b19e06842f76f3ffbf53dc58c9"}}
+same commit, a tag prefix that matches nothing:
+{"Properties":{"MinVerVersion":"0.0.0-alpha.0.71","AssemblyVersion":"0.0.0.0","FileVersion":"0.0.0.0","InformationalVersion":"0.0.0-alpha.0.71\u002Bc1ebe25f12bff1b19e06842f76f3ffbf53dc58c9"}}
+v0.1.0-5-g03b5b2b, five commits past it:
+{"Properties":{"MinVerVersion":"0.1.1-alpha.0.5","AssemblyVersion":"0.0.0.0","FileVersion":"0.1.1.0","InformationalVersion":"0.1.1-alpha.0.5\u002B03b5b2b0df53bb791c6bae2cc827e16bce9a4af0"}}
+
+-- a clone of this repository
+clone at 79f23a48c7bbc8813e6cfd3b3ed29e454063be5c, v2.0.0-177-g79f23a48
+as committed:
+{"Properties":{"MinVerVersion":"2.0.1-alpha.0.177","InformationalVersion":"2.0.1-alpha.0.177","SourceControlInformationFeatureSupported":"true","IncludeSourceRevisionInInformationalVersion":"false","SourceRevisionId":"79f23a48c7bbc8813e6cfd3b3ed29e454063be5c"}}
+
+-p:IncludeSourceRevisionInInformationalVersion=true:
+{"Properties":{"MinVerVersion":"2.0.1-alpha.0.177","InformationalVersion":"2.0.1-alpha.0.177\u002B79f23a48c7bbc8813e6cfd3b3ed29e454063be5c","SourceControlInformationFeatureSupported":"true","IncludeSourceRevisionInInformationalVersion":"true","SourceRevisionId":"79f23a48c7bbc8813e6cfd3b3ed29e454063be5c"}}
+
+-p:MinVerTagPrefix=zzz:
+<scratch>\t\src\BrowserAI\BrowserAI.csproj(275,5): error : This build derived the version 0.0.0-alpha.0.1055 from git, and a version beginning 0.0.0 means MinVer found no 'zzz*' tag to count from. A binary that does not know what it is cannot be rolled back to or bisected against, so the build is refused, not stamped. Fetch the tags: 'git fetch --tags', or on a CI checkout set fetch-depth to 0 (a shallow clone carries no tags and fails exactly here).
+{
+  "Properties": {
+    "MinVerVersion": "0.0.0-alpha.0.1055",
+    "InformationalVersion": "0.0.0-alpha.0.1055",
+    "SourceControlInformationFeatureSupported": "true",
+    "IncludeSourceRevisionInInformationalVersion": "false",
+    "SourceRevisionId": ""
+  }
+}
+
+$ git show 1b903420 -- src/BrowserAI/packages.lock.json | grep -A6 MinVer          (2026-09-15)
+       "MinVer": {
+         "type": "Direct",
+         "requested": "[*, )",
+-        "resolved": "7.0.0",
+-        "contentHash": "2lMTCQl5bGP4iv0JNkockPnyllC6eHLz+CoK2ICvalvHod+exXSxueu9hq+zNkU7bZBJf8wMfeRC/Edn8AGmEg=="
++        "resolved": "8.0.0",
++        "contentHash": "AJy/KVjXgUbgjf6HiI8wAk4DSSq0SCmvXQF8aU6IB+pnIQq+YJvofvMczug2hqO8yEvnQY557ryew66KPpyCsA=="

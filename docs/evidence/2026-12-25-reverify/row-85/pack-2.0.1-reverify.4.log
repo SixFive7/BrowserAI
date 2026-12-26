@@ -1,0 +1,46 @@
+[turn] installed background before: 2026-12-25T14:07:43Z
+Drift check: every dependency is the latest, read today from <scratch>\t\drift-check.json.
+vpk 1.2.161 matches Velopack 1.2.161.
+Packing version 2.0.1-reverify.4 on channel win.
+Release validation: monotonic.
+Removing ILC intermediates at <scratch>\t\src\BrowserAI\obj\Release\net11.0-windows\win-x64\native so the publish cannot reuse last run's native object.
+Publishing the one executable (NativeAOT) to <scratch>\t\artifacts\publish-BrowserAI ...
+ILC ran a full pass (495 lines read).
+ILC output for the one executable is clean (495 lines read, 0 complaints).
+Copied the one executable into <scratch>\t\artifacts\publish-release.
+No decorated version string for 2.0.1-reverify.4 in either linked binary (5 third-party decorations present and inert).
+vpk pack --packId BrowserAI.app --packVersion 2.0.1-reverify.4 --packDir <scratch>\t\artifacts\publish-release --packTitle BrowserAI --packAuthors <author> --channel win --outputDir <scratch>\feed --icon <scratch>\t\assets\BrowserAI.ico --mainExe BrowserAI.exe --shortcuts StartMenuRoot --delta None
+vpk pack of BrowserAI.app took 23.6 s.
+Renamed the installer to BrowserAI.exe.
+Renamed the portable archive to BrowserAI.zip.
+Rewrote the download names in assets.win.json.
+Cleared 6 file(s) from the suite's own test-pack feed at <scratch>\feed\test-pack so that vpk cannot refuse this cut over a pre-release nobody published: BrowserAI.app.test-2.0.1-reverify.3-full.nupkg, releases.win.json, RELEASES, assets.win.json, BrowserAI.test-installer.exe, BrowserAI.test-portable.zip.
+vpk pack --packId BrowserAI.app.test --packVersion 2.0.1-reverify.4 --packDir <scratch>\t\artifacts\publish-release --packTitle BrowserAI (suite) --packAuthors <author> --channel win --outputDir <scratch>\feed\test-pack --icon <scratch>\t\assets\BrowserAI.ico --mainExe BrowserAI.exe --shortcuts StartMenuRoot --delta None
+vpk pack of BrowserAI.app.test took 29.5 s.
+Packed the suite's own installer as BrowserAI.test-installer.exe under <scratch>\feed\test-pack (pack id BrowserAI.app.test). It is NEVER published.
+Resolved-set manifest: <scratch>\feed\archive\BrowserAI-2.0.1-reverify.4-manifest (8 files + manifest.json)
+No release body for 2.0.1-reverify.4: it carries a pre-release suffix, so there is no changelog section for it and this pack is not a release.
+Dropped from assets.win.json: BrowserAI.zip.
+assets.win.json names 2 file(s), all of them in the declared upload set: BrowserAI.exe, BrowserAI.app-2.0.1-reverify.4-full.nupkg.
+
+This release publishes 3 assets and no others:
+  BrowserAI.exe  68.222.589 bytes
+  BrowserAI.app-2.0.1-reverify.4-full.nupkg  60.661.373 bytes
+  releases.win.json  552 bytes
+
+gh release create <tag> --title <title> --notes-file <body> "<scratch>\feed\BrowserAI.exe" "<scratch>\feed\BrowserAI.app-2.0.1-reverify.4-full.nupkg" "<scratch>\feed\releases.win.json"
+
+
+Version           : 2.0.1-reverify.4
+PackDirBytes      : 270514320
+ShippedBytes      : 155935856
+FullPackageBytes  : 60661373
+DeltaPackageBytes : 
+CompressionRatio  : 0,389
+
+
+seconds: 317.6
+exit: 0
+[turn] exit 0 after 318 s
+[turn] installed background after: 2026-12-25T14:07:43Z
+[turn] released

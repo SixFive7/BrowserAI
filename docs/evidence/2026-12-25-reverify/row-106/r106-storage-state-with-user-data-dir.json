@@ -1,0 +1,27 @@
+{
+  "arm": "r106-storage-state-with-user-data-dir",
+  "startedUtc": "2026-12-25T22:52:42.991Z",
+  "seconds": 9.8,
+  "args": [
+    "--storage-state",
+    "state.json",
+    "--user-data-dir",
+    "udd"
+  ],
+  "navIsError": false,
+  "cookieTheServerSaw": [
+    null
+  ],
+  "page": "{\\\"cookie\\\":\\\"\\\",\\\"rc_key\\\":null}",
+  "stderrBytes": 0,
+  "stderr": "",
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 2762,
+    "stillAliveAtExit": []
+  },
+  "fallbackFolder": "absent"
+}

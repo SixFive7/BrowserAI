@@ -1,0 +1,17 @@
+// One block per run of a gen.js batch: what crossed the pipe, what the model was offered and handed.
+'use strict';
+const fs = require('fs'); const path = require('path');
+const [dir, only, how] = process.argv.slice(2);
+const J = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+for (const run of fs.readdirSync(dir).filter((x) => fs.existsSync(path.join(dir, x, 'result.json')) && (!only || only.split(',').some((o) => x.startsWith(o + '-')))).sort()) {
+  const d = path.join(dir, run); const sv = J(path.join(d, 'sv.jsonl')); const mo = J(path.join(d, 'model.jsonl')).filter((x) => !x.side); const res = JSON.parse(fs.readFileSync(path.join(d, 'result.json'), 'utf8'));
+  const t0 = sv.length ? sv[0].t : mo[0] && mo[0].t;
+  console.log(`== ${run} exit=${res.exitCode ?? res.rc} ${res.waitTimeout ? 'WAITTIMEOUT ' + res.waitTimeout : ''}`);
+  const short = { 'server/discover': 'DISC', 'notifications/initialized': 'inited', 'notifications/tools/list_changed': 'CHANGED', 'tools/list': 'LIST', 'tools/call': 'CALL', 'notifications/cancelled': 'CANCEL' };
+  let line = '', last = 0; const pp = new Set();
+  for (const e of sv) { if (e.launch !== last) { if (line) console.log('  ' + line); line = `L${e.launch}:`; last = e.launch; } if (e.ppid) pp.add(e.ppid);
+    const dt = (e.t - t0).toFixed(0); if (e.ev) line += ` ${e.ev}@${dt}${e.ev === 'EXIT' ? '(code ' + e.code + ')' : ''}`; else if (e.dir === 'in') line += ` >${short[e.method] || e.method}${e.rev ? '[' + e.rev + ']' : ''}${e.tool ? '(' + e.tool + ')' : ''}@${dt}`; else if (e.method) line += ` <${short[e.method] || e.method}@${dt}`; else if (e.error) line += ` <ERR${e.error}@${dt}`; else line += ` <ok@${dt}`; }
+  if (line) console.log('  ' + line);
+  console.log(`  parents: ${[...pp].length} distinct, client pid ${res.pid} ${pp.has(res.pid) ? 'is one' : 'is none of them'}`);
+  if (how !== 'wire') for (const m of mo) { const r = m.results[m.results.length - 1]; console.log(`  M${m.n}@${(m.t - t0).toFixed(0)} tools=${m.tools} search=${m.toolSearch} offered=[${m.offered.map((x) => typeof x === "string" ? x : x.name.replace('mcp__sv__', '') + ':' + x.desc).join(' ')}] named=[${(m.named||[]).map((x) => x.replace('mcp__sv__', '')).join(' ')}] act=${m.act}${m.input && Object.keys(m.input).length ? JSON.stringify(m.input) : ''}${r ? ` last=${r.tool} err=${r.is_error} len=${r.len} "${r.head.slice(0, 110).replace(/\s+/g, ' ')}"` : ''}`); }
+}

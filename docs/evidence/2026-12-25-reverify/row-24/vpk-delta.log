@@ -1,0 +1,26 @@
+[22:13:48 INF] Velopack CLI 1.2.161, for distributing applications.
+[22:13:48 INF] Beginning to package Velopack release 2.0.1-reverify.4.
+[22:13:48 INF] Releases Directory: <scratch>\feed-delta
+[22:13:49 INF] Starting: Pre-process steps
+[22:13:49 INF] Shortcuts: StartMenuRoot
+[22:13:50 WRN] No architecture specified with --runtime, defaulting to x86. If this was not intended please specify via the --runtime parameter
+[22:13:50 WRN] No architecture specified with --runtime, defaulting to x86. If this was not intended please specify via the --runtime parameter
+[22:13:50 INF] Complete: Pre-process steps
+[22:13:50 INF] Starting: Code-sign application
+[22:13:50 WRN] No signing parameters provided, 6 file(s) will not be signed.
+[22:13:50 INF] Complete: Code-sign application
+[22:13:50 INF] Starting: Building portable package
+[22:13:50 INF] Starting: Building release 2.0.1-reverify.4
+[22:14:06 INF] Complete: Building portable package
+[22:14:06 INF] Complete: Building release 2.0.1-reverify.4
+[22:14:06 INF] Starting: Building setup package
+[22:14:06 INF] Starting: Building delta 2.0.1-reverify.3 -> 2.0.1-reverify.4
+[22:14:06 INF] Creating delta for 2.0.1-reverify.3 -> 2.0.1-reverify.4 with 8 parallel threads.
+[22:14:07 INF] Setup bundle created 'BrowserAI.app-win-Setup.exe'.
+[22:14:07 WRN] No signing parameters provided, 1 file(s) will not be signed.
+[22:14:07 INF] Complete: Building setup package
+[22:14:23 INF] Delta processed 0217 files. 0003 patched, 0214 unchanged, 0000 new, 0000 removed
+[22:14:24 INF] Complete: Building delta 2.0.1-reverify.3 -> 2.0.1-reverify.4
+[22:14:24 INF] Starting: Post-process steps
+[22:14:25 INF] Complete: Post-process steps
+[22:14:25 INF] Finished in 00:00:36.2562215.

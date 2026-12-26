@@ -1,0 +1,36 @@
+# Row 5, Firefox half. git grep -n -E "CREATE_BREAKAWAY_FROM_JOB|start_independent|NeedToBreakAwayFromJob" over a depth-1 fetch of mozilla-firefox/firefox at e1faf9f52600559fe0ac1366c4f05c58cf746cd7, the BASE_REVISION browser_patches/firefox/UPSTREAM_CONFIG.sh names at microsoft/playwright d97fa01061bc (the roll of r1588).
+ipc/chromium/src/base/process_util.h:123:  // parent job. This will pass the flag CREATE_BREAKAWAY_FROM_JOB.
+ipc/chromium/src/base/process_util.h:124:  bool start_independent = false;
+ipc/chromium/src/base/process_util_win.cc:295:  if (options.start_independent) {
+ipc/chromium/src/base/process_util_win.cc:296:    dwCreationFlags |= CREATE_BREAKAWAY_FROM_JOB;
+testing/mozbase/mozprocess/mozprocess/processhandler.py:342:                    creationflags |= winprocess.CREATE_BREAKAWAY_FROM_JOB
+testing/mozbase/mozprocess/mozprocess/winprocess.py:254:CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+third_party/rust/winapi/src/um/winbase.rs:280:pub const CREATE_BREAKAWAY_FROM_JOB: DWORD = 0x01000000;
+third_party/rust/windows-sys/src/Windows/Win32/System/Threading/mod.rs:424:pub const CREATE_BREAKAWAY_FROM_JOB: PROCESS_CREATION_FLAGS = 16777216u32;
+toolkit/components/backgroundtasks/BackgroundTasksRunner.cpp:38:  options.start_independent = true;
+toolkit/crashreporter/nsExceptionHandler.cpp:1181:          NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB,
+toolkit/modules/subprocess/subprocess_shared_win.js:77:  CREATE_BREAKAWAY_FROM_JOB: 0x01000000,
+toolkit/modules/subprocess/subprocess_win.worker.js:722:      // the child process was created with the CREATE_BREAKAWAY_FROM_JOB flag,
+toolkit/modules/subprocess/test/xpcshell/data_test_child.py:63:        creationflags = subprocess.CREATE_BREAKAWAY_FROM_JOB
+toolkit/modules/subprocess/test/xpcshell/test_subprocess_child.js:172:  // parent, we have to launch it with the CREATE_BREAKAWAY_FROM_JOB flag.
+toolkit/xre/nsWindowsRestart.cpp:74:static bool NeedToBreakAwayFromJob() {
+toolkit/xre/nsWindowsRestart.cpp:140:      NeedToBreakAwayFromJob() ? CREATE_BREAKAWAY_FROM_JOB : 0;
+
+# the files that decide, blob ids at the r1553 base 3bf8f468258c and at the r1588 base
+milestone: 162.0
+e1faf9f52600559fe0ac1366c4f05c58cf746cd7 2026-12-02T18:41:55Z Bug 2096519 - Check entries are associated with the right session history.  a=diannaS
+toolkit/xre/nsWindowsRestart.cpp r1553 928702e28121bf1d0b11ef9083e9d86c70e95691 r1588 928702e28121bf1d0b11ef9083e9d86c70e95691
+browser/app/winlauncher/LauncherProcessWin.cpp r1553 8337336dc894b44ea696bb780e448dfbdd8b6357 r1588 3734e1d3eba29d4e939bce3346a9e8e7590420ce
+ipc/chromium/src/base/process_util_win.cc r1553 c281aeeadbad97faf2be68c2fdeeff84a41d365b r1588 c281aeeadbad97faf2be68c2fdeeff84a41d365b
+toolkit/components/backgroundtasks/BackgroundTasksRunner.cpp r1553 2dd0adc8193f9d37c2d4919f1afc4ccddcd1cc51 r1588 2dd0adc8193f9d37c2d4919f1afc4ccddcd1cc51
+toolkit/crashreporter/nsExceptionHandler.cpp r1553 d819fec32cae81385b2e8897b66a9402e03348fb r1588 637b6b4b9ef618ea4d18fd7e2cc5bfe0fd914095
+ browser/app/winlauncher/LauncherProcessWin.cpp | 91 +++++++++++++++++++++++++-
+ 1 file changed, 89 insertions(+), 2 deletions(-)
+583:  DWORD creationFlags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT;
+595:    creationFlags |= EXTENDED_STARTUPINFO_PRESENT;
+624:                               nullptr, nullptr, inheritHandles, creationFlags,
+628:                                inheritHandles, creationFlags, nullptr, nullptr,
+
+# Playwright own Firefox changes at d97fa01061bc
+bootstrap.diff 75769 bytes: lines naming breakaway, start_independent, CreateJobObject or AssignProcessToJobObject 0; positive control, lines naming juggler 14
+juggler files 36: naming breakaway, start_independent, Subprocess, CreateProcess or nsIProcess 0; positive control, naming juggler 23

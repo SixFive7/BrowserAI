@@ -1,0 +1,26 @@
+[04:31:51.127] === chromium chromium-1259, file version 160.0.8195.19
+[04:31:51.180] before the start: rename chrome-win64 : MOVED (and moved back)
+[04:31:51.190] before the start: rename chromium-1259 : MOVED (and moved back)
+[04:31:51.197] before the start: rename ffmpeg-1013 : MOVED (and moved back)
+[04:31:51.203] before the start: rename winldd-1007 : MOVED (and moved back)
+[04:31:51.224] before the start: rename the browsers root : MOVED (and moved back)
+[04:31:51.248] every tree free after 0.1 s of asking: True
+[04:32:01.308] live: root alive=True tree=13 processes, 0 of them running an image outside this tree
+[04:32:01.363] live: a new page opens: True
+[04:32:01.381] live: rename chrome-win64 : REFUSED 0x80070020 IOException: The process cannot access the file because it is being used by another process.
+[04:32:02.164] live: rename chromium-1259 : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers\chromium-1259' is denied.
+[04:32:02.171] live: rename ffmpeg-1013 : MOVED (and moved back)
+[04:32:02.180] live: rename winldd-1007 : MOVED (and moved back)
+[04:32:02.186] live: rename the browsers root : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers' is denied.
+[04:32:02.189] live, after the renames: root alive=True
+[04:32:17.799] gone: 0 of the 13 processes left
+[04:32:18.515] gone: rename chrome-win64 : MOVED (and moved back)
+[04:32:18.527] gone: rename chromium-1259 : MOVED (and moved back)
+[04:32:18.534] gone: rename ffmpeg-1013 : MOVED (and moved back)
+[04:32:18.541] gone: rename winldd-1007 : MOVED (and moved back)
+[04:32:18.549] gone: rename the browsers root : MOVED (and moved back)
+[04:32:18.636] Launcher key: 55 values before, 55 after, for 11 paths; 0 new, 0 gone
+[04:32:18.643] present after: chromium-1259\chrome-win64\chrome.exe True
+[04:32:18.646] present after: firefox-1588\firefox\firefox.exe True
+[04:32:18.650] present after: ffmpeg-1013 True
+[04:32:18.655] present after: winldd-1007 True

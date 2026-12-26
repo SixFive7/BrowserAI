@@ -1,0 +1,60 @@
+{
+ "abandoned": {
+  "what": "ffmpeg",
+  "pid": 76972,
+  "code": 0,
+  "ms": 16890,
+  "lines": [
+   "t+11642 Downloading FFmpeg (playwright ffmpeg v1013) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-win64.zip",
+   "t+14374 FFmpeg (playwright ffmpeg v1013) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101e-root\\ffmpeg-1013",
+   "t+14376 Downloading Winldd (playwright winldd v1007) from https://cdn.playwright.dev/dbazure/download/playwright/builds/winldd/1007/winldd-win64.zip",
+   "t+16815 Winldd (playwright winldd v1007) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101e-root\\winldd-1007"
+  ],
+  "markers": {
+   "ffmpeg-1013": "INSTALLATION_COMPLETE",
+   "winldd-1007": "INSTALLATION_COMPLETE"
+  }
+ },
+ "at30s": {
+  "t": 30333,
+  "root": "__dirlock",
+  "alive": true,
+  "lines": 0,
+  "tempEntries": 0
+ },
+ "held": {
+  "what": "ffmpeg",
+  "pid": 76000,
+  "code": 1,
+  "ms": 478567,
+  "lines": [
+   "t+478456 Failed to install browsers",
+   "t+478456 Error: ",
+   "t+478456 ╔══════════════════════════════════════════════════════════════════════════════════════════════════════════╗",
+   "t+478456 ║ An active lockfile is found at:                                                                          ║",
+   "t+478456 ║                                                                                                          ║",
+   "t+478456 ║   C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101c-root\\__dirlock         ║",
+   "t+478456 ║                                                                                                          ║",
+   "t+478456 ║ Either:                                                                                                  ║",
+   "t+478456 ║ - wait a few minutes if other Playwright is installing browsers in parallel                              ║",
+   "t+478456 ║ - remove lock manually with:                                                                             ║",
+   "t+478456 ║                                                                                                          ║",
+   "t+478456 ║     rm -R C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101c-root\\__dirlock ║",
+   "t+478456 ║                                                                                                          ║",
+   "t+478456 ║ <3 Playwright Team                                                                                       ║",
+   "t+478456 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════╝"
+  ],
+  "rootSeen": [
+   {
+    "t": 7,
+    "k": "__dirlock",
+    "lines": 0,
+    "tempEntries": 0
+   }
+  ],
+  "rootAfter": [
+   "__dirlock"
+  ],
+  "tempAfter": []
+ }
+}

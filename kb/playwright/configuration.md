@@ -133,12 +133,17 @@ The mechanism is three things stacked, and each of them looks correct on its own
    `storageState` is the *single* member of the first that is absent from the
    second. Re-counted 2026-08-19 out of the assembled bundle: the difference the
    other way is 18 keys -- `userDataDir`, `channel`, `headless`, `args`, `env`,
-   `firefoxUserPrefs` and the rest of the launch surface.
+   `firefoxUserPrefs` and the rest of the launch surface. *Corrected 2026-12-25 @
+   `playwright-core` 1.67.0-alpha-2026-12-17 (previously "18 keys"):* the two
+   declare 32 and 50 keys now, `storageState` is still the single one, and the other
+   way there are 19, `webkitSettings` being new.
 2. **`tObject` drops what it does not declare, without an error.** Its body
    iterates `Object.entries(schema)` and reads `arg[key]` for each -- it never
    walks the *argument's* keys at all (except `__testHook*`, and only
    `isUnderTest()`). So an undeclared key is not rejected, it is simply never
-   copied into the validated result.
+   copied into the validated result. *Read again 2026-12-25 @ 1.67.0-alpha-2026-12-17:*
+   `tObject` takes a map of required and a map of optional fields now, and walks those
+   two and nothing else.
 3. **`createPersistentBrowser` spreads `...config.browser.contextOptions`
    straight into `launchOptions`**, so a `storageState` written into
    `contextOptions` reaches `launchPersistentContext` looking entirely accepted,
@@ -160,7 +165,7 @@ it will look like it worked.
 **Re-establish** by counting the keys in the two `tObject({...})` blocks in
 `playwright-core/lib/coreBundle.js` and diffing them, then reading `tObject`'s own
 body. **The control is the reverse difference** -- a diff that comes back with
-`storageState` alone in one direction and 18 keys in the other is a real
+`storageState` alone in one direction and 18 keys in the other (19 since 1.67) is a real
 comparison; one that comes back empty both ways means the blocks were not found.
 `[FLOATS]`
 
@@ -1343,3 +1348,8 @@ out of `BrowserConfiguration.ChromiumArguments`, which must go red on the
 `gracefullyCloseAll()`, and hard-exits after 15 s
 (`setTimeout(() => process.exit(0), 15e3)`). Closing stdin is therefore the
 graceful teardown path and needs no killing at all.
+*Measured 2026-12-25 @ `playwright-core` 1.67.0-alpha-2026-12-17, by addition:* with
+a browser that cannot answer, its main process suspended, the server left 18.5 s after
+its stdin closed on Chromium and 16.9 s on Firefox: at 15 s it stops waiting, then ends
+the browser's tree with `taskkill /T /F` before it exits, and nothing of the tree was
+left.

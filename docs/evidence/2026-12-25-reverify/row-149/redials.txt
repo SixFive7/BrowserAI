@@ -1,0 +1,27 @@
+# rig/g/parent.js: every run with two or more starts of the server
+runs with two launches or more: 60; every launch the client's child: 60; control, a pid 4 higher: 0
+crash0-P x1: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1.1s
+crash0-P x2: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1s
+crash0-S x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1s
+crash0-T x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,STDIN_END,EXIT | lists after handshake: none
+dead0-P x2: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1s
+dead0-P x1: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1.2s
+dead0-S x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1s
+dead0-T x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,STDIN_END,EXIT | lists after handshake: none
+dead1-P x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1s
+dead1-S x2: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1s
+dead1-S x1: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1.1s
+deadChg0-P x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call | lists after handshake: 0.3s 1s
+deadChg0-S x1: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call | lists after handshake: 0.3s 1.1s
+deadChg0-S x1: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call | lists after handshake: 0.4s 1.1s
+deadChg0-S x1: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call | lists after handshake: 0.3s 1s
+gap-S x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,tools/call,STDIN_END | lists after handshake: 1s
+gapRe-T x3: launches 2, second: START,server/discover,initialize,initialized,tools/list,tools/call,STDIN_END,EXIT | lists after handshake: 0s
+gone-P x3: launches 3, second: START,EXIT | lists after handshake: none
+gone-S x3: launches 3, second: START,EXIT | lists after handshake: none
+idle-P x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,STDIN_END,EXIT | lists after handshake: none
+idle-S x3: launches 2, second: START,server/discover,initialize,initialized,tools/call,tools/list,STDIN_END,EXIT | lists after handshake: 1s
+sticky-P x3: launches 3, second: START,EXIT | lists after handshake: none
+sticky-S x3: launches 3, second: START,EXIT | lists after handshake: none
+sticky2-P x3: launches 3, second: START,EXIT | lists after handshake: none
+sticky2-S x3: launches 3, second: START,EXIT | lists after handshake: none

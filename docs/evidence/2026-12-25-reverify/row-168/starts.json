@@ -1,0 +1,80 @@
+{
+ "what": "run-ab.ps1 of docs/probes/2026-09-25-firefox-safe-mode over firefox-1588 (162.0) and playwright-core 1.67.0-alpha-2026-12-17: one launch as it is, one with MOZ_SAFE_MODE_RESTART=1 at Playwright's 180 s, one with it at 45 s. safeModeProcesses counts content processes started with -safeMode.",
+ "runs": [
+  {
+   "id": "healthy-0001",
+   "batch": 1,
+   "mode": "b1",
+   "nodePid": 26832,
+   "startUtc": "2026-12-25T23:53:01.202Z",
+   "launchMs": 5213,
+   "navMs": 358.9,
+   "title": "probe",
+   "tree": {
+    "processes": 6,
+    "contentProcesses": 4,
+    "safeModeProcesses": 0
+   },
+   "ok": true,
+   "suspect": false,
+   "arm": "control",
+   "safeModeKeyDisabled": false,
+   "firefoxPid": 22032,
+   "profileFiles": 59,
+   "profileBytes": 36841869,
+   "checkpoints": "{\"profile-after-change\":true,\"final-ui-startup\":true,\"sessionstore-windows-restored\":true}",
+   "startupIncomplete": true,
+   "closeMs": 984.7,
+   "error": null,
+   "run": "healthy"
+  },
+  {
+   "id": "forced-180-0001",
+   "batch": 1,
+   "mode": "b1",
+   "nodePid": 57960,
+   "startUtc": "2026-12-25T23:53:15.713Z",
+   "ok": false,
+   "failMs": 180024.5,
+   "error": "browserType.launchPersistentContext: Timeout 180000ms exceeded.\nCall log:\n  - <launching> %USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe -no-remote -headless -profile C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\ff\\safe\\runs\\forced-180\\forced-180-0001\\firefox\\profile -juggler-pipe about:blank\n  - <launched> pid=84720\n  - [pid=84720][err] *** You are running in headless mode.\n  - [pid=84720][out]\n  - [pid=84720][out] Juggler listening to the pipe\n  - [pid=84720][out] Crash Annotation GraphicsCriticalError: |[0][GFX1-]: RenderCompositorSWGL failed mapping default framebuffer, no dt (t=1.70931) [GFX1-]: RenderCompositorSWGL failed mapping default framebuffer, no dt\n  - [pid=84720][err] JavaScript error: chrome://juggler/content/Helper.js, line 82: NS_ERROR_FAILURE: Component returned failure code: 0x80004005 (NS_ERROR_FAILURE) [nsIWeb",
+   "suspect": true,
+   "suspectTree": {
+    "processes": 4,
+    "contentProcesses": 2,
+    "safeModeProcesses": 1
+   },
+   "arm": "control",
+   "safeModeKeyDisabled": false,
+   "firefoxPid": 84720,
+   "profileFiles": 25,
+   "profileBytes": 1153064,
+   "checkpoints": "{\"profile-after-change\":true,\"final-ui-startup\":true}",
+   "startupIncomplete": true,
+   "run": "forced-180"
+  },
+  {
+   "id": "forced-45-0001",
+   "batch": 1,
+   "mode": "b1",
+   "nodePid": 25368,
+   "startUtc": "2026-12-25T23:56:21.370Z",
+   "ok": false,
+   "failMs": 45066.5,
+   "error": "browserType.launchPersistentContext: Timeout 45000ms exceeded.\nCall log:\n  - <launching> %USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588\\firefox\\firefox.exe -no-remote -headless -profile C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\ff\\safe\\runs\\forced-45\\forced-45-0001\\firefox\\profile -juggler-pipe about:blank\n  - <launched> pid=73884\n  - [pid=73884][err] *** You are running in headless mode.\n  - [pid=73884][out]\n  - [pid=73884][out] Juggler listening to the pipe\n  - [pid=73884][out] Crash Annotation GraphicsCriticalError: |[0][GFX1-]: RenderCompositorSWGL failed mapping default framebuffer, no dt (t=1.36296) [GFX1-]: RenderCompositorSWGL failed mapping default framebuffer, no dt\n  - [pid=73884][err] JavaScript error: chrome://juggler/content/Helper.js, line 82: NS_ERROR_FAILURE: Component returned failure code: 0x80004005 (NS_ERROR_FAILURE) [nsIWebPro",
+   "suspect": true,
+   "suspectTree": {
+    "processes": 4,
+    "contentProcesses": 2,
+    "safeModeProcesses": 1
+   },
+   "arm": "control",
+   "safeModeKeyDisabled": false,
+   "firefoxPid": 73884,
+   "profileFiles": 21,
+   "profileBytes": 852920,
+   "checkpoints": "{\"profile-after-change\":true,\"final-ui-startup\":true}",
+   "startupIncomplete": true,
+   "run": "forced-45"
+  }
+ ]
+}

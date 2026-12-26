@@ -1,0 +1,23 @@
+SDK 11.0.101, Microsoft.Windows.CsWin32 0.3.382, 2026-12-25T21:09:42Z
+== LibraryImport and GeneratedComInterface, hand-written structs (control)
+    0 Error(s)
+    0 Warning(s)
+== the same with ref System.Threading.NativeOverlapped
+    0 Warning(s)
+    1 Error(s)
+P.cs(15,140): error SYSLIB1051: Runtime marshalling must be disabled in this project by applying the 'System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute' to the assembly to enable marshalling this type. The generated source will not handle marshalling of parameter 'lpOverlapped'. (https://learn.microsoft.com/dotnet/fundamentals/syslib-diagnostics/syslib1051) 
+== the same with ComVariant by value
+    0 Warning(s)
+    1 Error(s)
+P.cs(29,25): error SYSLIB1051: Runtime marshalling must be disabled in this project by applying the 'System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute' to the assembly to enable marshalling this type. The generated source will not handle marshalling of parameter 'parameters'. (https://learn.microsoft.com/dotnet/fundamentals/syslib-diagnostics/syslib1051) 
+== CsWin32, the test project's own NativeMethods.txt (control)
+    0 Error(s)
+    0 Warning(s)
+== the same with OVERLAPPED added
+    0 Warning(s)
+    1 Error(s)
+NativeMethods.txt(82,1): error PInvoke003: This API will not be generated. Use System.Threading.NativeOverlapped instead. 
+== the same with VARIANT added
+    0 Warning(s)
+    1 Error(s)
+NativeMethods.txt(82,1): error PInvoke003: This API will not be generated. Use `object` instead of VARIANT when in COM interface mode. VARIANT can only be emitted when emitting COM interfaces as structs. 

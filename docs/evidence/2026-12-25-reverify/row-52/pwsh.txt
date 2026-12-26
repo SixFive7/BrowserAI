@@ -1,0 +1,8 @@
+pwsh 7.7.1
+OutputRendering Host
+Get-Command git -CommandType Application -All: 2
+  C:\Program Files\Git\ucrt64\bin\git.exe
+  C:\Program Files\Git\cmd\git.exe
+Get-Command git -CommandType Application: 2
+escape bytes in the redirected output of that command, default rendering: 7
+the same with OutputRendering = PlainText: 0

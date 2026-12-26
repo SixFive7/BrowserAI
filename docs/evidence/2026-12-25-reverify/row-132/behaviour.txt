@@ -1,0 +1,20 @@
+dotnet build SdkProbe.csproj -c Release -p:UseSharedCompilation=false -nodeReuse:false (0 warnings), then SdkProbe.exe, twice, 2026-12-25.
+.NET 11.0.1, ModelContextProtocol.Core 2.5.0 from the NuGet cache, lib/net11.0, sha256 e6bba9530ae24b9e727fcf8b707aa45c342b95f653be4cd58e7d99e6a514be75.
+The rig is ../row-23/SdkProbe.csproj.txt, Program.cs.txt and Rig.cs.txt.
+
+######## second run
+== row 132: requests around the close of the transport
+pending at the close: faulted IOException: The server shut down unexpectedly.
+registered after the close, 5 s later: still waiting
+  and once its own token is cancelled: Canceled
+pending at the close while a notification handler has not returned, 5 s later: still waiting
+  and once that handler returns: faulted IOException: The server shut down unexpectedly. after 1 ms
+
+
+######## first run
+== row 132: requests around the close of the transport
+pending at the close: faulted IOException: The server shut down unexpectedly.
+registered after the close, 5 s later: still waiting
+  and once its own token is cancelled: Canceled
+pending at the close while a notification handler has not returned, 5 s later: still waiting
+  and once that handler returns: faulted IOException: The server shut down unexpectedly. after 2 ms

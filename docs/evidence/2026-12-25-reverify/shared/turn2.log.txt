@@ -1,0 +1,6 @@
+[turn] installed background before: 2026-12-25T14:07:43Z
+row191 exit 0
+row108 exit 0
+[turn] exit 0 after 222 s
+[turn] installed background after: 2026-12-25T14:07:43Z
+[turn] released

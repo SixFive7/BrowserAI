@@ -1,0 +1,35 @@
+#!/bin/bash
+# Row 139, 2026-12-25: the 2026-09-23 gc.sh with the 0.0.88 payload's revisions, and a guard: it
+# runs only in a new folder of its own, and LOCALAPPDATA and USERPROFILE point there as well, so that
+# an unset variable could not send the uninstall to a real browsers root. It starts no browser.
+set -u
+OUT=/c/Source/SixFive7/BrowserAI/.work/round-20261225/recheck/out/C
+PAY=C:/Source/SixFive7/BrowserAI/.work/wt/recheck/payload
+CORE="$PAY/mcp/node_modules/playwright-core"; NODE="$PAY/node/node.exe"
+BASE="$OUT/run/row139"; [ -e "$BASE" ] && { echo "$BASE exists"; exit 1; }
+mkdir -p "$BASE/profile"
+REAL="$LOCALAPPDATA/BrowserAI/browsers"
+real() { ls -a "$REAL" | tr '\n' ' '; echo; }
+plant() {
+  mkdir -p "$1/.links"
+  for d in chromium-1259 chromium-1247 chromium_headless_shell-1259 firefox-1588 firefox-1553 ffmpeg-1013 winldd-1007; do
+    mkdir -p "$1/$d"; : > "$1/$d/INSTALLATION_COMPLETE"; echo payload > "$1/$d/a-real-file.bin"; done
+  mkdir -p "$1/not-a-browser"; echo keep > "$1/not-a-browser/x.txt"; echo lock > "$1/reinstall.lock"
+}
+arm() { # name, link or none, extra environment
+  local root="$BASE/$1"; plant "$root"
+  [ "$2" = link ] && printf '%s' "$CORE" > "$root/.links/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  local win; win=$(cygpath -w "$root")
+  case "$win" in *'\out\C\run\row139\'*) ;; *) echo "refused: $win"; exit 1;; esac
+  echo "=== ARM $1 link=$2 env=[${3:-}]"; echo "before: $(ls "$root" | tr '\n' ' ')"
+  env -u PLAYWRIGHT_SKIP_BROWSER_GC ${3:-} PLAYWRIGHT_BROWSERS_PATH="$win" LOCALAPPDATA="$(cygpath -w "$BASE/profile")" USERPROFILE="$(cygpath -w "$BASE/profile")" \
+    "$NODE" "$CORE/cli.js" uninstall 2>&1; echo "exit $?"
+  echo "after:  $(ls "$root" | tr '\n' ' ')"; echo
+}
+date -u +%FT%TZ; "$NODE" --version; grep '"version"' "$CORE/package.json"
+echo "real root before: $(real)"
+arm a-empty-links none
+arm b-one-link link
+arm c-empty-links-skip-gc none PLAYWRIGHT_SKIP_BROWSER_GC=1
+arm d-one-link-skip-gc link PLAYWRIGHT_SKIP_BROWSER_GC=1
+echo "real root after:  $(real)"; date -u +%FT%TZ

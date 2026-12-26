@@ -1,0 +1,30 @@
+# tk.py over the batch cx4: codex-cli 0.180.0-alpha.5.1, d1 = codex exec finishing, d2 = codex app-server's stdin closed. exit = ms after the end of input, where the server read one
+d1-d100-r1   end of input NO  code 1    taskkill 0
+d1-d100-r2   end of input NO  code 1    taskkill 0
+d1-d100-r3   end of input NO  code 1    taskkill 0
+d1-d15000-r1 end of input NO  code 1    taskkill 0
+d1-d15000-r2 end of input yes code 1    exit    +16 taskkill none
+d1-d15000-r3 end of input NO  code 1    taskkill 0
+d2-d100-r1   end of input yes code 1    exit    +25 taskkill none
+d2-d100-r2   end of input NO  code 1    taskkill 0
+d2-d100-r3   end of input NO  code 1    taskkill 0
+d2-d15000-r1 end of input yes code 1    exit     +8 taskkill none
+d2-d15000-r2 end of input yes code 1    exit     +3 taskkill none
+d2-d15000-r3 end of input NO  code 1    taskkill 0
+
+# appserver_close over the d2 runs
+cx4/d2: server death after app-server stdin close 9.0..76.1 (median 20.3, n=6); app-server exit after close 72.0..590.2 (median 157.2)
+
+# d1: ms from the server's end to codex exec's own
+d1-d100-r1	-307.0
+d1-d100-r2	-263.2
+d1-d100-r3	-280.9
+d1-d15000-r1	-261.1
+d1-d15000-r2	-271.8
+d1-d15000-r3	-273.0
+d2-d100-r1	-405.9
+d2-d100-r2	-93.4
+d2-d100-r3	-94.3
+d2-d15000-r1	-63.0
+d2-d15000-r2	-580.7
+d2-d15000-r3	-125.4

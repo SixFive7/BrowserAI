@@ -1,0 +1,115 @@
+{
+ "what": "six arms through the payload's cli.js (@playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17), headless, Chromium 160.0.8195.19 and Firefox 162.0, 2026-12-25T23:52Z; command: node ua-probe.js",
+ "arms": [
+  {
+   "arm": "chromium-nothing",
+   "set": {
+    "browserName": "chromium",
+    "launchOptions": {
+     "headless": true,
+     "channel": "chrome-for-testing"
+    }
+   },
+   "read": {
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+    "webdriver": false
+   },
+   "navigateError": false,
+   "exitCode": 0,
+   "error": null
+  },
+  {
+   "arm": "chromium-contextOptions-userAgent",
+   "set": {
+    "browserName": "chromium",
+    "launchOptions": {
+     "headless": true,
+     "channel": "chrome-for-testing"
+    },
+    "contextOptions": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
+    }
+   },
+   "read": {
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "webdriver": false
+   },
+   "navigateError": false,
+   "exitCode": 0,
+   "error": null
+  },
+  {
+   "arm": "firefox-nothing",
+   "set": {
+    "browserName": "firefox",
+    "launchOptions": {
+     "headless": true
+    }
+   },
+   "read": {
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    "webdriver": true
+   },
+   "navigateError": false,
+   "exitCode": 0,
+   "error": null
+  },
+  {
+   "arm": "firefox-contextOptions-userAgent",
+   "set": {
+    "browserName": "firefox",
+    "launchOptions": {
+     "headless": true
+    },
+    "contextOptions": {
+     "userAgent": "BrowserAI-probe/1.0 distinct-context-option"
+    }
+   },
+   "read": {
+    "ua": "BrowserAI-probe/1.0 distinct-context-option",
+    "webdriver": true
+   },
+   "navigateError": false,
+   "exitCode": 0,
+   "error": null
+  },
+  {
+   "arm": "firefox-pref-dom.webdriver.enabled-false",
+   "set": {
+    "browserName": "firefox",
+    "launchOptions": {
+     "headless": true,
+     "firefoxUserPrefs": {
+      "dom.webdriver.enabled": false
+     }
+    }
+   },
+   "read": {
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    "webdriver": true
+   },
+   "navigateError": false,
+   "exitCode": 0,
+   "error": null
+  },
+  {
+   "arm": "firefox-pref-general.useragent.override-CONTROL",
+   "set": {
+    "browserName": "firefox",
+    "launchOptions": {
+     "headless": true,
+     "firefoxUserPrefs": {
+      "general.useragent.override": "BrowserAI-probe/1.0 distinct-pref"
+     }
+    }
+   },
+   "read": {
+    "ua": "BrowserAI-probe/1.0 distinct-pref",
+    "webdriver": true
+   },
+   "navigateError": false,
+   "exitCode": 0,
+   "error": null
+  }
+ ]
+}

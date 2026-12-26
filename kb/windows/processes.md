@@ -259,6 +259,36 @@ changed once already.
 console-subsystem child twice with the flag set and unset, and diff
 `EnumWindows` over visible top-level windows around each launch. Read the class
 names instead of filtering for one, or the measurement answers zero both times.
+*Added 2026-12-26:* the arm without the flag puts a window in front of whoever is at the
+machine, whatever desktop the child is started on, so it runs only when that person agreed.
+
+⚠️ **A desktop or a window station of its own does not contain the window.** *Added
+2026-12-26 by addition, measured that day on Windows 10.0.26300.10253 with Windows Terminal
+as the default terminal and running.* A parent that had called `FreeConsole` made a window
+station that is not visible, with a desktop on it, and started `cmd.exe` there through
+`STARTUPINFO.lpDesktop`, both output streams redirected and `CREATE_NO_WINDOW` not set. No
+window came on that desktop. 309 ms after the start a `CASCADIA_HOSTING_WINDOW_CLASS` stood
+on the desktop the person at the machine was using, and at 674 ms a `PseudoConsoleWindow`:
+the console had been handed to Windows Terminal. Which process owned the first window was not
+read; the Terminal that ran before was the only one there thirteen seconds after the child
+ended. That is one round, because the rig stops at the sight of a console window on that
+desktop, and it recorded console windows only there. The two are the classes of the
+measurement above. With the flag set, on the ordinary
+desktop, three rounds of three gave no new visible window of any class.
+[Evidence](../../docs/evidence/2026-12-25-reverify/README.md), `row-114/`.
+
+- **The published source did not predict it.** `_shouldAttemptHandoff` in microsoft/terminal's
+  `src/server/IoDispatchers.cpp`, read 2026-12-26 on `main`, hands nothing over when the
+  console host's own window station is not visible, and it looks at no desktop. Which station
+  the host of this child was on was not read, so whether the shipped build differs from that
+  source is not established.
+- **A private desktop on the visible station was not tried.** By that source nothing would
+  keep the window there either.
+- **What a rig on a hidden desktop has to do:** every console program in it, a grandchild
+  included, is started with `CREATE_NO_WINDOW`, with Node's `windowsHide: true`, or by a
+  parent whose own hidden console it joins. A leak check that matches windows by the rig's
+  own process ids misses the terminal's window, which belongs to the terminal's process;
+  the `PseudoConsoleWindow` belongs to the console program itself.
 
 ### A read parked on standard input is woken by neither cancelling it nor disposing the stream -- measured 2026-09-15
 
@@ -377,6 +407,23 @@ child's end with `FILE_FLAG_OVERLAPPED` only under `UV_NONBLOCK_PIPE`, and Bun's
 passes `UV_CREATE_PIPE | UV_READABLE_PIPE | UV_WRITABLE_PIPE` for descriptors 0 to 2, read
 2026-10-11 at libuv `v1.x` and Bun `main`. Rust's `child_pipe` opens the child's end with
 `FILE_SYNCHRONOUS_IO_NONALERT`, read the same day at `rust-lang/rust` `master`.
+
+*Corrected 2026-12-25 @ Claude Code 2.1.358, codex-cli 0.180.0-alpha.5.1 and Windows
+10.0.26300.10253, by addition (previously "a named pipe `\uv\<n>-<pid of claude>`", with
+access `0x16019F`, and "an unnamed pipe, byte mode").* Read by 15 servers of a rig on their
+own three handles, nine under Claude Code and six under Codex, before anything read or wrote
+them. Claude Code's end is still a duplex byte pipe with one instance and 64 KiB each way,
+and it now has no name, `NtQueryObject` answering 0xC0000039 for it and the file name
+reading empty, and carries access `0x12019F`. Codex's end is still one way with
+one instance and 64 KiB, access `0x120089` for stdin and `0x120196` for stdout and stderr,
+and it now has a name, `codex-mcp-` and 32 hexadecimal digits, and refuses remote clients. It
+is still a byte pipe. The rig wrote *message* for every pipe type but 0, and
+`codex-rs/rmcp-client/src/local_stdio_io/windows.rs` at that version's tag makes the pipe with
+`PipeMode::Byte` and `reject_remote_clients(true)`; a pipe made so reads type 2 on this build,
+where a message pipe reads 1 and one of both reads 3, tried 2026-12-26. Codex's own handle was
+not read again.
+All 45 are the client end, all read `FILE_SYNCHRONOUS_IO_NONALERT`, and `ReOpenFile` with
+`FILE_FLAG_OVERLAPPED` was refused with 231 on each, so the conclusion below stands.
 
 **What a reopen and its neighbours do.** Each kind made the way its source makes it, in a
 process of the rig's own, and two runs agreeing on every outcome:
@@ -615,6 +662,12 @@ pipe on stdin is what tells a client's start from the others, and an argument is
 says which was meant. ⚠️ **A check of the shape "no client, and stdin is a console"
 can never fire in a windowless start**, because stdin there is NULL and not a console;
 BrowserAI's server made that check for a person who double-clicked it.
+
+*Run again 2026-12-25 @ .NET 11.0.1, ILCompiler 11.0.1, ModelContextProtocol 2.5.0 and
+Windows 10.0.26300.10253, by addition (previously "52 to 78 ms"):* the same six starts
+gave the same answer, `Stream.Null` and exit 0 by itself, 6 of 6. The server returned 3.4
+to 64.5 ms after it began and the whole process lived 61 to 412 ms, on a machine busy with
+other work, so the time is a reading of the machine and not a bound.
 
 **The feedback cursor.** Microsoft documents that "If a GUI process is being started
 and neither STARTF_FORCEONFEEDBACK or STARTF_FORCEOFFFEEDBACK is specified, the
@@ -1255,6 +1308,13 @@ re-quoted into one mangled argument with *"The filename, directory name, or volu
 label syntax is incorrect."* on stderr. The control is the identical
 `ProcessStartInfo.ArgumentList` straight to a real `.exe`, which delivered all
 three byte-for-byte.
+
+*Corrected 2026-12-26 (previously "`a & b` and a path containing a space were re-quoted into
+one mangled argument"):* they were not. The shim's own `ARGS=` line has both whole and
+quoted, in the output of 2026-09-23 and in that of 2026-12-25 on 10.0.26300.10253. The
+message on standard error comes from the shim's next line, `echo` of `%CMDCMDLINE%`, which
+`cmd` cuts at the `&` it holds. **What the shell changed is the `%NAME%` alone**, and that is
+enough: a path or an argument with a percent sign in it does not arrive as it was given.
 
 **Why it matters here:** a registered client path is exactly the kind of argument
 that carries spaces, which is why the client is started as an `.exe` found by its
@@ -2831,6 +2891,15 @@ cost. A process's image is read once, the first reading that meets it, which is
 what the first readings carry beside being cold. **Readings are taken only while a tab of
 the overview or the conversations page is connected**, so with none open they cost nothing.
 
+*Measured again 2026-12-26 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`), .NET
+11.0.1 and Windows 10.0.26300.10253, by addition (previously "18 to 21 us cold" a process,
+in the paragraph above).* The same rig, with 20 s of paced readings in place of 120 and the
+machine busy with other work: hot, a median of 116.4 us for one session of 12 processes and
+480.9 us for four of 43 to 45, 10 to 11 us a process as before; at one reading every 2 s,
+355.5 and 1,293.6 us over 10 readings each, about 30 us a process; 1,032,002 and 3,919,486
+cycles a reading over the wait alone. A browser ran 10 to 12 processes, and the largest
+shared working set was 98.0 and 98.6 MB.
+
 ### Which of the two shared figures the page shows
 
 `PROCESS_MEMORY_COUNTERS_EX2` carries a process's working set, its private part and a
@@ -2987,7 +3056,25 @@ own job acted on.
 
 ## A text file named `.exe` handed to `CreateProcessW` puts a dialog on the screen and holds the call until the dialog is closed -- measured 2026-12-21
 
-**Seen once on 2026-12-21 on Windows 11 Pro 10.0.26300, and not repeated.** A control of an arm
+✅ **Run again 2026-12-26 on Windows 10.0.26300.10253, and the caller's error mode is what
+decides.** *Corrected that day (previously "Seen once on 2026-12-21 on Windows 11 Pro
+10.0.26300, and not repeated").* A text file named `RegisterAI.exe` and one named `chrome.exe`
+were each handed to `CreateProcessW` by a caller on a private desktop:
+
+| The caller's error mode | How it was started | Dialog | `CreateProcessW` returned |
+|---|---|---|---|
+| 0 | plainly, suspended, and into a job through `PROC_THREAD_ATTRIBUTE_JOB_LIST`, both files | **6 of 6** | error 216, once the dialog was closed, 3,129 to 3,357 ms |
+| `SEM_FAILCRITICALERRORS` alone | plainly, `RegisterAI.exe` | none | error 216 after 3 ms |
+| that and two more, 0x8003 | plainly, both files | none, 2 of 2 | error 216 after 2 and 3 ms |
+| 0x3, as inherited from the shell | plainly, both files | none, 2 of 2 | error 216 after 4 and 10 ms |
+
+The dialog is a `#32770` of 424 by 192, owned by the caller, on the caller's own desktop, 68 to
+128 ms after the start; a `WM_CLOSE` posted to it three seconds later let the call return. None
+came on the desktop in use. **A child inherits its parent's error mode**, so the same start
+shows the dialog under one parent and not under another.
+[Evidence](../../docs/evidence/2026-12-25-reverify/README.md), `row-234/`.
+
+**First seen on 2026-12-21 on Windows 11 Pro 10.0.26300.** A control of an arm
 being written handed RegisterAI's runner, `RegisterAiTool`, a text file named `RegisterAI.exe`,
 and the runner started it through `JobLauncher.StartOutsideAnyJob`: `CreateProcessW` with no job,
 no suspended start and an attribute list naming the three pipe ends. Windows put up its dialog
@@ -2999,12 +3086,15 @@ failed the run.
 
 **So a start of a file that is not a program can wait for a person**, and the caller holds what it
 holds for as long: RegisterAI's runner holds the page's read or the background's pass. `[FLOATS]` for
-the Windows build. Not measured: whether `SetErrorMode` or a thread's error mode keeps the dialog
-away, and whether a start into a job shows it. `HeadedUserAgentTests.AKeptAnswerIsUsedForTheBuildItWasAskedOfAndNoOther`
+the Windows build. *Corrected 2026-12-26 (previously "Not measured: whether `SetErrorMode` or a
+thread's error mode keeps the dialog away, and whether a start into a job shows it"):* both are
+measured above, for the process's error mode; a thread's own was not tried. `HeadedUserAgentTests.AKeptAnswerIsUsedForTheBuildItWasAskedOfAndNoOther`
 started a text file named `chrome.exe` into a job through `JobLauncher.Start` from 2026-10-04 to
 this day, and the record of the two-shell gate on `d89b780f` names no test red, which a dialog
 would have made one through the window watch; so a start into a job showed none there, by that
-record, and why is not established.
+record. *Corrected 2026-12-26 (previously "and why is not established"):* a job does not keep the
+dialog away, and an inherited error mode does; which error mode that gate ran under was not
+recorded.
 
 **What BrowserAI does with it**, since the same day: every way into `JobLauncher` reads the file's
 PE header first and refuses a file that is there and declares neither the Windows subsystem (2) nor
@@ -3013,10 +3103,13 @@ file that is not there and an app execution alias, whose contents cannot be open
 `CreateProcessW` (`JobLauncher.WhyNotAProgramAsync`, and see
 [the hazard index](../../HAZARDS.md#hazard-index)).
 
-**How to re-establish it:** on a machine nobody is using, start a text file renamed `.exe` through
-`CreateProcessW` with no job and no suspended start, and read the time the call takes against the
-dialog's appearance and its close. The suite does not, since the refusal, and no run may do it on a
-desktop a person is using, because the dialog is put on it.
+**How to re-establish it:** start a text file renamed `.exe` through `CreateProcessW` from a caller
+on a private desktop, once with its error mode set to 0 and once with `SEM_FAILCRITICALERRORS`, and
+read the time the call takes against the dialog's appearance and its close. A watcher closes the
+dialog by a posted message and ends the caller after a limit. *Corrected 2026-12-26 (previously "on
+a machine nobody is using, start a text file renamed `.exe` through `CreateProcessW` with no job and
+no suspended start"):* the dialog came on the caller's own desktop every time. The suite does not do
+it, since the refusal, and no run may do it on a desktop a person is using.
 
 ## A process can lower itself in both priorities, and what it starts inherits them -- measured 2026-12-26
 
@@ -3569,7 +3662,11 @@ of this product's 43 declarations that omit `SetLastError = true` make
 `Marshal.GetLastPInvokeError()` return a confident **0**, which reads as success
 and not as "not captured". `[STABLE]` for the mechanism, `[FLOATS]` for the
 BCL call sites that do the clobbering. Re-establish by calling a failing import
-with capture on, then reading after each candidate statement in turn.
+with capture on, then reading after each candidate statement in turn. *Corrected
+2026-12-25 @ .NET 11.0.1, by addition (previously "the 11 of this product's 43
+declarations"): 55 of the 141 `LibraryImport` declarations under `src` leave
+`SetLastError = true` out, 22 of them SQLite's; the table was measured again the same
+day and every row of it came out the same.*
 
 **`WaitForSingleObject` needs `SYNCHRONIZE`, which
 `PROCESS_QUERY_LIMITED_INFORMATION` does not imply.** Measured 2026-08-16 while

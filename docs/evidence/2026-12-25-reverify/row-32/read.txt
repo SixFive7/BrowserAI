@@ -1,0 +1,89 @@
+Chromium at the tags of the two browsers, read 2026-12-26. Is there a check for headless or for --noerrdialogs between a data directory that cannot be made and the box?
+
+-- 155.0.8059.12 chrome/browser/ui/startup/bad_flags_prompt.cc:354
+   void MaybeShowInvalidUserDataDirWarningDialog() {
+     const base::FilePath& user_data_dir =
+         chrome::GetInvalidSpecifiedUserDataDir();
+     if (user_data_dir.empty()) {
+       return;
+     }
+   
+     startup_metric_utils::GetBrowser().SetNonBrowserUIDisplayed();
+   
+     // Ensure there is an instance of ResourceBundle that is initialized for
+     // localized string resource accesses.
+     ui::ScopedStartupResourceBundle startup_resource_bundle;
+     const std::u16string& title =
+         l10n_util::GetStringUTF16(IDS_CANT_WRITE_USER_DIRECTORY_TITLE);
+     const std::u16string& message = l10n_util::GetStringFUTF16(
+         IDS_CANT_WRITE_USER_DIRECTORY_SUMMARY, user_data_dir.LossyDisplayName());
+   
+     // More complex dialogs cannot be shown before the earliest calls here.
+     chrome::ShowWarningMessageBoxAsync(gfx::NativeWindow(), title, message);
+   }
+   
+
+-- 155.0.8059.12 chrome/browser/chrome_browser_main.cc:1281
+     }
+   
+   #if !BUILDFLAG(IS_ANDROID)
+     MaybeShowInvalidUserDataDirWarningDialog();
+   #endif
+
+-- 155.0.8059.12 chrome/browser/headless/headless_mode_init.cc:72
+   
+       // Enable unattended mode.
+       if (!command_line.HasSwitch(::switches::kNoErrorDialogs)) {
+         command_line.AppendSwitch(::switches::kNoErrorDialogs);
+       }
+
+-- 155.0.8059.12 chrome/browser/headless/headless_mode_init.cc:73
+       // Enable unattended mode.
+       if (!command_line.HasSwitch(::switches::kNoErrorDialogs)) {
+         command_line.AppendSwitch(::switches::kNoErrorDialogs);
+       }
+   
+
+-- 160.0.8195.19 chrome/browser/ui/startup/bad_flags_prompt.cc:401
+   void MaybeShowInvalidUserDataDirWarningDialog() {
+     const base::FilePath& user_data_dir =
+         chrome::GetInvalidSpecifiedUserDataDir();
+     if (user_data_dir.empty()) {
+       return;
+     }
+   
+     startup_metric_utils::GetBrowser().SetNonBrowserUIDisplayed();
+   
+     // Ensure there is an instance of ResourceBundle that is initialized for
+     // localized string resource accesses.
+     ui::ScopedStartupResourceBundle startup_resource_bundle;
+     const std::u16string& title =
+         l10n_util::GetStringUTF16(IDS_CANT_WRITE_USER_DIRECTORY_TITLE);
+     const std::u16string& message = l10n_util::GetStringFUTF16(
+         IDS_CANT_WRITE_USER_DIRECTORY_SUMMARY, user_data_dir.LossyDisplayName());
+   
+     // More complex dialogs cannot be shown before the earliest calls here.
+     chrome::ShowWarningMessageBoxAsync(gfx::NativeWindow(), title, message);
+   }
+   
+
+-- 160.0.8195.19 chrome/browser/chrome_browser_main.cc:1311
+     }
+   
+   #if !BUILDFLAG(IS_ANDROID)
+     MaybeShowInvalidUserDataDirWarningDialog();
+   #endif
+
+-- 160.0.8195.19 chrome/browser/headless/headless_mode_init.cc:73
+   
+       // Enable unattended mode.
+       if (!command_line.HasSwitch(::switches::kNoErrorDialogs)) {
+         command_line.AppendSwitch(::switches::kNoErrorDialogs);
+       }
+
+-- 160.0.8195.19 chrome/browser/headless/headless_mode_init.cc:74
+       // Enable unattended mode.
+       if (!command_line.HasSwitch(::switches::kNoErrorDialogs)) {
+         command_line.AppendSwitch(::switches::kNoErrorDialogs);
+       }
+   

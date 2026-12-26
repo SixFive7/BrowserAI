@@ -111,6 +111,12 @@ Kestrel's own parsing was not attacked.
   one minute covers. *Corrected 2026-10-12 by addition: since the maintainer's
   69 d the listener stays up while the background runs, so no minute is counted
   after the last tab, and nothing relies on the gap.*
+  *Corrected 2026-12-26 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`) and Firefox
+  162.0 (`firefox-1588`), by addition (previously "19 to 135 ms in Firefox"): 13.4 to
+  28.7 ms in Chromium over 20 reloads and 44.5 to 486.2 ms in Firefox over 50, on a machine
+  busy with other work. Every other check of this entry, run again that day with the same
+  rig, came out the same: the raw requests, the rebinding, the seven request shapes, the
+  4,000 mutated requests, the closed tab and the port taken back.*
 - A second tab on the same address stays connected beside the first, and a page
   can close its own tab while its history holds one entry, in both browsers.
 - **A restarted listener takes the same port back**: in 12 of 12 rounds a new
@@ -423,6 +429,15 @@ not measured**: the rig started the browser itself with that switch set, and
 Evidence: `second-pass/run/n0` to `n3`, each a proxy log and a summary of the
 browser's net log; the net logs themselves are left out. **Re-establish** with
 `run1.sh` and the driver, as the rig describes.
+
+*Corrected 2026-12-26 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`), by addition
+(previously "29" and "23" in the table).* The same three runs of eight idle minutes, side
+by side: **20** requests with the minimal set, to `clients2.google.com`,
+`update.googleapis.com`, `www.google.com` and `safebrowsing.googleapis.com`; **12** with
+the hardened set, seven of them to `accounts.google.com`; and with the resolver switch
+still **0**, no connection and no byte in 484 s, with three addresses tried and failed at
+name resolution. Each count holds three requests for the rig's own page, as in October.
+`android.clients.google.com` was asked by none of the three.
 
 ## The provisioned Chromium as a window of BrowserAI's own -- measured 2026-10-01
 

@@ -1,0 +1,12 @@
+// 2026-12-26: reads look-rig.mjs's results. Usage: node read_look.mjs <results.json> [...]
+import { readFileSync } from 'node:fs';
+const med = (v) => { v = [...v].sort((a, b) => a - b); const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const f = (e) => `[page ${e.reported.page ? 'yes' : 'no'}, console ${e.reported.console ? 'yes' : 'no'}, download ${e.reported.download ? 'yes' : 'no'}]`;
+for (const p of process.argv.slice(2)) {
+  const r = JSON.parse(readFileSync(p, 'utf8')); const c = r.cost.map((x) => x.ms); const b = r.cost.map((x) => x.bytes ?? 0);
+  console.log(`== ${r.family} ${r.started} server ${r.serverInfo?.version} init error ${r.init.isError} ${(r.userAgent.match(/Mozilla[^"]*/) ?? ['?'])[0]}`);
+  console.log(`pictures ${c.length}: ${Math.min(...c)} to ${Math.max(...c)} ms, median ${med(c)}, ${Math.min(...b)} to ${Math.max(...b)} bytes, errors ${r.cost.filter((x) => x.isError).length}`);
+  console.log(`files before ${r.files.before.length}, after the pictures ${r.files.after.length}, at the end ${r.files.end.length}`);
+  for (const e of r.beside) console.log(`${e.label} #${e.round}: alone ${e.alone.ms} ms${e.alone.isError ? ' ERROR' : ''}, with a picture ${e.withPicture.ms} ms${e.withPicture.isError ? ' ERROR' : ''}, the picture ${e.picture.ms} ms${e.picture.isError ? ' ERROR' : ''}`);
+  for (const e of r.events) console.log(`${e.label} #${e.round}: alone ${f(e.alone)}, with a picture ${f(e.withPicture)}, the picture ${f(e.picture)}`);
+}

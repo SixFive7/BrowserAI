@@ -1,0 +1,23 @@
+# Row 170: the age of the cookie and of localStorage at the kill. The page takes t0, writes the script cookie, the 40 localStorage keys and
+# the sessionStorage key at once, then waits for IndexedDB and takes tDone. The rig counts D from tDone, so the store's own age is D plus tDone - t0.
+import json,glob,os
+P=r'C:/Source/SixFive7/BrowserAI/.work/round-20261225/recheck/out/P/work/hk/results/'
+W=r'C:/Source/SixFive7/BrowserAI/.work/wt/recheck/docs/evidence/2026-10-03-hard-kill/results/'
+R=[]
+for f in ('cr','fx','fxmore','fxage','mcp6','late-fx','late-cr'):
+    if not os.path.exists(P+f+'.jsonl'): continue
+    for l in open(P+f+'.jsonl',encoding='utf-8-sig'):
+        o=json.loads(l); e=o.get('writtenEcho') or {}
+        if 't0' not in e or 'tDone' not in e: print('no times in',o.get('id')); continue
+        s=o['survivedA']; span=(e['tDone']-e['t0'])/1000
+        R.append((o['id'][:2],round(o['actualD']+span,2),o['actualD'],round(span,2),s))
+print('family | own age at the kill, s | after the page was done, s | the page took, s | kept')
+for r in sorted(R,key=lambda r:(r[0],r[1])): print(r[0],r[1],r[2],r[3],{k:v for k,v in r[4].items()})
+sp=[]
+for f in glob.glob(W+'*.jsonl'):
+    for l in open(f,encoding='utf-8-sig'):
+        try: o=json.loads(l)
+        except ValueError: continue
+        e=o.get('writtenEcho') or {}
+        if 't0' in e and 'tDone' in e: sp.append(e['tDone']-e['t0'])
+if sp: sp.sort(); print('2026-10-03: the page took, ms: runs %d, min %d, median %d, max %d'%(len(sp),sp[0],sp[len(sp)//2],sp[-1]))

@@ -1,0 +1,72 @@
+Chrome for Testing 160.0.8195.19 (chromium-1259) under playwright-core 1.67.0-alpha-2026-12-17, headless, 2026-12-25, 19 runs.
+Command: the plans cr1.json and cr2.json through orchestrate.ps1 of docs/probes/2026-10-03-durability, copied with its paths and server set to this machine and this payload.
+Levers: base = as BrowserAI launched it in October, without --hide-crash-restore-bubble; hide = with it, which is what BrowserAI launches with now; patch = profile.exit_type rewritten to Normal; noaggr = without --enable-aggressive-domstorage-flushing; cdpflush = DevTools Storage.clearDataForOrigin for cookies on an origin that holds none; batch512 = 512 throwaway cookies.
+D = seconds between the last write and the kill. Ages in the second table are each store's own write to the kill.
+
+runs per browser and lever (cycle runs pooled with their lever):
+  chromium  base             7
+  chromium  batch512         2
+  chromium  cdpflush         2
+  chromium  hide             4
+  chromium  noaggr           3
+  chromium  patch            1
+
+browser   lever            store          kept: n, youngest kept age (s)     lost: n, oldest lost age (s)
+chromium  base             CacheStorage    7 kept, youngest 0.529             0 lost
+chromium  base             IndexedDB       7 kept, youngest 0.545             0 lost
+chromium  base             Preferences     3 kept, youngest 29.481            4 lost, oldest 6.481
+chromium  base             cookies         2 kept, youngest 31.323            5 lost, oldest 29.165
+chromium  base             localStorage    5 kept, youngest 1.644             2 lost, oldest 0.676
+chromium  base             tabs on disk    4 kept, youngest 6.188             3 lost, oldest 1.703
+chromium  base             tabs restored   0 kept                             7 lost, oldest 31.736
+chromium  batch512         CacheStorage    2 kept, youngest 0.332             0 lost
+chromium  batch512         IndexedDB       2 kept, youngest 0.349             0 lost
+chromium  batch512         Preferences     0 kept                             2 lost, oldest 1.138
+chromium  batch512         cookies         2 kept, youngest 0.443             0 lost
+chromium  batch512         localStorage    0 kept                             2 lost, oldest 0.515
+chromium  batch512         tabs on disk    0 kept                             2 lost, oldest 0.573
+chromium  batch512         tabs restored   0 kept                             2 lost, oldest 0.573
+chromium  cdpflush         CacheStorage    2 kept, youngest 0.311             0 lost
+chromium  cdpflush         IndexedDB       2 kept, youngest 0.328             0 lost
+chromium  cdpflush         Preferences     0 kept                             2 lost, oldest 1.608
+chromium  cdpflush         cookies         2 kept, youngest 0.492             0 lost
+chromium  cdpflush         localStorage    1 kept, youngest 1.280             1 lost, oldest 0.488
+chromium  cdpflush         tabs on disk    0 kept                             2 lost, oldest 1.325
+chromium  cdpflush         tabs restored   0 kept                             2 lost, oldest 1.325
+chromium  hide             CacheStorage    4 kept, youngest 3.521             0 lost
+chromium  hide             IndexedDB       4 kept, youngest 3.536             0 lost
+chromium  hide             Preferences     0 kept                             4 lost, oldest 7.019
+chromium  hide             cookies         0 kept                             4 lost, oldest 6.645
+chromium  hide             localStorage    4 kept, youngest 3.612             0 lost
+chromium  hide             tabs on disk    4 kept, youngest 3.673             0 lost
+chromium  hide             tabs restored   4 kept, youngest 3.673             0 lost
+chromium  noaggr           CacheStorage    3 kept, youngest 3.015             0 lost
+chromium  noaggr           IndexedDB       3 kept, youngest 3.027             0 lost
+chromium  noaggr           Preferences     0 kept                             3 lost, oldest 7.842
+chromium  noaggr           cookies         0 kept                             3 lost, oldest 7.565
+chromium  noaggr           localStorage    2 kept, youngest 6.156             1 lost, oldest 3.118
+chromium  noaggr           tabs on disk    3 kept, youngest 3.164             0 lost
+chromium  noaggr           tabs restored   0 kept                             3 lost, oldest 7.600
+chromium  patch            CacheStorage    1 kept, youngest 3.538             0 lost
+chromium  patch            IndexedDB       1 kept, youngest 3.551             0 lost
+chromium  patch            Preferences     0 kept                             1 lost, oldest 3.991
+chromium  patch            cookies         0 kept                             1 lost, oldest 3.649
+chromium  patch            localStorage    1 kept, youngest 3.648             0 lost
+chromium  patch            tabs on disk    1 kept, youngest 3.692             0 lost
+chromium  patch            tabs restored   1 kept, youngest 3.692             0 lost
+
+first on-disk change of the store's files after its own write, s (runs where it happened before the kill):
+  chromium  base             cacheStorage  n=3   min=20.017 med=20.104 max=20.113
+  chromium  base             cookies       n=2   min=30.048 med=30.069 max=30.069
+  chromium  base             localStorage  n=5   min=1.017 med=1.063 max=1.113
+  chromium  base             preferences   n=3   min=9.736 med=9.987 max=10.736
+  chromium  base             sessionFile   n=4   min=1.084 med=1.787 max=1.834
+  chromium  batch512         cookies       n=2   min=0.192 med=0.260 max=0.260
+  chromium  cdpflush         cookies       n=2   min=0.238 med=1.028 max=1.028
+  chromium  cdpflush         localStorage  n=1   min=1.024 med=1.024 max=1.024
+  chromium  hide             localStorage  n=4   min=1.011 med=1.119 max=1.122
+  chromium  hide             sessionFile   n=4   min=1.656 med=1.740 max=1.796
+  chromium  noaggr           localStorage  n=2   min=5.110 med=5.166 max=5.166
+  chromium  noaggr           sessionFile   n=3   min=1.761 med=1.787 max=1.832
+  chromium  patch            localStorage  n=1   min=1.110 med=1.110 max=1.110
+  chromium  patch            sessionFile   n=1   min=1.753 med=1.753 max=1.753

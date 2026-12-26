@@ -1,0 +1,119 @@
+Row 130, carried 2026-12-25: read at the tag 1.2.161 beside a comparison of the files the fact rests on.
+Last run: 2026-09-24 at Velopack 1.2.158, docs/evidence/2026-09-24-velopack-rows. A dialog is a window on the screen, so it was not shown again.
+Velopack read in a clone of velopack/velopack with every tag: 1.2.0 f2edcbca, 1.2.158 3c7f52c1, 1.2.161 92d6a1c9.
+$ git diff --stat 1.2.158 1.2.161 -- src/lib-csharp src/lib-rust src/bins           src/bins/src/shared/runtime_arch.rs | 33 +++++++++++++++++++++++----------
+
+$ git show 1.2.161:src/bins/src/commands/install.rs          lines 90 to 108
+   90      }
+   91  
+   92      let mut root_path_renamed: Option<PathBuf> = None;
+   93      // does the target directory exist and have files? (eg. already installed)
+   94      if !shared::is_dir_empty(&root_path) {
+   95          // the target directory is not empty, and not dead
+   96          let installed_version = auto_locate_app_manifest(LocationContext::FromSpecifiedRootDir(root_path.clone(), None))
+   97              .ok()
+   98              .map(|loc| loc.get_manifest_version().clone());
+   99          if !dialogs::show_overwrite_repair_dialog(&app.title, &app.version, &root_path, installed_version.as_ref()) {
+  100              // user cancelled overwrite prompt
+  101              error!("Directory already exists, and user cancelled overwrite.");
+  102              return Ok(());
+  103          }
+  104          info!("User chose to overwrite existing installation.");
+  105  
+  106          shared::force_stop_package(&root_path).map_err(|z| SetupError::StopApplicationFailed {
+  107              app_title: app.title.clone(),
+  108              error: z.to_string(),
+
+$ git show 1.2.161:src/bins/src/setup.rs          lines 112 to 122
+  112      }
+  113  
+  114      let matches = arg_config.try_get_matches()?;
+  115  
+  116      let silent = matches.get_flag("silent");
+  117      dialogs::set_silent(silent);
+  118      if !silent {
+  119          dialogs::set_dialog_timeout(Some(std::time::Duration::from_secs(300)));
+  120      }
+  121  
+  122      let verbose = matches.get_flag("verbose");
+
+$ git show 1.2.161:src/l18n/src/dialogs.rs          lines 203 to 256
+  203      let yes_label;
+  204  
+  205      if let Some(old_version) = installed_version {
+  206          let old_str = old_version.to_string();
+  207          let ver_str = app_version.to_string();
+  208          if old_version < app_version {
+  209              instruction = locale_strings::overwrite_older_installed(app_title);
+  210              body = locale_strings::overwrite_update_body(&old_str, &ver_str);
+  211              yes_label = locale_strings::btn_update();
+  212          } else if old_version > app_version {
+  213              instruction = locale_strings::overwrite_newer_installed(app_title);
+  214              body = locale_strings::overwrite_downgrade_body(&old_str);
+  215              yes_label = locale_strings::btn_downgrade();
+  216          } else {
+  217              instruction = locale_strings::overwrite_already_installed(app_title);
+  218              body = locale_strings::overwrite_repair_body();
+  219              yes_label = locale_strings::btn_repair();
+  220          }
+  221      } else {
+  222          instruction = locale_strings::overwrite_already_installed(app_title);
+  223          body = locale_strings::overwrite_repair_body();
+  224          yes_label = locale_strings::btn_repair();
+  225      }
+  226  
+  227      let footer = locale_strings::overwrite_footer(&path_str);
+  228  
+  229      let cancel_label = locale_strings::btn_cancel();
+  230      let open_dir_label = locale_strings::btn_open_install_dir();
+  231      let full_body = format!("{}\n\n{}", body, footer);
+  232  
+  233      let result = xdialog::show_message(
+  234          XDialogOptions {
+  235              title,
+  236              main_instruction: instruction,
+  237              message: full_body,
+  238              icon: XDialogIcon::Warning,
+  239              buttons: vec![yes_label, open_dir_label, cancel_label],
+  240          },
+  241          get_dialog_timeout(),
+  242      );
+  243  
+  244      match result {
+  245          Ok(XDialogResult::ButtonPressed(0)) => true,
+  246          Ok(XDialogResult::ButtonPressed(1)) => {
+  247              open_path(root_path);
+  248              show_overwrite_repair_dialog(app_title, app_version, root_path, installed_version)
+  249          }
+  250          Ok(XDialogResult::TimeoutElapsed) => {
+  251              warn!("Overwrite/repair dialog timed out, treating as cancel.");
+  252              false
+  253          }
+  254          _ => false,
+  255      }
+  256  }
+
+$ git show 1.2.161:locales/en-US.ftl          lines 33 to 43
+   33  
+   34  # Overwrite/repair dialog (install.rs)
+   35  overwrite-already-installed = { $app_title } is already installed
+   36  overwrite-repair-body = This application is already installed on your computer. If it is not working correctly, you can try repairing it by reinstalling.
+   37  overwrite-older-installed = { $app_title } is already installed
+   38  overwrite-update-body = Version { $old_version } is currently installed. Would you like to update to version { $app_version }?
+   39  overwrite-newer-installed = A newer version of { $app_title } is already installed
+   40  overwrite-downgrade-body = Version { $old_version } is currently installed, which is newer than this installer. Downgrading is not recommended and may cause problems. Continue anyway?
+   41  overwrite-footer = Installed at: { $path }
+   42  
+   43  # Uninstall complete (uninstall.rs)
+
+$ git show <tag>:Cargo.lock | grep -A1 xdialog
+1.2.158 name = "xdialog" version = "3.1.9" 
+1.2.161 name = "xdialog" version = "3.1.9" 
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+c14495ffbd  f242e5cfd4  f242e5cfd4  src/bins/src/commands/install.rs
+d0f29fdf50  083ddb6438  083ddb6438  src/bins/src/setup.rs
+54810fcf47  54810fcf47  54810fcf47  src/l18n/src/dialogs.rs
+15094f7844  179a734b07  179a734b07  locales/en-US.ftl
+c75ce4f5aa  3c268e7c3b  3c268e7c3b  Cargo.lock
+

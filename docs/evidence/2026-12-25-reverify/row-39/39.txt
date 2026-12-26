@@ -1,0 +1,92 @@
+read 2026-12-25T21:12:22Z at commit 79f23a48
+src/BrowserAI.App/packages.lock.json: serilog 0, packages naming "Console" , control: "Microsoft.Extensions.Logging" 0
+src/BrowserAI.Core/packages.lock.json: serilog 0, packages naming "Console" "Microsoft.Extensions.Logging.Console" , control: "Microsoft.Extensions.Logging" 3
+src/BrowserAI/packages.lock.json: serilog 0, packages naming "Console" , control: "Microsoft.Extensions.Logging" 0
+tests/BrowserAI.TestProbe/packages.lock.json: serilog 0, packages naming "Console" , control: "Microsoft.Extensions.Logging" 0
+tests/BrowserAI.Tests/packages.lock.json: serilog 0, packages naming "Console" "Microsoft.Extensions.Logging.Console" , control: "Microsoft.Extensions.Logging" 4
+Directory.Packages.props: serilog 0
+git grep -il serilog -- src build tests:
+console provider wired in src:
+src/BrowserAI.Core/Logging/ProcessLog.cs:17:/// <c>LogToStandardErrorThreshold</c> is set to the lowest level that exists,
+src/BrowserAI.Core/Logging/ProcessLog.cs:95:                _ = builder.AddConsole(options =>
+src/BrowserAI.Core/Logging/ProcessLog.cs:98:                    options.LogToStandardErrorThreshold = LogLevel.Trace);
+src/BrowserAI.Core/Logging/ProcessLog.cs:182:            _ = builder.AddSimpleConsole(options => options.IncludeScopes = true);
+src/BrowserAI.Core/Logging/ProcessLog.cs:183:            _ = builder.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+Microsoft.Extensions.Logging.Console 11.0.1, lib/net11.0: SetConsoleMode 1, control GetConsoleMode 1
+        }
+
+        [UnsupportedOSPlatformGuard("windows")]
+        private static bool DoesConsoleSupportAnsi()
+        {
+            if (ConsoleUtils.GetColorOverrideFromEnvironment() is bool colorOverride)
+            {
+                return colorOverride;
+            }
+
+            if (
+#if NETFRAMEWORK
+                Environment.OSVersion.Platform != PlatformID.Win32NT
+#else
+                !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+#endif
+                )
+            {
+                return true;
+            }
+
+            // for Windows, check the console mode
+            var stdOutHandle = Interop.Kernel32.GetStdHandle(Interop.Kernel32.STD_OUTPUT_HANDLE);
+            if (!Interop.Kernel32.GetConsoleMode(stdOutHandle, out int consoleMode))
+            {
+                return false;
+            }
+
+            return (consoleMode & Interop.Kernel32.ENABLE_VIRTUAL_TERMINAL_PROCESSING) == Interop.Kernel32.ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+        }
+
+ac6ffa165f88b82bd6c6bc6c2cc5a30d2fcb257e7653a1dc48782e96da9c3367 *CLP.cs
+ac6ffa165f88b82bd6c6bc6c2cc5a30d2fcb257e7653a1dc48782e96da9c3367 *CLP2.cs
+aa6ef534c0eabd043281829fab8512a20134c982ae7010b039bfd7ff069052a0 *ConsoleSink-main.cs
+7ecd6b8854eebcc394279230690a2bda2465e80afe39483d5b72d930e4dd19cc *WindowsConsole-main.cs
+the string SetConsoleMode in the DLL is the declaration in the shared Interop.GetConsoleMode.cs the project compiles in:
+        internal static partial bool GetConsoleMode(IntPtr handle, out int mode);
+        internal static bool IsGetConsoleModeCallSuccessful(IntPtr handle)
+        internal static partial bool SetConsoleMode(IntPtr handle, int mode);
+
+serilog-sinks-console, branch main, b3cb1f042f56, newest stable release 6.1.2:
+    const int DefaultWriteBufferCapacity = 256;
+
+    static ConsoleSink()
+    {
+            WindowsConsole.EnableVirtualTerminalProcessing();
+        }
+
+    public static void EnableVirtualTerminalProcessing()
+    {
+#if RUNTIME_INFORMATION
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+#else
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT)
+                return;
+#endif
+        var stdout = GetStdHandle(StandardOutputHandleId);
+        if (stdout != (IntPtr)InvalidHandleValue && GetConsoleMode(stdout, out var mode))
+        {
+            SetConsoleMode(stdout, mode | EnableVirtualTerminalProcessingMode);
+        }
+    }
+
+    const int StandardOutputHandleId = -11;
+    const uint EnableVirtualTerminalProcessingMode = 4;
+    const long InvalidHandleValue = -1;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr GetStdHandle(int handleId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+
+Microsoft.Extensions.Logging.Console at dotnet/runtime v11.0.1 (Git commit ee358105ac01): 35 source files; files that name SetConsoleMode: 0; lines that name GetConsoleMode, the control:
+src/libraries/Microsoft.Extensions.Logging.Console/src/ConsoleLoggerProvider.cs:89:            if (!Interop.Kernel32.GetConsoleMode(stdOutHandle, out int consoleMode))
+src/libraries/Microsoft.Extensions.Logging.Console/src/Microsoft.Extensions.Logging.Console.csproj:27:    <Compile Include="$(CommonPath)Interop\Windows\Kernel32\Interop.GetConsoleMode.cs" Link="Common\Interop\Windows\Interop.GetConsoleMode.cs" />

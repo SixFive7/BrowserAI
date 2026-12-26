@@ -34,6 +34,30 @@ Chrome fails closed. `[FLOATS]`
 > window**, and it now does so **154 ms** after the launch. The arms and their
 > logs: [the batch](../../docs/evidence/2026-10-03-reverify-0.0.83/README.md).
 
+> *Corrected 2026-12-26 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`) / `@playwright/mcp` 0.0.88 /
+> playwright-core 1.67.0-alpha-2026-12-17
+> (previously "The file case still falls back invisibly" and "The poisoning is completely
+> invisible to the MCP client").* **The file case raises a modal box first, headless too, and
+> the launch waits behind it.** Through the payload's own `cli.js`, headless, with `userDataDir`
+> naming a file, on a desktop of its own that nobody looks at: *Failed to create data directory*
+> was up, one browser process stood beside its crash handler, and `browser_navigate` answered
+> only with the launch's timeout, after 180 s at the default and after 40 s with
+> `launchOptions.timeout` at 40000. **Neither side has moved since October**: `@playwright/mcp`
+> 0.0.88 and 0.0.83, each with `chromium-1259` and with `chromium-1247`, gave the same, 6 of 6.
+> **Once the box is closed, everything the two entries above describe is what follows**: with
+> `WM_CLOSE` posted as soon as it was up, the call answered in 1.8 and 2.0 s, one browser, one
+> GPU, three renderer and two utility processes ran on the fallback profile, no window was
+> visible and nothing was registered for restart, 2 of 2. So the client sees nothing of the
+> fallback and all of the wait. October's arm answered in 5.4 s with those same processes and
+> looked for windows once, 30.7 s after the launch, on a desktop a person was using; that
+> somebody closed the box in those seconds would explain it, and it was not recorded.
+> Chromium shows the box itself with no check for headless or for `--noerrdialogs`, which
+> headless sets (`MaybeShowInvalidUserDataDirWarningDialog`,
+> `chrome/browser/ui/startup/bad_flags_prompt.cc:401`, called from
+> `chrome/browser/chrome_browser_main.cc:1311`, at 160; the same code at 155). **The deny-all
+> directory still exits 21**, after 207 ms and with no window. That it does not fall back
+> rests on October's run: in this one the fallback folder was there before the launch.
+
 ## Chromium's cookie store, and what it takes to read one -- measured 2026-08-18
 
 **Measured 2026-08-18 @ Chrome for Testing 152.0.7977.8 (`chromium-1237`) /
@@ -133,8 +157,12 @@ posting `WM_CLOSE`: **10 processes and registration**. `[FLOATS]`
 
 - `--noerrdialogs` does **not** suppress it. A suppressing switch was not
   identified. `[UNVERIFIED]`
-- Playwright's full arg list produced **no dialog at all** in the poisoned run --
-  so the hazard is configuration-dependent and will not show up in every test.
+- *Corrected 2026-12-26 (previously "Playwright's full arg list produced **no dialog at all**
+  in the poisoned run -- so the hazard is configuration-dependent and will not show up in every
+  test"):* Playwright's full argument list, headless, raises it as well, 9 of 9 launches,
+  [above](#profile-directories-fallback-and-native-dialogs). A direct launch the same day had it
+  up after 282 ms and stood at one browser process at 6 s; after `WM_CLOSE` 11 processes and a
+  headed window on the fallback profile.
 - The dialog is class `#32770` and owned by a known PID, so it is findable and
   dismissable -- a usable mitigation, though prevention is better.
 

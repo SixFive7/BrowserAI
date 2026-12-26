@@ -1,0 +1,72 @@
+{
+ "versions": {
+  "node": "v26.15.1",
+  "playwrightMcp": "0.0.88",
+  "playwrightCore": "1.67.0-alpha-2026-12-17"
+ },
+ "started": "2026-12-25T22:00:42.563Z",
+ "row14": {
+  "chromium": {
+   "written": "### Result\n\"written\"",
+   "answer": "### Result\n- [Storage state](<scratch>\\runs\\holdA\\steps\\rows-13-14-20-113\\row-14-chromium\\output\\state.json)",
+   "isError": false,
+   "toolState": {
+    "cookies": [
+     "plain",
+     "locked"
+    ],
+    "origins": [
+     {
+      "keys": [
+       "origin",
+       "localStorage"
+      ],
+      "localStorage": [
+       {
+        "name": "ls-key",
+        "value": "ls-value"
+       }
+      ]
+     }
+    ],
+    "textHasIdbValue": false
+   },
+   "control": "### Result\n{\"originKeys\":[[\"origin\",\"localStorage\",\"indexedDB\"]],\"hasIdbValue\":true}",
+   "exit": {
+    "code": 0,
+    "signal": null
+   }
+  },
+  "firefox": {
+   "written": "### Result\n\"written\"",
+   "answer": "### Result\n- [Storage state](<scratch>\\runs\\holdA\\steps\\rows-13-14-20-113\\row-14-firefox\\output\\state.json)",
+   "isError": false,
+   "toolState": {
+    "cookies": [
+     "plain",
+     "locked"
+    ],
+    "origins": [
+     {
+      "keys": [
+       "origin",
+       "localStorage"
+      ],
+      "localStorage": [
+       {
+        "name": "ls-key",
+        "value": "ls-value"
+       }
+      ]
+     }
+    ],
+    "textHasIdbValue": false
+   },
+   "control": "### Result\n{\"originKeys\":[[\"origin\",\"localStorage\",\"indexedDB\"]],\"hasIdbValue\":true}",
+   "exit": {
+    "code": 0,
+    "signal": null
+   }
+  }
+ }
+}

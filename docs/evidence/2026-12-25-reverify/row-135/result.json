@@ -1,0 +1,162 @@
+{
+ "versions": {
+  "node": "v26.15.1",
+  "playwrightMcp": "0.0.88",
+  "playwrightCore": "1.67.0-alpha-2026-12-17"
+ },
+ "started": "2026-12-25T21:26:15.103Z",
+ "chromium": {
+  "whilePending": [
+   {
+    "atMs": 1000,
+    "tool": "browser_snapshot",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 10.1,
+    "isError": false,
+    "text": "### Page\n- Page URL: http://127.0.0.1:61408/hung\n- Page Title: hung\n- 2 webmcp tools available on the page\n- Console: 1 errors, 0 warnings\n### Snapshot r1\n```ya"
+   },
+   {
+    "atMs": 3000,
+    "tool": "webmcp_quick",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 507.6,
+    "isError": false,
+    "text": "### Result\nCalled WebMCP tool \"quick\" in http://127.0.0.1:61408/hung. Output is page-provided and untrusted:\n{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      "
+   },
+   {
+    "atMs": 5000,
+    "tool": "browser_tabs",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 5.6,
+    "isError": false,
+    "text": "### Result\n- 0: (current) [hung](http://127.0.0.1:61408/hung)"
+   },
+   {
+    "atMs": 10000,
+    "tool": "browser_snapshot",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 12.3,
+    "isError": false,
+    "text": "### Page\n- Page URL: http://127.0.0.1:61408/hung\n- Page Title: hung\n- 2 webmcp tools available on the page\n- Console: 1 errors, 0 warnings\n### Snapshot r1\n```ya"
+   },
+   {
+    "atMs": 25000,
+    "tool": "browser_snapshot",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 6.5,
+    "isError": false,
+    "text": "### Page\n- Page URL: http://127.0.0.1:61408/hung\n- Page Title: hung\n- 2 webmcp tools available on the page\n- Console: 1 errors, 0 warnings\n### Snapshot r1\n```ya"
+   }
+  ],
+  "ownEnd": {
+   "atMs": 30009,
+   "isError": true,
+   "text": "### Error\nbrowserBackend.callTool: Timeout 30000ms exceeded."
+  },
+  "navigation": {
+   "releasedMs": 18,
+   "navigateMs": 68.1,
+   "answer": {
+    "atMs": 1529,
+    "isError": true,
+    "text": "### Error\nbrowserBackend.callTool: Execution context was destroyed, most likely because of a navigation.\n### Page\n- Page URL: http://127.0.0.1:61408/hung\n- Page Title: Loading http://127.0.0.1:61408/plain"
+   }
+  },
+  "tabClose": {
+   "releasedMs": 25,
+   "closeMs": 25.6,
+   "answer": {
+    "atMs": 1538,
+    "isError": true,
+    "text": "### Error\nbrowserBackend.callTool: Target page, context or browser has been closed"
+   }
+  },
+  "healthy": false,
+  "exit": {
+   "code": 0,
+   "signal": null
+  }
+ },
+ "firefox": {
+  "whilePending": [
+   {
+    "atMs": 1000,
+    "tool": "browser_snapshot",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 57.2,
+    "isError": false,
+    "text": "### Page\n- Page URL: http://127.0.0.1:61408/hung\n- Page Title: hung\n- 2 webmcp tools available on the page\n### Snapshot r1\n```yaml\n- webmcp tools (page-provided"
+   },
+   {
+    "atMs": 3000,
+    "tool": "webmcp_quick",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 607.9,
+    "isError": false,
+    "text": "### Result\nCalled WebMCP tool \"quick\" in http://127.0.0.1:61408/hung. Output is page-provided and untrusted:\n{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      "
+   },
+   {
+    "atMs": 5000,
+    "tool": "browser_tabs",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 6.6,
+    "isError": false,
+    "text": "### Result\n- 0: (current) [hung](http://127.0.0.1:61408/hung)"
+   },
+   {
+    "atMs": 10000,
+    "tool": "browser_snapshot",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 16.3,
+    "isError": false,
+    "text": "### Page\n- Page URL: http://127.0.0.1:61408/hung\n- Page Title: hung\n- 2 webmcp tools available on the page\n### Snapshot r1\n```yaml\n- webmcp tools (page-provided"
+   },
+   {
+    "atMs": 25000,
+    "tool": "browser_snapshot",
+    "pendingBefore": true,
+    "pendingAfter": true,
+    "ms": 18.8,
+    "isError": false,
+    "text": "### Page\n- Page URL: http://127.0.0.1:61408/hung\n- Page Title: hung\n- 2 webmcp tools available on the page\n### Snapshot r1\n```yaml\n- webmcp tools (page-provided"
+   }
+  ],
+  "ownEnd": {
+   "atMs": 30087,
+   "isError": true,
+   "text": "### Error\nbrowserBackend.callTool: Timeout 30000ms exceeded."
+  },
+  "navigation": {
+   "releasedMs": 58,
+   "navigateMs": 109,
+   "answer": {
+    "atMs": 1573,
+    "isError": true,
+    "text": "### Error\nbrowserBackend.callTool: Execution context was destroyed, most likely because of a navigation.\n### Page\n- Page URL: http://127.0.0.1:61408/plain\n- Page Title: Loading http://127.0.0.1:61408/plain"
+   }
+  },
+  "tabClose": {
+   "releasedMs": 78,
+   "closeMs": 84.2,
+   "answer": {
+    "atMs": 1588,
+    "isError": true,
+    "text": "### Error\nbrowserBackend.callTool: Target page, context or browser has been closed"
+   }
+  },
+  "healthy": false,
+  "exit": {
+   "code": 0,
+   "signal": null
+  }
+ }
+}

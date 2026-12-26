@@ -1,0 +1,4 @@
+# where custom-title records stand in the record of a renamed terminal session, three runs: byte position from the start, and from the end of the file as it was when that record was written
+run 1 size 1210303 | custom-title at 460097 520118 1032782 1205139 | bytes after each until the next or the end: 60021 512664 172357 5164 | ai-title records: 0
+run 2 size 1210729 | custom-title at 460014 603675 1032715 1122771 1208979 | bytes after each until the next or the end: 143661 429040 90056 86208 1750 | ai-title records: 0
+run 3 size 1210035 | custom-title at 460109 520139 1032810 1206497 | bytes after each until the next or the end: 60030 512671 173687 3538 | ai-title records: 0

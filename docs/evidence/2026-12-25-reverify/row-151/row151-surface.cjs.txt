@@ -1,0 +1,20 @@
+// Row 151, 2026-12-25: the three enumerations, through the library and not by pattern: the options of
+// the MCP server command as commander holds them, the tool registry, and the cli-client commands.
+// node row151-surface.cjs <payload> [<payload> ...]
+'use strict';
+const path = require('path');
+for (const payload of process.argv.slice(2)) {
+  const core = path.join(path.resolve(payload), 'mcp', 'node_modules', 'playwright-core');
+  const { Command } = require(path.join(core, 'lib', 'utilsBundle')).program.constructor === undefined ? {} : { Command: require(path.join(core, 'lib', 'utilsBundle')).program.constructor };
+  const { tools } = require(path.join(core, 'lib', 'coreBundle.js'));
+  const pkg = require(path.join(path.resolve(payload), 'mcp', 'node_modules', '@playwright', 'mcp', 'package.json'));
+  const p = new Command(); p.version('Version ' + pkg.version).name('Playwright MCP');
+  tools.decorateMCPCommand(p, pkg.version);
+  const rows = p.options.map((o) => ({ flags: o.flags, long: o.long, attributeName: o.attributeName(), negate: !!o.negate, hidden: !!o.hidden }));
+  const registry = tools.browserTools;
+  const help = require(path.join(core, 'lib', 'tools', 'cli-client', 'help.json'));
+  const out = { mcp: pkg.version, options: rows.length, distinctSettings: new Set(rows.filter((r) => r.long !== '--version').map((r) => r.attributeName)).size, distinctIncludingVersion: new Set(rows.map((r) => r.attributeName)).size,
+    hidden: rows.filter((r) => r.hidden).map((r) => r.long), registry: registry.length, skillOnly: registry.filter((t) => t.skillOnly).length,
+    wire: registry.filter((t) => !t.skillOnly).length, defaultSurface: tools.filteredTools({}).length, cliClientCommands: Object.keys(help.commands).length, longs: rows.map((r) => r.long) };
+  console.log(JSON.stringify(out));
+}

@@ -1,0 +1,625 @@
+
+$ codex --version
+codex-cli 0.180.0-alpha.5.1
+[exit 0, 680 ms]
+
+$ codex mcp add --help
+Usage: codex mcp add [OPTIONS] <NAME> (--url <URL> | -- <COMMAND>...)
+
+Arguments:
+  <NAME>
+          Name for the MCP server configuration
+
+  [COMMAND]...
+          Command to launch the MCP server. Use --url for a streamable HTTP server
+
+Options:
+  -c, --config <key=value>
+          Deprecated. Override a legacy configuration key.
+          
+          Prefer a dedicated flag or set the key in `config.toml`. Use dotted paths for nested keys.
+          Values are parsed as TOML or, if parsing fails, as literal strings.
+
+      --env <KEY=VALUE>
+          Environment variables to set when launching the server. Only valid with stdio servers
+
+      --enable <FEATURE>
+          Enable a feature (repeatable)
+
+      --url <URL>
+          URL for a streamable HTTP MCP server
+
+      --bearer-token-env-var <ENV_VAR>
+          Optional environment variable to read for a bearer token. Only valid with streamable HTTP
+          servers
+
+      --disable <FEATURE>
+          Disable a feature (repeatable)
+
+      --oauth-client-id <CLIENT_ID>
+          Optional OAuth client identifier to use for this MCP server
+
+      --oauth-client-secret <CLIENT_SECRET>
+          Optional OAuth client secret for the pre-registered client
+
+      --oauth-client-registration <AUTO|CIMD|DCR>
+          OAuth client-registration strategy for the immediate login only
+          
+          [possible values: auto, cimd, dcr]
+
+      --oauth-resource <RESOURCE>
+          Optional OAuth resource parameter to include during MCP login
+
+  -h, --help
+          Print help (see a summary with '-h')
+[exit 0, 840 ms]
+
+$ codex mcp add browserai -- C:\x\BrowserAI.exe (add 1)
+Added global MCP server 'browserai'.
+[exit 0, 884 ms]
+
+$ codex mcp add browserai -- C:\x\BrowserAI.exe (add 2)
+Added global MCP server 'browserai'.
+[exit 0, 893 ms]
+
+$ codex mcp add browserai -- C:\x\BrowserAI.exe (add 3)
+Added global MCP server 'browserai'.
+[exit 0, 877 ms]
+--- home/config.toml: 55 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+---
+
+$ codex mcp list --json
+[
+  {
+    "name": "browserai",
+    "enabled": true,
+    "disabled_reason": null,
+    "transport": {
+      "type": "stdio",
+      "command": "C:\\x\\BrowserAI.exe",
+      "args": [],
+      "env": null,
+      "env_vars": [],
+      "cwd": null
+    },
+    "startup_timeout_sec": null,
+    "tool_timeout_sec": null,
+    "auth_status": "unsupported"
+  }
+]
+[exit 0, 914 ms]
+
+$ codex mcp remove browserai
+Removed global MCP server 'browserai'.
+[exit 0, 998 ms]
+
+$ codex mcp remove browserai (absent)
+No MCP server named 'browserai' found.
+[exit 0, 846 ms]
+--- home/config.toml: 0 bytes
+---
+
+$ codex mcp add browserai -c mcp_servers.browserai.startup_timeout_sec=30 -- ...
+Error: failed to load bootstrap configuration
+
+Caused by:
+    invalid transport
+    in `mcp_servers.browserai`
+    
+[exit 1, 800 ms]
+--- home/config.toml: 0 bytes
+---
+
+$ codex -c mcp_servers.browserai.startup_timeout_sec=30 mcp add browserai -- ...
+Error: failed to load bootstrap configuration
+
+Caused by:
+    invalid transport
+    in `mcp_servers.browserai`
+    
+[exit 1, 1087 ms]
+--- home/config.toml: 0 bytes
+---
+
+$ RegisterAI register, no approval word
+{
+  "tool": "registerai",
+  "version": "0.4.0",
+  "schema": 1,
+  "verb": "register",
+  "dryRun": false,
+  "exitCode": 0,
+  "error": null,
+  "server": {
+    "name": "browserai",
+    "command": "C:\\x\\BrowserAI.exe",
+    "args": [
+      "--mcp"
+    ],
+    "env": []
+  },
+  "results": [
+    {
+      "client": "codex",
+      "scope": "user",
+      "project": null,
+      "clientPath": "<scratch>\\bin\\codex\\codex.exe",
+      "config": "<scratch>\\x148\\home2\\config.toml",
+      "before": {
+        "state": "absent",
+        "command": null,
+        "args": [],
+        "env": [],
+        "resolvesTo": null,
+        "toolApproval": null,
+        "codex": null
+      },
+      "action": "added",
+      "after": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": "approve",
+        "codex": {
+          "toolApproval": "approve",
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
+      },
+      "ran": [
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "list",
+            "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "add",
+            "browserai",
+            "--",
+            "C:\\x\\BrowserAI.exe",
+            "--mcp"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "list",
+            "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "-c",
+            "mcp_servers.browserai.enabled=true",
+            "mcp",
+            "get",
+            "browserai"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        [exit 0, 2515 ms]
+--- home2/config.toml: 112 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "approve"
+---
+
+$ RegisterAI register again
+{
+  "tool": "registerai",
+  "version": "0.4.0",
+  "schema": 1,
+  "verb": "register",
+  "dryRun": false,
+  "exitCode": 0,
+  "error": null,
+  "server": {
+    "name": "browserai",
+    "command": "C:\\x\\BrowserAI.exe",
+    "args": [
+      "--mcp"
+    ],
+    "env": []
+  },
+  "results": [
+    {
+      "client": "codex",
+      "scope": "user",
+      "project": null,
+      "clientPath": "<scratch>\\bin\\codex\\codex.exe",
+      "config": "<scratch>\\x148\\home2\\config.toml",
+      "before": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": "approve",
+        "codex": {
+          "toolApproval": "approve",
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
+      },
+      "action": "none",
+      "after": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": "approve",
+        "codex": {
+          "toolApproval": "approve",
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
+      },
+      "ran": [
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "list",
+            "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "-c",
+            "mcp_servers.browserai.enabled=true",
+            "mcp",
+            "get",
+            "browserai"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        }
+      ],
+      "said": null,
+      "advice": [],
+      "manual": "codex mcp add browserai -- 'C:\\x\\BrowserAI.exe' --mcp",
+      "error": null
+    }
+  ],
+  "path": null
+}
+[exit 0, 1269 ms]
+--- home2/config.toml: 112 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "approve"
+---
+
+$ RegisterAI register --tool-approval unset
+{
+  "tool": "registerai",
+  "version": "0.4.0",
+  "schema": 1,
+  "verb": "register",
+  "dryRun": false,
+  "exitCode": 0,
+  "error": null,
+  "server": {
+    "name": "browserai",
+    "command": "C:\\x\\BrowserAI.exe",
+    "args": [
+      "--mcp"
+    ],
+    "env": []
+  },
+  "results": [
+    {
+      "client": "codex",
+      "scope": "user",
+      "project": null,
+      "clientPath": "<scratch>\\bin\\codex\\codex.exe",
+      "config": "<scratch>\\x148\\home2\\config.toml",
+      "before": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": "approve",
+        "codex": {
+          "toolApproval": "approve",
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
+      },
+      "action": "updated",
+      "after": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": "none",
+        "codex": {
+          "toolApproval": null,
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
+      },
+      "ran": [
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "list",
+            "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "-c",
+            "mcp_servers.browserai.enabled=true",
+            "mcp",
+            "get",
+            "browserai"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "-c",
+            "features.plugins=false",
+            "app-server"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+  [exit 0, 1779 ms]
+--- home2/config.toml: 72 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+---
+
+$ RegisterAI register, no approval word
+{
+  "tool": "registerai",
+  "version": "0.4.0",
+  "schema": 1,
+  "verb": "register",
+  "dryRun": false,
+  "exitCode": 0,
+  "error": null,
+  "server": {
+    "name": "browserai",
+    "command": "C:\\x\\BrowserAI.exe",
+    "args": [
+      "--mcp"
+    ],
+    "env": []
+  },
+  "results": [
+    {
+      "client": "codex",
+      "scope": "user",
+      "project": null,
+      "clientPath": "<scratch>\\bin\\codex\\codex.exe",
+      "config": "<scratch>\\x148\\home2\\config.toml",
+      "before": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": "none",
+        "codex": {
+          "toolApproval": null,
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
+      },
+      "action": "updated",
+      "after": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": "approve",
+        "codex": {
+          "toolApproval": "approve",
+          "startupTimeout": null,
+          "toolTimeout": null,
+          "error": null
+        }
+      },
+      "ran": [
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "list",
+            "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "-c",
+            "mcp_servers.browserai.enabled=true",
+            "mcp",
+            "get",
+            "browserai"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "-c",
+            "features.plugins=false",
+            "app-server"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+  [exit 0, 1732 ms]
+--- home2/config.toml: 112 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "approve"
+---
+
+$ RegisterAI unregister
+{
+  "tool": "registerai",
+  "version": "0.4.0",
+  "schema": 1,
+  "verb": "unregister",
+  "dryRun": false,
+  "exitCode": 0,
+  "error": null,
+  "server": {
+    "name": "browserai",
+    "command": "C:\\x\\BrowserAI.exe",
+    "args": [
+      "--mcp"
+    ],
+    "env": []
+  },
+  "results": [
+    {
+      "client": "codex",
+      "scope": "user",
+      "project": null,
+      "clientPath": "<scratch>\\bin\\codex\\codex.exe",
+      "config": "<scratch>\\x148\\home2\\config.toml",
+      "before": {
+        "state": "ours-stale",
+        "command": "C:\\x\\BrowserAI.exe",
+        "args": [
+          "--mcp"
+        ],
+        "env": [],
+        "resolvesTo": "C:\\x\\BrowserAI.exe",
+        "toolApproval": null,
+        "codex": null
+      },
+      "action": "removed",
+      "after": {
+        "state": "absent",
+        "command": null,
+        "args": [],
+        "env": [],
+        "resolvesTo": null,
+        "toolApproval": null,
+        "codex": null
+      },
+      "ran": [
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "list",
+            "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "remove",
+            "browserai"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "argv": [
+            "<scratch>\\bin\\codex\\codex.exe",
+            "mcp",
+            "list",
+            "--json"
+          ],
+          "exitCode": 0,
+          "timedOut": false
+        }
+      ],
+      "said": "Removed global MCP server 'browserai'.",
+      "advice": [
+        {
+          "code": "codex-new-thread",
+          "text": "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.",
+          "command": null
+        }
+      ],
+      "manual": "codex mcp remove browserai",
+      "error": null
+    }
+  ],
+  "path": null
+}
+[exit 0, 1273 ms]
+--- home2/config.toml: 0 bytes
+---
+
+home: config.toml tmp 
+home tmp: home/tmp home/tmp/arg0-windows 
+home2: .sandbox config.toml goals_1.sqlite goals_1.sqlite-shm goals_1.sqlite-wal installation_id logs_2.sqlite logs_2.sqlite-shm logs_2.sqlite-wal memories_1.sqlite memories_1.sqlite-shm memories_1.sqlite-wal queue_1.sqlite queue_1.sqlite-shm queue_1.sqlite-wal skills state_5.sqlite state_5.sqlite-shm state_5.sqlite-wal tmp 

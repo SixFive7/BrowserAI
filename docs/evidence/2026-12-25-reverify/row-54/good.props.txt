@@ -1,0 +1,4 @@
+<Project>
+  <!-- a comment with two hyphens in it -->
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
+</Project>

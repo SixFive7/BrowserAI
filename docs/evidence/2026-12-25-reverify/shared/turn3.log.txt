@@ -1,0 +1,7 @@
+[turn] 22:49:04Z has the lock; installed background: 2026-12-25T14:07:43Z
+batch1 exit 0
+batch2 exit 0
+row191b exit 0
+dialog exit 0
+[turn] exit 0 after 627 s
+[turn] released

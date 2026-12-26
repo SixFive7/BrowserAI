@@ -1,0 +1,31 @@
+{
+  "serverInfo": {
+    "name": "Playwright",
+    "version": "1.67.0-alpha-2026-12-17"
+  },
+  "site": "lifetime",
+  "executable": null,
+  "childExit": 0,
+  "results": [
+    {
+      "height": 16384,
+      "navigateError": false,
+      "page": "### Result\n\"{\\\"title\\\":\\\"tall ready 16400\\\",\\\"scrollHeight\\\":16400,\\\"scrollWidth\\\":1920,\\\"ua\\\":\\\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36\\\"}\"",
+      "file": {
+        "isError": false,
+        "ms": 937,
+        "text": "### Result\n- [Screenshot of full page](<scratch>\\runs\\holdG\\steps\\row-190-software\\output\\tall-16384.png)",
+        "exists": true,
+        "bytes": 680204,
+        "path": "<scratch>\\runs\\holdG\\steps\\row-190-software\\output\\tall-16384.png"
+      },
+      "inline": {
+        "isError": false,
+        "ms": 0,
+        "imageBase64Length": 0,
+        "bytes": 0,
+        "text": ""
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# Three sweeps of the published binary from a scratch data root, then the census lines.
+param([string] $Exe, [string] $Data)
+$i = Get-Item $Exe; "binary: BrowserAI.exe $($i.VersionInfo.ProductVersion) $($i.Length) bytes, SHA-256 $((Get-FileHash $Exe).Hash.ToLower())"
+"processes on the machine: $(@(Get-Process).Count)"
+foreach ($n in 1..3) {
+  $p = [Diagnostics.ProcessStartInfo]::new($Exe); $p.UseShellExecute = $false; $p.CreateNoWindow = $true
+  $p.ArgumentList.Add('--sweep'); $p.ArgumentList.Add('--data-root'); $p.ArgumentList.Add($Data)
+  $w = [Diagnostics.Stopwatch]::StartNew(); $q = [Diagnostics.Process]::Start($p); $q.WaitForExit(60000) | Out-Null
+  "sweep ${n}: pid $($q.Id) exited=$($q.HasExited) code=$($q.ExitCode) whole process $([math]::Round($w.Elapsed.TotalMilliseconds,1)) ms"
+}
+Get-ChildItem $Data -Recurse -File | ForEach-Object { "file: $($_.FullName.Replace($Data,'<data root>')) $($_.Length)" }
+Get-ChildItem $Data -Recurse -File -Filter *.log | ForEach-Object { Get-Content $_.FullName } | Select-String -Pattern 'outcome=' | ForEach-Object { $_.Line }

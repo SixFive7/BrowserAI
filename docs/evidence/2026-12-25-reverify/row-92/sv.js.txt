@@ -1,0 +1,71 @@
+// A stand-in stdio MCP server whose behaviour is read from a JSON file: node sv.js <config.json>
+// Every frame it receives or sends is one JSON line in <cfg.log>: time (ms since the epoch), launch
+// number, pid, parent pid, direction, method, id and what the row needs of it.
+'use strict';
+const fs = require('fs');
+const cfg = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const now = () => performance.timeOrigin + performance.now();
+const T0 = now();
+let launch = 1;
+try { launch = Number(fs.readFileSync(cfg.log + '.count', 'utf8')) + 1; } catch { }
+fs.writeFileSync(cfg.log + '.count', String(launch));
+const log = (o) => fs.appendFileSync(cfg.log, JSON.stringify(Object.assign({ t: Math.round(now() * 10) / 10, launch, pid: process.pid, ppid: process.ppid }, o)) + '\n');
+const send = (m, note) => { process.stdout.write(JSON.stringify(m) + '\n'); log({ dir: 'out', method: m.method, id: m.id, error: m.error && m.error.code, note }); };
+const later = (ms, f) => (ms > 0 ? setTimeout(f, ms) : f());
+log({ ev: 'START', argv: process.argv.slice(3), envNames: cfg.envNames ? Object.keys(process.env).sort() : undefined, entry: process.env.CLAUDE_CODE_ENTRYPOINT });
+process.on('exit', (c) => log({ ev: 'EXIT', code: c, uptimeMs: Math.round(now() - T0) }));
+const on = (list) => Array.isArray(list) ? list.includes(launch) : !!list;
+if ((cfg.dieLaunches || []).includes(launch)) { process.stderr.write('stand-in: refuses to start\n'); process.exit(1); }
+if (cfg.dieFromLaunch && launch >= cfg.dieFromLaunch) { process.stderr.write('stand-in: refuses to start\n'); process.exit(1); }
+if (cfg.exitIdleMs && launch === 1) setTimeout(() => { log({ ev: 'IDLE_EXIT' }); process.exit(0); }, cfg.exitIdleMs);
+const desc = (n, tag) => { const tail = `<<END-${tag}>>`; return ('x'.repeat(Math.max(0, n - tail.length)) + tail).slice(-n); };
+let extra = false; let calls = 0;
+function tools() {
+  const t = [];
+  for (const d of cfg.descs || []) t.push({ name: `d${d}`, description: desc(d, d), inputSchema: { type: 'object', properties: {} } });
+  if (cfg.paramDesc) t.push({ name: 'param', description: 'A tool with one long parameter description.', inputSchema: { type: 'object', properties: { p: { type: 'string', description: desc(cfg.paramDesc, 'P' + cfg.paramDesc) } } } });
+  t.push({ name: 'ping', description: 'Returns pong.', inputSchema: { type: 'object', properties: { note: { type: 'string' } } } });
+  if (cfg.always) t.push({ name: 'always', description: 'Marked to be loaded always.', inputSchema: { type: 'object', properties: {} }, _meta: { 'anthropic/alwaysLoad': true } });
+  if (cfg.big) t.push({ name: 'big', description: 'Answers with a text of the asked length.', inputSchema: { type: 'object', properties: { size: { type: 'number' }, error: { type: 'boolean' } } } });
+  if (extra || (cfg.extraFromLaunch && launch >= cfg.extraFromLaunch)) t.push({ name: 'later', description: 'Appeared after the first list.', inputSchema: { type: 'object', properties: {} } });
+  return t;
+}
+let buf = '';
+process.stdin.on('data', (c) => { buf += c.toString('utf8'); let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) handle(JSON.parse(l)); } });
+process.stdin.on('end', () => { log({ ev: 'STDIN_END' }); if (!cfg.lingerMs) process.exit(0); setTimeout(() => process.exit(0), cfg.lingerMs); });
+function handle(m) {
+  const p = m.params || {}; const meta = p._meta || {};
+  log({ dir: 'in', method: m.method, id: m.id, rev: p.protocolVersion || meta['io.modelcontextprotocol/protocolVersion'], client: p.clientInfo || meta['io.modelcontextprotocol/clientInfo'], tool: p.name, metaKeys: m.method === 'tools/call' ? Object.keys(meta) : undefined, reason: m.method === 'notifications/cancelled' ? p.reason : undefined, error: m.error });
+  const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
+  const err = (code, message, data) => send({ jsonrpc: '2.0', id: m.id, error: { code, message, ...(data && { data }) } });
+  if (m.id === undefined) { if (m.method === 'notifications/initialized' && cfg.notifyAfterMs && on(cfg.notifyLaunches || [1])) setTimeout(() => { extra = true; send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }); }, cfg.notifyAfterMs); return; }
+  if (!m.method) return;
+  if (m.method === 'server/discover') {
+    if (cfg.discover) return err(-32022, "Unsupported protocol version '2026-07-28'.", { supported: cfg.discover, requested: '2026-07-28' });
+    return err(-32601, 'Method not found: server/discover');
+  }
+  if (m.method === 'initialize') return later(on(cfg.initDelayLaunches ?? true) ? cfg.initDelay || 0 : 0, () => {
+    if (cfg.dieOnInitialize) process.exit(1);
+    ok({ protocolVersion: cfg.pin || p.protocolVersion, capabilities: { tools: cfg.listChanged ? { listChanged: true } : {} }, serverInfo: { name: cfg.name, version: '1.0.0' }, ...(cfg.instr && { instructions: 'INSTR-START ' + desc(cfg.instr - 12, 'INSTR') }) });
+  });
+  if (m.method === 'tools/list') {
+    const sick = cfg.listErr && (cfg.listErr.untilFile ? !fs.existsSync(cfg.listErr.untilFile) : on(cfg.listErr.launches ?? true));
+    if (sick) return err(-32603, cfg.listErr.text);
+    return later(cfg.listDelay || 0, () => ok({ tools: tools() }));
+  }
+  if (m.method === 'tools/call') {
+    const n = ++calls;
+    if (cfg.neverAnswer) return;
+    return later(cfg.callDelay && (cfg.callDelayCalls ? cfg.callDelayCalls.includes(n) : true) ? cfg.callDelay : 0, () => {
+      const a = p.arguments || {};
+      if (p.name === 'big') { const e = `<<END-${a.size}>>`; const line = 'The quick brown fox jumps over the lazy dog 0123456789.\n'; ok({ content: [{ type: 'text', text: ('START ' + line.repeat(Math.ceil(a.size / line.length))).slice(0, a.size - e.length) + e }], isError: !!a.error }); }
+      else ok({ content: [{ type: 'text', text: `pong ${n} from launch ${launch} pid ${process.pid}` }], isError: false });
+      if (cfg.notifyAfterCall === n && on(cfg.notifyLaunches || [1])) { extra = true; send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }); }
+      if (cfg.exitAfterCall === n && on(cfg.exitLaunches || [1])) setTimeout(() => process.exit(cfg.exitCode || 0), cfg.exitDelay ?? 250);
+    });
+  }
+  if (m.method === 'ping') return ok({});
+  if (m.method === 'resources/list') return ok({ resources: [] });
+  if (m.method === 'prompts/list') return ok({ prompts: [] });
+  return err(-32601, `Method not found: ${m.method}`);
+}

@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+// Row 166 without a browser: `show-trace --host --port` on a trace, and what its file endpoint answers, asked
+// under the random path the server's own redirect names. CLAUDECODE=1 keeps the command from opening a browser.
+'use strict';
+const path = require('path'), http = require('http'), fs = require('fs'), { spawn } = require('child_process');
+const [, , PWLIB, TRACE, SCRATCH] = process.argv;
+fs.mkdirSync(path.join(SCRATCH, 'sibling'), { recursive: true });
+const sibling = path.join(SCRATCH, 'sibling', 'beside.txt'); fs.writeFileSync(sibling, 'a file in a sibling folder');
+const own = path.join(SCRATCH, 'trace'); fs.mkdirSync(own, { recursive: true });
+const trace = path.join(own, 'owner-trace.zip'); fs.copyFileSync(TRACE, trace);
+const beside = path.join(own, 'notes.txt'); fs.writeFileSync(beside, 'a file beside the trace');
+const env = { ...process.env, CLAUDECODE: '1', PWTEST_SERVER_REGISTRY: path.join(SCRATCH, 'reg'), PWTEST_SOCKETS_DIR: path.join(SCRATCH, 'sock') };
+const get = (port, p, headers) => new Promise(r => { const q = http.get({ host: '127.0.0.1', port, path: p, headers }, res => { let n = 0; res.on('data', d => n += d.length); res.on('end', () => r({ status: res.statusCode, location: res.headers.location, bytes: n })); }); q.on('error', e => r({ status: e.code })); });
+(async () => {
+  const srv = spawn(process.execPath, [path.join(PWLIB, 'cli.js'), 'show-trace', '--host', '127.0.0.1', '--port', '0', trace], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let out = ''; srv.stdout.on('data', d => out += d); srv.stderr.on('data', d => out += d);
+  for (let i = 0; i < 400 && !/Listening on/.test(out); i++) await new Promise(r => setTimeout(r, 50));
+  const port = Number(new URL(out.match(/Listening on (\S+)/)[1]).port);
+  const root = await get(port, '/');
+  const prefix = root.location.match(/^\.(\/[0-9a-f]+)\/trace\//)?.[1] ?? '';
+  const file = (p, pre = prefix) => get(port, pre + '/trace/file?path=' + encodeURIComponent(p));
+  const show = async (what, answer) => { const a = await answer; console.log(`${what}: ${a.status}${a.bytes === undefined ? '' : ', ' + a.bytes + ' bytes'}`); };
+  console.log(`pid ${srv.pid}; trace ${fs.statSync(trace).size} bytes on disk; GET / answers ${root.status} to ./${prefix ? '<32 hex digits>' : ''}/trace/index.html`);
+  await show('the page under the prefix', get(port, prefix + '/trace/index.html'));
+  await show('the page without the prefix', get(port, '/trace/index.html'));
+  await show('GET / with a foreign Host', get(port, '/', { host: 'evil.example' }));
+  await show('the trace', file(trace));
+  await show('the trace without the prefix', file(trace, ''));
+  await show('a file beside the trace', file(beside));
+  await show('C:\\Windows\\win.ini', file('C:\\Windows\\win.ini'));
+  await show('a file in a sibling folder', file(sibling));
+  const gone = new Promise(r => srv.on('exit', r)); srv.kill(); await gone;
+  let alive = true; try { process.kill(srv.pid, 0); } catch { alive = false; }
+  console.log('server ended, pid still there: ' + alive);
+})();

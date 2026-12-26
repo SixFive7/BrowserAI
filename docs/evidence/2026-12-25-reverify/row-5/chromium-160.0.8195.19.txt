@@ -1,0 +1,29 @@
+# Row 5, Chromium half. git grep -n -E "CREATE_BREAKAWAY_FROM_JOB|force_breakaway_from_job" 160.0.8195.19 over a depth-1 fetch of chromium/src, tag 160.0.8195.19 = 5a8465c2f0d8a642643ed08b19b7070c354b5cad, the version of chromium-1259 in the payload of @playwright/mcp 0.0.88. Test and vendored files left in.
+base/process/launch.h:214:  // CREATE_BREAKAWAY_FROM_JOB flag which allows it to breakout of the parent
+base/process/launch.h:216:  bool force_breakaway_from_job_ = false;
+base/process/launch_win.cc:384:  if (options.force_breakaway_from_job_) {
+base/process/launch_win.cc:385:    flags |= CREATE_BREAKAWAY_FROM_JOB;
+chrome/app/chrome_main_delegate.cc:1412:      // restart mode, and launch the new stub with force_breakaway_from_job_
+chrome/app/chrome_main_delegate.cc:1435:                                            /*force_breakaway_from_job=*/true,
+chrome/browser/first_run/first_run_unittest.cc:418:  upgrade_util::RelaunchChromeBrowser(cl, /*force_breakaway_from_job=*/false,
+chrome/browser/first_run/upgrade_util.cc:38:                               bool force_breakaway_from_job,
+chrome/browser/first_run/upgrade_util.cc:96:                           bool force_breakaway_from_job,
+chrome/browser/first_run/upgrade_util.cc:114:                                   force_breakaway_from_job, wait_for_parent);
+chrome/browser/first_run/upgrade_util.h:32:// launched, returns false. On Windows, if `force_breakaway_from_job` is true,
+chrome/browser/first_run/upgrade_util.h:37:                           bool force_breakaway_from_job = false,
+chrome/browser/first_run/upgrade_util_win.cc:407:                               bool force_breakaway_from_job,
+chrome/browser/first_run/upgrade_util_win.cc:434:  launch_options.force_breakaway_from_job_ = force_breakaway_from_job;
+chrome/browser/lifetime/browser_shutdown.cc:451:                                        /*force_breakaway_from_job=*/false,
+chrome/browser/platform_experience/installer/installer_win.cc:256:  launch_options.force_breakaway_from_job_ = true;
+chrome/browser/updater/scheduler_impl.cc:90:  options.force_breakaway_from_job_ = true;
+chrome/browser/win/isolated_browser/SECURITY.md:65:        `CREATE_BREAKAWAY_FROM_JOB` launches (such as spawning a new stub
+chrome/browser/win/isolated_browser/SECURITY.md:129:3.  **Stub #1** spawns **Stub #2** with `options.force_breakaway_from_job_ =
+chrome/browser/win/isolated_browser/isolated_browser_support.cc:327:  // `CREATE_BREAKAWAY_FROM_JOB` (such as `upgrade_util::RelaunchChromeBrowser`
+chrome/browser/win/isolated_browser/isolated_browser_support_unittest.cc:1055:  // `force_breakaway_from_job_`), matching how external applications and
+chrome/installer/setup/install.cc:546:  launch_options.force_breakaway_from_job_ = true;
+chrome/installer/setup/setup_main.cc:338:  launch_options.force_breakaway_from_job_ = true;
+chrome/installer/util/google_update_util.cc:84:  launch_options.force_breakaway_from_job_ = true;
+remoting/host/file_transfer/file_chooser_win.cc:163:  launch_options.force_breakaway_from_job_ = true;
+remoting/host/host_main.cc:475:      // CREATE_BREAKAWAY_FROM_JOB.
+remoting/host/win/wts_session_process_delegate.cc:669:          /*creation_flags=*/CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB,
+third_party/rust/chromium_crates_io/vendor/windows-sys-v0_52/src/Windows/Win32/System/Threading/mod.rs:598:pub const CREATE_BREAKAWAY_FROM_JOB: PROCESS_CREATION_FLAGS = 16777216u32;

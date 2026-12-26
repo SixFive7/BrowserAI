@@ -1,0 +1,12 @@
+{
+  "arm": "r217-error-quotes-the-log",
+  "startedUtc": "2026-12-25T22:54:35.754Z",
+  "seconds": 4.8,
+  "ms": 1877,
+  "head": "browserType.launchPersistentContext: Target page, context or browser has been closed",
+  "hasBrowserLogs": true,
+  "errLines": [],
+  "exitLine": [
+    "  - [pid=26228] <process did exit: exitCode=21, signal=null>"
+  ]
+}

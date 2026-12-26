@@ -1,0 +1,40 @@
+[22:38:39.873] === chromium chromium-1259, file version 160.0.8195.19
+[22:38:49.306] live: root alive=True tree=12 processes, 0 of them running an image outside this tree
+[22:38:49.344] live: a new page opens: True
+[22:38:49.370] live: rename chrome-win64 : REFUSED 0x80070020 IOException: The process cannot access the file because it is being used by another process.
+[22:38:49.374] live: rename chromium-1259 : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers\chromium-1259' is denied.
+[22:38:49.384] live: rename ffmpeg-1013 : MOVED (and moved back)
+[22:38:49.389] live: rename winldd-1007 : MOVED (and moved back)
+[22:38:49.392] live: rename the browsers root : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers' is denied.
+[22:38:49.393] live, after the renames: root alive=True
+[22:38:50.253] gone: 0 of the 12 processes left
+[22:38:50.974] gone: rename chrome-win64 : MOVED (and moved back)
+[22:38:50.986] gone: rename chromium-1259 : MOVED (and moved back)
+[22:38:50.996] gone: rename ffmpeg-1013 : MOVED (and moved back)
+[22:38:51.005] gone: rename winldd-1007 : MOVED (and moved back)
+[22:38:51.009] gone: rename the browsers root : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers' is denied.
+[22:38:51.124] Launcher key: 50 values before, 50 after, for 10 paths; 0 new, 0 gone
+[22:38:52.639] === firefox firefox-1588, file version 162.0
+[22:38:58.373] live: root alive=True tree=6 processes, 0 of them running an image outside this tree
+[22:38:58.374] live: rename firefox : REFUSED 0x80070020 IOException: The process cannot access the file because it is being used by another process.
+[22:38:58.377] live: rename firefox-1588 : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers\firefox-1588' is denied.
+[22:38:58.383] live: rename ffmpeg-1013 : MOVED (and moved back)
+[22:38:58.389] live: rename winldd-1007 : MOVED (and moved back)
+[22:38:58.393] live: rename the browsers root : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers' is denied.
+[22:38:58.393] live, after the renames: root alive=True
+[22:39:03.302] gone: 0 of the 6 processes left
+[22:39:04.014] gone: rename firefox : MOVED (and moved back)
+[22:39:04.017] gone: rename firefox-1588 : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers\firefox-1588' is denied.
+[22:39:04.022] gone: rename ffmpeg-1013 : MOVED (and moved back)
+[22:39:04.028] gone: rename winldd-1007 : MOVED (and moved back)
+[22:39:04.030] gone: rename the browsers root : REFUSED 0x80070005 IOException: Access to the path '<scratch>\browsers' is denied.
+[22:39:04.037] Launcher key: 50 values before, 55 after, for 11 paths; 5 new, 0 gone
+[22:39:04.040]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Image
+[22:39:04.040]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Blocklist
+[22:39:04.041]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Launcher
+[22:39:04.041]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Browser
+[22:39:04.041]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Telemetry
+[22:39:04.052] present after: chromium-1259\chrome-win64\chrome.exe True
+[22:39:04.053] present after: firefox-1588\firefox\firefox.exe True
+[22:39:04.056] present after: ffmpeg-1013 True
+[22:39:04.059] present after: winldd-1007 True

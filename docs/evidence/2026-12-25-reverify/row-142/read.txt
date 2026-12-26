@@ -1,0 +1,8 @@
+# Row 142, read inside a live Claude Code 2.1.358 conversation on 2026-12-25 that had the installed BrowserAI 2.0.0 connected. What the model was handed, as seen from inside:
+
+1. The sentence "The following deferred tools are available via ToolSearch. Their schemas are NOT loaded. Use ToolSearch with query "select:<name>[,<name>...]" to load tool schemas before calling them:" and under it a bare list of names, one per line, 72 of them beginning mcp__browserai__ (9 browserai_*, 63 browser_*), with no description and no schema.
+2. Under "MCP Server Instructions", BrowserAI's instructions in full, four paragraphs, from "BrowserAI drives a real browser through sessions." to "destroy yours when the work is done, and promptly if it held a login."
+3. Among the tools with full definitions from the start: mcp__context7__query-docs and mcp__context7__resolve-library-id, which nothing had asked for. No BrowserAI tool was among them.
+4. ToolSearch with "select:mcp__browserai__browserai_list" then answered that one tool's whole definition, its description and its input schema.
+
+The captured half (one tool marked always-load beside eight deferred ones) is row-92/cuts.txt, whose stand-in is row-92/sv.js.txt.

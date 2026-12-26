@@ -1,0 +1,13 @@
+# a stand-in that never answers server/discover and answers everything else at once; A = codex app-server, E = codex exec (its entry required = true, so that the client waits), P = claude -p, S = the stream-json transport (through --mcp-config)
+muteReq-A-r1   START@0 server/discover(2026-07-28)@8 initialize(2025-06-18)@9805 notifications/initialized@9810 tools/list@9813 tools/call@17433
+muteReq-A-r2   START@0 server/discover(2026-07-28)@14 initialize(2025-06-18)@9678 notifications/initialized@9686 tools/list@9692 tools/call@15372
+muteReq-A-r3   START@0 server/discover(2026-07-28)@9 initialize(2025-06-18)@9828 notifications/initialized@9833 tools/list@9834 tools/call@14259
+muteReq-E-r1   START@0 server/discover(2026-07-28)@9 initialize(2025-06-18)@9768 notifications/initialized@9780 tools/list@9783 tools/call@12221
+muteReq-E-r2   START@0 server/discover(2026-07-28)@10 initialize(2025-06-18)@9735 notifications/initialized@9741 tools/list@9743 tools/call@13631
+muteReq-E-r3   START@0 server/discover(2026-07-28)@17 initialize(2025-06-18)@9648 notifications/initialized@9659 tools/list@9661 tools/call@22682
+mute-P-r1      START@0 server/discover(2026-07-28)@9 initialize(2025-11-25)@2821 notifications/initialized@2827 tools/list@2830 tools/call@3737 STDIN_END@3853 EXIT@3855
+mute-P-r2      START@0 server/discover(2026-07-28)@8 initialize(2025-11-25)@2845 notifications/initialized@2851 tools/list@2854 tools/call@3672 STDIN_END@3946 EXIT@3946
+mute-P-r3      START@0 server/discover(2026-07-28)@9 initialize(2025-11-25)@2587 notifications/initialized@2591 tools/list@2594 tools/call@3054 STDIN_END@3574 EXIT@3575
+mute-S-r1      START@0 server/discover(2026-07-28)@54 initialize(2025-11-25)@2332 notifications/initialized@2437 tools/list@2439 tools/call@3108 STDIN_END@5271 EXIT@5275
+mute-S-r2      START@0 server/discover(2026-07-28)@7 initialize(2025-11-25)@2798 notifications/initialized@2809 tools/list@2812 tools/call@4193 STDIN_END@6030 EXIT@6031
+mute-S-r3      START@0 server/discover(2026-07-28)@14 initialize(2025-11-25)@2875 notifications/initialized@2880 tools/list@2883 tools/call@4669 STDIN_END@6421 EXIT@6423

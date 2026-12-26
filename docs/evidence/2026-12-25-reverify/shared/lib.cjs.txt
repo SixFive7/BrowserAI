@@ -1,0 +1,121 @@
+// Shared by batch1.cjs, batch2.cjs and row191.cjs: paths, a clean environment, a raw JSON-RPC
+// client over a child's standard streams, a process census by descent from a pid this rig
+// started, and a page server on 127.0.0.1. 2026-12-25.
+'use strict';
+const { spawn, execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+const WT = 'C:\\Source\\SixFive7\\BrowserAI\\.work\\wt\\recheck';
+const PAYLOAD = path.join(WT, 'payload');
+const NODE = path.join(PAYLOAD, 'node', 'node.exe');
+const CLI = path.join(PAYLOAD, 'mcp', 'node_modules', '@playwright', 'mcp', 'cli.js');
+const CORE = path.join(PAYLOAD, 'mcp', 'node_modules', 'playwright-core');
+const BROWSERS = path.join(process.env.LOCALAPPDATA, 'BrowserAI', 'browsers');
+const HERE = __dirname;
+const O = path.dirname(HERE);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const iso = () => new Date().toISOString();
+
+function makeLog(file) {
+  return (...a) => { const s = [iso(), ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))].join(' '); fs.appendFileSync(file, s + '\n'); };
+}
+
+// The environment every child gets: this process's own, without a variable that steers the
+// server, Playwright, node or a client, and with the shared browsers root, no download, no
+// garbage collection, and TEMP and the server registry in the arm's own folder.
+function cleanEnv(root, extra) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/^(PLAYWRIGHT|PWTEST|PWMCP|PWDEBUG|DEBUG|NODE_|CLAUDE|ANTHROPIC|CODEX|BROWSERAI|MCP_)/i.test(k)) continue;
+    env[k] = v;
+  }
+  const temp = path.join(root, 'temp');
+  const registry = path.join(root, 'registry');
+  fs.mkdirSync(temp, { recursive: true });
+  fs.mkdirSync(registry, { recursive: true });
+  return Object.assign(env, {
+    PLAYWRIGHT_BROWSERS_PATH: BROWSERS,
+    PLAYWRIGHT_SKIP_BROWSER_GC: '1',
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1',
+    PWTEST_SERVER_REGISTRY: registry,
+    TEMP: temp,
+    TMP: temp,
+  }, extra || {});
+}
+
+class Raw {
+  constructor(command, args, { cwd, env, stderrPath }) {
+    this.stderr = '';
+    this.child = spawn(command, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    this.pid = this.child.pid;
+    this.exit = new Promise((r) => this.child.once('exit', (code, signal) => r({ code, signal, at: Date.now() })));
+    this.closed = new Promise((r) => this.child.once('close', (code, signal) => r({ code, signal, at: Date.now() })));
+    this.child.on('error', (e) => { this.stderr += `\n[spawn error] ${e}`; });
+    this.child.stdin.on('error', () => {});
+    this.child.stderr.setEncoding('utf8');
+    this.child.stderr.on('data', (d) => { this.stderr += d; if (stderrPath) fs.appendFileSync(stderrPath, d); });
+    this.waiting = new Map();
+    this.next = 1;
+    let pending = '';
+    this.child.stdout.setEncoding('utf8');
+    this.child.stdout.on('data', (chunk) => {
+      pending += chunk;
+      for (let i = pending.indexOf('\n'); i >= 0; i = pending.indexOf('\n')) {
+        const line = pending.slice(0, i).trim();
+        pending = pending.slice(i + 1);
+        if (!line) continue;
+        let m;
+        try { m = JSON.parse(line); } catch { continue; }
+        if (m.id !== undefined && m.method) { this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: {} }) + '\n'); continue; }
+        if (m.id !== undefined && this.waiting.has(m.id)) { const w = this.waiting.get(m.id); this.waiting.delete(m.id); w(m); }
+      }
+    });
+  }
+  request(method, params, limit) {
+    const id = this.next++;
+    return new Promise((resolve) => {
+      const t0 = Date.now();
+      const timer = setTimeout(() => { this.waiting.delete(id); resolve({ timedOut: true, ms: Date.now() - t0 }); }, limit || 120000);
+      this.exit.then((e) => { if (this.waiting.delete(id)) { clearTimeout(timer); resolve({ ended: e, ms: Date.now() - t0 }); } });
+      this.waiting.set(id, (m) => { clearTimeout(timer); resolve(Object.assign(m, { ms: Date.now() - t0 })); });
+      this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    });
+  }
+  async open(name) {
+    const r = await this.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: name || 'recheck', version: '1' } });
+    this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+    return r;
+  }
+  async call(name, args, limit) {
+    const m = await this.request('tools/call', { name, arguments: args || {} }, limit);
+    const text = (m.result?.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+    return { ms: m.ms, isError: m.result?.isError === true || !!m.error, timedOut: m.timedOut === true, ended: m.ended, error: m.error, text };
+  }
+}
+
+const PWSH = 'pwsh.exe';
+function ps(file, ...args) {
+  return execFileSync(PWSH, ['-NoProfile', '-NonInteractive', '-File', path.join(HERE, file), ...args.map(String)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+}
+// Every process descended from one this rig started. Never a selection by name.
+function tree(rootPid) {
+  const all = JSON.parse(ps('procs.ps1'));
+  const by = new Map();
+  for (const p of all) { if (!by.has(p.ParentProcessId)) by.set(p.ParentProcessId, []); by.get(p.ParentProcessId).push(p); }
+  const out = []; const stack = [rootPid]; const seen = new Set([rootPid]);
+  while (stack.length) { const pid = stack.pop(); for (const c of by.get(pid) || []) { if (seen.has(c.ProcessId)) continue; seen.add(c.ProcessId); out.push(c); stack.push(c.ProcessId); } }
+  return out.map((p) => ({ pid: p.ProcessId, parent: p.ParentProcessId, exe: path.basename(p.ExecutablePath || ''), cmd: p.CommandLine || '', type: ((p.CommandLine || '').match(/--type=(\S+)/) || [])[1] || '' }));
+}
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+function serve(body) {
+  const seen = [];
+  return new Promise((resolve) => {
+    const s = http.createServer((q, r) => { seen.push({ url: q.url, cookie: q.headers.cookie || null }); r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(body); });
+    s.listen(0, '127.0.0.1', () => resolve({ server: s, port: s.address().port, url: `http://127.0.0.1:${s.address().port}/`, seen }));
+  });
+}
+const scrub = (t) => String(t).replace(/[A-Za-z]:\\+Users\\+[^\\"' ]+/g, '%USERPROFILE%').replace(/[A-Za-z]:\/Users\/[^/"' ]+/g, '%USERPROFILE%');
+module.exports = { WT, PAYLOAD, NODE, CLI, CORE, BROWSERS, HERE, O, sleep, iso, makeLog, cleanEnv, Raw, ps, tree, alive, serve, scrub };

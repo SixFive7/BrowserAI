@@ -1,0 +1,34 @@
+#!/bin/bash
+# x148/go.sh: what Codex's own mcp verbs accept and print, then the approval line RegisterAI 0.4.0 writes, on scratch homes
+M=<scratch>; cd $M/x148
+W='<scratch>'
+CX="$W\\bin\\codex\\codex.exe"; R='<repo>\payload\registerai\RegisterAI.exe'
+S='C:\x\BrowserAI.exe'
+run() { echo; echo "\$ $1"; shift; local t=$(date +%s%N); "$@" 2>&1 < /dev/null | head -c 2500; echo "[exit ${PIPESTATUS[0]}, $(( ($(date +%s%N)-t)/1000000 )) ms]"; }
+show() { echo "--- $1: $(stat -c %s "$1" 2>/dev/null) bytes"; cat "$1"; echo "---"; }
+cx() { CLEAN_SET="CODEX_HOME=$W\\x148\\home" bash $M/clean.sh "$CX" "$@"; }
+ra() { CLEAN_SET="CODEX_HOME=$W\\x148\\home2;CLAUDE_CONFIG_DIR=$W\\x148\\cc2" bash $M/clean.sh "$R" "$@"; }
+run "codex --version" cx --version
+run "codex mcp add --help" cx mcp add --help
+for i in 1 2 3; do run "codex mcp add browserai -- C:\\x\\BrowserAI.exe (add $i)" cx mcp add browserai -- "$S"; done
+show home/config.toml
+run "codex mcp list --json" cx mcp list --json
+run "codex mcp remove browserai" cx mcp remove browserai
+run "codex mcp remove browserai (absent)" cx mcp remove browserai
+show home/config.toml
+run "codex mcp add browserai -c mcp_servers.browserai.startup_timeout_sec=30 -- ..." cx mcp add browserai -c mcp_servers.browserai.startup_timeout_sec=30 -- "$S"
+show home/config.toml
+run "codex -c mcp_servers.browserai.startup_timeout_sec=30 mcp add browserai -- ..." cx -c mcp_servers.browserai.startup_timeout_sec=30 mcp add browserai -- "$S"
+show home/config.toml
+A=(--name browserai --client codex --scope user --client-exe "codex=$CX")
+run "RegisterAI register, no approval word" ra register "${A[@]}" -- "$S" --mcp
+show home2/config.toml
+run "RegisterAI register again" ra register "${A[@]}" -- "$S" --mcp
+show home2/config.toml
+run "RegisterAI register --tool-approval unset" ra register "${A[@]}" --tool-approval unset -- "$S" --mcp
+show home2/config.toml
+run "RegisterAI register, no approval word" ra register "${A[@]}" -- "$S" --mcp
+show home2/config.toml
+run "RegisterAI unregister" ra unregister "${A[@]}" -- "$S" --mcp
+show home2/config.toml
+echo; echo "home: $(ls -A home | tr '\n' ' ')"; echo "home tmp: $(find home/tmp -maxdepth 3 2>/dev/null | tr '\n' ' ')"; echo "home2: $(ls -A home2 | tr '\n' ' ')"

@@ -234,6 +234,12 @@ setting removes it**. It was the *only* hole -- `browser_evaluate` →
 `document.cookie` returns `""`, and `browser_network_request` strips `Cookie` and
 `Set-Cookie`. `[FLOATS]`
 
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition:* unchanged in both
+families. With upstream's default surface, 25 tools now, the same call returned an
+`httpOnly` cookie with its value, and `document.cookie` in the page held the other cookie
+only. The network tool was not part of this run.
+
 **`browser_storage_state` and the cookie tools return `httpOnly` cookies** --
 session bearer tokens JavaScript cannot read. Any mode permitted to call them is
 credential-bearing. `[FLOATS]`
@@ -242,6 +248,12 @@ credential-bearing. `[FLOATS]`
 with no options, so `{indexedDB: true}` is never passed. A persistent profile
 carries IndexedDB, so a "saved" session silently omits it and the tool is
 *weaker* than doing nothing. `[FLOATS]`
+
+*Measured 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition:* a page wrote one
+IndexedDB value and one local storage value, and the saved file held the cookies and the
+local storage and nothing of the IndexedDB, in both families; `storageState({ indexedDB:
+true })` on the same context returned it.
 
 **`browser_get_config` DOES redact.** ⚠️ *Corrected 2026-08-20 @
 `@playwright/mcp` 0.0.79 / `playwright-core` 1.63.0-alpha-2026-08-05 (previously
@@ -305,6 +317,12 @@ verbatim -- encoded, split across nodes, or hashed -- is not redacted at all.
 Upstream says as much in `config.d.ts`: *"a convenience and not a security
 feature"*. `[FLOATS]`
 
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17, by addition:* unchanged, and the same `replaceAll`
+runs over what a page says: with `chromium` as a secret's value, `browser_snapshot` of a
+page holding the word `prechromiumpost` answered `pre<secret>COMMON</secret>post`. Since
+1.66 a replace of URL parameters stands beside it in the same function.
+
 **Four kinds of file in a session's output hold login data in clear text, and
 `browserai_catch_up` names each one** -- *added 2026-10-04, Q365.4, the
 maintainer's words verbatim: "Now about Q365.4. Let's mention all files."*
@@ -361,6 +379,20 @@ the profile and a trace are named whole, the profile with its cookie store or
 without one, ten files of a kind by path and the rest by count. For one file the saved login's, the transcript's and the archive's lines
 read as before; the trace's now names its action log, and the cookie store's line
 became the profile's. Row 193 carries it. `[FLOATS]`
+
+*Run again 2026-12-26 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0,
+both drivers, one headless session each per family through BrowserAI 2.0.1-alpha.0.177, by addition:*
+**every kind held what the tables say, and catch_up named each.** By `sens.cjs` 28 of 201
+files in Chromium and 27 of 165 in Firefox held a sample value. **The trace's network log
+holds the cookie in Chromium as well, when a page is loaded while the trace records**:
+`drive.cjs` does that, and its log held the cookie in both families, 2,374 and 2,088 bytes;
+`sens.cjs` does not, which is why the table above names the cookie for Firefox alone.
+Chromium's video was `video-<moment>.mp4` and catch_up called it a video, which was read
+before and is measured now; Firefox's stayed `.webm`. `browser_find` with a `filename` leaves
+a file of the kind "saved by name", which held the page's text; its step had been refused on
+2026-10-04 for an argument the tool does not have. Chromium's profile kept the address with
+its token in `Top Sites` as well, inside the profile that is named whole.
 
 ### What a BrowserAI session permits, after its own filtering
 
@@ -603,6 +635,17 @@ deleted and the judgement is data now.* Nothing about
 this entry is superseded by that: it is the evidence the decision rests on, and
 re-implementing the feature starts by re-running it.
 
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / node v26.15.1, by addition:*
+**both halves still hold.** The probe ran on a desktop of its own, made with
+[`HiddenDesktop.ps1`](../../docs/probes/2026-10-04-behave/HiddenDesktop.ps1), whose log lists
+every window the tree shows there, so nothing reached the operator's screen. In two runs, one
+with the session's browser unbound, as BrowserAI starts it since 0.0.88, and one bound, the
+dashboard's own Chromium, without `--headless`, showed its window at 100,100 of 1280x800 1.7
+and 1.6 s after the call at most, and the call had no answer after 60 s. Ending the
+dashboard's process made it answer *"No annotations were submitted."* within 30 ms. Whether
+the window takes the foreground was not measured: that desktop holds no other window.
+
 ## The inline screenshot, and what it costs -- measured 2026-08-18
 
 **Measured 2026-08-18 @ `@playwright/mcp` 0.0.79 / `playwright-core`
@@ -808,6 +851,17 @@ that day, a 1,916-byte `webp` at 16,383 px and 98,931 and 768,991 bytes for
 2026-09-14. What moved them was not established ([the
 batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
 
+*Corrected 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 (previously "What moved them
+was not established"):* **the compositing moved them.** One browser, twice that day on the
+raw child, headless: with `gpu_compositing: enabled` on the machine's own GPU the `webp` at
+16,383 px was 8,732 bytes and the `png` and `jpeg` at 16,384 px were 137,816 and 768,991,
+the values of 2026-11-17; with `--disable-gpu` they were 1,916, 98,931 and 768,991, the
+values of 2026-12-21, when the Windows session gave Chromium no GPU. **16,384 px as `webp`
+was the browser's error both times**, `isError: true` and no file. A reading of this entry
+records which compositing Chromium had, through `SystemInfo.getInfo`, or its byte counts
+cannot be compared.
+
 ### A full-page screenshot past 16,384 px repeats its first 16,384 rows in Chromium, and Firefox refuses one past 32,767 px -- measured 2026-10-04
 
 `[FLOATS]` `@playwright/mcp` **0.0.83**, `playwright-core`
@@ -918,6 +972,23 @@ which compositing they had. Firefox 162.0 captured the 16,400 px page whole, at
 the 709,188 bytes Firefox 159 gave, and refused the 50,000 px page with the same
 error ([the batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
 Re-verification row 190 says what is owed.
+
+*Re-measured 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition:* **the compositing
+decides it, and on a GPU the repeat stands as first measured.** The same raw-child rig ran in
+a session where Chromium's own report said `gpu_compositing: enabled` on the machine's GPU,
+headless. At 50,000 px the image was 2,283,601 bytes, 164 of 500 bands right, and 33,616 of
+33,616 rows past the line repeated the row 16,384 px above; at 16,400 px 16 of 16 did, in the
+749,804 bytes of 2026-11-17; `isError: false` both, and the control 0 of 15,384. The same
+browser started with `--disable-gpu` gave the 16,400 px page whole, 0 of 16 rows repeating, in
+the 680,204 bytes of 2026-12-21. Firefox gave 16,400 px whole at 709,188 bytes and refused
+50,000 px with the same error. A reading of this entry records which compositing Chromium had.
+
+*Run 2026-12-26 with `tall.mjs`, once per family at 50,000 px through the published server,
+by addition:* nothing is owed since. Chromium's file was the same 2,283,601 bytes with 33,616
+of 33,616 rows repeating, as in the GPU run above; this run did not read the compositing
+itself. BrowserAI answered the call with `isError: true`, the size, the
+upstream bug and what to do instead. Firefox gave the 32,767 error in 73 ms and left no file.
 
 ### The exact line, the other direction, an element, a JPEG, and BrowserAI's refusal -- measured 2026-10-04
 
@@ -1203,6 +1274,18 @@ Playwright's own dashboard, `list` and attach. Nothing in BrowserAI reads this
 directory, and disk is not the problem**: 3,815 descriptors are a few megabytes.
 `[FLOATS]` `[MACHINE]`
 
+*Corrected 2026-12-25 @ `playwright-core` 1.67.0-alpha-2026-12-17 / node v26.15.1
+(previously "What makes the growth matter is that reading it is QUADRATIC"):*
+upstream rewrote `list()` between `@playwright/mcp` 0.0.85 and 0.0.88. It reads the
+folder once and no longer starts a file watcher, and its cost grows
+about linearly: over 125
+descriptors 913 ms, 250 1,317 ms, 500 2,014 ms, 1,000 6,601 ms, 2,000 8,891 ms and 3,762 7,603 ms,
+with 0.2, 0.2, 0.4, 0.8, 1.4 and 2.9 s of processor time.
+The clock is noisy between sizes and the processor time is not. Every dead
+descriptor was removed and the real folder was not touched. The module of
+1.66.0-alpha-2026-11-09 over the same planted registry took 903, 1,493 and 5,184 ms
+at 125, 250 and 500, with 0.6, 1.2 and 3.4 s of processor time.
+
 **What `list()` reaps, and what it spares.** Seven descriptors planted in a
 scratch registry, six of them dead copies and one belonging to a browser the probe
 had just launched: **the six dead ones were unlinked and the live one survived**,
@@ -1440,6 +1523,25 @@ BrowserAI does not expose, host or proxy it.
 > coding-agent check at :57768; only the last was read again for what it says.
 > The four logs, the trace and the screenshots:
 > [the batch](../../docs/evidence/2026-10-03-reverify-0.0.83/README.md).
+>
+> *Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+> 1.67.0-alpha-2026-12-17 / node v26.15.1 / headless Chromium 160.0.8195.19, with
+> all four rigs changed.* Each took its folders from the environment.
+> `singleton-probe.cjs` changed in that and made one folder first, no more.
+> `dashboard-probe.cjs` and `mcp-pause-probe.cjs` launched Chromium by its channel,
+> `chrome-for-testing`, and followed the server's random path. The first of those two also
+> sent the server's own origin, after trying a foreign one, and asked for the page and the
+> websocket without that path; the second could set `bind` on the child's browser, and
+> stopped where nothing was listed. These three copies are in `row-163`, `row-164` and
+> `row-165` of `docs/evidence/2026-12-25-reverify/`. The changed `trace-viewer-probe.cjs`
+> is not in the evidence; the viewer's files were asked for by the run's own
+> `trace-files.cjs`, in `row-166`.
+> **Every finding held but one**, the foreign `Origin`, which is refused now, as
+> the section on the port's only key says. The first list arrived
+> 65 ms after the websocket opened, the first screencast frame 40 ms after `selectTab`,
+> `closeSession` disconnected the owner in 63 ms, and the parked `browser_navigate`
+> answered 15,081 ms after it was sent. BrowserAI's own browsers are in no registry since
+> 0.0.88, so what a dashboard does to a bound browser no longer reaches them.
 
 ### Opening the page lists every bound browser, connects to it and runs script in its pages
 
@@ -1558,6 +1660,13 @@ connection's `onclose` resumes it (:76023). A call the dashboard makes itself is
 ([the MCP server](../../ARCHITECTURE.md#the-mcp-server)), so a call parked this way
 stays parked. `[FLOATS]`
 
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19, by addition:* both
+measurements held, E22 against a child with `browser.bind` set, the navigation answered
+15,081 ms after it was sent. **A dashboard cannot arm this in a BrowserAI session any
+more**: a child without `bind`, which is how BrowserAI configures one, left the scratch
+registry empty that day, and a dashboard finds a browser through the registry.
+
 ### `browser_resume` releases the parked call and then parks itself
 
 Measured, E22: the `browser_resume` that released the navigation had no answer
@@ -1620,6 +1729,15 @@ was armed from `browser_run_code_unsafe` and the first call after it was a
 - `browser_get_config` and `browser_tabs` still answered.
 - **`browser_resume` got the session out**: it answered in 57 to 510 ms, the parked
   close then answered, and the next `browser_navigate` worked.
+
+*Corrected 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0 (previously
+"Every page tool then failed at once"):* **the page tools answer while the close is
+parked**, six of six runs, three per family. `browser_snapshot` answered in 22 to 127 ms
+with a `### Paused` section, `browser_tabs` opened a tab in 89 to 490 ms, and after a
+second close both tabs were still listed. The close itself still had no answer after
+10 s, the second close answered in 4 to 10 ms and changed nothing, and `browser_resume`
+released it in 62 to 1,168 ms.
 
 So since `browser_resume` left the surface, **no tool a caller can reach releases
 this**. The child still exits when its stdin closes: the debugger-tools research
@@ -1708,6 +1826,18 @@ Measured, E3 and E4 in `probe.log`:
 - Two path-traversal shapes answered 404, and `OPTIONS /` with a foreign
   `Origin` answered 200.
 
+*Corrected 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 (previously "A websocket opened with `Origin: https://evil.example`
+was accepted" and "The websocket upgrade checks the Host and never the Origin"):* **a
+foreign `Origin` is refused with 403 now**, by `isSameOriginUpgrade`, which compares the
+Origin's host with the Host header and lets a client that sends no Origin through. The
+server also moved everything under a random path: `GET /` answers 302 to `./<32 hex
+digits>/`, the websocket is `/ws` under it, `/index.html` without it answers 404 and a
+websocket without it is closed. **The redirect still hands the path to whoever asks**, and
+upstream says so in a comment beside it: *"Anyone who can reach the server can read the
+path prefix from this redirect."* The Host check answered 403 to both foreign names as
+before.
+
 Read: the Host check is `computeAllowedHosts` (:9119). It admits `localhost`,
 `127.0.0.1` and `[::1]` when the server was started on a loopback host, and it
 is switched off when a host that is not loopback is asked for, `0.0.0.0`
@@ -1784,6 +1914,13 @@ too. With `CLAUDECODE` set the command opens no browser of its own (:8323,
 
 It reads a file a session has already written. It connects to no browser, so
 nothing in the sections above applies to it. `[FLOATS]`
+
+*Run again 2026-12-25 @ `playwright-core` 1.67.0-alpha-2026-12-17, by addition:* the root
+check stands: 200 and 3,991 bytes for the trace, 200 for a file beside it, 403 for
+`C:\Windows\win.ini` and for a file in a sibling folder. **The address moved under a random
+path**: `GET /` answers 302 to `./<32 hex digits>/trace/index.html`, and the page and
+`/trace/file` answer 404 without it. So whatever opens a trace in the viewer takes the
+address from the redirect and cannot compose it.
 
 ### The viewer's own files and one file route replay a trace named as `.json` -- measured 2026-12-25
 
@@ -1944,6 +2081,11 @@ or `tests` names #23047 or a closed shadow root, read that day, which was his co
 a. The gap is still upstream's, so the fact above still floats with Playwright and
 re-verification row 174 still re-checks it at a roll.
 
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition:* **the gap is still
+there**, by `shadow-probe.cjs`, in both families and in both readers, with the click and
+Chromium's own accessibility tree reaching the closed button as before.
+
 **Re-establish** with `shadow-probe.cjs` and `shadow-exact.cjs` from the rig,
 which serve the page and print what each reader returned.
 
@@ -1984,6 +2126,13 @@ with no cookies and no `localStorage`, and its `sessionStorage` as it was.
 
 ⚠️ **Not established:** the rows of the table other than the resume and the close
 at 0.0.83, and what a headed window shows while paused.
+
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition,
+one run per scenario per family:* every row of the table held, except the idle timeout,
+which was not run. The resume, the step and the location resume and `debugger.resume()`
+in code answered the parked call in 74 to 135 ms, the closes answered in 0.5 to 4.8 s and
+left it unanswered, and the child exited 962 and 1,280 ms after its input ended.
 
 **Re-establish** with the rig: `batch.ps1` runs each scenario three times per
 family through `rig.cjs`, and `summarize.cjs` writes the aggregate table every
@@ -2035,6 +2184,24 @@ events for every answer, a screenshot's included, and `Tab.headerSnapshot`
 marks the title and address as reported once an answer carries them (read
 2026-10-03 at 1.64.0-alpha-1790635538000). **Re-establish** with the rig, one run
 per family under the suite lock; a new `@playwright/mcp` is a new measurement.
+
+*Run again 2026-12-26 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0,
+through BrowserAI 2.0.1-alpha.0.177, two rounds a case, by addition:* **the picture still takes the
+events.** With a picture the caller's answer named none of the three, 4 of 4 per family, and
+the picture's answer named what the caller's had alone, and once in Firefox the console
+as well. A navigation took 4,048 to 4,122 ms
+alone and 4,049 to 4,105 ms with a picture, the wait 3,020 to 3,179 ms and the busy script
+3,509 to 3,526 ms, and the caller's own screenshot 28 to 92 ms alone and 42 to 74 ms
+with a picture; no call failed. The picture waited 3,085 to 3,151 ms for Chromium's
+navigation and 2,017 to 2,074 ms for the busy script. It cost 68 to 135 ms in Chromium,
+median 81.5, 60,294 bytes, and 30 to 57 ms in Firefox, median 34.5, 56,191 bytes, written
+over one `look.png`.
+
+*Corrected 2026-12-26 at the same versions (previously "the download in Chromium; the page and the download in Firefox"):*
+**the console and the download in Chromium**, 2 of 2; the page and the download in Firefox,
+2 of 2, as before. With a picture between them the next answer still named nothing. The rig as recorded calls `browserai_init` without `headed`, `transcript`,
+`captureNetwork` and `idleMinutes`, which it requires now, so the copy that ran passed them.
 
 ## Every artifact pointer a tool result carries is absolute -- measured 2026-09-17
 
@@ -2238,6 +2405,10 @@ interface the browser offers:
 | Firefox, `dom.modelcontext.enabled` alone | `navigator.modelContext` with `registerTool` and `unregisterTool` | *"WebMCP is not enabled"* |
 | Firefox, both | the same with `getTools` and `invokeTool` | the tool, called and answered |
 
+*Run again 2026-12-25 @ `playwright-core` 1.67.0-alpha-2026-12-17 / Chrome for Testing
+160.0.8195.19 / Firefox 162.0, by addition:* the same five answers. Chromium's
+`document.modelContext` has one more member there, `waitForToolsUntil`.
+
 A `data:` page that set `document.modelContext` to an object of its own, the shape
 `PageToolTests` used since 2026-09-21, offered no tools with the switch either: the object is
 in the page's world and Playwright reads its own.
@@ -2323,6 +2494,17 @@ same origin registered a tool of the page's name, and upstream named the two `we
 and `webmcp_twin_2` ([evidence](../../docs/evidence/2026-11-17-adopted-playwright/README.md)). So `PageToolTests` uses
 `do.the.thing` for the rule and a frame for the twin since that day.
 
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition:*
+the rule holds in both families, and the two shapes nothing had measured hold too. A
+70-character name came out as `webmcp_` and its first 64 characters, and a call under that
+name was answered by the tool. Two frames of one origin that each register `twin` gave
+`webmcp_twin_2` and `webmcp_twin_3` in Chromium, where the third was answered by its own
+frame. **Firefox decides names differently**: it registers `Do The Thing!`, which reaches
+the child as `webmcp_Do_The_Thing_`, it accepts a second tool of one name and lists it
+once, and it refuses a registration from a frame with *"navigator.modelcontext methods can
+only be used on the top window"*, so a `_2` does not arise there.
+
 ## A hung page tool does not block the child, and is released by navigating away -- measured 2026-09-21
 
 **This is what makes a timeout on a page-tool call a real recovery and not a
@@ -2367,6 +2549,14 @@ upstream never ended on its own)*: **1.66 ends a page tool's call itself at 30 s
 binary by `PageToolTests` that day, so a hung page tool is answered half way through
 `SessionToolSurface.PageToolBudget`, which stays as the bound behind it. The session
 answered a snapshot afterwards; whether the page's code was stopped was not read.
+
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition:*
+the child is still not blocked, now measured in both families. With one page tool
+pending, `browser_snapshot` answered at 1, 10 and 25 s in 6 to 12 ms in Chromium and 16
+to 57 ms in Firefox, a second page tool in 508 and 608 ms and `browser_tabs` in 6 and
+7 ms. The pending call ended at 30,009 and 30,087 ms with the same sentence. A
+navigation released it in 18 and 58 ms, closing the tab in 25 and 78 ms.
 
 ⚠️ *Corrected 2026-11-17 by addition, the maintainer's 201, in his words verbatim: "201 can we set the playwright limit to 600 sec. so ours comes earlier? If not, go with b."*
 **Upstream's 30 s is Playwright's default timeout, and nothing BrowserAI passes sets it.**
@@ -2456,6 +2646,14 @@ default, or written to upstream's own default so that the choice is on the
 record), **1 PARTIAL**, **25 NOT SET**, and **7 of the NOT SET also REFUSED on the
 environment route** by `ChildEnvironment.Refused`, which is the list that stops a
 caller reaching around the config file.
+
+*Corrected 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 (previously "Of 53 declared options" and "49 are distinct
+settings"):* counted the same way it is **62 declared options and 58 distinct
+settings**. 0.0.85 brought four, `--ignore-roots`, `--background`, `--no-tab-group`
+and `--redact-url-params`, and 0.0.88 five, `--bind`, `--close-tabs-on-disconnect`,
+`--session-name`, `--resume-session` and `--session-color`. BrowserAI writes none of
+the nine, so each is one more NOT SET. The tool counts below did not move.
 
 ⭐ **The config schema and the `.ini` table are WIDER than the command line**, and
 this is the half a reader would miss. `browser.contextOptions` is passed verbatim
@@ -2572,6 +2770,17 @@ are 17 to 25% of a snapshot of a link-heavy page.
 500 ms settle; at a settle of 100 ms it took 125.7 ms and at 0 ms 25.0 ms, every
 click counted by the page itself.
 
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19, headless, three
+runs per local page and one per public page, by addition:* the local form, table and blank
+page cost the same to the token. The nine pages came to 173,696 tokens with boxes and
+104,434 without, the three public pages having moved by themselves; boxes added 42 to 77%
+on the four large ones. A per-call `boxes: false` took the table from 101,780 to 53,864
+tokens, and the clicks took a median 545.8, 139.8 and 33.6 ms at a settle of 500, 100 and
+0 ms. **New since 0.0.88: a snapshot writes a `/baseURI` line under every iframe**, the
+address its relative links resolve against, so the page with two nested frames costs 391
+tokens with boxes and 245 without, against 346 and 200; 1.66 did not write it.
+
 **The other figures of the comparison, for Playwright's side:** the 72 tools'
 definitions cost 8,178 tokens; a child spawned the way BrowserAI spawns one
 reached its first page in a median 736 ms over five warm runs; a close took 155
@@ -2620,6 +2829,13 @@ UTF-16). The snapshot was a test's golden file and was never shipped.
 payload, as the batch's `part3/c0/*.tools.json` were compared. At run time the
 one-binary design compares the built-in list with each session's child, and
 `UpstreamSnapshotTests` holds the snapshot against the payload on every build.
+
+*Run again 2026-12-26 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17, through the published server 2.0.1-alpha.0.177, by addition:*
+**63 of 63**, in the same order, descriptions, schemas and annotations the same to the
+character; the 63 are the 72 less the nine `deny` rows of that day. A raw child's own list was
+the snapshot's 72 of 72 in both families. Since 2026-10-08 `BuiltInToolListTests` makes
+the comparison on every run, with the list compiled into the binary between the two.
 
 ## A tab in an isolated context is missing from the session's HTTP Archive -- measured 2026-11-18
 
@@ -2712,6 +2928,13 @@ not the default tab's, and the default context's held its own and not the isolat
 (`IsolatedContextTracingTests.ATabInAnIsolatedContextIsTracedOnItsOwn`). The refusal's words
 and `browser_tabs`' note send a model there, and `TODO.md` watches for a way to start and stop
 HAR recording.
+
+*Run again 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, by addition:* R1, R2 and the three
+closes came out as before. The path held the two isolated logs back to back for 28 ms in
+Chromium and 40 ms in Firefox before the default context's write replaced them, the four
+isolated tabs sent no cookie on their first request, and the end of the child's input and a
+kill of its tree left no archive. R3 to R10 and the issue's own script were not repeated.
 
 **Re-establish** with the evidence batch's `rig/repro.mjs.txt`, saved as `repro.mjs`, for runs
 R1 to R10, `runs/U2-upstream-final/repro.mjs.txt`, the issue's own script, and
@@ -2870,6 +3093,15 @@ were observed and removed on 2026-08-14** (`[MACHINE]` for the count). The
 registry root sits at `%LocalAppData%\BrowserAI\browsers\`, outside `current\` under the current design -- a tree
 that should be read-only and is wiped on update.
 
+*Run 2026-12-25 @ `@playwright/mcp` 0.0.88 / `playwright-core`
+1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, the registry in scratch, by addition:* **the kill
+is not what leaks.** For a browser started with `bind`, a killed child left its descriptor,
+and so did a clean `browser_close`, in both families, because `stop()` deletes only without
+a `userDataDir`; a bound Chromium without one removed its own. A child without `bind`, which
+is how BrowserAI starts one since 0.0.88, wrote none. The folder, read in `lib/serverRegistry.js`
+at this version, is `%LOCALAPPDATA%\ms-playwright\b`, or the one `PWTEST_SERVER_REGISTRY`
+names, and not the browsers root the paragraph above gives.
+
 ⚠️ **A screenshot is byte-stable when the page, the binary and the viewport
 are -- corrected 2026-09-23 @ chromium 1246 / chromium-headless-shell 1246
 (previously "Real screenshots are not byte-stable across runs").** Six
@@ -2910,3 +3142,11 @@ depends on both is asserting the wrong thing. `[FLOATS]`
 > launches that read it on 2026-12-21, Chromium composited in software (the tall
 > entry above). The rule stands as written: a passthrough-fidelity assertion needs
 > a canned blob ([the batch](../../docs/evidence/2026-12-21-adopted-playwright/README.md)).
+>
+> *Corrected 2026-12-25 @ Chrome for Testing 160.0.8195.19 (previously "What moved them
+> between the two days was not established"):* **the compositing moved them.** On one day
+> and one binary, six captures across two processes gave `9834f156...` at 3,561 bytes with
+> `gpu_compositing: enabled` on the machine's own GPU, and `2a6c23a3...` at 3,462 bytes with
+> `--disable-gpu`; the one-character change gave 3,633 and 3,532 bytes. So the bytes stand
+> on the page, the binary and the way Chromium composites, and a Windows session without a
+> GPU, a remote one for instance, is enough to change them.

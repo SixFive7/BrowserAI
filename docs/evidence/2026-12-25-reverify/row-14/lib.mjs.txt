@@ -1,0 +1,109 @@
+// 2026-12-25: shared parts of the runs over the payload's own cli.js: the environment, one MCP
+// client over stdio, BrowserAI's configuration for a session, and a page server on 127.0.0.1.
+// Headless, below normal priority, every writable path in the run's own folder.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+os.setPriority(0, os.constants.priority.PRIORITY_BELOW_NORMAL);
+export const WORKTREE = process.env.RIG_WORKTREE;
+export const PAYLOAD = process.env.RIG_PAYLOAD || path.join(WORKTREE, 'payload');
+export const NODE = path.join(PAYLOAD, 'node', 'node.exe');
+export const MCP = path.join(PAYLOAD, 'mcp', 'node_modules', '@playwright', 'mcp');
+export const CORE = path.join(PAYLOAD, 'mcp', 'node_modules', 'playwright-core');
+export const CLI = path.join(MCP, 'cli.js');
+export const BROWSERS = path.join(process.env.RIG_REAL_LOCALAPPDATA || process.env.LOCALAPPDATA, 'BrowserAI', 'browsers');
+export const versions = {
+  node: process.version,
+  playwrightMcp: JSON.parse(fs.readFileSync(path.join(MCP, 'package.json'), 'utf8')).version,
+  playwrightCore: JSON.parse(fs.readFileSync(path.join(CORE, 'package.json'), 'utf8')).version,
+};
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function environment(run, extra = {}) {
+  const env = { ...process.env };
+  for (const key of Object.keys(env))
+    if (/^(PLAYWRIGHT_|PWTEST_|DEBUG$|NODE_OPTIONS$|CLAUDE|CODEX|ANTHROPIC|OPENAI|VSCODE)/i.test(key)) delete env[key];
+  for (const d of ['temp', 'localappdata', 'registry', 'sockets']) fs.mkdirSync(path.join(run, d), { recursive: true });
+  return Object.assign(env, {
+    PLAYWRIGHT_BROWSERS_PATH: BROWSERS, PLAYWRIGHT_SKIP_BROWSER_GC: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1',
+    PWTEST_SERVER_REGISTRY: path.join(run, 'registry'), PWTEST_SOCKETS_DIR: path.join(run, 'sockets'),
+    PWTEST_DASHBOARD_SETTINGS_FILE: path.join(run, 'dashboard-settings.json'),
+    TEMP: path.join(run, 'temp'), TMP: path.join(run, 'temp'), LOCALAPPDATA: path.join(run, 'localappdata'),
+  }, extra);
+}
+
+export const WEBMCP_SWITCH = '--enable-features=WebMCP,CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies';
+export function sessionConfig(run, family, change) {
+  for (const d of ['profile', 'output', 'downloads']) fs.mkdirSync(path.join(run, d), { recursive: true });
+  const launchOptions = family === 'firefox'
+    ? { firefoxUserPrefs: { 'toolkit.winRegisterApplicationRestart': false, 'signon.rememberSignons': false, 'browser.sessionstore.resume_session_once': true, 'browser.sessionstore.restore_on_demand': false, 'browser.sessionstore.restore_tabs_lazily': false, 'dom.modelcontext.enabled': true, 'dom.modelcontext.testing.enabled': true }, ignoreDefaultArgs: [] }
+    : { channel: 'chrome-for-testing', args: ['--enable-automation', '--disable-blink-features=AutomationControlled', '--restore-last-session', '--enable-aggressive-domstorage-flushing', '--hide-crash-restore-bubble', WEBMCP_SWITCH], ignoreDefaultArgs: ['about:blank'] };
+  Object.assign(launchOptions, { headless: true, downloadsPath: path.join(run, 'downloads') });
+  const config = {
+    browser: { browserName: family, userDataDir: path.join(run, 'profile'), launchOptions, contextOptions: { viewport: { width: 1920, height: 1080 }, locale: 'en-US', serviceWorkers: 'block' } },
+    capabilities: ['config', 'vision', 'devtools', 'storage', 'network', 'pdf', 'testing'],
+    outputDir: path.join(run, 'output'), saveSession: false, allowUnrestrictedFileAccess: false,
+    console: { level: 'debug' }, snapshot: { boxes: false }, codegen: 'none', filePaths: 'absolute', timeouts: { idle: 0 },
+  };
+  if (change) change(config);
+  const file = path.join(run, 'config.json');
+  fs.writeFileSync(file, JSON.stringify(config, null, 1));
+  return file;
+}
+
+export class Child {
+  constructor(run, args, { env, nodeArgs = [], node = NODE, cli = CLI } = {}) {
+    this.proc = spawn(node, [...nodeArgs, cli, ...args], { cwd: run, env: env || environment(run), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    this.pid = this.proc.pid; this.waiting = new Map(); this.id = 0; this.notifications = []; this.stderr = ''; let buffer = '';
+    this.exited = new Promise((r) => this.proc.once('exit', (code, signal) => r({ code, signal })));
+    this.proc.stderr.on('data', (d) => { this.stderr += d; });
+    this.proc.stdout.setEncoding('utf8');
+    this.proc.stdout.on('data', (d) => {
+      buffer += d; let i;
+      while ((i = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, i).trim(); buffer = buffer.slice(i + 1); if (!line) continue;
+        let m; try { m = JSON.parse(line); } catch { continue; }
+        if (m.method && m.id !== undefined) this.proc.stdin.write(JSON.stringify(m.method === 'ping' ? { jsonrpc: '2.0', id: m.id, result: {} } : { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'none' } }) + '\n');
+        else if (m.method) this.notifications.push({ at: Date.now(), method: m.method });
+        else { const w = this.waiting.get(m.id); this.waiting.delete(m.id); w?.({ ...m, raw: line }); }
+      }
+    });
+  }
+  request(method, params, timeout = 90000) {
+    const id = ++this.id;
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { this.waiting.delete(id); resolve({ timedOut: true }); }, timeout);
+      this.waiting.set(id, (m) => { clearTimeout(t); resolve(m); });
+      this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    });
+  }
+  async start() {
+    this.init = await this.request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'recheck-rig', version: '1' } });
+    this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+    return this;
+  }
+  async call(name, args = {}, timeout) {
+    const t0 = performance.now();
+    const m = await this.request('tools/call', { name, arguments: args }, timeout);
+    return { ms: +(performance.now() - t0).toFixed(1), timedOut: !!m.timedOut, isError: m.error ? true : !!m.result?.isError, text: textOf(m), content: m.result?.content, raw: m.raw };
+  }
+  async tools() { const m = await this.request('tools/list', {}); return m.result.tools; }
+  async end(wait = 20000) {
+    try { this.proc.stdin.end(); } catch { }
+    const r = await Promise.race([this.exited, sleep(wait).then(() => null)]);
+    if (r) return r;
+    this.proc.kill(); return { ...(await this.exited), killedByRig: true };
+  }
+}
+export const textOf = (m) => m.timedOut ? 'TIMED OUT' : m.error ? 'JSON-RPC error ' + JSON.stringify(m.error) : (m.result?.content ?? []).map((c) => c.text ?? `[${c.type} ${c.mimeType ?? ''} ${(c.data ?? '').length} b64]`).join('\n');
+
+export async function serve(handler) {
+  const log = [];
+  const server = http.createServer((req, res) => { log.push({ url: req.url, cookie: req.headers.cookie ?? null, ua: req.headers['user-agent'] }); handler(req, res); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { origin: `http://127.0.0.1:${server.address().port}`, log, close: () => server.close() };
+}
+export function report(file, value) { fs.writeFileSync(file, JSON.stringify(value, null, 1)); }

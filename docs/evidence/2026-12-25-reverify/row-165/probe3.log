@@ -1,0 +1,5 @@
+[+   574 ms] D1 pid 36364 says Listening on http://127.0.0.1:65120 ; GET / -> 302
+[+  1062 ms] D2 pid 12296 stdout: "Dashboard is running pid=36364" stderr: "" exit: {"code":0,"sig":null,"at":1062}
+[+  1065 ms] D1 still serving after D2? 302 ; D1 exit null
+[+  1688 ms] D3 (--kill) exit: {"code":0,"sig":null,"at":1664} ; D1 exit after the kill: {"code":0,"sig":null,"at":1652} ; GET / on D1 -> ERR ECONNREFUSED
+[+  2197 ms] all stopped: [{"pid":36364,"exitCode":0,"killed":false},{"pid":12296,"exitCode":0,"killed":false},{"pid":19540,"exitCode":0,"killed":false}]

@@ -1,0 +1,26 @@
+usage rig at 2026-12-26T03:32:19.7728114+00:00: 1 session(s), 1000 readings, paced 20 s
+chrome: <scratch>/run/103/browsers/chromium-1259/chrome-win64/chrome.exe
+processors: 32
+session 0: chrome pid 95488
+session 0: 12 processes in its job, CPU so far 4.969 s
+   95488 chrome.exe   ws   135.9 MB  private ws    37.9 MB  shared ws    98.0 MB  shared commit    89.7 MB
+   87856 chrome.exe   ws    12.2 MB  private ws     1.9 MB  shared ws    10.3 MB  shared commit    13.4 MB
+  104172 chrome.exe   ws    11.2 MB  private ws     1.7 MB  shared ws     9.5 MB  shared commit    13.3 MB
+  101768 chrome.exe   ws    87.4 MB  private ws    27.2 MB  shared ws    60.3 MB  shared commit    27.0 MB
+   46792 chrome.exe   ws    19.6 MB  private ws     3.7 MB  shared ws    15.9 MB  shared commit     1.0 MB
+  127548 chrome.exe   ws    30.8 MB  private ws     7.8 MB  shared ws    23.1 MB  shared commit     1.3 MB
+  121324 chrome.exe   ws    43.9 MB  private ws     9.8 MB  shared ws    34.1 MB  shared commit     2.5 MB
+  113724 chrome.exe   ws    40.9 MB  private ws     9.1 MB  shared ws    31.8 MB  shared commit    13.5 MB
+   47008 chrome.exe   ws    95.4 MB  private ws    41.6 MB  shared ws    53.8 MB  shared commit     8.1 MB
+  140640 chrome.exe   ws    38.9 MB  private ws    10.8 MB  shared ws    28.1 MB  shared commit     1.6 MB
+   47268 chrome.exe   ws    41.2 MB  private ws    12.0 MB  shared ws    29.3 MB  shared commit     1.6 MB
+  113604 chrome.exe   ws    18.8 MB  private ws     3.7 MB  shared ws    15.1 MB  shared commit     0.8 MB
+the rig itself readable: True
+first reading, images read: 2813.3 us, 12 members, browser 167.2 MB, server 0.0 MB, largest shared ws 98.0 MB
+hot readings, 12 members each: median 116.4 us, p99 1119.0 us, max 7281.3 us, over 1000
+per member, at the median: 9.7 us
+paced, no reading: 3286780 cycles, 0.0 ms CPU over 20 s
+paced, a reading every 2 s: 13606800 cycles, 0.0 ms CPU over 20 s, 10 readings
+paced readings, cold: median 355.5 us, p99 510.9 us, max 510.9 us, over 10
+cycles per reading over the idle wait: 1032002
+jobs closed at 2026-12-26T03:33:10.1701247+00:00

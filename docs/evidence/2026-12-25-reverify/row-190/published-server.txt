@@ -1,0 +1,37 @@
+== chromium 50000 2026-12-26T06:31:46.687Z
+init | browserai_init | isError false | 505 ms | Session ready. Pass session='%USERPROFILE%\Downloads\tmp-rec
+navigate tall | browser_navigate | isError false | 2411 ms | ### Page - Page URL: http://127.0.0.1:64289/tall?h=50000 - Page Title: tall ready 50000 ### Snapshot r1 - [Snapshot](<scratch>\holdF2\sessions\tall-chromium-r1\output\page-2026-12-26T06-31-49-687Z.yml)
+measure the page | browser_evaluate | isError false | 520 ms | ### Result "{\"title\":\"tall ready 50000\",\"scrollHeight\":50000,\"scrollWidth\":1920,\"inner\":[1920,1080],\"dpr\":1,\"ua\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36\"}"
+full-page screenshot | browser_take_screenshot | isError true | 2295 ms | The screenshot was not returned. It is 1920x50000 px, and Chromium captures at most 16,384 px in either direction: past that line the image starts again from its own top, while the call still reports success. This is a Chromium bug, tracked at https://issues.chromium.org/issues/41347676. The file '<scratch>\holdF2\sessions\tall-chromium-r1\output\tall-chromium-r1.png' holds that image, so do not use it. Instead, take screenshots of the viewport, without 'fullPage', and scroll the page between them; or use a Firefox session, which takes a full-page screenshot up to 32,767 px.
+destroy | browserai_destroy | isError false | 601 ms | Destroyed the session at '<scratch>\holdF2\sessions\tall-chromium-r1' (10.9 MiB). Its purpose was: Q380 rig: a 50000 px local page screenshotted full-page on chromium; destroyed at the end of the run. You said it was being destroyed because: Q380 rig: the screenshot is copied out; the session is done
+== firefox 50000 2026-12-26T06:31:50.549Z
+init | browserai_init | isError false | 577 ms | Session ready. Pass session='%USERPROFILE%\Downloads\tmp-rec
+navigate tall | browser_navigate | isError false | 5056 ms | ### Page - Page URL: http://127.0.0.1:64301/tall?h=50000 - Page Title: tall ready 50000 ### Snapshot r1 - [Snapshot](<scratch>\holdF2\sessions\tall-firefox-r1\output\page-2026-12-26T06-31-56-275Z.yml)
+measure the page | browser_evaluate | isError false | 539 ms | ### Result "{\"title\":\"tall ready 50000\",\"scrollHeight\":50000,\"scrollWidth\":1920,\"inner\":[1920,1080],\"dpr\":1,\"ua\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0\"}"
+full-page screenshot | browser_take_screenshot | isError true | 73 ms | ### Error Error: browserBackend.callTool: Protocol error (Page.screenshot): Cannot take screenshot larger than 32767 Call log:  - taking page screenshot  - waiting for fonts to load...  - fonts loaded 
+destroy | browserai_destroy | isError false | 1041 ms | Destroyed the session at '<scratch>\holdF2\sessions\tall-firefox-r1' (32.3 MiB). Its purpose was: Q380 rig: a 50000 px local page screenshotted full-page on firefox; destroyed at the end of the run. You said it was being destroyed because: Q380 rig: the screenshot is copied out; the session is done
+
+{
+ "file": "runs/holdF2/steps/published/tall-chromium/o/tall-chromium-r1.png",
+ "height": 50000,
+ "rows_at_or_below_16384": 33616,
+ "rows_identical_to_the_row_16384_above": 33616,
+ "first_row_that_differs": null,
+ "control_rows_above_16384_identical_to_the_row_1000_above": 0,
+ "control_rows_checked": 15384,
+ "pixel_at_16383": [
+  163,
+  0,
+  128
+ ],
+ "pixel_at_16384": [
+  0,
+  0,
+  128
+ ],
+ "pixel_at_0": [
+  0,
+  0,
+  128
+ ]
+}

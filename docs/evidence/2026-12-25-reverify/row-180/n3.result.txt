@@ -1,0 +1,6 @@
+     12.3	mode	app
+     30.2	launched	pid=82528 in=888 out=900
+     30.3	command_line	<scratch>\run\103\browsers\chromium-1259\chrome-win64\chrome.exe --remote-debugging-pipe --remote-debugging-io-pipes=888,900 --user-data-dir=<scratch>\run\180\profiles\n3 --no-first-run --no-default-browser-check --app=data:text/html,<title>BrowserAI</title> --window-size=980,720 --window-position=60,60 --disable-infobars --disable-background-networking --disable-component-update --disable-component-extensions-with-background-pages --disable-default-apps --disable-extensions --disable-sync --disable-breakpad --disable-client-side-phishing-detection --no-service-autorun --metrics-recording-only --no-pings --disable-domain-reliability --disable-field-trial-config --disable-search-engine-choice-screen --disable-features=MediaRouter,DialMediaRouteProvider,OptimizationHints,Translate,GlobalMediaControls,LensOverlay,AutoDeElevate "--host-resolver-rules=MAP * ~NOTFOUND" --log-net-log=<scratch>/run/180/out/n3.netlog.json
+   2151.3	product	Chrome/160.0.8195.19
+ 483216.4	idle_done	sink_requests=-1
+ 493700.9	ended	how=cdp exited=True exit_code=0 ms_after_request=10240 pipe_read_ended=True pipe_read_ended_ms_after_request=3002 read_end_error=109

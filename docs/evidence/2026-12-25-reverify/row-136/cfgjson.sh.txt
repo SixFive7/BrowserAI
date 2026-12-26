@@ -1,0 +1,16 @@
+#!/bin/bash
+# which global config file Claude Code uses (row 136): four shapes of a config directory, seen through `mcp add` and `mcp get`
+D=$1; C=$2; mkdir -p "$D"; cd "$D"
+seed='{"hasCompletedOnboarding":true,"mcpServers":{}}'
+for k in only-claude both config-only config-empty both-plain; do
+  d="$D/$k"; mkdir -p "$d"; w="$(cygpath -w "$d")"
+  case $k in
+    only-claude) echo "$seed" > "$d/.claude.json";;
+    both) echo "$seed" > "$d/.claude.json"; echo "$seed" > "$d/.config.json";;
+    config-only) echo "$seed" > "$d/.config.json";;
+    config-empty) echo "$seed" > "$d/.claude.json"; : > "$d/.config.json";;
+    both-plain) echo "$seed" > "$d/.claude.json"; echo '{}' > "$d/.config.json";;
+  esac
+  echo "== $k"; env CLAUDE_CONFIG_DIR="$w" "$C" mcp add probe --scope user -- "C:\\nothing\\probe.exe" 2>&1 | sed 's/^/   | /'
+  for f in "$d/.claude.json" "$d/.config.json"; do [ -f "$f" ] && echo "   $(basename $f): $(wc -c < "$f") bytes, probe $(grep -c '"probe"' "$f"), hasCompletedOnboarding $(grep -c hasCompletedOnboarding "$f")"; done
+done

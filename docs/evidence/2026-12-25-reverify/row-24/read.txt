@@ -1,0 +1,155 @@
+Row 24, read 2026-12-25 at the tag 1.2.161, beside feedprobe.log and the two delta logs.
+Velopack read in a clone of velopack/velopack with every tag: 1.2.0 f2edcbca, 1.2.158 3c7f52c1, 1.2.161 92d6a1c9.
+
+$ git diff --stat 1.2.158 1.2.161
+ samples/NodeJSElectron/package-lock.json | 18 ++++++++---------
+ samples/NodeJSElectron/package.json      |  4 ++--
+ src/bins/src/shared/runtime_arch.rs      | 33 ++++++++++++++++++++++----------
+ src/lib-nodejs/package-lock.json         | 16 ++++++++--------
+ src/lib-nodejs/package.json              |  4 ++--
+ 5 files changed, 44 insertions(+), 31 deletions(-)
+
+-- the feed address
+$ git show 1.2.161:src/lib-csharp/Sources/SimpleWebSource.cs          lines 40 to 62
+   40          public async virtual Task<VelopackAssetFeed> GetReleaseFeed(IVelopackLogger logger, string? appId, string channel, Guid? stagingId = null,
+   41              VelopackAsset? latestLocalRelease = null)
+   42          {
+   43              var releaseFilename = CoreUtil.GetVeloReleaseIndexName(channel);
+   44              var uri = HttpUtil.AppendPathToUri(BaseUri, releaseFilename);
+   45              var args = new Dictionary<string, string>();
+   46  
+   47              if (VelopackRuntimeInfo.SystemArch != RuntimeCpu.Unknown) {
+   48                  args.Add("arch", VelopackRuntimeInfo.SystemArch.ToString());
+   49              }
+   50  
+   51              if (VelopackRuntimeInfo.SystemOs != RuntimeOs.Unknown) {
+   52                  args.Add("os", VelopackRuntimeInfo.SystemOs.GetOsShortName());
+   53                  args.Add("rid", VelopackRuntimeInfo.SystemRid);
+   54              }
+   55  
+   56              if (latestLocalRelease != null) {
+   57                  args.Add("id", latestLocalRelease.PackageId);
+   58                  args.Add("localVersion", latestLocalRelease.Version.ToString());
+   59              }
+   60  
+   61              var uriAndQuery = HttpUtil.AddQueryParamsToUri(uri, args);
+   62  
+
+-- startup apply
+$ git show 1.2.161:src/lib-csharp/VelopackApp.cs          lines 33 to 36
+   33          private VelopackHook? _restarted;
+   34          private string[]? _args;
+   35          private bool _autoApply = true;
+   36          private string? _customAumid;
+
+$ git show 1.2.161:src/lib-csharp/VelopackApp.cs          lines 240 to 250
+  240              // if we've not just been restarted via Velopack apply, and there is a local update available,
+  241              // we should install it first.
+  242              if (latestLocal != null && latestLocal.Version > myVersion) {
+  243                  log.Info($"Launching app is out-dated. Current: {myVersion}, Newest Local Available: {latestLocal.Version}");
+  244                  if (!restarted && _autoApply) {
+  245                      log.Info("Auto apply is true, so restarting to apply update...");
+  246                      UpdateExe.Apply(locator, latestLocal, false, locator.Process.GetCurrentProcessId(), true, args);
+  247                      locator.Process.Exit(0);
+  248                  } else {
+  249                      log.Info("Pre-condition failed, we will not restart to apply updates. (restarted: " + restarted + ", autoApply: " + _autoApply + ")");
+  250                  }
+
+-- the stub
+$ git show 1.2.161:src/bins/src/stub.rs          lines 1 to 2
+    1  #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+    2  #![allow(dead_code)]
+
+$ git show 1.2.161:src/bins/src/stub.rs          lines 31 to 50
+   31  
+   32      let mut args: Vec<String> = std::env::args().skip(1).collect();
+   33      args.insert(0, "start".to_owned());
+   34      args.insert(1, "--".to_owned());
+   35  
+   36      info!("Stub about to start Update.exe ({:?}) with args: {:?}", update_exe, args);
+   37  
+   38      const CREATE_NO_WINDOW: u32 = 0x08000000;
+   39      match Process::new(update_exe).args(args).creation_flags(CREATE_NO_WINDOW).spawn() {
+   40          Ok(res) => {
+   41              let _ = unsafe { AllowSetForegroundWindow(res.id()) };
+   42              info!("Successfully started Update.exe");
+   43              ExitCode::SUCCESS
+   44          }
+   45          Err(e) => {
+   46              error!("Stub failed to start Update.exe: {}", e);
+   47              ExitCode::FAILURE
+   48          }
+   49      }
+   50  }
+
+-- every call of force_stop_package
+$ git grep -n force_stop_package 1.2.161 -- src
+1.2.161:src/bins/src/commands/apply_windows_impl.rs:159:        let _ = shared::force_stop_package(&root_path);
+1.2.161:src/bins/src/commands/install.rs:106:        shared::force_stop_package(&root_path).map_err(|z| SetupError::StopApplicationFailed {
+1.2.161:src/bins/src/commands/install.rs:160:            let _ = shared::force_stop_package(&root_path);
+1.2.161:src/bins/src/commands/start_windows_impl.rs:146:    let _ = shared::force_stop_package(root_dir);
+1.2.161:src/bins/src/commands/uninstall.rs:21:    let _ = shared::force_stop_package(&root_path);
+1.2.161:src/bins/src/shared/util_osx.rs:26:pub fn force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+1.2.161:src/bins/src/shared/util_osx.rs:62:    let _ = force_stop_package(locator.get_root_dir());
+1.2.161:src/bins/src/shared/util_osx.rs:76:    force_stop_package(locator.get_root_dir()).unwrap();
+1.2.161:src/bins/src/shared/util_windows.rs:81:pub fn force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+1.2.161:src/bins/src/shared/util_windows.rs:83:    super::retry_io(|| _force_stop_package(root_dir))?;
+1.2.161:src/bins/src/shared/util_windows.rs:87:fn _force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+1.2.161:src/bins/src/windows/util.rs:60:    let _ = shared::force_stop_package(&root_dir);
+
+-- the other landmines of the article
+$ git grep -n "EnsureInstalled\|new NotInstalledException" 1.2.161 -- src/lib-csharp
+1.2.161:src/lib-csharp/UpdateManager.cs:130:            EnsureInstalled();
+1.2.161:src/lib-csharp/UpdateManager.cs:186:            EnsureInstalled();
+1.2.161:src/lib-csharp/UpdateManager.cs:247:            EnsureInstalled();
+1.2.161:src/lib-csharp/UpdateManager.cs:512:        protected virtual void EnsureInstalled()
+1.2.161:src/lib-csharp/UpdateManager.cs:515:                throw new NotInstalledException();
+
+$ git show 1.2.161:src/bins/src/shared/runtime_arch.rs          lines 58 to 90
+   58  #[cfg(target_os = "windows")]
+   59  fn check_arch_windows() -> Option<RuntimeArch> {
+   60      use windows::Win32::Foundation::{FALSE, TRUE};
+   61      use windows::Win32::System::Threading::{GetCurrentProcess, IsWow64Process};
+   62  
+   63      unsafe {
+   64          let handle = GetCurrentProcess();
+   65          if let Ok(x) = is_wow64_process2(handle) {
+   66              return RuntimeArch::from_u16(x);
+   67          }
+   68  
+   69          // IsWow64Process2 is only available since Windows 10 1709 (build 16299), so older
+   70          // systems (eg. Server 2016 / Windows 10 1607) fall back to IsWow64Process. That only
+   71          // tells us whether we're an x86 process emulated on a 64-bit OS - it reports FALSE for
+   72          // a native process, in which case the OS architecture is our own. ARM64 Windows always
+   73          // has IsWow64Process2, so TRUE here can only mean an x86 process on an x64 OS.
+   74          let mut iswow64 = FALSE;
+   75          if let Ok(()) = IsWow64Process(handle, &mut iswow64) {
+   76              if iswow64 == TRUE {
+   77                  return Some(RuntimeArch::X64);
+   78              } else {
+   79                  return Some(CURRENT_PROCESS_ARCH);
+   80              }
+   81          }
+   82  
+   83          Some(CURRENT_PROCESS_ARCH)
+   84      }
+   85  }
+   86  
+   87  #[cfg(target_os = "windows")]
+   88  type IsWow64Process2Fn = unsafe extern "system" fn(
+   89      hprocess: windows::Win32::Foundation::HANDLE,
+   90      pprocessmachine: *mut windows::Win32::System::SystemInformation::IMAGE_FILE_MACHINE,
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+5ceaa5a3ec  5ceaa5a3ec  5ceaa5a3ec  src/lib-csharp/Sources/SimpleWebSource.cs
+790aa172d0  790aa172d0  790aa172d0  src/lib-csharp/VelopackApp.cs
+79d7faa044  695d63a0fa  695d63a0fa  src/lib-csharp/UpdateManager.cs
+e460d3b59e  e460d3b59e  e460d3b59e  src/bins/src/stub.rs
+d53a0c0c57  2effdf5ce9  2effdf5ce9  src/bins/src/commands/apply_windows_impl.rs
+c14495ffbd  f242e5cfd4  f242e5cfd4  src/bins/src/commands/install.rs
+3240372954  8689daf5e9  8689daf5e9  src/bins/src/commands/uninstall.rs
+ffb21eca6e  ffb21eca6e  ffb21eca6e  src/bins/src/commands/start_windows_impl.rs
+a09cf708b5  a09cf708b5  a09cf708b5  src/bins/src/windows/util.rs
+d85cc50a4a  d85cc50a4a  d85cc50a4a  src/lib-rust/src/process_win.rs
+c848108911  c848108911  147c2b0e8e  src/bins/src/shared/runtime_arch.rs
+

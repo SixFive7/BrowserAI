@@ -1,0 +1,137 @@
+{
+  "startedUtc": "2026-12-25T22:58:35.937Z",
+  "steps": [
+    {
+      "label": "init",
+      "name": "browserai_init",
+      "isError": false,
+      "ms": 3894,
+      "text": "Session ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript' on every browser tool call.\n  directory: %USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript\n  browser: chromium\n  headed: false\n  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session\n  profile: %USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript\\profile\n  output: %USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript\\output -- every file a tool writes lands here, flat, under whatever name the tool was given. Pass a plain 'filename' such as login"
+    },
+    {
+      "label": "navigate",
+      "name": "browser_navigate",
+      "isError": false,
+      "ms": 2884,
+      "text": "### Page\n- Page URL: http://127.0.0.1:52246/\n- Page Title: recheck form\n### Snapshot r1\n- [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript\\output\\page-2026-12-25T22-58-46-116Z.yml)\n### Events\n- New console entries: %USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript\\output\\console-2026-12-25T22-58-45-951Z.log#L1"
+    },
+    {
+      "label": "snapshot",
+      "name": "browser_snapshot",
+      "isError": false,
+      "ms": 23,
+      "text": "### Page\n- Page URL: http://127.0.0.1:52246/\n- Page Title: recheck form\n### Snapshot r1\n```yaml\n- generic [active] [ref=f2e1]:\n  - heading \"Sign in (local test page)\" [level=1] [ref=f2e2]\n  - generic [ref=f2e3]:\n    - generic [ref=f2e4]:\n      - text: User\n      - textbox \"User\" [ref=f2e5]\n    - generic [ref=f2e6]:\n      - text: Password\n      - textbox \"Password\" [ref=f2e7]\n```"
+    },
+    {
+      "label": "typeUser",
+      "name": "browser_type",
+      "isError": false,
+      "ms": 90,
+      "text": ""
+    },
+    {
+      "label": "typePassword",
+      "name": "browser_type",
+      "isError": false,
+      "ms": 64,
+      "text": ""
+    },
+    {
+      "label": "clickMissingRef",
+      "name": "browser_click",
+      "isError": true,
+      "ms": 11,
+      "text": "### Error\nError: Ref e9999 not found in the current page snapshot. Try capturing new snapshot."
+    },
+    {
+      "label": "screenshot",
+      "name": "browser_take_screenshot",
+      "isError": false,
+      "ms": 330,
+      "text": "### Result\n- [Screenshot of viewport](%USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript\\output\\page-2026-12-25T22-58-46-715Z.png)"
+    },
+    {
+      "label": "close",
+      "name": "browserai_close",
+      "isError": false,
+      "ms": 515,
+      "text": "Closed. The browser closed itself, so what it held is written to disk, and the session is kept: its profile with the logins and cookies, its site storage, and its tabs with their history. Every browser call that names this session is refused until browserai_resume opens it again. The tabs reopen when the browser starts again: at that resume in a Firefox session, at the first browser call after it in a Chromium one."
+    },
+    {
+      "label": "destroy",
+      "name": "browserai_destroy",
+      "isError": false,
+      "ms": 718,
+      "text": "Destroyed the session at '%USERPROFILE%\\Downloads\\tmp-recheck-C\\sessions\\rc-transcript' (9.2 MiB). Its purpose was: a transcript sample against a local test page\nYou said it was being destroyed because: the sample is copied out"
+    }
+  ],
+  "server": {
+    "name": "BrowserAI",
+    "version": "2.0.1-alpha.0.177"
+  },
+  "toolCount": 72,
+  "browserai_init.transcript": "Write session.md, a Markdown transcript of this run: every browser tool call with its arguments and its result, page snapshots and screenshots included; a call that fails can be missing. It goes in a new folder per run, output\\session-<time in milliseconds>, inside the session directory. Text typed into the page, passwords included, is stored in it as plain text. True or false, required on every call.",
+  "browserai_resume.transcript": "Write session.md, a Markdown transcript of this run: every browser tool call with its arguments and its result, page snapshots and screenshots included; a call that fails can be missing. It goes in a new folder per run, output\\session-<time in milliseconds>, inside the session directory. Text typed into the page, passwords included, is stored in it as plain text. True or false, required on every call.",
+  "refs": {
+    "user": "f2e5",
+    "password": "f2e7"
+  },
+  "browserExe": [],
+  "output": [
+    {
+      "f": "console-2026-12-25T22-58-45-951Z.log",
+      "bytes": 179,
+      "password": false,
+      "user": false
+    },
+    {
+      "f": "page-2026-12-25T22-58-46-116Z.yml",
+      "bytes": 281,
+      "password": false,
+      "user": false
+    },
+    {
+      "f": "page-2026-12-25T22-58-46-715Z.png",
+      "bytes": 16429,
+      "password": false,
+      "user": false
+    },
+    {
+      "f": "session-1798239525889\\session.md",
+      "bytes": 23931,
+      "password": true,
+      "user": true
+    }
+  ],
+  "sessionMd": [
+    "session-1798239525889\\session.md"
+  ],
+  "read": {
+    "headings": [
+      "### Tool call: browser_navigate",
+      "### Tool call: browser_snapshot",
+      "### Tool call: browser_type",
+      "### Tool call: browser_type",
+      "### Tool call: browser_take_screenshot",
+      "### Tool call: browser_close"
+    ],
+    "toolLines": [
+      "### Tool call: browser_navigate",
+      "### Tool call: browser_snapshot",
+      "### Tool call: browser_type",
+      "### Tool call: browser_type",
+      "### Tool call: browser_take_screenshot",
+      "### Tool call: browser_close"
+    ],
+    "missingRefNamed": false,
+    "passwordInClear": true,
+    "userInClear": true,
+    "whyInIt": false,
+    "base64Png": true
+  },
+  "configFiles": [],
+  "relayExit": 0,
+  "stop": "{\"result\":{\"stopping\":true,\"pid\":43932},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}",
+  "backgroundExit": 0,
+  "endedUtc": "2026-12-25T22:58:51.005Z"
+}

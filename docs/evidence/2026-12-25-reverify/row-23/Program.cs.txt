@@ -1,0 +1,214 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+if (args is ["--child"]) { await Child.Run(); return 0; }
+var sw = Stopwatch.StartNew();
+void Say(string s) => Console.WriteLine(s);
+void Head(string s) => Console.WriteLine($"\n== {s}");
+async Task<bool> Within(Task t, double s) => await Task.WhenAny(t, Task.Delay(TimeSpan.FromSeconds(s))) == t;
+string State(Task t) => t.IsFaulted ? $"faulted {t.Exception!.InnerException!.GetType().Name}: {t.Exception.InnerException.Message}" : t.Status.ToString();
+var core = typeof(McpClient).Assembly;
+Say($"{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; {core.GetName().Name} {FileVersionInfo.GetVersionInfo(core.Location).ProductVersion!.Split('+')[0]}; {Path.GetFileName(Path.GetDirectoryName(core.Location))}");
+JsonObject Tool(string name, JsonObject? header, string type = "string")
+{
+    var prop = new JsonObject { ["type"] = type }; if (header is not null) prop["x-mcp-header"] = header["v"]!.DeepClone();
+    return new JsonObject { ["name"] = name, ["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["p"] = prop } } };
+}
+JsonObject H(JsonNode v) => new() { ["v"] = v };
+
+Head("rows 23 and 30: ListToolsAsync, both overloads, one child");
+{
+    var log = new Lines(); using var lf = LoggerFactory.Create(b => b.AddProvider(log));
+    var (client, child, _) = await FakeChild.Connect(lf, c => async (m, id, o) =>
+    {
+        if (m == "tools/list") await c.Result(id, new JsonObject { ["tools"] = new JsonArray(Tool("plain", null), Tool("valid_header", H("Region")), Tool("bad_character", H("Bad Header")), Tool("empty", H("")), Tool("not_a_string", H(5)), Tool("array_type", H("Region"), "array")) });
+    });
+    var raw = await client.ListToolsAsync(new ListToolsRequestParams(), CancellationToken.None);
+    var before = log.All.Count;
+    var convenient = await client.ListToolsAsync(cancellationToken: CancellationToken.None);
+    Say($"ListToolsAsync(ListToolsRequestParams, ct): {raw.Tools.Count} tools: {string.Join(' ', raw.Tools.Select(t => t.Name))}; warnings logged {before}");
+    Say($"ListToolsAsync(RequestOptions?, ct):        {convenient.Count} tools: {string.Join(' ', convenient.Select(t => t.Name))}; no exception");
+    foreach (var l in log.All) Say("  log " + l);
+    try { client.AddKnownTools(raw.Tools); Say("AddKnownTools: returned"); } catch (Exception e) { Say($"AddKnownTools: threw {e.GetType().Name}"); }
+    await client.DisposeAsync();
+}
+
+Head("row 23: ContentBlock, an unknown property and an unknown type");
+{
+    var (client, child, _) = await FakeChild.Connect(null, c => async (m, id, o) =>
+    {
+        if (m != "tools/call") return;
+        var block = (string?)o["params"]!["name"] == "property"
+            ? new JsonObject { ["type"] = "text", ["text"] = "hi", ["x-vendor"] = 1 }
+            : new JsonObject { ["type"] = "x-unknown", ["text"] = "hi" };
+        await c.Result(id, new JsonObject { ["content"] = new JsonArray(block), ["x-top"] = true });
+    });
+    var r = await client.CallToolAsync("property");
+    Say($"sent x-vendor on a text block; typed result writes back: {JsonSerializer.Serialize(r, McpJsonUtilities.DefaultOptions)}");
+    try { await client.CallToolAsync("type"); Say("unknown type: returned"); } catch (Exception e) { Say($"unknown type: threw {e.GetType().Name}: {e.Message.Split('\n')[0]}"); }
+    var rawAnswer = await client.SendRequestAsync(new JsonRpcRequest { Method = "tools/call", Params = new JsonObject { ["name"] = "type" } });
+    Say($"control, the same answer through SendRequestAsync as JSON: {rawAnswer.Result!.ToJsonString()}");
+    await client.DisposeAsync();
+}
+
+Head("row 23: StdioClientTransport on Windows");
+{
+    var exe = Environment.ProcessPath!;
+    var t = new StdioClientTransport(new StdioClientTransportOptions { Command = exe, Arguments = ["--child"] });
+    await using var client = await McpClient.CreateAsync(t, new McpClientOptions { ProtocolVersion = "2025-11-25" });
+    Say($"the child's parent process image, read by the child: {client.ServerInfo!.Name}; this process: {Path.GetFileName(exe)}");
+}
+
+Head("row 59: an exception that leaves a typed CallToolHandler, the caller's raw frame");
+foreach (var kind in new[] { "child dies mid-call", "child answers an unknown content type", "McpException", "McpProtocolException" })
+{
+    var log = new Lines(); using var lf = LoggerFactory.Create(b => b.AddProvider(log));
+    var (down, child, _) = await FakeChild.Connect(null, c => async (m, id, o) =>
+    {
+        if (m != "tools/call") return;
+        if (kind.StartsWith("child dies")) c.Die();
+        else await c.Result(id, new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "x-unknown" }) });
+    });
+    var hop = new Hop(); using var stop = new CancellationTokenSource();
+    var server = McpServer.Create(new StreamServerTransport(hop.ServerReads, hop.ServerWrites, "p", lf), new McpServerOptions
+    {
+        ServerInfo = new Implementation { Name = "p", Version = "1" }, Capabilities = new ServerCapabilities { Tools = new ToolsCapability() },
+        Handlers = new McpServerHandlers
+        {
+            CallToolHandler = async (ctx, ct) => kind switch
+            {
+                "McpException" => throw new McpException("named by the handler"),
+                "McpProtocolException" => throw new McpProtocolException("named by the handler", McpErrorCode.InvalidParams),
+                _ => await down.CallToolAsync(ctx.Params!, ct),
+            },
+            ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult { Tools = [] }),
+        },
+    }, lf);
+    var run = server.RunAsync(stop.Token); var caller = new RawCaller(hop); await caller.Initialize();
+    Say($"{kind}:\n  frame {await caller.RoundTrip(2, "tools/call", new JsonObject { ["name"] = "browser_navigate" })}");
+    foreach (var l in log.All) Say("  log " + l.Split('\n')[0]);
+    await stop.CancelAsync(); hop.CompleteWriters(); await Within(run, 5); await server.DisposeAsync(); await down.DisposeAsync();
+}
+
+Head("row 61: what ends McpServer.RunAsync, and what closes the hop");
+Say("cancel  complete  RunAsync ended in 3 s  caller sees the end of the stream in 1 s");
+foreach (var (cancel, complete) in new[] { (true, true), (false, true), (true, false), (false, false) })
+{
+    var hop = new Hop(); using var stop = new CancellationTokenSource(); var transport = new StreamServerTransport(hop.ServerReads, hop.ServerWrites, "p");
+    var server = McpServer.Create(transport, new McpServerOptions { ServerInfo = new Implementation { Name = "p", Version = "1" } });
+    var run = server.RunAsync(stop.Token); var caller = new RawCaller(hop); await caller.Initialize();
+    var read = caller.ReadLine();
+    if (cancel) await stop.CancelAsync();
+    if (complete) hop.CompleteWriters();
+    var ended = await Within(run, 3); var closed = await Within(read, 1) && read.IsCompletedSuccessfully && read.Result is null;
+    Say($"{(cancel ? "yes" : "no"),-7} {(complete ? "yes" : "no"),-9} {(ended ? "yes, " + State(run) : "no"),-22} {(closed ? "yes" : "no")}");
+    await server.DisposeAsync(); hop.CompleteWriters();
+}
+
+Head("row 63a: the order a client's notification handler sees, 12 rounds of 16 written in order");
+{
+    var (client, child, _) = await FakeChild.Connect();
+    var seen = new List<int>(); var gate = new object(); var bad = 0; string? first = null;
+    await using var reg = client.RegisterNotificationHandler("notifications/progress", (n, ct) => { lock (gate) seen.Add((int)n.Params!["progress"]!); return default; });
+    for (var round = 1; round <= 12; round++)
+    {
+        lock (gate) seen.Clear();
+        for (var i = 1; i <= 16; i++) await child.WriteAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/progress", ["params"] = new JsonObject { ["progressToken"] = "t", ["progress"] = i } });
+        var until = Stopwatch.StartNew(); while (until.Elapsed.TotalSeconds < 5) { lock (gate) if (seen.Count == 16) break; await Task.Delay(5); }
+        int[] got; lock (gate) got = [.. seen];
+        if (!got.SequenceEqual(Enumerable.Range(1, 16))) { bad++; first ??= $"round {round}: {string.Join(',', got)}"; }
+    }
+    Say($"rounds out of order: {bad} of 12; the first: {first ?? "none"}");
+    bad = 0;
+    for (var round = 1; round <= 3; round++)
+    {
+        lock (gate) seen.Clear();
+        for (var i = 1; i <= 16; i++) { await child.WriteAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/progress", ["params"] = new JsonObject { ["progressToken"] = "t", ["progress"] = i } }); await Task.Delay(30); }
+        await Task.Delay(100); lock (gate) if (!seen.SequenceEqual(Enumerable.Range(1, 16))) bad++;
+    }
+    Say($"control, the same 16 written 30 ms apart: rounds out of order {bad} of 3");
+    await client.DisposeAsync();
+}
+
+Head("row 132: requests around the close of the transport");
+{
+    var (client, child, _) = await FakeChild.Connect();
+    var pending = client.SendRequestAsync(new JsonRpcRequest { Method = "x/pending" });
+    await Task.Delay(200); child.Die();
+    Say($"pending at the close: {(await Within(pending, 5) ? State(pending) : "still waiting after 5 s")}");
+    using var cts = new CancellationTokenSource();
+    var late = client.SendRequestAsync(new JsonRpcRequest { Method = "x/late" }, cts.Token);
+    Say($"registered after the close, 5 s later: {(await Within(late, 5) ? State(late) : "still waiting")}");
+    await cts.CancelAsync(); Say($"  and once its own token is cancelled: {(await Within(late, 5) ? State(late) : "still waiting")}");
+    await client.DisposeAsync();
+
+    var (client2, child2, _) = await FakeChild.Connect(); var hold = new TaskCompletionSource();
+    await using var reg = client2.RegisterNotificationHandler("notifications/progress", async (n, ct) => await hold.Task);
+    var pending2 = client2.SendRequestAsync(new JsonRpcRequest { Method = "x/pending" });
+    await child2.WriteAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/progress", ["params"] = new JsonObject { ["progressToken"] = "t", ["progress"] = 1 } });
+    await Task.Delay(300); child2.Die();
+    Say($"pending at the close while a notification handler has not returned, 5 s later: {(await Within(pending2, 5) ? State(pending2) : "still waiting")}");
+    var t0 = Stopwatch.StartNew(); hold.SetResult();
+    Say($"  and once that handler returns: {(await Within(pending2, 5) ? State(pending2) : "still waiting")} after {t0.ElapsedMilliseconds} ms");
+    await client2.DisposeAsync();
+}
+
+Head("row 223: the rig's teardown steps while a forwarded call is still in its message filter");
+foreach (var onlyDispose in new[] { false, true })
+{
+    var hold = new TaskCompletionSource(); var entered = new TaskCompletionSource(); var settled = false;
+    var hop = new Hop(); using var stop = new CancellationTokenSource(); var transport = new StreamServerTransport(hop.ServerReads, hop.ServerWrites, "p");
+    var options = new McpServerOptions { ServerInfo = new Implementation { Name = "p", Version = "1" }, Capabilities = new ServerCapabilities { Tools = new ToolsCapability() } };
+    options.Filters.Message.IncomingFilters.Add(next => async (ctx, ct) =>
+    {
+        if (ctx.JsonRpcMessage is not JsonRpcRequest { Method: "tools/call" } q) { await next(ctx, ct); return; }
+        try { await ctx.Server.SendMessageAsync(new JsonRpcResponse { Id = q.Id, Result = new JsonObject { ["content"] = new JsonArray() } }, ct); }
+        finally { entered.SetResult(); await hold.Task; settled = true; }
+    });
+    var server = McpServer.Create(transport, options); var run = server.RunAsync(stop.Token);
+    var caller = new RawCaller(hop); await caller.Initialize();
+    Say($"{(onlyDispose ? "DisposeAsync alone" : "the rig's order")}: answered {await caller.RoundTrip(2, "tools/call", new JsonObject { ["name"] = "x" })}");
+    await entered.Task; var runEnded = "";
+    var teardown = Task.Run(async () =>
+    {
+        if (!onlyDispose)
+        {
+            await stop.CancelAsync(); hop.CompleteWriters();
+            runEnded = await Within(run, 3) ? "ended" : "not ended after 3 s";   // the rig bounds this wait and goes on
+        }
+        await server.DisposeAsync(); await transport.DisposeAsync();
+    });
+    Say($"  teardown 10 s after it began, the handler held: {(await Within(teardown, 10) ? "returned" : "not returned")}{(onlyDispose ? "" : "; RunAsync " + runEnded)}; settled {settled}");
+    var t0 = Stopwatch.StartNew(); hold.SetResult(); await teardown.WaitAsync(TimeSpan.FromSeconds(10));
+    Say($"  returned {t0.ElapsedMilliseconds} ms after the handler was let go; settled {settled}; RunAsync {State(run)}");
+    if (onlyDispose) hop.CompleteWriters();
+}
+Say($"\ndone in {sw.Elapsed.TotalSeconds:F1} s");
+return 0;
+
+internal static class Child
+{
+    public static async Task Run()
+    {
+        var name = "?";
+        using (var me = Process.GetCurrentProcess())
+        {
+            var info = new long[6];
+            if (NtQueryInformationProcess(me.Handle, 0, info, 48, out _) == 0) { try { using var p = Process.GetProcessById((int)info[5]); name = p.ProcessName; } catch (ArgumentException) { name = "gone"; } }
+        }
+        while (await Console.In.ReadLineAsync() is { } line)
+        {
+            var o = JsonNode.Parse(line)!.AsObject();
+            if ((string?)o["method"] == "initialize")
+                Console.Out.Write(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = o["id"]!.DeepClone(), ["result"] = new JsonObject { ["protocolVersion"] = "2025-11-25", ["capabilities"] = new JsonObject(), ["serverInfo"] = new JsonObject { ["name"] = name, ["version"] = "1" } } }.ToJsonString() + "\n");
+        }
+    }
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(nint h, int c, long[] info, int len, out int ret);
+}

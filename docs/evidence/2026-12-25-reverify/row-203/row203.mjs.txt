@@ -1,0 +1,36 @@
+// 2026-12-25: row 203 of kb/re-verification.md. The tools/list a published server answers, with
+// BrowserAI's rewrite undone, against the committed snapshot; and a raw child's own list against it.
+// Undone: BrowserAI's own tools are left out, `session` and `why` are taken out of each schema's
+// properties and required, and a BrowserAI note is cut off the end of a description.
+// Usage: node row203.mjs <worktree> <published tools-list.json, or - for none> [<raw child list.json> ...]
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+const [worktree, published, ...raws] = process.argv.slice(2);
+const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
+const snapshot = read(join(worktree, 'upstream-snapshots/tools-list.json')).tools;
+const verdicts = read(join(worktree, 'tool-verdicts.json'));
+const denied = Object.entries(verdicts.upstream).filter(([, v]) => v.verdict === 'deny').map(([k]) => k);
+const expected = snapshot.filter((t) => !denied.includes(t.name));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const live = published === '-' ? null : read(published).tools;
+if (live) {
+const own = live.filter((t) => t.name in verdicts.authored).map((t) => t.name);
+const NOTE = '\n\nBrowserAI note: ';
+let notes = 0;
+const undone = live.filter((t) => !(t.name in verdicts.authored)).map((t) => {
+  const c = structuredClone(t);
+  const at = c.description.indexOf(NOTE); if (at >= 0) { notes++; c.description = c.description.slice(0, at); }
+  for (const p of ['session', 'why']) delete c.inputSchema.properties?.[p];
+  if (c.inputSchema.required) { c.inputSchema.required = c.inputSchema.required.filter((n) => n !== 'session' && n !== 'why'); if (c.inputSchema.required.length === 0) delete c.inputSchema.required; }
+  return c;
+});
+console.log(`snapshot ${snapshot.length} tools; denied ${denied.length}: ${denied.join(', ')}`);
+console.log(`published server's tools/list ${live.length} tools, ${own.length} of them BrowserAI's own: ${own.join(', ')}`);
+console.log(`left after taking those out: ${undone.length}; expected ${expected.length}; same names in the same order: ${same(undone.map((t) => t.name), expected.map((t) => t.name))}`);
+console.log(`descriptions identical after cutting ${notes} notes: ${undone.filter((t, i) => t.description === expected[i]?.description).length} of ${undone.length}`);
+const differing = undone.filter((t, i) => !same(t, expected[i]));
+console.log(`whole tools identical, schema and annotations included: ${undone.length - differing.length} of ${undone.length}`);
+for (const t of differing) console.log('  differs: ' + t.name + '\n    live     ' + JSON.stringify(t).slice(0, 700) + '\n    snapshot ' + JSON.stringify(expected.find((e) => e.name === t.name)).slice(0, 700));
+const control = structuredClone(undone); control[5].description += ' '; console.log(`control, one space added to one description: ${control.filter((t, i) => t.description === expected[i]?.description).length} of ${control.length}`);
+}
+for (const r of raws) { const l = read(r); const tools = l.tools ?? l; console.log(`raw child ${basename(r)}: ${tools.length} tools, written again as JSON, the snapshot's to the character: ${same(tools, snapshot)}`); }

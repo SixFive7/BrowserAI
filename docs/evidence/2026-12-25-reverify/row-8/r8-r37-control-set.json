@@ -1,0 +1,30 @@
+{
+  "arm": "r8-r37-control-set",
+  "startedUtc": "2026-12-25T22:49:47.015Z",
+  "seconds": 8.2,
+  "navIsError": false,
+  "outputMaxSize": 123456789,
+  "console": {
+    "level": "debug"
+  },
+  "consoleFiles": [
+    {
+      "f": "console-2026-12-25T22-49-48-830Z.log",
+      "said": [
+        "RC-DEBUG",
+        "RC-INFO",
+        "RC-LOG",
+        "RC-WARN",
+        "RC-ERROR"
+      ]
+    }
+  ],
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 1107,
+    "stillAliveAtExit": []
+  }
+}

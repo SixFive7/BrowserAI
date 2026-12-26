@@ -1,0 +1,454 @@
+{
+ "what": "BrowserAI 2.0.1-alpha.0.177 published from 79f23a48, its background and a relay on a pipe and a data root of their own, headless; @playwright/mcp 0.0.88, Chromium 160.0.8195.19, Firefox 162.0, node v26.15.1. Command: node prod.mjs --scenarios <names>. Times are in ms and were taken on a machine at 94 to 99% CPU from other work. Texts are cut. Path B: the session's node child is killed by its pid, one browser call is made without a resume, then a resume and another call.",
+ "scenarios": [
+  {
+   "name": "pathb-chromium-2",
+   "startedUtc": "2026-12-25T23:44:53.535Z",
+   "steps": [
+    {
+     "label": "init",
+     "tool": "browserai_init",
+     "ms": 1051,
+     "isError": false,
+     "text": "Session ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf' on every browser tool call. directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf browser: chromium headed: false idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session profile: %USERPROFILE%\\Do"
+    },
+    {
+     "label": "navigate",
+     "tool": "browser_navigate",
+     "ms": 1794,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:54033/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf\\output\\page-2026-12-25T23-44-56-508Z.yml)"
+    },
+    {
+     "label": "write",
+     "tool": "browser_evaluate",
+     "ms": 1143,
+     "isError": false,
+     "text": "### Result \"wrote:sw-ok\""
+    },
+    {
+     "label": "read before",
+     "tool": "browser_evaluate",
+     "ms": 519,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":\\\"cookie-value\\\",\\\"local\\\":\\\"local-value\\\",\\\"session\\\":\\\"session-value\\\",\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "the call without a resume",
+     "tool": "browser_navigate",
+     "ms": 3,
+     "isError": true,
+     "text": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps on"
+    },
+    {
+     "label": "resume",
+     "tool": "browserai_resume",
+     "ms": 1066,
+     "isError": false,
+     "text": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cook"
+    },
+    {
+     "label": "navigate after",
+     "tool": "browser_navigate",
+     "ms": 1235,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:54033/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf\\output\\page-2026-12-25T23-45-08-435Z.yml)"
+    },
+    {
+     "label": "read after",
+     "tool": "browser_evaluate",
+     "ms": 647,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":null,\\\"local\\\":\\\"local-value\\\",\\\"session\\\":null,\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "destroy",
+     "tool": "browserai_destroy",
+     "ms": 1746,
+     "isError": false,
+     "text": "Destroyed the session at '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf' (10.9 MiB). Its purpose was: What a session does when its node child is ended under a live background, for re-verification rows 38 and 131. You said it was being destroyed because: The measurement is done."
+    }
+   ],
+   "initMs": 1051,
+   "before": {
+    "cookie": "cookie-value",
+    "local": "local-value",
+    "session": "session-value",
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "processesBefore": {
+    "all": 11,
+    "node": 1
+   },
+   "killed": "killed",
+   "processesAfterKill": 0,
+   "doorMs": 3,
+   "doorIsError": true,
+   "doorText": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps only what it had already written to disk: recent cookie and localStorage writes may be gone, so read a stored value back before you rely on it.",
+   "doorAfterKillMs": 4134,
+   "resumeMs": 1066,
+   "resumeText": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cookie and localStorage writes may be gone, while IndexedDB and CacheStorage survive. Read any stored value back before you rely on it. Nothing that lived only in the old process survived it: anything a previous call left on a page is gone.\nNOTE: the first browser call after this starts the browser, and its own session restore reopens the tabs this profile last recorded, if any. Refs from earlier snapshots do not carry over: call browser_tabs and browser_snapshot before you act, because the selected tab may not be the one you left.\n\nSession ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf' on every browser tool call.\n  directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf\n  browser: chromium\n  headed: false\n  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session\n  profile: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf\\profile\n  output: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-2-my3n15wf\\output -- every file a tool writes lands here, flat, under whatever name the tool was g",
+   "navigateMs": 1235,
+   "navigateIsError": false,
+   "after": {
+    "cookie": null,
+    "local": "local-value",
+    "session": null,
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "stop": {
+    "answer": {
+     "answered": true,
+     "line": "{\"result\":{\"stopping\":true,\"pid\":74688},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}"
+    },
+    "ended": {
+     "code": 0,
+     "ms": 46
+    }
+   },
+   "endedUtc": "2026-12-25T23:45:11.098Z",
+   "run": "resumes"
+  },
+  {
+   "name": "pathb-firefox-1",
+   "startedUtc": "2026-12-25T23:45:12.114Z",
+   "steps": [
+    {
+     "label": "init",
+     "tool": "browserai_init",
+     "ms": 3289,
+     "isError": false,
+     "text": "Session ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i' on every browser tool call. directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i browser: firefox headed: false idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session profile: %USERPROFILE%\\Downl"
+    },
+    {
+     "label": "navigate",
+     "tool": "browser_navigate",
+     "ms": 7475,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:54097/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i\\output\\page-2026-12-25T23-45-23-089Z.yml)"
+    },
+    {
+     "label": "write",
+     "tool": "browser_evaluate",
+     "ms": 2785,
+     "isError": false,
+     "text": "### Result \"wrote:sw-ok\""
+    },
+    {
+     "label": "read before",
+     "tool": "browser_evaluate",
+     "ms": 595,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":\\\"cookie-value\\\",\\\"local\\\":\\\"local-value\\\",\\\"session\\\":\\\"session-value\\\",\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "the call without a resume",
+     "tool": "browser_navigate",
+     "ms": 38,
+     "isError": true,
+     "text": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps onl"
+    },
+    {
+     "label": "resume",
+     "tool": "browserai_resume",
+     "ms": 7196,
+     "isError": false,
+     "text": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cook"
+    },
+    {
+     "label": "navigate after",
+     "tool": "browser_navigate",
+     "ms": 297,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:54097/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i\\output\\page-2026-12-25T23-45-44-156Z.yml)"
+    },
+    {
+     "label": "read after",
+     "tool": "browser_evaluate",
+     "ms": 713,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":\\\"cookie-value\\\",\\\"local\\\":\\\"local-value\\\",\\\"session\\\":null,\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "destroy",
+     "tool": "browserai_destroy",
+     "ms": 3114,
+     "isError": false,
+     "text": "Destroyed the session at '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i' (32.2 MiB). Its purpose was: What a session does when its node child is ended under a live background, for re-verification rows 38 and 131. You said it was being destroyed because: The measurement is done."
+    }
+   ],
+   "initMs": 3289,
+   "before": {
+    "cookie": "cookie-value",
+    "local": "local-value",
+    "session": "session-value",
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "processesBefore": {
+    "all": 8,
+    "node": 1
+   },
+   "killed": "killed",
+   "processesAfterKill": 0,
+   "doorMs": 38,
+   "doorIsError": true,
+   "doorText": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps only what it had already written to disk: recent cookie and localStorage writes may be gone, so read a stored value back before you rely on it.",
+   "doorAfterKillMs": 6082,
+   "resumeMs": 7196,
+   "resumeText": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cookie and localStorage writes may be gone, while IndexedDB and CacheStorage survive. Read any stored value back before you rely on it. Nothing that lived only in the old process survived it: anything a previous call left on a page is gone.\nNOTE: this resume started the browser. Firefox had no tabs of this session to reopen, so the browser shows one blank page.\n\nSession ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i' on every browser tool call.\n  directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i\n  browser: firefox\n  headed: false\n  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session\n  profile: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i\\profile\n  output: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-1-my3n1k8i\\output -- every file a tool writes lands here, flat, under whatever name the tool was given. Pass a plain 'filename' such as login.png; an absolute one, or one that climbs out of this directory, is refused by the browser server itself. A name that already exists is ",
+   "navigateMs": 297,
+   "navigateIsError": false,
+   "after": {
+    "cookie": "cookie-value",
+    "local": "local-value",
+    "session": null,
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "stop": {
+    "answer": {
+     "answered": true,
+     "line": "{\"result\":{\"stopping\":true,\"pid\":35468},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}"
+    },
+    "ended": {
+     "code": 0,
+     "ms": 48
+    }
+   },
+   "endedUtc": "2026-12-25T23:45:48.113Z",
+   "run": "resumes"
+  },
+  {
+   "name": "pathb-firefox-2",
+   "startedUtc": "2026-12-25T23:45:49.127Z",
+   "steps": [
+    {
+     "label": "init",
+     "tool": "browserai_init",
+     "ms": 1911,
+     "isError": false,
+     "text": "Session ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn' on every browser tool call. directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn browser: firefox headed: false idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session profile: %USERPROFILE%\\Downl"
+    },
+    {
+     "label": "navigate",
+     "tool": "browser_navigate",
+     "ms": 4648,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:55917/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn\\output\\page-2026-12-25T23-45-55-992Z.yml)"
+    },
+    {
+     "label": "write",
+     "tool": "browser_evaluate",
+     "ms": 830,
+     "isError": false,
+     "text": "### Result \"wrote:sw-ok\""
+    },
+    {
+     "label": "read before",
+     "tool": "browser_evaluate",
+     "ms": 556,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":\\\"cookie-value\\\",\\\"local\\\":\\\"local-value\\\",\\\"session\\\":\\\"session-value\\\",\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "the call without a resume",
+     "tool": "browser_navigate",
+     "ms": 3,
+     "isError": true,
+     "text": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps onl"
+    },
+    {
+     "label": "resume",
+     "tool": "browserai_resume",
+     "ms": 4777,
+     "isError": false,
+     "text": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cook"
+    },
+    {
+     "label": "navigate after",
+     "tool": "browser_navigate",
+     "ms": 205,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:55917/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn\\output\\page-2026-12-25T23-46-11-881Z.yml)"
+    },
+    {
+     "label": "read after",
+     "tool": "browser_evaluate",
+     "ms": 906,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":\\\"cookie-value\\\",\\\"local\\\":\\\"local-value\\\",\\\"session\\\":null,\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "destroy",
+     "tool": "browserai_destroy",
+     "ms": 1438,
+     "isError": false,
+     "text": "Destroyed the session at '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn' (32.3 MiB). Its purpose was: What a session does when its node child is ended under a live background, for re-verification rows 38 and 131. You said it was being destroyed because: The measurement is done."
+    }
+   ],
+   "initMs": 1911,
+   "before": {
+    "cookie": "cookie-value",
+    "local": "local-value",
+    "session": "session-value",
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "processesBefore": {
+    "all": 8,
+    "node": 1
+   },
+   "killed": "killed",
+   "processesAfterKill": 0,
+   "doorMs": 3,
+   "doorIsError": true,
+   "doorText": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps only what it had already written to disk: recent cookie and localStorage writes may be gone, so read a stored value back before you rely on it.",
+   "doorAfterKillMs": 4674,
+   "resumeMs": 4777,
+   "resumeText": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cookie and localStorage writes may be gone, while IndexedDB and CacheStorage survive. Read any stored value back before you rely on it. Nothing that lived only in the old process survived it: anything a previous call left on a page is gone.\nNOTE: this resume started the browser. Firefox had no tabs of this session to reopen, so the browser shows one blank page.\n\nSession ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn' on every browser tool call.\n  directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn\n  browser: firefox\n  headed: false\n  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session\n  profile: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn\\profile\n  output: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-firefox-2-my3n2csn\\output -- every file a tool writes lands here, flat, under whatever name the tool was given. Pass a plain 'filename' such as login.png; an absolute one, or one that climbs out of this directory, is refused by the browser server itself. A name that already exists is ",
+   "navigateMs": 205,
+   "navigateIsError": false,
+   "after": {
+    "cookie": "cookie-value",
+    "local": "local-value",
+    "session": null,
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "stop": {
+    "answer": {
+     "answered": true,
+     "line": "{\"result\":{\"stopping\":true,\"pid\":5196},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}"
+    },
+    "ended": {
+     "code": 0,
+     "ms": 51
+    }
+   },
+   "endedUtc": "2026-12-25T23:46:14.551Z",
+   "run": "resumes"
+  },
+  {
+   "name": "pathb-chromium-1",
+   "startedUtc": "2026-12-26T01:19:10.826Z",
+   "steps": [
+    {
+     "label": "init",
+     "tool": "browserai_init",
+     "ms": 5391,
+     "isError": false,
+     "text": "Session ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f' on every browser tool call. directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f browser: chromium headed: false idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session profile: %USERPROFILE%\\Do"
+    },
+    {
+     "label": "navigate",
+     "tool": "browser_navigate",
+     "ms": 10766,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:52202/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f\\output\\page-2026-12-26T01-19-30-646Z.yml)"
+    },
+    {
+     "label": "write",
+     "tool": "browser_evaluate",
+     "ms": 2411,
+     "isError": false,
+     "text": "### Result \"wrote:sw-ok\""
+    },
+    {
+     "label": "read before",
+     "tool": "browser_evaluate",
+     "ms": 571,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":\\\"cookie-value\\\",\\\"local\\\":\\\"local-value\\\",\\\"session\\\":\\\"session-value\\\",\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "the call without a resume",
+     "tool": "browser_navigate",
+     "ms": 95,
+     "isError": true,
+     "text": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps on"
+    },
+    {
+     "label": "resume",
+     "tool": "browserai_resume",
+     "ms": 30734,
+     "isError": false,
+     "text": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cook"
+    },
+    {
+     "label": "navigate after",
+     "tool": "browser_navigate",
+     "ms": 7163,
+     "isError": false,
+     "text": "### Page - Page URL: http://127.0.0.1:52202/ - Page Title: reverify ### Snapshot r1 - [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f\\output\\page-2026-12-26T01-20-45-642Z.yml)"
+    },
+    {
+     "label": "read after",
+     "tool": "browser_evaluate",
+     "ms": 1058,
+     "isError": false,
+     "text": "### Result \"{\\\"cookie\\\":null,\\\"local\\\":\\\"local-value\\\",\\\"session\\\":\\\"session-value\\\",\\\"idb\\\":\\\"idb-value\\\",\\\"cache\\\":\\\"cache-value\\\",\\\"serviceWorkers\\\":1}\""
+    },
+    {
+     "label": "destroy",
+     "tool": "browserai_destroy",
+     "ms": 8134,
+     "isError": false,
+     "text": "Destroyed the session at '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f' (8.9 MiB). Its purpose was: What a session does when its node child is ended under a live background, for re-verification rows 38 and 131. You said it was being destroyed because: The measurement is done."
+    }
+   ],
+   "initMs": 5391,
+   "before": {
+    "cookie": "cookie-value",
+    "local": "local-value",
+    "session": "session-value",
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "processesBefore": {
+    "all": 11,
+    "node": 1
+   },
+   "killed": "killed",
+   "killedAfterWriteMs": 22058,
+   "processesAfterKill": 0,
+   "doorMs": 95,
+   "doorIsError": true,
+   "doorText": "The browser server for '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f' has ended, so 'browser_navigate' was not forwarded and nothing in the browser changed. Call browserai_resume on that directory to start a new browser server. The session's profile, files and log are on disk, but a browser that ends without a clean close keeps only what it had already written to disk: recent cookie and localStorage writes may be gone, so read a stored value back before you rely on it.",
+   "doorAfterKillMs": 12654,
+   "resumeMs": 30734,
+   "resumeText": "NOTE: the browser server for this session had died, and this resume started a new one with the per-run settings it asked for. The session's directory, profile and log are on disk and unchanged -- but what is on disk is not everything that was written: a browser that did not shut down cleanly had no chance to write it to disk, and measurement says recent cookie and localStorage writes may be gone, while IndexedDB and CacheStorage survive. Read any stored value back before you rely on it. Nothing that lived only in the old process survived it: anything a previous call left on a page is gone.\nNOTE: the first browser call after this starts the browser, and its own session restore reopens the tabs this profile last recorded, if any. Refs from earlier snapshots do not carry over: call browser_tabs and browser_snapshot before you act, because the selected tab may not be the one you left.\n\nSession ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f' on every browser tool call.\n  directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f\n  browser: chromium\n  headed: false\n  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session\n  profile: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f\\profile\n  output: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\pathb-chromium-1-my3qef3f\\output -- every file a tool writes lands here, flat, under whatever name the tool was g",
+   "navigateMs": 7163,
+   "navigateIsError": false,
+   "after": {
+    "cookie": null,
+    "local": "local-value",
+    "session": "session-value",
+    "idb": "idb-value",
+    "cache": "cache-value",
+    "serviceWorkers": 1
+   },
+   "stop": {
+    "answer": {
+     "answered": true,
+     "line": "{\"result\":{\"stopping\":true,\"pid\":110096},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}"
+    },
+    "ended": {
+     "code": 0,
+     "ms": 1001
+    }
+   },
+   "endedUtc": "2026-12-26T01:20:56.623Z",
+   "run": "again"
+  }
+ ]
+}

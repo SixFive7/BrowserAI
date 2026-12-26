@@ -1,0 +1,7 @@
+import json,sys
+j=json.load(open(sys.argv[1],encoding='utf-8')); want=sys.argv[2].split(',')
+for g in j['groups']:
+    for t in g['tests']:
+        for w in want:
+            c,_,m=w.partition('.')
+            if g['className']==c and (not m or t['methodName']==m): print(t['status'],g['className']+'.'+t['displayName'],'%.1f s'%(t['durationMs']/1000),t['startTime'][:19]+'Z')

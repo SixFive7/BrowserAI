@@ -1,0 +1,21 @@
+## Added
+
+- **A headline that says one thing, in bold.** [read more](https://github.com/octocat/Hello-World/blob/v1.0.0/CHANGELOG.md?plain=1#L10-L20)
+- **A second headline.** [read more](https://github.com/octocat/Hello-World/blob/v1.0.0/CHANGELOG.md?plain=1#L21-L30)
+
+## The fold of 2026-09-15
+
+- **A headline over a fold.**
+
+  <details><summary>read more</summary>
+
+  The detail under it has `code` and **bold** text.
+
+  </details>
+- **A headline over a fold without its indent.**
+
+<details><summary>read more</summary>
+
+The control: no indent.
+
+</details>

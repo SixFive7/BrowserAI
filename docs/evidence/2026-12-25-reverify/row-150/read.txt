@@ -1,0 +1,51 @@
+lib/serverRegistry.js at playwright-core 1.67.0-alpha-2026-12-17: 56998 bytes, sha256 30a1501ac66a52c43f34c56b2068b53080169b0936d922ce516824b2ebd05f74
+PWTEST_SERVER_REGISTRY in it: 1, in coreBundle.js: 1
+
+The curve is in curve.log: descriptors planted in a scratch registry, one process per size, list() timed in it, the real directory counted before and after.
+
+list() as shipped (lib/serverRegistry.js):
+  async list() {
+    const dir = this._browsersDir();
+    const guids = await import_fs3.default.promises.readdir(dir).catch(() => []);
+    const statuses = await Promise.all(guids.map(async (guid) => {
+      let descriptor;
+      try {
+        descriptor = JSON.parse(await import_fs3.default.promises.readFile(import_path2.default.join(dir, guid), "utf-8"));
+      } catch {
+        return void 0;
+      }
+      return { guid, descriptor, canConnect: await canConnectTo(descriptor) };
+    }));
+    const result = /* @__PURE__ */ new Map();
+    for (const status of statuses) {
+      if (!status)
+        continue;
+      if (!status.canConnect) {
+        await this.delete(status.guid);
+        continue;
+      }
+      const key = status.descriptor.workspaceDir ?? "";
+      let list = result.get(key);
+      if (!list) {
+        list = [];
+        result.set(key, list);
+      }
+      list.push(status.descriptor);
+    }
+    return result;
+  }
+  async create(browser, endpoint) {
+    const file = import_path2.default.join(this._browsersDir(), browser.guid);
+    await import_fs3.default.promises.mkdir(this._browsersDir(), { recursive: true });
+    const descriptor = {
+      playwrightVersion: packageVersion,
+      playwrightLib: packageRoot,
+      title: endpoint.title,
+      browser,
+      endpoint: endpoint.endpoint,
+      workspaceDir: endpoint.workspaceDir
+    };
+    await import_fs3.default.promises.writeFile(file, JSON.stringify(descriptor, null, 2), "utf-8");
+  }
+  async delete(guid) {
+    const file = import_path2.default.join(this._browsersDir(), guid);

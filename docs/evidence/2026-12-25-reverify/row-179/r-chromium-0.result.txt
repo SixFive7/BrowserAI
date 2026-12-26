@@ -1,0 +1,5 @@
+    594.0	browser	chromium 160.0.8195.19
+   5177.0	round0	kill_to_exit_ms=37.1 gap_ms=0 rebind_attempts=1 rebind_ok_ms_after_exit=259.5 page_reconnected=true reconnect_ms_after_rebind=3191 reconnect_ms_after_exit=3451 link=connected write_after=204
+   8835.5	round1	kill_to_exit_ms=55.8 gap_ms=0 rebind_attempts=1 rebind_ok_ms_after_exit=266.7 page_reconnected=true reconnect_ms_after_rebind=2807 reconnect_ms_after_exit=3074 link=connected write_after=204
+  12383.8	round2	kill_to_exit_ms=23.4 gap_ms=0 rebind_attempts=1 rebind_ok_ms_after_exit=452.2 page_reconnected=true reconnect_ms_after_rebind=2621 reconnect_ms_after_exit=3073 link=connected write_after=204
+  13557.4	done	0

@@ -195,6 +195,11 @@ truncation. The machine held about 40 % more processes than on 2026-08-20 and ot
 were at work on it, so the two readings do not measure a regression; the premise the sweep
 rests on, a cost one process pays once per start, holds. `[MACHINE]`
 
+*Measured again 2026-12-25 @ .NET 11.0.1 and Windows 10.0.26300.10253, by addition
+(previously "24.9-28.6 ms"):* three `--sweep` passes of the published binary from a scratch
+data root, on a machine busy with other work, took 103.1, 69.8 and 66.2 ms over 933-936
+pids of which 782-784 open, with 46 message windows of which 9 titled. `[MACHINE]`
+
 **51 of the 64 message windows are nameless, and one of the 13 named ones is not
 a path.** It is `DeviceMonitorMessageWindow`, owned by a Chromium embedder, and
 the sweep's string guard refuses it before any filesystem call -- **a live example
@@ -799,6 +804,19 @@ name; Firefox's is `parent.lock`. The guard therefore never fires for Firefox, t
 launch proceeds, and Firefox's own lock blocks the juggler handshake until
 Playwright's three-minute launch timeout expires.
 
+**Run again 2026-12-25 @ `playwright-core` 1.67.0-alpha-2026-12-17, Chrome for Testing
+160.0.8195.19 (`chromium-1259`) and Firefox 162.0 (`firefox-1588`): 5,049 ms and
+181,083 ms, and the second headless Firefox shows a message box.** Within nine seconds
+of its launch the second Firefox, with `-headless` on its command line, puts up a
+`#32770` window titled `Firefox` and takes the foreground: *Firefox is already
+running, but is not responding. The old Firefox process must be closed to open a new
+window.*, with one OK button. It was seen in both of two tries, on a desktop of the
+rig's own, and it stood until the launch timed out, with nobody there to press OK. A
+repeat of this measurement belongs on a desktop nobody is looking at. *Corrected the
+same day (previously "The profile is not mentioned anywhere in it"):* the timeout's
+call log quotes the launch command, whose `-profile` argument is the folder; that the
+folder is in use is said nowhere in it.
+
 **This became reachable when this product started offering Firefox**, on
 2026-08-19. [Re-verification row 22](../re-verification.md) covers the Chromium
 half only, and the Firefox half is what the numbers above add.
@@ -1078,6 +1096,13 @@ report windows that do not exist on screen. `[FLOATS]`
 `OleMainThreadWndClass`, 4 `Chrome_MessagePumpWindow`, 2 each of
 `nsAppShell:EventWindowClass`, `IME` and `MozillaHiddenWindowClass`, and 2
 per-profile `Mozilla_firefox-default_<profile>_RemoteWindow`. `[FLOATS]`
+
+> *Added 2026-12-25 @ Firefox 162.0 (`firefox-1588`) and Chrome for Testing
+> 160.0.8195.19 (`chromium-1259`):* over three batches of headless launches on a
+> desktop of their own `chrome.exe` created 30 `Chrome_WidgetWin_1` windows and showed
+> none, and five Firefox starts showed none. **One case breaks it for Firefox**: a
+> headless Firefox started on a profile another Firefox holds shows a message box and
+> takes the foreground, which the section on the lock files above describes.
 
 **`CREATE_NO_WINDOW` really does suppress the console window.** 9
 `ConsoleWindowClass` windows were created by `conhost.exe` and `pwsh.exe` during
@@ -1543,6 +1568,13 @@ free **0.0872 · 0.0891 · 0.0879 ms**, held by a second handle opened `FileShar
 sessions were busy on, so the two readings do not measure a regression; the probe is still a
 fraction of the walk's cheapest reading, and the argument above holds. `[MACHINE]`
 
+*Measured again 2026-12-25 @ .NET 11.0.1 and Windows 10.0.26300.10253, by addition
+(previously "a seventeenth", the walk at 0.6-0.7 ms warm):* free 0.1682, 0.1236 and
+0.1035 ms, held 0.1535, 0.1047 and 0.1675 ms with 2,000 of 2,000 sharing violations a run,
+and the walk of `chromium-1259`, 308 files and 714,490,976 bytes, 3.09 ms cold and 1.61 and
+1.49 ms warm. A probe is about a tenth of the walk, on a machine busy with other work.
+`[MACHINE]`
+
 > ⚠️ **These figures still describe `SessionLock.ProbeLiveness`, and since
 > 2026-08-24 they are no longer the whole of what a listing pays per entry.**
 > `browserai_list` and `browserai_catch_up` go through
@@ -1684,8 +1716,10 @@ elsewhere.
 
 ### 2. The DACL the kernel puts on it names three SIDs and no group
 
-`[STALE]` **A re-measurement is owed as of 2026-09-24**, and the reading below is
-left exactly as taken. That day the IPC review read the DACL of a `Global\` **event**
+*Corrected 2026-12-25 @ Windows 10.0.26300.10253 and .NET 11.0.1 (previously, behind the
+staleness mark, "**A re-measurement is owed as of 2026-09-24**"):* it was taken that day, it stands at the
+end of this section, and it settles the two readings. The reading below is left exactly as
+taken. On 2026-09-24 the IPC review read the DACL of a `Global\` **event**
 created with default security by the same kind of token on this machine, and it
 named a different set: the user, **`BUILTIN\Administrators`** and `SYSTEM`, each with
 `0x1F0003`, and **no logon-session SID**:
@@ -1714,6 +1748,24 @@ and **the creating user** full. There is no ACE for `Everyone`,
 > reads `D:(A;;0x100000;;;WD)`. A group ACE would therefore have been visible;
 > there is not one. `[STABLE]` for the mechanism -- this is the token's default
 > DACL -- and `[MACHINE]` for the exact SIDs.
+
+**Both readings are right, and what started the process decides.** Measured 2026-12-25 on
+Windows 10.0.26300.10253 with .NET 11.0.1, the token's default DACL read beside a
+`Global\` mutex and a `Global\` event, from one non-elevated logon:
+
+```
+started by PowerShell
+  token default  D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+  Global\ mutex  D:(A;;0x1f0001;;;<user>)(A;;0x1f0001;;;SY)(A;;0x120001;;;<logon session>)
+started by Git Bash
+  token default  D:(A;;GA;;;<user>)(A;;GA;;;BA)(A;;GA;;;SY)
+  Global\ mutex  D:(A;;0x1f0001;;;<user>)(A;;0x1f0001;;;BA)(A;;0x1f0001;;;SY)
+```
+
+The event followed the same list each time. Explorer, VS Code and Claude Code carry the
+first default and so does what they start; `bash.exe` of Git for Windows gives its children
+the second. A `Local\` mutex named SYSTEM, the user and the logon session under both. A
+standard second user has no entry in either, so sections 3 and 5 stand.
 
 ### 3. A token with no ACE is refused at the constructor the product uses
 

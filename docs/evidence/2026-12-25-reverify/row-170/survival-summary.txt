@@ -1,0 +1,24 @@
+browser	variant	kill	D	runs	actualD(min-max)	cookieHttpOnly	cookieJs	localStorage40	localStorageKeys	indexedDb	sessionStorage	B_cookie	B_ls40	W0_cookie	W0_ls40	integrityAllOk
+chromium	core	job	0	3	0.019-2.802	0/3	0/3	1/3	0,40	3/3	0/3					3/3
+chromium	core	job	5	3	5.021-5.355	0/3	0/3	3/3	40	3/3	0/3					3/3
+chromium	core	job	29.5	3	29.509-30.128	1/3	1/3	3/3	40	3/3	0/3					3/3
+chromium	core	job	30	2	30.090-30.195	2/2	2/2	2/2	40	2/2	0/2					2/2
+chromium	mcp	eof	1	1	1.142-1.142	1/1	1/1	1/1	40	1/1	0/1					1/1
+chromium	mcp	toolclose	1	2	1.016-1.030	2/2	2/2	2/2	40	2/2	0/2					2/2
+firefox	core	job	0	3	0.063-0.157	1/3	1/3	0/3	0	3/3	0/3					3/3
+firefox	core	job	0.2	2	0.209-0.226	2/2	2/2	0/2	0	2/2	0/2					2/2
+firefox	core	job	0.4	1	0.406-0.406	1/1	1/1	0/1	0	1/1	0/1					1/1
+firefox	core	job	0.6	2	0.614-0.621	2/2	2/2	0/2	0	2/2	0/2					2/2
+firefox	core	job	0.8	1	1.293-1.293	0/1	0/1	0/1	0	1/1	0/1					1/1
+firefox	core	job	1	3	1.026-1.031	3/3	3/3	0/3	0	3/3	0/3					3/3
+firefox	core	job	1.5	3	1.505-1.517	3/3	3/3	0/3	0	3/3	0/3					3/3
+firefox	core	job	2	2	2.008-2.016	2/2	2/2	0/2	0	2/2	0/2					2/2
+firefox	core	job	3	2	3.011-3.016	2/2	2/2	1/2	0,40	2/2	0/2					2/2
+firefox	core	job	5	2	5.028-5.062	2/2	2/2	2/2	40	2/2	0/2					2/2
+firefox	core	job	5.5	1	5.581-5.581	1/1	1/1	1/1	40	1/1	0/1					1/1
+firefox	core	job	29.5	2	29.515-29.525	2/2	2/2	2/2	40	2/2	0/2					2/2
+firefox	core	job	30	2	30.007-30.023	2/2	2/2	2/2	40	2/2	0/2					2/2
+firefox	mcp	eof	1	1	1.156-1.156	1/1	1/1	1/1	40	1/1	0/1					1/1
+firefox	mcp	toolclose	1	2	1.273-1.409	2/2	2/2	2/2	40	2/2	0/2					2/2
+
+successful runs: 43; failed attempts (re-run): 0

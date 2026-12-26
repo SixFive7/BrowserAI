@@ -1,0 +1,13 @@
+# file <scratch>/run/180/out/n2.netlog.json; events 913; span 485 s
+# URLs the network stack was asked for (3 distinct)
+7	first@0.0s	https://accounts.google.com/ListAccounts?...
+1	first@0.0s	http://clients2.google.com/time/1/current?...
+1	first@0.0s	https://www.google.com/async/folae?...
+# host names handed to the resolver (3 distinct)
+1	first@0.0s	http://clients2.google.com
+1	first@0.9s	https://accounts.google.com
+1	first@0.9s	https://www.google.com
+# socket addresses tried (2 distinct)
+12	first@0.0s	TCP_CONNECT_ATTEMPT 127.0.0.1:56523
+7	first@0.0s	UDP_CONNECT [2001:4860:4860::8888]:443
+# requests that ended in an error (0 distinct)

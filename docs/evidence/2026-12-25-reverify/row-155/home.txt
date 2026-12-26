@@ -1,0 +1,34 @@
+== codex mcp list, home missing
+   | WARNING: proceeding, even though we could not create PATH aliases: CODEX_HOME points to "<scratch>\\x155\\t1\\missing", but that path does not exist
+   | Error: failed to resolve CODEX_HOME
+   | 
+   | Caused by:
+   rc 1; home exists after: no
+== codex mcp list --json, home missing
+   | WARNING: proceeding, even though we could not create PATH aliases: CODEX_HOME points to "<scratch>\\x155\\t1\\missing", but that path does not exist
+   | Error: failed to resolve CODEX_HOME
+   | 
+   | Caused by:
+   rc 1; home exists after: no
+== codex mcp get nothere, home missing
+   | WARNING: proceeding, even though we could not create PATH aliases: CODEX_HOME points to "<scratch>\\x155\\t1\\missing", but that path does not exist
+   | Error: failed to resolve CODEX_HOME
+   | 
+   | Caused by:
+   rc 1; home exists after: no
+== codex mcp remove nothere, home missing
+   | WARNING: proceeding, even though we could not create PATH aliases: CODEX_HOME points to "<scratch>\\x155\\t1\\missing", but that path does not exist
+   | Error: failed to resolve CODEX_HOME
+   | 
+   | Caused by:
+   rc 1; home exists after: no
+== codex mcp add probe -- C:\nothing\probe.exe, home missing
+   | WARNING: proceeding, even though we could not create PATH aliases: CODEX_HOME points to "<scratch>\\x155\\t1\\missing", but that path does not exist
+   | Error: failed to resolve CODEX_HOME
+   | 
+   | Caused by:
+   rc 1; home exists after: no
+== codex mcp list, empty home: rc 0; left: tmpd tmp/arg0-windowsd 
+== codex mcp list --json, empty home: rc 0; left: tmpd tmp/arg0-windowsd 
+== codex mcp add probe -- C:\nothing\probe.exe, empty home: rc 0; left: config.tomlf tmpd tmp/arg0-windowsd 
+== codex mcp remove probe, empty home: rc 0; left: tmpd tmp/arg0-windowsd 

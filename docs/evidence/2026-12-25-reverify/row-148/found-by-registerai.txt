@@ -1,0 +1,56 @@
+## as this account's PATH stands
+  "exitCode": 0,
+      "clientPath": "<a starter outside the desktop app>\\codex.exe",
+      "state": "absent",
+## with every folder that holds a codex.exe taken off the PATH
+  "exitCode": 0,
+      "clientPath": "<a starter outside the desktop app>\\codex.exe",
+      "state": "absent",
+
+# where RegisterAI 0.4.0 looks for each client (its own describe, the two search lists)
+      "expandsVariables": [
+        "${NAME}",
+        "${NAME:-default}"
+      ],
+      "config": {
+        "user": "%CLAUDE_CONFIG_DIR%\\.claude.json when that variable is set, else %USERPROFILE%\\.claude.json",
+        "project": "<project>\\.mcp.json"
+      },
+      "search": [
+        "PATH",
+        "%USERPROFILE%\\.local\\bin",
+        "an npm global install, <prefix>\\node_modules\\@anthropic-ai\\claude-code for each PATH folder holding claude.cmd and then %APPDATA%\\npm: bin\\claude.exe, else the claude.exe of the platform package claude-code-win32-x64 or claude-code-win32-arm64 beside or inside it, a file whose product name is Claude Code",
+        "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list, a file whose product name is Claude Code"
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "executable": "codex.exe",
+      "scopes": [
+        "user",
+        "project"
+      ],
+      "writes": "client-command",
+      "reads": "client-command",
+      "expandsVariables": [],
+      "config": {
+        "user": "%CODEX_HOME%\\config.toml when that variable is set, else %USERPROFILE%\\.codex\\config.toml",
+        "project": "<project>\\.codex\\config.toml"
+      },
+      "search": [
+        "PATH",
+        "%USERPROFILE%\\.local\\bin",
+        "the Codex desktop app's manifest, %LOCALAPPDATA%\\OpenAI\\Codex\\chrome-native-hosts-v2.json",
+        "an npm global install, %APPDATA%\\npm\\node_modules\\@openai\\codex"
+      ]
+    }
+  ],
+  "states": [
+    {
+      "name": "absent",
+
+# the desktop app's manifest, %LOCALAPPDATA%\OpenAI\Codex\chrome-native-hosts-v2.json, read 2026-12-25
+written 2026-11-12; appVersion 26.1002.52244; codexCliPath %USERPROFILE%\.codex\plugins\.plugin-appserver\codex.exe
+that codex.exe: 371,731,248 bytes, written 2026-11-05, codex-cli 0.166.0-alpha.6 in the runs of 2026-11-17 and 2026-12-21 (kb/mcp/protocol.md); not started today
+the running app: package OpenAI.Codex 26.1218.6710.0, app\resources\codex.exe, codex-cli 0.180.0-alpha.5.1

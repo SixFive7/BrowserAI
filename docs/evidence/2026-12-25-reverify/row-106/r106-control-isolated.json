@@ -1,0 +1,26 @@
+{
+  "arm": "r106-control-isolated",
+  "startedUtc": "2026-12-25T22:52:56.026Z",
+  "seconds": 12.5,
+  "args": [
+    "--isolated",
+    "--storage-state",
+    "state.json"
+  ],
+  "navIsError": false,
+  "cookieTheServerSaw": [
+    "rc_state=from-the-state-file"
+  ],
+  "page": "{\\\"cookie\\\":\\\"rc_state=from-the-state-file\\\",\\\"rc_key\\\":\\\"from-the-state-file\\\"}",
+  "stderrBytes": 0,
+  "stderr": "",
+  "done": {
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "exitMs": 5279,
+    "stillAliveAtExit": []
+  },
+  "fallbackFolder": "absent"
+}

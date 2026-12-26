@@ -1,0 +1,10 @@
+The gate that ran both arms at @playwright/mcp 0.0.88:
+79f23a48 2026-12-25T17:22:30+01:00 README: 1553 tests from the two-shell gate on d9660354, none red and none skipped
+1553 executed test cases -- measured from the **two-shell gate** of 2026-12-25 at `d9660354`, after the move to `@playwright/mcp` 0.0.88, the maintainer's 218, 229 to 232 and 235, beside the installed BrowserAI 2.0.0, whose background was checked before and after each half: one full `dotnet test` run from PowerShell forcing `C:\` at 11m 42.5s and one from Git Bash forcing `c:\` at 11m 49.3s, each 1553 of 1553 with **none red** and none skipped, both `FULL RUN`, both publish-`FRESH` with the binary and the tree both at 2.0.1-alpha.0.176, both with every capability `PRESENT`, both `windows` rows and both `firefox safe mode` rows `CLEAN`, and the clearance clean after both, each run at the normal priority the drivers start it at, with the machine's commit charge at 47.6 to 48.1 % of its limit. **A PowerShell half earlier that day at `48671d9f` was red in one case of 1553**, `JobContainmentTests.ThePowerShellOfTheGateDriversAndEverythingItStartsAreContained(start-process)`, a race in the suite's own launcher that the [hazard index](HAZARDS.md#hazard-index) has the row of, and the gate was run again whole after the fix. (*previously* 1510, from the **two-shell gate** of 2026-11-18 at `
+
+The two arms in the tree at 79f23a48:
+tests/BrowserAI.Tests/FirefoxSessionTests.cs:163:    public async Task AFirefoxSessionRunsFromInitThroughAnArtifactToDestroy()
+tests/BrowserAI.Tests/FirefoxSessionTests.cs:369:    public async Task AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole()
+
+The action timeout in the shipped CLI help (upstream-snapshots/cli-help.txt):
+  --timeout-action <timeout>            specify action timeout in milliseconds,

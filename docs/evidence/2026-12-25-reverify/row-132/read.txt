@@ -1,0 +1,126 @@
+ilspycmd 11.3.0.10298 -t ModelContextProtocol.McpSessionHandler over modelcontextprotocol.core/2.5.0/lib/net11.0/ModelContextProtocol.Core.dll
+sha256 of the dll: e6bba9530ae24b9e727fcf8b707aa45c342b95f653be4cd58e7d99e6a514be75
+
+== ProcessMessagesCoreAsync, its finally (lines 505 to 540 of the decompiled type)
+					LogEndpointMessageProcessingCanceled(EndpointName);
+				}
+			}
+			finally
+			{
+				if (Interlocked.Decrement(ref inFlightCount) != 0)
+				{
+					await subscriptionsCts.CancelAsync().ConfigureAwait(continueOnCapturedContext: false);
+					await allHandlersCompleted.Task.ConfigureAwait(continueOnCapturedContext: false);
+				}
+				Task completion = _transport.MessageReader.Completion;
+				object ex3;
+				if (completion != null && completion.IsCompleted && completion.IsFaulted)
+				{
+					Exception ex2 = completion.Exception?.InnerException;
+					if (ex2 != null)
+					{
+						ex3 = ex2;
+						goto IL_042b;
+					}
+				}
+				ex3 = new IOException("The server shut down unexpectedly.");
+				goto IL_042b;
+				IL_042b:
+				Exception exception = (Exception)ex3;
+				foreach (KeyValuePair<RequestId, TaskCompletionSource<JsonRpcMessage>> pendingRequest in _pendingRequests)
+				{
+					pendingRequest.Value.TrySetException(exception);
+				}
+			}
+		}
+		finally
+		{
+			if (subscriptionsCts != null)
+			{
+				((IDisposable)subscriptionsCts).Dispose();
+
+== SendRequestAsync (lines 779 to 860)
+	public async Task<JsonRpcResponse> SendRequestAsync(JsonRpcRequest request, CancellationToken cancellationToken)
+	{
+		Throw.IfNull(request, "request");
+		cancellationToken.ThrowIfCancellationRequested();
+		Histogram<double> durationMetric = (_isServer ? s_serverOperationDuration : s_clientOperationDuration);
+		string method = request.Method;
+		long? startingTimestamp = (durationMetric.Enabled ? new long?(Stopwatch.GetTimestamp()) : ((long?)null));
+		Activity activity = null;
+		bool usingOuterActivity = false;
+		string target = null;
+		if (Diagnostics.ShouldInstrumentMessage(request))
+		{
+			target = ExtractTargetFromMessage(request, method);
+			if (method == "tools/call" && Diagnostics.TryGetOuterToolExecutionActivity(out Activity activity2))
+			{
+				activity = activity2;
+				usingOuterActivity = true;
+			}
+			else
+			{
+				activity = Diagnostics.ActivitySource.StartActivity(CreateActivityName(method, target), ActivityKind.Client);
+			}
+		}
+		if (request.Id.Id == null)
+		{
+			request = request.WithId(new RequestId(Interlocked.Increment(ref _lastRequestId)));
+		}
+		_propagator.InjectActivityContext(activity, request);
+		TagList tags = default;
+		bool addTags = (activity != null && activity.IsAllDataRequested) || startingTimestamp.HasValue;
+		TaskCompletionSource<JsonRpcMessage> tcs = new TaskCompletionSource<JsonRpcMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+		_pendingRequests[request.Id] = tcs;
+		try
+		{
+			if (addTags)
+			{
+				AddTags(ref tags, activity, request, method, target);
+			}
+			await SendToRelatedTransportAsync(request, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+			LogRequestSentAwaitingResponse(EndpointName, request.Method, request.Id);
+			Task<JsonRpcMessage> task = tcs.Task.WaitAsync(cancellationToken);
+			JsonRpcMessage jsonRpcMessage;
+			using ((method != "initialize") ? RegisterCancellation(cancellationToken, request) : default(CancellationTokenRegistration))
+			{
+				jsonRpcMessage = await task.ConfigureAwait(continueOnCapturedContext: false);
+			}
+			if (jsonRpcMessage is JsonRpcError jsonRpcError)
+			{
+				LogSendingRequestFailed(EndpointName, request.Method, jsonRpcError.Error.Message, jsonRpcError.Error.Code);
+				throw CreateRemoteProtocolException(jsonRpcError);
+			}
+			if (jsonRpcMessage is JsonRpcResponse jsonRpcResponse)
+			{
+				if (addTags)
+				{
+					AddResponseTags(ref tags, activity, jsonRpcResponse.Result, method);
+				}
+				if (_logger.IsEnabled(LogLevel.Trace))
+				{
+					LogRequestResponseReceivedSensitive(EndpointName, request.Method, jsonRpcResponse.Result?.ToJsonString() ?? "null");
+				}
+				else
+				{
+					LogRequestResponseReceived(EndpointName, request.Method);
+				}
+				return jsonRpcResponse;
+			}
+			LogSendingRequestInvalidResponseType(EndpointName, request.Method);
+			throw new McpException("Invalid response type");
+		}
+		catch (Exception e) when (addTags)
+		{
+			AddExceptionTags(ref tags, activity, e);
+			throw;
+		}
+		finally
+		{
+			_pendingRequests.TryRemove(request.Id, out TaskCompletionSource<JsonRpcMessage> _);
+			FinalizeDiagnostics(activity, startingTimestamp, durationMetric, ref tags, !usingOuterActivity);
+		}
+	}
+
+
+== source at the tags: git diff v2.2.0 v2.5.0 -- McpSessionHandler.cs, the finally block: one line added, 'await subscriptionsCts.CancelAsync()' before the await of allHandlersCompleted that 2.2.0 already had

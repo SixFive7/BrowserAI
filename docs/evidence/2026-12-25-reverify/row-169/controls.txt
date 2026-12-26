@@ -1,0 +1,52 @@
+# the probe record's 15 controls, driven by a fake client, three times: 22:44Z, 23:23Z (all) and 23:38Z (the six with taskkill, ended after two). The server waits 15 s after the end of its input where taskkill is the thing under test; self-exit (77) there means that taskkill had not ended it within those 15 s
+# run, delay, end of input seen, outcome
+== a-ctl
+run	delay_ms	eof_seen	server_outcome
+K-close-r1	1000	yes	self-exit (77)
+K-close-r2	1000	yes	self-exit (77)
+K-close-r3	1000	yes	self-exit (77)
+K-exitself-r1	3000	yes	self-exit (77)
+K-exitself-r2	3000	yes	self-exit (77)
+K-exitself-r3	3000	yes	self-exit (77)
+K-taskkill-r1	15000	NO	KILLED code 1
+K-taskkill-r2	15000	NO	KILLED code 1
+K-taskkill-r3	15000	yes	self-exit (77)
+K-terminate-r1	15000	NO	KILLED code 1
+K-terminate-r2	15000	NO	KILLED code 1
+K-terminate-r3	15000	NO	KILLED code 1
+K-tkclose-r1	15000	yes	self-exit (77)
+K-tkclose-r2	15000	yes	KILLED code 1
+K-tkclose-r3	15000	yes	self-exit (77)
+== a-ctl2
+run	delay_ms	eof_seen	server_outcome
+K-close-r1	1000	yes	self-exit (77)
+K-close-r2	1000	yes	self-exit (77)
+K-close-r3	1000	yes	self-exit (77)
+K-exitself-r1	3000	yes	self-exit (77)
+K-exitself-r2	3000	yes	self-exit (77)
+K-exitself-r3	3000	yes	self-exit (77)
+K-taskkill-r1	15000	yes	self-exit (77)
+K-taskkill-r2	15000	yes	self-exit (77)
+K-taskkill-r3	15000	yes	self-exit (77)
+K-terminate-r1	15000	NO	KILLED code 1
+K-terminate-r2	15000	NO	KILLED code 1
+K-terminate-r3	15000	NO	KILLED code 1
+K-tkclose-r1	15000	yes	self-exit (77)
+K-tkclose-r2	15000	yes	self-exit (77)
+K-tkclose-r3	15000	yes	self-exit (77)
+
+# how long taskkill.exe /PID <server> /T /F itself took
+controls K-taskkill-r1 started 22:45:04 ended 22:45:26 code=0
+controls K-taskkill-r2 started 22:45:55 ended 22:46:12 code=0
+controls K-taskkill-r3 started 22:47:51 ended  
+controls K-tkclose-r1 started 22:44:47 ended 22:45:02 code=128
+controls K-tkclose-r2 started 22:45:39 ended 22:45:54 code=0
+controls K-tkclose-r3 started 22:46:23 ended  
+controls2 K-taskkill-r1 started 23:24:30 ended 23:29:28 code=128
+controls2 K-taskkill-r2 started 23:27:33 ended  
+controls2 K-taskkill-r3 started 23:30:38 ended  
+controls2 K-tkclose-r1 started 23:23:07 ended 23:27:50 code=128
+controls2 K-tkclose-r2 started 23:26:07 ended 23:31:03 code=128
+controls2 K-tkclose-r3 started 23:29:12 ended  
+controls3 K-taskkill-r1 started 23:40:06 ended 23:40:26 code=143
+controls3 K-tkclose-r1 started 23:38:40 ended 23:40:23 code=128

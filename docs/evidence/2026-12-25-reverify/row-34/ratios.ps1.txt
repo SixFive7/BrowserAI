@@ -1,0 +1,8 @@
+# 2026-12-26: row 34 through the published BrowserAI.exe, hidden, in one job; the free commit is read once first.
+param([string]$Name = 'ratios', [int]$Rounds = 6, [int]$Idle = 0, [int]$Timeout = 280)
+$ErrorActionPreference = 'Stop'
+$P = '<scratch>\out\P'; $W = '<worktree>'
+foreach ($i in 1..2) { $os = Get-CimInstance Win32_OperatingSystem; $free = [math]::Round($os.FreeVirtualMemory / 1MB, 1); "free commit $free GB"; if ($free -ge 10) { break }; if ($i -eq 2) { 'too little memory, given back'; exit 75 }; Start-Sleep 100 }
+. "$P\rigs\regkeep.ps1"; $before = Read-Keys; $out = "$P\work\pub\runs\$Name"; New-Item -ItemType Directory -Force $out | Out-Null
+try { & "$P\rigs\Run-InJob.ps1" -Exe "$W\payload\node\node.exe" -Arguments @("$P\work\pub\rig\ratios.mjs", "rounds=$Rounds", "idle=$Idle", "out=$out") -OutDir $out -NoGate -TimeoutSeconds $Timeout }
+finally { Restore-Keys $before $Name "$out\registry.txt" }

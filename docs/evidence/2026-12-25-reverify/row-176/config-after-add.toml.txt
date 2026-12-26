@@ -1,0 +1,63 @@
+=== 00-seed
+# my codex config -- hand-edited, keep these comments
+model = "gpt-5.5"   # the model I use
+approval_policy = "on-request"
+
+[projects.'C:\work\demo']
+trust_level = "trusted"
+
+# a server I added by hand
+[mcp_servers.other]
+command = 'C:\Tools\other\other-mcp.exe'   # literal string on purpose
+args = ["--flag"]
+startup_timeout_sec = 20
+
+[mcp_servers.other.env]
+FOO = "bar"
+# project codex config, committed by the team
+[mcp_servers.teammate]
+command = "npx"
+args = ["-y", "@example/teammate-mcp"]
+=== 11-codex-add-user
+# my codex config -- hand-edited, keep these comments
+model = "gpt-5.5"   # the model I use
+approval_policy = "on-request"
+
+[projects.'C:\work\demo']
+trust_level = "trusted"
+
+# a server I added by hand
+[mcp_servers.other]
+command = 'C:\Tools\other\other-mcp.exe'   # literal string on purpose
+args = ["--flag"]
+startup_timeout_sec = 20
+
+[mcp_servers.other.env]
+FOO = "bar"
+
+[mcp_servers.browserai]
+command = '''<scratch>\x176\a\sandbox\t1\Zo<U+00EB> O'Brien\AppData\Local\BrowserAI.app\current\BrowserAI.Server.exe'''
+# project codex config, committed by the team
+[mcp_servers.teammate]
+command = "npx"
+args = ["-y", "@example/teammate-mcp"]
+=== 15-codex-remove-user
+# my codex config -- hand-edited, keep these comments
+model = "gpt-5.5"   # the model I use
+approval_policy = "on-request"
+
+[projects.'C:\work\demo']
+trust_level = "trusted"
+
+# a server I added by hand
+[mcp_servers.other]
+command = 'C:\Tools\other\other-mcp.exe'   # literal string on purpose
+args = ["--flag"]
+startup_timeout_sec = 20
+
+[mcp_servers.other.env]
+FOO = "bar"
+# project codex config, committed by the team
+[mcp_servers.teammate]
+command = "npx"
+args = ["-y", "@example/teammate-mcp"]

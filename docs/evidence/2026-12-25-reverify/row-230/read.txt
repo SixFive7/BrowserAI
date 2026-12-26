@@ -1,0 +1,102 @@
+Row 230, read 2026-12-25 at the tag 1.2.161 and at develop, 661998d9 of 2026-12-23.
+
+$ git grep -n run_hook 1.2.161 -- src
+1.2.161:src/bins/src/commands/apply_windows_impl.rs:153:            crate::windows::run_hook(old_locator, constants::HOOK_CLI_OBSOLETE, 15);
+1.2.161:src/bins/src/commands/apply_windows_impl.rs:219:            crate::windows::run_hook(&new_locator, constants::HOOK_CLI_UPDATED, 15);
+1.2.161:src/bins/src/commands/install.rs:245:    if !windows::run_hook(locator, constants::HOOK_CLI_INSTALL, 30) {
+1.2.161:src/bins/src/commands/uninstall.rs:24:    windows::run_hook(locator, constants::HOOK_CLI_UNINSTALL, 60);
+1.2.161:src/bins/src/windows/util.rs:19:pub fn run_hook(locator: &VelopackLocator, hook_name: &str, timeout_secs: u64) -> bool {
+1.2.161:src/lib-cpp/src/lib.rs:630:    if let Some(hook) = &app_options.firstrun_hook {
+1.2.161:src/lib-cpp/src/lib.rs:740:        opt.firstrun_hook = cb_first_run;
+1.2.161:src/lib-cpp/src/statics.rs:16:    pub firstrun_hook: vpkc_hook_callback_t,
+1.2.161:src/lib-python/src/app.rs:14:    firstrun_hook: Option<Py<PyAny>>,
+1.2.161:src/lib-python/src/app.rs:31:            firstrun_hook: None,
+1.2.161:src/lib-python/src/app.rs:52:        slf.firstrun_hook = Some(callback);
+1.2.161:src/lib-python/src/app.rs:97:        if let Some(ref hook) = self.firstrun_hook {
+1.2.161:src/lib-rust/src/app.rs:19:    firstrun_hook: Option<Box<dyn FnOnce(Version) + 'a>>,
+1.2.161:src/lib-rust/src/app.rs:36:            firstrun_hook: None,
+1.2.161:src/lib-rust/src/app.rs:73:        self.firstrun_hook = Some(Box::new(hook));
+1.2.161:src/lib-rust/src/app.rs:197:            Self::call_hook(&mut self.firstrun_hook, &my_version);
+1.2.161:src/wix-dll/src/lib.rs:153:fn run_hook_deferred(h_install: MSIHANDLE, hook_name: &str, timeout_secs: u64) -> c_uint {
+1.2.161:src/wix-dll/src/lib.rs:256:    run_hook_deferred(h_install, "--veloapp-install", 30)
+1.2.161:src/wix-dll/src/lib.rs:261:    run_hook_deferred(h_install, "--veloapp-uninstall", 60)
+
+$ git grep -n run_hook 661998d9 -- src
+661998d9:src/bins/src/commands/apply_windows_impl.rs:164:            crate::windows::run_hook(old_locator, constants::HOOK_CLI_OBSOLETE, 15);
+661998d9:src/bins/src/commands/apply_windows_impl.rs:186:            crate::windows::run_hook(&new_locator, constants::HOOK_CLI_UPDATED, 15);
+661998d9:src/bins/src/commands/install.rs:246:    if !windows::run_hook(locator, constants::HOOK_CLI_INSTALL, 30) {
+661998d9:src/bins/src/commands/uninstall.rs:24:    windows::run_hook(locator, constants::HOOK_CLI_UNINSTALL, 60);
+661998d9:src/bins/src/windows/util.rs:19:pub fn run_hook(locator: &VelopackLocator, hook_name: &str, timeout_secs: u64) -> bool {
+661998d9:src/lib-cpp/src/lib.rs:668:    if let Some(hook) = &app_options.firstrun_hook {
+661998d9:src/lib-cpp/src/lib.rs:778:        opt.firstrun_hook = cb_first_run;
+661998d9:src/lib-cpp/src/statics.rs:16:    pub firstrun_hook: vpkc_hook_callback_t,
+661998d9:src/lib-python/src/app.rs:14:    firstrun_hook: Option<Py<PyAny>>,
+661998d9:src/lib-python/src/app.rs:31:            firstrun_hook: None,
+661998d9:src/lib-python/src/app.rs:52:        slf.firstrun_hook = Some(callback);
+661998d9:src/lib-python/src/app.rs:97:        if let Some(ref hook) = self.firstrun_hook {
+661998d9:src/lib-rust/src/app.rs:19:    firstrun_hook: Option<Box<dyn FnOnce(Version) + 'a>>,
+661998d9:src/lib-rust/src/app.rs:36:            firstrun_hook: None,
+661998d9:src/lib-rust/src/app.rs:73:        self.firstrun_hook = Some(Box::new(hook));
+661998d9:src/lib-rust/src/app.rs:197:            Self::call_hook(&mut self.firstrun_hook, &my_version);
+661998d9:src/wix-dll/src/lib.rs:296:fn run_hook_deferred(h_install: MSIHANDLE, hook_name: &str, timeout_secs: u64) -> c_uint {
+661998d9:src/wix-dll/src/lib.rs:399:    run_hook_deferred(h_install, "--veloapp-install", 30)
+661998d9:src/wix-dll/src/lib.rs:406:    run_hook_deferred(h_install, "--veloapp-updated", 15)
+661998d9:src/wix-dll/src/lib.rs:411:    run_hook_deferred(h_install, "--veloapp-uninstall", 60)
+
+$ git show 1.2.161:src/bins/src/windows/util.rs          lines 19 to 57
+   19  pub fn run_hook(locator: &VelopackLocator, hook_name: &str, timeout_secs: u64) -> bool {
+   20      let sw = simple_stopwatch::Stopwatch::start_new();
+   21      let root_dir = locator.get_root_dir();
+   22      let current_path = locator.get_current_bin_dir();
+   23      let main_exe_path = locator.get_main_exe_path();
+   24      let ver_string = locator.get_manifest_version_full_string();
+   25      let args: Vec<OsString> = vec![hook_name.into(), ver_string.into()];
+   26      let mut success = false;
+   27  
+   28      info!("Running {} hook...", hook_name);
+   29      let cmd = process::run_process(main_exe_path, args, Some(current_path), false, None);
+   30  
+   31      if let Err(e) = cmd {
+   32          warn!("Failed to start hook {}: {}", hook_name, e);
+   33          return false;
+   34      }
+   35  
+   36      let cmd = cmd.unwrap();
+   37  
+   38      match process::wait_for_process_to_exit(&cmd, Some(Duration::from_secs(timeout_secs))) {
+   39          Ok(WaitResult::NoWaitRequired) => {
+   40              warn!("Was unable to wait for hook (it may have exited too quickly).");
+   41          }
+   42          Ok(WaitResult::ExitCode(code)) => {
+   43              if code == 0 {
+   44                  info!("Hook executed successfully (took {}ms)", sw.ms());
+   45                  success = true;
+   46              } else {
+   47                  warn!("Hook exited with non-zero exit code: {}", code);
+   48              }
+   49          }
+   50          Ok(WaitResult::WaitTimeout) => {
+   51              let _ = process::kill_process(&cmd);
+   52              error!("Process timed out after {}s and was killed.", timeout_secs);
+   53          }
+   54          Err(e) => {
+   55              error!("Error waiting for process to finish: {}", e);
+   56          }
+   57      }
+
+$ git grep -n -E "HOOK_CLI_|timeout" 661998d9 -- src/wix-dll
+661998d9:src/wix-dll/src/lib.rs:296:fn run_hook_deferred(h_install: MSIHANDLE, hook_name: &str, timeout_secs: u64) -> c_uint {
+661998d9:src/wix-dll/src/lib.rs:327:            Ok(handle) => match process::wait_for_process_to_exit(&handle, Some(Duration::from_secs(timeout_secs))) {
+661998d9:src/wix-dll/src/lib.rs:336:                    show_debug_message(hook_name, format!("Hook timed out after {}s and was killed", timeout_secs));
+661998d9:src/wix-dll/src/lib.rs:399:    run_hook_deferred(h_install, "--veloapp-install", 30)
+661998d9:src/wix-dll/src/lib.rs:406:    run_hook_deferred(h_install, "--veloapp-updated", 15)
+661998d9:src/wix-dll/src/lib.rs:411:    run_hook_deferred(h_install, "--veloapp-uninstall", 60)
+
+-- GitHub, read 2026-12-25: velopack/velopack#303 "Responsive Hooks" open, 5 comments, last updated 2025-08-21; the newest release is 1.2.161, published 2026-09-29.
+
+-- the product constants
+src/BrowserAI.Core/ProcessBounds.cs:160:    public static TimeSpan VelopackInstallHookLimit { get; } = TimeSpan.FromSeconds(30);
+src/BrowserAI.Core/ProcessBounds.cs:166:    public static TimeSpan VelopackUpdateHookLimit { get; } = TimeSpan.FromSeconds(15);
+src/BrowserAI.Core/ProcessBounds.cs:172:    public static TimeSpan VelopackUninstallHookLimit { get; } = TimeSpan.FromSeconds(60);
+src/BrowserAI.Core/Registration/McpRegistrar.cs:186:        var left = ProcessBounds.VelopackUninstallHookLimit - elapsed - ProcessBounds.ScheduledTasksCallBound - ProcessBounds.HookMargin;
+tests/BrowserAI.Tests/RegistrationBudgetTests.cs:293:    public async Task EveryHooksLongestPathFitsVelopacksLimitWithTheMargin()

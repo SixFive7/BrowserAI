@@ -1,0 +1,84 @@
+83: @playwright/mcp 0.0.83, playwright-core 1.64.0-alpha-1790635538000, coreBundle.js sha256 cd6730be1bbcff00771a0fc1390f200306d28428ce68e305420ca623cb39cdeb
+85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+85 line 68343
+    SessionLog = class _SessionLog {
+      constructor(sessionFolder, cwd) {
+        this._sessionFileQueue = Promise.resolve();
+        this._folder = sessionFolder;
+        this._file = import_path47.default.join(this._folder, "session.md");
+        this._cwd = cwd;
+      }
+      static async create(config, cwd) {
+        const sessionFolder = await outputFile({ config, cwd }, `session-${Date.now()}`, { origin: "code" });
+        await import_fs53.default.promises.mkdir(sessionFolder, { recursive: true });
+        console.error(`Session: ${sessionFolder}`);
+        return new _SessionLog(sessionFolder, cwd);
+      }
+      logResponse(toolName, toolArgs, responseObject) {
+        const parsed = { ...parseResponse(responseObject, this._cwd), text: void 0 };
+        const lines = [""];
+        lines.push(
+          `### Tool call: ${toolName}`,
+          `- Args`,
+          "```json",
+          JSON.stringify(toolArgs, null, 2),
+          "```"
+        );
+        if (parsed) {
+          lines.push(`- Result`);
+          lines.push("```json");
+          lines.push(JSON.stringify(parsed, null, 2));
+          lines.push("```");
+        }
+        lines.push("");
+        this._sessionFileQueue = this._sessionFileQueue.then(() => import_fs53.default.promises.appendFile(this._file, lines.join("\n"))).catch((e) => debug9("pw:tools:error")(e));
+      }
+    };
+88 line 69675
+    SessionLog = class _SessionLog {
+      constructor(sessionFolder, cwd) {
+        this._sessionFileQueue = Promise.resolve();
+        this._folder = sessionFolder;
+        this._file = import_path53.default.join(this._folder, "session.md");
+        this._cwd = cwd;
+      }
+      static async create(config, cwd, clientId) {
+        const sessionFolder = await outputFile({ config, cwd, clientId }, `session-${Date.now()}`, { origin: "code" });
+        await import_fs55.default.promises.mkdir(sessionFolder, { recursive: true });
+        console.error(`Session: ${sessionFolder}`);
+        return new _SessionLog(sessionFolder, cwd);
+      }
+      logResponse(toolName, toolArgs, responseObject) {
+        const parsed = { ...parseResponse(responseObject, this._cwd), text: void 0 };
+        const lines = [""];
+        lines.push(
+          `### Tool call: ${toolName}`,
+          `- Args`,
+          "```json",
+          JSON.stringify(toolArgs, null, 2),
+          "```"
+        );
+        if (parsed) {
+          lines.push(`- Result`);
+          lines.push("```json");
+          lines.push(JSON.stringify(parsed, null, 2));
+          lines.push("```");
+        }
+        lines.push("");
+        this._sessionFileQueue = this._sessionFileQueue.then(() => import_fs55.default.promises.appendFile(this._file, lines.join("\n"))).catch((e) => debug9("pw:tools:error")(e));
+      }
+    };
+async function outputFile(options, fileName, flags) {
+  const resolvedFile = import_path51.default.resolve(outputDir(options), fileName);
+  await checkFile(options, resolvedFile, flags);
+  await gitIgnoreDefaultOutputDir(options);
+  await import_fs53.default.promises.mkdir(import_path51.default.dirname(resolvedFile), { recursive: true });
+  debug7("pw:mcp:file")(resolvedFile);
+  return resolvedFile;
+}
+function outputDir(options) {
+  const dir = baseOutputDir(options);
+  return options.clientId ? import_path51.default.join(dir, options.clientId) : dir;
+}

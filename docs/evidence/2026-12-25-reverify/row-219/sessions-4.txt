@@ -1,0 +1,63 @@
+usage rig at 2026-12-26T03:33:12.0253147+00:00: 4 session(s), 1000 readings, paced 20 s
+chrome: <scratch>/run/103/browsers/chromium-1259/chrome-win64/chrome.exe
+processors: 32
+session 0: chrome pid 88636
+session 1: chrome pid 140216
+session 2: chrome pid 73764
+session 3: chrome pid 106476
+session 0: 11 processes in its job, CPU so far 2.859 s
+   88636 chrome.exe   ws   125.2 MB  private ws    31.0 MB  shared ws    94.2 MB  shared commit    88.6 MB
+   88620 chrome.exe   ws    12.6 MB  private ws     1.9 MB  shared ws    10.6 MB  shared commit    13.4 MB
+   86180 chrome.exe   ws    11.6 MB  private ws     1.8 MB  shared ws     9.9 MB  shared commit    13.3 MB
+   89900 chrome.exe   ws    82.1 MB  private ws    26.2 MB  shared ws    56.0 MB  shared commit    22.4 MB
+  101704 chrome.exe   ws    19.6 MB  private ws     3.7 MB  shared ws    15.9 MB  shared commit     1.0 MB
+   89352 chrome.exe   ws    85.0 MB  private ws    33.9 MB  shared ws    51.1 MB  shared commit     5.3 MB
+   86860 chrome.exe   ws    30.9 MB  private ws     7.8 MB  shared ws    23.1 MB  shared commit     1.3 MB
+   66168 chrome.exe   ws    43.8 MB  private ws     9.7 MB  shared ws    34.1 MB  shared commit     2.5 MB
+   77908 chrome.exe   ws    40.5 MB  private ws     9.0 MB  shared ws    31.6 MB  shared commit    13.5 MB
+   90160 chrome.exe   ws    38.9 MB  private ws    10.9 MB  shared ws    28.1 MB  shared commit     1.6 MB
+   17024 chrome.exe   ws    44.0 MB  private ws    14.7 MB  shared ws    29.3 MB  shared commit     1.6 MB
+session 1: 11 processes in its job, CPU so far 4.500 s
+  140216 chrome.exe   ws   133.2 MB  private ws    36.2 MB  shared ws    97.0 MB  shared commit    23.0 MB
+   49192 chrome.exe   ws    12.5 MB  private ws     1.9 MB  shared ws    10.6 MB  shared commit    13.4 MB
+  117600 chrome.exe   ws    11.6 MB  private ws     1.7 MB  shared ws     9.8 MB  shared commit    13.3 MB
+   85480 chrome.exe   ws    86.4 MB  private ws    25.8 MB  shared ws    60.7 MB  shared commit    22.5 MB
+   14376 chrome.exe   ws    19.7 MB  private ws     3.8 MB  shared ws    15.9 MB  shared commit     1.0 MB
+  131676 chrome.exe   ws    98.3 MB  private ws    44.4 MB  shared ws    53.9 MB  shared commit     8.1 MB
+   25228 chrome.exe   ws    30.9 MB  private ws     7.8 MB  shared ws    23.2 MB  shared commit     1.6 MB
+  107648 chrome.exe   ws    43.8 MB  private ws     9.7 MB  shared ws    34.1 MB  shared commit     2.3 MB
+   68712 chrome.exe   ws    40.4 MB  private ws     8.6 MB  shared ws    31.7 MB  shared commit    13.5 MB
+  142224 chrome.exe   ws    41.6 MB  private ws    13.5 MB  shared ws    28.0 MB  shared commit     1.5 MB
+   46704 chrome.exe   ws    43.8 MB  private ws    14.6 MB  shared ws    29.2 MB  shared commit     1.5 MB
+session 2: 10 processes in its job, CPU so far 4.125 s
+   73764 chrome.exe   ws   133.0 MB  private ws    36.2 MB  shared ws    96.8 MB  shared commit    20.8 MB
+  104020 chrome.exe   ws    11.7 MB  private ws     1.8 MB  shared ws     9.9 MB  shared commit    13.4 MB
+  114048 chrome.exe   ws    84.6 MB  private ws    25.2 MB  shared ws    59.4 MB  shared commit    22.7 MB
+   89716 chrome.exe   ws    19.6 MB  private ws     3.6 MB  shared ws    15.9 MB  shared commit     1.0 MB
+  105976 chrome.exe   ws    94.7 MB  private ws    40.8 MB  shared ws    53.9 MB  shared commit     8.2 MB
+  118904 chrome.exe   ws    31.0 MB  private ws     7.9 MB  shared ws    23.2 MB  shared commit     1.4 MB
+  126636 chrome.exe   ws    46.4 MB  private ws    12.3 MB  shared ws    34.1 MB  shared commit     2.3 MB
+  114400 chrome.exe   ws    40.4 MB  private ws     8.5 MB  shared ws    31.8 MB  shared commit    13.5 MB
+   80336 chrome.exe   ws    41.5 MB  private ws    13.4 MB  shared ws    28.0 MB  shared commit     1.5 MB
+  129904 chrome.exe   ws    41.3 MB  private ws    12.0 MB  shared ws    29.2 MB  shared commit     1.5 MB
+session 3: 11 processes in its job, CPU so far 4.516 s
+  106476 chrome.exe   ws   135.5 MB  private ws    36.9 MB  shared ws    98.6 MB  shared commit    23.2 MB
+  122780 chrome.exe   ws    12.5 MB  private ws     1.9 MB  shared ws    10.6 MB  shared commit    13.4 MB
+  110544 chrome.exe   ws    11.7 MB  private ws     1.8 MB  shared ws     9.9 MB  shared commit    13.3 MB
+   61692 chrome.exe   ws    86.4 MB  private ws    25.7 MB  shared ws    60.7 MB  shared commit    22.6 MB
+  113472 chrome.exe   ws    19.9 MB  private ws     3.9 MB  shared ws    16.0 MB  shared commit     1.0 MB
+   76796 chrome.exe   ws    98.0 MB  private ws    44.0 MB  shared ws    53.9 MB  shared commit     8.2 MB
+   67768 chrome.exe   ws    31.0 MB  private ws     7.8 MB  shared ws    23.2 MB  shared commit     1.5 MB
+  132116 chrome.exe   ws    43.8 MB  private ws     9.7 MB  shared ws    34.1 MB  shared commit     2.3 MB
+    6532 chrome.exe   ws    40.6 MB  private ws     8.8 MB  shared ws    31.8 MB  shared commit    13.5 MB
+   40384 chrome.exe   ws    38.9 MB  private ws    10.8 MB  shared ws    28.1 MB  shared commit     1.6 MB
+  133928 chrome.exe   ws    41.2 MB  private ws    11.9 MB  shared ws    29.3 MB  shared commit     1.5 MB
+the rig itself readable: True
+first reading, images read: 24318.5 us, 43 members, browser 643.8 MB, server 0.0 MB, largest shared ws 98.6 MB
+hot readings, 45 members each: median 480.9 us, p99 1985.0 us, max 4373.0 us, over 1000
+per member, at the median: 10.7 us
+paced, no reading: 3297660 cycles, 15.6 ms CPU over 20 s
+paced, a reading every 2 s: 42492520 cycles, 15.6 ms CPU over 20 s, 10 readings
+paced readings, cold: median 1293.6 us, p99 1889.4 us, max 1889.4 us, over 10
+cycles per reading over the idle wait: 3919486
+jobs closed at 2026-12-26T03:34:02.9258005+00:00

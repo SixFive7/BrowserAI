@@ -817,6 +817,11 @@ from is not), and
 0.60 Mbps -- so on any link slower than ~3.5 Mbps, a firefox install started
 beside a chromium install fails with `ELOCKED` instead of waiting for it.
 
+*Added 2026-12-25 @ playwright-core 1.67.0-alpha-2026-12-17 / node v26.15.1, by addition:* measurements A, B, C
+and E were taken again and hold, C at 478.6 s on a busy machine. The Chromium archive
+is 329,271,858 bytes at `chromium-1259`, so 470 s of waiting is outlasted by a first
+Chromium download on any link slower than 5.6 Mbps, where the text above says 3.5.
+
 **It fails loudly, writes nothing, and the next attempt succeeds.** BrowserAI's
 own caps do not fire and do not need adjusting: the wait happens before the
 browser's directory appears, so `ProvisioningTimers.ExtractionCap` has not
@@ -975,6 +980,17 @@ both families. That is what makes a *stall* detector on bytes-on-disk viable
 where a total-time cap was not: the signal has a 250 ms granularity on a
 ~300 Mbps link, and the only thing that can hold it still is a link that has
 stopped.
+
+*Corrected 2026-12-25 @ playwright-core 1.67.0-alpha-2026-12-17 (previously "**Every single sample differed from the one
+before it**, in both phases and in both families"):* measured again over three
+installs into empty roots, the same bytes go to the same places and a sample can
+stand still. Of the samples 250 ms apart, 43 of 43 in the download and 43 of 47 in
+the extraction differed from the one before for Chromium, 20 of 20 and 71 of 114 for
+Firefox, and 59 of 151 and 44 of 76 for a second Firefox install on a slow minute of
+the link. The longest spells without a new byte were 11.6 s before the first byte
+came, 2.5 s inside a download, 2.2 s between two components and 1.3 s inside an
+extraction. A stall detector on these bytes still holds, because its cap is ten
+minutes and not one sample.
 
 **The two archive figures are exactly the `content-length` values
 [recorded above](#first-run-provisioning)** -- 202,283,919 B and 125,706,704 B --
@@ -1165,6 +1181,9 @@ that failed.
 **Child spawn costs ~300 ms.** That is the baseline a flat 5 s discovery probe
 would be paid against ([the protocol split](../mcp/protocol.md#the-protocol-split)), and the
 per-instance price of one node child per handle.
+*Measured 2026-12-25 @ `@playwright/mcp` 0.0.88 by addition:* the figure had no dated run. From
+the spawn to a connected client the best of sixty was 428 ms, the medians of the two quieter
+batches about half a second, on a machine doing other work.
 
 **A real navigation costs 0.43 s** -- `browser_navigate` to
 `data:text/html,<h1>ok</h1>`, no network and no local server. `about:blank`
@@ -1388,6 +1407,17 @@ was 563 and 424 against 392 and 373. Path B was not cheaper than Path A on
 Chromium, 392 and 373 against 381 and 389. What a 1.7 to 1.9 s resume spent its
 time on is not established. Runs, logs and the rig as it ran:
 [the batch](../../docs/evidence/2026-10-03-reverify-0.0.83/README.md).
+
+*Run again in the night of 2026-12-25 @ BrowserAI 2.0.1-alpha.0.177 at `79f23a48` /
+`@playwright/mcp` 0.0.88 / Chrome for Testing 160.0.8195.19 / Firefox 162.0, two runs a path
+and family, by addition.* Path A kept every store, `sessionStorage` with them, 4 of 4. **What
+Path B loses is what was too young**: the Chromium cookie 2 of 2, and `sessionStorage` 3 of
+4. The fourth, a Chromium whose child was killed 22 s after the write, brought
+`sessionStorage` back with its tab, which the launch switch
+`--hide-crash-restore-bubble` allows since 2026-10-04; `localStorage` was kept 4 of 4 and
+Firefox's cookie 2 of 2. **The costs were not re-established**: the machine ran at 94 to 99%
+CPU from other work, and Path A took 771 and 2,401 ms on Chromium and 7,125 and 52,388 ms on
+Firefox, whose resume starts the browser itself since 161.
 
 **Path A costs 494 and 456 ms on Chromium and 483 and 492 ms on Firefox, and
 loses only `sessionStorage`. PATH B COSTS 406 and 401 ms on Chromium and 396 and
@@ -1630,6 +1660,12 @@ machine.
 > governs it" is therefore still unrefuted** -- nothing acquired a clock; what
 > changed is that the call no longer reaches a dead child. Teardown was clean in
 > both runs: the session destroyed, 0 browsers left.
+>
+> *Run again 2026-12-25 @ BrowserAI 2.0.1-alpha.0.177 at `79f23a48` /
+> `@playwright/mcp` 0.0.88, by addition:* **the call without a resume is measured
+> now**. With the child killed, `browser_navigate` was refused in 3, 38 and 3 ms
+> with the words of `SessionErrors.BrowserServerHasGone`, 3 of 3 over Chromium and
+> Firefox, and the resume and the next call worked.
 
 **Nothing bounds it.** Kill a session's `node` child under a **live** BrowserAI,
 resume in the same process, then make one browser call: the call **had not
@@ -1777,6 +1813,18 @@ not the first browser's two, and a close with no browser open wrote an archive
 with no entries at all. The archive is named once per child, so each browser of
 that child writes over the last.
 
+*Run again 2026-12-26 @ `@playwright/mcp` 0.0.88 / playwright-core 1.67.0-alpha-2026-12-17 /
+Chrome for Testing 160.0.8195.19 / Firefox 162.0, one to two runs a cell, by addition:* the
+stores, the restores and the overwriting read the same. **The end of the input writes no
+capture any more**: with a browser open and requests in it, a child whose input ended left
+the archive of the close before it, 3 of 3, where 0.0.82 and 0.0.83 wrote that browser's
+requests 12 of 12. Read in the payload, the only handler left on the end of the input is
+the exit watchdog's (`coreBundle.js:77247-77262`); the transport's own, which closed the
+server, went with microsoft/playwright#43174. BrowserAI sends `browser_close` before it
+ends a child, so a session's capture rests on that close being answered: a browser that does
+not answer within the minute it gets is ended through its child's input, and its capture is
+lost ([`HAZARDS.md`](../../HAZARDS.md#hazard-index)).
+
 **Costs of the two designs**, medians over three runs at 0.0.82: a child with
 the browser open tears down in 858 ms on Chromium and 825 ms on Firefox, and one
 with only node in 16 and 18 ms; node alone holds 124 MB resident and 176 MB
@@ -1872,6 +1920,17 @@ of 39: restored from session history, not loaded again.
 | The tabs' order, and the one selected | Different in 12 of 14 runs, with the first selected, 14 of 14 | Kept, with the first selected, 12 of 12 |
 | The user agent | `HeadlessChrome/155.0.0.0` without a window, `Chrome/155.0.0.0` with one; `Sec-CH-UA` the same either way | The same either way |
 
+*Run again 2026-12-26 @ BrowserAI 2.0.1-alpha.0.177 at `79f23a48` / `@playwright/mcp` 0.0.88 /
+playwright-core 1.67.0-alpha-2026-12-17 / `chromium-1259` / `firefox-1588`, through
+`BrowserAI.exe --mcp` and `browserai_close`, by addition.* 7 of 7 switches brought
+everything back, all 21 tabs of type `back_forward`. **Firefox's order moved**: from none to
+a window it was kept, 2 of 2, and from a window to none the tab opened first was listed last
+and the second one selected, 3 of 3. The resume's own answer tells the caller that the
+selected tab may not be the one they left, so nothing in it is wrong for this.
+`browserai_close` answered in 737 to 1,676 ms on
+Chromium and 936 to 2,789 ms on Firefox. A Firefox resume starts the browser itself since
+161, so it took 7,787 to 9,092 ms and the first call after it 9 to 115 ms.
+
 **A window a person closes was not noticed.** Closed the way a person closes
 it, with `WM_CLOSE` posted to every top-level window on its desktop, the
 browser's main process exited with code **0**, Chromium 3 of 3 and Firefox 2 of
@@ -1936,6 +1995,17 @@ browser call after the resume brought back:
 | The session cookies, `HttpOnly` and script-set | Lost | Kept |
 | `sessionStorage` | Lost | Its tab did not come back |
 
+*Corrected 2026-12-26 @ BrowserAI 2.0.1-alpha.0.177 at `79f23a48` / `@playwright/mcp` 0.0.88 /
+playwright-core 1.67.0-alpha-2026-12-17 / `chromium-1259` / `firefox-1588` (previously the
+table above as what a person's close always leaves):* **what comes back is what had reached
+the disk when the browser ended.** The four Chromium closes above came 3.9 to 4.7 s after
+the write. Closed 7.0, 8.8 and 26.7 s after it, Chromium brought `sessionStorage` back with
+its tab, 3 of 3, and still lost both session cookies. Firefox's session file trails a change
+by 15 s or more, [below](#committing-to-disk-sooner-and-session-restore-after-a-hard-kill----measured-2026-10-03):
+with the second tab 11 s old it brought back the first alone, and with it 28 s old both, the
+typed text and `sessionStorage` with them, 1 of 1 each. The exit codes and the refusals were
+as above.
+
 A kill was refused with *"... ended at ... with exit code 1 (0x00000001), which
 a crash or a kill leaves"*, 1 of 1 per family; Firefox closing its last tab
 with *"... exited at ... after browser_tabs closed its last tab"*, 1 of 1; and
@@ -1967,7 +2037,7 @@ runs per cell unless stated; the two kills gave the same results.
 
 | Kept after a kill `D` s after the write | Chromium | Firefox |
 |---|---|---|
-| Cookies, both kinds | **only from D = 30 s**: 0 of 3 at every D up to 29.5 s, 3 of 3 from 30 s | **always**, from D = 0 |
+| Cookies, both kinds | **only from D = 30 s**: 0 of 3 at every D up to 29.5 s, 3 of 3 from 30 s | **always**, from D = 0; *at Firefox 162.0 no longer, corrected 2026-12-26 below* |
 | 40 `localStorage` keys | **from D = 5 s**: 0 of 3 up to 4.5 s, 3 of 3 from 5 s | **from D = 5.5 s**: 0 of 3 up to 4.5 s, 2 of 6 at 5 s, 3 of 3 from 5.5 s |
 | The same keys with `--enable-aggressive-domstorage-flushing` | **from D = 1 s**: 0 of 3 at 0.5 s, 3 of 3 at 1, 1.5 and 2.5 s; cookies unchanged | - |
 | IndexedDB | always | always |
@@ -2057,6 +2127,31 @@ is a flat second and the limit is not consulted
 `:702-715`). Read at `chromium-1247`, measured at `chromium-1246`, and not
 re-measured. What the switch costs over a minute is in the entry below.
 
+*Corrected 2026-12-26 @ Firefox 162.0 (`firefox-1588`) / `playwright-core`
+1.67.0-alpha-2026-12-17 (previously "Firefox cookies and IndexedDB at once"):* **a Firefox
+cookie is no longer on disk at once.** Firefox 156 wrote a cookie in the call that stored
+it. Since bug 2069800 it gathers cookie changes for `network.cookie.db.flushIntervalMs`,
+500 ms by default, and writes them as one transaction
+(`netwerk/cookie/CookieDBWriteQueue.cpp:132-154`,
+`modules/libpref/init/StaticPrefList.yaml:15293-15300`, read at `e1faf9f52600`, the base of
+`firefox-1588`; the preference's name is in that build's `xul.dll` and not in
+`firefox-1553`'s). Killed the same way, **3 of 26 runs lost both cookies**, 0.40, 0.40 and
+1.65 s old, and the 23 others kept them, the youngest 0.60 s old. In the run that lost them at
+1.65 s the database's log had been opened 1.06 s before the kill and still held 32 bytes: the
+window is the 500 ms and the commit after it, on a machine other work kept busy.
+
+*Run again 2026-12-26 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`) / Firefox 162.0,
+37 kills, 4 after a `browser_close` and 2 ends of input, two or three runs a cell at D = 0, 5, 29.5
+and 30 s, and the other windows unchanged:*
+Chromium cookies 0 of 8 up to 29.7 s and 3 of 3 from 30.6 s; its 40 `localStorage`
+keys without the switch 0 of 2 up to 0.8 s and 9 of 9 from 5.2 s; Firefox's 0 of 18 up to
+3.1 s and 8 of 8 from 5.2 s; IndexedDB 37 of 37; `sessionStorage` 0 of 37, read in a page of its own. These ages are
+the store's own, from the page's first write to the kill. The rig counts `D` from the moment the
+page was done, which was 0.09 s later in the middle of October's runs and up to 13 s later in
+these, because the machine was busy. With the child's input closed 1 s after the write nothing
+joined its job, and both browsers kept everything but `sessionStorage`, one run each. With a
+`browser_close` first and the tree killed the moment it answered they kept as much, two runs each.
+
 **Re-establish** with the rig: `orchestrate.ps1` runs a plan from `plans/` and
 writes one `results/*.jsonl` row per run; `summarize.py` prints the table above
 as `survival-summary.txt`.
@@ -2087,7 +2182,7 @@ case for its interval. **192 runs in 64 cells of three**: 162 survival runs and
 
 | Store | Chromium as BrowserAI launches it | Chromium, with a lever | Firefox as BrowserAI launches it | Firefox, with a lever |
 |---|---|---|---|---|
-| Cookies | **30 s**: lost up to 29.2 s (69 runs), kept from 31.1 s (3); the database written 30.0 to 30.1 s after the cookie | DevTools `Storage.clearDataForOrigin` for `cookies` on an origin that holds none: kept 12 of 12, from 0.10 s, the database written within 0.7 s of the cookie. `Network.setCookie` then `Network.deleteCookies` on that origin: 6 of 6. 512 throwaway cookies through `addCookies`: 3 of 3 | **At once**: 69 of 69, from 0.31 s | None needed |
+| Cookies | **30 s**: lost up to 29.2 s (69 runs), kept from 31.1 s (3); the database written 30.0 to 30.1 s after the cookie | DevTools `Storage.clearDataForOrigin` for `cookies` on an origin that holds none: kept 12 of 12, from 0.10 s, the database written within 0.7 s of the cookie. `Network.setCookie` then `Network.deleteCookies` on that origin: 6 of 6. 512 throwaway cookies through `addCookies`: 3 of 3 | **At once**: 69 of 69, from 0.31 s; *at Firefox 162.0 no longer, corrected 2026-12-26 below* | None needed |
 | `localStorage` | **About 1 s**, with the shipped `--enable-aggressive-domstorage-flushing`: lost in all 24 runs up to 0.93 s, kept in all 51 from 1.07 s; the file written 1.00 to 1.14 s after the write | Without that switch: lost up to 3.98 s, kept from 6.06 s, the file written 5.0 to 5.1 s after | **5 s**: lost up to 4.79 s, kept from 6.10 s; the file written 5.0 to 5.3 s after | None exists |
 | IndexedDB and Cache Storage | **At once**: 93 of 93 each, from 0.05 and 0.04 s | - | **At once**: 69 of 69 each, from 0.24 and 0.20 s | - |
 | Open tabs, on disk | **2.5 s** after the first change: lost up to 2.11 s, kept from 1.74 s, over 87 runs | None exists | **15 s or more, and up to an hour when idle**, below: kept 5 of 30 from 17.1 s, lost 25 up to 22.5 s | `browser.sessionstore.interval` and `browser.sessionstore.interval.idle` at 1000: lost up to 2.63 s (5 runs), kept from 1.93 s (13), every run older than 2.63 s kept. Both at 0: kept 6 of 6 from 1.88 s, lost 3 up to 1.52 s |
@@ -2193,6 +2288,10 @@ revision of `firefox-1553`, with the session store and Juggler read out of
   `content/browser/devtools/protocol/storage_handler.cc:633` through
   `content/browser/storage_partition_impl.cc:3061` and
   `services/network/cookie_manager.cc:190` to `cookie_monster.cc:639-650`.
+  *Read again 2026-12-25 @ 160.0.8195.19, by addition:* `Storage.clearDataForOrigin`
+  now refuses an origin that is no valid URL or is opaque before it clears anything
+  (`storage_handler.cc:626-650`); on a well-formed origin that holds nothing it still
+  flushes, 2 of 2 kept at 0.5 and 1.3 s.
 - **Chromium `localStorage`**: the switch fixes the delay at 1 s
   (`components/services/storage/dom_storage/storage_area_impl.cc:703-704`).
   Without it a commit waits for the larger of 5 s and two hourly limits, 60
@@ -2226,7 +2325,11 @@ revision of `firefox-1553`, with the session store and Juggler read out of
   `:5230-5236`): 2 of 3 kept at 0.50 and 0.57 s, and the third was killed with
   a 0-byte database beside its journal.
 - **Firefox cookies** are written per change already
-  (`netwerk/cookie/CookiePersistentStorage.cpp:725-760`).
+  (`netwerk/cookie/CookiePersistentStorage.cpp:725-760`). *Corrected 2026-12-26 @ Firefox
+  162.0 (previously the sentence before this one, which holds for 156):* they are gathered
+  for `network.cookie.db.flushIntervalMs`, 500 ms, and written as one transaction
+  (`netwerk/cookie/CookieDBWriteQueue.cpp:132-154`). It is an ordinary preference, so a
+  launch could set it lower; that was read and not tried.
 - **Juggler** has no command that flushes storage or the session store: none
   of the 117 method and event names of its protocol in `firefox-1553` does.
 
@@ -2260,6 +2363,19 @@ them. A stall of 1.21 to 1.23 s showed up in 5 of the 6 Firefox storage runs at
 the default interval and in none at 1000 or 0, and its cause is not
 established. `[FLOATS]`
 
+*Run again 2026-12-26 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`) / Firefox 162.0
+(`firefox-1588`) / `playwright-core` 1.67.0-alpha-2026-12-17, one run per setting, by addition.*
+The storage page: Chromium 3.34 MB and 98 `localStorage` changes with the switch, 2.77 MB and 3
+without it, P99 12.7 and 12.8 ms; with the cookie flush once a second 4.77 MB and 116 cookie
+file changes. Firefox 19.2 MB at the default and 19.3 at 1000, the session file 4 and 12 times,
+and no stall over 70 ms. The form page, filled five times a second and not flat out: 47.3 to
+47.8 MB in all three settings and the session file 4, 32 and 30 times at the default, 1000 and
+0. **What moved is the price of a flush**: *corrected 2026-12-26 (previously "each call 6.1 to
+9.8 ms")* 101 ms a call, the mean of 54 calls in one run, and 27 and 49 ms for the two single
+flushes of the day before, where October's twelve took 13 to 22 ms. The machine had other work
+in both; whether Chromium or the machine made it dearer is not established. BrowserAI makes no
+such call.
+
 ⚠️ **Not established:** what a large Firefox session costs on disk at 1000,
 where the file is far larger than these; whether Playwright's synthesized input
 counts as input to Firefox's idle detection, which on Windows is reset where
@@ -2281,6 +2397,29 @@ the 1 min. we set under d4.1"*, which made that interval what every close's cap 
 minute is derived from. The intervals decide only for a browser that dies without a
 clean close, and whether an agent's clicks keep Firefox out of its idle hour is in
 [the not-established table](../not-established.md), read and not measured.
+
+*Run again 2026-12-26 @ Firefox 162.0 (`firefox-1588`) / `playwright-core`
+1.67.0-alpha-2026-12-17 / node v26.15.1, ten runs in nine cells, by addition.* The kills came
+2.5 to 22 s after the write. Cookies, IndexedDB and Cache Storage were kept 10 of 10; what
+moved for cookies lies
+[below that age](#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03).
+`localStorage` was lost at 2.6, 3.7 and 3.7 s and kept from 5.4 s, the file complete 5.1 to
+7.3 s after the write. The first session write after a restoring launch came 16.4 to 16.6 s
+after the first navigation, 4 of 4, and the next one 16.0 to 16.3 s after the page's write:
+the tabs were lost at 5.4 and 6.2 s and kept at 17.2 and 22.2 s. With both preferences at
+1000 the first write came after 2.2 s, at 0 after 1.1 s, and two kills in a row at the default
+brought back the first two tabs and not the one opened between them: the session file written
+14.7 s after it did not hold it yet, as in two of October's three.
+
+**The idle hour is real, and it was measured at its default**, which October could only force:
+nobody had touched the machine for longer than either interval needs. Firefox was left running for 200 s, longer
+than its `idleDelay` of 180 s, and then opened its first page and two tabs. It wrote no
+session file in the 60 s until the kill, and the relaunch showed none of them, 1 of 1. That
+shows the pause and not its length, an hour. With `idleDelay` forced to 1 s it was the same, 2
+of 2, and with both intervals at 1000 beside it the write came after 3.7 s and the tabs came
+back, 1 of 1. The listener, the idle service and the two intervals read the same at
+`e1faf9f52600`, the base of `firefox-1588`, and in its own `omni.ja`; the full interval after
+a restoring launch is now at `SessionStore.sys.mjs:1864-1868`.
 
 **Re-establish** with the rig: `chain.sh` runs plans through `orchestrate.ps1`,
 one JSON line per run, and `table.py` prints the table above as `table.txt`;
@@ -2412,7 +2551,10 @@ maintainer's to decide, because it is the second exception `AGENTS.md` names. �
 gone, `SafeModeKeyTests` reads the variable in the session's own Firefox, and the exception
 is retired. The forced arm
 was not run on Firefox 159, so the stall itself is unmeasured there; re-verification row 168
-says what is owed.
+says what is owed. *Run 2026-12-25 @ Firefox 162.0 (`firefox-1588`) under `playwright-core`
+1.67.0-alpha-2026-12-17, by addition:* the forced arm stalled 2 of 2, at 180,024 ms and at
+45,066 ms under a 45 s limit, each with one `-safeMode` content process, and the launch
+without it was up in 5,213 ms with none.
 
 ### A Firefox session resumed onto a page that can neither load nor come back from the cache waits out the 180 s launch -- measured 2026-10-13
 
@@ -2607,6 +2749,20 @@ so a slow launch no longer eats it.
 more than three tabs; and a blank page that is not the first tab the child lists, which the
 batch never produced and the resume leaves open.
 
+*Run again 2026-12-25 and 2026-12-26 @ Firefox 162.0 (`firefox-1588`) / `@playwright/mcp`
+0.0.88 / playwright-core 1.67.0-alpha-2026-12-17 / node v26.15.1, by addition.* The five arms
+once and `none` and `fresh` again, 16 resumes. 15 started, with the blank page first and
+current in every first list, Firefox's selected tab in 6 of 6 restores with a page and the
+second of two blank pages otherwise; closing it answered without an error 13 of 13, and a
+dead tab was listed 1.15 to 1.44 s after the launch answered, on
+`about:neterror?e=connectionFailure`, 4 of 4. The launches took 1,488 to 3,028 ms in the six
+of 05:15Z, and 2,317 to 32,972 ms in the nine taken at midnight at 94 to 100% CPU. **One
+start timed out**, the second resume of `none` at midnight, after 180,031 ms: Firefox wrote
+*"Juggler listening to the pipe"* 177 s after its launch, and the process sampler beside it
+has a hole of 169.9 s, so the machine was not running programs then. It carries no sign of
+safe mode, and it is the point at which the 2026-09-22 launch in
+[the open questions](../not-established.md) stopped.
+
 **Re-establish** with the rig: `run.ps1 -Stage blank -Name <batch>` under the suite's lock and
 `summarize.mjs` over the batch, whose tables are the ones above.
 
@@ -2745,6 +2901,19 @@ newer package is staged, no tab is open and no session host runs", 5 of 5, withi
 coordinator held its pipe 79 to 103 ms after the front started, 10 of 11 runs and
 303 ms once, and the front logged that the host came up 475 to 619 ms after it asked.
 
+*Added 2026-12-25 @ BrowserAI 2.0.1-alpha.0.177 at `79f23a48` / `@playwright/mcp`
+0.0.88 / node v26.15.1, by addition:* **a start no longer starts Playwright**, since the
+relay answers the tool list from the binary and the background serves the sessions. Ten
+warm starts beside a running background answered `initialize` in 65 to 139 ms and
+`tools/list` 4 to 5 ms later. Playwright's own start moved to the call that opens a
+session: 4,702 and 2,543 ms for the first two of a sitting and 613 and 576 ms for the
+next two, where the child alone answered in 387 to 422 ms in five starts and 631 to 886
+ms in the five after them. The installed 2.0.0 logs no "serving" record; from "started"
+to "connected to the background" seven in ten of about 1,200 starts took a median of
+0.019 s, p90 0.167 s, p99 3.486 s and at most 11.459 s, 4.3% over 1 s and 0.2% over 5 s.
+The others logged no connection, most of them the first of the two starts Codex makes
+([kb](../mcp/protocol.md#codex-opens-with-serverdiscover-too-and-starts-a-refusing-server-twice----measured-2026-12-25)).
+
 **Re-establish it** with the batch's `rig/part3.js.txt` and `rig/fieldstarts.py.txt`,
 the second read-only over the installed BrowserAI's process logs; compare against
 `part3/` and `q369/fieldstarts.out`.
@@ -2823,6 +2992,33 @@ between Codex's two servers come out of the install's log, with the batch's
 `derived/figures.py.txt`, written for eight runs.
 
 ## Firefox against Chromium: the standing cost ratios
+
+✅ **Run again 2026-12-26 at chromium 1259 (160.0.8195.19) and firefox 1588 (162.0), through
+BrowserAI 2.0.1-alpha.0.177 with the payload of `@playwright/mcp` 0.0.88: 1.28× RAM, 4.06×
+first navigate, 4.40× profile disk.** *Corrected 2026-12-26 (previously "**1.18× RAM, 3.57×
+first navigate, 2.76× profile disk**"), which clears the mark owed since 2026-11-17.* Twelve
+rounds per family in three sittings within half an hour, the families alternating, headless, and
+every round loaded the page. The processor was at 35 to 88 % through the rounds.
+
+| Axis | Chromium 1259 (12 rounds) | Firefox 1588 (12 rounds) | Firefox : Chromium |
+|---|---:|---:|---:|
+| Resident set, whole browser tree | **464.1** MB (456.8-475.8) | **595.8** MB (578.6-599.0) | **1.28×** |
+| First navigate, cold -- includes the launch | **952.5** ms (791-3,727) | **3,863** ms (2,952-5,832) | **4.06×** |
+| Second navigate, browser already up | **57.5** ms (40-140) | **80** ms (64-187) | **1.39×** |
+| Profile directory on disk, after 30 s (6 rounds) | **8,471,417 B** (164.5 files) | **37,238,906.5 B** (59.5 files) | **4.40×** |
+| Processes under the browsers root | 8 in eight rounds, 9 in four | 6 every round | **0.75×** |
+
+**The profile ratio moved because Chromium's profile shrank**, from 13.2 MB in 179 files on
+2026-10-03 to 8.5 MB in 164 to 168, while Firefox's grew by 2 %. Which Chromium change did it was
+not looked for. Chromium's resident set fell too, by 7 %, and Firefox's rose by 1 %.
+
+⚠️ **The first navigate is a reading of the machine as well.** The first sitting, six rounds a
+family, read 952.5 against 5,091.5 ms, **5.35×**; the two after it, three rounds a family each, read
+931.5 against 3,318.5 ms together, **3.56×**, which is the 3.57× of 2026-10-03. The first sitting
+read the profile after 2 s, where every earlier one waited 30, so its profiles are
+not in the table; at 2 s the ratio is 4.35× over all twelve rounds. The rig is the one of
+2026-09-17 carried to one background and one relay for all rounds, without the retired idle axis.
+Rounds and rig: [the batch](../../docs/evidence/2026-12-25-reverify/README.md), `row-34/`.
 
 ✅ **RE-ESTABLISHED 2026-10-03 at chromium 1247 (`browserVersion`
 155.0.8059.12) and firefox 1553 (156.0), clearing the staleness mark the
@@ -2942,7 +3138,11 @@ cost-ratio round's own error text was destroyed with its session: what matches i
 the family, the evening, the zero process count and the duration to within
 **31 ms of 180,000** on one and **8 ms** on the other. **Rate: 2 stuck launches in
 roughly 20 Firefox launches that evening, and 0 in roughly 20 Chromium ones.** Three more rounds were then run and all three were
-clean, so the observed rate is **1 in 9**. The medians above are over the eight
+clean, so the observed rate is **1 in 9**. *Added 2026-12-26 @ `firefox-1588`:* one of 16
+Firefox launches ran into the same 180 s, at 180,031 ms, on a machine at 94 to 100% CPU whose
+process sampler stood still for 169.9 s beside it, and the other 15 took 1,488 to 32,972 ms
+([below](#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13));
+so under load the limit can be met by a launch that is slow and not stuck. The medians above are over the eight
 rounds that produced a browser; **including the failed round would have put a
 180-second navigate and a zero resident set into a median**, which is a different
 claim, not a more honest one.

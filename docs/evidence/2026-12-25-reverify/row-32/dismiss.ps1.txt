@@ -1,0 +1,10 @@
+# Row 32, 2026-12-26: waits for the launched tree's dialog on this desktop and posts WM_CLOSE to it once.
+param([int]$Root)
+if (-not ('Dlg' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'Dlg.cs') }
+$t = [Diagnostics.Stopwatch]::StartNew()
+while ($t.ElapsedMilliseconds -lt 25000) {
+  $d = [Dlg]::Dialog([Dlg]::Tree($Root))
+  if ($d -ne [IntPtr]::Zero) { $text = [Dlg]::DialogText($d); [void][Dlg]::Close($d); "closed after $($t.ElapsedMilliseconds) ms of watching: $text"; exit 0 }
+  Start-Sleep -Milliseconds 50
+}
+'no dialog in 25 s'

@@ -1,0 +1,4 @@
+[+   886 ms] show-trace pid 69012 says Listening on http://127.0.0.1:52978
+[+  2851 ms] trace viewer text (first 600 chars): Playwright 0ms 500ms 1.0s 1.5s 2.0s 2.5s 3.0s 3.5s 4.0s 4.5s 5.0s 5.5s 6.0s Action Before After 5.6s 1x http://127.0.0.1:52213/page?owner-own-goto Actions Metadata 1 hidden Evaluate 6ms 3 Navigate 28ms 127.0.0.1:52213/page?owner-own-goto Locator Call Log Errors Console 2 Network 4 Source Attachments Navigate 127.0.0.1:52213/page?owner-own-goto TIME start: 5.6s duration: 28ms PARAMETERS url: "http://127.0.0.1:52213/page?owner-own-goto" waitUntil: "load" timeout: 30000 RETURN VALUE response: "<Response>"
+[+  4098 ms] show-trace exit null killed true
+(the page as a headless browser showed it; the file requests of this first run asked without the random path and are left out)

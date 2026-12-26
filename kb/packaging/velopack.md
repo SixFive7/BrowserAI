@@ -145,6 +145,10 @@ differently and passes where production 404s.
 > misconfigured feed URL from an unpublished channel needs a second signal, such
 > as whether any channel resolves. Consequence for us: a health check that alarms
 > on 404 will cry wolf on every pre-release channel we have not yet published to.
+> *Added 2026-12-26 by addition:* BrowserAI has no health check. Its background writes the
+> Warning *The update check failed*, event 64, at every check that meets a 404, shows no toast
+> and checks again at its time; the Warning stays on purpose, because it is the only sign that
+> an install's updates have stopped (`UpdateFeed.cs`).
 > Read from source, not run. `[MACHINE]` for that deployment's code; the 404-on-empty
 > behaviour is Velopack's and `[FLOATS]` with it.
 
@@ -879,6 +883,22 @@ either side of both runs here.
 
 ### Sizes
 
+**Re-measured 2026-12-25** by the same procedure, two packs of `79f23a48` through
+`build/New-Release.ps1` at `2.0.1-reverify.3` and `2.0.1-reverify.4` into a scratch feed,
+in a clone no cut uses, against Velopack and `vpk` **1.2.161**, node **v26.15.1**,
+`@playwright/mcp` **0.0.88**, RegisterAI **0.4.0**, SDK 11.0.101 and ILC 11.0.1. The
+tables after this one are the readings of 2026-09-22 and before, as written: the one of
+2026-09-22 weighs two executables, and one ships since 2026-10-08.
+
+| | Bytes | Note |
+|---|---|---|
+| Publish directory on disk | 262,576,272 and 270,514,320 | The `.pdb`s included |
+| **What ships** (pdb excluded) | **155,935,856** | 214 files, the same in both. `payload\node` 100,682,640, `BrowserAI.exe` 28,885,504, `payload\mcp` 19,402,620, the three `.xml` 3,469,363, `payload\registerai` 3,100,160, `aspnetcorev2_inprocess.dll` 363,856, notices 30,583, `payload.json` 1,130 |
+| **Full `.nupkg`** | **60,661,374** and 60,661,373 | Compression ratio **0.3890** |
+| `Setup.exe` | 68,222,590 and 68,222,589 | |
+| `-Portable.zip` | 60,622,627 and 60,622,626 | |
+| Delta `.nupkg`, made on demand | 143,098 | No release carries one. `vpk pack --delta BestSpeed` between the two packs, 0.236% of the full package |
+
 **Re-measured 2026-09-22** by running `build/New-Release.ps1` twice, at
 `1.0.1-reverify.3` and `1.0.1-reverify.4`, into a scratch feed -- the procedure
 [row 85](../re-verification.md) names -- against Velopack and `vpk` **1.2.0**,
@@ -1268,6 +1288,14 @@ holds dev packs (H2 of that design) it matters more.
 `src/lib-csharp/UpdateManager.cs` at the tag Velopack floats to, for any filter on the
 package id; a planted-red arm with a feed carrying another pack id is what would
 settle it by running.
+
+*Run 2026-12-25 @ Velopack 1.2.161, through the library and a feed on loopback:* an
+installed `Scratch.App.test` 1.0.0 was offered `Production.App` 9.0.0, and
+`Production.App` 0.5.0 as a downgrade with `AllowVersionDowngrade` set and nothing without
+it. `UpdateManager.cs:139` takes the full package with the highest version. The one
+comparison the design asked for is in the product: `BackgroundUpdates` refuses a package
+whose id is not the installed one, held by
+`BackgroundUpdatesTests.APackageOfAnotherPackIsNeverDownloadedOrHeld`.
 ## A local folder, a silent apply with a restart, a failed apply, and the update hook -- read and measured at 1.2.161, 2026-10-08
 
 `[FLOATS]` on Velopack **1.2.161**, tag `1.2.161`, commit
@@ -1734,6 +1762,13 @@ tagless row is what this repository produced **before** `v0.1.0` existed, which
 is the only moment that state is free to observe. The height 71 is the commit
 count since the root commit, one less than `git rev-list --count HEAD`.
 
+*Run again 2026-12-25 @ MinVer 8.0.0 and SDK 11.0.101, in a scratch repository of 72
+commits, and the three versions are the same:* `0.0.0-alpha.0.71` with no tag, `0.1.0`
+on the annotated tag and `0.1.1-alpha.0.5` five commits past it, with `AssemblyVersion`
+`0.0.0.0` in every one. `InformationalVersion` is the version alone only where the
+decoration below is switched off: the scratch repository did not switch it off, and
+every one of its versions carried the commit after a `+`.
+
 **`AssemblyVersion` is `{Major}.0.0.0` by design, and that is the trap.**
 `[FLOATS]` -- MinVer's choice, and it is the one MinVer would change. It is
 not a defect and MinVer will not be talked out of it -- a 4-part assembly version
@@ -1751,11 +1786,19 @@ without anyone choosing it.
 `Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.GenerateAssemblyInfo.targets`
 requires **`SourceControlInformationFeatureSupported == 'true'` and
 `IncludeSourceRevisionInInformationalVersion == 'true'`**, and the second
-defaults to `true` in that same file. The first is set by a source-control
-provider -- SourceLink and nothing in the SDK -- so in a repository with no
-SourceLink the decoration **cannot fire at all**, which means the property alone
-proves nothing and a repository can look protected while being merely
-un-provoked. Measured twice, each arm:
+defaults to `true` in that same file. The first is `true` in every build as well:
+`Microsoft.Common.CurrentVersion.targets` and `Microsoft.Common.CrossTargeting.targets`
+set it themselves, and the SDK imports SourceLink by itself
+(`Microsoft.NET.Sdk.SourceLink.props`), which fills `SourceRevisionId` with the commit in
+any git repository. **So the decoration fires by default, and the property is the one
+thing that stops it.** *Corrected 2026-12-25 @ SDK 11.0.101 (previously "The first is set
+by a source-control provider -- SourceLink and nothing in the SDK -- so in a repository
+with no SourceLink the decoration **cannot fire at all**, which means the property alone
+proves nothing and a repository can look protected while being merely un-provoked"):* a
+scratch repository with nothing set read `0.1.0+c1ebe25f...`, the same with SourceLink's
+queries switched off `0.1.0`, and this repository's product project `2.0.1-alpha.0.177` as
+committed and `2.0.1-alpha.0.177+79f23a48...` with the property forced to `true`. Whether
+SDK 10.0.302 already did so was not read. Measured twice, each arm:
 
 | Arm | `InformationalVersion` |
 |---|---|
@@ -2101,6 +2144,15 @@ win-x64, Windows 11 Pro 26200.** Evidence:
 binaries recorded by size and digest in `packfeed-inventory.csv` instead of
 kept. `[FLOATS]`
 
+✅ **Read again 2026-12-25 @ Velopack 1.2.161 in a pack of `79f23a48`, on the half that is
+left.** A pack has held one executable of BrowserAI's own since 2026-10-08 and the
+configuration window was deleted on 2026-10-04, so the sizes and the window time below are a
+record of a shape that is gone; the sizes of today's pack are
+[row 85's](../re-verification.md). What still holds: only `BrowserAI.exe` gets a stub,
+`BrowserAI_ExecutionStub.exe`, and `node.exe` and `RegisterAI.exe` travel in the pack as plain
+files with none. That the row on it keeps this half, where it could have ended, is the build's
+choice, for his review. [Evidence](../../docs/evidence/2026-12-25-reverify/README.md), `row-127/`.
+
 **A second executable is an ordinary payload file.** It is signed with the rest,
 it gets no stub of its own -- the root stub is named after `--mainExe` -- and
 `CompatUtil.Verify` is a no-op for an AOT binary, so nothing inspects it. The
@@ -2420,6 +2472,18 @@ never the tripwire's 11 -- so a slow feed stops reporting as a defect in our own
 timers. **The cost is stated:** the pass ends on time and Velopack's own call
 finishes into nothing, which is the only alternative to a pass that cannot be
 ended at all.
+
+**A failed request is made twice, so a stalled check runs for twice the timeout** -- read
+and measured 2026-12-25 @ Velopack 1.2.161 and .NET 11.0.1.
+`HttpClientFileDownloader.TryDownloadThenLowercase` makes a request that failed for any
+reason once more, with the address in lower case, and throws the first failure when that
+fails too. A server that accepts and never answers was asked twice through
+`UpdateManager`, which threw `TaskCanceledException` at **6.03 s** against a timeout of 3 s; a feed file that is not
+there is asked for twice as well. At the default of 30 minutes a stalled check therefore
+ends at 60. The file is the same at 1.2.0, 1.2.158 and 1.2.161. BrowserAI's own check
+budget of 15 minutes ends first. The rest of this section was run again the same day and
+stands: the control ended at 2.10 s, the body read ran 60.78 s against 5 s, and
+`GetStringAsync` threw at 5.08 s.
 
 **Re-establish** by pointing a `HttpClient` with a short timeout at a socket that
 sends headers and then trickles, and by timing a `GetStringAsync` against a port

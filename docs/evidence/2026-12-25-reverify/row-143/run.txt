@@ -1,0 +1,109 @@
+Row 143, run 2026-12-25 on .NET 11.0.1, Velopack 1.2.161, Windows 10.0.26300, against servers on loopback.
+The assembly version the rig prints for Velopack is 1.2.0.0 at every 1.2 release; feedprobe.log prints the informational version, 1.2.161+92d6a1c.
+
+############ PROBE A/B -- what bounds a stalled HTTP read?
+.NET 11.0.1 | Windows 10.0.26300.0 | 2026-12-25 | loopback
+
+--- CONTROL: server ends the body at 2 s, client Timeout = 5 s
+    headers at 0.06 s, status 200, content-length 1000000
+    RESULT: THREW at 2.10 s -- System.Net.Http.HttpIOException
+            is OperationCanceledException: False
+            message: The response ended prematurely, with at least 999998 additional bytes expected. (ResponseEnded)
+
+--- THE DOWNLOAD SHAPE: GetAsync(ResponseHeadersRead) + stream read, trickle 60 s, Timeout = 5 s
+    headers at 0.06 s, status 200, content-length 1000000
+    RESULT: THREW at 60.78 s -- System.Net.Http.HttpIOException
+            is OperationCanceledException: False
+            message: The response ended prematurely, with at least 999940 additional bytes expected. (ResponseEnded)
+
+--- THE CHECK SHAPE: GetStringAsync (ResponseContentRead), trickle 60 s, Timeout = 5 s
+    RESULT: THREW at 5.08 s -- System.Threading.Tasks.TaskCanceledException
+            is OperationCanceledException: True
+            message: The request was canceled due to the configured HttpClient.Timeout of 5 seconds elapsing.
+            inner: System.TimeoutException: The operation was canceled.
+
+--- THE LIBRARY ITSELF: SimpleWebSource.DownloadReleaseEntry, Timeout = 5 s, stopped by our own token at 20 s; Velopack 1.2.0.0
+    RESULT: THREW at 20.01 s -- System.Threading.Tasks.TaskCanceledException
+            is OperationCanceledException: True
+            message: The operation was canceled.
+            inner: System.IO.IOException: Unable to read data from the transport connection: The I/O operation has been aborted because of either a thread exit or an application request..
+
+-- a check nobody answers, through UpdateManager (from feedprobe.log of row 24)
+== a check nobody answers, timeout 0.05 minutes = 3 s (row 143)
+accepted and never answered
+    installed Scratch.App 1.0.0: threw System.Threading.Tasks.TaskCanceledException, status -, is OperationCanceledException True: The request was canceled due to the configured HttpClient.Timeout of 3 seconds elapsing.
+    after 6,03 s; requests: 2 /silent/releases.win.json , /silent/releases.win.json
+
+$ git show 1.2.161:src/lib-csharp/Sources/HttpClientFileDownloader.cs          lines 20 to 86
+   20          /// <inheritdoc />
+   21          public virtual async Task DownloadFile(string url, string targetFile, Action<int> progress, IDictionary<string, string>? headers, double timeout,
+   22              CancellationToken cancelToken = default)
+   23          {
+   24              using var client = CreateHttpClient(headers, timeout);
+   25              await TryDownloadThenLowercase(
+   26                  async (reqUrl) => {
+   27                      using (var fs = File.Open(targetFile, FileMode.Create)) {
+   28                          await DownloadToStreamInternal(client, reqUrl, fs, progress, cancelToken).ConfigureAwait(false);
+   29                      }
+   30  
+   31                      return true;
+   32                  },
+   33                  url).ConfigureAwait(false);
+   34          }
+   35  
+   36          /// <inheritdoc />
+   37          public virtual async Task<byte[]> DownloadBytes(string url, IDictionary<string, string>? headers, double timeout)
+   38          {
+   39              using var client = CreateHttpClient(headers, timeout);
+   40              return await TryDownloadThenLowercase(client.GetByteArrayAsync, url).ConfigureAwait(false);
+   41          }
+   42  
+   43          /// <inheritdoc />
+   44          public virtual async Task<string> DownloadString(string url, IDictionary<string, string>? headers, double timeout)
+   45          {
+   46              using var client = CreateHttpClient(headers, timeout);
+   47              return await TryDownloadThenLowercase(client.GetStringAsync, url).ConfigureAwait(false);
+   48          }
+   49  
+   50          /// <summary>
+   51          /// Tries to download a string from the specified url. If it fails, it will attempt to
+   52          /// download the string again with the url lowercased. This is useful for services that
+   53          /// are case-sensitive yet corrupt the case on upload.
+   54          /// </summary>
+   55          protected virtual async Task<T> TryDownloadThenLowercase<T>(Func<string, Task<T>> downloadFunc, string url)
+   56          {
+   57              try {
+   58                  return await downloadFunc(url).ConfigureAwait(false);
+   59              } catch {
+   60                  try {
+   61                      // NB: Some super brain-dead services are case-sensitive yet 
+   62                      // corrupt case on upload. I can't even.
+   63                      return await downloadFunc(url.ToLower()).ConfigureAwait(false);
+   64                  } catch {
+   65                      // we don't want to throw the "fallback" exception
+   66                  }
+   67  
+   68                  throw; // rethrow the original exception
+   69              }
+   70          }
+   71  
+   72          /// <summary>
+   73          /// Asynchronously downloads a remote url to the specified destination stream while 
+   74          /// providing progress updates.
+   75          /// </summary>
+   76          protected virtual async Task DownloadToStreamInternal(HttpClient client, string requestUri, Stream destination, Action<int>? progress = null,
+   77              CancellationToken cancelToken = default)
+   78          {
+   79              // https://stackoverflow.com/a/46497896/184746
+   80              // Get the http headers first to examine the content length
+   81              using var response = await client.GetAsync(requestUri, HttpCompletionOption.ResponseHeadersRead, cancelToken).ConfigureAwait(false);
+   82              response.EnsureSuccessStatusCode();
+   83  
+   84              var contentLength = response.Content.Headers.ContentLength;
+   85              using var download = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+   86  
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+85e1488fcb  85e1488fcb  85e1488fcb  src/lib-csharp/Sources/HttpClientFileDownloader.cs
+5ceaa5a3ec  5ceaa5a3ec  5ceaa5a3ec  src/lib-csharp/Sources/SimpleWebSource.cs
+

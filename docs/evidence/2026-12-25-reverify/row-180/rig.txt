@@ -1,0 +1,6 @@
+The rig is docs/probes/2026-09-25-management-interface/second-pass as stored, with three changes: the
+target framework is net11.0-windows, everything is built JIT and not NativeAOT, and the word its
+scratch check looks for in a path is that of this scratch folder. The browsers ran from a scratch copy of
+chromium-1259 and firefox-1588, headless or on a private desktop, inside a kill-on-close job.
+The three idle runs went side by side, beside the runs of row 179, for eight minutes. The net logs
+themselves are left out: 157 to 309 KB each. Query strings are cut from the proxy's lines.

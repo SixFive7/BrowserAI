@@ -1,0 +1,6 @@
+# The positive control of the window reading: shows one window on the desktop it was started on, for 3 s.
+Add-Type -AssemblyName System.Windows.Forms
+$f = [System.Windows.Forms.Form]::new(); $f.Text = 'recheck control'; $f.Show()
+$until = [DateTime]::UtcNow.AddSeconds(3)
+while ([DateTime]::UtcNow -lt $until) { [System.Windows.Forms.Application]::DoEvents(); [System.Threading.Thread]::Sleep(50) }
+$f.Close()

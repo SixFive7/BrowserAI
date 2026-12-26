@@ -1,0 +1,18 @@
+#!/bin/bash
+# One turn of the lock: batch1 and then batch2, on one private desktop, one browser at a time.
+C="$(cd "$(dirname "$0")/.." && pwd -W)"
+N="C:/Source/SixFive7/BrowserAI/.work/wt/recheck/payload/node/node.exe"
+S="$C/shell-root/chromium_headless_shell-1259/chrome-headless-shell-win64/chrome-headless-shell.exe"
+[ -f "$S" ] || { echo "no shell"; exit 9; }
+for part in 1 2; do
+  a="\"$N\" \"$C/rig/batch$part.cjs\" \"$C/run/b$part\""; [ $part = 2 ] && a="$a \"$S\""
+  pwsh -NoProfile -NonInteractive -File "$C/rig/HiddenDesktop.ps1" -Purpose recheck-b$part -App "$N" -CommandLine "$a" -WorkingDirectory "$C" -Log "$C/run/desk/b$part.log" -TimeoutSec 1500
+  echo "batch$part exit $?"
+done
+R="C:/Source/SixFive7/BrowserAI/.work/wt/recheck"
+X="$R/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe"
+D="$(cygpath -m "$USERPROFILE")/Downloads/tmp-recheck-C"
+pwsh -NoProfile -NonInteractive -File "$C/rig/HiddenDesktop.ps1" -Purpose recheck-row191b -App "$N" -CommandLine "\"$N\" \"$C/rig/row191.cjs\" \"$X\" \"$D\" \"$C/run/row191b\"" -WorkingDirectory "$C" -Log "$C/run/desk/row191b.log" -TimeoutSec 600
+echo "row191b exit $?"
+pwsh -NoProfile -NonInteractive -File "$C/rig/HiddenDesktop.ps1" -Purpose recheck-dialog -App "$N" -CommandLine "\"$N\" \"$C/rig/row108-dialog.cjs\" \"$C/run/row108-dialog\"" -WorkingDirectory "$C" -Log "$C/run/desk/row108-dialog.log" -TimeoutSec 120
+echo "dialog exit $?"

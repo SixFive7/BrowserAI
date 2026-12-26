@@ -1,0 +1,160 @@
+{
+ "apartMs": 1764.9,
+ "chromium": {
+  "what": "chromium",
+  "pid": 2760,
+  "code": 0,
+  "ms": 46260,
+  "lines": [
+   "t+2877 Downloading Chrome for Testing 160.0.8195.19 (playwright chromium v1259) from https://cdn.playwright.dev/builds/cft/160.0.8195.19/win64/chrome-win64.zip",
+   "t+42284 Chrome for Testing 160.0.8195.19 (playwright chromium v1259) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101b-root\\chromium-1259",
+   "t+42477 Downloading FFmpeg (playwright ffmpeg v1013) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-win64.zip",
+   "t+44449 FFmpeg (playwright ffmpeg v1013) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101b-root\\ffmpeg-1013",
+   "t+44450 Downloading Winldd (playwright winldd v1007) from https://cdn.playwright.dev/dbazure/download/playwright/builds/winldd/1007/winldd-win64.zip",
+   "t+46231 Winldd (playwright winldd v1007) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101b-root\\winldd-1007"
+  ]
+ },
+ "firefox": {
+  "what": "firefox",
+  "pid": 43884,
+  "code": 0,
+  "ms": 120708,
+  "lines": [
+   "t+54957 Downloading Firefox 162.0 (playwright firefox v1588) from https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1588/firefox-win64.zip",
+   "t+108339 Firefox 162.0 (playwright firefox v1588) downloaded to C:\\Source\\SixFive7\\BrowserAI\\.work\\round-20261225\\recheck\\out\\P\\work\\inst\\r101b-root\\firefox-1588"
+  ]
+ },
+ "timeline": [
+  {
+   "t": 1792,
+   "dirlock": false,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 0,
+   "fxDownloading": 0,
+   "root": ""
+  },
+  {
+   "t": 2899,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 1,
+   "fxDownloading": 0,
+   "root": ".links"
+  },
+  {
+   "t": 23452,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 1,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259"
+  },
+  {
+   "t": 42283,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 0,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259"
+  },
+  {
+   "t": 42456,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 1,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259"
+  },
+  {
+   "t": 44329,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 1,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259,ffmpeg-1013"
+  },
+  {
+   "t": 44449,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 1,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259,ffmpeg-1013"
+  },
+  {
+   "t": 44541,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 1,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259,ffmpeg-1013"
+  },
+  {
+   "t": 46236,
+   "dirlock": true,
+   "crDone": false,
+   "fxDone": false,
+   "crDownloading": 0,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259,ffmpeg-1013,winldd-1007"
+  },
+  {
+   "t": 46294,
+   "dirlock": false,
+   "crDone": true,
+   "fxDone": false,
+   "crDownloading": 0,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259,ffmpeg-1013,winldd-1007"
+  },
+  {
+   "t": 56723,
+   "dirlock": true,
+   "crDone": true,
+   "fxDone": false,
+   "crDownloading": 0,
+   "fxDownloading": 1,
+   "root": ".links,chromium-1259,ffmpeg-1013,winldd-1007"
+  },
+  {
+   "t": 72765,
+   "dirlock": true,
+   "crDone": true,
+   "fxDone": false,
+   "crDownloading": 0,
+   "fxDownloading": 1,
+   "root": ".links,chromium-1259,ffmpeg-1013,firefox-1588,winldd-1007"
+  },
+  {
+   "t": 110147,
+   "dirlock": false,
+   "crDone": true,
+   "fxDone": false,
+   "crDownloading": 0,
+   "fxDownloading": 0,
+   "root": ".links,chromium-1259,ffmpeg-1013,firefox-1588,winldd-1007"
+  }
+ ],
+ "markers": {
+  "chromium-1259": "INSTALLATION_COMPLETE",
+  "ffmpeg-1013": "INSTALLATION_COMPLETE",
+  "firefox-1588": "DEPENDENCIES_VALIDATED,INSTALLATION_COMPLETE",
+  "winldd-1007": "INSTALLATION_COMPLETE"
+ },
+ "dirlockLeft": false,
+ "sizes": {
+  ".links": 86,
+  "chromium-1259": 714490837,
+  "ffmpeg-1013": 4025246,
+  "firefox-1588": 375678584,
+  "winldd-1007": 258560
+ }
+}

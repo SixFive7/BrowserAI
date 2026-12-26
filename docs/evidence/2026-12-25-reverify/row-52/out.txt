@@ -1,0 +1,12 @@
+SDK 11.0.101, 2026-12-25. Each command also carried -p:UseSharedCompilation=false -nodeReuse:false --nologo.
+The script is ../row-42/run.sh.txt, for rows 42 43 52 54 55 and 57.
+
+#### ROW 52, first trap
+== a stamp from an imported .targets
+$ dotnet build r52/P.csproj
+   exit 0
+   0 Error(s)
+   0 Warning(s)
+   at evaluation: StampAtEvaluation='at-evaluation.stamp' BaseIntermediateOutputPath='obj\'
+   inside a target: IntermediateOutputPath='obj\Debug\net11.0\'
+   stamps found: ./at-evaluation.stamp ./obj/Debug/net11.0/in-target.stamp

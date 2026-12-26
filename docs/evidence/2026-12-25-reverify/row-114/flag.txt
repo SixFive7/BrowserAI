@@ -1,0 +1,4 @@
+FreeConsole=1, GetConsoleWindow=0000000000000000
+round 1, CREATE_NO_WINDOW set: 163 visible windows before, the child ran 3125 ms, new visible windows 0, of them a console's 0
+round 2, CREATE_NO_WINDOW set: 163 visible windows before, the child ran 3141 ms, new visible windows 0, of them a console's 0
+round 3, CREATE_NO_WINDOW set: 163 visible windows before, the child ran 3250 ms, new visible windows 0, of them a console's 0

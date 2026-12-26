@@ -1,0 +1,39 @@
+Row 72, read 2026-12-25 out of the payload of @playwright/mcp 0.0.88 (playwright-core 1.67.0-alpha-2026-12-17), playwright-core/lib/coreBundle.js.
+
+$ fn.py 'function cftUrl(' --between 83,88 --diff
+83 #0 line 33887 lines 10 sha 0f6bb500b685dee1 levelled 0f6bb500b685dee1
+85 #0 line 34396 lines 10 sha 0f6bb500b685dee1 levelled 0f6bb500b685dee1
+88 #0 line 34972 lines 10 sha 0f6bb500b685dee1 levelled 0f6bb500b685dee1
+identical
+
+
+== coreBundle.js:34972 at 0.0.88
+function cftUrl(suffix) {
+  return ({ browserVersion }) => {
+    return {
+      path: `builds/cft/${browserVersion}/${suffix}`,
+      mirrors: [
+        "https://cdn.playwright.dev"
+      ]
+    };
+  };
+}
+function computeDefaultCacheDirectory() {
+  if (process.platform === "linux")
+    return process.env.XDG_CACHE_HOME || import_path19.default.join(import_os8.default.homedir(), ".cache");
+  if (process.platform === "darwin")
+    return import_path19.default.join(import_os8.default.homedir(), "Library", "Caches");
+  if (process.platform === "win32")
+
+== coreBundle.js:35123, the list the other components use
+    PLAYWRIGHT_CDN_MIRRORS = [
+      "https://cdn.playwright.dev/dbazure/download/playwright",
+      // ESRP CDN
+      "https://playwright.download.prss.microsoft.com/dbazure/download/playwright",
+      // Directly hit ESRP CDN
+      "https://cdn.playwright.dev"
+      // Hit the Storage Bucket directly
+
+== the retries
+34707:     const retryCount = 5;
+34710:       const url3 = downloadURLs[(attempt - 1) % downloadURLs.length];

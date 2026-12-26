@@ -1,0 +1,43 @@
+docs/probes/2026-09-15-consoleprobe built for net11.0, run with run.ps1.txt, 2026-12-25 on .NET 11.0.1 and Windows 10.0.26300.
+console: standard input inherited from a CreateNoWindow cmd.exe. pipe: standard input redirected to a pipe nothing writes to.
+Each process ended by itself: the pid is in its line, and none was left.
+
+######## CoreCLR
+== coreclr, console
+  process ended by itself: True, exit 0, after 7791 ms (pid 86204)
+  .NET 11.0.1, native code only = False
+  stdin stream type = System.ConsolePal+WindowsConsoleStream
+  stdin is a console (GetConsoleMode) = True
+  after 1.5 s the read task is WaitingForActivation
+  cancel: completed within 3 s = False (status WaitingForActivation, 3012 ms)
+  dispose: completed within 3 s = False (status WaitingForActivation, 3004 ms)
+  exiting Main without awaiting the read task
+== coreclr, pipe
+  process ended by itself: True, exit 0, after 7788 ms (pid 69048)
+  .NET 11.0.1, native code only = False
+  stdin stream type = System.ConsolePal+WindowsConsoleStream
+  stdin is a console (GetConsoleMode) = False
+  after 1.5 s the read task is WaitingForActivation
+  cancel: completed within 3 s = False (status WaitingForActivation, 3019 ms)
+  dispose: completed within 3 s = False (status WaitingForActivation, 3012 ms)
+  exiting Main without awaiting the read task
+
+######## NativeAOT
+== aot, console
+  process ended by itself: True, exit 0, after 7811 ms (pid 51112)
+  .NET 11.0.1, native code only = True
+  stdin stream type = System.ConsolePal+WindowsConsoleStream
+  stdin is a console (GetConsoleMode) = True
+  after 1.5 s the read task is WaitingForActivation
+  cancel: completed within 3 s = False (status WaitingForActivation, 3005 ms)
+  dispose: completed within 3 s = False (status WaitingForActivation, 3016 ms)
+  exiting Main without awaiting the read task
+== aot, pipe
+  process ended by itself: True, exit 0, after 7914 ms (pid 7612)
+  .NET 11.0.1, native code only = True
+  stdin stream type = System.ConsolePal+WindowsConsoleStream
+  stdin is a console (GetConsoleMode) = False
+  after 1.5 s the read task is WaitingForActivation
+  cancel: completed within 3 s = False (status WaitingForActivation, 3011 ms)
+  dispose: completed within 3 s = False (status WaitingForActivation, 3014 ms)
+  exiting Main without awaiting the read task

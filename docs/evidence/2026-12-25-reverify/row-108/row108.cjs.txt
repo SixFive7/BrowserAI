@@ -1,0 +1,39 @@
+// 2026-12-25. Row 108: two servers of the payload on one profile folder, one family at a time, the
+// Chromium arm being the control. Headless.  node row108.cjs <out folder>
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const L = require('./lib.cjs');
+const OUT = process.argv[2];
+if (fs.existsSync(OUT)) throw new Error('exists already');
+fs.mkdirSync(OUT, { recursive: true });
+const log = L.makeLog(path.join(OUT, 'row108.log'));
+function open(root, n, family) {
+  const mine = path.join(root, 's' + n);
+  fs.mkdirSync(mine, { recursive: true });
+  const config = { browser: { browserName: family, userDataDir: path.join(root, 'profile'), launchOptions: Object.assign({ headless: true }, family === 'chromium' ? { channel: 'chrome-for-testing' } : {}) }, outputDir: path.join(mine, 'output') };
+  fs.writeFileSync(path.join(mine, 'config.json'), JSON.stringify(config, null, 2));
+  return new L.Raw(L.NODE, [L.CLI, '--config', path.join(mine, 'config.json')], { cwd: mine, env: L.cleanEnv(mine), stderrPath: path.join(mine, 'stderr.log') });
+}
+(async () => {
+  const result = { startedUtc: L.iso(), arms: {} };
+  for (const family of ['chromium', 'firefox']) {
+    const root = path.join(OUT, family);
+    const first = open(root, 1, family);
+    await first.open();
+    const a = await first.call('browser_navigate', { url: 'data:text/html,<p>first</p>' });
+    const locks = fs.readdirSync(path.join(root, 'profile')).filter((f) => /lock/i.test(f));
+    const second = open(root, 2, family);
+    await second.open();
+    const b = await second.call('browser_navigate', { url: 'data:text/html,<p>second</p>' }, 300000);
+    const still = await first.call('browser_navigate', { url: 'data:text/html,<p>first again</p>' });
+    const pids = [...L.tree(first.pid), ...L.tree(second.pid)].map((p) => p.pid);
+    second.child.stdin.end(); first.child.stdin.end();
+    await Promise.race([Promise.all([first.exit, second.exit]), L.sleep(40000)]);
+    result.arms[family] = { firstIsError: a.isError, lockFilesInTheProfile: locks, secondIsError: b.isError, secondMs: b.ms, timedOut: b.timedOut, namesTheProfile: b.text.includes('profile') , says: b.text.slice(0, 1500), firstStillServes: !still.isError, pidsLeft: pids.filter(L.alive).length };
+    log(family, { ms: b.ms, isError: b.isError });
+  }
+  fs.writeFileSync(path.join(OUT, 'row108.json'), L.scrub(JSON.stringify(result, null, 2)) + '\n');
+  log('done');
+  process.exit(0);
+})().catch((e) => { log('FAILED', String(e && e.stack || e)); process.exit(1); });

@@ -1,0 +1,12 @@
+2026-12-25T21:26:17.8480424Z registered 'wprobe coordinator 20261225T212617' exe=<scratch>\run\clients\rig\binw\ExitRig.exe args=coord --logdir "<scratch>\run\clients\runs\surv-20261225T212617" --host-pipe c-probe-host-20261225T212617 --ctl-pipe c-probe-ctl-20261225T212617 --max-minutes 90
+2026-12-25T21:26:17.9289493Z ran 'wprobe coordinator 20261225T212617' enginePid=76228 instanceGuid={F5362981-BD93-47E6-827D-58C6F6A4AA59}
+2026-12-25T21:26:47.5993419Z removed 'wprobe coordinator 20261225T212617'
+2026-12-25T21:31:24.9374588Z registered 'wprobe coordinator 20261225T213124' exe=<scratch>\run\clients\rig\binw\ExitRig.exe args=coord --logdir "<scratch>\run\clients\runs\surv-20261225T213124" --host-pipe c-probe-host-20261225T213124 --ctl-pipe c-probe-ctl-20261225T213124 --max-minutes 90
+2026-12-25T21:31:25.0171722Z ran 'wprobe coordinator 20261225T213124' enginePid=44504 instanceGuid={9707891E-F810-46C4-8435-184DA4D90DC8}
+2026-12-25T21:31:42.4469624Z removed 'wprobe coordinator 20261225T213124'
+2026-12-25T21:31:55.0139313Z registered 'wprobe coordinator 20261225T213154' exe=<scratch>\run\clients\rig\binw\ExitRig.exe args=coord --logdir "<scratch>\run\clients\runs\surv-20261225T213154" --host-pipe c-probe-host-20261225T213154 --ctl-pipe c-probe-ctl-20261225T213154 --max-minutes 90
+2026-12-25T21:31:55.7826353Z ran 'wprobe coordinator 20261225T213154' enginePid=84968 instanceGuid={7A9EC729-F5DE-48E3-AD6D-B8F4397612E1}
+2026-12-25T21:34:53.7517274Z removed 'wprobe coordinator 20261225T213154'
+2026-12-26T03:57:34.5905577Z registered 'wprobe coordinator 20261226T035734' exe=<scratch>\run\clients\rig\binw\ExitRig.exe args=coord --logdir "<scratch>\run\clients\runs\surv-20261226T035734" --host-pipe c-probe-host-20261226T035734 --ctl-pipe c-probe-ctl-20261226T035734 --max-minutes 90
+2026-12-26T03:57:34.6816480Z ran 'wprobe coordinator 20261226T035734' enginePid=20272 instanceGuid={649BFFC4-FA24-47A4-8A72-86BF1EFAAF29}
+2026-12-26T03:58:09.1805988Z removed 'wprobe coordinator 20261226T035734'

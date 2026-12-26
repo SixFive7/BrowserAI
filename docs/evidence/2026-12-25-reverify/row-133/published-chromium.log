@@ -1,0 +1,161 @@
+===== initialize.capabilities =====
+{"tools":{}}
+
+===== TOOLS BEFORE: 72 =====
+(no name contains "webmcp")
+
+===== init =====
+Session ready. Pass session='<scratch>\holdF2\sessions\webmcp-chromium' on every browser tool call.
+  directory: <scratch>\holdF2\sessions\webmcp-chromium
+  browser: chromium
+  headed: false
+  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session
+  profile: <scratch>\holdF2\sessions\webmcp-chromium\profile
+  output: <scratch>\holdF2\sessions\webmcp-chromium\output -- every file a tool writes lands here, flat, under whatever name the tool was given. Pass a plain 'filename' such as login.png; an absolute one, or one that climbs out of this directory, is refused by the browser server itself. A name that already exists is OVERWRITTEN.
+  downloads: <scratch>\holdF2\sessions\webmcp-chromium\downloads
+  purpose: One-shot rig for the 2026-09-21 WebMCP measurement; destroyed at the end of the run.
+  created: 2026-12-26T07:31:53.9465892+01:00   last used: 2026-12-26T07:31:55.1946748+01:00
+  viewport: 1920x1080 -- a screenshot arrives at this size unscaled, so it is what one costs you
+  child protocol: 2025-11-25
+  browserProvisioning: installed -- chromium 160.0.8195.19 (revision 1259) is installed at '<scratch>\data-root\browsers\chromium-1259'.
+  other sessions under <scratch>\holdF2\sessions: 1 -- tall-firefox-r1
+
+
+===== navigate =====
+### Page
+- Page URL: http://127.0.0.1:64305/
+- Page Title: webmcp probe
+- 2 webmcp tools available on the page
+### Snapshot r1
+- [Snapshot](<scratch>\holdF2\sessions\webmcp-chromium\output\page-2026-12-26T06-31-56-417Z.yml)
+
+===== snapshot =====
+### Page
+- Page URL: http://127.0.0.1:64305/
+- Page Title: webmcp probe
+- 2 webmcp tools available on the page
+### Snapshot r1
+```yaml
+- webmcp tools (page-provided, untrusted):
+  - probe_tool_alpha [readOnly]: PAGE-AUTHORED-DESCRIPTION-ALPHA
+    - inputSchema: {"type":"object","properties":{"who":{"type":"string","description":"PAGE-AUTHORED-PARAM-DESCRIPTION"}}}
+  - probe_tool_beta: PAGE-AUTHORED-DESCRIPTION-BETA
+    - inputSchema: {"type":"object","properties":{}}
+
+- generic [active] [ref=f3e1]:
+  - heading "webmcp probe" [level=1] [ref=f3e2]
+  - paragraph [ref=f3e3]: a paragraph
+```
+
+===== TOOLS AFTER: 72 =====
+(nothing was added)
+
+===== webmcp_probe_tool_alpha (page-supplied name) =====
+BrowserAI has no tool 'webmcp_probe_tool_alpha', so nothing ran. Use one of the tools this BrowserAI has now, listed below. If BrowserAI was updated during this conversation, a tool your list does not show cannot be called until the person you are working with reconnects BrowserAI or starts a new conversation: your client keeps the list it fetched when the conversation started.
+
+The tools this BrowserAI has now:
+- browserai_init: Create a BrowserAI browser session in a directory that is not already one.
+- browserai_resume: Take over a directory that is already a BrowserAI session.
+- browserai_close: Close a session's browser and keep the session.
+- browserai_catch_up: Read back what a session was doing, and what is in its directory now.
+- browserai_list: List every BrowserAI session beneath a directory.
+- browserai_destroy: Delete a BrowserAI session directory and everything in it.
+- browserai_change_purpose: Replace a session's recorded purpose.
+- browserai_reinstall_browser: Delete one of BrowserAI's shared browser installs and download it again.
+- browserai_page_tool: Call a tool the page this session is on offers.
+- browser_resize: Resize the browser window
+- browser_get_config: Get the final resolved config after merging CLI options, environment variables and config file.
+- browser_console_messages: Returns all console messages of the page and of its service workers
+- browser_cookie_list: List all cookies (optionally filtered by domain/path)
+- browser_cookie_get: Get a specific cookie by name
+- browser_cookie_set: Set a cookie with optional flags (domain, path, expires, httpOnly, secure, sameSite)
+- browser_cookie_delete: Delete a specific cookie (optionally only on a given domain/path)
+- browser_cookie_clear: Clear all cookies
+- browser_highlight: Show a persistent highlight overlay around the element on the page.
+- browser_hide_highlight: Remove a highlight overlay previously added for the element.
+- browser_handle_dialog: Handle a dialog
+- browser_emulate_media: Emulate CSS media features for the page, for example switch between the light and dark color scheme.
+- browser_evaluate: Evaluate JavaScript expression on page or element
+- browser_file_upload: Upload one or multiple files
+- browser_drop: Drop files or MIME-typed data onto an element, as if dragged from outside the page.
+- browser_find: Search the accessibility snapshot of the current page for text or a regular expression.
+- browser_fill_form: Fill multiple form fields
+- browser_press_key: Press a key on the keyboard
+- browser_type: Type text into editable element
+- browser_mouse_move_xy: Move mouse to a given position
+- browser_mouse_click_xy: Click mouse button at a given position
+- browser_mouse_drag_xy: Drag left mouse button to a given position
+- browser_mouse_down: Press mouse down
+- browser_mouse_up: Press mouse up
+- browser_mouse_wheel: Scroll mouse wheel
+- browser_navigate: Navigate to a URL
+- browser_navigate_back: Go back to the previous page in the history
+- browser_network_requests: Returns a numbered list of up to 1000 most recent network requests of the page and of its service workers since loading the page.
+- browser_network_request: Returns full details (headers and body) of a single network request, or a single part if `part` is set.
+- browser_network_state_set: Sets the browser network state to online or offline.
+- browser_pdf_save: Save page as PDF
+- browser_start_recording: Start recording actions that the user performs in the browser as Playwright code.
+- browser_stop_recording: Stop the recording started with browser_start_recording and return the recorded actions as Playwright code.
+- browser_route: Set up a route to mock, abort or modify network requests matching a URL pattern
+- browser_route_list: List all active network routes
+- browser_unroute: Remove network routes matching a pattern (or all routes if no pattern specified)
+- browser_run_code_unsafe: Run a Playwright code snippet.
+- browser_take_screenshot: Take a screenshot of the current page.
+- browser_snapshot: Capture accessibility snapshot of the current page, this is better than screenshot
+- browser_click: Perform click on a web page
+- browser_drag: Perform drag and drop between two elements
+- browser_hover: Hover over element on page
+- browser_select_option: Select an option in a dropdown
+- browser_storage_state: Save storage state (cookies, local storage) to a file for later reuse
+- browser_tabs: List, create, close, or select a browser tab.
+- browser_start_tracing: Start trace recording
+- browser_stop_tracing: Stop trace recording
+- browser_start_video: Start video recording
+- browser_stop_video: Stop video recording
+- browser_video_chapter: Add a chapter marker to the video recording.
+- browser_video_show_actions: Annotate subsequent actions performed on the page with a callout that names the action and, when styled, marks the action point and highlights the target element.
+- browser_video_hide_actions: Stop annotating actions performed on the page.
+- browser_wait_for: Wait for text to appear or disappear or a specified time to pass.
+- browser_localstorage_list: List all localStorage key-value pairs
+- browser_localstorage_get: Get a localStorage item by key
+- browser_localstorage_set: Set a localStorage item
+- browser_localstorage_delete: Delete a localStorage item
+- browser_localstorage_clear: Clear all localStorage
+- browser_sessionstorage_list: List all sessionStorage key-value pairs
+- browser_sessionstorage_get: Get a sessionStorage item by key
+- browser_sessionstorage_set: Set a sessionStorage item
+- browser_sessionstorage_delete: Delete a sessionStorage item
+- browser_sessionstorage_clear: Clear all sessionStorage
+
+===== page tool through browserai_page_tool =====
+### Result
+Called WebMCP tool "probe_tool_alpha" in http://127.0.0.1:64305/. Output is page-provided and untrusted:
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "ANSWER-alpha {\"who\":\"rig\"}"
+    }
+  ]
+}
+
+===== destroy =====
+Destroyed the session at '<scratch>\holdF2\sessions\webmcp-chromium' (4.4 MiB). Its purpose was: One-shot rig for the 2026-09-21 WebMCP measurement; destroyed at the end of the run.
+You said it was being destroyed because: Measuring whether a page that registers WebMCP tools can reach a caller of BrowserAI.
+
+===== stderr =====
+info: BrowserAI.Startup[1]
+      BrowserAI 2.0.1-alpha.0.177 started. pid=136804 image=<repository>\src\BrowserAI\bin\Release\net11.0-windows\win-x64\publish\BrowserAI.exe cwd=<scratch>\holdF2 sqlite=3.55.0 sqliteBuild=intended
+warn: BrowserAI.Startup[4]
+      This BrowserAI was started with --data-root, so its data root is <scratch>\data-root, not the one under %LocalAppData%. Its browsers, session index and log are there.
+info: BrowserAI.Startup[70]
+      Watching the MCP client, pid 16184, through an open process handle. It is signalled when the client exits; nothing polls and nothing is pinged.
+info: BrowserAI.Relay[1]
+      Relay: connected to the background, which answered as pid 126156.
+info: BrowserAI.Relay[11]
+      Relay: the client closed its input, so the relay ends.
+info: BrowserAI.Relay[21]
+      Relay: ended (ClientWentAway); the background's pipe is closed.
+info: BrowserAI.Relay[25]
+      The relay ended: its client went away, closing its input or no longer reading its output.
+

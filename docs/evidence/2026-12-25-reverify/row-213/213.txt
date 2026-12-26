@@ -1,0 +1,10 @@
+probe mode 213 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:06:41Z
+standard input: System.IO.FileStream IsAsync=False
+standard output: System.IO.FileStream IsAsync=True
+standard error: System.IO.FileStream IsAsync=True
+the child wrote: hello
+probe mode 213 | Windows 10.0.26300.10253 26H2 | .NET 10.0.16 | 2026-12-25T21:06:42Z
+standard input: System.IO.FileStream IsAsync=False
+standard output: System.IO.FileStream IsAsync=False
+standard error: System.IO.FileStream IsAsync=False
+the child wrote: hello

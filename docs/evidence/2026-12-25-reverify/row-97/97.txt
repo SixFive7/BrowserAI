@@ -1,0 +1,12 @@
+probe mode 97 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:08:14Z
+letter Q:, target \Device\LanmanRedirector\;Q:0000000000012345\<a fresh random name>\share
+GetDriveTypeW before anything touched the letter: 4 in 0.268 ms
+QueryDosDeviceW: \Device\LanmanRedirector\;Q:0000000000012345\<name>\share in 0.095 ms
+File.Exists through the letter, first: False in 21069.949 ms
+GetDriveTypeW right after it: 4 in 0.143 ms
+QueryDosDeviceW right after it: \Device\LanmanRedirector\;Q:0000000000012345\<name>\share in 0.087 ms
+QueryDosDeviceW, 1,000 calls: 0.0100 ms each
+GetDriveTypeW, 1,000 calls: 0.0005 ms each
+File.Exists through the letter, second: False in 0.370 ms
+File.Exists, a local path that is not there: False in 11.436 ms
+removed: True, the letter now names nothing

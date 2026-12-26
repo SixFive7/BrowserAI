@@ -1,0 +1,706 @@
+{
+ "what": "Firefox 162.0 (firefox-1588) under playwright-core 1.67.0-alpha-2026-12-17, through the payload's own @playwright/mcp 0.0.88 cli.js, headless. Launch times on a machine at 94 to 99% CPU from other work. The blank stage of docs/probes/2026-10-13-blank-page, one round of its five arms, two resumes each. allListedAfterMs counts from the start of the launch. A second run of the arms none and fresh is listed as stage again.",
+ "arms": [
+  {
+   "stage": "blank",
+   "arm": "one-dead",
+   "started": "2026-12-25T23:57:24.701Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 2317,
+     "launchError": null,
+     "firstList": [
+      "blank current"
+     ],
+     "lastList": [
+      "blank current",
+      "page (Problem loading page)"
+     ],
+     "allListedAfterMs": 3722,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "page",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 90,
+     "closeBlankError": false,
+     "closeBlankMs": 32,
+     "finalTabs": [
+      "page current (Problem loading page)"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "about:neterror?e=connectionFailure"
+     ],
+     "closedMs": 335
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 3117,
+     "launchError": null,
+     "firstList": [
+      "blank current"
+     ],
+     "lastList": [
+      "blank current",
+      "page (Problem loading page)"
+     ],
+     "allListedAfterMs": 4557,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "page",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 103,
+     "closeBlankError": false,
+     "closeBlankMs": 24,
+     "finalTabs": [
+      "page current (Problem loading page)"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "about:neterror?e=connectionFailure"
+     ],
+     "closedMs": 393
+    }
+   ]
+  },
+  {
+   "stage": "blank",
+   "arm": "one-alive",
+   "started": "2026-12-25T23:58:42.191Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 2463,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "page (restore-stall page)"
+     ],
+     "lastList": [
+      "blank current",
+      "page (restore-stall page)"
+     ],
+     "allListedAfterMs": 2747,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "page",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 89,
+     "closeBlankError": false,
+     "closeBlankMs": 31,
+     "finalTabs": [
+      "page current (restore-stall page)"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 430
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 2527,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "page (restore-stall page)"
+     ],
+     "lastList": [
+      "blank current",
+      "page (restore-stall page)"
+     ],
+     "allListedAfterMs": 2803,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "page",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 90,
+     "closeBlankError": false,
+     "closeBlankMs": 22,
+     "finalTabs": [
+      "page current (restore-stall page)"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 517
+    }
+   ]
+  },
+  {
+   "stage": "blank",
+   "arm": "three-mixed",
+   "started": "2026-12-25T23:59:57.122Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 3920,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "page (restore-stall page)",
+      "page (restore-stall page)"
+     ],
+     "lastList": [
+      "blank current",
+      "page (restore-stall page)",
+      "page (restore-stall page)",
+      "page (Problem loading page)"
+     ],
+     "allListedAfterMs": 5070,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "page",
+        "blank"
+       ]
+      ],
+      [
+       [
+        "selected",
+        1
+       ],
+       [
+        "page"
+       ]
+      ],
+      [
+       [
+        "selected",
+        1
+       ],
+       [
+        "page"
+       ]
+      ]
+     ],
+     "selectMs": 30,
+     "closeBlankError": false,
+     "closeBlankMs": 92,
+     "finalTabs": [
+      "page current (restore-stall page)",
+      "page (restore-stall page)",
+      "page (Problem loading page)"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address",
+      "own address",
+      "about:neterror?e=connectionFailure"
+     ],
+     "closedMs": 1002
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 6676,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "page (restore-stall page)",
+      "page (restore-stall page)"
+     ],
+     "lastList": [
+      "blank current",
+      "page (restore-stall page)",
+      "page (restore-stall page)",
+      "page (Problem loading page)"
+     ],
+     "allListedAfterMs": 7861,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "page",
+        "blank"
+       ]
+      ],
+      [
+       [
+        "selected",
+        1
+       ],
+       [
+        "page"
+       ]
+      ],
+      [
+       [
+        "selected",
+        1
+       ],
+       [
+        "page"
+       ]
+      ]
+     ],
+     "selectMs": 17,
+     "closeBlankError": false,
+     "closeBlankMs": 127,
+     "finalTabs": [
+      "page current (restore-stall page)",
+      "page (restore-stall page)",
+      "page (Problem loading page)"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address",
+      "own address",
+      "about:neterror?e=connectionFailure"
+     ],
+     "closedMs": 5573
+    }
+   ]
+  },
+  {
+   "stage": "blank",
+   "arm": "none",
+   "started": "2026-12-26T00:01:45.014Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 3666,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "blank"
+     ],
+     "lastList": [
+      "blank current",
+      "blank"
+     ],
+     "allListedAfterMs": 3947,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "blank",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 53,
+     "closeBlankError": false,
+     "closeBlankMs": 17,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 8413
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 180031,
+     "launchError": "### Error\nTimeoutError: async initializeServer: Timeout 180000ms exceeded.\nCall log:\n  - <launching> %USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\firefox-1588",
+     "firstList": [],
+     "lastList": null,
+     "allListedAfterMs": null,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        1
+       ],
+       [
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": null,
+     "closeBlankError": null,
+     "closeBlankMs": null,
+     "finalTabs": [
+      "blank current",
+      "blank",
+      "blank"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address",
+      "own address",
+      "own address"
+     ],
+     "closedMs": 11547
+    }
+   ]
+  },
+  {
+   "stage": "blank",
+   "arm": "fresh",
+   "started": "2026-12-26T00:07:06.084Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 32972,
+     "launchError": null,
+     "firstList": [
+      "blank current"
+     ],
+     "lastList": null,
+     "allListedAfterMs": null,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        1
+       ],
+       [
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": null,
+     "closeBlankError": null,
+     "closeBlankMs": null,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 748
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 4660,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "blank"
+     ],
+     "lastList": [
+      "blank current",
+      "blank"
+     ],
+     "allListedAfterMs": 4934,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "blank",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 119,
+     "closeBlankError": false,
+     "closeBlankMs": 46,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 1458
+    }
+   ]
+  },
+  {
+   "stage": "again",
+   "arm": "none-1",
+   "started": "2026-12-26T05:15:11.223Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 1760,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "blank"
+     ],
+     "lastList": [
+      "blank current",
+      "blank"
+     ],
+     "allListedAfterMs": 2022,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "blank",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 56,
+     "closeBlankError": false,
+     "closeBlankMs": 15,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 189
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 1494,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "blank"
+     ],
+     "lastList": [
+      "blank current",
+      "blank"
+     ],
+     "allListedAfterMs": 1756,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "blank",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 60,
+     "closeBlankError": false,
+     "closeBlankMs": 18,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 259
+    }
+   ]
+  },
+  {
+   "stage": "again",
+   "arm": "none-2",
+   "started": "2026-12-26T05:16:20.197Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 1622,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "blank"
+     ],
+     "lastList": [
+      "blank current",
+      "blank"
+     ],
+     "allListedAfterMs": 1890,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "blank",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 70,
+     "closeBlankError": false,
+     "closeBlankMs": 25,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 418
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 1832,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "blank"
+     ],
+     "lastList": [
+      "blank current",
+      "blank"
+     ],
+     "allListedAfterMs": 2094,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "blank",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 55,
+     "closeBlankError": false,
+     "closeBlankMs": 19,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 279
+    }
+   ]
+  },
+  {
+   "stage": "again",
+   "arm": "fresh-3",
+   "started": "2026-12-26T05:17:29.754Z",
+   "cycles": [
+    {
+     "cycle": 1,
+     "droppedBlankPage": null,
+     "launchMs": 3028,
+     "launchError": null,
+     "firstList": [
+      "blank current"
+     ],
+     "lastList": [
+      "blank current"
+     ],
+     "allListedAfterMs": 3351,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        1
+       ],
+       [
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": null,
+     "closeBlankError": null,
+     "closeBlankMs": null,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 495
+    },
+    {
+     "cycle": 2,
+     "droppedBlankPage": null,
+     "launchMs": 1488,
+     "launchError": null,
+     "firstList": [
+      "blank current",
+      "blank"
+     ],
+     "lastList": [
+      "blank current",
+      "blank"
+     ],
+     "allListedAfterMs": 1750,
+     "firefoxSelectedBefore": [
+      [
+       [
+        "selected",
+        2
+       ],
+       [
+        "blank",
+        "blank"
+       ]
+      ]
+     ],
+     "selectMs": 73,
+     "closeBlankError": false,
+     "closeBlankMs": 20,
+     "finalTabs": [
+      "blank current"
+     ],
+     "snapshotError": false,
+     "errorPage": [
+      "own address"
+     ],
+     "closedMs": 238
+    }
+   ]
+  }
+ ]
+}

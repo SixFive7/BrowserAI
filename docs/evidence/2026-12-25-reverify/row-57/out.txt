@@ -1,0 +1,17 @@
+SDK 11.0.101, 2026-12-25. Each command also carried -p:UseSharedCompilation=false -nodeReuse:false --nologo.
+The script is ../row-42/run.sh.txt, for rows 42 43 52 54 55 and 57.
+
+#### ROW 57, dotnet build
+== a.Add(n), an int
+$ dotnet build r57/P.csproj --no-incremental
+   exit 1
+   0 Warning(s)
+   2 Error(s)
+   <scratch>\probe\msb\r57\Program.cs(7,1): error IL2026: Using member 'System.Text.Json.Nodes.JsonArray.Add<T>(T)' which has 'RequiresUnreferencedCodeAttribute' can break functionality when trimming application code. Creating JsonValue instances with non-primitive types is not compatible with trimming. It can result in non-primitive types being serialized, which
+   <scratch>\probe\msb\r57\Program.cs(7,1): error IL3050: Using member 'System.Text.Json.Nodes.JsonArray.Add<T>(T)' which has 'RequiresDynamicCodeAttribute' can break functionality when AOT compiling. Creating JsonValue instances with non-primitive types requires generating code at runtime.
+== control: a.Add((JsonNode)n)
+$ dotnet build r57/P.csproj --no-incremental -p:Cast=true
+   exit 0
+   0 Error(s)
+   0 Warning(s)
+done

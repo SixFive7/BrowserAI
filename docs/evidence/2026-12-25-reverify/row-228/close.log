@@ -1,0 +1,1 @@
+{"mode":"close","before":{"exists":false},"afterClose":{"exists":true,"bytes":5582,"urls":["chrome://resources/cr_components/searchbox/icons/google_logo.svg","/page-a"]},"after":{"exists":true,"bytes":5582,"urls":["chrome://resources/cr_components/searchbox/icons/google_logo.svg","/page-a"]},"exit":{"code":0,"signal":null,"utc":"2026-12-25T22:03:31.644Z"}}

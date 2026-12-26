@@ -1,0 +1,14 @@
+browser 160.0.8195.19 args --disable-gpu gpu_compositing disabled_software device ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)
+run 1 shot 1     3462 B  2a6c23a328fb4de940360fc61492c162871460bb6bf42331b5eb674e6e7a0135
+run 1 shot 2     3462 B  2a6c23a328fb4de940360fc61492c162871460bb6bf42331b5eb674e6e7a0135
+run 1 shot 3     3462 B  2a6c23a328fb4de940360fc61492c162871460bb6bf42331b5eb674e6e7a0135
+run 2 shot 1     3462 B  2a6c23a328fb4de940360fc61492c162871460bb6bf42331b5eb674e6e7a0135
+run 2 shot 2     3462 B  2a6c23a328fb4de940360fc61492c162871460bb6bf42331b5eb674e6e7a0135
+run 2 shot 3     3462 B  2a6c23a328fb4de940360fc61492c162871460bb6bf42331b5eb674e6e7a0135
+run CONTROL shot different-page     3532 B  68bbf012e52ec339925c27d7f73fd456d3710c7abf118653ad5a9953aa0d0c50
+
+distinct hashes over 6 captures of the SAME page: 1
+within run 1 identical: true
+within run 2 identical: true
+run1 == run2          : true
+CONTROL (different page) differs from run 2: true

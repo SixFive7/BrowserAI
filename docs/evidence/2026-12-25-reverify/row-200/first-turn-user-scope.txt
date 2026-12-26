@@ -1,0 +1,30 @@
+slowU0-P-r1          starts 0 | tools/list 35 | first request 1054 tool by name | later: 1104 in full, 1157 in full | tools/call 1133 | cancelled 0 | exit 0
+slowU0-P-r2          starts 0 | tools/list 25 | first request 768 tool by name | later: 805 in full, 850 in full | tools/call 825 | cancelled 0 | exit 0
+slowU0-P-r3          starts 0 | tools/list 19 | first request 681 tool by name | later: 718 in full, 779 in full | tools/call 752 | cancelled 0 | exit 0
+slowU0-S-r1          starts 0 | tools/list 18 | first request 767 tool by name | later: 817 in full, 889 in full | tools/call 842 | cancelled 0 | exit 0
+slowU0-S-r2          starts 0 | tools/list 22 | first request 843 tool by name | later: 905 in full, 981 in full | tools/call 934 | cancelled 0 | exit 0
+slowU0-S-r3          starts 0 | tools/list 59 | first request 1301 tool by name | later: 1354 in full, 1428 in full | tools/call 1398 | cancelled 0 | exit 0
+slowU10000-P-r1      starts 0 | tools/list 10029 | first request 2159 tool NOT there | later: 10120 by name | tools/call 10075 | cancelled 0 | exit 0
+slowU10000-P-r2      starts 0 | tools/list 10037 | first request 2555 tool NOT there | later: 10125 by name | tools/call 10104 | cancelled 0 | exit 0
+slowU10000-P-r3      starts 0 | tools/list 11266 | first request 3368 tool NOT there | later: 11383 by name | tools/call 11328 | cancelled 0 | exit 0
+slowU10000-S-r1      starts 0 | tools/list 10032 | first request 3062 tool NOT there | later: 10105 by name | tools/call 10075 | cancelled 0 | exit 0
+slowU10000-S-r2      starts 0 | tools/list 10034 | first request 2475 tool NOT there | later: 10130 by name | tools/call 10097 | cancelled 0 | exit 0
+slowU10000-S-r3      starts 0 | tools/list 10031 | first request 3237 tool NOT there | later: 10111 by name | tools/call 10087 | cancelled 0 | exit 0
+slowU1500-P-r1       starts 0 | tools/list 1545 | first request 1704 tool NOT there | later: 1804 by name | tools/call 1742 | cancelled 0 | exit 0
+slowU1500-P-r2       starts 0 | tools/list 1543 | first request 3608 tool by name | later: 3759 in full, 3853 in full | tools/call 3816 | cancelled 0 | exit 0
+slowU1500-P-r3       starts 0 | tools/list 1542 | first request 1919 tool by name | later: 1994 in full, 2057 in full | tools/call 2032 | cancelled 0 | exit 0
+slowU1500-S-r1       starts 0 | tools/list 1522 | first request 1900 tool by name | later: 1962 in full, 2055 in full | tools/call 2004 | cancelled 0 | exit 0
+slowU1500-S-r2       starts 0 | tools/list 1538 | first request 1898 tool by name | later: 1938 in full, 2034 in full | tools/call 1996 | cancelled 0 | exit 0
+slowU1500-S-r3       starts 0 | tools/list 1540 | first request 2203 tool by name | later: 2283 in full, 2374 in full | tools/call 2318 | cancelled 0 | exit 0
+slowU2500-P-r1       starts 0 | tools/list 2558 | first request 2720 tool NOT there | later: 2772 by name | tools/call 2751 | cancelled 0 | exit 0
+slowU2500-P-r2       starts 0 | tools/list 2522 | first request 2135 tool NOT there | later: 2608 by name | tools/call 2586 | cancelled 0 | exit 0
+slowU2500-P-r3       starts 0 | tools/list 2568 | first request 2013 tool NOT there | later: 2659 by name | tools/call 2613 | cancelled 0 | exit 0
+slowU2500-S-r1       starts 0 | tools/list 2539 | first request 2071 tool NOT there | later: 2598 by name | tools/call 2575 | cancelled 0 | exit 0
+slowU2500-S-r2       starts 0 | tools/list 2532 | first request 1981 tool NOT there | later: 2587 by name | tools/call 2570 | cancelled 0 | exit 0
+slowU2500-S-r3       starts 0 | tools/list 2738 | first request 2062 tool NOT there | later: 3043 by name | tools/call 3020 | cancelled 0 | exit 0
+slowU3000-P-r1       starts 0 | tools/list 3049 | first request 2092 tool NOT there | later: 3148 by name | tools/call 3102 | cancelled 0 | exit 0
+slowU3000-P-r2       starts 0 | tools/list 3099 | first request 2006 tool NOT there | later: 3235 by name | tools/call 3194 | cancelled 0 | exit 0
+slowU3000-P-r3       starts 0 | tools/list 3036 | first request 1428 tool NOT there | later: 3120 by name | tools/call 3078 | cancelled 0 | exit 0
+slowU3000-S-r1       starts 0 | tools/list 3142 | first request 3179 tool NOT there | later: 3376 by name | tools/call 3270 | cancelled 0 | exit 0
+slowU3000-S-r2       starts 0 | tools/list 3063 | first request 1889 tool NOT there | later: 3147 by name | tools/call 3114 | cancelled 0 | exit 0
+slowU3000-S-r3       starts 0 | tools/list 3260 | first request 2106 tool NOT there | later: 3339 by name | tools/call 3323 | cancelled 0 | exit 0

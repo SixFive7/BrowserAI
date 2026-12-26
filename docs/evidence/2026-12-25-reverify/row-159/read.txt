@@ -1,0 +1,196 @@
+Row 159, carried 2026-12-25: read at the tag 1.2.161 beside a comparison of the files the fact rests on.
+Last run: 2026-09-24 at Velopack 1.2.158, docs/evidence/2026-09-24-coordinator-lifecycle. The kill pass after a hook was met again 2026-10-08 at 1.2.161, docs/evidence/2026-10-08-step0/velopack.
+Velopack read in a clone of velopack/velopack with every tag: 1.2.0 f2edcbca, 1.2.158 3c7f52c1, 1.2.161 92d6a1c9.
+$ git diff --stat 1.2.158 1.2.161 -- src/lib-csharp src/lib-rust src/bins           src/bins/src/shared/runtime_arch.rs | 33 +++++++++++++++++++++++----------
+
+$ git show 1.2.161:src/bins/src/shared/util_windows.rs          lines 78 to 103
+   78      Ok(oup)
+   79  }
+   80  
+   81  pub fn force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+   82      let root_dir = root_dir.as_ref();
+   83      super::retry_io(|| _force_stop_package(root_dir))?;
+   84      Ok(())
+   85  }
+   86  
+   87  fn _force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+   88      let dir = root_dir.as_ref();
+   89      info!("Checking for running processes in: {}", dir.display());
+   90      let processes = unsafe { get_processes_running_in_directory(dir)? };
+   91      let my_pid = std::process::id();
+   92      for (pid, path, handle) in processes.iter() {
+   93          if *pid == my_pid {
+   94              warn!("Skipping killing self: {} ({})", path.display(), pid);
+   95              continue;
+   96          }
+   97          warn!("Killing process: {} ({})", path.display(), pid);
+   98          process::kill_process(handle)?;
+   99      }
+  100      info!("Force-stop check complete.");
+  101      Ok(())
+  102  }
+  103  
+
+$ git show 1.2.161:src/lib-rust/src/process_win.rs          lines 424 to 438
+  424      }
+  425  }
+  426  
+  427  pub fn kill_process<T: AsRef<HANDLE>>(process: T) -> IoResult<()> {
+  428      let process = process.as_ref();
+  429      unsafe {
+  430          if process.is_invalid() {
+  431              return Ok(());
+  432          }
+  433          TerminateProcess(*process, 1)?;
+  434      }
+  435      Ok(())
+  436  }
+  437  
+  438  pub fn open_process(dwdesiredaccess: PROCESS_ACCESS_RIGHTS, binherithandle: bool, dwprocessid: u32) -> windows::core::Result<SafeProcessHandle> {
+
+$ git show 1.2.161:src/bins/src/windows/util.rs          lines 18 to 64
+   18  
+   19  pub fn run_hook(locator: &VelopackLocator, hook_name: &str, timeout_secs: u64) -> bool {
+   20      let sw = simple_stopwatch::Stopwatch::start_new();
+   21      let root_dir = locator.get_root_dir();
+   22      let current_path = locator.get_current_bin_dir();
+   23      let main_exe_path = locator.get_main_exe_path();
+   24      let ver_string = locator.get_manifest_version_full_string();
+   25      let args: Vec<OsString> = vec![hook_name.into(), ver_string.into()];
+   26      let mut success = false;
+   27  
+   28      info!("Running {} hook...", hook_name);
+   29      let cmd = process::run_process(main_exe_path, args, Some(current_path), false, None);
+   30  
+   31      if let Err(e) = cmd {
+   32          warn!("Failed to start hook {}: {}", hook_name, e);
+   33          return false;
+   34      }
+   35  
+   36      let cmd = cmd.unwrap();
+   37  
+   38      match process::wait_for_process_to_exit(&cmd, Some(Duration::from_secs(timeout_secs))) {
+   39          Ok(WaitResult::NoWaitRequired) => {
+   40              warn!("Was unable to wait for hook (it may have exited too quickly).");
+   41          }
+   42          Ok(WaitResult::ExitCode(code)) => {
+   43              if code == 0 {
+   44                  info!("Hook executed successfully (took {}ms)", sw.ms());
+   45                  success = true;
+   46              } else {
+   47                  warn!("Hook exited with non-zero exit code: {}", code);
+   48              }
+   49          }
+   50          Ok(WaitResult::WaitTimeout) => {
+   51              let _ = process::kill_process(&cmd);
+   52              error!("Process timed out after {}s and was killed.", timeout_secs);
+   53          }
+   54          Err(e) => {
+   55              error!("Error waiting for process to finish: {}", e);
+   56          }
+   57      }
+   58  
+   59      // in case the hook left running processes
+   60      let _ = shared::force_stop_package(&root_dir);
+   61      success
+   62  }
+   63  
+   64  pub fn expand_environment_strings<P: AsRef<OsStr>>(input: P) -> Result<OsString> {
+
+$ git show 1.2.161:src/bins/src/commands/apply_windows_impl.rs          lines 140 to 215
+  140              .extract_lib_contents_to_path(&temp_path_new, |p| {
+  141                  reporter.set_progress(p);
+  142              })
+  143              .map_err(|e| {
+  144                  warn!("Deleting package {:?} to prevent update loop: {}", package, e);
+  145                  let _ = fs::remove_file(package);
+  146                  e
+  147              })?;
+  148  
+  149          reporter.set_indeterminate();
+  150  
+  151          // second, run application hooks (but don't care if it fails)
+  152          if hook_mode == super::HookRunMode::All {
+  153              crate::windows::run_hook(old_locator, constants::HOOK_CLI_OBSOLETE, 15);
+  154          } else {
+  155              info!("Skipping --veloapp-obsolete hook.");
+  156          }
+  157  
+  158          // third, we try _REALLY HARD_ to stop the package
+  159          let _ = shared::force_stop_package(&root_path);
+  160          // fourth, we make as backup of the current dir to temp_path_old
+  161          info!("Backing up current dir to {:?}", temp_path_old);
+  162          shared::retry_io_ex(|| fs::rename(&current_dir, &temp_path_old), 1000, 10)
+  163              .context("Unable to start the update, because one or more running processes prevented it. Try again later, or if the issue persists, restart your computer.")?;
+  164  
+  165          // let mut requires_robocopy = false;
+  166          // if let Err(e) = fs::rename(&current_dir, &temp_path_old) {
+  167          //     warn!("Failed to rename current_dir to temp_path_old ({}). Retrying with robocopy...", e);
+  168          //     ropycopy(&current_dir, &temp_path_old)?;
+  169          //     requires_robocopy = true;
+  170          // }
+  171  
+  172          // fifth, we try to replace the current dir with temp_path_new
+  173          // if this fails we will yolo a rollback...
+  174          info!("Replacing current dir with {:?}", temp_path_new);
+  175          shared::retry_io_ex(|| fs::rename(&temp_path_new, &current_dir), 1000, 30).context(
+  176              "Unable to complete the update, and the app was left in a broken state. You may need to re-install or repair this application manually.",
+  177          )?;
+  178  
+  179          // if !requires_robocopy {
+  180          //     // if we didn't need robocopy for the backup, we don't need it for the deploy hopefully
+  181          //     if let Err(e1) = fs::rename(&temp_path_new, &current_dir) {
+  182          //         warn!("Failed to rename temp_path_new to current_dir ({}). Retrying with robocopy...", e1);
+  183          //         requires_robocopy = true;
+  184          //     }
+  185          // }
+  186  
+  187          // if requires_robocopy {
+  188          //     if let Err(e2) = ropycopy(&temp_path_new, &current_dir) {
+  189          //         error!("Failed to robocopy temp_path_new to current_dir ({}). Will attempt a rollback...", e2);
+  190          //         let _ = ropycopy(&temp_path_old, &current_dir);
+  191          //         let _ = tx.send(splash::MSG_CLOSE);
+  192  
+  193          //         info!("Showing error dialog...");
+  194          //         let title = format!("{} Update", &new_locator.get_manifest_title());
+  195          //         let header = "Failed to update";
+  196          //         let body = format!(
+  197          //             "Failed to update {} to version {}. Please check the logs for more details.",
+  198          //             &new_locator.get_manifest_title(),
+  199          //             &new_locator.get_manifest_version_full_string()
+  200          //         );
+  201          //         dialogs::show_error(&title, Some(header), &body);
+  202  
+  203          //         bail!("Fatal error performing update.");
+  204          //     }
+  205          // }
+  206  
+  207          // from this point on, we're past the point of no return and should not bail
+  208          // sixth, we write the uninstall entry
+  209          if !old_locator.get_is_portable() {
+  210              if let Err(e) = crate::windows::registry::update_uninstall_entry(old_locator, &new_locator) {
+  211                  warn!("Failed to update uninstall entry ({}).", e);
+  212              }
+  213          } else {
+  214              info!("Skipping uninstall entry for portable app.");
+  215          }
+
+1.2.161:src/bins/src/commands/apply_windows_impl.rs:159:        let _ = shared::force_stop_package(&root_path);
+1.2.161:src/bins/src/commands/install.rs:106:        shared::force_stop_package(&root_path).map_err(|z| SetupError::StopApplicationFailed {
+1.2.161:src/bins/src/commands/install.rs:160:            let _ = shared::force_stop_package(&root_path);
+1.2.161:src/bins/src/commands/start_windows_impl.rs:146:    let _ = shared::force_stop_package(root_dir);
+1.2.161:src/bins/src/commands/uninstall.rs:21:    let _ = shared::force_stop_package(&root_path);
+1.2.161:src/bins/src/shared/util_windows.rs:81:pub fn force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+1.2.161:src/bins/src/shared/util_windows.rs:83:    super::retry_io(|| _force_stop_package(root_dir))?;
+1.2.161:src/bins/src/shared/util_windows.rs:87:fn _force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+1.2.161:src/bins/src/windows/util.rs:60:    let _ = shared::force_stop_package(&root_dir);
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+722ddbab65  76af834b2d  76af834b2d  src/bins/src/shared/util_windows.rs
+d85cc50a4a  d85cc50a4a  d85cc50a4a  src/lib-rust/src/process_win.rs
+a09cf708b5  a09cf708b5  a09cf708b5  src/bins/src/windows/util.rs
+d53a0c0c57  2effdf5ce9  2effdf5ce9  src/bins/src/commands/apply_windows_impl.rs
+ffb21eca6e  ffb21eca6e  ffb21eca6e  src/bins/src/commands/start_windows_impl.rs
+c14495ffbd  f242e5cfd4  f242e5cfd4  src/bins/src/commands/install.rs
+3240372954  8689daf5e9  8689daf5e9  src/bins/src/commands/uninstall.rs
+

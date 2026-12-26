@@ -1,0 +1,12 @@
+Row 128, 2026-12-25
+
+The rendering half: rendered.html is what POST /markdown answered for body.txt, a synthetic body with the generator's line of today (headline in bold, read more link in the same item) and with the fold of 2026-09-15, once with its indent and once without.
+- today's line: <strong> headline and <a href> both inside the <li>
+- the fold with the two-space indent: <details> inside the <li>, headline a <strong>
+- the control, the fold without the indent: the list ends before <details>
+
+The limit half, limit.txt and refusals.txt:
+- GitHub's own OpenAPI description (github/rest-api-description, main, read today) gives the release body as a string with no maxLength; 96 other schemas in the same file carry one.
+- The page "REST API endpoints for releases" (docs.github.com, read today) has no line with "maximum", "characters" or "too long".
+- GitHub's refusal itself is quoted in public reports: Validation Failed, resource Release, field body (HTTP 422 in the third report), "body is too long (maximum is 125000 characters)": jutzig/github-release-plugin#55 of 2024-06-20, apache/maven pull request 14212 of 2026-12-01, the-cloud-clockwork/agentihooks#16613 of 2026-12-25 with a body of 162792 characters.
+- Not run: an over-length release of our own. It needs a repository to publish into.

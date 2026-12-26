@@ -1,0 +1,9 @@
+#!/bin/bash
+cd "$(dirname "$0")"
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+dotnet --version
+for p in stub/stub proto/ToastProto usage/Usage; do
+  echo "== $p"; d=$(dirname $p)
+  dotnet publish $p.csproj -c Release -r win-x64 -o $d/out -p:UseSharedCompilation=false -nodeReuse:false 2>&1
+  echo "EXIT ${PIPESTATUS[0]}"
+done

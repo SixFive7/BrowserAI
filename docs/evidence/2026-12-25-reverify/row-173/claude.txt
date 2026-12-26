@@ -1,0 +1,76 @@
+# Claude Code 2.1.358: tools/list answered with an error
+== lerr-P-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@105 <ERR-32601@106 >initialize[2025-11-25]@129 <ok@130 >inited@187 >LIST@188 <ERR-32603@188 >LIST@680 <ERR-32603@681 >LIST@1264 <ERR-32603@1268 >LIST@2372 <ERR-32603@2372 STDIN_END@7497 EXIT@7499(code 0)
+  M55@3943 tools=14 search=true offered=[] named=[] act=mcp__sv__ping
+  M56@3993 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M57@4178 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=ToolSearch err=false len=235 "No matching deferred tools found. Note: these MCP servers are connected, but listing their tools failed, so th"
+  M58@5849 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M59@7471 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+== lerr-P-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@49 <ERR-32601@53 >initialize[2025-11-25]@283 <ok@285 >inited@287 >LIST@290 <ERR-32603@291 >LIST@546 <ERR-32603@548 >LIST@1094 <ERR-32603@1096 >LIST@2102 <ERR-32603@2106 STDIN_END@6185 EXIT@6187(code 0)
+  M60@2464 tools=14 search=true offered=[] named=[] act=mcp__sv__ping
+  M61@2555 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M62@2599 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=ToolSearch err=false len=235 "No matching deferred tools found. Note: these MCP servers are connected, but listing their tools failed, so th"
+  M63@4570 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M64@6148 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+== lerr-P-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@8 >initialize[2025-11-25]@13 <ok@20 >inited@21 >LIST@23 <ERR-32603@24 >LIST@277 <ERR-32603@278 >LIST@782 <ERR-32603@783 >LIST@1786 <ERR-32603@1787 STDIN_END@5842 EXIT@5846(code 0)
+  M65@2582 tools=14 search=true offered=[] named=[] act=mcp__sv__ping
+  M66@2628 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M67@2663 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=ToolSearch err=false len=235 "No matching deferred tools found. Note: these MCP servers are connected, but listing their tools failed, so th"
+  M68@4223 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M69@5814 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+== lerr-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@11 <ERR-32601@12 >initialize[2025-11-25]@17 <ok@21 >inited@24 >LIST@25 <ERR-32603@27 >LIST@289 <ERR-32603@290 >LIST@808 <ERR-32603@809 >LIST@1820 <ERR-32603@1820 STDIN_END@8044 EXIT@8046(code 0)
+  M70@2471 tools=14 search=true offered=[] named=[] act=mcp__sv__ping
+  M71@2762 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M72@3177 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M73@3265 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=ToolSearch err=false len=235 "No matching deferred tools found. Note: these MCP servers are connected, but listing their tools failed, so th"
+  M74@4799 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M75@4836 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M76@6507 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+== lerr-S-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@12 <ERR-32601@13 >initialize[2025-11-25]@24 <ok@48 >inited@49 >LIST@52 <ERR-32603@54 >LIST@306 <ERR-32603@307 >LIST@809 <ERR-32603@809 >LIST@1814 <ERR-32603@1816 STDIN_END@6951 EXIT@6951(code 0)
+  M77@2109 tools=14 search=true offered=[] named=[] act=mcp__sv__ping
+  M78@2145 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M79@2240 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M80@2283 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=ToolSearch err=false len=235 "No matching deferred tools found. Note: these MCP servers are connected, but listing their tools failed, so th"
+  M81@3837 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M82@3905 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M83@5432 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+== lerr-S-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@14 <ERR-32601@16 >initialize[2025-11-25]@23 <ok@25 >inited@26 >LIST@28 <ERR-32603@29 >LIST@287 <ERR-32603@293 >LIST@794 <ERR-32603@795 >LIST@1797 <ERR-32603@1798 STDIN_END@6837 EXIT@6838(code 0)
+  M84@2012 tools=14 search=true offered=[] named=[] act=mcp__sv__ping
+  M85@2075 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M86@2163 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M87@2195 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=ToolSearch err=false len=235 "No matching deferred tools found. Note: these MCP servers are connected, but listing their tools failed, so th"
+  M88@3725 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M89@3773 tools=14 search=true offered=[] named=[ping] act=mcp__sv__ping last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M90@5300 tools=14 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+== lerrHeal0-T-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@9 <ERR-32601@10 >initialize[2025-11-25]@20 <ok@22 >inited@28 >LIST@34 <ERR-32603@35 >LIST@288 <ERR-32603@289 >LIST@790 <ERR-32603@791 >LIST@1792 <ERR-32603@1793 <CHANGED@6043 >LIST@6045 <ERR-32603@6046 >LIST@6297 <ERR-32603@6298 >LIST@6800 <ERR-32603@6801 >LIST@7863 <ok@7864 >CALL(ping)@19117 <ok@19118 >CALL(ping)@22989 <ok@22990 STDIN_END@26450 EXIT@26450(code 0)
+  M86@7913 tools=15 search=true offered=[] named=[] act=mcp__sv__ping
+  M87@7953 tools=15 search=true offered=[] named=[ping] act=stub-turn-finished last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M89@11027 tools=15 search=true offered=[] named=[ping later] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=true len=77 "<tool_use_error>Error: No such tool available: mcp__sv__ping</tool_use_error>"
+  M90@11073 tools=16 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M91@19135 tools=16 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 61016"
+  M93@22969 tools=16 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 61016"
+  M94@23011 tools=16 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 1 pid 61016"
+== lerrHeal0-T-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@13 <ERR-32601@15 >initialize[2025-11-25]@99 <ok@109 >inited@123 >LIST@137 <ERR-32603@140 >LIST@416 <ERR-32603@417 >LIST@922 <ERR-32603@954 >LIST@1956 <ERR-32603@1958 <CHANGED@6129 >LIST@6130 <ERR-32603@6131 >LIST@6382 <ERR-32603@6384 >LIST@6885 <ERR-32603@6887 >LIST@7895 <ok@7896 >CALL(ping)@7969 <ok@7970 >CALL(ping)@19572 <ok@19574 >CALL(ping)@22929 <ok@22929 STDIN_END@26226 EXIT@26227(code 0)
+  M96@7943 tools=15 search=true offered=[] named=[] act=mcp__sv__ping
+  M97@8024 tools=15 search=true offered=[] named=[ping later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 80132"
+  M99@11199 tools=15 search=true offered=[] named=[ping later] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50} last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 80132"
+  M100@11311 tools=16 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M101@19589 tools=16 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 1 pid 80132"
+  M103@22788 tools=16 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 1 pid 80132"
+  M104@23015 tools=16 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 1 pid 80132"
+== lerrHeal0-T-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@72 <ERR-32601@73 >initialize[2025-11-25]@80 <ok@100 >inited@105 >LIST@106 <ERR-32603@106 >LIST@359 <ERR-32603@360 >LIST@862 <ERR-32603@863 >LIST@1871 <ERR-32603@1872 <CHANGED@6110 >LIST@6112 <ERR-32603@6113 >LIST@6394 <ERR-32603@6395 >LIST@6897 <ok@6898 >CALL(ping)@7526 <ok@7527 >CALL(ping)@18953 <ok@18954 >CALL(ping)@22100 <ok@22101 STDIN_END@25231 EXIT@25233(code 0)
+  M106@7441 tools=15 search=true offered=[] named=[later ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M107@7485 tools=16 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M108@7550 tools=16 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 86596"
+  M110@10917 tools=16 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 86596"
+  M111@19021 tools=16 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 1 pid 86596"
+  M113@22080 tools=16 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 1 pid 86596"
+  M114@22143 tools=16 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 1 pid 86596"

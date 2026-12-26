@@ -1,0 +1,332 @@
+# Claude Code 2.1.358, wire and model requests per run (sumg.js): L = a start of the server, M = a model request
+== crash0-P-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@15 <ERR-32601@17 >initialize[2025-11-25]@25 <ok@26 >inited@29 >LIST@31 <ok@32 >CALL(ping)@815 <ok@817 EXIT@1078(code 3)
+  L2: START@4110 >DISC[2026-07-28]@4119 <ERR-32601@4121 >initialize[2025-11-25]@4123 <ok@4124 >inited@4126 >CALL(ping)@4128 <ok@4130 >LIST@5178 <ok@5179 >CALL(ping)@8190 <ok@8191 >CALL(ping)@8232 <ok@8234 STDIN_END@8686 EXIT@8687(code 0)
+  M79@736 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M80@794 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M81@841 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 76708"
+  M82@4139 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 47044"
+  M83@8202 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 47044"
+  M84@8242 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 47044"
+== crash0-P-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@434 <ERR-32601@436 >initialize[2025-11-25]@443 <ok@445 >inited@446 >LIST@453 <ok@454 >CALL(ping)@945 <ok@947 EXIT@1217(code 3)
+  L2: START@3611 >DISC[2026-07-28]@3618 <ERR-32601@3620 >initialize[2025-11-25]@3620 <ok@3621 >inited@3622 >CALL(ping)@3623 <ok@3624 >LIST@4624 <ok@4628 >CALL(ping)@7667 <ok@7668 >CALL(ping)@7692 <ok@7692 STDIN_END@7846 EXIT@7847(code 0)
+  M85@859 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M86@904 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M87@971 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 83748"
+  M88@3635 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 90328"
+  M89@7675 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 90328"
+  M90@7701 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 90328"
+== crash0-P-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@8 <ERR-32601@9 >initialize[2025-11-25]@14 <ok@15 >inited@17 >LIST@19 <ok@20 >CALL(ping)@295 <ok@296 EXIT@558(code 3)
+  L2: START@3158 >DISC[2026-07-28]@3168 <ERR-32601@3170 >initialize[2025-11-25]@3174 <ok@3175 >inited@3177 >CALL(ping)@3179 <ok@3181 >LIST@4179 <ok@4214 >CALL(ping)@7228 <ok@7229 >CALL(ping)@7253 <ok@7254 STDIN_END@7347 EXIT@7348(code 0)
+  M91@229 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M92@275 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M93@320 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 70560"
+  M94@3193 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 83848"
+  M95@7237 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 83848"
+  M96@7259 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 83848"
+== crash0-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@8 >initialize[2025-11-25]@13 <ok@17 >inited@19 >LIST@22 <ok@23 >CALL(ping)@492 <ok@494 EXIT@758(code 3)
+  L2: START@3192 >DISC[2026-07-28]@3198 <ERR-32601@3200 >initialize[2025-11-25]@3204 <ok@3205 >inited@3206 >CALL(ping)@3207 <ok@3208 >LIST@4215 <ok@4217 >CALL(ping)@7329 <ok@7330 >CALL(ping)@7376 <ok@7377 STDIN_END@8958 EXIT@8959(code 0)
+  M97@397 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M98@454 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M99@537 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 79292"
+  M100@3241 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 88356"
+  M101@3290 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 88356"
+  M102@7343 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 88356"
+  M103@7388 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 88356"
+== crash0-S-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@13 <ERR-32601@18 >initialize[2025-11-25]@32 <ok@33 >inited@39 >LIST@39 <ok@40 >CALL(ping)@516 <ok@517 EXIT@784(code 3)
+  L2: START@3202 >DISC[2026-07-28]@3213 <ERR-32601@3218 >initialize[2025-11-25]@3230 <ok@3232 >inited@3237 >CALL(ping)@3237 <ok@3238 >LIST@4235 <ok@4236 >CALL(ping)@7338 <ok@7338 >CALL(ping)@7398 <ok@7398 STDIN_END@8965 EXIT@8966(code 0)
+  M104@454 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M105@489 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M106@559 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 40424"
+  M107@3250 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 30696"
+  M108@3306 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 30696"
+  M109@7368 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 30696"
+  M110@7404 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 30696"
+== crash0-S-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@8 >initialize[2025-11-25]@14 <ok@16 >inited@18 >LIST@20 <ok@21 >CALL(ping)@322 <ok@323 EXIT@577(code 3)
+  L2: START@2966 >DISC[2026-07-28]@2972 <ERR-32601@2973 >initialize[2025-11-25]@2973 <ok@2974 >inited@2974 >CALL(ping)@2976 <ok@2977 >LIST@3977 <ok@3978 >CALL(ping)@7047 <ok@7048 >CALL(ping)@7081 <ok@7082 STDIN_END@8648 EXIT@8649(code 0)
+  M111@247 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M112@299 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M113@329 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 66668"
+  M114@2984 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 88144"
+  M115@3016 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 88144"
+  M116@7055 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 88144"
+  M117@7089 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 88144"
+== dead0-P-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@11 <ERR-32601@13 >initialize[2025-11-25]@18 <ok@19 >inited@20 >LIST@22 <ok@23 >CALL(ping)@399 <ok@401 EXIT@658(code 0)
+  L2: START@3130 >DISC[2026-07-28]@3140 <ERR-32601@3143 >initialize[2025-11-25]@3145 <ok@3147 >inited@3153 >CALL(ping)@3155 <ok@3158 >LIST@4151 <ok@4152 >CALL(ping)@7202 <ok@7203 >CALL(ping)@7226 <ok@7227 STDIN_END@9940 EXIT@9944(code 0)
+  M1@332 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M2@374 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M3@427 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 54608"
+  M4@3176 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 51112"
+  M5@7216 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 51112"
+  M6@7244 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 51112"
+== dead0-P-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@11 <ERR-32601@15 >initialize[2025-11-25]@31 <ok@48 >inited@62 >LIST@63 <ok@64 >CALL(ping)@590 <ok@609 EXIT@867(code 0)
+  L2: START@3260 >DISC[2026-07-28]@3267 <ERR-32601@3268 >initialize[2025-11-25]@3269 <ok@3270 >inited@3271 >CALL(ping)@3273 <ok@3274 >LIST@4274 <ok@4274 >CALL(ping)@7437 <ok@7437 >CALL(ping)@7631 <ok@7632 STDIN_END@7819 EXIT@7820(code 0)
+  M7@470 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M8@548 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M9@626 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 76764"
+  M10@3293 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 65748"
+  M11@7518 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 65748"
+  M12@7680 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 65748"
+== dead0-P-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@8 <ERR-32601@9 >initialize[2025-11-25]@14 <ok@15 >inited@16 >LIST@19 <ok@20 >CALL(ping)@836 <ok@837 EXIT@1154(code 0)
+  L2: START@4736 >DISC[2026-07-28]@4742 <ERR-32601@4744 >initialize[2025-11-25]@4816 <ok@4817 >inited@4892 >CALL(ping)@4895 <ok@4896 >LIST@6102 <ok@6103 >CALL(ping)@10277 <ok@10279 >CALL(ping)@10622 <ok@10623 STDIN_END@17566 EXIT@17567(code 0)
+  M13@708 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M14@787 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M15@918 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 79020"
+  M16@6101 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 90296"
+  M17@10391 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 90296"
+  M18@10759 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 90296"
+== dead0-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@118 <ERR-32601@120 >initialize[2025-11-25]@129 <ok@130 >inited@133 >LIST@135 <ok@136 >CALL(ping)@3821 <ok@3825 EXIT@4492(code 0)
+  L2: START@8644 >DISC[2026-07-28]@8931 <ERR-32601@8932 >initialize[2025-11-25]@8935 <ok@8936 >inited@8939 >CALL(ping)@8941 <ok@8943 >LIST@9963 <ok@9964 >CALL(ping)@13477 <ok@13478 >CALL(ping)@13546 <ok@13547 STDIN_END@20417 EXIT@20418(code 0)
+  M19@3091 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M20@3771 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M21@4466 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 52156"
+  M22@8982 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 59408"
+  M23@9065 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 59408"
+  M24@13488 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 59408"
+  M25@13555 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 59408"
+== dead0-S-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@49 <ERR-32601@51 >initialize[2025-11-25]@55 <ok@56 >inited@57 >LIST@60 <ok@61 >CALL(ping)@672 <ok@674 EXIT@1024(code 0)
+  L2: START@3506 >DISC[2026-07-28]@3514 <ERR-32601@3515 >initialize[2025-11-25]@3516 <ok@3517 >inited@3518 >CALL(ping)@3519 <ok@3520 >LIST@4522 <ok@4523 >CALL(ping)@7613 <ok@7613 >CALL(ping)@7643 <ok@7643 STDIN_END@9221 EXIT@9222(code 0)
+  M26@431 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M27@479 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M28@707 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 76920"
+  M29@3533 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=29 "pong 1 from launch 2 pid 1740"
+  M30@3583 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=29 "pong 1 from launch 2 pid 1740"
+  M31@7629 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=29 "pong 2 from launch 2 pid 1740"
+  M32@7658 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=29 "pong 3 from launch 2 pid 1740"
+== dead0-S-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@6 <ERR-32601@8 >initialize[2025-11-25]@13 <ok@14 >inited@15 >LIST@17 <ok@18 >CALL(ping)@275 <ok@276 EXIT@537(code 0)
+  L2: START@2951 >DISC[2026-07-28]@2958 <ERR-32601@2960 >initialize[2025-11-25]@2961 <ok@2961 >inited@2962 >CALL(ping)@2963 <ok@2964 >LIST@3979 <ok@3981 >CALL(ping)@7097 <ok@7107 >CALL(ping)@7138 <ok@7139 STDIN_END@8829 EXIT@8830(code 0)
+  M33@219 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M34@254 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M35@318 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 81744"
+  M36@2977 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 61144"
+  M37@3017 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 61144"
+  M38@7121 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 61144"
+  M39@7173 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 61144"
+== dead1-P-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@9 >initialize[2025-11-25]@13 <ok@15 >inited@16 >LIST@18 <ok@19 >CALL(ping)@445 <ok@447 EXIT@702(code 0)
+  L2: START@3351 >DISC[2026-07-28]@3364 <ERR-32601@3366 >initialize[2025-11-25]@3369 <ok@3370 >inited@3371 >CALL(ping)@3374 <ok@3375 >LIST@4381 <ok@4388 >CALL(ping)@7415 <ok@7417 >CALL(ping)@7486 <ok@7489 STDIN_END@8332 EXIT@8333(code 0)
+  M40@222 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M41@422 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M42@486 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 91832"
+  M43@3386 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 87172"
+  M44@7468 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 87172"
+  M45@7534 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 87172"
+== dead1-P-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@10 <ERR-32601@12 >initialize[2025-11-25]@21 <ok@24 >inited@25 >LIST@28 <ok@29 >CALL(ping)@506 <ok@507 EXIT@784(code 0)
+  L2: START@3156 >DISC[2026-07-28]@3161 <ERR-32601@3163 >initialize[2025-11-25]@3163 <ok@3164 >inited@3165 >CALL(ping)@3166 <ok@3167 >LIST@4167 <ok@4168 >CALL(ping)@7212 <ok@7213 >CALL(ping)@7240 <ok@7242 STDIN_END@7333 EXIT@7334(code 0)
+  M46@427 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M47@483 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M48@532 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 90284"
+  M49@3174 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 81188"
+  M50@7225 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 81188"
+  M51@7252 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 81188"
+== dead1-P-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@9 >initialize[2025-11-25]@13 <ok@14 >inited@14 >LIST@17 <ok@17 >CALL(ping)@1310 <ok@1311 EXIT@1581(code 0)
+  L2: START@4288 >DISC[2026-07-28]@4296 <ERR-32601@4298 >initialize[2025-11-25]@4306 <ok@4307 >inited@4318 >CALL(ping)@4318 <ok@4327 >LIST@5315 <ok@5316 >CALL(ping)@8409 <ok@8412 >CALL(ping)@8466 <ok@8468 STDIN_END@8638 EXIT@8639(code 0)
+  M52@1189 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M53@1282 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M54@1337 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 55172"
+  M55@4341 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 52480"
+  M56@8431 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 52480"
+  M57@8476 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 52480"
+== dead1-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@41 <ERR-32601@77 >initialize[2025-11-25]@141 <ok@143 >inited@150 >LIST@150 <ok@151 >CALL(ping)@1121 <ok@1133 EXIT@1418(code 0)
+  L2: START@4379 >DISC[2026-07-28]@4390 <ERR-32601@4392 >initialize[2025-11-25]@4443 <ok@4444 >inited@4467 >CALL(ping)@4491 <ok@4491 >LIST@5494 <ok@5498 >CALL(ping)@8658 <ok@8659 >CALL(ping)@8778 <ok@8779 STDIN_END@10766 EXIT@10767(code 0)
+  M58@837 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M59@1066 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M60@1130 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 67848"
+  M61@4502 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 66668"
+  M62@4543 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 66668"
+  M63@8696 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 66668"
+  M64@8799 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 66668"
+== dead1-S-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@209 <ERR-32601@211 >initialize[2025-11-25]@269 <ok@273 >inited@274 >LIST@277 <ok@278 >CALL(ping)@4335 <ok@4337 EXIT@4608(code 0)
+  L2: START@8525 >DISC[2026-07-28]@8534 <ERR-32601@8535 >initialize[2025-11-25]@8538 <ok@8539 >inited@8542 >CALL(ping)@8543 <ok@8544 >LIST@9611 <ok@9614 >CALL(ping)@12679 <ok@12683 >CALL(ping)@12739 <ok@12740 STDIN_END@14477 EXIT@14478(code 0)
+  M65@3265 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M66@3543 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M67@4488 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 67392"
+  M68@8557 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 74060"
+  M69@8635 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 74060"
+  M70@12712 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 74060"
+  M71@12776 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 74060"
+== dead1-S-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@19 <ERR-32601@23 >initialize[2025-11-25]@28 <ok@31 >inited@34 >LIST@35 <ok@38 >CALL(ping)@1808 <ok@1810 EXIT@2071(code 0)
+  L2: START@5140 >DISC[2026-07-28]@5152 <ERR-32601@5154 >initialize[2025-11-25]@5156 <ok@5158 >inited@5159 >CALL(ping)@5160 <ok@5164 >LIST@6160 <ok@6161 >CALL(ping)@9274 <ok@9275 >CALL(ping)@9298 <ok@9299 STDIN_END@11269 EXIT@11271(code 0)
+  M72@1639 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M73@1732 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M74@1835 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 56208"
+  M75@5192 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 74532"
+  M76@5250 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 74532"
+  M77@9282 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 74532"
+  M78@9305 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 74532"
+== deadChg0-P-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@9 >initialize[2025-11-25]@13 <ok@14 >inited@15 >LIST@17 <ok@17 >CALL(ping)@263 <ok@264 EXIT@527(code 0)
+  L2: START@2941 >DISC[2026-07-28]@2948 <ERR-32601@2949 >initialize[2025-11-25]@2950 <ok@2951 >inited@2951 >CALL(ping)@2952 <ok@2954 <CHANGED@3262 >LIST@3263 <ok@3264 >LIST@3954 <ok@3956 >CALL(ping)@7005 <ok@7012 >CALL(ping)@7054 <ok@7055 STDIN_END@8375 EXIT@8376(code 0)
+  M118@203 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M119@239 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M120@306 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 74688"
+  M121@2960 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 34364"
+  M122@7025 tools=15 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 34364"
+  M123@7066 tools=15 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 34364"
+== deadChg0-P-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@34 <ERR-32601@49 >initialize[2025-11-25]@63 <ok@65 >inited@67 >LIST@70 <ok@97 >CALL(ping)@1067 <ok@1072 EXIT@1330(code 0)
+  L2: START@3956 >DISC[2026-07-28]@3997 <ERR-32601@4082 >initialize[2025-11-25]@4141 <ok@4146 >inited@4148 >CALL(ping)@4149 <ok@4150 <CHANGED@4463 >LIST@4465 <ok@4468 >LIST@5149 <ok@5152 >CALL(ping)@8185 <ok@8186 >CALL(ping)@8213 <ok@8214 STDIN_END@8367 EXIT@8368(code 0)
+  M124@990 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M125@1042 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M126@1090 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 66584"
+  M127@4160 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 40948"
+  M128@8192 tools=15 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 40948"
+  M129@8219 tools=15 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 40948"
+== deadChg0-P-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@9 >initialize[2025-11-25]@17 <ok@18 >inited@22 >LIST@24 <ok@26 >CALL(ping)@326 <ok@327 EXIT@587(code 0)
+  L2: START@3286 >DISC[2026-07-28]@3297 <ERR-32601@3299 >initialize[2025-11-25]@3300 <ok@3301 >inited@3302 >CALL(ping)@3303 <ok@3304 <CHANGED@3616 >LIST@3618 <ok@3619 >LIST@4305 <ok@4306 >CALL(ping)@7344 <ok@7345 >CALL(ping)@7369 <ok@7370 STDIN_END@7519 EXIT@7520(code 0)
+  M130@232 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M131@301 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M132@333 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 80412"
+  M133@3314 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 73544"
+  M134@7350 tools=15 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 73544"
+  M135@7379 tools=15 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 73544"
+== deadChg0-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@10 <ERR-32601@11 >initialize[2025-11-25]@17 <ok@26 >inited@28 >LIST@30 <ok@31 >CALL(ping)@424 <ok@425 EXIT@679(code 0)
+  L2: START@3082 >DISC[2026-07-28]@3091 <ERR-32601@3092 >initialize[2025-11-25]@3093 <ok@3094 >inited@3095 >CALL(ping)@3097 <ok@3098 <CHANGED@3410 >LIST@3414 <ok@3415 >LIST@4210 <ok@4249 >CALL(ping)@7267 <ok@7268 >CALL(ping)@7295 <ok@7302 STDIN_END@8891 EXIT@8892(code 0)
+  M136@336 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M137@394 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M138@432 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 69356"
+  M139@3123 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 70896"
+  M140@3163 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 70896"
+  M141@7274 tools=15 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 70896"
+  M142@7308 tools=15 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 70896"
+== deadChg0-S-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@9 <ERR-32601@15 >initialize[2025-11-25]@17 <ok@18 >inited@20 >LIST@22 <ok@23 >CALL(ping)@335 <ok@336 EXIT@591(code 0)
+  L2: START@3097 >DISC[2026-07-28]@3114 <ERR-32601@3116 >initialize[2025-11-25]@3118 <ok@3118 >inited@3120 >CALL(ping)@3121 <ok@3123 <CHANGED@3480 >LIST@3522 <ok@3526 >LIST@4198 <ok@4199 >CALL(ping)@7286 <ok@7287 >CALL(ping)@7338 <ok@7340 STDIN_END@8932 EXIT@8933(code 0)
+  M143@245 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M144@308 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M145@356 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 14376"
+  M146@3129 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 66552"
+  M147@3218 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 66552"
+  M148@7295 tools=15 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 66552"
+  M149@7349 tools=15 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 66552"
+== deadChg0-S-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@13 <ERR-32601@14 >initialize[2025-11-25]@20 <ok@22 >inited@22 >LIST@25 <ok@26 >CALL(ping)@413 <ok@414 EXIT@669(code 0)
+  L2: START@3118 >DISC[2026-07-28]@3148 <ERR-32601@3151 >initialize[2025-11-25]@3152 <ok@3153 >inited@3155 >CALL(ping)@3157 <ok@3159 <CHANGED@3462 >LIST@3464 <ok@3466 >LIST@4159 <ok@4161 >CALL(ping)@7235 <ok@7236 >CALL(ping)@7263 <ok@7264 STDIN_END@9066 EXIT@9067(code 0)
+  M150@344 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M151@384 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M152@428 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 88420"
+  M153@3167 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 85852"
+  M154@3210 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 85852"
+  M155@7241 tools=15 search=true offered=[ping:13] named=[later] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 85852"
+  M156@7267 tools=15 search=true offered=[ping:13] named=[later] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 85852"
+== idle-P-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@11 <ERR-32601@12 >initialize[2025-11-25]@17 <ok@18 >inited@19 >LIST@21 <ok@22 IDLE_EXIT@3007 EXIT@3013(code 0)
+  L2: START@8473 >DISC[2026-07-28]@8485 <ERR-32601@8487 >initialize[2025-11-25]@8488 <ok@8488 >inited@8489 >CALL(ping)@8492 <ok@8496 >CALL(ping)@8552 <ok@8553 STDIN_END@8688 EXIT@8688(code 0)
+  M196@276 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M197@316 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M198@8523 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 80616"
+  M199@8566 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 80616"
+== idle-P-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@12 <ERR-32601@14 >initialize[2025-11-25]@19 <ok@20 >inited@21 >LIST@24 <ok@25 IDLE_EXIT@3005 EXIT@3006(code 0)
+  L2: START@9364 >DISC[2026-07-28]@9371 <ERR-32601@9372 >initialize[2025-11-25]@9373 <ok@9374 >inited@9374 >CALL(ping)@9377 <ok@9378 >CALL(ping)@9402 <ok@9403 STDIN_END@9504 EXIT@9505(code 0)
+  M200@1143 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M201@1220 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M202@9378 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 41744"
+  M203@9401 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 41744"
+== idle-P-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@9 <ERR-32601@10 >initialize[2025-11-25]@15 <ok@19 >inited@20 >LIST@22 <ok@24 IDLE_EXIT@3031 EXIT@3031(code 0)
+  L2: START@10336 >DISC[2026-07-28]@10549 <ERR-32601@10551 >initialize[2025-11-25]@10766 <ok@10909 >inited@10927 >CALL(ping)@10928 <ok@10930 >CALL(ping)@11079 <ok@11079 STDIN_END@11535 EXIT@11546(code 0)
+  M204@1131 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M205@1239 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M206@10935 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=29 "pong 1 from launch 2 pid 2512"
+  M207@11109 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=29 "pong 2 from launch 2 pid 2512"
+== idle-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@12 <ERR-32601@14 >initialize[2025-11-25]@23 <ok@24 >inited@26 >LIST@29 <ok@30 IDLE_EXIT@3025 EXIT@3026(code 0)
+  L2: START@8617 >DISC[2026-07-28]@8627 <ERR-32601@8628 >initialize[2025-11-25]@8629 <ok@8630 >inited@8631 >CALL(ping)@8635 <ok@8636 >CALL(ping)@8740 <ok@8743 >LIST@9633 <ok@9634 STDIN_END@10388 EXIT@10389(code 0)
+
+[cut: 20176 of 65776 characters left out here]
+
+== sticky2-P-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@9 >initialize[2025-11-25]@16 <ok@18 >inited@19 >LIST@23 <ok@24 >CALL(ping)@580 <ok@582 EXIT@843(code 0)
+  L2: START@3340 EXIT@3352(code 1)
+  L3: START@3513 EXIT@3518(code 1)
+  M13@511 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M14@565 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M15@611 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 58200"
+  M16@3550 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M17@6579 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M18@9615 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+== sticky2-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@12 <ERR-32601@13 >initialize[2025-11-25]@18 <ok@19 >inited@20 >LIST@22 <ok@23 >CALL(ping)@368 <ok@369 EXIT@631(code 0)
+  L2: START@3289 EXIT@3303(code 1)
+  L3: START@3579 EXIT@3584(code 1)
+  M19@293 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M20@342 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M21@417 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 70984"
+  M22@3720 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M23@3790 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M24@6984 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M25@10041 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+== sticky2-S-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@13 <ERR-32601@23 >initialize[2025-11-25]@83 <ok@87 >inited@90 >LIST@94 <ok@102 >CALL(ping)@547 <ok@560 EXIT@821(code 0)
+  L2: START@3332 EXIT@3339(code 1)
+  L3: START@3515 EXIT@3530(code 1)
+  M26@451 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M27@499 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M28@576 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 84160"
+  M29@3566 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M30@3601 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M31@6678 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M32@9836 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+== sticky2-S-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@13 <ERR-32601@15 >initialize[2025-11-25]@21 <ok@23 >inited@26 >LIST@28 <ok@28 >CALL(ping)@612 <ok@614 EXIT@866(code 0)
+  L2: START@3453 EXIT@3460(code 1)
+  L3: START@3626 EXIT@3632(code 1)
+  M33@494 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M34@573 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M35@676 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 68860"
+  M36@3676 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M37@3770 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M38@6912 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+  M39@10061 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=true len=32 "MCP server "sv" is not connected"
+== gap-S-r1 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@9 >initialize[2025-11-25]@15 <ok@17 >inited@18 >LIST@20 <ok@21 >CALL(ping)@518 <ok@519 EXIT@770(code 0)
+  L2: START@2878 >DISC[2026-07-28]@2883 <ERR-32601@2884 >initialize[2025-11-25]@2885 <ok@2886 >inited@2886 >CALL(ping)@2888 <ok@2889 >LIST@3888 <ok@3889 >CALL(ping)@5415 <ok@5415 >CALL(ping)@5461 <ok@5462 STDIN_END@7048 EXIT@7049(code 0)
+  M1@461 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M2@506 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M3@533 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 70696"
+  M4@1287 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 70696"
+  M5@2899 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 93036"
+  M6@5428 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 93036"
+  M7@5451 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 93036"
+  M8@5492 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 93036"
+== gap-S-r2 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@11 <ERR-32601@16 >initialize[2025-11-25]@24 <ok@26 >inited@33 >LIST@36 <ok@37 >CALL(ping)@730 <ok@734 EXIT@996(code 0)
+  L2: START@3028 >DISC[2026-07-28]@3035 <ERR-32601@3038 >initialize[2025-11-25]@3039 <ok@3040 >inited@3041 >CALL(ping)@3042 <ok@3043 >LIST@4043 <ok@4044 >CALL(ping)@5586 <ok@5586 >CALL(ping)@5635 <ok@5636 STDIN_END@12649 EXIT@12650(code 0)
+  M9@500 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M10@706 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M11@760 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 84012"
+  M12@1002 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 84012"
+  M13@3059 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 24680"
+  M14@5598 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 24680"
+  M15@5624 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 24680"
+  M16@5649 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 24680"
+== gap-S-r3 exit=undefined 
+  L1: START@0 >DISC[2026-07-28]@7 <ERR-32601@9 >initialize[2025-11-25]@15 <ok@16 >inited@17 >LIST@18 <ok@19 >CALL(ping)@495 <ok@502 EXIT@805(code 0)
+  L2: START@2689 >DISC[2026-07-28]@2698 <ERR-32601@2700 >initialize[2025-11-25]@2703 <ok@2704 >inited@2709 >CALL(ping)@2712 <ok@2713 >LIST@3754 <ok@3755 >CALL(ping)@5293 <ok@5293 >CALL(ping)@5402 <ok@5403 STDIN_END@8438 EXIT@8439(code 0)
+  M17@326 tools=14 search=true offered=[] named=[ping] act=ToolSearch{"query":"select:mcp__sv__ping","max_results":50}
+  M18@423 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=ToolSearch err=false len=30 "[tool_reference:mcp__sv__ping]"
+  M19@510 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 81100"
+  M20@829 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 1 pid 81100"
+  M21@2729 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 1 from launch 2 pid 77180"
+  M22@5318 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 77180"
+  M23@5381 tools=15 search=true offered=[ping:13] named=[] act=mcp__sv__ping last=mcp__sv__ping err=false len=30 "pong 2 from launch 2 pid 77180"
+  M24@5418 tools=15 search=true offered=[ping:13] named=[] act=stub-turn-finished last=mcp__sv__ping err=false len=30 "pong 3 from launch 2 pid 77180"

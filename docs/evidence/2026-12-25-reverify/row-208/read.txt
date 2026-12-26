@@ -1,0 +1,19 @@
+Read on 2026-12-25 in extension.js of the VS Code extension 2.1.358 (SHA-256 begins 1e34dc40423be852), not changed and not copied here.
+
+The function that names a session in the list and on a tab reads the first and the last 65,536 bytes of
+<config>\projects\<slug>\<sessionId>.jsonl and takes the first of these that is there:
+  1. the custom title in the last 64 KB
+  2. customTitle in <config>\projects\<slug>\<sessionId>\custom-title.json
+  3. the custom title in the first 64 KB
+  4. the AI title in the last 64 KB, then in the first
+  5. the last prompt
+  6. the summary
+  7. the first real prompt
+  8. Image, Document, "Voice call", "Untitled"
+Until 2.1.296 the list had no 2. The name fetchSessionsInDir, which the row tells a reader to look for, is no longer in the file.
+
+The file of 2 as a renamed terminal session of the rig left it, three of three:
+  {"customTitle":"Renamed by hand","by":"user","at":"2026-12-25T21:40:20.234Z"}
+
+A title in the record is taken from whole lines whose type is the title's own, and the first of 1 to 4 that is not empty wins.
+At 79f23a48 BrowserAI's ClaudeCodeTitle read the record's two ends and no other file. It reads the file of 2 as well since 2026-12-26.

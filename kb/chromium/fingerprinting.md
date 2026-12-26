@@ -63,6 +63,10 @@ FedCM requests *is* web-observable -- and it is ruled out because Chrome's
 content_shell-only. `[FLOATS]`
 
 > ✅ *Verified 2026-10-03 @ Chrome for Testing 155.0.8059.12 (`chromium-1247`).*
+> *Read again 2026-12-25 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`), by
+> addition: the same 11 files, and the FedCM one moved: it is
+> `content/browser/webid/in_memory_federated_permission_context.cc` now (previously
+> "`content/browser/in_memory_federated_permission_context.cc`").*
 > **The inventory is the same 11 files at 155.0.8059.12 as at 152.0.7977.8**,
 > read with `git grep -w 'switches::kBrowserTest'` at both tags of
 > `chromium/src`, each fetched at depth 1. The three lines either side of every
@@ -264,6 +268,17 @@ the browser's own user agent until its next launch; the session's log says so.
 `HeadedUserAgentTests` holds the derivation, the kept answer and the switch, and
 one arm reads a real hidden Chromium's requests.
 
+*Run again 2026-12-25 and 2026-12-26 @ `@playwright/mcp` 0.0.88 / playwright-core 1.67.0-alpha-2026-12-17 /
+Chrome for Testing 160.0.8195.19 (`chromium-1259`), by addition.* The first table holds
+with `160` for `155` and `"Not)A;Brand";v="99", "Chromium";v="160"` for the brands, but
+for one cell: under `contextOptions.userAgent` a restored tab's first request said
+`HeadlessChrome` in 2 of 3 runs and `Chrome` in the third, taken at 94 to 100% CPU, so
+whether the option arrives in time is a race. Through the published server a restored
+tab's first request said `Chrome/160.0.0.0`, 2 of 2. **Asking the browser takes longer**:
+1,059 to 2,658 ms in nine answers and 21,513, 16,351 and 8,078 ms in the three taken at
+94 to 100% CPU, where `SessionTimes.HeadedUserAgentAskBound` gives it 30 s before the
+session launches with the hidden browser's own user agent.
+
 **Re-establish** with the rig's `raw.mjs` and `raw2.mjs` for the mechanisms, and
 `behave.mjs` with `scenario=ua` and `scenario=restore` through a published
 server.
@@ -413,8 +428,8 @@ list has one current name per zone, `Asia/Kolkata` and `Europe/Kyiv`. `firefox-1
 line. A name it does not hold ends the launch: a session with `Asia/Calcutta` or `Europe/Kiev`
 answered its first browser call with *"async initializeServer: Protocol error
 (Browser.setTimezoneOverride): Invalid timezone ID"*, and `Europe/Amsterdam` and `UTC` opened.
-To take it again: hand each name `TryConvertWindowsIdToIanaId` gives, over every Windows zone and
-region, to `browser.newContext({ timezoneId })` of the payload's `playwright-core`, one browser per
+To take it again: hand each name `TryConvertWindowsIdToIanaId` gives, over every region and
+every Windows zone but `UTC`, to `browser.newContext({ timezoneId })` of the payload's `playwright-core`, one browser per
 family, about four minutes together.
 
 Seven of the 15 were the default of a machine before the region was part of the conversion: the

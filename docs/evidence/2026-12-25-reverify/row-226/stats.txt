@@ -1,0 +1,54 @@
+# r226.py over 30 runs of RegisterAI 0.4.0's register, --timeout 30, each into fresh scratch homes, 2026-12-25 23:05Z to 23:22Z, processor at 94 to 100 %. run02 = both clients, run03 = Codex alone, both through a starter outside the desktop app; run05 = Codex alone, the app's codex.exe named with --client-exe
+# the six codex calls: mcp list --json | mcp add | mcp list --json | mcp get | app-server | mcp get
+== run02-all-warm 10 runs; client all ; exit codes {0} ; whole run min 7970 median 11565 max 15863
+   run02-all-warm-01 whole 11261 claude [2442] codex calls [1409, 1174, 1150, 600, 2682, 528] queue 107 commit 62.7%
+   run02-all-warm-02 whole 10649 claude [2890] codex calls [545, 726, 692, 820, 3620, 937] queue 52 commit 65.0%
+   run02-all-warm-03 whole 10568 claude [4325] codex calls [709, 511, 532, 601, 2463, 957] queue 130 commit 65.7%
+   run02-all-warm-04 whole 7970 claude [2063] codex calls [534, 476, 554, 537, 2877, 461] queue 2 commit 63.1%
+   run02-all-warm-05 whole 13944 claude [3470] codex calls [1002, 1598, 1521, 607, 3926, 1263] queue 55 commit 65.3%
+   run02-all-warm-06 whole 15863 claude [10143] codex calls [594, 571, 514, 499, 2177, 565] queue 114 commit 65.9%
+   run02-all-warm-07 whole 11549 claude [2056] codex calls [993, 1838, 1030, 1292, 2886, 1018] queue 99 commit 66.6%
+   run02-all-warm-08 whole 12370 claude [2399] codex calls [764, 836, 1086, 1280, 4540, 893] queue 35 commit 65.2%
+   run02-all-warm-09 whole 11581 claude [3989] codex calls [857, 630, 784, 464, 3152, 1244] queue 54 commit 66.4%
+   run02-all-warm-10 whole 11960 claude [4206] codex calls [513, 856, 906, 562, 3873, 635] queue 11 commit 64.7%
+   claude mcp add: min 2056 median 3180 max 10143
+   codex call 1 (10 runs): min 513 median 736 max 1409
+   codex call 2 (10 runs): min 476 median 781 max 1838
+   codex call 3 (10 runs): min 514 median 845 max 1521
+   codex call 4 (10 runs): min 464 median 601 max 1292
+   codex call 5 (10 runs): min 2177 median 3019 max 4540
+   codex call 6 (10 runs): min 461 median 915 max 1263
+== run03-codex-warm 10 runs; client codex ; exit codes {0} ; whole run min 6886 median 13127 max 19805
+   run03-codex-warm-01 whole 10016 claude [] codex calls [548, 605, 596, 606, 6476, 851] queue 1 commit 64.4%
+   run03-codex-warm-02 whole 12801 claude [] codex calls [1422, 1100, 1513, 1887, 4162, 2148] queue 49 commit 65.7%
+   run03-codex-warm-03 whole 11550 claude [] codex calls [955, 539, 1544, 1288, 5311, 1191] queue 119 commit 66.2%
+   run03-codex-warm-04 whole 14248 claude [] codex calls [1142, 750, 2161, 1954, 5206, 2557] queue 114 commit 66.4%
+   run03-codex-warm-05 whole 17356 claude [] codex calls [2555, 1241, 653, 787, 8172, 1518] queue 142 commit 66.8%
+   run03-codex-warm-06 whole 17541 claude [] codex calls [2581, 768, 1923, 5457, 4049, 1936] queue 166 commit 67.5%
+   run03-codex-warm-07 whole 10483 claude [] codex calls [2714, 1078, 1685, 981, 1918, 1618] queue 80 commit 67.5%
+   run03-codex-warm-08 whole 13454 claude [] codex calls [1457, 1769, 2352, 2594, 2756, 1826] queue 194 commit 67.6%
+   run03-codex-warm-09 whole 19805 claude [] codex calls [1072, 852, 3241, 1180, 11087, 1589] queue 88 commit 68.9%
+   run03-codex-warm-10 whole 6886 claude [] codex calls [822, 698, 1320, 644, 2281, 683] queue 68 commit 67.7%
+   codex call 1 (10 runs): min 548 median 1282 max 2714
+   codex call 2 (10 runs): min 539 median 810 max 1769
+   codex call 3 (10 runs): min 596 median 1615 max 3241
+   codex call 4 (10 runs): min 606 median 1234 max 5457
+   codex call 5 (10 runs): min 1918 median 4684 max 11087
+   codex call 6 (10 runs): min 683 median 1603 max 2557
+== run05-codex-0180 10 runs; client codex ; exit codes {0} ; whole run min 3760 median 4800 max 18425
+   run05-codex-0180-01 whole 4263 claude [] codex calls [399, 228, 868, 243, 1716, 194] queue 7 commit 68.6%
+   run05-codex-0180-02 whole 3877 claude [] codex calls [188, 210, 189, 178, 2242, 174] queue 0 commit 69.5%
+   run05-codex-0180-03 whole 6342 claude [] codex calls [498, 314, 254, 344, 3246, 225] queue 16 commit 70.1%
+   run05-codex-0180-04 whole 3760 claude [] codex calls [326, 324, 229, 254, 1468, 387] queue 27 commit 70.5%
+   run05-codex-0180-05 whole 4517 claude [] codex calls [304, 240, 293, 241, 2222, 738] queue 3 commit 66.4%
+   run05-codex-0180-06 whole 18425 claude [] codex calls [952, 585, 3163, 4229, 7034, 260] queue 128 commit 67.2%
+   run05-codex-0180-07 whole 5084 claude [] codex calls [301, 252, 752, 277, 2167, 587] queue 56 commit 69.2%
+   run05-codex-0180-08 whole 3874 claude [] codex calls [814, 336, 276, 277, 1345, 238] queue 24 commit 69.1%
+   run05-codex-0180-09 whole 5772 claude [] codex calls [462, 363, 476, 726, 2440, 581] queue 0 commit 68.8%
+   run05-codex-0180-10 whole 5602 claude [] codex calls [596, 333, 411, 367, 2945, 402] queue 50 commit 68.8%
+   codex call 1 (10 runs): min 188 median 430 max 952
+   codex call 2 (10 runs): min 210 median 319 max 585
+   codex call 3 (10 runs): min 189 median 352 max 3163
+   codex call 4 (10 runs): min 178 median 277 max 4229
+   codex call 5 (10 runs): min 1345 median 2232 max 7034
+   codex call 6 (10 runs): min 174 median 324 max 738

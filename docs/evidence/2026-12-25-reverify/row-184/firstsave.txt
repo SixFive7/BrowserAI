@@ -1,0 +1,16 @@
+default                        runs=4   written within 40 s: 4   range 16430 to 16554 ms
+    fx-base-D22-r1               16430  ms  written=True  idle at the write 7961172 ms
+    fx-base-D4.5-r1              16545  ms  written=True  idle at the write 7825516 ms
+    fx-base-D6-r1                16554  ms  written=True  idle at the write 7870078 ms
+    fx-cycle-base-D17-r1         16434  ms  written=True  idle at the write 8014984 ms
+default, Firefox up for 200 s without input runs=1   written within 40 s: 0   range - to - ms
+    fx-idle200s-default-D20-r1   40000  ms  written=False idle at the write 8532891 ms
+default, idleDelay 1 s         runs=2   written within 40 s: 0   range - to - ms
+    fx-idle1s-default-D20-r1     40018  ms  written=False idle at the write 8127203 ms
+    fx-idle1s-default-D20-r1     40004  ms  written=False idle at the write 8219328 ms
+interval 0                     runs=1   written within 40 s: 1   range 1110 to 1110 ms
+    fx-ss0-D2.5-r1               1110   ms  written=True  idle at the write 7927219 ms
+interval 1000                  runs=1   written within 40 s: 1   range 2217 to 2217 ms
+    fx-ss1000-D3.5-r1            2217   ms  written=True  idle at the write 7899891 ms
+interval 1000, idleDelay 1 s   runs=1   written within 40 s: 1   range 3663 to 3663 ms
+    fx-idle1s-ss1000-D3.5-r1     3663   ms  written=True  idle at the write 8269484 ms

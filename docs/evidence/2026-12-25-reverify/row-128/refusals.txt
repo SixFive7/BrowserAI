@@ -1,0 +1,6 @@
+https://github.com/apache/maven/pull/14212 2026-12-01T10:25:38Z
+    ## Problem  The Release Drafter workflow on `master` has been failing since Nov 28:  ``` Error: Validation Failed: body is too long (maximum is 125000 characters) ```  Release Drafter accumulated **2,241 merged
+https://github.com/jutzig/github-release-plugin/issues/55 2024-06-20T07:57:06Z
+    e-plugin:1.6.0:release (make-release) on project mica-dist: Failed to create release: {"message":"Validation Failed","errors":[{"resource":"Release","code":"custom","field":"body","message":"body is too long (maximum is 125000 characters)"}],"documentation_url":"https://docs.github.com
+https://github.com/the-cloud-clockwork/agentihooks/issues/16613 2026-12-25T07:06:03Z
+    The promotion of 25 December moved main and set tag v2.17.1582, then `Create the release with generated notes` failed: HTTP 422, body is too long (maximum is 125000 characters). The assembled notes hold 162792 characters. Ru

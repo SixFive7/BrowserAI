@@ -1,0 +1,20 @@
+SDK 11.0.101, 2026-12-25. Each command also carried -p:UseSharedCompilation=false -nodeReuse:false --nologo.
+The script is ../row-42/run.sh.txt, for rows 42 43 52 54 55 and 57.
+
+#### ROW 54
+== a double hyphen in the comment, dotnet build
+$ dotnet build r54/P.csproj
+   exit 1
+   0 Warning(s)
+   1 Error(s)
+   C:\Program Files\dotnet\sdk\11.0.101\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.Sdk.FrameworkReferenceResolution.targets(121,5): error NETSDK1207: Ahead-of-time compilation is not supported for the target framework.
+== the same file, dotnet msbuild -getProperty:TargetFramework
+MSBUILD : error MSB4024: The imported project file "<scratch>\probe\msb\r54\Directory.Build.props" could not be loaded. An XML comment cannot contain '--', and '-' cannot be the last character. Line 2, position 23.  C:\Program Files\dotnet\sdk\11.0.101\Current\Microsoft.Common.props
+   exit 1
+== control: the comment without it
+$ dotnet build r54/P.csproj
+   exit 0
+   0 Error(s)
+   0 Warning(s)
+== control, -getProperty:TargetFramework
+net11.0

@@ -1,0 +1,10 @@
+2026-12-25T22:58:43.318Z init {"isError":false,"ms":3894}
+2026-12-25T22:58:46.203Z navigate {"isError":false,"ms":2884}
+2026-12-25T22:58:46.228Z snapshot {"isError":false,"ms":23}
+2026-12-25T22:58:46.320Z typeUser {"isError":false,"ms":90}
+2026-12-25T22:58:46.386Z typePassword {"isError":false,"ms":64}
+2026-12-25T22:58:46.399Z clickMissingRef {"isError":true,"ms":11}
+2026-12-25T22:58:46.730Z screenshot {"isError":false,"ms":330}
+2026-12-25T22:58:47.247Z close {"isError":false,"ms":515}
+2026-12-25T22:58:50.896Z destroy {"isError":false,"ms":718}
+2026-12-25T22:58:51.008Z done

@@ -1,0 +1,109 @@
+node build/upstream-snapshots.mjs over the shipped payload, its output folder in scratch (the script as committed at 79f23a48).
+
+tools-list.json: 80413 bytes, sha256 16b5d0cd3e17e1b2a9a64efb306e617c46184e1bb53087d75916e7fb0ad422ad, committed copy byte-identical
+cli-help.txt: 14260 bytes, sha256 4a37546915f99c5c9fe11fb61628d7e08cbf326e8e9f5c181eed3896ee322bad, committed copy byte-identical
+config-schema.d.ts: 11229 bytes, sha256 98ec96987aed17e58e79be58da7383400ef8cb9cbb91cd5e0b3684fd23ee0ed8, committed copy byte-identical
+browsers.json: 1199 bytes, sha256 9313ae80f51d8051e62712039bcf8c8761b80346d56d854496e1979577cb5d9a, committed copy byte-identical
+
+artifactPrefixes as derived:
+{
+ "_what_this_is": "The artifact generator prefixes, read out of the resolved bundle source. A generated artifact is named `<prefix>-<timestamp>.<ext>`. Nothing in BrowserAI routes by prefix since 2026-08-26: the list is recorded so that a prefix upstream adds or drops is a diff to adjudicate. Traces have no template since @playwright/mcp 0.0.88, which writes them into the traces folder of its output folder without one.",
+ "prefixes": [
+  "annotations",
+  "console",
+  "download",
+  "element",
+  "find",
+  "network",
+  "page",
+  "request",
+  "response",
+  "result",
+  "storage-state",
+  "video"
+ ],
+ "templates": [
+  {
+   "expression": "\"console\"",
+   "prefixes": [
+    "console"
+   ]
+  },
+  {
+   "expression": "\"download\"",
+   "prefixes": [
+    "download"
+   ]
+  },
+  {
+   "expression": "\"find\"",
+   "prefixes": [
+    "find"
+   ]
+  },
+  {
+   "expression": "\"network\"",
+   "prefixes": [
+    "network"
+   ]
+  },
+  {
+   "expression": "\"page\"",
+   "prefixes": [
+    "page"
+   ]
+  },
+  {
+   "expression": "\"request\"",
+   "prefixes": [
+    "request"
+   ]
+  },
+  {
+   "expression": "\"response\"",
+   "prefixes": [
+    "response"
+   ]
+  },
+  {
+   "expression": "\"result\"",
+   "prefixes": [
+    "result"
+   ]
+  },
+  {
+   "expression": "\"storage-state\"",
+   "prefixes": [
+    "storage-state"
+   ]
+  },
+  {
+   "expression": "\"video\"",
+   "prefixes": [
+    "video"
+   ]
+  },
+  {
+   "expression": "`annotations${multi ? \"-\" + idx : \"\"}`",
+   "prefixes": [
+    "annotations"
+   ]
+  },
+  {
+   "expression": "target ? \"element\" : \"page\"",
+   "prefixes": [
+    "element",
+    "page"
+   ]
+  },
+  {
+   "expression": "this._filePrefix",
+   "prefixes": [
+    "console"
+   ],
+   "resolvedVia": "LogFile(argument 2)"
+  }
+ ]
+}
+
+tools with a filename argument (12): browser_console_messages, browser_evaluate, browser_find, browser_network_requests, browser_network_request, browser_pdf_save, browser_run_code_unsafe, browser_take_screenshot, browser_snapshot, browser_storage_state, browser_set_storage_state, browser_start_video

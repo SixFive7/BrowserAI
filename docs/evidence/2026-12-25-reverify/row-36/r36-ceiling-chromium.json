@@ -1,0 +1,18 @@
+{
+  "arm": "r36-ceiling-chromium",
+  "startedUtc": "2026-12-25T22:50:52.802Z",
+  "seconds": 47.2,
+  "navIsError": false,
+  "processes": 10,
+  "suspended": "NtSuspendProcess status 0",
+  "suspendedOne": "the direct child",
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "exitMs": 18458,
+  "aliveAtExit": [],
+  "aliveAt17s": [],
+  "aliveAt25sOrLater": [],
+  "readAtMs": 26479
+}

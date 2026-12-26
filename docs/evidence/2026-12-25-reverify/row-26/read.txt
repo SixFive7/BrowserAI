@@ -1,0 +1,32 @@
+Row 26, read 2026-12-25: licences.log is the sweep over the browsers root and over the payload folder of the published server (licences.py). Below, what it does not print.
+
+== version resources and the two roots, through PowerShell
+chromium-1259\chrome-win64\chrome.exe | Google LLC | Copyright 2026 Google LLC. All rights reserved. | 160.0.8195.19
+chromium-1259\chrome-win64\chrome.dll | Google LLC | Copyright 2026 Google LLC. All rights reserved. | 160.0.8195.19
+chromium-1259\chrome-win64\chrome_renderer.dll | Google LLC | Copyright 2026 Google LLC. All rights reserved. | 160.0.8195.19
+firefox-1588\firefox\firefox.exe | Mozilla Corporation | cFirefox and Mozilla Developers; available under the MPL 2 license. | 162.0
+in the root of chromium-1259 and firefox-1588:
+chromium-1259\chrome-win64 1
+chromium-1259\browserai-user-agent.txt 139
+chromium-1259\INSTALLATION_COMPLETE 0
+firefox-1588\firefox 1
+firefox-1588\DEPENDENCIES_VALIDATED 0
+firefox-1588\INSTALLATION_COMPLETE 0
+
+== the licence files of pdf.js inside firefox/omni.ja: size and first words (fontlic.py)
+firefox-1553 LICENSE 2080 | %%Copyright: ----------------------------------------------------------- %%Copyright: Copyright 1990-2009 Adobe Systems Incorporated. %%Copyright: All rights reserved. %%
+firefox-1553 LICENSE_FOXIT 1553 | // Copyright 2014 PDFium Authors. All rights reserved. // // Redistribution and use in source and binary forms, with or without // modification, are permitted provided th
+firefox-1553 LICENSE_LIBERATION 22154 | LICENSE AGREEMENT AND LIMITED PRODUCT WARRANTY LIBERATION FONT SOFTWARE This agreement governs the use of the Software and any updates to the Software, regardless of the 
+firefox-1588 LICENSE 2080 | %%Copyright: ----------------------------------------------------------- %%Copyright: Copyright 1990-2009 Adobe Systems Incorporated. %%Copyright: All rights reserved. %%
+firefox-1588 LICENSE_ARIMO 4383 | Copyright 2026 The Arimo Project Authors (https://github.com/googlefonts/Arimo) This Font Software is licensed under the SIL Open Font License, Version 1.1. This license 
+firefox-1588 LICENSE_LIBERATION 4414 | Digitized data copyright (c) 2010 Google Corporation with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation. Thi
+firefox-1588 LICENSE_NOTO 4523 | Copyright 2022 Google LLC. All Rights Reserved. Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic) Copyright 2022 The Noto Projec
+firefox-1588 LICENSE_TINOS 4383 | Copyright 2026 The Tinos Project Authors (https://github.com/googlefonts/tinos) This Font Software is licensed under the SIL Open Font License, Version 1.1. This license 
+firefox-1588 LICENSE_UNICODE 1995 | UNICODE LICENSE V3 COPYRIGHT AND PERMISSION NOTICE Copyright (c) 1991-2026 Unicode, Inc. NOTICE TO USER: Carefully read the following legal agreement. BY DOWNLOADING, INSTA
+
+== how often the two license.html pages name them (licnames.py); the last word is the control
+firefox/omni.ja chrome/toolkit/content/global/license.html {'Open Font License': 0, 'OFL': 0, 'pdf\\.?js': 0, 'cmap': 0, 'Tinos': 0, 'Arimo': 0, 'Noto\\b': 0, 'Liberation': 0, 'Mozilla Public License': 5}
+firefox/browser/omni.ja chrome/browser/content/browser/license.html {'Open Font License': 0, 'OFL': 0, 'pdf\\.?js': 0, 'cmap': 0, 'Tinos': 0, 'Arimo': 0, 'Noto\\b': 0, 'Liberation': 0, 'Mozilla Public License': 6}
+
+== browserai-user-agent.txt is BrowserAI own file
+src/BrowserAI/Runtime/HeadedUserAgent.cs:69:    public const string CacheFileName = "browserai-user-agent.txt";

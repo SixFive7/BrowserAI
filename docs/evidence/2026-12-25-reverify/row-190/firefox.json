@@ -1,0 +1,51 @@
+{
+  "serverInfo": {
+    "name": "Playwright",
+    "version": "1.67.0-alpha-2026-12-17"
+  },
+  "site": "lifetime",
+  "executable": null,
+  "childExit": 0,
+  "results": [
+    {
+      "height": 16384,
+      "navigateError": false,
+      "page": "### Result\n\"{\\\"title\\\":\\\"tall ready 16400\\\",\\\"scrollHeight\\\":16400,\\\"scrollWidth\\\":1920,\\\"ua\\\":\\\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0\\\"}\"",
+      "file": {
+        "isError": false,
+        "ms": 318,
+        "text": "### Result\n- [Screenshot of full page](<scratch>\\runs\\holdC\\steps\\row-190-firefox\\output\\tall-16384.png)",
+        "exists": true,
+        "bytes": 709188,
+        "path": "<scratch>\\runs\\holdC\\steps\\row-190-firefox\\output\\tall-16384.png"
+      },
+      "inline": {
+        "isError": false,
+        "ms": 0,
+        "imageBase64Length": 0,
+        "bytes": 0,
+        "text": ""
+      }
+    },
+    {
+      "height": 50000,
+      "navigateError": false,
+      "page": "### Result\n\"{\\\"title\\\":\\\"tall ready 50000\\\",\\\"scrollHeight\\\":50000,\\\"scrollWidth\\\":1920,\\\"ua\\\":\\\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0\\\"}\"",
+      "file": {
+        "isError": true,
+        "ms": 12,
+        "text": "### Error\nError: browserBackend.callTool: Protocol error (Page.screenshot): Cannot take screenshot larger than 32767\nCall log:\n\u001b[2m  - taking page screenshot\u001b[22m\n\u001b[2m  - waiting for fonts to load...\u001b[22m\n\u001b[2m  - fonts loaded\u001b[22m\n",
+        "exists": false,
+        "bytes": 0,
+        "path": "<scratch>\\runs\\holdC\\steps\\row-190-firefox\\output\\tall-50000.png"
+      },
+      "inline": {
+        "isError": false,
+        "ms": 0,
+        "imageBase64Length": 0,
+        "bytes": 0,
+        "text": ""
+      }
+    }
+  ]
+}

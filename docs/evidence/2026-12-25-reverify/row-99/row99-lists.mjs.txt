@@ -1,0 +1,34 @@
+// Row 99, 2026-12-25: tools/list of a chromium and a firefox child of one payload, at upstream's
+// default set and at BrowserAI's full grant. No browser is launched to answer tools/list.
+// node row99-lists.mjs <payload> <out dir>
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+const payload = resolve(process.argv[2]); const out = resolve(process.argv[3]);
+const cli = join(payload, 'mcp', 'node_modules', '@playwright', 'mcp', 'cli.js');
+const FULL = ['config', 'vision', 'devtools', 'storage', 'network', 'pdf', 'testing'];
+const env = {}; for (const [k, v] of Object.entries(process.env)) if (!/^(PLAYWRIGHT|DEBUG|NODE_OPTIONS|NODE_PATH)/i.test(k)) env[k] = v;
+function list(label, browser, capabilities) {
+  return new Promise((ok, no) => {
+    const dir = join(out, label); mkdirSync(dir, { recursive: true });
+    const config = { browser, outputDir: dir, ...(capabilities ? { capabilities } : {}) };
+    writeFileSync(join(dir, 'config.json'), JSON.stringify(config, null, 1));
+    const p = spawn(process.execPath, [cli, '--config', join(dir, 'config.json')], { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let buf = ''; const t = setTimeout(() => { p.kill(); no(new Error(label + ' no answer in 60 s')); }, 60000);
+    p.stdout.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+      if (m.id === 1) { p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n'); }
+      if (m.id === 2) { clearTimeout(t); p.stdin.end(); p.on('exit', () => ok(m.result.tools)); } } });
+    p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'row99', version: '1' } } }) + '\n');
+  });
+}
+const arms = { chromium: { browserName: 'chromium', launchOptions: { headless: true, channel: 'chrome-for-testing' } }, firefox: { browserName: 'firefox', launchOptions: { headless: true, firefoxUserPrefs: { 'signon.rememberSignons': false } } } };
+const sha = (x) => createHash('sha256').update(x).digest('hex');
+const res = [];
+for (const [set, caps] of [['default', undefined], ['full', FULL]]) for (const [f, b] of Object.entries(arms)) {
+  const tools = await list(`${set}-${f}`, b, caps); const text = JSON.stringify(tools);
+  if (set === 'full') writeFileSync(join(out, `full-${f}.tools.json`), JSON.stringify(tools, null, 1));
+  res.push({ set, family: f, tools: tools.length, bytes: text.length, sha256: sha(text), runCode: tools.some((t) => t.name === 'browser_run_code_unsafe') });
+  console.log(JSON.stringify(res.at(-1)));
+}
+console.log('default identical:', res[0].sha256 === res[1].sha256, ' full identical:', res[2].sha256 === res[3].sha256, ' control, default against full identical:', res[0].sha256 === res[2].sha256);

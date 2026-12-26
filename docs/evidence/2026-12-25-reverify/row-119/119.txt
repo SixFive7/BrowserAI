@@ -1,0 +1,18 @@
+probe mode 119 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:08:36Z
+mapped Q: onto 10.255.255.1, substituted W: onto Q:\dir
+GetDriveTypeW Q: (the mapping), first: 4 in 0.643 ms
+QueryDosDeviceW W:: \??\Q:\dir in 0.153 ms
+GetDriveTypeW W: (the substitution), first: 1 in 21043.862 ms
+GetDriveTypeW W: again: 1 in 0.643 ms
+GetDriveTypeW Q: again: 4 in 0.103 ms
+removed W:: True, now nothing
+removed Q:: True, now nothing
+probe mode 119 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:08:57Z
+mapped Q: onto <a fresh random name>, substituted W: onto Q:\dir
+GetDriveTypeW Q: (the mapping), first: 4 in 0.227 ms
+QueryDosDeviceW W:: \??\Q:\dir in 0.067 ms
+GetDriveTypeW W: (the substitution), first: 1 in 21070.355 ms
+GetDriveTypeW W: again: 1 in 0.486 ms
+GetDriveTypeW Q: again: 4 in 0.317 ms
+removed W:: True, now nothing
+removed Q:: True, now nothing

@@ -1,0 +1,16 @@
+real before: <hash of the real Path> probe=[]
+== prove
+redirect proved
+exit 0
+scratch: Path=C:\recheck-177-marker kind=ExpandString values=Path,RECHECK177
+marker file:
+real now:    <hash of the real Path> same=True names same=True probe=[]
+== managed read
+redirect proved
+managed read of the user's Path: C:\recheck-177-marker
+Path seen through HKCU after: C:\recheck-177-marker
+exit 0
+scratch: Path=C:\recheck-177-marker kind=ExpandString values=Path,RECHECK177
+marker file:
+real now:    <hash of the real Path> same=True names same=True probe=[]
+scratch key gone: True; real after: True

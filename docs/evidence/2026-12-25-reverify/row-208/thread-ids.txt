@@ -1,0 +1,8 @@
+# counted 2026-12-26 over the wire records of the row's 18 Codex runs of 2026-12-25, codex-cli 0.180.0-alpha.5.1, three runs of each kind
+kind of run | tools/call requests the server received | of them with _meta.threadId
+app-server, with a client name of its own | 6 | 6
+app-server, a second app beside it | 6 | 6
+codex exec | 3 | 3
+codex exec resume | 3 | 3
+terminal UI | 3 | 3
+terminal UI, --no-daemon | 3 | 3

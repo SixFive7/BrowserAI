@@ -1,0 +1,36 @@
+probe mode 144 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:06:45Z
+job: kill on close and die on unhandled exception, set: True
+-- catchtest: in the job True, exit 0x00000000
+   MODE catchtest: POSITIVE CONTROL, same code, caught outside
+   OBSERVED: inner finally ran
+   OBSERVED: outer finally ran
+   OBSERVED: Dispose ran (using/Dispose)
+   OBSERVED: outer catch ran
+   OBSERVED: reached the end of Main
+   stderr, first line: (none)
+-- main: in the job True, exit 0xE0434352
+   MODE main: unhandled out of Main
+   OBSERVED: AppDomain.UnhandledException handler ran. IsTerminating=True
+   OBSERVED: inner finally ran
+   OBSERVED: outer finally ran
+   OBSERVED: Dispose ran (using/Dispose)
+   stderr, first line: Unhandled exception. System.InvalidOperationException: boom
+-- thread: in the job True, exit 0xE0434352
+   MODE thread: unhandled on a background thread
+   OBSERVED: AppDomain.UnhandledException handler ran. IsTerminating=True
+   OBSERVED: inner finally ran
+   OBSERVED: outer finally ran
+   OBSERVED: Dispose ran (using/Dispose)
+   stderr, first line: Unhandled exception. System.InvalidOperationException: boom
+-- failfast: in the job True, exit 0x80131623
+   MODE failfast: Environment.FailFast under the same try/finally/using
+   stderr, first line: Process terminated.
+-- failfast-thread: in the job True, exit 0x80131623
+   MODE failfast-thread
+   stderr, first line: Process terminated.
+-- stackoverflow: in the job True, exit 0xC00000FD
+   MODE stackoverflow: StackOverflowException under the same try/finally/using
+   stderr, first line: Stack overflow.
+-- stackoverflow-thread: in the job True, exit 0xC00000FD
+   MODE stackoverflow-thread
+   stderr, first line: Stack overflow.

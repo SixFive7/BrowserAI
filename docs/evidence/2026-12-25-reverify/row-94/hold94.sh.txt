@@ -1,0 +1,15 @@
+#!/bin/bash
+# 2026-12-25: row 94. The control first (desk-probe.ps1 on the private desktop), and only when the
+# control's window was seen there and nowhere else, browser_annotate. Usage: hold94.sh <run name>
+R=$(dirname "$0"); T=$(dirname "$R"); run=$T/runs/$1; mkdir -p "$run"
+P='<repository>\payload'
+export RIG_PAYLOAD="$P" RIG_WORKTREE='<repository>'
+find "$LOCALAPPDATA/BrowserAI/browsers" -maxdepth 2 -printf '%P %s\n' | sort > "$run/browsers-before.txt"
+w() { cygpath -w "$1"; }
+PS=$(w "$(command -v powershell.exe)")
+pwsh -NoProfile -NonInteractive -Command "& '$(w $R/HiddenDesktop.ps1)' -Purpose 'control' -App '$PS' -CommandLine 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"$(w $R/desk-probe.ps1)\" -Out \"$(w $run)\\control.txt\"' -WorkingDirectory '$(w $run)' -Log '$(w $run)\\control.log' -TimeoutSec 40"; echo "control exit $?"
+if grep -q 'PRIVATE .*lifetime desk probe' "$run/control.log" && ! grep -q LEAK "$run/control.log"; then
+  pwsh -NoProfile -NonInteractive -Command "& '$(w $R/HiddenDesktop.ps1)' -Purpose 'annotate' -App '$P\\node\\node.exe' -CommandLine 'node.exe \"$(w $R/row94.mjs)\" \"$(w $run)\\steps\"' -WorkingDirectory '$(w $run)' -Log '$(w $run)\\annotate.log' -TimeoutSec 220"; echo "annotate exit $?"
+else echo "the control's window was not seen on the private desktop alone: browser_annotate was not run"; fi
+find "$LOCALAPPDATA/BrowserAI/browsers" -maxdepth 2 -printf '%P %s\n' | sort > "$run/browsers-after.txt"
+diff "$run/browsers-before.txt" "$run/browsers-after.txt" && echo "browsers root unchanged"

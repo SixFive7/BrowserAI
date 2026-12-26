@@ -1,0 +1,148 @@
+{
+ "versions": {
+  "node": "v26.15.1",
+  "playwrightMcp": "0.0.88",
+  "playwrightCore": "1.67.0-alpha-2026-12-17"
+ },
+ "started": "2026-12-25T22:00:42.563Z",
+ "row20": [
+  {
+   "family": "chromium",
+   "bind": true,
+   "how": "kill",
+   "navigateError": false,
+   "live": [
+    "browser@5201f6c48e9f62ed2745b0ec0390e3d3"
+   ],
+   "exit": {
+    "code": null,
+    "signal": "SIGTERM"
+   },
+   "after": [
+    "browser@5201f6c48e9f62ed2745b0ec0390e3d3"
+   ],
+   "descriptorKeys": [
+    "playwrightVersion",
+    "playwrightLib",
+    "title",
+    "browser",
+    "endpoint",
+    "workspaceDir"
+   ],
+   "title": "recheck-rig"
+  },
+  {
+   "family": "firefox",
+   "bind": true,
+   "how": "kill",
+   "navigateError": false,
+   "live": [
+    "browser@bdd7dac21d260e6c5a6bf88497ad9baf"
+   ],
+   "exit": {
+    "code": null,
+    "signal": "SIGTERM"
+   },
+   "after": [
+    "browser@bdd7dac21d260e6c5a6bf88497ad9baf"
+   ],
+   "descriptorKeys": [
+    "playwrightVersion",
+    "playwrightLib",
+    "title",
+    "browser",
+    "endpoint",
+    "workspaceDir"
+   ],
+   "title": "recheck-rig"
+  },
+  {
+   "family": "chromium",
+   "bind": false,
+   "how": "kill",
+   "navigateError": false,
+   "live": [],
+   "exit": {
+    "code": null,
+    "signal": "SIGTERM"
+   },
+   "after": []
+  },
+  {
+   "family": "firefox",
+   "bind": false,
+   "how": "kill",
+   "navigateError": false,
+   "live": [],
+   "exit": {
+    "code": null,
+    "signal": "SIGTERM"
+   },
+   "after": []
+  },
+  {
+   "family": "chromium",
+   "bind": true,
+   "how": "close",
+   "navigateError": false,
+   "live": [
+    "browser@3784a464edc610f93d37c292a791596c"
+   ],
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "after": [
+    "browser@3784a464edc610f93d37c292a791596c"
+   ],
+   "descriptorKeys": [
+    "playwrightVersion",
+    "playwrightLib",
+    "title",
+    "browser",
+    "endpoint",
+    "workspaceDir"
+   ],
+   "title": "recheck-rig"
+  },
+  {
+   "family": "firefox",
+   "bind": true,
+   "how": "close",
+   "navigateError": false,
+   "live": [
+    "browser@06cd3174df09eafc7abe0f9dacf820d1"
+   ],
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "after": [
+    "browser@06cd3174df09eafc7abe0f9dacf820d1"
+   ],
+   "descriptorKeys": [
+    "playwrightVersion",
+    "playwrightLib",
+    "title",
+    "browser",
+    "endpoint",
+    "workspaceDir"
+   ],
+   "title": "recheck-rig"
+  },
+  {
+   "family": "chromium",
+   "bind": true,
+   "how": "close-isolated",
+   "navigateError": false,
+   "live": [
+    "browser@2d83d93a9b15e18d3a6f2f0e0daaa7c8"
+   ],
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "after": []
+  }
+ ]
+}

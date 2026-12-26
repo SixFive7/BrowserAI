@@ -1,0 +1,13 @@
+The Git Bash half of the gate at d9660354, run 2026-12-25T16:06:39Z to 16:19:43Z. Its own log: filter FULL RUN; total 1553, failed 0, skipped 0. sha256 of the report: 29f9f7ca28d6398401b7848bef3225a632961927550d70c1039871027fd892fe
+read by read-report.py, which is beside this file
+
+report keys {'timestamp': '25 Dec 2026, 16:19:40 UTC', 'tunitVersion': '1.95.10.0', 'operatingSystem': 'Microsoft Windows 10.0.26300', 'runtimeVersion': '.NET 11.0.1', 'totalDurationMs': 707589.8229}
+arms with a time 1553
+arms no other arm overlaps 40 {'InheritedEnvironmentTests': 5, 'RealInstallerTests': 10, 'RegistrationTests': 23, 'SaturationTests': 1, 'StraySweepTests': 1}
+last overlapping arm ends +313.828 s; first of the others starts +313.829 s; run ends +706.043 s
+overlapping arms that start after the last of them ended or after the first alone one started: 0
+alone arms that start before the last overlapping arm ended: []
+keyless classes given: ['InheritedEnvironmentTests', 'RealInstallerTests', 'RegistrationTests', 'SaturationTests', 'StraySweepTests']
+alone arms of a class that is not keyless: []
+overlapped arms of a keyless class: [('SaturationTests', 'TheBookkeepingReclaimTakesOnlyWhatThisRunsBackgroundMadeWhileItLived'), ('SaturationTests', 'AStrangersTornRecordIsNotThisRunsAndOneThisRunWasPartyToIs'), ('StraySweepTests', 'TheSweepWritesNothingToStandardOutput'), ('StraySweepTests', 'AUncTitleIsRefusedByAStringCheckAndTheSweepStaysFast'), ('StraySweepTests', 'ASweepWithNoAppPathsReportsNoMarkerPassAtAll'), ('StraySweepTests', 'APassThatHadTheGateRemovesWhatOlderVersionsLeftInPlaywrightsRegistry'), ('StraySweepTests', 'ASweepEndsABrowserNoSessionHoldsAndLeavesItsProfileExactlyAsItWas'), ('StraySweepTests', 'ATitleOnALetterSubstitutedOntoAMappedDriveIsRefusedToo'), ('StraySweepTests', 'TheSweepMutexIsNamedOnceInTheProductAndEveryEntryPointReachesThatName'), ('StraySweepTests', 'OnlyTheSuiteEverWaitsForTheSweepGate')]
+the alone arms of the classes with one keyless method: [('SaturationTests', 'TheDesignPointHoldsWithEveryProcessBrowserAndSessionAtOnce'), ('StraySweepTests', 'TheSweeperFindsARealBrowserItLaunchedItselfInTheInteractiveSession')]

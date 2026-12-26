@@ -1,0 +1,5 @@
+// chg.js <batchdir>...: after each list_changed the stand-in sent, how long until the next tools/list, and whether the model's next request holds the tool only the second list has
+const fs=require('fs'),path=require('path'); const jl=f=>fs.existsSync(f)?fs.readFileSync(f,'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)):[];
+for(const dir of process.argv.slice(2)) for(const n of fs.readdirSync(dir).filter(n=>/^(chg|deadChg|lerrHeal)/.test(n))){const w=jl(path.join(dir,n,'sv.jsonl')), m=jl(path.join(dir,n,'model.jsonl')); const ch=w.filter(x=>/list_changed/.test(x.method||'')&&x.dir==='out');
+ const caps=JSON.parse(fs.readFileSync(path.join(dir,n,'sv.json'),'utf8')).listChanged?'listChanged:true':'tools:{}';
+ console.log(n.replace(/-,-/,'-T-'), caps, 'launch', ch.map(x=>x.launch).join(), 'list after', ch.map(c=>{const l=w.find(x=>x.launch===c.launch&&x.dir==='in'&&x.method==='tools/list'&&x.t>=c.t); return l?Math.round(l.t-c.t)+' ms':'never'}).join(), '| later in a request:', m.some(x=>ch.length&&x.t>ch[0].t&&([...(x.named||[]),...(x.offered||[]).map(t=>t.name||t)].some(y=>/later/.test(y)))))}

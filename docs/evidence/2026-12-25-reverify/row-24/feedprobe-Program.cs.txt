@@ -1,0 +1,116 @@
+// What Velopack's own client does with a feed, over loopback HTTP and over a folder.
+// Nothing is installed: TestVelopackLocator stands in for an install.
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using Velopack;
+using Velopack.Locators;
+using Velopack.Sources;
+
+var work = Path.GetFullPath(args[0]);
+Directory.CreateDirectory(work);
+Console.WriteLine($".NET {Environment.Version}, Windows {Environment.OSVersion.Version}, Velopack {typeof(UpdateManager).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion}");
+
+string Feed(params (string Id, string Version)[] packages) => "{\"Assets\":[" + string.Join(",", packages.Select(p =>
+    $"{{\"PackageId\":\"{p.Id}\",\"Version\":\"{p.Version}\",\"Type\":\"Full\",\"FileName\":\"{p.Id}-{p.Version}-full.nupkg\",\"SHA1\":\"00\",\"SHA256\":\"00\",\"Size\":1}}")) + "]}";
+
+// --- a server that logs each request path and answers from a table
+var files = new ConcurrentDictionary<string, string>();
+var asked = new ConcurrentQueue<string>();
+var listener = new TcpListener(IPAddress.Loopback, 0);
+listener.Start();
+var root = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
+_ = Task.Run(async () =>
+{
+    while (true)
+    {
+        var c = await listener.AcceptTcpClientAsync();
+        _ = Task.Run(async () =>
+        {
+            using (c)
+            {
+                var s = c.GetStream();
+                var buf = new byte[8192];
+                var n = await s.ReadAsync(buf);
+                var path = Encoding.ASCII.GetString(buf, 0, n).Split(' ')[1];
+                asked.Enqueue(path);
+                var bare = path.Split('?')[0];
+                if (bare == "/silent/releases.win.json") { await Task.Delay(120_000); return; }
+                var found = files.TryGetValue(bare, out var body);
+                body ??= "Not Found";
+                await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(found ? "200 OK" : "404 Not Found")}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
+                await s.FlushAsync();
+            }
+        });
+    }
+});
+
+int run = 0;
+async Task Check(string label, IUpdateSource source, string id, string installed, UpdateOptions? options)
+{
+    asked.Clear();
+    var packages = Path.Combine(work, $"packages-{++run}");
+    Directory.CreateDirectory(packages);
+    var manager = new UpdateManager(source, options, new TestVelopackLocator(id, installed, packages));
+    var sw = Stopwatch.StartNew();
+    string said;
+    try
+    {
+        var offer = await manager.CheckForUpdatesAsync();
+        said = offer is null ? "null, nothing offered" : $"offered {offer.TargetFullRelease.PackageId} {offer.TargetFullRelease.Version}, downgrade {offer.IsDowngrade}";
+    }
+    catch (Exception e)
+    {
+        said = $"threw {e.GetType().FullName}, status {(e as HttpRequestException)?.StatusCode?.ToString() ?? "-"}, is OperationCanceledException {e is OperationCanceledException}: {e.Message}";
+    }
+    Console.WriteLine($"{label}\n    installed {id} {installed}: {said}\n    after {sw.Elapsed.TotalSeconds:0.00} s; requests: {asked.Count} {string.Join(" , ", asked.Select(a => a.Split('?')[0]))}");
+    if (run == 1) Console.WriteLine($"    the first request in full: {asked.First()}");
+}
+
+files["/releases.win.json"] = Feed(("Scratch.App", "1.0.0"), ("Scratch.App", "1.1.0"));
+files["/empty/releases.win.json"] = "{\"Assets\":[]}";
+files["/other/releases.win.json"] = Feed(("Production.App", "9.0.0"));
+files["/older/releases.win.json"] = Feed(("Production.App", "0.5.0"));
+
+Console.WriteLine("\n== the feed's address (rows 24 and 40)");
+await Check("populated channel", new SimpleWebSource(root + "/"), "Scratch.App", "1.0.0", new() { ExplicitChannel = "win" });
+await Check("the channel put in the address as well, {base}/win", new SimpleWebSource(root + "/win"), "Scratch.App", "1.0.0", new() { ExplicitChannel = "win" });
+await Check("a channel with nothing published", new SimpleWebSource(root + "/"), "Scratch.App", "1.0.0", new() { ExplicitChannel = "nosuch" });
+await Check("a base address that does not exist", new SimpleWebSource(root + "/wrong/place/"), "Scratch.App", "1.0.0", new() { ExplicitChannel = "win" });
+await Check("a published feed with no packages in it", new SimpleWebSource(root + "/empty/"), "Scratch.App", "1.0.0", new() { ExplicitChannel = "win" });
+await Check("an empty string as the channel", new SimpleWebSource(root + "/"), "Scratch.App", "1.0.0", new() { ExplicitChannel = "" });
+
+Console.WriteLine("\n== another pack id in the feed (row 204)");
+await Check("higher version, another id", new SimpleWebSource(root + "/other/"), "Scratch.App.test", "1.0.0", new() { ExplicitChannel = "win" });
+await Check("lower version, another id, downgrade not allowed", new SimpleWebSource(root + "/older/"), "Scratch.App.test", "1.0.0", new() { ExplicitChannel = "win" });
+await Check("lower version, another id, downgrade allowed", new SimpleWebSource(root + "/older/"), "Scratch.App.test", "1.0.0", new() { ExplicitChannel = "win", AllowVersionDowngrade = true });
+
+Console.WriteLine("\n== a local folder (row 205)");
+var folder = Path.Combine(work, "folder");
+Directory.CreateDirectory(folder);
+async Task Folder(string label, string version, params string[] versions)
+{
+    File.WriteAllText(Path.Combine(folder, "releases.win.json"), Feed(versions.Select(v => ("Scratch.App", v)).ToArray()));
+    await Check(label, new SimpleFileSource(new DirectoryInfo(folder)), "Scratch.App", version, new() { ExplicitChannel = "win" });
+}
+await Folder("folder with 1.0.0 and 1.0.1", "1.0.0", "1.0.0", "1.0.1");
+await Folder("and 1.0.2-alpha.1", "1.0.0", "1.0.0", "1.0.1", "1.0.2-alpha.1");
+await Folder("and 1.0.2", "1.0.0", "1.0.0", "1.0.1", "1.0.2-alpha.1", "1.0.2");
+Console.WriteLine($"    public settable members of SimpleFileSource: {string.Join(", ", typeof(SimpleFileSource).GetProperties().Select(p => p.Name))}");
+Console.WriteLine($"    constructors of SimpleFileSource: {string.Join(" ; ", typeof(SimpleFileSource).GetConstructors().Select(c => c.ToString()))}");
+
+Console.WriteLine("\n== a check nobody answers, timeout 0.05 minutes = 3 s (row 143)");
+await Check("accepted and never answered", new SimpleWebSource(root + "/silent/", null, 0.05), "Scratch.App", "1.0.0", new() { ExplicitChannel = "win" });
+
+Console.WriteLine("\n== signatures and defaults (rows 24 and 41)");
+foreach (var m in typeof(UpdateExe).GetMethods(BindingFlags.Public | BindingFlags.Static))
+    Console.WriteLine($"    UpdateExe.{m.Name}({string.Join(", ", m.GetParameters().Select(p => $"{p.ParameterType.Name} {p.Name}{(p.HasDefaultValue ? " = " + (p.DefaultValue ?? "null") : "")}"))})");
+foreach (var name in new[] { "ApplyUpdatesAndRestart", "ApplyUpdatesAndExit", "WaitExitThenApplyUpdates" })
+    foreach (var m in typeof(UpdateManager).GetMethods().Where(m => m.Name == name))
+        Console.WriteLine($"    UpdateManager.{m.Name}({string.Join(", ", m.GetParameters().Select(p => $"{p.ParameterType.Name} {p.Name}{(p.HasDefaultValue ? " = " + (p.DefaultValue ?? "null") : "")}"))})");
+var app = VelopackApp.Build();
+Console.WriteLine($"    VelopackApp._autoApply after Build(): {typeof(VelopackApp).GetField("_autoApply", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(app)}");
+Console.WriteLine($"    SimpleWebSource default timeout, minutes: {new SimpleWebSource(root).Timeout}");

@@ -1,0 +1,53 @@
+Firefox 162.0 (firefox-1588), whose base is mozilla-firefox/firefox e1faf9f52600559fe0ac1366c4f05c58cf746cd7, read 2026-12-25
+against Firefox 156.0 (firefox-1553), base 3bf8f468258c2181f455e23d4ffcd6acb8f4cdb1.
+
+== The files of the session store and of the idle service
+toolkit/components/sessionstore/SessionStoreListener.cpp  162 6e757f581fa1cad9  156 6e757f581fa1cad9  identical
+toolkit/components/sessionstore/SessionStoreChangeListener.cpp  162 b5931fdedf86d602  156 b5931fdedf86d602  identical
+widget/nsUserIdleService.cpp  162 0050de41a79d4054  156 0050de41a79d4054  identical
+widget/windows/nsUserIdleServiceWin.cpp  162 1357beb8a5b2834d  156 1357beb8a5b2834d  identical
+dom/localstorage/ActorsParent.cpp  162 edc54f85243d3b0f  156 a3917fd649fa132d  DIFFERENT
+-- 162 dom/localstorage/ActorsParent.cpp:282-283
+    */
+   const uint32_t kFlushTimeoutMs = 5000;
+-- 156 dom/localstorage/ActorsParent.cpp:281-282
+    */
+   const uint32_t kFlushTimeoutMs = 5000;
+-- 162 modules/libpref/init/StaticPrefList.yaml:2084-2087
+   - name: browser.sessionstore.interval
+     type: RelaxedAtomicUint32
+     value: 15000
+     mirror: always
+
+== Read out of firefox-1588's own browser/omni.ja
+-- SessionSaver.sys.mjs:163-177
+      *        save the current session.
+      */
+     runDelayed(delay = 2000) {
+       // Bail out if there's a pending run.
+       if (this.#timeoutID) {
+         return;
+       }
+   
+       // Interval until the next disk operation is allowed.
+       let interval = this.#isIdle
+         ? lazy.intervalWhileIdle
+         : lazy.intervalWhileActive;
+       delay = Math.max(this.#lastSaveTime + interval - Date.now(), delay, 0);
+   
+       // Schedule a state save.
+-- SessionSaver.sys.mjs:69-71
+     // Minimal interval between two save operations (in ms), while the user is
+     // idle.
+     intervalWhileIdle: { pref: PREF_INTERVAL_IDLE, default: 3600000 /* 1 h */ },
+-- SessionStore.sys.mjs:1864-1868
+         if (aInitialState) {
+           // Don't write to disk right after startup. Set the last time we wrote
+           // to disk to NOW() to enforce a full interval before the next write.
+           lazy.SessionSaver.updateLastSaveTime();
+   
+-- SessionStartup.sys.mjs:111-114
+         "browser.sessionstore.resume_session_once"
+       );
+       if (this.#resumingAfterOsRestart) {
+         lazy.sessionStoreLogger.debug("resuming_after_os_restart");

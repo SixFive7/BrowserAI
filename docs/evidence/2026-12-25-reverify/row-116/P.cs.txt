@@ -1,0 +1,33 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
+
+internal static partial class LockProbe
+{
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Overlapped { public nint Internal, InternalHigh; public uint Offset, OffsetHigh; public nint Event; }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+#if FRAMEWORK_OVERLAPPED
+    internal static partial bool LockFileEx(SafeFileHandle hFile, uint dwFlags, uint dwReserved, uint low, uint high, ref NativeOverlapped lpOverlapped);
+#else
+    internal static partial bool LockFileEx(SafeFileHandle hFile, uint dwFlags, uint dwReserved, uint low, uint high, ref Overlapped lpOverlapped);
+#endif
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct Variant { public ushort Type, R1, R2, R3; public nint Value, Second; }
+
+[GeneratedComInterface]
+[Guid("9c86f320-dee3-4dd1-b972-a303f26b061e")]
+internal partial interface IRegisteredTaskProbe
+{
+#if FRAMEWORK_VARIANT
+    nint Run(ComVariant parameters);
+#else
+    nint Run(Variant parameters);
+#endif
+}

@@ -1,0 +1,87 @@
+{
+ "startedUtc": "2026-12-26T04:39:40.856Z",
+ "node": "v26.15.1",
+ "scenarios": [
+  {
+   "name": "cookie",
+   "startedUtc": "2026-12-26T04:39:41.301Z",
+   "steps": [
+    {
+     "label": "init",
+     "tool": "browserai_init",
+     "ms": 8805,
+     "isError": false,
+     "text": "Session ready. Pass session='%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj' on every browser tool call.\n  directory: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj\n  browser: chromium\n  headed: false\n  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session\n  profile: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj\\profile\n  output: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj\\output -- every file a tool writes lands here, flat, under whatever name the tool was given. Pass a plain 'filename' such as login.png; an absolute one, or one that climbs out of this directory, is refused by the browser server itself. A name that already exists is OVERWRITTEN.\n  downloads: %USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj\\downloads\n  purpose: Whether a session cookie store decrypts with D"
+    },
+    {
+     "label": "navigate 1",
+     "tool": "browser_navigate",
+     "ms": 7261,
+     "isError": false,
+     "text": "### Page\n- Page URL: http://127.0.0.1:60919/\n- Page Title: row95\n### Snapshot r1\n- [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj\\output\\page-2026-12-26T04-40-01-848Z.yml)"
+    },
+    {
+     "label": "navigate 2",
+     "tool": "browser_navigate",
+     "ms": 132,
+     "isError": false,
+     "text": "### Page\n- Page URL: http://127.0.0.1:60919/\n- Page Title: row95\n### Snapshot r2\n- [Snapshot](%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj\\output\\page-2026-12-26T04-40-02-013Z.yml)"
+    },
+    {
+     "label": "document.cookie",
+     "tool": "browser_evaluate",
+     "ms": 559,
+     "isError": false,
+     "text": "### Result\n\"browserai_probe=<cookie value>\""
+    },
+    {
+     "label": "close",
+     "tool": "browserai_close",
+     "ms": 1323,
+     "isError": false,
+     "text": "Closed. The browser closed itself, so what it held is written to disk, and the session is kept: its profile with the logins and cookies, its site storage, and its tabs with their history. Every browser call that names this session is refused until browserai_resume opens it again. The tabs reopen when the browser starts again: at that resume in a Firefox session, at the first browser call after it in a Chromium one."
+    },
+    {
+     "label": "destroy",
+     "tool": "browserai_destroy",
+     "ms": 241,
+     "isError": false,
+     "text": "Destroyed the session at '%USERPROFILE%\\Downloads\\tmp-recheck-p\\sessions\\cookie-my3xk9wj' (7.5 MiB). Its purpose was: Whether a session cookie store decrypts with DPAPI alone, for re-verification row 95.\nYou said it was being destroyed because: The store is read."
+    }
+   ],
+   "cookieLive": true,
+   "reader": {
+    "profile": "<session>/profile",
+    "osCryptKeys": [
+     "audit_enabled",
+     "encrypted_key"
+    ],
+    "appBoundEncryptedKeyPresent": false,
+    "encryptedKeyBytes": 317,
+    "encryptedKeyPrefix": "DPAPI",
+    "unprotectSucceeded": true,
+    "masterKeyBytes": 32,
+    "cookieRowFound": true,
+    "hostKey": "127.0.0.1",
+    "schemeTag": "v10",
+    "encryptedValueBytes": 101,
+    "plaintextBytes": 70,
+    "prefixIsSha256OfHost": true,
+    "valueAfter32ByteprefixMatches": true
+   },
+   "sessionGone": true,
+   "stop": {
+    "answer": {
+     "answered": true,
+     "line": "{\"result\":{\"stopping\":true,\"pid\":119272},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}"
+    },
+    "ended": {
+     "code": 0,
+     "ms": 38
+    }
+   },
+   "endedUtc": "2026-12-26T04:40:08.752Z"
+  }
+ ],
+ "endedUtc": "2026-12-26T04:40:09.761Z"
+}

@@ -1,0 +1,98 @@
+83: @playwright/mcp 0.0.83, playwright-core 1.64.0-alpha-1790635538000, coreBundle.js sha256 cd6730be1bbcff00771a0fc1390f200306d28428ce68e305420ca623cb39cdeb
+85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+83 line 75511
+function isProfileLocked(userDataDir) {
+  const lockFile = process.platform === "win32" ? "lockfile" : "SingletonLock";
+  const lockPath = import_path61.default.join(userDataDir, lockFile);
+  if (process.platform === "win32") {
+    try {
+      const fd = import_fs66.default.openSync(lockPath, "r+");
+      import_fs66.default.closeSync(fd);
+      return false;
+    } catch (e) {
+      return e.code !== "ENOENT";
+    }
+  }
+  try {
+    const target = import_fs66.default.readlinkSync(lockPath);
+    const pid = parseInt(target.split("-").pop() || "", 10);
+    if (isNaN(pid))
+      return false;
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function isProfileLocked5Times(userDataDir) {
+  for (let i = 0; i < 5; i++) {
+    if (!isProfileLocked(userDataDir))
+      return false;
+    await new Promise((f) => setTimeout(f, 1e3));
+  }
+  return true;
+}
+88 line 77525
+function isProfileLocked(userDataDir) {
+  const lockFile = process.platform === "win32" ? "lockfile" : "SingletonLock";
+  const lockPath = import_path65.default.join(userDataDir, lockFile);
+  if (process.platform === "win32") {
+    try {
+      const fd = import_fs67.default.openSync(lockPath, "r+");
+      import_fs67.default.closeSync(fd);
+      return false;
+    } catch (e) {
+      return e.code !== "ENOENT";
+    }
+  }
+  try {
+    const target = import_fs67.default.readlinkSync(lockPath);
+    const pid = parseInt(target.split("-").pop() || "", 10);
+    if (isNaN(pid))
+      return false;
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function isProfileLocked5Times(userDataDir) {
+  for (let i = 0; i < 5; i++) {
+    if (!isProfileLocked(userDataDir))
+      return false;
+    await new Promise((f) => setTimeout(f, 1e3));
+  }
+  return true;
+}
+parent.lock in the bundle: 83 0, 85 0, 88 0
+launch timeout: 5017: var _timeOrigin, _timeShift, DEFAULT_PLAYWRIGHT_TIMEOUT, DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT;
+5024: DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT = 3 * 60 * 1e3;
+7709: DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT: () => DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT,
+59833: let launchOptions = { timeout: DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT };
+59837: launchOptions.timeout = DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT;
+59918: const existingOptions = launchOptionsHash({ ...b.options.originalLaunchOptions, timeout: DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT });
+60136: timeout: options.timeout ?? DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT
+60492: return DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT;
+60458: launchTimeout(options) {
+60459: return { signal: options.signal, timeout: this._launchTimeout(options) };
+60485: _launchTimeout(options) {
+60491: return this._parent._launchTimeout(options);
+66526: const browser = Browser2.from((await this._channel.launch(launchOptions, new TimeoutSettings().launchTimeout(options))).browser);
+66555: const result2 = await this._channel.launchPersistentContext(persistentParams, new TimeoutSettings().launchTimeout(options));
+66698: const app = ElectronApplication2.from((await this._channel.launch(params2, new TimeoutSettings().launchTimeout(options))).electronApplication);
+function profileInUseError(logs) {
+  const markers = [
+    "Failed to create a ProcessSingleton for your profile directory.",
+    "Opening in existing browser session."
+  ];
+  for (const log2 of logs) {
+    const marker = markers.find((m) => log2.includes(m));
+    if (marker) {
+      return new Error(
+        `${marker} This usually means that the profile is already in use by another instance of Chromium.`
+      );
+    }
+  }
+}

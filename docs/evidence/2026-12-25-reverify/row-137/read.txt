@@ -1,0 +1,35 @@
+Row 137, run 2026-12-25 with vpk 1.2.161: four folders made from the files of the 2.0.0 pack, vpk download local against each (vpk-download-local.log).
+The read half, at the tag 1.2.161: every place that builds or reads the name of a feed file.
+
+$ git grep -n "GetVeloReleaseIndexName\|GetAssetIndexName\|releases\.{\|assets\.{\|\"RELEASES\|assets\." 1.2.161 -- src
+1.2.161:src/lib-cpp/src/csource.rs:41:        let releases_name = format!("releases.{}.json", channel);
+1.2.161:src/lib-csharp/Sources/GitBase.cs:82:            var releasesFileName = CoreUtil.GetVeloReleaseIndexName(channel);
+1.2.161:src/lib-csharp/Sources/SimpleFileSource.cs:14:    /// must contain one or more valid packages, as well as a 'releases.{channel}.json' index file.
+1.2.161:src/lib-csharp/Sources/SimpleFileSource.cs:37:            var feedLoc = Path.Combine(BaseDirectory.FullName, CoreUtil.GetVeloReleaseIndexName(channel));
+1.2.161:src/lib-csharp/Sources/SimpleWebSource.cs:43:            var releaseFilename = CoreUtil.GetVeloReleaseIndexName(channel);
+1.2.161:src/lib-csharp/Util/CoreUtil.cs:13:        public static string GetVeloReleaseIndexName(string channel)
+1.2.161:src/lib-csharp/Util/CoreUtil.cs:15:            return $"releases.{channel ?? VelopackRuntimeInfo.SystemOs.GetOsShortName()}.json";
+1.2.161:src/lib-csharp/Util/CoreUtil.cs:22:                if (VelopackRuntimeInfo.IsOSX) return "RELEASES-osx";
+1.2.161:src/lib-csharp/Util/CoreUtil.cs:23:                if (VelopackRuntimeInfo.IsLinux) return "RELEASES-linux";
+1.2.161:src/lib-csharp/Util/CoreUtil.cs:24:                return "RELEASES";
+1.2.161:src/lib-csharp/Util/CoreUtil.cs:28:                    return "RELEASES";
+1.2.161:src/lib-csharp/Util/CoreUtil.cs:32:                return $"RELEASES-{channel.ToLower()}";
+1.2.161:src/lib-rust/src/sources/file.rs:13:/// must contain one or more valid packages, as well as a 'releases.{channel}.json' index file.
+1.2.161:src/lib-rust/src/sources/file.rs:28:        let releases_name = format!("releases.{}.json", channel);
+1.2.161:src/lib-rust/src/sources/http.rs:39:        let releases_name = format!("releases.{}.json", channel);
+1.2.161:src/lib-rust/src/sources/mod.rs:110:/// downloads the releases.{channel}.json asset from each release, parses it,
+1.2.161:src/lib-rust/src/sources/mod.rs:116:    let releases_file_name = format!("releases.{}.json", channel);
+1.2.161:src/vpk/Velopack.Core/BuildAssets.cs:60:        var path = Path.Combine(outputDir, $"assets.{channel}.json");
+1.2.161:src/vpk/Velopack.Core/BuildAssets.cs:67:        var path = Path.Combine(outputDir, $"assets.{channel}.json");
+1.2.161:src/vpk/Velopack.Core/ReleaseEntry.cs:393:                var target = Path.Combine(packagesDir.FullName, "RELEASES");
+1.2.161:src/vpk/Velopack.Deployment/_GitRelease.cs:191:        var releasesFileName = CoreUtil.GetVeloReleaseIndexName(options.Channel);
+1.2.161:src/vpk/Velopack.Deployment/_GitRelease.cs:226:                    await client.UploadAssetAsync(release, "RELEASES", new MemoryStream(legacyReleasesBytes), "application/octet-stream", TimeSpan.FromMinutes(5));
+1.2.161:src/vpk/Velopack.Deployment/_ObjectStore.cs:147:        var releasesName = CoreUtil.GetVeloReleaseIndexName(channel);
+1.2.161:src/vpk/Velopack.Deployment/_ObjectStore.cs:223:        var releasesName = CoreUtil.GetVeloReleaseIndexName(options.Channel);
+1.2.161:src/vpk/Velopack.Flow/FlowApi.g.cs:1736:                    // Operation Path: "v1/manifest/releases.{channel}.json"
+1.2.161:src/vpk/Velopack.Packaging/ReleaseEntryHelper.cs:103:        foreach (var releaseFile in Directory.EnumerateFiles(outputDir, "RELEASES*")) {
+1.2.161:src/vpk/Velopack.Packaging/ReleaseEntryHelper.cs:128:            var indexPath = Path.Combine(outputDir, CoreUtil.GetVeloReleaseIndexName(kvp.Key));
+1.2.161:src/vpk/Velopack.Vpk/Commands/Deployment/LocalUploadCommand.cs:17:            .SetDescription("Force regenerate the releases.{channel}.json file.");
+
+$ git diff --stat 1.2.158 1.2.161 -- src/lib-csharp src/vpk
+(nothing)

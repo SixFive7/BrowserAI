@@ -1,0 +1,78 @@
+Row 204, run 2026-12-25 at Velopack 1.2.161: the library itself, UpdateManager over a feed on loopback (feedprobe, whose source is in row-24).
+
+== another pack id in the feed (row 204)
+higher version, another id
+    installed Scratch.App.test 1.0.0: offered Production.App 9.0.0, downgrade False
+    after 0,01 s; requests: 1 /other/releases.win.json
+lower version, another id, downgrade not allowed
+    installed Scratch.App.test 1.0.0: null, nothing offered
+    after 0,00 s; requests: 1 /older/releases.win.json
+lower version, another id, downgrade allowed
+    installed Scratch.App.test 1.0.0: offered Production.App 0.5.0, downgrade True
+    after 0,00 s; requests: 1 /older/releases.win.json
+
+$ git show 1.2.161:src/lib-csharp/UpdateManager.cs          lines 126 to 178
+  126          /// </summary>
+  127          /// <returns>Null if no updates, otherwise <see cref="UpdateInfo"/> containing the version of the latest update available.</returns>
+  128          public virtual async Task<UpdateInfo?> CheckForUpdatesAsync()
+  129          {
+  130              EnsureInstalled();
+  131              var installedVer = CurrentVersion!;
+  132              var stagedUserId = Locator.GetOrCreateStagedUserId();
+  133              var latestLocalFull = Locator.GetLatestLocalFullPackage();
+  134  
+  135              Log.Debug("Retrieving latest release feed.");
+  136              var feedObj = await Source.GetReleaseFeed(Log, AppId, Channel, stagedUserId, latestLocalFull).ConfigureAwait(false);
+  137              var feed = feedObj.Assets;
+  138  
+  139              var latestRemoteFull = feed.Where(r => r.Type == VelopackAssetType.Full).MaxByPolyfill(x => x.Version).FirstOrDefault();
+  140              if (latestRemoteFull == null) {
+  141                  Log.Info("No remote full releases found.");
+  142                  return null;
+  143              }
+  144  
+  145              // there's a newer version available, easy.
+  146              if (latestRemoteFull.Version > installedVer) {
+  147                  Log.Info($"Found newer remote release available ({installedVer} -> {latestRemoteFull.Version}).");
+  148                  return CreateDeltaUpdateStrategy(feed, latestLocalFull, latestRemoteFull);
+  149              }
+  150  
+  151              // if the remote version is < than current version and downgrade is enabled
+  152              if (latestRemoteFull.Version < installedVer && ShouldAllowVersionDowngrade) {
+  153                  Log.Info($"Latest remote release is older than current, and downgrade is enabled ({installedVer} -> {latestRemoteFull.Version}).");
+  154                  return new UpdateInfo(latestRemoteFull, true);
+  155              }
+  156  
+  157              // if the remote version is the same as current version, and downgrade is enabled,
+  158              // and we're searching for a different channel than current
+  159              if (ShouldAllowVersionDowngrade && IsNonDefaultChannel) {
+  160                  if (SemanticVersion.CompareByVersion(latestRemoteFull.Version, installedVer) == 0) {
+  161                      Log.Info(
+  162                          $"Latest remote release is the same version of a different channel, and downgrade is enabled ({installedVer}: {DefaultChannel} -> {Channel}).");
+  163                      return new UpdateInfo(latestRemoteFull, true);
+  164                  }
+  165              }
+  166  
+  167              Log.Info(
+  168                  $"No updates, remote version ({latestRemoteFull.Version}) is not newer than current version ({installedVer}) and / or downgrade is not enabled.");
+  169              return null;
+  170          }
+  171  
+  172          /// <summary>
+  173          /// Given a feed of releases, and the latest local full release, and the latest remote full release, this method will return a delta
+  174          /// update strategy to be used by <see cref="DownloadUpdatesAsync(UpdateInfo, Action{int}?, CancellationToken)"/>.
+  175          /// </summary>
+  176          protected virtual UpdateInfo CreateDeltaUpdateStrategy(VelopackAsset[] feed, VelopackAsset? latestLocalFull, VelopackAsset latestRemoteFull)
+  177          {
+  178              if (latestLocalFull == null) {
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+79d7faa044  695d63a0fa  695d63a0fa  src/lib-csharp/UpdateManager.cs
+
+-- BrowserAI own refusal
+tests/BrowserAI.Tests/BackgroundUpdatesTests.cs:294:    public async Task APackageOfAnotherPackIsNeverDownloadedOrHeld()
+src/BrowserAI.Core/Updates/BackgroundUpdates.cs:785:        BackgroundUpdateLog.Found(_logger, candidate.Version, candidate.PackId ?? "none", candidate.IsDowngrade, candidate.DeltaCount, candidate.FullPackageSize);
+src/BrowserAI.Core/Updates/BackgroundUpdates.cs:890:        if (candidate.PackId is null
+src/BrowserAI.Core/Updates/BackgroundUpdates.cs:891:            || _install.PackId is null
+src/BrowserAI.Core/Updates/BackgroundUpdates.cs:892:            || !string.Equals(candidate.PackId, _install.PackId, StringComparison.OrdinalIgnoreCase))
+src/BrowserAI.Core/Updates/BackgroundUpdates.cs:894:            BackgroundUpdateLog.ForeignPackage(_logger, candidate.Version, candidate.PackId ?? "none", _install.PackId ?? "none");

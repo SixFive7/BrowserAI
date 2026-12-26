@@ -1,0 +1,60 @@
+83: @playwright/mcp 0.0.83, playwright-core 1.64.0-alpha-1790635538000, coreBundle.js sha256 cd6730be1bbcff00771a0fc1390f200306d28428ce68e305420ca623cb39cdeb
+85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+83: 
+  66255: const messageLevel = consoleLevelForMessageType(type3);
+  66258: function consoleLevelForMessageType(type3) {
+  74425: level: cliOptions.consoleLevel
+  74472: options.consoleLevel = enumParser("--console-level", ["error", "warning", "info", "debug"], e.PLAYWRIGHT_MCP_CONSOLE_LEVEL);
+  66467: if (shouldIncludeMessage(this.context.config.console?.level, message.type))
+85: 
+  67029: const messageLevel = consoleLevelForMessageType(type3);
+  67032: function consoleLevelForMessageType(type3) {
+  75383: level: cliOptions.consoleLevel
+  75433: options.consoleLevel = enumParser("--console-level", ["error", "warning", "info", "debug"], e.PLAYWRIGHT_MCP_CONSOLE_LEVEL);
+  67257: if (shouldIncludeMessage(this.context.config.console?.level, message.type))
+88: 
+  68188: const messageLevel = consoleLevelForMessageType(type3);
+  68191: function consoleLevelForMessageType(type3) {
+  76952: level: cliOptions.consoleLevel
+  77007: options.consoleLevel = enumParser("--console-level", ["error", "warning", "info", "debug"], e.PLAYWRIGHT_MCP_CONSOLE_LEVEL);
+  68452: if (shouldIncludeMessage(this.context.config.console?.level, message.type))
+
+function shouldIncludeMessage(thresholdLevel, type3) {
+  const messageLevel = consoleLevelForMessageType(type3);
+  return consoleMessageLevels.indexOf(messageLevel) <= consoleMessageLevels.indexOf(thresholdLevel || "info");
+}
+function consoleLevelForMessageType(type3) {
+  switch (type3) {
+    case "assert":
+    case "error":
+      return "error";
+    case "warning":
+      return "warning";
+    case "count":
+    case "dir":
+    case "dirxml":
+    case "info":
+    case "log":
+    case "table":
+    case "time":
+    case "timeEnd":
+      return "info";
+    case "clear":
+    case "debug":
+    case "endGroup":
+    case "profile":
+    case "profileEnd":
+    case "startGroup":
+    case "startGroupCollapsed":
+    case "trace":
+      return "debug";
+    default:
+      return "info";
+  }
+}
+
+cli-help.txt:
+  --console-level <level>               level of console messages to return:
+                                        "error", "warning", "info", "debug".

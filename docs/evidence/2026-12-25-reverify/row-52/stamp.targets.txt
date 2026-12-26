@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup><StampAtEvaluation>$(IntermediateOutputPath)at-evaluation.stamp</StampAtEvaluation><BaseAtEvaluation>$(BaseIntermediateOutputPath)</BaseAtEvaluation></PropertyGroup>
+  <Target Name="Stamp" AfterTargets="Build">
+    <Message Importance="high" Text="at evaluation: StampAtEvaluation='$(StampAtEvaluation)' BaseIntermediateOutputPath='$(BaseAtEvaluation)'" />
+    <Message Importance="high" Text="inside a target: IntermediateOutputPath='$(IntermediateOutputPath)'" />
+    <Touch Files="$(StampAtEvaluation)" AlwaysCreate="true" />
+    <Touch Files="$(IntermediateOutputPath)in-target.stamp" AlwaysCreate="true" />
+  </Target>
+</Project>

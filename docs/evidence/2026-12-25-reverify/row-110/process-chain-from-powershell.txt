@@ -1,0 +1,11 @@
+probe mode 110b | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:08:08Z
+CreateMutexExW, NULL attributes, Global\: D:(A;;0x1f0001;;;<user>)(A;;0x1f0001;;;SY)(A;;0x120001;;;<logon session>)
+CreateMutexExW, NULL attributes, Local\:  D:(A;;0x1f0001;;;SY)(A;;0x1f0001;;;<user>)(A;;0x1f0001;;;<logon session>)
+up 0: wprobe.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+up 1: pwsh.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+up 2: cmd.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+up 3: claude.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+up 4: Code.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+up 5: Code.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+up 6: explorer.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+the shell window's process: explorer.exe, elevated 0, elevation type 3, default DACL D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)

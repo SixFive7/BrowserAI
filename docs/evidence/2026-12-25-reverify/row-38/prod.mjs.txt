@@ -1,0 +1,255 @@
+// 2026-12-25: rows 38, 131, 202, 221 and 95 through the published BrowserAI.exe, one scenario at a
+// time and one browser at a time, hidden. Usage: node prod.mjs scenarios=<a,b,...> out=<dir>
+//   starts          the background's start, ten relay starts, ten starts of the payload's own cli.js
+//   patha-<family>-<n>   a session closed with its background, met again by a second background
+//   pathb-<family>-<n>   the session's node child ended by pid, one call without a resume, then a resume
+//   dead-<family>-<n>    a page that is not kept in the cache, its server ended, the session resumed
+//   alive-<family>-<n>   the same with the server up
+//   cookie          a persistent cookie from a loopback server, then read by a second process
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, rmSync, readFileSync, copyFileSync, readdirSync, existsSync } from 'node:fs';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { probePort, readFirefoxSession, startPageServer } from 'file:///C:/Source/SixFive7/BrowserAI/.work/wt/recheck/docs/probes/2026-10-13-restore-stall/lib.mjs';
+import { Client, DATA_ROOT, EXE, SCRATCH, SESSIONS, killVerified, startBackground } from './pub.mjs';
+import { descendants } from './mcp.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const opt = Object.fromEntries(process.argv.slice(2).map((a) => { const i = a.indexOf('='); return [a.slice(0, i), a.slice(i + 1)]; }));
+const out = opt.out;
+mkdirSync(out, { recursive: true });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PAYLOAD = path.join(path.dirname(EXE), 'payload');
+const NODE = path.join(PAYLOAD, 'node', 'node.exe');
+const CLI = path.join(PAYLOAD, 'mcp', 'node_modules', '@playwright', 'mcp', 'cli.js');
+const report = { startedUtc: new Date().toISOString(), node: process.version, scenarios: [] };
+const save = () => writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
+const say = (...a) => console.log(new Date().toISOString(), ...a);
+
+const settings = { headed: false, transcript: false, captureNetwork: false, idleMinutes: 10, debug: true };
+const probeRig = readFileSync('C:/Source/SixFive7/BrowserAI/.work/wt/recheck/docs/evidence/2026-10-03-reverify-0.0.83/rig/row38/resume-probe2.js', 'utf8');
+const WRITE = probeRig.match(/const WRITE = `([\s\S]*?)`;/)[1];
+const READ = probeRig.match(/const READ = `([\s\S]*?)`;/)[1];
+
+async function startStoreServer() {
+  const server = createServer((req, res) => {
+    if (req.url === '/sw.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }); return res.end("self.addEventListener('install', e => self.skipWaiting());"); }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end('<!doctype html><meta charset="utf-8"><title>reverify</title><h1>reverify</h1>');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => { server.closeAllConnections(); return new Promise((r) => server.close(r)); } };
+}
+
+let clientNumber = 0;
+const newClient = (bg) => new Client(bg, { cwd: out, stderrPath: path.join(out, `relay.${++clientNumber}.stderr.txt`), logPath: path.join(out, 'calls.log') });
+const evaluated = (text) => { const line = (text ?? '').split('\n').map((s) => s.trim()).find((s) => s.startsWith('"{')); try { return JSON.parse(JSON.parse(line)); } catch { return { unparsed: (text ?? '').slice(0, 400) }; } };
+const brief = (a) => ({ ms: a.ms, isError: a.isError, text: (a.text ?? '').slice(0, 900) });
+
+async function call(client, row, label, tool, args, bound) {
+  let a;
+  try { a = await client.call(tool, args, bound); } catch (e) { a = { ms: null, isError: true, text: `THREW ${e.message}` }; }
+  row.steps ??= [];
+  row.steps.push({ label, tool, ...brief(a) });
+  save();
+  return a;
+}
+
+async function starts(row) {
+  const bg = await startBackground(out, 'starts');
+  const first = newClient(bg);
+  const hello = await first.handshake();
+  row.server = hello.init.result?.serverInfo ?? null;
+  row.toolCount = hello.toolCount;
+  const list = await first.call('browserai_list', { directory: SESSIONS }, 60000);
+  row.backgroundSpawnToFirstAnswerMs = Date.now() - bg.started;
+  row.firstRelay = { initializeMs: hello.initializeMs, toolsListMs: hello.toolsListMs, listMs: list.ms, listError: list.isError };
+  await wait(2000);
+  row.relays = [];
+  for (let i = 0; i < 10; i++) {
+    const c = newClient(bg);
+    const h = await c.handshake();
+    const l = await c.call('browserai_list', { directory: SESSIONS }, 60000);
+    row.relays.push({ initializeMs: h.initializeMs, toolsListMs: h.toolsListMs, firstCallMs: l.ms });
+    await c.close();
+    await wait(300);
+  }
+  save();
+  // The same child a session has: a real session's config is copied from the instance folder.
+  const dir = path.join(SESSIONS, `starts-${Date.now().toString(36)}`);
+  const inits = [];
+  const config = {};
+  for (let i = 0; i < 4; i++) {
+    const init = await call(first, row, `init ${i + 1}`, 'browserai_init', { directory: `${dir}-${i}`, purpose: 'Timing what opening a session costs, for re-verification row 202.', browser: 'chromium', ...settings });
+    inits.push(init.ms);
+    if (i === 0) {
+      for (const folder of readdirSync(path.join(DATA_ROOT, 'instances')).filter((f) => f.startsWith(`${bg.pid}-`))) {
+        for (const f of readdirSync(path.join(DATA_ROOT, 'instances', folder)).filter((n) => /^playwright-mcp-.*\.json$/.test(n))) { config.path = path.join(out, 'session-config.json'); copyFileSync(path.join(DATA_ROOT, 'instances', folder, f), config.path); }
+      }
+      const node = descendants(bg.pid).find((p) => (p.exe ?? '').toLowerCase() === NODE.toLowerCase());
+      row.childCommand = node ? node.cmd.replaceAll(process.env.USERPROFILE, '%USERPROFILE%').slice(0, 1200) : null;
+    }
+    await call(first, row, `destroy ${i + 1}`, 'browserai_destroy', { directory: `${dir}-${i}`, why: 'The start is timed.' });
+  }
+  row.initMs = inits;
+  await first.close();
+  row.stop = await bg.stop();
+  await wait(1500);
+  // The payload's own child, spawned to its answer to initialize, with no browser started.
+  row.child = [];
+  for (let i = 0; i < 10; i++) {
+    const cwd = path.join(out, 'child'); mkdirSync(cwd, { recursive: true });
+    const cfg = path.join(cwd, 'config.json');
+    writeFileSync(cfg, JSON.stringify({ browser: { browserName: 'chromium', userDataDir: path.join(cwd, 'profile'), launchOptions: { channel: 'chrome-for-testing', headless: true } }, outputDir: path.join(cwd, 'output') }));
+    const env = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: path.join(DATA_ROOT, 'browsers'), PLAYWRIGHT_SKIP_BROWSER_GC: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1', PWTEST_SERVER_REGISTRY: path.join(SCRATCH, 'pw-registry') };
+    const at = Date.now();
+    const c = spawn(NODE, [CLI, '--config', cfg], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const gone = new Promise((r) => c.once('exit', r));
+    const ms = await new Promise((resolve) => {
+      let text = '';
+      c.stdout.setEncoding('utf8');
+      c.stdout.on('data', (d) => { text += d; if (text.includes('"id":1')) resolve(Date.now() - at); });
+      c.once('exit', () => resolve(-1));
+      c.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'recheck-rig', version: '1' } } })}\n`);
+    });
+    row.child.push(ms);
+    c.stdin.end();
+    await Promise.race([gone, wait(15000)]);
+    await wait(300);
+  }
+}
+
+async function pathA(row, family, n) {
+  const dir = path.join(SESSIONS, `patha-${family}-${n}-${Date.now().toString(36)}`);
+  const site = await startStoreServer();
+  let bg = await startBackground(out, `patha-${family}-${n}-one`);
+  try {
+    let c = newClient(bg);
+    await c.handshake();
+    row.initMs = (await call(c, row, 'init', 'browserai_init', { directory: dir, purpose: 'What a resume by another process costs and keeps, for re-verification row 38.', browser: family, ...settings })).ms;
+    await call(c, row, 'navigate', 'browser_navigate', { session: dir, url: site.url, why: 'Opening the origin whose stores are written next.' });
+    await call(c, row, 'write', 'browser_evaluate', { session: dir, function: WRITE, why: 'Writing one value into each store.' });
+    row.before = evaluated((await call(c, row, 'read before', 'browser_evaluate', { session: dir, function: READ, why: 'Proving every store holds its value.' })).text);
+    await c.close();
+    row.stopOne = await bg.stop();
+    await wait(3000);
+    bg = await startBackground(out, `patha-${family}-${n}-two`);
+    c = newClient(bg);
+    await c.handshake();
+    await call(c, row, 'list', 'browserai_list', { directory: SESSIONS }, 60000);
+    const resume = await call(c, row, 'resume', 'browserai_resume', { directory: dir, why: 'Timing the resume by a second background.', ...settings });
+    row.resumeMs = resume.ms;
+    row.resumeText = resume.text.slice(0, 1500);
+    const nav = await call(c, row, 'navigate after', 'browser_navigate', { session: dir, url: site.url, why: 'Going back to the same origin so that its stores can be read.' });
+    row.navigateMs = nav.ms;
+    row.after = evaluated((await call(c, row, 'read after', 'browser_evaluate', { session: dir, function: READ, why: 'Reading what the resume kept.' })).text);
+    await call(c, row, 'destroy', 'browserai_destroy', { directory: dir, why: 'The measurement is done.' });
+    await c.close();
+  } finally { row.stopTwo = await bg.stop(); await site.close(); }
+}
+
+async function pathB(row, family, n) {
+  const dir = path.join(SESSIONS, `pathb-${family}-${n}-${Date.now().toString(36)}`);
+  const site = await startStoreServer();
+  const bg = await startBackground(out, `pathb-${family}-${n}`);
+  try {
+    const c = newClient(bg);
+    await c.handshake();
+    row.initMs = (await call(c, row, 'init', 'browserai_init', { directory: dir, purpose: 'What a session does when its node child is ended under a live background, for re-verification rows 38 and 131.', browser: family, ...settings })).ms;
+    await call(c, row, 'navigate', 'browser_navigate', { session: dir, url: site.url, why: 'Opening the origin whose stores are written next.' });
+    await call(c, row, 'write', 'browser_evaluate', { session: dir, function: WRITE, why: 'Writing one value into each store.' });
+    const wroteAt = Date.now();
+    row.before = evaluated((await call(c, row, 'read before', 'browser_evaluate', { session: dir, function: READ, why: 'Proving every store holds its value.' })).text);
+    const tree = descendants(bg.pid);
+    const nodes = tree.filter((p) => (p.exe ?? '').toLowerCase() === NODE.toLowerCase());
+    row.processesBefore = { all: tree.length, node: nodes.length };
+    if (nodes.length !== 1) throw new Error(`expected one node child, found ${nodes.length}`);
+    row.killed = killVerified(nodes[0].pid, nodes[0].exe, nodes[0].created);
+    const killedAt = Date.now(); row.killedAfterWriteMs = killedAt - wroteAt;
+    await wait(1500);
+    row.processesAfterKill = descendants(bg.pid).length;
+    const door = await call(c, row, 'the call without a resume', 'browser_navigate', { session: dir, url: site.url, why: 'Asking what a call answers when the session has no child.' }, 600000);
+    row.doorMs = door.ms; row.doorIsError = door.isError; row.doorText = door.text.slice(0, 1200); row.doorAfterKillMs = Date.now() - killedAt;
+    const resume = await call(c, row, 'resume', 'browserai_resume', { directory: dir, why: 'Timing the resume in the same background.', ...settings });
+    row.resumeMs = resume.ms; row.resumeText = resume.text.slice(0, 1500);
+    const nav = await call(c, row, 'navigate after', 'browser_navigate', { session: dir, url: site.url, why: 'Going back to the same origin so that its stores can be read.' });
+    row.navigateMs = nav.ms; row.navigateIsError = nav.isError;
+    row.after = evaluated((await call(c, row, 'read after', 'browser_evaluate', { session: dir, function: READ, why: 'Reading what the resume kept.' })).text);
+    await call(c, row, 'destroy', 'browserai_destroy', { directory: dir, why: 'The measurement is done.' });
+    await c.close();
+  } finally { row.stop = await bg.stop(); await site.close(); }
+}
+
+async function deadPage(row, family, n, ends) {
+  const dir = path.join(SESSIONS, `${ends ? 'dead' : 'alive'}-${family}-${n}-${Date.now().toString(36)}`);
+  const page = await startPageServer({ headers: 'dashboard' });
+  const bg = await startBackground(out, `${ends ? 'dead' : 'alive'}-${family}-${n}`);
+  try {
+    const c = newClient(bg);
+    await c.handshake();
+    await call(c, row, 'init', 'browserai_init', { directory: dir, purpose: 'Resuming a session onto a page that cannot be reached, for re-verification row 221.', browser: family, ...settings });
+    await call(c, row, 'navigate', 'browser_navigate', { session: dir, url: page.url, why: 'Opening the page this session is resumed onto.' });
+    await wait(10000);
+    await call(c, row, 'close', 'browserai_close', { session: dir, why: 'Ending the browser so that the session is resumed next.' });
+    if (ends) await page.close();
+    row.port = await probePort(page.port);
+    if (family === 'firefox') row.sessionFile = (await readFirefoxSession(path.join(dir, 'profile'))).map((f) => ({ file: f.file, tabs: (f.windows ?? []).map((w) => (w.tabs ?? []).length) }));
+    await wait(5000);
+    const at = Date.now();
+    const resume = await call(c, row, 'resume', 'browserai_resume', { directory: dir, why: 'Resuming the session after its close.', ...settings });
+    row.resumeMs = resume.ms; row.resumeText = resume.text.slice(0, 1500);
+    const first = await call(c, row, 'first call', 'browser_tabs', { session: dir, action: 'list', why: 'The first browser call after the resume.' });
+    row.firstMs = first.ms; row.firstText = first.text.slice(0, 800); row.resumeAndFirstMs = Date.now() - at;
+    await call(c, row, 'destroy', 'browserai_destroy', { directory: dir, why: 'The measurement is done.' });
+    await c.close();
+  } finally { row.stop = await bg.stop(); await page.close(); }
+}
+
+async function cookie(row) {
+  const dir = path.join(SESSIONS, `cookie-${Date.now().toString(36)}`);
+  const value = `row95-${Date.now().toString(36)}-persistent-cookie-value`;
+  const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'set-cookie': `browserai_probe=${value}; Max-Age=86400; Path=/` }); res.end('<!doctype html><meta charset=utf-8><title>row95</title><p>row95</p>'); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const bg = await startBackground(out, 'cookie');
+  try {
+    const c = newClient(bg);
+    await c.handshake();
+    await call(c, row, 'init', 'browserai_init', { directory: dir, purpose: 'Whether a session cookie store decrypts with DPAPI alone, for re-verification row 95.', browser: 'chromium', ...settings });
+    for (const n of [1, 2]) await call(c, row, `navigate ${n}`, 'browser_navigate', { session: dir, url, why: 'Loading the loopback page that sets the cookie.' });
+    const live = await call(c, row, 'document.cookie', 'browser_evaluate', { session: dir, function: '() => document.cookie', why: 'Proving the cookie is live.' });
+    row.cookieLive = live.text.includes(value);
+    for (const s of row.steps) s.text = s.text.replaceAll(value, '<cookie value>');
+    await call(c, row, 'close', 'browserai_close', { session: dir, why: 'Writing the cookie store to disk before another process reads it.' });
+    await wait(2000);
+    const read = execFileSync(process.execPath, [path.join(here, 'read-store.js'), path.join(dir, 'profile'), value], { encoding: 'utf8', windowsHide: true });
+    row.reader = JSON.parse(read);
+    row.reader.profile = '<session>/profile';
+    await call(c, row, 'destroy', 'browserai_destroy', { directory: dir, why: 'The store is read.' });
+    row.sessionGone = !existsSync(path.join(dir, 'profile'));
+    await c.close();
+  } finally { row.stop = await bg.stop(); server.closeAllConnections(); server.close(); }
+}
+
+for (const name of opt.scenarios.split(',').filter(Boolean)) {
+  const row = { name, startedUtc: new Date().toISOString() };
+  report.scenarios.push(row);
+  say('begin', name);
+  const [kind, family, n] = name.split('-');
+  try {
+    if (kind === 'starts') await starts(row);
+    else if (kind === 'patha') await pathA(row, family, n);
+    else if (kind === 'pathb') await pathB(row, family, n);
+    else if (kind === 'dead' || kind === 'alive') await deadPage(row, family, n, kind === 'dead');
+    else if (kind === 'cookie') await cookie(row);
+    else throw new Error(`unknown scenario ${name}`);
+  } catch (e) { row.fatal = String(e?.stack ?? e); }
+  row.endedUtc = new Date().toISOString();
+  save();
+  say('end', name, JSON.stringify({ resumeMs: row.resumeMs, doorMs: row.doorMs, navigateMs: row.navigateMs, firstMs: row.firstMs, after: row.after, fatal: row.fatal?.slice(0, 300) }));
+  await wait(1000);
+}
+report.endedUtc = new Date().toISOString();
+save();
+setTimeout(() => process.exit(0), 500);

@@ -1,0 +1,15 @@
+// 2026-12-25. Row 107: an unknown value of --caps against an unknown value of --codegen. No browser starts.
+'use strict';
+const path = require('node:path'); const L = require('./lib.cjs'); const root = process.argv[2];
+(async () => {
+  const out = {};
+  for (const [name, args] of [['--caps bogus', ['--caps', 'bogus']], ['--caps vision,bogus', ['--caps', 'vision,bogus']], ['CONTROL --codegen bogus', ['--codegen', 'bogus']], ['CONTROL no flag', []]]) {
+    const r = new L.Raw(L.NODE, [L.CLI, '--headless', '--user-data-dir', path.join(root, 'udd'), ...args], { cwd: root, env: L.cleanEnv(root) });
+    const init = await Promise.race([r.open(), r.exit.then(() => null)]);
+    const list = init && init.result ? await r.request('tools/list', {}) : null;
+    r.child.stdin.end();
+    const e = await r.closed;
+    out[name] = { exit: e.code, answeredInitialize: !!(init && init.result), tools: list && list.result ? list.result.tools.length : null, visionTools: list && list.result ? list.result.tools.filter((t) => /_xy$|mouse_/.test(t.name)).length : null, stderrBytes: Buffer.byteLength(r.stderr), stderr: L.scrub(r.stderr.slice(0, 300)) };
+  }
+  console.log(JSON.stringify(out, null, 2));
+})();

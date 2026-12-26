@@ -1,0 +1,166 @@
+{
+ "startedUtc": "2026-12-26T07:42:06.643Z",
+ "rounds": [
+  {
+   "round": 1,
+   "family": "chromium",
+   "initMs": 498,
+   "firstNavigateMs": 1748,
+   "error": false,
+   "secondNavigateMs": 76,
+   "revision": "chromium-1259",
+   "processes": 8,
+   "workingSetBytes": 465506304,
+   "profileAt2s": {
+    "bytes": 8971386,
+    "files": 160
+   },
+   "profile": {
+    "bytes": 8852457,
+    "files": 165
+   },
+   "cpuPercentOverTheRound": 53
+  },
+  {
+   "round": 1,
+   "family": "firefox",
+   "initMs": 514,
+   "firstNavigateMs": 2952,
+   "error": false,
+   "secondNavigateMs": 187,
+   "revision": "firefox-1588",
+   "processes": 6,
+   "workingSetBytes": 599035904,
+   "profileAt2s": {
+    "bytes": 35997022,
+    "files": 58
+   },
+   "profile": {
+    "bytes": 36000379,
+    "files": 60
+   },
+   "cpuPercentOverTheRound": 88
+  },
+  {
+   "round": 2,
+   "family": "firefox",
+   "initMs": 569,
+   "firstNavigateMs": 3325,
+   "error": false,
+   "secondNavigateMs": 104,
+   "revision": "firefox-1588",
+   "processes": 6,
+   "workingSetBytes": 595853312,
+   "profileAt2s": {
+    "bytes": 37237406,
+    "files": 58
+   },
+   "profile": {
+    "bytes": 37240762,
+    "files": 60
+   },
+   "cpuPercentOverTheRound": 54
+  },
+  {
+   "round": 2,
+   "family": "chromium",
+   "initMs": 493,
+   "firstNavigateMs": 2582,
+   "error": false,
+   "secondNavigateMs": 57,
+   "revision": "chromium-1259",
+   "processes": 8,
+   "workingSetBytes": 459722752,
+   "profileAt2s": {
+    "bytes": 8623287,
+    "files": 160
+   },
+   "profile": {
+    "bytes": 8504359,
+    "files": 165
+   },
+   "cpuPercentOverTheRound": 40
+  },
+  {
+   "round": 3,
+   "family": "chromium",
+   "initMs": 425,
+   "firstNavigateMs": 839,
+   "error": false,
+   "secondNavigateMs": 40,
+   "revision": "chromium-1259",
+   "processes": 8,
+   "workingSetBytes": 461824000,
+   "profileAt2s": {
+    "bytes": 8548859,
+    "files": 159
+   },
+   "profile": {
+    "bytes": 8438475,
+    "files": 164
+   },
+   "cpuPercentOverTheRound": 35
+  },
+  {
+   "round": 3,
+   "family": "firefox",
+   "initMs": 464,
+   "firstNavigateMs": 4401,
+   "error": false,
+   "secondNavigateMs": 64,
+   "revision": "firefox-1588",
+   "processes": 6,
+   "workingSetBytes": 594845696,
+   "profileAt2s": {
+    "bytes": 37235503,
+    "files": 57
+   },
+   "profile": {
+    "bytes": 37238861,
+    "files": 59
+   },
+   "cpuPercentOverTheRound": 43
+  }
+ ],
+ "server": {
+  "name": "BrowserAI",
+  "version": "2.0.1-alpha.0.177"
+ },
+ "stop": {
+  "answer": {
+   "answered": true,
+   "line": "{\"result\":{\"stopping\":true,\"pid\":63936},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}"
+  },
+  "ended": {
+   "code": 0,
+   "ms": 23
+  }
+ },
+ "medians": {
+  "workingSetBytes": {
+   "chromium": 461824000,
+   "firefox": 595853312,
+   "ratio": 1.29
+  },
+  "firstNavigateMs": {
+   "chromium": 1748,
+   "firefox": 3325,
+   "ratio": 1.9
+  },
+  "secondNavigateMs": {
+   "chromium": 57,
+   "firefox": 104,
+   "ratio": 1.82
+  },
+  "profileBytes": {
+   "chromium": 8504359,
+   "firefox": 37238861,
+   "ratio": 4.38
+  },
+  "processes": {
+   "chromium": 8,
+   "firefox": 6,
+   "ratio": 0.75
+  }
+ }
+}

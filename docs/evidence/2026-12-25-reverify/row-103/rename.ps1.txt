@@ -1,0 +1,86 @@
+# Renames of a live browser's own tree, over a scratch copy of the provisioned
+# browsers root. Both families, the shared trees and the root, then the control
+# with the browser gone. The Launcher key of Firefox is read before and after.
+param([string] $Out, [string[]] $Only = @('chromium', 'firefox'))
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $Out 'browsers'
+$cwd = Join-Path $Out 'cwd'; New-Item -ItemType Directory -Force $cwd | Out-Null
+$env:MOZ_DISABLE_SAFE_MODE_KEY = '1'
+function Say($m) { "[{0:HH:mm:ss.fff}] {1}" -f (Get-Date), $m }
+function TryMove($from, $to, $label) {
+  try { [IO.Directory]::Move($from, $to) } catch {
+    $e = $_.Exception.InnerException ?? $_.Exception
+    return (Say ("{0} : REFUSED 0x{1:X8} {2}: {3}" -f $label, $e.HResult, $e.GetType().Name, ($e.Message -replace [regex]::Escape($Out), '<scratch>')))
+  }
+  [IO.Directory]::Move($to, $from); return (Say "$label : MOVED (and moved back)")
+}
+function Devtools($port, $path, $method = 'GET') {
+  try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port$path" -Method $method -TimeoutSec 5 -NoProxy; return $r.Content } catch { return $null }
+}
+function TreeOf($p) {
+  $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, ExecutablePath, CreationDate)
+  $tree = @($all | Where-Object ProcessId -eq $p); $front = @($p)
+  while ($front.Count) { $kids = @($all | Where-Object { $_.ParentProcessId -in $front }); $tree += $kids; $front = @($kids | ForEach-Object ProcessId) }
+  return $tree
+}
+function Launcher { $k = Get-Item 'HKCU:\Software\Mozilla\Firefox\Launcher' -ErrorAction SilentlyContinue; if ($k) { @($k.GetValueNames()) } else { @() } }
+$fams = @(
+  @{ n = 'chromium'; rev = 'chromium-1259'; in = 'chrome-win64'; exe = 'chrome.exe'; port = 9412 },
+  @{ n = 'firefox'; rev = 'firefox-1588'; in = 'firefox'; exe = 'firefox.exe'; port = 9413 })
+foreach ($f in $fams) {
+  if ($f.n -notin $Only) { continue }
+  $rev = Join-Path $root $f.rev; $inner = Join-Path $rev $f.in; $exe = Join-Path $inner $f.exe
+  $prof = Join-Path $Out "profile-$($f.n)-$PID"; New-Item -ItemType Directory -Force $prof | Out-Null
+  Say "=== $($f.n) $($f.rev), file version $((Get-Item $exe).VersionInfo.ProductVersion)"
+  $before = @(Launcher)
+  $moves = @(@($inner, $f.in), @($rev, $f.rev), @((Join-Path $root 'ffmpeg-1013'), 'ffmpeg-1013'), @((Join-Path $root 'winldd-1007'), 'winldd-1007'), @($root, 'the browsers root'))
+  $w0 = [Diagnostics.Stopwatch]::StartNew()
+  do { $lines = @(foreach ($m in $moves) { TryMove $m[0] "$($m[0]).probe" "before the start: rename $($m[1])" }); $free = -not ($lines -match 'REFUSED'); if (-not $free) { Start-Sleep -Milliseconds 500 } } while (-not $free -and $w0.Elapsed.TotalSeconds -lt 180)
+  $lines; Say "every tree free after $([math]::Round($w0.Elapsed.TotalSeconds,1)) s of asking: $free"
+  $a = if ($f.n -eq 'chromium') { @('--headless=new', "--user-data-dir=$prof", "--remote-debugging-port=$($f.port)", '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank') }
+       else { @('-headless', '-no-remote', '-profile', $prof, 'about:blank') }
+  $proc = Start-Process -FilePath $exe -PassThru -WorkingDirectory $cwd -ArgumentList $a
+  $null = $proc.Handle
+  $tree = @()
+  for ($i = 0; $i -lt 100; $i++) {
+    Start-Sleep -Milliseconds 300
+    if ($proc.HasExited) { Say "exited early, code $($proc.ExitCode)"; break }
+    if ($f.n -eq 'chromium' -and -not (Devtools $f.port '/json/version')) { continue }
+    $tree = @(TreeOf $proc.Id); if ($tree.Count -ge 4) { break }
+  }
+  Start-Sleep -Milliseconds 1500
+  $tree = @(TreeOf $proc.Id)
+  $away = @($tree | Where-Object { $_.ExecutablePath -and -not $_.ExecutablePath.StartsWith($inner) })
+  Say "live: root alive=$(-not $proc.HasExited) tree=$($tree.Count) processes, $($away.Count) of them running an image outside this tree"
+  if ($f.n -eq 'chromium') { Say "live: a new page opens: $([bool](Devtools $f.port '/json/new?about:blank' 'PUT'))" }
+  try {
+    foreach ($state in 'live', 'gone') {
+      if ($state -eq 'gone') {
+        $proc.Kill(); $null = $proc.WaitForExit(10000)
+        $end = (Get-Date).AddSeconds(15)
+        do { Start-Sleep -Milliseconds 200; $left = @($tree | Where-Object { $q = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $q -and $q.StartTime -and [math]::Abs(($q.StartTime - $_.CreationDate).TotalSeconds) -lt 1 }) } while ($left.Count -and (Get-Date) -lt $end)
+        Say "gone: $($left.Count) of the $($tree.Count) processes left"
+        foreach ($l in $left) { Stop-Process -Id $l.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Milliseconds 700
+      }
+      foreach ($m in $moves) {
+        $line = TryMove $m[0] "$($m[0]).probe" "${state}: rename $($m[1])"; $line
+        if ($state -eq 'gone' -and $line -match 'REFUSED') {
+          $w = [Diagnostics.Stopwatch]::StartNew()
+          $img = @(Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Out) })
+          Say "  processes running an image of the scratch copy: $($img.Count)"
+          do { Start-Sleep -Milliseconds 250; $line = TryMove $m[0] "$($m[0]).probe" "${state}, asked again: rename $($m[1])" } while ($line -match 'REFUSED' -and $w.Elapsed.TotalSeconds -lt 90)
+          $line; Say "  $([math]::Round($w.Elapsed.TotalSeconds,1)) s after the first refusal"
+        }
+      }
+      if ($state -eq 'live') { Say "live, after the renames: root alive=$(-not $proc.HasExited)" }
+    }
+  } finally { if (-not $proc.HasExited) { $proc.Kill() } }
+  $after = @(Launcher)
+  $new = @($after | Where-Object { $_ -notin $before }); $lost = @($before | Where-Object { $_ -notin $after })
+  $paths = @($after | ForEach-Object { ($_ -split '\|')[0] } | Sort-Object -Unique)
+  Say "Launcher key: $($before.Count) values before, $($after.Count) after, for $($paths.Count) paths; $($new.Count) new, $($lost.Count) gone"
+  foreach ($n in $new) { Say "  new: $($n.Replace($Out, '<scratch>'))" }
+  $new | Set-Content (Join-Path $Out "launcher-new-$($f.n).txt")
+}
+foreach ($x in 'chromium-1259\chrome-win64\chrome.exe', 'firefox-1588\firefox\firefox.exe', 'ffmpeg-1013', 'winldd-1007') { Say "present after: $x $(Test-Path (Join-Path $root $x))" }

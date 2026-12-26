@@ -1,0 +1,26 @@
+import sys,struct,hashlib
+p=sys.argv[1]; b=open(p,'rb').read()
+print('file BrowserAI.exe bytes',len(b),'sha256',hashlib.sha256(b).hexdigest())
+for s in ('longPathAware','asInvoker','{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}','supportedOS','PerMonitorV2','Microsoft.Windows.Common-Controls','<assembly','</assembly>','requireAdministrator','{00000000-0000-0000-0000-000000000000}'):
+    a=b.find(s.encode()); u=b.find(s.encode('utf-16-le'))
+    print('%-46s utf8 at %d, count %d; utf16 at %d'%(s,a,b.count(s.encode()),u))
+i=b.find(b'<assembly'); j=b.find(b'</assembly>',i)
+print('manifest text run: %d..%d, %d bytes'%(i,j+11,j+11-i))
+open(sys.argv[2],'wb').write(b[i:j+11])
+# headers: CLR directory and import table
+pe=struct.unpack_from('<I',b,0x3c)[0]; n=struct.unpack_from('<H',b,pe+6)[0]; so=struct.unpack_from('<H',b,pe+20)[0]; opt=pe+24
+dd=opt+112
+imp=struct.unpack_from('<II',b,dd+8); clr=struct.unpack_from('<II',b,dd+8*14)
+secs=[struct.unpack_from('<8sIIII',b,opt+so+40*k) for k in range(n)]
+def off(rva):
+    for nm,vs,va,rs,ro in secs:
+        if va<=rva<va+max(vs,rs): return rva-va+ro
+print('CLR header directory',clr,'(0,0 is a native image)')
+o=off(imp[0]); names=[]
+while True:
+    f=struct.unpack_from('<IIIII',b,o)
+    if f[3]==0: break
+    q=off(f[3]); names.append(b[q:b.index(b'\0',q)].decode()); o+=20
+print('imports',sorted(names))
+for s in ('e_sqlite3','3.55.0','sqlite3_open_v2','2026-12-07 14:18:39','3.54.1'):
+    print('%-24s utf8 count %d utf16 count %d'%(s,b.count(s.encode()),b.count(s.encode('utf-16-le'))))

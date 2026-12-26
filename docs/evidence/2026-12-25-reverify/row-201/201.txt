@@ -1,0 +1,37 @@
+probe mode 201 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:22:13Z
+start 1, STARTF_USESTDHANDLES with three NULL handles: exited by itself, code 0, 224 ms after the start
+   runtime .NET 11.0.1, NativeAOT True
+   GetStdHandle(input, output, error): NULL, NULL, NULL
+   Console.OpenStandardInput(): Stream.Null
+   Console.OpenStandardOutput(): Stream.Null
+   the MCP server ran and returned by itself after 64.5 ms, cancelled by its bound: False
+start 2, STARTF_USESTDHANDLES with three NULL handles: exited by itself, code 0, 231 ms after the start
+   runtime .NET 11.0.1, NativeAOT True
+   GetStdHandle(input, output, error): NULL, NULL, NULL
+   Console.OpenStandardInput(): Stream.Null
+   Console.OpenStandardOutput(): Stream.Null
+   the MCP server ran and returned by itself after 3.4 ms, cancelled by its bound: False
+start 3, STARTF_USESTDHANDLES with three NULL handles: exited by itself, code 0, 61 ms after the start
+   runtime .NET 11.0.1, NativeAOT True
+   GetStdHandle(input, output, error): NULL, NULL, NULL
+   Console.OpenStandardInput(): Stream.Null
+   Console.OpenStandardOutput(): Stream.Null
+   the MCP server ran and returned by itself after 4.4 ms, cancelled by its bound: False
+start 4, no STARTF_USESTDHANDLES: exited by itself, code 0, 96 ms after the start
+   runtime .NET 11.0.1, NativeAOT True
+   GetStdHandle(input, output, error): NULL, NULL, NULL
+   Console.OpenStandardInput(): Stream.Null
+   Console.OpenStandardOutput(): Stream.Null
+   the MCP server ran and returned by itself after 3.5 ms, cancelled by its bound: False
+start 5, no STARTF_USESTDHANDLES: exited by itself, code 0, 116 ms after the start
+   runtime .NET 11.0.1, NativeAOT True
+   GetStdHandle(input, output, error): NULL, NULL, NULL
+   Console.OpenStandardInput(): Stream.Null
+   Console.OpenStandardOutput(): Stream.Null
+   the MCP server ran and returned by itself after 5.4 ms, cancelled by its bound: False
+start 6, no STARTF_USESTDHANDLES: exited by itself, code 0, 412 ms after the start
+   runtime .NET 11.0.1, NativeAOT True
+   GetStdHandle(input, output, error): NULL, NULL, NULL
+   Console.OpenStandardInput(): Stream.Null
+   Console.OpenStandardOutput(): Stream.Null
+   the MCP server ran and returned by itself after 57.3 ms, cancelled by its bound: False

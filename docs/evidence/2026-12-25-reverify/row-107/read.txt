@@ -1,0 +1,36 @@
+83: @playwright/mcp 0.0.83, playwright-core 1.64.0-alpha-1790635538000, coreBundle.js sha256 cd6730be1bbcff00771a0fc1390f200306d28428ce68e305420ca623cb39cdeb
+85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
+88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
+
+83: .option("--caps <caps>", "comma-separated list of additional capabilities to enable, possible values: vision, pdf, devtools.", commaSeparatedList)
+83: .option("--codegen <lang>", `specify the language to use for code generation, possible values: "typescript", "python", "java", "csharp", "none". Default is "${defaultCodegenLanguage}".`, enumParser.bind(null, "--codegen", ["none", "typescript", "python", "java", "csharp"]))
+83: .option("--console-level <level>", 'level of console messages to return: "error", "warning", "info", "debug". Each level includes the messages of more severe levels.', enumParser.bind(null, "--console-level", ["error", "warning", "info", "debug"]))
+83: .option("--image-responses <mode>", 'whether to send image responses to the client. Can be "allow", "omit" or "only". With "only", a response that carries an image consists of the image parts alone, without the text part. Defaults to "allow".', enumParser.bind(null, "--image-responses", ["allow", "omit", "only"]))
+85: .option("--caps <caps>", "comma-separated list of additional capabilities to enable, possible values: vision, pdf, devtools.", commaSeparatedList)
+85: .option("--codegen <lang>", `specify the language to use for code generation, possible values: "typescript", "python", "java", "csharp", "none". Default is "${defaultCodegenLanguage}".`, enumParser.bind(null, "--codegen", ["none", "typescript", "python", "java", "csharp"]))
+85: .option("--console-level <level>", 'level of console messages to return: "error", "warning", "info", "debug". Each level includes the messages of more severe levels.', enumParser.bind(null, "--console-level", ["error", "warning", "info", "debug"]))
+85: .option("--image-responses <mode>", 'whether to send image responses to the client. Can be "allow", "omit" or "only". With "only", a response that carries an image consists of the image parts alone, without the text part. Defaults to "allow".', enumParser.bind(null, "--image-responses", ["allow", "omit", "only"]))
+88: .option("--caps <caps>", "comma-separated list of additional capabilities to enable, possible values: vision, pdf, devtools.", commaSeparatedList)
+88: .option("--codegen <lang>", `specify the language to use for code generation, possible values: "typescript", "python", "java", "csharp", "none". Default is "${defaultCodegenLanguage}".`, enumParser.bind(null, "--codegen", ["none", "typescript", "python", "java", "csharp"]))
+88: .option("--console-level <level>", 'level of console messages to return: "error", "warning", "info", "debug". Each level includes the messages of more severe levels.', enumParser.bind(null, "--console-level", ["error", "warning", "info", "debug"]))
+88: .option("--image-responses <mode>", 'whether to send image responses to the client. Can be "allow", "omit" or "only". With "only", a response that carries an image consists of the image parts alone, without the text part. Defaults to "allow".', enumParser.bind(null, "--image-responses", ["allow", "omit", "only"]))
+83 commaSeparatedList: function commaSeparatedList(value2) {
+  if (!value2)
+    return void 0;
+  return value2.split(",").map((v) => v.trim());
+}
+85 commaSeparatedList: function commaSeparatedList(value2) {
+  if (!value2)
+    return void 0;
+  return value2.split(",").map((v) => v.trim());
+}
+88 commaSeparatedList: function commaSeparatedList(value2) {
+  if (!value2)
+    return void 0;
+  return value2.split(",").map((v) => v.trim());
+}
+function enumParser(name, options, value2) {
+  if (!options.includes(value2))
+    throw new Error(`Invalid ${name}: ${value2}. Valid values are: ${options.join(", ")}`);
+  return value2;
+}

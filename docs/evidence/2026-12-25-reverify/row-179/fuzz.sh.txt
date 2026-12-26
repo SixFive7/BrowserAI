@@ -1,0 +1,2 @@
+. "$(dirname "$0")/env.sh"
+desk z1 500 179 "" "$NODE" "$S2/fuzz.mjs" "$S2/out/sprobe/sprobe.exe" "$WM/run/179/out" z1 4000

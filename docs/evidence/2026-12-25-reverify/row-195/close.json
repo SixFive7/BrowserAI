@@ -1,0 +1,465 @@
+{
+ "what": "behave.mjs with scenario=windowclose, kill, lasttab and ownclose through BrowserAI 2.0.1-alpha.0.177 published from 79f23a48. windowclose posts WM_CLOSE to every window on the private desktop. Windows 11 Pro 10.0.26300, @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, Chrome for Testing 160.0.8195.19 (chromium-1259), Firefox 162.0 (firefox-1588), node v26.15.1. Every run on a desktop of its own that nobody looks at.",
+ "runs": [
+  {
+   "run": "windowclose-chromium-r2",
+   "headed": true,
+   "exit": [
+    "pid=50976 created=134427360685201090 terminate=-1 watchStartedUtc=2026-12-26T05:21:16.8073284Z endedUtc=2026-12-26T05:21:18.1446605Z exited code=0 hex=0x00000000 after_ms=1302 "
+   ],
+   "storesWrittenAnsweredUtc": "2026-12-26T05:21:11.135Z",
+   "stateBefore": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r2-c8f042",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r2-c8f042",
+     "sessionStorage": "r2-c8f042",
+     "typed": "typed r2-c8f042"
+    }
+   ],
+   "stateAfter": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp"
+     ],
+     "localStorage": "r2-c8f042",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp"
+     ],
+     "localStorage": "r2-c8f042",
+     "sessionStorage": "r2-c8f042",
+     "typed": "typed r2-c8f042"
+    }
+   ],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. A person closed this session's browser window at 2026-12-26T05:21:18.1437810+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. Call browserai_r"
+   ],
+   "resume": [
+    "NOTE: A person closed this session's browser window at 2026-12-26T05:21:18.1437810+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. This resume started a new browser server "
+   ]
+  },
+  {
+   "run": "windowclose-chromium-r3",
+   "headed": true,
+   "exit": [
+    "pid=87536 created=134427360988735150 terminate=-1 watchStartedUtc=2026-12-26T05:22:07.1123293Z endedUtc=2026-12-26T05:22:08.5767267Z exited code=0 hex=0x00000000 after_ms=1453 "
+   ],
+   "storesWrittenAnsweredUtc": "2026-12-26T05:21:41.855Z",
+   "stateBefore": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r3-d1be73",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r3-d1be73",
+     "sessionStorage": "r3-d1be73",
+     "typed": "typed r3-d1be73"
+    }
+   ],
+   "stateAfter": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp"
+     ],
+     "localStorage": "r3-d1be73",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp"
+     ],
+     "localStorage": "r3-d1be73",
+     "sessionStorage": "r3-d1be73",
+     "typed": "typed r3-d1be73"
+    }
+   ],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. A person closed this session's browser window at 2026-12-26T05:22:08.5758951+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. Call browserai_r"
+   ],
+   "resume": [
+    "NOTE: A person closed this session's browser window at 2026-12-26T05:22:08.5758951+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. This resume started a new browser server "
+   ]
+  },
+  {
+   "run": "windowclose-firefox-r2",
+   "headed": true,
+   "exit": [
+    "pid=111024 created=134427361452456900 terminate=-1 watchStartedUtc=2026-12-26T05:22:56.8379528Z endedUtc=2026-12-26T05:22:59.1794622Z exited code=0 hex=0x00000000 after_ms=2325 "
+   ],
+   "storesWrittenAnsweredUtc": "2026-12-26T05:22:31.785Z",
+   "stateBefore": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r2-20fb20",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r2-20fb20",
+     "sessionStorage": "r2-20fb20",
+     "typed": "typed r2-20fb20"
+    }
+   ],
+   "stateAfter": [
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r2-20fb20",
+     "sessionStorage": "r2-20fb20",
+     "typed": "typed r2-20fb20"
+    },
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r2-20fb20",
+     "sessionStorage": null,
+     "typed": null
+    }
+   ],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. A person closed this session's browser window at 2026-12-26T05:22:59.1784699+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. Call browserai_r"
+   ],
+   "resume": [
+    "NOTE: A person closed this session's browser window at 2026-12-26T05:22:59.1784699+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. This resume started a new browser server "
+   ]
+  },
+  {
+   "run": "kill-chromium-r1",
+   "headed": false,
+   "exit": [
+    "pid=128404 created=134427340704722190 terminate=1 watchStartedUtc=2026-12-26T04:48:00.7395385Z endedUtc=2026-12-26T04:48:01.2474392Z exited code=1 hex=0x00000001 after_ms=488 "
+   ],
+   "storesWrittenAnsweredUtc": "2026-12-26T04:47:55.330Z",
+   "stateBefore": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-80d3d0",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-80d3d0",
+     "sessionStorage": "r1-80d3d0",
+     "typed": "typed r1-80d3d0"
+    }
+   ],
+   "stateAfter": [
+    {
+     "tab": "",
+     "cookies": null,
+     "localStorage": null,
+     "sessionStorage": null,
+     "typed": null
+    }
+   ],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. This session's browser ended at 2026-12-26T04:48:01.2463705+00:00 with exit code 1 (0x00000001), which a crash or a kill leaves; BrowserAI had not asked it to close. Cal"
+   ],
+   "resume": [
+    "NOTE: This session's browser ended at 2026-12-26T04:48:01.2463705+00:00 with exit code 1 (0x00000001), which a crash or a kill leaves; BrowserAI had not asked it to close. This resume started a new br"
+   ]
+  },
+  {
+   "run": "kill-firefox-r1",
+   "headed": false,
+   "exit": [
+    "pid=140524 created=134427342312105360 terminate=1 watchStartedUtc=2026-12-26T04:50:47.2438084Z endedUtc=2026-12-26T04:50:47.2670076Z exited code=1 hex=0x00000001 after_ms=6 "
+   ],
+   "storesWrittenAnsweredUtc": "2026-12-26T04:50:39.620Z",
+   "stateBefore": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-1e4dde",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-1e4dde",
+     "sessionStorage": "r1-1e4dde",
+     "typed": "typed r1-1e4dde"
+    }
+   ],
+   "stateAfter": [
+    {
+     "tab": "about:blank",
+     "cookies": null,
+     "localStorage": "THREW The operation is insecure.",
+     "sessionStorage": "THREW The operation is insecure.",
+     "typed": null
+    }
+   ],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. This session's browser ended at 2026-12-26T04:50:47.2662280+00:00 with exit code 1 (0x00000001), which a crash or a kill leaves; BrowserAI had not asked it to close. Cal"
+   ],
+   "resume": [
+    "NOTE: This session's browser ended at 2026-12-26T04:50:47.2662280+00:00 with exit code 1 (0x00000001), which a crash or a kill leaves; BrowserAI had not asked it to close. This resume started a new br"
+   ]
+  },
+  {
+   "run": "lasttab-chromium-r1",
+   "headed": false,
+   "exit": [
+    "pid=141324 created=134427341124426860 terminate=-1 watchStartedUtc=2026-12-26T04:48:37.8081701Z endedUtc=2026-12-26T04:48:57.8328076Z still-running wait=258 "
+   ],
+   "storesWrittenAnsweredUtc": null,
+   "stateBefore": [],
+   "stateAfter": [],
+   "nextCall": [
+    "### Result - 0: (current) [](about:blank)"
+   ],
+   "resume": []
+  },
+  {
+   "run": "lasttab-firefox-r1",
+   "headed": false,
+   "exit": [
+    "pid=94544 created=134427342696063710 terminate=-1 watchStartedUtc=2026-12-26T04:51:16.9551639Z endedUtc=2026-12-26T04:51:17.5533874Z exited code=0 hex=0x00000000 after_ms=577 "
+   ],
+   "storesWrittenAnsweredUtc": null,
+   "stateBefore": [],
+   "stateAfter": [],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. This session's browser exited at 2026-12-26T04:51:17.5523563+00:00 after browser_tabs closed its last tab. Call browserai_resume with directory='%USERPROFILE%\\Downloads\\"
+   ],
+   "resume": []
+  },
+  {
+   "run": "ownclose-chromium-r1",
+   "headed": false,
+   "exit": [
+    "pid=86780 created=134427341524190500 terminate=-1 watchStartedUtc=2026-12-26T04:49:18.0583395Z endedUtc=2026-12-26T04:49:18.6430525Z exited code=0 hex=0x00000000 after_ms=572 "
+   ],
+   "storesWrittenAnsweredUtc": null,
+   "stateBefore": [],
+   "stateAfter": [],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. This session was closed at 2026-12-26T04:49:18.1025736+00:00 by a browserai_close call from this conversation, which gave the reason \"rig ownclose: closing the browser\"."
+   ],
+   "resume": []
+  },
+  {
+   "run": "ownclose-firefox-r1",
+   "headed": false,
+   "exit": [
+    "pid=43340 created=134427342857308080 terminate=-1 watchStartedUtc=2026-12-26T04:51:31.7503551Z endedUtc=2026-12-26T04:51:32.9524219Z exited code=0 hex=0x00000000 after_ms=1183 "
+   ],
+   "storesWrittenAnsweredUtc": null,
+   "stateBefore": [],
+   "stateAfter": [],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. This session was closed at 2026-12-26T04:51:31.8890325+00:00 by a browserai_close call from this conversation, which gave the reason \"rig ownclose: closing the browser\"."
+   ],
+   "resume": []
+  },
+  {
+   "run": "windowclose-chromium-r1",
+   "headed": true,
+   "exit": [
+    "pid=48364 created=134427340404277170 terminate=-1 watchStartedUtc=2026-12-26T04:47:28.7314338Z endedUtc=2026-12-26T04:47:31.7460903Z exited code=0 hex=0x00000000 after_ms=2999 "
+   ],
+   "storesWrittenAnsweredUtc": "2026-12-26T04:47:22.967Z",
+   "stateBefore": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-66a965",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-66a965",
+     "sessionStorage": "r1-66a965",
+     "typed": "typed r1-66a965"
+    }
+   ],
+   "stateAfter": [
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp"
+     ],
+     "localStorage": "r1-66a965",
+     "sessionStorage": "r1-66a965",
+     "typed": "typed r1-66a965"
+    },
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp"
+     ],
+     "localStorage": "r1-66a965",
+     "sessionStorage": null,
+     "typed": null
+    }
+   ],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. A person closed this session's browser window at 2026-12-26T04:47:31.7453155+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. Call browserai_r"
+   ],
+   "resume": [
+    "NOTE: A person closed this session's browser window at 2026-12-26T04:47:31.7453155+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. This resume started a new browser server "
+   ]
+  },
+  {
+   "run": "windowclose-firefox-r1",
+   "headed": true,
+   "exit": [
+    "pid=81344 created=134427341747628000 terminate=-1 watchStartedUtc=2026-12-26T04:49:50.7310037Z endedUtc=2026-12-26T04:49:56.2241186Z exited code=0 hex=0x00000000 after_ms=5477 "
+   ],
+   "storesWrittenAnsweredUtc": "2026-12-26T04:49:45.416Z",
+   "stateBefore": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-d25bbb",
+     "sessionStorage": null,
+     "typed": null
+    },
+    {
+     "tab": "form",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-d25bbb",
+     "sessionStorage": "r1-d25bbb",
+     "typed": "typed r1-d25bbb"
+    }
+   ],
+   "stateAfter": [
+    {
+     "tab": "account",
+     "cookies": [
+      "auth",
+      "jsp",
+      "jss",
+      "sess"
+     ],
+     "localStorage": "r1-d25bbb",
+     "sessionStorage": null,
+     "typed": null
+    }
+   ],
+   "nextCall": [
+    "'browser_tabs' was not run: nothing was sent to the browser. A person closed this session's browser window at 2026-12-26T04:49:56.2232904+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. Call browserai_r"
+   ],
+   "resume": [
+    "NOTE: A person closed this session's browser window at 2026-12-26T04:49:56.2232904+00:00: the browser exited cleanly, and BrowserAI had not asked it to close. This resume started a new browser server "
+   ]
+  }
+ ]
+}

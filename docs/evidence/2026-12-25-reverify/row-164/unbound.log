@@ -1,0 +1,5 @@
+[+   479 ms] E20 real registry before: 0
+[+  1097 ms] E20 initialize -> {"name":"Playwright","version":"1.67.0-alpha-2026-12-17"}
+[+  2028 ms] E20 browser_navigate -> ### Page | - Page URL: http://127.0.0.1:65125/noicon | - Page Title: /noicon | - Console: 1 errors, 0 warnings | ### Snapshot r1 | - [Snapshot](<scratch>\runs\holdD\steps\dash2u\mcp\out\page-2026-12-25T21-31-12-067Z.yml)
+[+  2029 ms] E20 scratch registry now [] ; descriptor title null workspaceDir null ; real count 0
+(the rig stopped after this line, at the dashboard step, before it was changed to follow the random path; the lines above are the whole of what this run is used for)

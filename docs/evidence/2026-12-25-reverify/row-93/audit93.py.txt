@@ -1,0 +1,20 @@
+import re,sys,subprocess
+root=sys.argv[1]
+files=subprocess.run(['git','-C',root,'ls-files','src/*.cs'],capture_output=True,text=True).stdout.split()
+tot=0; no=[]; per={}
+for f in files:
+    s=open(root+'/'+f,encoding='utf-8').read()
+    # code only: drop comment lines
+    s='\n'.join('' if l.lstrip().startswith('//') else l for l in s.split('\n'))
+    for m in re.finditer(r'\[(?:LibraryImport|DllImport)\((.*?)\)\]',s,re.S):
+        tot+=1; d=per.setdefault(f,[0,0]); d[0]+=1
+        if not re.search(r'SetLastError\s*=\s*true',m.group(1)):
+            d[1]+=1; dll=re.search(r'"?([\w.]+)"?',m.group(1)).group(1)
+            name=re.search(r'(?:partial|extern)\s+[\w.*<>?]+\s+(\w+)\(',s[m.end():m.end()+600]); no.append((f,dll,name.group(1) if name else '?'))
+print('declarations under src that carry [LibraryImport] or [DllImport]:',tot)
+print('of them without SetLastError = true:',len(no))
+bydll={}
+for f,d,n in no: bydll.setdefault(d,[]).append(n)
+for d,n in sorted(bydll.items()): print(' ',d,len(n),', '.join(n))
+print('per file, all / without:')
+for f,(a,b) in sorted(per.items()): print('  ',f,a,b)

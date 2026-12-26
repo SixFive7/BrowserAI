@@ -1,0 +1,11 @@
+probe mode 110 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:08:08Z
+BUILTIN\Administrators enabled in this token: False
+token default DACL:                    D:(A;;GA;;;<user>)(A;;GA;;;SY)(A;;GXGR;;;<logon session>)
+new Mutex(false, Global\..., out created): created=True
+Global\ mutex, default security:       D:(A;;0x1f0001;;;<user>)(A;;0x1f0001;;;SY)(A;;0x120001;;;<logon session>)
+Local\ mutex, default security:        D:(A;;0x1f0001;;;SY)(A;;0x1f0001;;;<user>)(A;;0x1f0001;;;<logon session>)
+Global\ event, default security:       D:(A;;0x1f0003;;;<user>)(A;;0x1f0003;;;SY)(A;;0x120001;;;<logon session>)
+mutex created with D:(A;;0x100000;;;WD): read back D:(A;;0x100000;;;WD)
+mutex created with D:(A;;0x1f0001;;;SY): read back D:(A;;0x1f0001;;;SY)
+  new Mutex(false, name, out created): UnauthorizedAccessException: Access to the path 'Global\wprobe-system-only-<n>' is denied.
+  Mutex.OpenExisting: UnauthorizedAccessException: Access to the path 'Global\wprobe-system-only-<n>' is denied.

@@ -1,0 +1,6 @@
+# read 2026-12-26 out of names-out.json, which names.mjs.txt wrote that day; playwright-core 1.67.0-alpha-2026-12-17, chromium-1259, firefox-1588, Windows 10.0.26300.10253
+# 366 names were handed over and Not/AZone as the control. 331 of them are what TryConvertWindowsIdToIanaId gives for 143 zones, UTC left out, over 244 regions, counted again the same day; the others are names a machine is not given.
+chromium: 367 handed over, refused of the 331: 0; refused of the others: Not/AZone
+firefox: 367 handed over, refused of the 331: 15: Africa/Asmera, America/Buenos_Aires, America/Coral_Harbour, America/Godthab, America/Indianapolis, Asia/Calcutta, Asia/Katmandu, Asia/Rangoon, Asia/Saigon, Atlantic/Faeroe, Europe/Kiev, Pacific/Enderbury, Pacific/Johnston, Pacific/Ponape, Pacific/Truk; refused of the others: CST6CDT, EST5EDT, Etc/UTC, MST7MDT, Not/AZone, PST8PDT
+the refusal of a name, Firefox: browser.newContext: Protocol error (Browser.setTimezoneOverride): Invalid timezone ID: Asia/Calcutta
+the refusal of the control, Chromium: browserContext.newPage: Invalid timezone ID: Not/AZone

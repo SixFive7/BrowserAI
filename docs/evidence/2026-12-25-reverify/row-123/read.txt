@@ -1,0 +1,73 @@
+Row 123, carried 2026-12-25: read at the tag 1.2.161 beside a comparison of the files the fact rests on.
+Last run: 2026-10-10 at Velopack 1.2.161, docs/evidence/2026-10-10-install-refusal (the second folder and the uninstall); in both orders 2026-09-24 at 1.2.158, docs/evidence/2026-09-24-velopack-rows.
+Velopack read in a clone of velopack/velopack with every tag: 1.2.0 f2edcbca, 1.2.158 3c7f52c1, 1.2.161 92d6a1c9.
+$ git diff --stat 1.2.158 1.2.161 -- src/lib-csharp src/lib-rust src/bins           src/bins/src/shared/runtime_arch.rs | 33 +++++++++++++++++++++++----------
+
+$ git show 1.2.161:src/bins/src/windows/registry.rs          lines 24 to 72
+   24      let folder_size_kb = u32::try_from(folder_size / 1024).unwrap_or(u32::MAX);
+   25      let short_version = locator.get_manifest_version_short_string();
+   26  
+   27      let now = DateTime::now();
+   28      let formatted_date = format!("{}{:02}{:02}", now.year(), now.month(), now.day());
+   29  
+   30      let mut uninstall_cmd = OsString::from("\"");
+   31      uninstall_cmd.push(&updater_path);
+   32      uninstall_cmd.push("\" --uninstall");
+   33  
+   34      let mut uninstall_quiet = OsString::from("\"");
+   35      uninstall_quiet.push(&updater_path);
+   36      uninstall_quiet.push("\" --uninstall --silent");
+   37  
+   38      let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+   39      let (reg_uninstall, _reg_uninstall_disp) = hkcu.create_subkey(UNINSTALL_REGISTRY_KEY)?;
+   40      let (reg_app, _reg_app_disp) = reg_uninstall.create_subkey(&app_id)?;
+   41  
+   42      let u32true = 1u32;
+   43      let language = 0x0409u32;
+   44  
+   45      reg_app.set_value("DisplayIcon", &main_exe_path.as_os_str())?;
+   46      reg_app.set_value("DisplayName", &app_title)?;
+   47      reg_app.set_value("DisplayVersion", &short_version)?;
+   48      reg_app.set_value("InstallDate", &formatted_date)?;
+   49      reg_app.set_value("InstallLocation", &root_path.as_os_str())?;
+   50      reg_app.set_value("Publisher", &app_authors)?;
+   51      reg_app.set_value("QuietUninstallString", &uninstall_quiet)?;
+   52      reg_app.set_value("UninstallString", &uninstall_cmd)?;
+   53      reg_app.set_value("EstimatedSize", &folder_size_kb)?;
+   54      reg_app.set_value("NoModify", &u32true)?;
+   55      reg_app.set_value("NoRepair", &u32true)?;
+   56      reg_app.set_value("Language", &language)?;
+   57      Ok(())
+   58  }
+   59  
+   60  pub fn remove_uninstall_entry(locator: &VelopackLocator) -> Result<()> {
+   61      info!("Removing uninstall registry keys...");
+   62      let app_id = locator.get_manifest_id();
+   63      let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+   64      let (reg_uninstall, _reg_uninstall_disp) = hkcu.create_subkey(UNINSTALL_REGISTRY_KEY)?;
+   65      reg_uninstall.delete_subkey_all(&app_id)?;
+   66      Ok(())
+   67  }
+   68  
+   69  pub fn update_uninstall_entry(old_locator: &VelopackLocator, new_locator: &VelopackLocator) -> Result<()> {
+   70      if old_locator.get_is_msi_install() {
+   71          info!("MSI installation detected. Updating MSI registry entry.");
+   72          if old_locator.get_manifest_id() != new_locator.get_manifest_id() {
+
+$ git show 1.2.161:src/bins/src/commands/uninstall.rs          lines 34 to 42
+   34  
+   35      info!("Removing directory '{:?}'", temp_dir);
+   36      let _ = remove_dir_all::remove_dir_all(&temp_dir);
+   37  
+   38      if let Err(e) = windows::registry::remove_uninstall_entry(locator) {
+   39          error!("Unable to remove uninstall registry entry ({}).", e);
+   40      }
+   41  
+   42      info!("Finished successfully.");
+
+$ git rev-parse --short=10 <tag>:<path>          1.2.0 / 1.2.158 / 1.2.161
+48d4a96a8f  af93255d83  af93255d83  src/bins/src/windows/registry.rs
+3240372954  8689daf5e9  8689daf5e9  src/bins/src/commands/uninstall.rs
+c14495ffbd  f242e5cfd4  f242e5cfd4  src/bins/src/commands/install.rs
+d0f29fdf50  083ddb6438  083ddb6438  src/bins/src/setup.rs
+

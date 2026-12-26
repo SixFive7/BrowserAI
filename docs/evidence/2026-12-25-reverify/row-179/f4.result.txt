@@ -1,0 +1,28 @@
+   2676.9	browser	Firefox 162.0
+   5117.9	B1_connected	true
+   5267.2	B1_write_status	204
+   5313.2	B1_state_pushed	{"counter":1,"pages":1}
+   5321.6	B1_cookies_and_storage	{"cookie":"","local":0,"session":0}
+  14220.2	B2_reload_gap_ms	n=10 min=50.1 median=105.0 max=486.2
+  14765.8	B3_second_tab_connected	true
+  15311.3	B3_tab_close_seen_by_the_listener_ms	192.8
+  15975.6	B4_rebinding_navigation	status 404
+  16581.0	B4_listener	deny Host GET /favicon.ico host=attacker.example:61032 origin= site=
+  17096.1	B5_other_site_origin	http://attacker.example:61033
+  17252.6	B5a_cross_site_post_text_plain	opaque 0 || listener: deny FetchSite POST /<token>/act host=127.0.0.1:61032 origin=http://attacker.example:61033 site=cross-site
+  17382.5	B5b_cross_site_get_no_cors	opaque 0 || listener: deny FetchSite GET /<token>/state host=127.0.0.1:61032 origin= site=cross-site
+  17542.9	B5c_cross_site_get_cors	ERR NetworkError when attempting to fetch resource. || listener: deny FetchSite GET /<token>/state host=127.0.0.1:61032 origin=http://attacker.example:61033 site=cross-site
+  17769.0	B5d_cross_site_json_post	ERR NetworkError when attempting to fetch resource. || listener: deny Method OPTIONS /<token>/act host=127.0.0.1:61032 origin=http://attacker.example:61033 site=cross-site
+  17956.1	B5e_iframe	null document || listener: deny FetchSite GET /<token>/ host=127.0.0.1:61032 origin= site=cross-site
+  18840.8	B5f_form_post	submitted || listener: deny FetchSite POST /<token>/act host=127.0.0.1:61032 origin=http://attacker.example:61033 site=cross-site
+  19257.9	B5g_websocket	error || listener: deny FetchSite GET /<token>/events host=127.0.0.1:61032 origin=http://attacker.example:61033 site=cross-site
+  19268.4	B5_counter_after_all_of_that	{"counter":1}
+  19725.2	B6_history_length	1
+  20588.6	B6_window_close_closed_the_tab	true
+  20730.4	admitted	admit GET  origin= site=none dest=document
+  20733.1	admitted	admit GET app.css origin= site=same-origin dest=style
+  20733.7	admitted	admit GET app.js origin= site=same-origin dest=script
+  20740.3	admitted	admit GET events origin= site=same-origin dest=empty
+  20741.6	admitted	admit POST act origin=http://127.0.0.1:61032 site=same-origin dest=empty
+  20742.6	admitted	admit GET state origin= site= dest=
+  22766.9	done	0

@@ -1,0 +1,68 @@
+rig: <scratch>\src\cmdshim\bin\Release\net11.0\rig
+probe exe: <scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+
+
+================ 1a. CreateProcessW P/Invoke, lpApplicationName = the .cmd  (what the Win32 doc forbids)
+  lpApplicationName=<scratch>\src\cmdshim\bin\Release\net11.0\rig\shim.cmd
+  lpCommandLine=NULL
+  RESULT: CreateProcessW SUCCEEDED. pid=82888
+  WHICH IMAGE ACTUALLY RAN: C:\WINDOWS\system32\cmd.exe
+
+================ 1b. CreateProcessW P/Invoke, lpApplicationName = NULL, command line = "<the .cmd>"
+  lpApplicationName=NULL
+  lpCommandLine="<scratch>\src\cmdshim\bin\Release\net11.0\rig\shim.cmd"
+  RESULT: CreateProcessW SUCCEEDED. pid=35608
+  WHICH IMAGE ACTUALLY RAN: C:\WINDOWS\system32\cmd.exe
+
+================ 1c. CONTROL: CreateProcessW P/Invoke against a real .exe
+  lpApplicationName=<scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+  lpCommandLine="<scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe" --argv control
+  RESULT: CreateProcessW SUCCEEDED. pid=67812
+  WHICH IMAGE ACTUALLY RAN: <scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+
+================ 2a. Process.Start UseShellExecute=false against the .cmd -- and WHICH image ran
+  FileName=<scratch>\src\cmdshim\bin\Release\net11.0\rig\shim.cmd
+  ArgumentList=[plain]
+  RESULT: started. pid=67388 exit=0
+  WHICH IMAGE ACTUALLY RAN: <null>
+    out| SHIM-RAN
+    out|   CMDCMDLINE=C:\WINDOWS\system32\cmd.exe /c ""<scratch>\src\cmdshim\bin\Release\net11.0\rig\shim.cmd" plain"
+    out|   ARGS=plain
+    out|   ARG1=[plain]
+
+================ 2b. CONTROL: Process.Start UseShellExecute=false against the real .exe
+  FileName=<scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+  ArgumentList=[--argv | control]
+  RESULT: started. pid=41036 exit=0
+  WHICH IMAGE ACTUALLY RAN: <scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+    out| rig: <scratch>\src\cmdshim\bin\Release\net11.0\rig
+    out| probe exe: <scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+    out| 
+    out| ARGV-EXE-RAN
+    out|   GetCommandLine=<scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe --argv control
+    out|   ARG1=[control]
+
+================ 3a. HOSTILE ARGUMENTS through the .cmd shim
+  FileName=<scratch>\src\cmdshim\bin\Release\net11.0\rig\shim.cmd
+  ArgumentList=[%WPROBE_VAR% | a & b | C:\Program Files\x y\claude.exe]
+  RESULT: started. pid=54560 exit=0
+  WHICH IMAGE ACTUALLY RAN: <null>
+    out| SHIM-RAN
+    out|   CMDCMDLINE=C:\WINDOWS\system32\cmd.exe /c ""<scratch>\src\cmdshim\bin\Release\net11.0\rig\shim.cmd" %WPROBE_VAR% "a
+    out|   ARGS=expanded "a & b" "C:\Program Files\x y\claude.exe"
+    out|   ARG1=[expanded]
+    err| The filename, directory name, or volume label syntax is incorrect.
+
+================ 3b. CONTROL: the identical hostile arguments straight to the .exe
+  FileName=<scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+  ArgumentList=[--argv | %WPROBE_VAR% | a & b | C:\Program Files\x y\claude.exe]
+  RESULT: started. pid=47696 exit=0
+  WHICH IMAGE ACTUALLY RAN: <null>
+    out| rig: <scratch>\src\cmdshim\bin\Release\net11.0\rig
+    out| probe exe: <scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe
+    out| 
+    out| ARGV-EXE-RAN
+    out|   GetCommandLine=<scratch>\src\cmdshim\bin\Release\net11.0\cmdshim.exe --argv %WPROBE_VAR% "a & b" "C:\Program Files\x y\claude.exe"
+    out|   ARG1=[%WPROBE_VAR%]
+    out|   ARG2=[a & b]
+    out|   ARG3=[C:\Program Files\x y\claude.exe]

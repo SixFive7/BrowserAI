@@ -1,0 +1,55 @@
+# claude mcp list and get per run, and the three starts of the stand-in: which entry, which file, whether it had a console window (rig claude-bare.js)
+before-r1 | browserai: BrowserAI.exe --mcp --tag bare - [x] Failed to connect -- CONNECTION_CLOSED: Connection closed | abs: <scratch>\bare\profiles\user-before\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\user-before\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+before-r2 | browserai: BrowserAI.exe --mcp --tag bare - [x] Failed to connect -- CONNECTION_CLOSED: Connection closed | abs: <scratch>\bare\profiles\user-before\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\user-before\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+before-r3 | browserai: BrowserAI.exe --mcp --tag bare - [x] Failed to connect -- CONNECTION_CLOSED: Connection closed | abs: <scratch>\bare\profiles\user-before\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\user-before\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+ns-r1 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\user\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+ns-r2 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\user\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+ns-r3 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\user\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+shadow-r1 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\user\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\other\\BrowserAI.exe"}
+    {"image":"<SCR>\\other\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+shadow-r2 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\user\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\other\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\other\\BrowserAI.exe"}
+shadow-r3 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\user\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\user\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\other\\BrowserAI.exe"}
+    {"image":"<SCR>\\other\\BrowserAI.exe"}
+sp-r1 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\Jo Smith\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+sp-r2 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\Jo Smith\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+sp-r3 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\Jo Smith\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+spx-r1 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\Jo Smith & Co (!x^ 100%)\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+spx-r2 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\Jo Smith & Co (!x^ 100%)\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+spx-r3 | browserai: BrowserAI.exe --mcp --tag bare - [ok] Connected | abs: <scratch>\bare\profiles\Jo Smith & Co (!x^ 100%)\AppData\Local\BrowserAI.app\current\BrowserAI.exe --mcp --tag abs - [ok] Connected
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}
+    {"image":"<SCR>\\profiles\\Jo Smith & Co (!x^ 100%)\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe"}

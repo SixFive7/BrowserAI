@@ -1,0 +1,112 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+static unsafe class N
+{
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", EntryPoint = "OpenProcess")] public static extern IntPtr OpenProcessNoCapture(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr CreateJobObjectW(IntPtr sa, string? name);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetInformationJobObject(IntPtr job, int cls, void* info, uint len);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern uint ResumeThread(IntPtr thread);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool DefineDosDeviceW(uint flags, string device, string? target);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern uint QueryDosDeviceW(string device, char* buffer, uint max);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern uint GetDriveTypeW(string root);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool CreateProcessW(string? app, char* cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string? cwd, ref STARTUPINFOW si, out PROCESS_INFORMATION pi);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern uint WaitForSingleObject(IntPtr h, uint ms);
+    [DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+    [DllImport("kernel32.dll")] public static extern bool QueryUnbiasedInterruptTime(out ulong t);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr CreateMutexExW(IntPtr sa, string? name, uint flags, uint access);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr CreateEventW(IntPtr sa, bool manual, bool initial, string? name);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+    [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] public static extern bool GetTokenInformation(IntPtr token, int cls, void* buf, uint len, out uint need);
+    [DllImport("advapi32.dll", SetLastError = true)] public static extern bool GetKernelObjectSecurity(IntPtr h, uint info, void* sd, uint len, out uint need);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool ConvertSecurityDescriptorToStringSecurityDescriptorW(void* sd, uint rev, uint info, out IntPtr str, out uint len);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string s, uint rev, out IntPtr sd, out uint len);
+    [DllImport("advapi32.dll", SetLastError = true)] public static extern bool InitializeSecurityDescriptor(void* sd, uint rev);
+    [DllImport("advapi32.dll", SetLastError = true)] public static extern bool SetSecurityDescriptorDacl(void* sd, bool present, void* acl, bool defaulted);
+    [DllImport("kernel32.dll")] public static extern IntPtr LocalFree(IntPtr p);
+
+    [StructLayout(LayoutKind.Sequential)] public struct SECURITY_ATTRIBUTES { public uint nLength; public IntPtr sd; public int inherit; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct STARTUPINFOW
+    {
+        public uint cb; public IntPtr lpReserved, lpDesktop, lpTitle;
+        public uint dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+        public ushort wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public uint pid, tid; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JOB_EXT
+    {
+        public long a, b; public uint LimitFlags; public nuint c, d; public uint e; public nuint f; public uint g, h;
+        public ulong i1, i2, i3, i4, i5, i6; public nuint j, k, l, m;
+    }
+
+    public static string? Dos(string letter)
+    {
+        var buf = new char[2048];
+        fixed (char* p = buf)
+        {
+            var n = QueryDosDeviceW(letter, p, 2048);
+            return n == 0 ? null : new string(p);
+        }
+    }
+
+    public static string Sddl(IntPtr handle)
+    {
+        GetKernelObjectSecurity(handle, 4, null, 0, out var need);
+        var buf = new byte[need];
+        fixed (byte* p = buf)
+        {
+            if (!GetKernelObjectSecurity(handle, 4, p, need, out _)) return "error " + Marshal.GetLastPInvokeError();
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(p, 1, 4, out var s, out _);
+            var r = Marshal.PtrToStringUni(s)!; LocalFree(s); return r;
+        }
+    }
+
+    [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int cls, void* buf, uint len, out uint ret);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(IntPtr h, uint f, char* b, ref uint n);
+
+    public static uint Parent(uint pid)
+    {
+        var h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return 0;
+        var b = stackalloc nint[6]; NtQueryInformationProcess(h, 0, b, 48, out _); CloseHandle(h); return (uint)b[5];
+    }
+
+    public static string Describe(uint pid)
+    {
+        var h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return "gone";
+        var n = 1024u; var c = stackalloc char[1024]; QueryFullProcessImageNameW(h, 0, c, ref n);
+        var name = Path.GetFileName(new string(c, 0, (int)n));
+        uint elevation = 0, type = 0; var dacl = "unread";
+        if (OpenProcessToken(h, 0x0008, out var t)) { GetTokenInformation(t, 20, &elevation, 4, out _); GetTokenInformation(t, 18, &type, 4, out _); CloseHandle(t); dacl = TokenDefaultDacl(h); }
+        CloseHandle(h);
+        return $"{name}, elevated {elevation}, elevation type {type}, default DACL " + System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(dacl, @"S-1-5-21-[0-9-]+", "<user>"), @"S-1-5-5-0-[0-9]+", "<logon session>");
+    }
+
+    public static string TokenDefaultDacl() => TokenDefaultDacl(GetCurrentProcess());
+
+    public static string TokenDefaultDacl(IntPtr process)
+    {
+        if (!OpenProcessToken(process, 0x0008, out var token)) return "error " + Marshal.GetLastPInvokeError();
+        GetTokenInformation(token, 6, null, 0, out var need);
+        var buf = new byte[need];
+        var sd = stackalloc byte[64];
+        fixed (byte* p = buf)
+        {
+            if (!GetTokenInformation(token, 6, p, need, out _)) return "error " + Marshal.GetLastPInvokeError();
+            InitializeSecurityDescriptor(sd, 1);
+            SetSecurityDescriptorDacl(sd, true, *(void**)p, false);
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, 4, out var s, out _);
+            var r = Marshal.PtrToStringUni(s)!; LocalFree(s); CloseHandle(token); return r;
+        }
+    }
+}

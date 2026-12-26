@@ -1,0 +1,47 @@
+# milliseconds from notifications/tools/list_changed to the client's next tools/list, per run
+# the letter in a run's name: P = claude -p, S = the stream-json transport, T = the terminal UI; A = codex app-server and E = codex exec, which are row 153's
+chg0-P-r1 tools:{} launch 1 list after 11 ms | later in a request: true
+chg0-P-r2 tools:{} launch 1 list after 11 ms | later in a request: true
+chg0-P-r3 tools:{} launch 1 list after 12 ms | later in a request: true
+chg0-S-r1 tools:{} launch 1 list after 2 ms | later in a request: true
+chg0-S-r2 tools:{} launch 1 list after 131 ms | later in a request: true
+chg0-S-r3 tools:{} launch 1 list after 411 ms | later in a request: true
+chg1-P-r1 listChanged:true launch 1 list after 9 ms | later in a request: true
+chg1-P-r2 listChanged:true launch 1 list after 12 ms | later in a request: true
+chg1-P-r3 listChanged:true launch 1 list after 12 ms | later in a request: true
+chg1-S-r1 listChanged:true launch 1 list after 2 ms | later in a request: true
+chg1-S-r2 listChanged:true launch 1 list after 39 ms | later in a request: true
+chg1-S-r3 listChanged:true launch 1 list after 101 ms | later in a request: true
+lerrHeal0-P-r1 tools:{} launch 1 list after 2 ms | later in a request: true
+lerrHeal0-P-r2 tools:{} launch 1 list after 3 ms | later in a request: true
+lerrHeal0-P-r3 tools:{} launch 1 list after 3 ms | later in a request: true
+lerrHeal0-S-r1 tools:{} launch 1 list after 4 ms | later in a request: true
+lerrHeal0-S-r2 tools:{} launch 1 list after 155 ms | later in a request: true
+lerrHeal0-S-r3 tools:{} launch 1 list after 2 ms | later in a request: true
+lerrHeal1-P-r1 listChanged:true launch 1 list after 2 ms | later in a request: true
+lerrHeal1-P-r2 listChanged:true launch 1 list after 15 ms | later in a request: true
+lerrHeal1-P-r3 listChanged:true launch 1 list after 156 ms | later in a request: true
+lerrHeal1-S-r1 listChanged:true launch 1 list after 10 ms | later in a request: true
+lerrHeal1-S-r2 listChanged:true launch 1 list after 2 ms | later in a request: true
+lerrHeal1-S-r3 listChanged:true launch 1 list after 6 ms | later in a request: true
+chg0-T-r1 tools:{} launch 1 list after 5 ms | later in a request: true
+chg0-T-r2 tools:{} launch 1 list after 35 ms | later in a request: true
+chg0-T-r3 tools:{} launch 1 list after 3 ms | later in a request: true
+lerrHeal0-T-r1 tools:{} launch 1 list after 2 ms | later in a request: true
+lerrHeal0-T-r2 tools:{} launch 1 list after 2 ms | later in a request: true
+lerrHeal0-T-r3 tools:{} launch 1 list after 2 ms | later in a request: true
+deadChg0-P-r1 tools:{} launch 2 list after 2 ms | later in a request: true
+deadChg0-P-r2 tools:{} launch 2 list after 2 ms | later in a request: true
+deadChg0-P-r3 tools:{} launch 2 list after 2 ms | later in a request: true
+deadChg0-S-r1 tools:{} launch 2 list after 4 ms | later in a request: true
+deadChg0-S-r2 tools:{} launch 2 list after 43 ms | later in a request: true
+deadChg0-S-r3 tools:{} launch 2 list after 1 ms | later in a request: true
+chg0-A-r1 tools:{} launch 1 list after never | later in a request: false
+chg0-A-r2 tools:{} launch 1 list after never | later in a request: false
+chg0-A-r3 tools:{} launch 1 list after never | later in a request: false
+chg1-A-r1 listChanged:true launch 1 list after never | later in a request: false
+chg1-A-r2 listChanged:true launch 1 list after never | later in a request: false
+chg1-A-r3 listChanged:true launch 1 list after never | later in a request: false
+chg0-E-r1 tools:{} launch 1 list after never | later in a request: false
+chg0-E-r2 tools:{} launch 1 list after never | later in a request: false
+chg0-E-r3 tools:{} launch 1 list after never | later in a request: false

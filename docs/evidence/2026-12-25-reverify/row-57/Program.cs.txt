@@ -1,0 +1,9 @@
+using System.Text.Json.Nodes;
+var a = new JsonArray();
+var n = args.Length + 3;
+#if CAST
+a.Add((JsonNode)n);
+#else
+a.Add(n);
+#endif
+System.Console.WriteLine(a.ToJsonString());

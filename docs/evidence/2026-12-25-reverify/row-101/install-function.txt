@@ -1,0 +1,39 @@
+$ fn.py 'async install(executablesToInstall' --between 85,88 --diff
+83 #0 line 34771 lines 73 sha 9d44cb02554285d6 levelled 9012671b9338282c
+85 #0 line 35280 lines 75 sha 173a3f99de5cbbc8 levelled 442dfb90633d8585
+88 #0 line 35848 lines 75 sha 173a3f99de5cbbc8 levelled 442dfb90633d8585
+identical
+
+$ fn.py 'async install(executablesToInstall' --between 83,88 --diff
+83 #0 line 34771 lines 73 sha 9d44cb02554285d6 levelled 9012671b9338282c
+85 #0 line 35280 lines 75 sha 173a3f99de5cbbc8 levelled 442dfb90633d8585
+88 #0 line 35848 lines 75 sha 173a3f99de5cbbc8 levelled 442dfb90633d8585
+--- 83
++++ 88
+@@ -1,7 +1,7 @@
+       async install(executablesToInstall, options) {
+         const executables = this._dedupe(executablesToInstall);
+-        await import_fs19.default.promises.mkdir(registryDirectory, { recursive: true });
+-        const lockfilePath = import_path20.default.join(registryDirectory, "__dirlock");
+-        const linksDir = import_path20.default.join(registryDirectory, ".links");
++        await import_fs18.default.promises.mkdir(registryDirectory, { recursive: true });
++        const lockfilePath = import_path19.default.join(registryDirectory, "__dirlock");
++        const linksDir = import_path19.default.join(registryDirectory, ".links");
+         let releaseLock;
+         try {
+@@ -19,6 +19,6 @@
+             lockfilePath
+           });
+-          await import_fs19.default.promises.mkdir(linksDir, { recursive: true });
+-          await import_fs19.default.promises.writeFile(import_path20.default.join(linksDir, calculateSha1(PACKAGE_PATH)), PACKAGE_PATH);
++          await import_fs18.default.promises.mkdir(linksDir, { recursive: true });
++          await import_fs18.default.promises.writeFile(import_path19.default.join(linksDir, calculateSha1(PACKAGE_PATH)), PACKAGE_PATH);
+           if (options?.gc !== false && !getAsBooleanFromENV("PLAYWRIGHT_SKIP_BROWSER_GC"))
+             await this._validateInstallationCache(linksDir);
+@@ -65,4 +65,6 @@
+             ].join("\n"), 1));
+           } else {
++            if (!releaseLock && (e.code === "EACCES" || e.code === "EROFS"))
++              e.message += "\nSet PLAYWRIGHT_BROWSERS_PATH to a writable directory.";
+             throw e;
+           }
