@@ -85,8 +85,10 @@ internal sealed class RelayFrame
         {
             frame.Parse();
         }
-        catch (JsonException)
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
+            // Not JSON, or a method or an id that is no text: half of a surrogate pair,
+            // which the reader accepts and no string can hold.
             frame.Kind = FrameKind.Unreadable;
         }
 
@@ -130,7 +132,7 @@ internal sealed class RelayFrame
                 reader.Skip();
             }
         }
-        catch (JsonException)
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
             // A value that cannot be read is a value that is not there.
         }
@@ -175,7 +177,7 @@ internal sealed class RelayFrame
                 reader.Skip();
             }
         }
-        catch (JsonException)
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
             // As above.
         }

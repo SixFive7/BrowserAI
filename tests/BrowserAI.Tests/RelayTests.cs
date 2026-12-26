@@ -117,6 +117,44 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// A frame whose method, id or tool name is half of a surrogate pair ends no relay:
+    /// it is JSON, and no string can hold it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-25, for a relay that ended on one.</b> A JSON reader takes the
+    /// escape and refuses to hand it over as a string, with an exception that is not the
+    /// one it gives for a frame that is no JSON, and JavaScript writes such an escape for a
+    /// string cut in the middle of a character.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AFrameWhoseNamesAreNoTextEndsNoRelay()
+    {
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+
+        // The method, and the answer it can have: its id is readable after it.
+        await rig.SendAsync("""{"jsonrpc":"2.0","method":"\ud83d","id":5}""");
+        var answer = await rig.NextAsync();
+
+        await Assert.That(answer.IdText).IsEqualTo("5");
+        await Assert.That((int?)answer.Error?["code"]).IsEqualTo(-32700);
+
+        // The id, which nobody can answer to, and a notification.
+        await rig.SendAsync("""{"jsonrpc":"2.0","id":"\ud83d","method":"tools/list"}""");
+        await rig.SendAsync("""{"jsonrpc":"2.0","method":"\ud83d"}""");
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        // The tool's name: a call like any other to the relay, which reads it for its own
+        // sentences alone. After a list, or the relay would ask for one first.
+        _ = await rig.ListAsync();
+
+        const string Call = """{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"\ud83d","arguments":{}}}""";
+        await rig.SendAsync(Call);
+        await Assert.That((await background.NextAsync()).Text).IsEqualTo(Call);
+    }
+
+    /// <summary>
     /// <c>ping</c> is answered by the relay, never passed on, and never counts as
     /// activity; any other message moves the countdown and the background is told.
     /// </summary>

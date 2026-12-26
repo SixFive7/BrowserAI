@@ -250,9 +250,10 @@ internal static class JsonLines
                 }
             }
         }
-        catch (JsonException)
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
-            // The frame stopped being readable before an id turned up. That is
+            // The frame stopped being readable before an id turned up, or its id is half of a
+            // surrogate pair, which no string can hold (2026-12-25). That is
             // the case this method reports and does not throw on: it is called
             // from a catch block that is already handling a frame nobody could
             // parse.

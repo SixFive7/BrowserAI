@@ -496,6 +496,13 @@ more* link to its detail; nothing else depends on it.
   "project" ran Codex in the person's own home; it changed nothing there. The page and
   `--report` look for no project file any more, because the setup in one project is removed.
 
+- 🐛 **A message with half a character in its name no longer ends the connection.**
+  JSON can carry half of a two-part character, which an emoji cut in two leaves behind, and no
+  text can hold one. In a request's method or id, or in the name of the tool it called, it ended
+  the part of BrowserAI that serves the app, and with it every tool of that conversation. Such a
+  message is now answered with an error, or passed over where the broken part is the id an answer
+  would need, and the connection goes on.
+
 - 🐛 **BrowserAI no longer starts a file that is not a program in place of RegisterAI, Node or a browser.**
   Each of them is read first, and a file whose header does not declare a Windows program is
   refused with its path. Windows answered such a file with its "Unsupported 16-Bit Application"
