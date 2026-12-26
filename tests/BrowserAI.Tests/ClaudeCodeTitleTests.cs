@@ -8,8 +8,8 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The title BrowserAI gives a Claude Code conversation is the one the VS Code
-/// extension gives it, read from the first and the last 64 KB of its record by the
-/// extension's own rule.
+/// extension gives it, read from the first and the last 64 KB of its record and from
+/// Claude Code's own file for a rename, by the extension's own rule.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +17,8 @@ namespace BrowserAI.Tests;
 /// your recommendations"</i></b>: custom title from the end, then the start; AI title
 /// from the end, then the start; the last prompt; the summary; the first real prompt; and
 /// <i>Image</i> or <i>Document</i>. Read in the extension's <c>extension.js</c> at 2.1.292
-/// and 2.1.296.
+/// and 2.1.296. <i>Added 2026-12-26</i>: read again at 2.1.358, where a rename's own file
+/// answers between the record's two ends and an empty title no longer ends the search.
 /// </para>
 /// <para>
 /// <b>Every record here is written by the suite</b>, in the shapes the measurement of
@@ -41,18 +42,61 @@ internal sealed class ClaudeCodeTitleTests
         var head = Lines(Prompt("Fix the login bug"), Custom("Named at the start"), Ai("Model title at the start"));
         var tail = Lines(Ai("Model title one"), Custom("Renamed once"), Custom("Renamed twice"), Ai("Model title two"));
 
-        await Assert.That(ClaudeCodeTitle.Of(head, tail)).IsEqualTo(("Renamed twice", TitleSource.CustomTitle));
+        await Assert.That(ClaudeCodeTitle.Of(head, tail, titleFile: null)).IsEqualTo(("Renamed twice", TitleSource.CustomTitle));
 
         // No custom title at the end: the start's.
-        await Assert.That(ClaudeCodeTitle.Of(head, Lines(Ai("Model title one"), Ai("Model title two")))).IsEqualTo(("Named at the start", TitleSource.CustomTitle));
+        await Assert.That(ClaudeCodeTitle.Of(head, Lines(Ai("Model title one"), Ai("Model title two")), titleFile: null)).IsEqualTo(("Named at the start", TitleSource.CustomTitle));
 
         // No custom title anywhere: the end's AI title, the last of them.
-        await Assert.That(ClaudeCodeTitle.Of(Lines(Prompt("Fix the login bug"), Ai("Model title at the start")), Lines(Ai("Model title one"), Ai("Model title two"))))
+        await Assert.That(ClaudeCodeTitle.Of(Lines(Prompt("Fix the login bug"), Ai("Model title at the start")), Lines(Ai("Model title one"), Ai("Model title two")), titleFile: null))
             .IsEqualTo(("Model title two", TitleSource.AiTitle));
 
         // And with none at the end, the start's.
-        await Assert.That(ClaudeCodeTitle.Of(Lines(Prompt("Fix the login bug"), Ai("Model title at the start")), Lines(Prompt("and the tests"))))
+        await Assert.That(ClaudeCodeTitle.Of(Lines(Prompt("Fix the login bug"), Ai("Model title at the start")), Lines(Prompt("and the tests")), titleFile: null))
             .IsEqualTo(("Model title at the start", TitleSource.AiTitle));
+    }
+
+    /// <summary>
+    /// Claude Code's own file for a rename answers between the record's two ends: after a
+    /// custom title in the last 64 KB, before one in the first, and before every title the
+    /// model gave.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The extension's order at 2.1.358</b>, read in its <c>extension.js</c> on 2026-12-26
+    /// and not measured on a screen: the file is asked only when the end holds no custom
+    /// title at all, an empty one included, and the first of the five that is not empty is
+    /// the title.
+    /// </para>
+    /// <para>
+    /// <b>Planted red 2026-12-26</b> against the rule of 2.1.296, which had no such file, and
+    /// against one that asked the start of the record before the file.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARenamesOwnFileAnswersBetweenTheRecordsTwoEnds()
+    {
+        var head = Lines(Prompt("Fix the login bug"), Custom("Named at the start"), Ai("Model title at the start"));
+        var tail = Lines(Ai("Model title at the end"));
+
+        await Assert.That(ClaudeCodeTitle.AsksTheTitleFile(tail)).IsTrue();
+        await Assert.That(ClaudeCodeTitle.Of(head, tail, "Renamed in the middle")).IsEqualTo(("Renamed in the middle", TitleSource.CustomTitle));
+
+        // The end's own custom title is the later one, and the file is not asked.
+        var renamed = Lines(Ai("Model title at the end"), Custom("Renamed at the end"));
+
+        await Assert.That(ClaudeCodeTitle.AsksTheTitleFile(renamed)).IsFalse();
+        await Assert.That(ClaudeCodeTitle.Of(head, renamed, "Renamed in the middle")).IsEqualTo(("Renamed at the end", TitleSource.CustomTitle));
+
+        // With no file, the start's custom title still comes before the model's.
+        await Assert.That(ClaudeCodeTitle.Of(head, tail, titleFile: null)).IsEqualTo(("Named at the start", TitleSource.CustomTitle));
+
+        // An empty custom title at the end keeps the file from being asked, and hides nothing else.
+        var emptied = Lines(Ai("Model title at the end"), Custom(string.Empty));
+
+        await Assert.That(ClaudeCodeTitle.AsksTheTitleFile(emptied)).IsFalse();
+        await Assert.That(ClaudeCodeTitle.Of(head, emptied, titleFile: null)).IsEqualTo(("Named at the start", TitleSource.CustomTitle));
     }
 
     /// <summary>
@@ -69,13 +113,13 @@ internal sealed class ClaudeCodeTitleTests
     {
         var head = Lines(Prompt("Fix the login bug"), Prompt("and the tests too"));
 
-        await Assert.That(ClaudeCodeTitle.Of(head, Lines(Record("last-prompt", "lastPrompt", "and the tests too"), Record("summary", "summary", "Login fixed"))))
+        await Assert.That(ClaudeCodeTitle.Of(head, Lines(Record("last-prompt", "lastPrompt", "and the tests too"), Record("summary", "summary", "Login fixed")), titleFile: null))
             .IsEqualTo(("and the tests too", TitleSource.LastPrompt));
 
-        await Assert.That(ClaudeCodeTitle.Of(head, Lines(Record("summary", "summary", "Login fixed"))))
+        await Assert.That(ClaudeCodeTitle.Of(head, Lines(Record("summary", "summary", "Login fixed")), titleFile: null))
             .IsEqualTo(("Login fixed", TitleSource.Summary));
 
-        await Assert.That(ClaudeCodeTitle.Of(head, head)).IsEqualTo(("Fix the login bug", TitleSource.FirstPrompt));
+        await Assert.That(ClaudeCodeTitle.Of(head, head, titleFile: null)).IsEqualTo(("Fix the login bug", TitleSource.FirstPrompt));
 
         var image = Line(new JsonObject
         {
@@ -83,12 +127,12 @@ internal sealed class ClaudeCodeTitleTests
             ["message"] = new JsonObject { ["role"] = "user", ["content"] = new JsonArray(new JsonObject { ["type"] = "image", ["source"] = new JsonObject() }) },
         });
 
-        await Assert.That(ClaudeCodeTitle.Of(image, image)).IsEqualTo(("Image", TitleSource.FirstPrompt));
+        await Assert.That(ClaudeCodeTitle.Of(image, image, titleFile: null)).IsEqualTo(("Image", TitleSource.FirstPrompt));
 
         // A record that names nothing at all names nothing.
         var nothing = Lines(Record("system", "content", "started"));
 
-        await Assert.That(ClaudeCodeTitle.Of(nothing, nothing)).IsNull();
+        await Assert.That(ClaudeCodeTitle.Of(nothing, nothing, titleFile: null)).IsNull();
     }
 
     /// <summary>
@@ -148,13 +192,16 @@ internal sealed class ClaudeCodeTitleTests
 
     /// <summary>
     /// A field is found as the extension finds it: in either spacing, escapes decoded, a
-    /// value the window cut before its closing quote passed over, and an empty title
-    /// stops the search for one, so the prompts answer.
+    /// value the window cut before its closing quote passed over, and an empty title is
+    /// passed over for the next one.
     /// </summary>
     /// <remarks>
     /// <b>Planted red 2026-10-10</b> against a reader that took a value with no closing
-    /// quote to the end of the window, and against one that read on to the AI title past
-    /// an empty custom title.
+    /// quote to the end of the window. ⚠️ <i>Corrected 2026-12-26 (previously "and an empty
+    /// title stops the search for one, so the prompts answer", planted red 2026-10-10
+    /// against a reader that read on to the AI title past an empty custom title)</i>: the
+    /// extension at 2.1.358 reads on, with <c>||</c> where 2.1.296 had <c>??</c>, and this half
+    /// was planted red that day against the rule of 2.1.296.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -167,10 +214,15 @@ internal sealed class ClaudeCodeTitleTests
         await Assert.That(ClaudeCodeTitle.Field(Lines(Ai("Whole title")) + "{\"type\":\"ai-title\",\"aiTitle\":\"Cut off by the win", "aiTitle"))
             .IsEqualTo("Whole title");
 
-        // An empty custom title hides the AI title, as `??` does in the extension.
+        // An empty custom title hides nothing, as `||` does in the extension.
         var empty = Lines(Prompt("Fix the login bug"), Custom(string.Empty), Ai("Model title"));
 
-        await Assert.That(ClaudeCodeTitle.Of(empty, empty)).IsEqualTo(("Fix the login bug", TitleSource.FirstPrompt));
+        await Assert.That(ClaudeCodeTitle.Of(empty, empty, titleFile: null)).IsEqualTo(("Model title", TitleSource.AiTitle));
+
+        // And two empty titles leave the prompts to answer.
+        var bothEmpty = Lines(Prompt("Fix the login bug"), Custom(string.Empty), Ai(string.Empty));
+
+        await Assert.That(ClaudeCodeTitle.Of(bothEmpty, bothEmpty, titleFile: null)).IsEqualTo(("Fix the login bug", TitleSource.FirstPrompt));
     }
 
     private static string Lines(params string[] lines) => string.Join("\n", lines) + "\n";

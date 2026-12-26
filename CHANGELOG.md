@@ -576,6 +576,14 @@ more* link to its detail; nothing else depends on it.
   it, which held the setup page or the start of the background program for as long. A file of
   the install that is not a program comes from a download or an update cut short.
 
+- 🐛 **A Claude Code conversation you renamed keeps its new name on the pages during a long turn.**
+  Claude Code writes the new name into the conversation's record again only when a turn ends.
+  Once a long turn had written enough after it, the conversations page and the update notice
+  went back to the title the model had given, or to the first prompt. Claude Code now keeps a
+  renamed conversation's name in a file of its own as well, and BrowserAI reads that file, in the
+  place where the VS Code extension of Claude Code reads it. As in the extension, a title that
+  was made empty no longer hides the next one BrowserAI would show.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

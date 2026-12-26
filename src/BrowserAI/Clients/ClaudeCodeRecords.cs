@@ -10,7 +10,7 @@ namespace BrowserAI.Clients;
 
 /// <summary>
 /// Where Claude Code keeps what BrowserAI reads to name a conversation: its file per
-/// running process, and each session's record.
+/// running process, each session's record, and its file for a session a person renamed.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,6 +35,14 @@ namespace BrowserAI.Clients;
 /// session id is unique and the slug's rule is Claude Code's to change.
 /// </para>
 /// <para>
+/// <b>A rename has a file of its own</b>, <i>added 2026-12-26</i>:
+/// <c>&lt;config&gt;\projects\&lt;slug&gt;\&lt;id&gt;\custom-title.json</c>, the folder
+/// beside the record, which a renamed terminal session of Claude Code 2.1.358 left as
+/// <c>{"customTitle": ..., "by": "user", "at": ...}</c>, 3 of 3 on 2026-12-25. The VS Code
+/// extension at 2.1.358 reads the member <c>customTitle</c> of it and needs no other; at
+/// 2.1.296 it read no such file.
+/// </para>
+/// <para>
 /// <b>Every one of these is undocumented and may change in any release</b>, so each read
 /// that fails answers <see langword="null"/> and the caller falls back.
 /// </para>
@@ -44,6 +52,10 @@ internal static class ClaudeCodeRecords
     /// <summary>The longest slug before Claude Code cuts it and adds a hash: 200 characters.</summary>
     /// <remarks><b>Upstream</b>, read as <c>KJ=200</c> in the extension's <c>extension.js</c> at 2.1.296 on 2026-10-10.</remarks>
     public const int SlugWidth = 200;
+
+    /// <summary>Claude Code's file for a session a person renamed, in a folder named after the session beside its record.</summary>
+    /// <remarks><b>Upstream</b>, read in the extension's <c>extension.js</c> at 2.1.358 on 2026-12-26.</remarks>
+    public const string TitleFileName = "custom-title.json";
 
     /// <summary>
     /// The session the per-process file of the client names, when that file is the
@@ -139,6 +151,50 @@ internal static class ClaudeCodeRecords
             if (File.Exists(record))
             {
                 return record;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The title Claude Code's own file for a rename holds, for the session a record is of.</summary>
+    /// <remarks>
+    /// <b>A blank title is none</b>, as it is to the extension, which also turns format
+    /// characters into spaces and cuts the title at 200 characters. Neither is copied: the
+    /// extension does neither to a title it takes from the record, and every title is put on
+    /// one line by <see cref="Updates.ConversationName.Titled"/>. <b>A parse that fails is
+    /// read again, once</b>, as every other file of the client's is.
+    /// </remarks>
+    /// <param name="record">The session's record, as <see cref="RecordOf"/> found it.</param>
+    /// <param name="readAll">How a whole file is read.</param>
+    /// <returns>The title, or <see langword="null"/> when there is no such file or it holds none.</returns>
+    public static async Task<string?> TitleFileOfAsync(string record, Func<string, Task<string?>> readAll)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(readAll);
+
+        var path = Path.Combine(Path.GetDirectoryName(record) ?? string.Empty, Path.GetFileNameWithoutExtension(record), TitleFileName);
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            if (await readAll(path).ConfigureAwait(false) is not { } text)
+            {
+                return null;
+            }
+
+            try
+            {
+                using var document = JsonDocument.Parse(text);
+
+                return document.RootElement is { ValueKind: JsonValueKind.Object } file
+                    && file.TryGetProperty("customTitle", out var title) && title.ValueKind is JsonValueKind.String
+                    && title.GetString() is { } named && !string.IsNullOrWhiteSpace(named)
+                        ? named
+                        : null;
+            }
+            catch (JsonException)
+            {
+                // Read half written: once more, and then the record's own titles.
             }
         }
 

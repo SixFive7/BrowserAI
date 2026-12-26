@@ -151,7 +151,8 @@ internal sealed class ConversationMemo
 /// terminal runs right at the end; the variable named the previous conversation after
 /// every <c>/clear</c>, 6 of 6.</item>
 /// <item><b>1.2 a, its name</b>: the VS Code extension's own title rule over the first and
-/// the last 64 KB of the session's record (<see cref="ClaudeCodeTitle"/>); a session with
+/// the last 64 KB of the session's record and, since 2026-12-26, Claude Code's own file
+/// for a rename (<see cref="ClaudeCodeTitle"/>); a session with
 /// no record yet is <i>unnamed conversation in &lt;folder&gt;</i>, since the on-screen check
 /// of 2026-10-10 (previously <i>new conversation in &lt;folder&gt;</i>).</item>
 /// <item><b>1.3 c, when</b>: here, at every draw, and never held open
@@ -309,11 +310,25 @@ internal sealed class ConversationReader(ClientRecordAccess access)
         }
 
         return record is not null
-            && await access.ReadEnds(record, ClaudeCodeTitle.Window).ConfigureAwait(false) is { } ends
-            && ClaudeCodeTitle.Of(ends.Head, ends.Tail) is { } title
+            && await TitleOfAsync(record).ConfigureAwait(false) is { } title
             && ConversationName.Titled(title.Title) is { } titled
                 ? new(sessionId, titled, source, NameSourceOf(title.Source))
                 : new(sessionId, ClientFolder.Unnamed(ClientFolder.UnnamedConversation, folder), source, NameSource.NoRecordYet);
+    }
+
+    /// <summary>What a session's record, and Claude Code's file for a rename beside it, name the session.</summary>
+    private async Task<(string Title, TitleSource Source)?> TitleOfAsync(string record)
+    {
+        if (await access.ReadEnds(record, ClaudeCodeTitle.Window).ConfigureAwait(false) is not { } ends)
+        {
+            return null;
+        }
+
+        var renamed = ClaudeCodeTitle.AsksTheTitleFile(ends.Tail)
+            ? await ClaudeCodeRecords.TitleFileOfAsync(record, access.ReadAll).ConfigureAwait(false)
+            : null;
+
+        return ClaudeCodeTitle.Of(ends.Head, ends.Tail, renamed);
     }
 
     private static NameSource NameSourceOf(TitleSource source) => source switch

@@ -163,6 +163,81 @@ internal sealed class ConversationReaderTests
     }
 
     /// <summary>
+    /// A rename shows through a long turn, whose record holds the new title at neither end:
+    /// it is read from Claude Code's own file for a rename, once more when a read meets that
+    /// file half written, and a file that holds no title leaves the record's own to answer.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The shape is the one measured 2026-12-25 at Claude Code 2.1.358</b>: a renamed
+    /// session leaves <c>&lt;id&gt;\custom-title.json</c> beside its record, 3 of 3, and
+    /// writes the title into the record again only at the end of each turn, up to 512,671
+    /// bytes apart. The rename here lies further than one window from both ends, and a title
+    /// the model gave stands in the last 64 KB, which is what BrowserAI showed.
+    /// </para>
+    /// <para>
+    /// <b>Planted red 2026-12-26</b> against the reader as it was, which read the record alone
+    /// and showed the model's title, and against one that gave up at the first torn read.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARenameShowsThroughATurnLongerThanTheRecordsEnds()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("conversation-renamed");
+        var config = Path.Combine(scratch.Path, "config");
+        var folder = Path.Combine(scratch.Path, "projects", "Cherries");
+
+        await WriteProcessFileAsync(config, ClientPid, ClientStarted, Live, folder);
+
+        // Two windows of turns, the rename, two windows more, and the model's title last.
+        var record = await WriteRecordAsync(config, folder, Live, padding: 2 * ClaudeCodeTitle.Window, Custom("Cherries, renamed"));
+        var first = await File.ReadAllTextAsync(record);
+        await File.AppendAllTextAsync(record, first.Replace(Custom("Cherries, renamed") + "\n", string.Empty, StringComparison.Ordinal) + Ai("Picking cherries") + "\n");
+
+        // With no file for the rename, the title the model gave is all either end holds.
+        await Assert.That((await read(ClientRecordFile.Files)).NameSource).IsEqualTo(NameSource.AiTitle);
+
+        var beside = Path.Combine(Path.GetDirectoryName(record)!, Live);
+        var titleFile = Path.Combine(beside, "custom-title.json");
+        _ = Directory.CreateDirectory(beside);
+        await File.WriteAllTextAsync(titleFile, """{"customTitle":"Cherries, renamed","by":"user","at":"2026-12-25T21:40:20.234Z"}""");
+
+        var renamed = await read(ClientRecordFile.Files);
+
+        await Assert.That(renamed.Name).IsEqualTo(new ConversationName("Cherries, renamed", IsTitle: true));
+        await Assert.That(renamed.NameSource).IsEqualTo(NameSource.CustomTitle);
+
+        // Half written once, it is read again; half written twice, the record answers.
+        var tornOnce = new TornReads(tears: 1, "custom-title.json");
+        await Assert.That((await read(tornOnce.Access)).Name?.Text).IsEqualTo("Cherries, renamed");
+        await Assert.That(tornOnce.Reads).IsEqualTo(2);
+
+        var tornTwice = new TornReads(tears: 2, "custom-title.json");
+        await Assert.That((await read(tornTwice.Access)).Name?.Text).IsEqualTo("Picking cherries");
+        await Assert.That(tornTwice.Reads).IsEqualTo(2).Because("a torn file was read more than twice");
+
+        // A file that holds no title is no title.
+        foreach (var nothing in (string[])["""{"customTitle":" \t "}""", """{"customTitle":7}""", """{"by":"user"}""", """["Cherries, renamed"]"""])
+        {
+            await File.WriteAllTextAsync(titleFile, nothing);
+            await Assert.That((await read(ClientRecordFile.Files)).Name?.Text).IsEqualTo("Picking cherries").Because(nothing);
+        }
+
+        // The turn ends and the title is in the record's end again, a later one than the
+        // file's: the record's stands, and the file is not opened.
+        await File.WriteAllTextAsync(titleFile, """{"customTitle":"Cherries, renamed"}""");
+        await File.AppendAllTextAsync(record, Custom("Cherries, renamed again") + "\n");
+
+        var unasked = new TornReads(tears: 0, "custom-title.json");
+        await Assert.That((await read(unasked.Access)).Name?.Text).IsEqualTo("Cherries, renamed again");
+        await Assert.That(unasked.Reads).IsEqualTo(0);
+
+        Task<ConversationReading> read(ClientRecordAccess access) =>
+            new ConversationReader(access).ReadAsync(KnownClaudeCode, Facts(config), ClientPid, threadId: null, folder, new ConversationMemo());
+    }
+
+    /// <summary>
     /// A record whose project folder is not the one the slug names is found under
     /// another project folder; and the slug is the folder's name with every character
     /// that is not a letter or a digit made a hyphen, cut and hashed past 200.
@@ -238,14 +313,14 @@ internal sealed class ConversationReaderTests
 
         await Assert.That(once.Source).IsEqualTo(ConversationSource.ProcessFile);
         await Assert.That(once.Name?.Text).IsEqualTo("Fig tab");
-        await Assert.That(tornOnce.ProcessFileReads).IsEqualTo(2);
+        await Assert.That(tornOnce.Reads).IsEqualTo(2);
 
         var tornTwice = new TornReads(tears: 2);
         var twice = await new ConversationReader(tornTwice.Access).ReadAsync(KnownClaudeCode, Facts(config, sessionId: Stale), ClientPid, null, folder, new ConversationMemo());
 
         await Assert.That(twice.Source).IsEqualTo(ConversationSource.Environment);
         await Assert.That(twice.Name?.Text).IsEqualTo("Stale fig tab");
-        await Assert.That(tornTwice.ProcessFileReads).IsEqualTo(2).Because("a torn file was read more than twice");
+        await Assert.That(tornTwice.Reads).IsEqualTo(2).Because("a torn file was read more than twice");
     }
 
     /// <summary>
@@ -715,23 +790,26 @@ internal sealed class ConversationReaderTests
         });
     }
 
-    /// <summary>The product's reads, except that the per-process file reads half written a given number of times.</summary>
-    /// <param name="tears">How many reads of the per-process file come back torn.</param>
-    private sealed class TornReads(int tears)
+    /// <summary>The product's reads, except that one file reads half written a given number of times.</summary>
+    /// <param name="tears">How many reads of that file come back torn.</param>
+    /// <param name="file">The file's name; the per-process file's unless an arm is about another.</param>
+    private sealed class TornReads(int tears, string? file = null)
     {
-        public int ProcessFileReads { get; private set; }
+        private readonly string _file = file ?? (ClientPid.ToString(CultureInfo.InvariantCulture) + ".json");
+
+        public int Reads { get; private set; }
 
         public ClientRecordAccess Access => new(
             async path =>
             {
                 var whole = await ClientRecordFile.ReadAllAsync(path);
 
-                if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || whole is null)
+                if (!string.Equals(Path.GetFileName(path), _file, StringComparison.OrdinalIgnoreCase) || whole is null)
                 {
                     return whole;
                 }
 
-                return ++ProcessFileReads <= tears ? whole[..(whole.Length / 2)] : whole;
+                return ++Reads <= tears ? whole[..(whole.Length / 2)] : whole;
             },
             ClientRecordFile.ReadEndsAsync,
             ClientRecordFile.FoldersIn,

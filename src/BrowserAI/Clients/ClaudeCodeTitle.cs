@@ -9,7 +9,8 @@ namespace BrowserAI.Clients;
 
 /// <summary>
 /// The title the VS Code extension gives a Claude Code conversation, from the first and
-/// the last 64 KB of its record: the rule 1.2 a takes as BrowserAI's label.
+/// the last 64 KB of its record and Claude Code's own file for a rename: the rule 1.2 a
+/// takes as BrowserAI's label.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,14 +25,31 @@ namespace BrowserAI.Clients;
 /// of the whole file in 138 of 138 real records.
 /// </para>
 /// <para>
+/// ⚠️ <b>Corrected 2026-12-26, read in <c>extension.js</c> at 2.1.358</b> (previously
+/// <i>"the custom title from the end, then from the start"</i>, and an empty title ending
+/// the search for one). <b>A rename has a file of its own now</b>,
+/// <see cref="ClaudeCodeRecords.TitleFileName"/> in a folder named after the session
+/// beside its record, and it answers between the record's two ends: the custom title from
+/// the end, then that file's, then the start's, then the AI title from the end and from
+/// the start. The file is asked only when the end holds no custom title at all, and the
+/// first of the five that is not empty is the title. <b>The order was read in the
+/// extension's source and not measured on a screen</b>, and Claude Code's own reader was
+/// not read, its program holding no source text. Why the file matters: in three renamed
+/// terminal sessions, 2026-12-25, Claude Code wrote the title into the record again only at
+/// the end of each turn, up to 512,671 bytes apart, so far into a long turn it can stand
+/// further than 64 KB from both ends.
+/// </para>
+/// <para>
 /// <b>Copied in its quirks, because the label is only right while it is the
 /// extension's</b>: a field is found as text, <c>"customTitle":"</c> or
-/// <c>"customTitle": "</c>, and the occurrence that starts last wins; a value whose
-/// closing quote the window cut off is skipped; an empty custom or AI title stops the
-/// search for a title and lets the prompts answer. <b>Two of its steps are left out</b>,
+/// <c>"customTitle": "</c>, and the occurrence that starts last wins; and a value whose
+/// closing quote the window cut off is skipped. <b>Two of its steps are left out</b>,
 /// because they decide which conversations the extension's history lists and not what a
 /// live conversation is called: it skips a record whose first line is a side chain, and
-/// one written by the SDK or a daemon.
+/// one written by the SDK or a daemon. <i>Added 2026-12-26</i>: at 2.1.358 it reads the two
+/// titles from whole lines whose <c>type</c> is the title's own, where this still finds
+/// the field as text; the two differ where another record carries a field of that name,
+/// and where the window cuts a title's own line at its start.
 /// </para>
 /// <para>
 /// <b>Where it cuts, BrowserAI writes three full stops</b> and the extension an
@@ -57,26 +75,47 @@ internal static partial class ClaudeCodeTitle
     /// <remarks><b>Upstream</b>, read in the same function at 2.1.296.</remarks>
     public const int PromptWidth = 200;
 
-    /// <summary>The title, from the first and the last <see cref="Window"/> bytes of a record.</summary>
+    /// <summary>
+    /// Whether the end of a record leaves the custom title to Claude Code's own file for a
+    /// rename: it holds none, not even an empty one.
+    /// </summary>
+    /// <param name="tail">The record's last bytes.</param>
+    /// <returns>Whether that file is to be read, and handed to <see cref="Of"/>.</returns>
+    public static bool AsksTheTitleFile(string tail) => Field(tail, "customTitle") is null;
+
+    /// <summary>
+    /// The title, from the first and the last <see cref="Window"/> bytes of a record and
+    /// from Claude Code's own file for a rename.
+    /// </summary>
     /// <param name="head">The record's first bytes, as UTF-8 text.</param>
     /// <param name="tail">Its last bytes, the same text when the record is no longer than the window.</param>
-    /// <returns>The title, and which rule gave it; or <see langword="null"/> when the record names nothing.</returns>
-    public static (string Title, TitleSource Source)? Of(string head, string tail)
+    /// <param name="titleFile">The title in <see cref="ClaudeCodeRecords.TitleFileName"/>, or <see langword="null"/> when there is none or <see cref="AsksTheTitleFile"/> did not ask for it.</param>
+    /// <returns>The title, and which rule gave it; or <see langword="null"/> when nothing names the conversation.</returns>
+    public static (string Title, TitleSource Source)? Of(string head, string tail, string? titleFile)
     {
         ArgumentNullException.ThrowIfNull(head);
         ArgumentNullException.ThrowIfNull(tail);
 
-        // `??` and not `||`, as the extension writes it: an empty title is found and
-        // stops the search for one, and the prompts below then answer.
-        var title = Field(tail, "customTitle") is { } custom ? (custom, TitleSource.CustomTitle)
-            : Field(head, "customTitle") is { } headCustom ? (headCustom, TitleSource.CustomTitle)
-            : Field(tail, "aiTitle") is { } ai ? (ai, TitleSource.AiTitle)
-            : Field(head, "aiTitle") is { } headAi ? (headAi, TitleSource.AiTitle)
-            : ((string, TitleSource)?)null;
-
-        if (title is { Item1.Length: > 0 } named)
+        // The first that is not empty, `||` as the extension writes it at 2.1.358. An empty
+        // custom title in the tail keeps the file from being asked, and hides nothing else.
+        if (Field(tail, "customTitle") is { Length: > 0 } custom)
         {
-            return named;
+            return (custom, TitleSource.CustomTitle);
+        }
+
+        if (titleFile is { Length: > 0 })
+        {
+            return (titleFile, TitleSource.CustomTitle);
+        }
+
+        if (Field(head, "customTitle") is { Length: > 0 } headCustom)
+        {
+            return (headCustom, TitleSource.CustomTitle);
+        }
+
+        if ((Field(tail, "aiTitle") is { Length: > 0 } ai ? ai : Field(head, "aiTitle")) is { Length: > 0 } model)
+        {
+            return (model, TitleSource.AiTitle);
         }
 
         if (Field(tail, "lastPrompt") is { Length: > 0 } lastPrompt)
