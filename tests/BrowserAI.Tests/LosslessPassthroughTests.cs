@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -304,15 +305,16 @@ internal sealed class LosslessPassthroughTests
     }
 
     /// <summary>
-    /// An answer that quotes a page's text cut in the middle of a character comes back
-    /// as the child wrote it, on the two answers whose text BrowserAI reads.
+    /// An answer whose text holds half a character comes back as the child wrote it, on the
+    /// two answers whose text BrowserAI reads.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-26.</b> JavaScript cuts a string by its code units, so a page's
-    /// title may end in half of a surrogate pair, and the child writes it as an escape.
-    /// .NET hands such a string over to nobody: the scan for upstream's install advice in
-    /// an error answer and the look for a screenshot's file each threw on it, and the
-    /// caller got an internal error where the child had answered.
+    /// <b>Added 2026-12-26.</b> The child is JavaScript, which cuts a string by its code units
+    /// and writes half of a surrogate pair as an escape, and .NET hands such a string over to
+    /// nobody: the scan for upstream's install advice in an error answer and the look for a
+    /// screenshot's file each threw on it, and the caller got an internal error where the child
+    /// had answered. A page's title is no way in: Chromium 160 hands a title cut like that over
+    /// with U+FFFD in its place, measured the same day.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -325,6 +327,11 @@ internal sealed class LosslessPassthroughTests
 
         static async Task isForwardedAsync(string tool, string result)
         {
+            // Out of the test's own trace, because the product runs in none: for a trace that
+            // is recorded the SDK's client writes an error answer's content out, and throws on
+            // it before BrowserAI has read a word (2.5.0, AddResponseTags).
+            Activity.Current = null;
+
             await using var sessions = await RigSessionEnvironment.CreateAsync(child =>
                 child.Tools[tool] = new FakeToolBehaviour { RawResult = result });
 

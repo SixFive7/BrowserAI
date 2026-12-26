@@ -595,7 +595,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(rig.Roster.Read().Single().CallInFlight).IsFalse();
 
         // And the pump reads on: an ordinary call is served.
-        var listed = await relay.RequestAsync("tools/call", new JsonObject { ["name"] = "browserai_list", ["arguments"] = new JsonObject() });
+        var listed = await relay.RequestAsync("tools/call", new JsonObject { ["name"] = "browserai_list", ["arguments"] = new JsonObject { ["directory"] = await ScratchRoot.PathAsync() } });
 
         await Assert.That(listed.IsToolError).IsFalse().Because(listed.Text);
         await Assert.That(listed.Result).IsNotNull().Because(listed.Text);

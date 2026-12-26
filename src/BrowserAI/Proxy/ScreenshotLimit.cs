@@ -268,9 +268,8 @@ internal static class ScreenshotLimit
 
         foreach (var block in content)
         {
-            // Through `WireJson`, because the block may carry the page's own title,
-            // and a title cut in the middle of a character is no text: that answer
-            // is not judged, and goes back as upstream wrote it.
+            // Through `WireJson`: a block that holds half a character is no text and
+            // names no file, and the answer goes back as upstream wrote it.
             if (block is not JsonObject text || WireJson.Text(text["text"]) is not { } said)
             {
                 continue;

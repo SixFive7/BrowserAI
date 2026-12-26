@@ -1726,10 +1726,9 @@ internal sealed class BrowserProxy : IAsyncDisposable
     {
         // `GetValueKind()` and not `GetValue<bool>()`: the latter throws on
         // `"isError": 5`, which a misbehaving child can send. The text is read
-        // through `WireJson` since 2026-12-26, because an error answer carries the
-        // page's own words, and a page may cut a string in the middle of a
-        // character: the read threw on it, and the caller got an internal error in
-        // place of the answer.
+        // through `WireJson` since 2026-12-26: one that holds half a character is
+        // no advice of upstream's, and the read threw on it, so the caller got an
+        // internal error in place of the answer.
         if (response.Result is not JsonObject result
             || result["content"] is not JsonArray
             || result["isError"]?.GetValueKind() is not JsonValueKind.True)
