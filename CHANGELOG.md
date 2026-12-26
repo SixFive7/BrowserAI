@@ -496,6 +496,11 @@ more* link to its detail; nothing else depends on it.
   after it, and a change on the setup page then takes that much longer. While BrowserAI is
   being uninstalled, the setup page sets no app up.
 
+- 🐛 **A BrowserAI that is asked to stop now stops, also when the one that asked has gone.**
+  An installer or an uninstaller asks the running BrowserAI to close its browsers and end. When
+  it was ended in that same moment, BrowserAI could not deliver its answer, dropped the request
+  with it and ran on. It stops now whether or not the answer arrives.
+
 - 🐛 **The setup page no longer reads a person's own Codex settings as a project's.**
   To show how a project was set up, the page looked for each app's project file in the nearest
   folder at or above the one BrowserAI runs in, and Codex's is `.codex\config.toml`. From a

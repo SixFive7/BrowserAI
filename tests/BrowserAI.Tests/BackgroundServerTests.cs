@@ -293,6 +293,38 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// A stop is done although its asker has closed the pipe without reading the answer.
+    /// </summary>
+    /// <remarks>
+    /// The background reads the question only once the asker has gone, over the seam that holds
+    /// a conversation back, so its answer always meets a closed pipe. Red against a background
+    /// that stopped once its answer was written: the write threw, the connection was dropped and
+    /// the background ran on, as one did on a scratch install on 2026-12-26.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AStopWhoseAskerHasGoneStopsTheBackgroundAllTheSame()
+    {
+        var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = await BackgroundServerRig.StartAsync(serving: () => gone.Task.WaitAsync(TestDefaults.InProcessHang));
+
+        using (var asker = await rig.ConnectAsync())
+        {
+            await asker.SendAsync($$"""{"jsonrpc":"2.0","id":"{{BackgroundPipe.IdPrefix}}stop-1","method":"{{BackgroundPipe.Stop}}"}""");
+        }
+
+        _ = gone.TrySetResult();
+
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Verbs.Stops > 0 || rig.Logs.Records.Any(record => record.EventId.Id is 5), "the background neither stopped nor dropped the connection");
+
+        var said = string.Join(" | ", rig.Logs.Records.Select(record => record.Message));
+
+        await Assert.That(rig.Verbs.Stops).IsEqualTo(1).Because(said);
+        await Assert.That(said).Contains("before the answer to its stop was written").And.DoesNotContain("The background goes on serving the others");
+    }
+
+    /// <summary>
     /// A connection that never sends its first message, and one that sends half of it,
     /// hold up no other: a person's start and a relay are both served while they wait,
     /// the half-sent one is served once it is finished, and the silent one is refused when

@@ -401,9 +401,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
                         return;
 
                     case BackgroundPipe.Stop:
-                        await WriteAsync(stream, new JsonRpcResponse { Id = request.Id, Result = new JsonObject { ["stopping"] = true, ["pid"] = Environment.ProcessId } }).ConfigureAwait(false);
-                        BackgroundServerLog.StopAsked(_logger, client ?? 0);
-                        _verbs.Stop();
+                        await AnswerStopAsync(stream, request, client).ConfigureAwait(false);
                         return;
 
                     case BackgroundPipe.Link:
@@ -432,6 +430,36 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
             {
                 BackgroundServerLog.ConnectionFailed(_logger, client ?? 0, failure);
             }
+        }
+    }
+
+    /// <summary>A stop: answered where the asker is still there, and done whether it is or not.</summary>
+    /// <remarks>
+    /// <b>Corrected 2026-12-26 (previously the background stopped only once its whole answer was
+    /// written).</b> The answer goes first, because the asker reads the pid from it, and the pipe
+    /// may be closed under it: an install or an uninstall hook that is ended in that moment has
+    /// asked all the same. Such a background ran on, with its browsers, seen that day on a
+    /// scratch install.
+    /// </remarks>
+    /// <param name="stream">The connection.</param>
+    /// <param name="request">The question.</param>
+    /// <param name="client">The pid Windows reads off the pipe, when it could.</param>
+    /// <returns>The answer.</returns>
+    private async Task AnswerStopAsync(FileStream stream, JsonRpcRequest request, int? client)
+    {
+        BackgroundServerLog.StopAsked(_logger, client ?? 0);
+
+        try
+        {
+            await WriteAsync(stream, new JsonRpcResponse { Id = request.Id, Result = new JsonObject { ["stopping"] = true, ["pid"] = Environment.ProcessId } }).ConfigureAwait(false);
+        }
+        catch (IOException failure)
+        {
+            BackgroundServerLog.StopNotAnswered(_logger, client ?? 0, failure);
+        }
+        finally
+        {
+            _verbs.Stop();
         }
     }
 
@@ -801,4 +829,7 @@ internal static partial class BackgroundServerLog
 
     [LoggerMessage(EventId = 12, Level = LogLevel.Information, Message = "A folder link's start (pid {Client}) asked to {Link}, and was refused: {Sentence}")]
     public static partial void LinkRefused(ILogger logger, int client, string link, string sentence);
+
+    [LoggerMessage(EventId = 13, Level = LogLevel.Information, Message = "Process {Client} closed its connection before the answer to its stop was written. The background stops all the same.")]
+    public static partial void StopNotAnswered(ILogger logger, int client, Exception failure);
 }
