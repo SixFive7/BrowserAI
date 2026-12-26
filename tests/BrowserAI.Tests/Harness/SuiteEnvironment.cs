@@ -772,6 +772,11 @@ internal static class SuiteEnvironment
         // InstallerLock.
         _ = report.Append(InstallerLock.CoverageRow).Append('\n');
 
+        // HOW LONG THE SLOWEST TREE TOOK TO GO once its job was closed, since 2026-12-26: 24 s
+        // at low disk priority would say something about the level the product runs a browser
+        // at, and an arm that passed says nothing in a gate's log. See EndedTree.
+        _ = report.Append(EndedTree.CoverageRow).Append('\n');
+
         _ = report.Append(rule).Append('\n');
 
         var absent = (await AbsentAsync()).Count;

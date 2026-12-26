@@ -3341,6 +3341,21 @@ is ending has its exit code set, its handle not signalled and its place in the j
 files it had open can be deleted already. So an arm can hold a process *not gone* that way, which is
 what `HeldAtItsEnd` does, and cannot hold a file.
 
+**A background ended by force leaves the same behind, and the next one does not know it**, met
+2026-12-26 in two full runs of the suite, one from each shell, on the same versions. An arm closed the job on a background
+with a Chromium and a Firefox at work, waited for the one process it had started itself, resumed both
+sessions in a new background and destroyed them. The Chromium destroy of the
+first run, at 16:24:36Z, left 17 items. The files among them were the first Chromium's alone, whose
+session file is stamped 16:23:54Z and whose files are all from 16:23:53 to 16:23:55Z; none was the
+second one's, whose own tree the destroy had waited for. No `chrome.exe` with that profile was there
+at 16:29:51Z, and at 16:30:06Z each of the ten files opened exclusively. The second run's, at
+16:39:34Z, left 55 items, 38 files among them, some 25 s after the first background's end: both
+session files are the first Chromium's, stamped 16:38:50 and 16:38:52Z, and three `LOG` files are the
+only ones written to after the second background had started, at 16:39:20 to 16:39:26Z. At 16:55:10Z
+each of the 38 opened exclusively. **Not established**: which process had them open, and until when.
+The suite waits for every process of a background it ends since, and each run's coverage block says in
+its `ended trees` row how long the slowest took.
+
 ### How to re-establish it
 
 `end_rig.py` and `ending_process.py` in

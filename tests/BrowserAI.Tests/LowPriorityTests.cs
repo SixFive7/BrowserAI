@@ -77,7 +77,16 @@ internal sealed class LowPriorityTests
             await Task.Delay(Later);
             readings.AddRange(ReadAll("later", background, chromium, firefox));
 
-            await background.EndAsync();
+            // ⚠️ EVERY PROCESS OF IT, since 2026-12-26 (previously the starter alone): the sessions
+            // below open the profiles its browsers had, and are destroyed with them.
+            var first = await background.EndAsync();
+
+            await SayAsync($"background-1: {first}");
+            await Assert.That(first.StillThere).IsEmpty().Because($"the sessions are opened again and destroyed below. {first}");
+            await Assert.That(first.Held.Any(static name => name.StartsWith("chrome", StringComparison.OrdinalIgnoreCase)) && first.Held.Any(static name => name.StartsWith("firefox", StringComparison.OrdinalIgnoreCase))).IsTrue()
+                .Because($"both browsers were up in jobs of their own inside the background's: {string.Join(", ", first.Held)}");
+            await Assert.That(EndedTree.CoverageRow).DoesNotContain("no arm of this run").Because("the coverage block says how long the slowest of these took");
+
             background = await Started.BackgroundAsync(scratch.Path, pipe, "background-2");
 
             await Task.WhenAll(
@@ -94,13 +103,14 @@ internal sealed class LowPriorityTests
         }
         finally
         {
-            await background.EndAsync();
+            // Said and not asserted here, where a failure would stand in place of the arm's own.
+            await SayAsync($"the last background: {await background.EndAsync()}");
             File.Delete(PublishedBackground.RecordFor(PublishedSlice.InheritedEnvironment(), [], pipe));
         }
 
         var table = string.Join(Environment.NewLine, readings);
 
-        await (TestContext.Current?.OutputWriter.WriteLineAsync(table) ?? Task.CompletedTask);
+        await SayAsync(table);
 
         // The starters are at Normal, or the arm would show inheritance and nothing else. A
         // starter's console host was made before the starter raised itself and is not asked.
@@ -290,6 +300,11 @@ internal sealed class LowPriorityTests
                 : string.Empty;
         }
     }
+
+    /// <summary>Writes a line into the arm's own output.</summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The write.</returns>
+    private static Task SayAsync(string line) => TestContext.Current?.OutputWriter.WriteLineAsync(line) ?? Task.CompletedTask;
 
     /// <summary>Marks a copy of the probe as a program that has no console.</summary>
     /// <param name="executable">The copy.</param>
@@ -595,13 +610,14 @@ internal sealed class LowPriorityTests
         /// <returns>The pids.</returns>
         public IReadOnlyList<int> ProcessIds() => _job.ProcessIds();
 
-        /// <summary>Ends the background and every process it started, and waits until they are gone.</summary>
-        /// <returns>A task that ends once the starter has gone.</returns>
-        public async Task EndAsync()
+        /// <summary>Ends the background and every process it started, its sessions' browsers among them, and waits until they are gone.</summary>
+        /// <returns>What was in its job, how long the last of it took to go, and what is left.</returns>
+        public async Task<EndedTree> EndAsync()
         {
-            _job.Dispose();
-            _ = await _starter.WaitForExitAsync(TestDefaults.ProcessHang);
+            var ended = await EndedTree.CloseAsync(_job);
             _starter.Dispose();
+
+            return ended;
         }
     }
 }

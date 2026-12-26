@@ -837,13 +837,14 @@ internal sealed class BackgroundProcessTests
         /// <remarks>
         /// The job's close takes the background and every process it started, so the pipe
         /// reaches its end and the capture is whole; the wait for it is a hang detector. The
-        /// disposal after it finds nothing left to end.
+        /// disposal after it finds nothing left to end. <i>Since 2026-12-26 it waits for every one
+        /// of those processes</i> (<see cref="EndedTree"/>), because the scratch folder is kept
+        /// by a rename afterwards, and the capture ends with how long that took.
         /// </remarks>
         /// <returns>The capture, each line opening with the moment it was read.</returns>
         public async Task<string> EndAsync()
         {
-            _job.Dispose();
-
+            var ended = await EndedTree.CloseAsync(_job);
             var complete = true;
 
             try
@@ -857,9 +858,9 @@ internal sealed class BackgroundProcessTests
 
             lock (_standardError)
             {
-                return complete
-                    ? _standardError.ToString()
-                    : _standardError + $"<the background's standard error had not ended {TestDefaults.ProcessHang} after its job was closed>";
+                return _standardError
+                    + (complete ? string.Empty : $"<the background's standard error had not ended {TestDefaults.ProcessHang} after its job was closed>{Environment.NewLine}")
+                    + $"<its tree: {ended}>{Environment.NewLine}";
             }
         }
 

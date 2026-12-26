@@ -678,6 +678,20 @@ all four drivers. **One file for every checkout**: a linked worktree resolves th
 checkout's `.work` through its `.git` file, because the state the lock guards is the
 machine's.
 
+### An arm that ends a background waits for everything in it
+
+*Added 2026-12-26.* Closing a job returns before its processes are gone, and a process that is going
+can have its files open ([kb](kb/windows/processes.md#what-is-told-to-end-is-not-gone-yet-and-a-browser-can-have-its-files-open-until-it-is----measured-2026-12-26)).
+An arm that opens a profile again, or renames a folder, after it ended the background that used it
+therefore closes the job through `Harness/EndedTree`: it holds every process the job lists, those of
+the jobs inside it included, closes it, waits for all of them within a hang detector, and names what is
+left. The coverage block's **`ended trees`** row says how many trees a run ended that way and how long
+the slowest took to go, which no arm asserts on. `LowPriorityTests` ends both of its backgrounds that
+way, and the stop's arm of `BackgroundProcessTests` does when it keeps its scratch folder; `SessionRun`
+waits by renaming the folder until Windows lets it, and no other arm that closes the job on a background
+opens one of its sessions again. **Held by:** `EndedTreeTests`, with a process that a debugger holds at
+its end.
+
 ### The installed background runs through the real Task Scheduler
 
 **D14 b, the maintainer's words of 2026-10-08, verbatim: *"d14 b"*.** Four arms of
