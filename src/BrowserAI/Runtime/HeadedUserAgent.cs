@@ -63,7 +63,9 @@ namespace BrowserAI.Runtime;
 /// this, and the session's log says why. <b>An ask that ran out of time is asked again
 /// by the next hidden launch</b>, since 2026-12-26: a slow moment of the machine says
 /// nothing about the browser, and the background that would have remembered it runs for
-/// days.
+/// days. <b>After <see cref="AsksOutOfTimeInARow"/> in a row it is not asked again</b> in
+/// this process, so a browser that hangs on the ask costs a hidden launch the bound that
+/// often and no more.
 /// </para>
 /// </remarks>
 internal static class HeadedUserAgent
@@ -97,6 +99,9 @@ internal static class HeadedUserAgent
     /// </remarks>
     public static TimeSpan AskBound { get; } = SessionTimes.HeadedUserAgentAskBound;
 
+    /// <summary>How many asks of one build may run out of time one after the other before it is not asked again in this process.</summary>
+    internal const int AsksOutOfTimeInARow = 3;
+
     /// <summary>The page the browser renders: it writes its own user agent as its body.</summary>
     private const string Page = "data:text/html,<title>ua</title><script>document.write(navigator.userAgent)</script>";
 
@@ -110,15 +115,16 @@ internal static class HeadedUserAgent
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Asking = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// How many asks of a build have ended in this process and what the last one gave, by
-    /// executable and stamp, written while its turn is held.
+    /// How many asks of a build have ended in this process, how many of the last ones ran out
+    /// of time and what the last one gave, by executable and stamp, written while its turn is
+    /// held.
     /// </summary>
     /// <remarks>
     /// <b>A launch that waited while another asked takes that ask's outcome</b>, since
     /// 2026-12-26, so that several sessions opened at once wait for one ask and not for one
     /// each: an ask can take <see cref="AskBound"/>, and a client gives a call five minutes.
     /// </remarks>
-    private static readonly ConcurrentDictionary<string, (int Ended, string? Headed)> Outcomes = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, (int Ended, int OutOfTime, string? Headed)> Outcomes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The user agent the Chromium at <paramref name="executable"/> sends headed,
@@ -184,19 +190,31 @@ internal static class HeadedUserAgent
                 return outcome.Headed;
             }
 
-            var (answer, ranOut) = await AskAsync(executable, scratchDirectory, logger, askBound ?? AskBound).ConfigureAwait(false);
+            var bound = askBound ?? AskBound;
+            var (answer, ranOut) = await AskAsync(executable, scratchDirectory, logger, bound).ConfigureAwait(false);
             var headed = Headed(answer);
+            var outOfTime = ranOut ? outcome.OutOfTime + 1 : 0;
 
-            Outcomes[build] = (outcome.Ended + 1, headed);
+            Outcomes[build] = (outcome.Ended + 1, outOfTime, headed);
 
             if (headed is null)
             {
-                // Said already by the ask when it ran out of time, and not remembered: the
-                // next launch asks again.
-                if (!ranOut)
+                if (!ranOut || outOfTime >= AsksOutOfTimeInARow)
                 {
                     _ = Failed.TryAdd(build, true);
+                }
+
+                if (!ranOut)
+                {
                     UserAgentLog.NotDerived(logger, executable, answer ?? "nothing");
+                }
+                else if (outOfTime < AsksOutOfTimeInARow)
+                {
+                    UserAgentLog.AskHung(logger, executable, bound);
+                }
+                else
+                {
+                    UserAgentLog.AskGivenUp(logger, executable, bound, outOfTime);
                 }
 
                 return null;
@@ -324,7 +342,7 @@ internal static class HeadedUserAgent
     /// <param name="executable">The <c>chrome.exe</c>.</param>
     /// <param name="scratchDirectory">Where the throwaway profile goes.</param>
     /// <param name="logger">Where a failure is said.</param>
-    /// <param name="bound">How long it may take.</param>
+    /// <param name="bound">How long all of it may take, from the start to the last of its output.</param>
     /// <returns>What it said, or <see langword="null"/>, and whether it ran out of time.</returns>
     private static async Task<(string? Answer, bool RanOut)> AskAsync(string executable, string scratchDirectory, ILogger logger, TimeSpan bound)
     {
@@ -334,6 +352,7 @@ internal static class HeadedUserAgent
         {
             _ = await FileSystemThread.CreateDirectoryAsync(profile).ConfigureAwait(false);
 
+            using var deadline = new CancellationTokenSource(bound);
             using var job = JobObject.CreateKillOnCloseAtLowPriority(logger);
             using var process = await JobLauncher.Start(
                 job,
@@ -362,19 +381,19 @@ internal static class HeadedUserAgent
 
             if (!await process.WaitForExitAsync(bound).ConfigureAwait(false))
             {
-                UserAgentLog.AskHung(logger, executable, bound);
                 return (null, true);
             }
 
             // Drained before the job goes, so nothing the browser wrote is cut.
-            var printed = await output.WaitAsync(bound).ConfigureAwait(false);
-            _ = await errors.WaitAsync(bound).ConfigureAwait(false);
+            var printed = await output.WaitAsync(deadline.Token).ConfigureAwait(false);
+            _ = await errors.WaitAsync(deadline.Token).ConfigureAwait(false);
 
             return (BodyOf(printed), false);
         }
-        catch (TimeoutException)
+        catch (OperationCanceledException)
         {
-            UserAgentLog.AskHung(logger, executable, bound);
+            // The deadline, met while the output was read: a process of the browser's that
+            // outlived it holds the pipe.
             return (null, true);
         }
         catch (Exception failure) when (failure is Win32Exception or IOException or UnauthorizedAccessException)
@@ -443,6 +462,14 @@ internal static partial class UserAgentLog
     /// <param name="reason">What failed.</param>
     [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The headed user agent could not be kept in {File} ({Reason}); this launch uses it and the next process asks the browser again.")]
     public static partial void NotKept(ILogger logger, string file, string reason);
+
+    /// <summary>The ask ran out of time once too often in a row.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="executable">The browser.</param>
+    /// <param name="bound">The bound.</param>
+    /// <param name="times">How many asks ran out of time one after the other.</param>
+    [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent did not finish in {Bound}, {Times} times in a row, so a hidden launch keeps the browser's own user agent, which names HeadlessChrome. It is not asked again in this process.")]
+    public static partial void AskGivenUp(ILogger logger, string executable, TimeSpan bound, int times);
 
     /// <summary>The ask of another launch, which this one waited for, gave nothing.</summary>
     /// <param name="logger">Where to write.</param>

@@ -313,9 +313,9 @@ build was remembered as one that cannot be asked, so every hidden session after 
 `HeadedUserAgentTests.AnAskThatRanOutOfTimeIsAskedAgainByTheNextLaunch` went red on it.
 
 ✅ **Changed 2026-12-26.** The ask has two minutes (`SessionTimes.HeadedUserAgentAskBound`), one that
-ran out of time is asked again by the next hidden launch, and launches that waited while another
-asked take its outcome, so that several sessions opened at once wait for one ask. The ask stays at
-low priority. **Not measured**: a spinning disk, and an ask while the machine's disk is busy for
+ran out of time is asked again by the next hidden launch, three in a row at most, and launches that
+waited while another asked take its outcome, so that several sessions opened at once wait for one
+ask. The ask stays at low priority. **Not measured**: a spinning disk, and an ask while the machine's disk is busy for
 minutes.
 
 `ask_rig.py` in [`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md)

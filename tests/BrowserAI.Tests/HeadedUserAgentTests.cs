@@ -162,6 +162,30 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
+    /// A browser that hangs on the ask every time is given up on after the third in a row, so
+    /// it does not cost every hidden launch the bound for as long as the background runs.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABrowserThatHangsOnEveryAskIsGivenUpOn()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("ua-hangs");
+        using var log = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(log));
+        var logger = loggers.CreateLogger("ua-hangs");
+        var standIn = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "chromium", "chrome-win64"));
+
+        for (var launch = 0; launch < HeadedUserAgent.AsksOutOfTimeInARow + 1; launch++)
+        {
+            await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TimeSpan.FromMilliseconds(200))).IsNull();
+        }
+
+        await Assert.That(log.Records.Count(record => record.Message.Contains("asks again", StringComparison.Ordinal))).IsEqualTo(HeadedUserAgent.AsksOutOfTimeInARow - 1);
+        await Assert.That(log.Records.Count(record => record.Message.Contains("not asked again", StringComparison.Ordinal))).IsEqualTo(1);
+        await Assert.That(log.Records.Count(record => record.Message.Contains("did not finish in", StringComparison.Ordinal))).IsEqualTo(HeadedUserAgent.AsksOutOfTimeInARow);
+    }
+
+    /// <summary>
     /// Launches that come while the browser is being asked wait for that ask and take what it
     /// gave: they do not ask one after the other.
     /// </summary>
