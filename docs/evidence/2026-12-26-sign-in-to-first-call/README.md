@@ -26,7 +26,7 @@ rig records no process's priority. Nothing here was taken with a BrowserAI that 
 | Record | What it takes from here |
 |---|---|
 | [kb: provisioning and timings](../../../kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26) | Every figure of the entry |
-| [kb: re-verification](../../../kb/re-verification.md) | Row 238 |
+| [kb: re-verification](../../../kb/re-verification.md) | Row 245 |
 | [`HAZARDS.md`](../../../HAZARDS.md#hazard-index) | The row on a Codex thread's first turn |
 
 ## What it holds

@@ -15,7 +15,7 @@ program published from `79f23a48`, one against the program with the change.
 |---|---|
 | [kb: processes](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26) | Every table of the entry |
 | [kb: the disk's idle queue](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26) | Set B of its table, the child set from outside and two of the four runs with the undocumented limit |
-| [kb: re-verification](../../../kb/re-verification.md) | Rows 235 to 237 |
+| [kb: re-verification](../../../kb/re-verification.md) | Rows 242 to 244 |
 
 ## Files
 

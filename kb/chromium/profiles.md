@@ -246,5 +246,5 @@ no minidump of a Firefox session is known here.
 command line and the profile's settings, so a Chromium roll that gives Chrome for Testing an
 address, or allows uploads in a new profile, is a red build.
 
-**To re-establish it**, run the rig as its README says and read the traces it takes; row 235
+**To re-establish it**, run the rig as its README says and read the traces it takes; row 238
 of [the re-verification index](../re-verification.md) says when.

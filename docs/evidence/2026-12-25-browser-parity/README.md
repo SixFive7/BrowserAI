@@ -12,7 +12,7 @@ the screen, with a new profile, one at a time, and the programs ran from copies 
 data root. The machine was busy with other programs during all of them.
 
 Cited by [the kb](../../../kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25), [what `--enable-automation` changes](../../../kb/playwright/configuration.md#what---enable-automation-changes-that-a-page-or-a-server-can-see----measured-2026-09-24)
-and [re-verification rows 152 and 236](../../../kb/re-verification.md).
+and [re-verification rows 152 and 239](../../../kb/re-verification.md).
 
 ## What is here
 

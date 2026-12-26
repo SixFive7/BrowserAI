@@ -12,7 +12,7 @@ whose window was on a desktop that was never on the screen, every profile was ne
 was blank and the rig's own.
 
 Cited by [the kb](../../../kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25),
-[re-verification row 235](../../../kb/re-verification.md) and
+[re-verification row 238](../../../kb/re-verification.md) and
 [the hazard index](../../../HAZARDS.md#hazard-index).
 
 ## What is here
