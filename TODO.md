@@ -369,7 +369,8 @@ is named as candidates and says so.
       row and `PublishedSlice.EnsureFresh` render one reading. **Done when** each of a cut's
       six logs names its tag, version and commit, and an arm ties the row to the arm's
       reading. *Built 2026-12-25: the `release cut` row on every run, `THE CUT`, `NOT A CUT`
-      or `NOT ESTABLISHED`, with the tag, the version and the commit
+      or `NOT ESTABLISHED`, with the tag, the version, the commit and what the working tree
+      holds beside it
       ([Testing](TESTING.md#the-run-states-the-cut-it-gated)), tied to the arm's reading by
       `SuiteCoverageTests.TheRunStatesTheCutItGated`. The next release's six logs are the
       first to print it at a cut.*

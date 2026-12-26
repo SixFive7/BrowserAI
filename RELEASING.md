@@ -129,6 +129,9 @@ here, by addition, and the rehearsal is not repeated at later cuts unless he ask
    this tree's `CHANGELOG.md` byte for byte, and the full package carries the release
    publish. That is 103 b's search for the stamped heading, made over the whole changelog
    in every one of the six runs ([Testing](TESTING.md#a-release-run-gates-the-cut-it-ships)).
+   *Since 2026-12-26, by addition,* a run fails too while the working tree holds anything the
+   tagged commit does not, a new file that git does not ignore included, so nothing in this
+   checkout is changed between the tag and the end of the sixth run.
    The body goes to its readers and to the maintainer while the runs go
    ([his 101 b](DECISIONS.md#licence-release-policy-and-the-tool-surface)), so a go given
    ahead of the runs is given on the body that ships.
@@ -1101,8 +1104,10 @@ before this and nobody had re-read the number:*
   names the cut the run gated**: the tag exactly at HEAD, the version the test host was
   built as and the commit, from the reading
   `ReleaseCutTests.AReleaseRunGatesTheStampedTaggedCommitAndTheProgramThatShips` judges.
-  Each of the six logs reads `THE CUT` with one tag, one version and one commit. A log that
-  names another gated another cut, green or not.
+  Each of the six logs reads `THE CUT` with one tag, one version and one commit, and says
+  that nothing is uncommitted. A log that names another gated another cut, green or not. **A
+  file changed and not committed makes a release run fail**, because the tag then names a
+  tree that is not the one tested: commit or put back every change before the stamp.
 
   ⚠️ **The same variable is what makes the first-run download real.** Ordinary
   runs download 331.1 MB (re-measured 2026-12-21 at chromium 1259, previously

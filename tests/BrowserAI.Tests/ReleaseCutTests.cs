@@ -26,8 +26,8 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>This arm is what holds the order.</b> The order is a sequence of commands, and what a
 /// run can read of it is the state they leave. In a release run the tag exactly at HEAD must
-/// name the newest dated section of <c>CHANGELOG.md</c>; <c>[Unreleased]</c> must hold no
-/// entry; that section must be dated the day <c>drift-check.json</c> was last taken; the test
+/// name the newest dated section of <c>CHANGELOG.md</c>; the working tree must hold nothing
+/// that is not committed, since 2026-12-26; <c>[Unreleased]</c> must hold no entry; that section must be dated the day <c>drift-check.json</c> was last taken; the test
 /// host, the published slice and the release publish must each have been built as that
 /// version; the two published binaries must each carry this tree's <c>CHANGELOG.md</c> byte for
 /// byte; and the full package that ships must carry the release publish. A release run in the
@@ -62,6 +62,7 @@ internal sealed class ReleaseCutTests
     internal static CutReading TheCut { get; } = new(
         Commit: "0123456789abcdef0123456789abcdef01234567",
         TagAtHead: "v2.0.0",
+        Uncommitted: [],
         NewestVersion: "2.0.0",
         NewestDate: "2026-10-13",
         DriftCheckedOn: "2026-10-13",
@@ -170,6 +171,9 @@ internal sealed class ReleaseCutTests
     [
         ("stamped and not tagged", cut with { TagAtHead = null }, "No tag is exactly at HEAD"),
         ("tagged at another release", cut with { TagAtHead = "v1.1.0" }, "name two releases"),
+        ("a change that is not committed", cut with { Uncommitted = ["src/BrowserAI/Program.cs"] }, "this run gates files the tag does not hold: src/BrowserAI/Program.cs"),
+        ("more changes than are named", cut with { Uncommitted = ["a", "b", "c", "d", "e", "f"] }, "6 uncommitted changes"),
+        ("a working tree git did not describe", cut with { Uncommitted = null }, "git did not say whether the working tree"),
         ("an entry left after the stamp", cut with { UnreleasedEntries = 1 }, "as not yet released"),
         ("stamped on another day than the drift check", cut with { NewestDate = "2026-10-12" }, "the day of the cut"),
         ("a test host built before the tag", cut with { TestHostVersion = Development }, "This test host was built as"),

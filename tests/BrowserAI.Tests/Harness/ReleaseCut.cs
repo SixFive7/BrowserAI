@@ -44,6 +44,11 @@ internal enum CutVerdict
 /// Nothing in a session moves the commit, the tag or a published file, and reading both
 /// binaries and the package again for every block an arm renders would cost seconds each.
 /// </para>
+/// <para>
+/// <b>The working tree is part of it since 2026-12-26</b>, because a commit names what was
+/// tested only while nothing beside it was. It is read as the run finds it: a change that was
+/// built in and taken out again before the run is in the binaries and not in this reading.
+/// </para>
 /// </remarks>
 internal static partial class ReleaseCut
 {
@@ -60,6 +65,9 @@ internal static partial class ReleaseCut
     public const string NotEstablishedState = "NOT ESTABLISHED";
 
     private static readonly Lazy<Task<CutReading>> Live = new(MeasureAsync);
+
+    /// <summary>How many uncommitted paths a problem names.</summary>
+    private const int PathsNamed = 5;
 
     /// <summary>The one executable, as an entry inside a full package.</summary>
     private const string PackedExecutable = "lib/app/BrowserAI.exe";
@@ -119,7 +127,14 @@ internal static partial class ReleaseCut
         }
 
         var problems = Problems(reading).Count;
-        var where = $"{reading.TagAtHead ?? "no tag"} at {reading.Commit}, this test host built as {reading.TestHostVersion}";
+        var tree = reading.Uncommitted switch
+        {
+            null => "with a working tree git did not describe",
+            { Count: 0 } => "with nothing uncommitted",
+            { Count: 1 } => "with 1 uncommitted change",
+            var changed => string.Create(CultureInfo.InvariantCulture, $"with {changed.Count} uncommitted changes"),
+        };
+        var where = $"{reading.TagAtHead ?? "no tag"} at {reading.Commit} {tree}, this test host built as {reading.TestHostVersion}";
 
         return verdict is CutVerdict.Cut
             ? row + where + ", the slice, the release publish and the full package all of it"
@@ -154,6 +169,16 @@ internal static partial class ReleaseCut
         else if (!string.Equals(reading.TagAtHead, tag, StringComparison.Ordinal))
         {
             problems.Add($"The tag exactly at HEAD is {reading.TagAtHead} and the newest dated section of CHANGELOG.md is [{version}], so the stamp and the tag name two releases.");
+        }
+
+        if (reading.Uncommitted is not { } uncommitted)
+        {
+            problems.Add($"git did not say whether the working tree at {reading.Commit} holds a change, so what this run built and drove is not known to be that commit.");
+        }
+        else if (uncommitted.Count > 0)
+        {
+            problems.Add(
+                $"The working tree holds {uncommitted.Count} uncommitted {(uncommitted.Count is 1 ? "change" : "changes")} beside {reading.Commit}, so this run gates files the tag does not hold: {string.Join(", ", uncommitted.Take(PathsNamed))}{(uncommitted.Count > PathsNamed ? " and more" : string.Empty)}. Commit them and make the cut again, or take them out, and build at the tagged commit.");
         }
 
         if (reading.UnreleasedEntries > 0)
@@ -222,7 +247,7 @@ internal static partial class ReleaseCut
                 ? await MeasureAtAsync(commit)
                 : CutReading.NotRead("git did not say which commit this run is at");
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or JsonException)
         {
             return CutReading.NotRead(failure.Message);
         }
@@ -246,6 +271,7 @@ internal static partial class ReleaseCut
         return new CutReading(
             commit,
             await GitOracle.TagExactlyAtHeadAsync(),
+            await GitOracle.UncommittedAsync(),
             version,
             date,
             drift,
@@ -310,6 +336,7 @@ internal static partial class ReleaseCut
 /// <summary>What a release run reads of the cut it gates.</summary>
 /// <param name="Commit">The commit at HEAD, or empty when nothing could be read.</param>
 /// <param name="TagAtHead">The tag exactly at HEAD, or <see langword="null"/>.</param>
+/// <param name="Uncommitted">What the working tree holds that the commit does not, or <see langword="null"/> when git did not say.</param>
 /// <param name="NewestVersion">The newest dated section's version, or <see langword="null"/> when there is none.</param>
 /// <param name="NewestDate">The date that section's heading gives.</param>
 /// <param name="DriftCheckedOn">The day <c>drift-check.json</c> was last taken, its <c>lastChecked</c>.</param>
@@ -322,6 +349,7 @@ internal static partial class ReleaseCut
 internal sealed record CutReading(
     string Commit,
     string? TagAtHead,
+    IReadOnlyList<string>? Uncommitted,
     string? NewestVersion,
     string? NewestDate,
     string? DriftCheckedOn,
@@ -336,7 +364,7 @@ internal sealed record CutReading(
     /// <param name="why">Why, as the middle of a sentence.</param>
     /// <returns>The reading.</returns>
     public static CutReading NotRead(string why) =>
-        new(string.Empty, null, null, null, null, 0, BuildVersion.Current, new BinaryReading("slice", string.Empty, null, false), new BinaryReading("release publish", string.Empty, null, false), null, why);
+        new(string.Empty, null, null, null, null, null, 0, BuildVersion.Current, new BinaryReading("slice", string.Empty, null, false), new BinaryReading("release publish", string.Empty, null, false), null, why);
 }
 
 /// <summary>One published binary a release run drives or ships.</summary>

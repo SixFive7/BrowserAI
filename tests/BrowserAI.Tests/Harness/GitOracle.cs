@@ -7,7 +7,7 @@ namespace BrowserAI.Tests.Harness;
 
 /// <summary>
 /// What git says about this repository: the files it holds, the tag that is
-/// exactly at HEAD, and what a release's tag holds.
+/// exactly at HEAD, what is not committed, and what a release's tag holds.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -155,6 +155,54 @@ internal static class GitOracle
         return exitCode is 0 && output.Trim() is { Length: > 0 } commit ? commit : null;
     }
 
+    /// <summary>What a working tree holds that its commit does not: every path changed, staged or new, and none git ignores.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b><c>status --porcelain -z</c>, whose spelling git keeps from version to version.</b> An
+    /// entry is two letters, a space and the path; a rename carries the old path in a field of
+    /// its own, which is read past. A folder that is new as a whole is one entry.
+    /// </para>
+    /// <para>
+    /// <b><c>--untracked-files=normal</c></b>, which is git's own default and which a person's
+    /// settings may switch off: a new file that is compiled in would then go unnamed.
+    /// </para>
+    /// <para>
+    /// <b><c>--no-optional-locks</c></b>, because a status writes the index back when it can, and
+    /// another git at work in the same tree would find it locked.
+    /// </para>
+    /// </remarks>
+    /// <param name="workingTree">The working tree, or <see langword="null"/> for the one the suite runs in.</param>
+    /// <returns>The paths with forward slashes, or <see langword="null"/> when git is absent or did not say.</returns>
+    public static async Task<IReadOnlyList<string>?> UncommittedAsync(string? workingTree = null)
+    {
+        if (!await IsAvailableAsync())
+        {
+            return null;
+        }
+
+        var (exitCode, output, _) = await RunInAsync(workingTree ?? RepositoryLayout.Root.FullName, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=normal");
+
+        if (exitCode is not 0)
+        {
+            return null;
+        }
+
+        var fields = output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var changed = new List<string>();
+
+        for (var index = 0; index < fields.Length; index++)
+        {
+            changed.Add(fields[index][3..]);
+
+            if (fields[index][0] is 'R' or 'C' || fields[index][1] is 'R' or 'C')
+            {
+                index++;
+            }
+        }
+
+        return changed;
+    }
+
     /// <summary>
     /// Whether anything under <paramref name="within"/> has changed since the
     /// last commit that touched <paramref name="path"/>.
@@ -241,7 +289,10 @@ internal static class GitOracle
         }
     }
 
-    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] arguments)
+    private static Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] arguments) =>
+        RunInAsync(RepositoryLayout.Root.FullName, arguments);
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunInAsync(string workingTree, params string[] arguments)
     {
         // -C, although the working directory is already the root. A host started
         // somewhere else, or a git resolving the working directory through a
@@ -252,7 +303,7 @@ internal static class GitOracle
         // are read without parking a thread; both streams are drained concurrently,
         // as they were, because taking them in turn deadlocks the moment the other
         // fills its pipe buffer, and `ls-files` over this tree is tens of kilobytes.
-        var run = await ChildRunner.RunAsync("git", ["-C", RepositoryLayout.Root.FullName, .. arguments], RepositoryLayout.Root.FullName, Patience);
+        var run = await ChildRunner.RunAsync("git", ["-C", workingTree, .. arguments], workingTree, Patience);
 
         // The process this method started and nothing else was terminated at the
         // patience: never a tree walk, never a pid found by name.

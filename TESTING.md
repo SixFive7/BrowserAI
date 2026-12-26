@@ -910,12 +910,14 @@ behind the drift check's stamp were taken, which is the honesty rule
 
 *Added 2026-12-25 by addition, the second half of the maintainer's 146.* Every run's
 coverage block carries a **`release cut`** row under its `release run` row, in one of three
-states, and each names the tag exactly at HEAD, the version the test host was built as and
-the commit:
+states, and each names the tag exactly at HEAD, the version the test host was built as, the
+commit, and what the working tree holds beside it: `with nothing uncommitted`, or with how
+many changes, new files that git does not ignore counted among them. *The last since
+2026-12-26:* a commit names what a run tested only while nothing beside it was.
 
 | State | What it means |
 |---|---|
-| `THE CUT` | The arm above finds nothing wrong: the tag, the stamp, the drift check, the test host, the slice, the release publish and the full package are one release |
+| `THE CUT` | The arm above finds nothing wrong: the tag, the stamp, the drift check, the test host, the slice, the release publish and the full package are one release, and nothing is uncommitted |
 | `NOT A CUT` | At least one of them is not so, which every ordinary run is; the row says how many. It fails a release run and no other |
 | `NOT ESTABLISHED` | The commit or a file of the cut could not be read, and the row says why. A release run fails on it |
 
@@ -924,7 +926,10 @@ fails with what `Problems` finds in it, and the row reads `THE CUT` exactly when
 nothing. `SuiteCoverageTests.TheRunStatesTheCutItGated` holds the tie over the cut and over
 every fault the arm is held to, and the block's own row against this run's reading. No
 ordinary run is a cut, so the row a release prints is driven from a stand-in and never by a
-tag in this repository.
+tag in this repository. `SuiteCoverageTests.TheCutsReadingNamesWhatTheWorkingTreeHoldsBesideTheCommit`
+holds the reading of the tree over a scratch repository. **What it does not see**: a change
+that was built in and taken out again before the run, which is in the binaries and not in
+the tree.
 
 
 ## Two executables, and what each half of the suite can see
