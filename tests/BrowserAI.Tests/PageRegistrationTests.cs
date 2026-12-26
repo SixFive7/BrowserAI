@@ -868,6 +868,10 @@ internal sealed class PageRegistrationTests
             // The same words from the reading and from the pass stand there once.
             await Assert.That(Lines(absent with { Error = "It said no." }, settings, SaidAt(at, failed with { Advice = [], Manual = null }), at).Count).IsEqualTo(1);
 
+            // The pass's words that begin with the reading's stand there once, whole.
+            await Assert.That(string.Join('\n', Lines(absent with { Error = "'x' is not readable." }, settings, SaidAt(at, failed with { Error = "'x' is not readable. Nothing was changed.", Advice = [], Manual = null }), at)))
+                .IsEqualTo($"warn At {clock}: 'x' is not readable. Nothing was changed.");
+
             // On another day the date stands before the time.
             await Assert.That(Lines(absent, settings, SaidAt(at, failed with { Advice = [], Manual = null }), at.AddDays(2)).Single()).Contains($" {clock}: It said no.");
 

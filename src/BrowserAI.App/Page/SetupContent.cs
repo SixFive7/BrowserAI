@@ -234,9 +234,10 @@ internal static class SetupContent
     /// start, whose pass has no note; a click's note says it.
     /// </para>
     /// <para>
-    /// <b>Nothing twice, and nothing that is over.</b> A text another one holds already is left out;
-    /// an error of a pass goes once the app reads as asked, and what a pass said about the approval
-    /// once that reads as asked.
+    /// <b>Nothing twice, and nothing that is over.</b> A text another one holds already is left out,
+    /// and one that holds an earlier one takes its place: RegisterAI refuses a change in the words it
+    /// reads the entry in, with <i>Nothing was changed.</i> after them. An error of a pass goes once
+    /// the app reads as asked, and what a pass said about the approval once that reads as asked.
     /// </para>
     /// </remarks>
     internal static IReadOnlyList<(string Icon, string Text, string? Command)> Said(ClientState client, RegistrationSettings? settings, AppSaid? last, DateTimeOffset now)
@@ -290,9 +291,21 @@ internal static class SetupContent
 
         void add(string icon, string? text, string? when)
         {
-            if (text is { Length: > 0 } && !lines.Exists(line => line.Text.Contains(text, StringComparison.Ordinal)))
+            if (text is not { Length: > 0 } || lines.Exists(line => line.Text.Contains(text, StringComparison.Ordinal)))
             {
-                lines.Add((icon, when is null ? text : $"At {when}: {text}", null));
+                return;
+            }
+
+            var said = when is null ? text : $"At {when}: {text}";
+            var held = lines.FindIndex(line => text.Contains(line.Text, StringComparison.Ordinal));
+
+            if (held < 0)
+            {
+                lines.Add((icon, said, null));
+            }
+            else
+            {
+                lines[held] = (lines[held].Icon, said, null);
             }
         }
     }
