@@ -218,6 +218,11 @@ internal sealed class McpTestHarness : IAsyncDisposable
     /// answers the same list unless an arm programs it otherwise. Defaults to the
     /// double's own two tools.
     /// </param>
+    /// <param name="minimumLevel">
+    /// The level the rig's own server logs at. Everything by default, which the product
+    /// never does: at <see cref="LogLevel.Trace"/> the SDK writes each message out for its
+    /// log before it sends it, so an answer .NET cannot write out ends there.
+    /// </param>
     /// <returns>The rig, ready for a request.</returns>
     /// <exception cref="ArgumentException">A rig handed its sessions was also handed something only a rig that builds them can use.</exception>
     public static async Task<McpTestHarness> ThroughTheProxyAsync(
@@ -225,7 +230,8 @@ internal sealed class McpTestHarness : IAsyncDisposable
         RigSessionEnvironment? sessions = null,
         bool listsBeforeCalling = true,
         string? clientName = null,
-        string? toolsList = null)
+        string? toolsList = null,
+        LogLevel minimumLevel = LogLevel.Trace)
     {
         if (sessions is not null && (configure is not null || toolsList is not null))
         {
@@ -235,7 +241,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
         }
 
         var logs = new CapturingLoggerProvider();
-        var loggerFactory = NewLoggerFactory(logs);
+        var loggerFactory = NewLoggerFactory(logs, minimumLevel);
         var stopping = new CancellationTokenSource();
 
         BrowserProxy? proxy = null;
@@ -523,10 +529,10 @@ internal sealed class McpTestHarness : IAsyncDisposable
         return faults;
     }
 
-    private static ILoggerFactory NewLoggerFactory(CapturingLoggerProvider logs) =>
+    private static ILoggerFactory NewLoggerFactory(CapturingLoggerProvider logs, LogLevel minimumLevel = LogLevel.Trace) =>
         LoggerFactory.Create(builder =>
         {
-            _ = builder.SetMinimumLevel(LogLevel.Trace);
+            _ = builder.SetMinimumLevel(minimumLevel);
             _ = builder.AddProvider(new TUnitLoggerProvider());
             _ = builder.AddProvider(logs);
         });
