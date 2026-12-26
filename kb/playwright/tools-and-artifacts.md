@@ -1815,6 +1815,17 @@ Testing 155.0.8059.12, headless, over one trace of a click on a button:
   given**, read in `sw.bundle.js` of the same build, so the same address opens the trace as it
   was the first time for as long as the worker runs. Upstream's own UI mode adds a
   `timestamp` to that address; the product adds a number that goes up with each opening.
+  *Added 2026-12-26, seen in Chrome for Testing 155.0.8059.12:* with the trace cut off
+  before its click after the first opening, the same address in a new tab still listed
+  the click, and the address with the next number did not.
+- *Added 2026-12-26.* **In Chromium a link's navigation that the page's own service worker
+  passes on says `Sec-Fetch-Dest: empty`**, measured in Chrome for Testing 155.0.8059.12,
+  headless, with a link on one port of `127.0.0.1` to a page on another. The first opening,
+  with no worker yet, said `same-site`, `navigate` and `document`; the second, which a worker
+  answered with `fetch(event.request)`, said `same-site`, `navigate` and `empty`, and sent the
+  `SameSite=Strict` cookie both times. The viewer's worker passes its page on the same way, so
+  a gate that asks for `document` refuses every opening of a folder's traces after the first
+  one, which the product's did until that day. Firefox was not read by this rig.
 - **Upstream's own server for it, `show-trace`, is a process of its own**, which
   BrowserAI would have to end before an update; the product serves the files itself,
   behind the gate its page has.

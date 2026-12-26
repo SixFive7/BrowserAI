@@ -11,7 +11,7 @@ namespace BrowserAI.Tests.Harness;
 /// <summary>One answer read off a raw socket, or what stood in for one.</summary>
 /// <param name="Status">The status code, or zero when no status line came back.</param>
 /// <param name="Headers">Every header, in order, names as sent.</param>
-/// <param name="Body">The body, as UTF-8.</param>
+/// <param name="Body">The body, as UTF-8, without the chunk sizes an answer with no declared length carries.</param>
 /// <param name="Raw">Everything read, for a failure message.</param>
 internal sealed record RawHttpAnswer(int Status, IReadOnlyList<KeyValuePair<string, string>> Headers, string Body, string Raw)
 {
@@ -121,7 +121,7 @@ internal static class RawHttp
             }
         }
 
-        return Parse(Encoding.UTF8.GetString([.. received]));
+        return Parse([.. received]);
     }
 
     /// <summary>A GET of one target, carrying the headers given and <c>Connection: close</c>.</summary>
@@ -188,8 +188,9 @@ internal static class RawHttp
         return false;
     }
 
-    private static RawHttpAnswer Parse(string raw)
+    private static RawHttpAnswer Parse(byte[] received)
     {
+        var raw = Encoding.UTF8.GetString(received);
         var end = raw.IndexOf("\r\n\r\n", StringComparison.Ordinal);
 
         if (end < 0)
@@ -208,6 +209,25 @@ internal static class RawHttp
             .Select(parts => new KeyValuePair<string, string>(parts[0], parts[1].Trim()))
             .ToList();
 
-        return new RawHttpAnswer(status, headers, raw[(end + 4)..], raw);
+        var chunked = headers.Any(header => header.Key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase) && header.Value.Equals("chunked", StringComparison.OrdinalIgnoreCase));
+
+        return new RawHttpAnswer(status, headers, chunked ? Joined(received.AsSpan(received.AsSpan().IndexOf("\r\n\r\n"u8) + 4)) : raw[(end + 4)..], raw);
+    }
+
+    /// <summary>The chunks of a body as one text, as far as they arrived.</summary>
+    private static string Joined(ReadOnlySpan<byte> chunks)
+    {
+        var body = new List<byte>();
+
+        while (chunks.IndexOf("\r\n"u8) is var line and >= 0
+            && int.TryParse(Encoding.ASCII.GetString(chunks[..line]), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var size)
+            && size > 0)
+        {
+            chunks = chunks[(line + 2)..];
+            body.AddRange(chunks[..Math.Min(size, chunks.Length)]);
+            chunks = chunks[Math.Min(size + 2, chunks.Length)..];
+        }
+
+        return Encoding.UTF8.GetString([.. body]);
     }
 }

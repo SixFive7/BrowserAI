@@ -224,6 +224,11 @@ internal sealed class TraceViewerTests
         await Assert.That((await SendAsync(address, root + "index.html", "Sec-Fetch-Site: none")).Header("Set-Cookie")!)
             .IsEqualTo($"browserai-{address.Port}={address.Segments[1].TrimEnd('/')}; Path=/{address.Segments[2]}; HttpOnly; SameSite=Strict");
 
+        // Every opening after the first in Chromium: the viewer's own service worker passes the
+        // link's navigation on, and what it passes on no longer says it is for a document.
+        await Assert.That((await SendAsync(
+            address, "/" + address.Segments[2] + "index.html", "Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: empty", $"Cookie: browserai-{address.Port}={address.Segments[1].TrimEnd('/')}")).Status).IsEqualTo(200);
+
         foreach (var (target, headers) in new (string, string[])[]
         {
             ("/", []),
@@ -238,6 +243,8 @@ internal sealed class TraceViewerTests
 
             // Another port of this PC may open the viewer, as the page's link does, and read nothing.
             (root + "file?path=trace-1.trace", ["Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: cors", "Sec-Fetch-Dest: empty"]),
+            (root + "file?path=trace-1.trace", ["Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: no-cors", "Sec-Fetch-Dest: empty"]),
+            (root + "index.html", ["Sec-Fetch-Site: same-site", "Sec-Fetch-Dest: empty"]),
             (root + "index.html", ["Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: iframe"]),
         })
         {
@@ -512,11 +519,21 @@ internal sealed class TraceViewerTests
             _ = await callAsync("browser_navigate", new JsonObject { ["url"] = await rig.HandOutAsync(PageKind.Sessions) + "&id=" + CensusPageSessions.IdOf(session) });
             await Assert.That(await WaitForAsync(() => rig.Page.Page.Tabs?.Connected is 1)).IsTrue();
 
-            // The link, and the tab it opened in front: the page's own tab is the first.
+            // The link, and the tab it opened in front: the page's own tab is the first. A tab
+            // the viewer refused holds Chromium's own error page.
             async Task followAsync(int tab)
             {
+                const string Viewer = "/index.html?localServer=&trace=";
+
+                var opened = string.Empty;
+
                 _ = await callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
-                await Assert.That(await WaitForAsync(async () => (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Split("/index.html?localServer=&trace=").Length > tab)).IsTrue();
+                await Assert.That(await WaitForAsync(async () =>
+                {
+                    opened = (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Split('\n').FirstOrDefault(line => line.StartsWith($"- {tab}: ", StringComparison.Ordinal)) ?? string.Empty;
+                    return opened.Contains(Viewer, StringComparison.Ordinal) || opened.Contains("chrome-error:", StringComparison.Ordinal);
+                })).IsTrue();
+                await Assert.That(opened).Contains(Viewer);
                 _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = tab });
             }
 
@@ -542,7 +559,9 @@ internal sealed class TraceViewerTests
             // The address bar holds the name made for the folder, and no token.
             await Assert.That(await readAsync("() => 'path parts: ' + location.pathname.split('/').length + ', secret: ' + (location.pathname.length > 50)")).Contains("path parts: 3, secret: false");
 
-            // And the page it did it on, replayed in the viewer's frame.
+            // And the page it did it on, replayed in the viewer's frame as the last action left it.
+            _ = await readAsync("() => [...document.querySelectorAll('[role=tab]')].find(tab => tab.textContent.trim() === 'After').click()");
+
             const string Replayed = "() => 'replayed: ' + [...document.querySelectorAll('iframe')].map(frame => frame.contentDocument?.querySelector('h1')?.textContent + ' ' + frame.contentDocument?.querySelector('button')?.textContent).join(', ')";
 
             await Assert.That(await WaitForAsync(async () => (await readAsync(Replayed)).Contains("Shop Paid", StringComparison.Ordinal)))

@@ -67,6 +67,9 @@ internal sealed record PageRequest(
 
     /// <summary>Every <c>Sec-Fetch-Dest</c> value: what the browser wants the answer for, <c>document</c> for a tab.</summary>
     public IReadOnlyList<string> FetchDest { get; init; } = [];
+
+    /// <summary>Every <c>Sec-Fetch-Mode</c> value: <c>navigate</c> for a page a tab or a frame opens, which no script can ask for.</summary>
+    public IReadOnlyList<string> FetchMode { get; init; } = [];
 }
 
 /// <summary>
@@ -178,6 +181,15 @@ internal sealed class PageGate
     /// Another port is another origin on the same site, so the browser says
     /// <c>same-site</c> of the link's own navigation. Only a whole tab's, and only with the
     /// token or its cookie: a script or a frame on another port is refused as before.
+    /// <para>
+    /// <b>A tab's navigation can say <c>empty</c> where <c>document</c> is meant.</b> Once a
+    /// service worker of the opened page answers for its address, Chromium sends what the worker
+    /// passes on as <c>same-site</c>, <c>navigate</c> and <c>empty</c>, so the trace viewer's
+    /// second opening was refused until 2026-12-26. A frame's navigation passed on that way
+    /// reads the same, and what keeps it out of another origin's page is the answer's own
+    /// <c>X-Frame-Options</c> and <c>frame-ancestors</c>
+    /// ([kb](../../../kb/playwright/tools-and-artifacts.md#the-viewers-own-files-and-one-file-route-replay-a-trace-named-as-json----measured-2026-12-25)).
+    /// </para>
     /// </remarks>
     public bool OpensFromAnotherPort { get; init; }
 
@@ -223,7 +235,7 @@ internal sealed class PageGate
 
         if (request.FetchSite.Count > 1
             || (site is not null && site is not ("same-origin" or "none")
-                && !(OpensFromAnotherPort && !post && site is "same-site" && Single(request.FetchDest) is "document")))
+                && !(OpensFromAnotherPort && !post && site is "same-site" && OpensATab(request))))
         {
             return PageRefusal.FetchSite;
         }
@@ -255,6 +267,10 @@ internal sealed class PageGate
 
         return PageRefusal.None;
     }
+
+    /// <summary>Whether a request is a tab's own navigation, sent by the browser or passed on by the opened page's service worker.</summary>
+    private static bool OpensATab(PageRequest request) =>
+        Single(request.FetchDest) is "document" || (Single(request.FetchDest) is "empty" && Single(request.FetchMode) is "navigate");
 
     /// <summary>
     /// The route an admitted target names: what follows <c>/&lt;token&gt;/</c>, or for a

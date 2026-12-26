@@ -271,6 +271,7 @@ internal sealed partial class PageListener : IAsyncDisposable
         {
             Cookie = Values(request.Headers.Cookie),
             FetchDest = Values(request.Headers["Sec-Fetch-Dest"]),
+            FetchMode = Values(request.Headers["Sec-Fetch-Mode"]),
         };
     }
 
