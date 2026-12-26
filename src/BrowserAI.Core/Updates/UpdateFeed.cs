@@ -36,9 +36,19 @@ namespace BrowserAI.Updates;
 /// <para>
 /// <b>A 404 is catchable but is not by itself a misconfiguration signal.</b>
 /// 1.2.0 throws <c>HttpRequestException ... 404</c> instead of failing silently --
-/// but a legitimately empty channel returns the same 404, so nothing here
-/// alarms on one. That discrimination needs a second signal and is not
-/// attempted.
+/// but a legitimately empty channel returns the same 404, with the same message at
+/// 1.2.161, so the answer cannot tell the two apart. ⚠️ <i>Corrected 2026-12-26
+/// (previously "so nothing here alarms on one. That discrimination needs a second
+/// signal and is not attempted", which was true of this type and not of the
+/// product)</i>: <see cref="BackgroundUpdates"/> writes the Warning <i>The update check
+/// failed</i>, event 64, for either, at every check, and does nothing else about it: no
+/// toast, and the next check at its time, held by
+/// <c>BackgroundUpdatesTests.AFeedThatThrowsCostsThatPassAndTheNextCheckRunsAtItsTime</c>.
+/// <b>It stays a Warning, every time</b>, the build's choice, for his review: a page says
+/// when the last check began and not that it failed, so that line is the only sign that
+/// an install's updates have stopped, and the channel an install follows has had a release
+/// on it since 2026-08-17, so a 404 there is a wrong address or a release without its
+/// manifest and not an empty channel.
 /// </para>
 /// </remarks>
 internal sealed class UpdateFeed
