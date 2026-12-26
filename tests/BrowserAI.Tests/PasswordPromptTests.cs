@@ -96,7 +96,9 @@ internal sealed class PasswordPromptTests
         // ⚠️ THE CONTROL'S CONFIGURATION IS ASSERTED, not assumed. A control
         // that quietly kept the switches would show no window either, and the
         // pass would then be the two arms agreeing about nothing.
-        await Assert.That(await ArgumentsOfAsync(product)).IsEquivalentTo(BrowserConfiguration.ChromiumArguments);
+        // The session's language comes after BrowserAI's own switches since 2026-12-26.
+        await Assert.That(await ArgumentsOfAsync(product))
+            .IsEquivalentTo([.. BrowserConfiguration.ChromiumArguments, BrowserConfiguration.AcceptLanguageSwitch + BrowserConfiguration.HostLocale]);
         await Assert.That(await ArgumentsOfAsync(control)).DoesNotContain("--enable-automation");
 
         // ⚠️ THE BROWSER IS UP BEFORE ANYTHING IS COUNTED. A child answers
