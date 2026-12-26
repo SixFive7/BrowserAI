@@ -3102,7 +3102,7 @@ browsers.
 | BrowserAI, the background | Normal / Normal | Below Normal / Normal |
 | BrowserAI, each client's server | Normal / Normal | Below Normal / Normal |
 | Node with Playwright | Normal / Normal | Below Normal / Low |
-| The console host of each Node | Normal / Normal | Below Normal; its disk priority is what Node had at that moment, Low or Normal |
+| The console host of each Node | Normal / Normal | Below Normal / Low. It takes what Node has when Windows makes it, so one made before the launch has returned could have Normal |
 | Chromium: the browser | Normal / Normal | Below Normal / Low |
 | Chromium: the GPU process | **Above Normal** / Normal | Below Normal / Low |
 | Chromium: the renderers | Normal / Normal | Below Normal / Low |

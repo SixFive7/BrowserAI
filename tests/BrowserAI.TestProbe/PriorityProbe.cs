@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -172,10 +173,44 @@ internal static partial class PriorityProbe
     public static Task<int> TellAsync(string reportPath) => ReportAsync(reportPath, Own().ToString());
 
     /// <summary>
-    /// Waits until the arm has read its level from outside, then asks for higher classes, one
-    /// after the other, and writes what it had after each.
+    /// From Normal in both, starts <see cref="RaiseAsync"/> in a job through the product's
+    /// launcher, and writes the levels that child had once the launch had returned and what it
+    /// said.
     /// </summary>
-    /// <param name="reportPath">Where it goes; the same path with <c>.go</c> behind it is the arm's word that it has read.</param>
+    /// <remarks>
+    /// <b>From Normal</b>, so that a child at Low disk priority has it from the launcher. What
+    /// a test host that runs low itself starts would inherit it.
+    /// </remarks>
+    /// <param name="inTheProductsJob">Whether the job is the product's, or one without the limit.</param>
+    /// <param name="reportPath">Where it goes.</param>
+    /// <returns>Zero.</returns>
+    public static async Task<int> RaiseInAJobAsync(bool inTheProductsJob, string reportPath)
+    {
+        BecomeNormal();
+
+        var said = reportPath + ".said";
+        var environment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string)entry.Value!, StringComparer.OrdinalIgnoreCase);
+
+        using var job = inTheProductsJob ? JobObject.CreateKillOnCloseAtLowPriority(logger: null) : JobObject.CreateKillOnClose();
+        using var child = await JobLauncher.Start(job, Environment.ProcessPath!, ["raise-priority", said], Path.GetDirectoryName(reportPath)!, environment);
+
+        var started = Read(child.Id);
+
+        await File.WriteAllTextAsync(said + ".go", "read");
+
+        while (!File.Exists(said) && !child.HasExited)
+        {
+            await Task.Delay(25);
+        }
+
+        return await ReportAsync(reportPath, $"started at {started}, {(File.Exists(said) ? await File.ReadAllTextAsync(said) : "and said nothing")}");
+    }
+
+    /// <summary>
+    /// Waits until its level was read from outside, then asks for higher classes, one after the
+    /// other, and writes what it had after each.
+    /// </summary>
+    /// <param name="reportPath">Where it goes; the same path with <c>.go</c> behind it says that its level was read.</param>
     /// <returns>Zero.</returns>
     public static async Task<int> RaiseAsync(string reportPath)
     {

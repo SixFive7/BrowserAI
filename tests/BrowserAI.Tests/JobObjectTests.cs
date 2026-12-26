@@ -56,7 +56,9 @@ internal sealed partial class JobObjectTests
     /// <b>The refusal is Windows' own</b>: it asks for <c>SeIncreaseBasePriorityPrivilege</c>
     /// before it sets a limit of High, error 1314, measured 2026-12-26 for an ordinary process
     /// and for an elevated one, whose token holds the privilege switched off. A test host that
-    /// had switched it on would be given the limit, and this arm would go red there.
+    /// had switched it on would be given the limit, and this arm would go red there. The second
+    /// refusal, with another number, is of a flag Windows does not have, asked for beside the
+    /// limit.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -75,6 +77,11 @@ internal sealed partial class JobObjectTests
         await Assert.That(refused.LimitFlags).IsEqualTo(OnlyKillOnJobClose);
         await Assert.That(string.Join(" | ", logs.Records.Select(record => $"{record.Level} {record.EventId.Id} {record.Message}"))).IsEqualTo(
             "Warning 7401 Windows refused to hold what BrowserAI starts at low processor priority (error 1314), so a browser's process that raises its own priority keeps it.");
+
+        using var refusedOtherwise = JobObject.CreateKillOnCloseHeldAt(PriorityProbe.BelowNormal, logger, alsoAskedFor: 0x80000000);
+
+        await Assert.That(refusedOtherwise.LimitFlags).IsEqualTo(OnlyKillOnJobClose);
+        await Assert.That(logs.Records[^1].Message).Contains("(error 87)");
     }
 
     /// <summary>

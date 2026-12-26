@@ -163,13 +163,14 @@ internal sealed partial class JobObject : IDisposable
     /// </remarks>
     /// <param name="priorityClass">The class, as <c>SetPriorityClass</c> takes it.</param>
     /// <param name="logger">Where a refusal is said.</param>
+    /// <param name="alsoAskedFor">Flags asked for beside the limit: the suite's seam, for a refusal with a number of its choosing.</param>
     /// <returns>The job.</returns>
     /// <exception cref="Win32Exception">Windows refused to create it, or to have it end its members.</exception>
-    internal static JobObject CreateKillOnCloseHeldAt(uint priorityClass, ILogger? logger)
+    internal static JobObject CreateKillOnCloseHeldAt(uint priorityClass, ILogger? logger, uint alsoAskedFor = 0)
     {
         try
         {
-            return Create(KillOnJobClose | LimitPriorityClass, priorityClass, lowersTheDisk: true, logger);
+            return Create(KillOnJobClose | LimitPriorityClass | alsoAskedFor, priorityClass, lowersTheDisk: true, logger);
         }
         catch (Win32Exception refusal)
         {

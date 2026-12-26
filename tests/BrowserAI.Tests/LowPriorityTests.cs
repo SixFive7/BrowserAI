@@ -148,7 +148,9 @@ internal sealed class LowPriorityTests
     /// <remarks>
     /// <para>
     /// <b>The second job is the control</b>: the same probe in a job without the limit gets
-    /// what it asks for, so the first answer is the job's doing and not the probe's.
+    /// what it asks for, so the first answer is the job's doing and not the probe's. Both are
+    /// started by a process at Normal in both, so the Low disk priority is the launcher's doing
+    /// and not inherited.
     /// </para>
     /// <para>
     /// <b>The level is read from outside once the launch has returned</b>, because the launcher
@@ -160,25 +162,12 @@ internal sealed class LowPriorityTests
     public async Task AProcessInTheProductsJobCannotRaiseItself()
     {
         using var scratch = await ScratchDirectory.CreateAsync("priority-raise");
-        using var held = JobObject.CreateKillOnCloseAtLowPriority(logger: null);
-        using var free = JobObject.CreateKillOnClose();
+        using var job = JobObject.CreateKillOnClose();
 
-        await Assert.That(await raisedAsync(held, scratch.Path))
+        await Assert.That(await ProbeSaysAsync(job, scratch.Path, "raise-in-the-products-job"))
             .IsEqualTo("started at BelowNormal/Low, AboveNormal answered True BelowNormal, Normal answered True BelowNormal");
-        await Assert.That(await raisedAsync(free, scratch.Path))
-            .EndsWith("AboveNormal answered True AboveNormal, Normal answered True Normal");
-
-        static async Task<string> raisedAsync(JobObject job, string directory)
-        {
-            var report = Path.Combine(directory, $"raise-{Guid.NewGuid():N}.txt");
-
-            using var probe = await JobLauncher.Start(job, Probe, ["raise-priority", report], directory, PublishedSlice.InheritedEnvironment());
-
-            var started = PriorityProbe.Read(probe.Id);
-            await File.WriteAllTextAsync(report + ".go", "read");
-
-            return $"started at {started}, {await SaidAsync(probe, report)}";
-        }
+        await Assert.That(await ProbeSaysAsync(job, scratch.Path, "raise-in-a-free-job"))
+            .IsEqualTo("started at Normal/Normal, AboveNormal answered True AboveNormal, Normal answered True Normal");
     }
 
     /// <summary>

@@ -396,7 +396,6 @@ more* link to its detail; nothing else depends on it.
   and stops an hour after the last request; the link opens them again. While an agent is still
   recording, following the link again shows what has come in since. A trace that was deleted or
   renamed since the page listed it answers with a sentence that says so.
-
 - ✨ **The conversations page now says when each browser session was last used.**
   **Last used** stands in a session's panel and, in the list, under the fold that names it: the
   time of the last call that named the session or, for one with a window, of the last key or click in it.
@@ -457,7 +456,8 @@ more* link to its detail; nothing else depends on it.
   page as soon as the answer comes. After 10 seconds a box says that BrowserAI has not answered
   yet, and what happens if it never does. Only a background that stays silent for the whole 150
   seconds is restarted. If no page opens after that box, a last one says so and names the log.
-  A start made while BrowserAI is being updated now waits for the update.
+  And a start made while BrowserAI is being updated no longer starts it in the middle of the
+  update.
 
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which
