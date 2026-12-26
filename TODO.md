@@ -107,7 +107,8 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [the hazard index](HAZARDS.md#hazard-index) and is what Q319 b held a
       release for. **What is left**: whether Chromium closes the tab a real Start
       Menu click opened, once a newer one replaces it, which no run here can
-      open; and the trace viewer link on the sessions page (Q317 c). *Corrected
+      open. *Corrected 2026-12-26 (previously also "and the trace viewer link on
+      the sessions page (Q317 c)"), when the link was built.* *Corrected
       2026-12-25 (previously also "a look at the folder picker's focus on the
       real desktop"), when the picker went with the setup in one project,
       [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).* *Added 2026-10-04:
@@ -124,6 +125,30 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       and in Firefox, and
       [the kb](kb/playwright/tools-and-artifacts.md) says what was measured
       first.*
+      ⚠️ **The one check left, prepared 2026-12-26: three clicks by a person.** The
+      page asks to close and says a sentence when the browser refuses, and
+      `v2.0.0` does the same, so an installed 2.0.0 can answer it. In Firefox a
+      replaced tab closed both ways the suite opens one
+      ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03)).
+      1. *Before*: Chrome, Edge or another Chromium browser is Windows' default
+         browser, and no BrowserAI tab is open.
+      2. *First click*: open **BrowserAI** from the Start Menu, and touch nothing
+         in the tab.
+      3. *Second click*: open **BrowserAI** from the Start Menu again. **One
+         BrowserAI tab left** means Chromium closes the tab a real start opened.
+         **Two tabs**, the older one saying *A newer BrowserAI tab replaced this
+         one, and this one has stopped. You can close it.*, means it refuses,
+         which Q337 a accepts. No code changes either way.
+      4. *Third click*: in the newest tab open one card, such as the
+         conversations, then open **BrowserAI** from the Start Menu once more.
+         The tab whose card was opened is expected to stay, with that sentence.
+         If the maintainer wants that tab to close as well, the page's own links
+         would have to replace the tab's history entry (`location.replace`) and
+         not add one, which takes away the browser's Back button on BrowserAI's
+         page: a choice for him, and the only change the check can lead to.
+
+      What a browser without a window can say beforehand is
+      [`docs/probes/2026-12-25-replaced-tab`](docs/probes/2026-12-25-replaced-tab/README.md).
 - [x] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
       way a Start Menu click does, through the COM activator of the toast's
       design. **What to do:** build it after the tab, against
