@@ -244,6 +244,19 @@ exact `Origin`, `Sec-Fetch-Site: same-origin` and `Content-Type: application/jso
 - **A tab the shell opens for a person's start was not measured**: the suite
   cannot open one. Whether Chromium closes the tab a real start opened is for a
   person's own browser to show.
+- *Added 2026-12-26 by addition.* `[FLOATS]` **Chromium closes a tab that an address on
+  its own command line opened when the page in it calls `window.close()`, and keeps
+  it once a link in that page was followed.** Read headless in Chrome for Testing
+  160.0.8195.19 (`chromium-1259`) and 155.0.8059.12 (`chromium-1247`), six rounds
+  in each with a new profile a round: left alone, the tab's `history.length` read 1
+  and it closed in three of three; after one of its links was followed it read 2,
+  and the tab stayed and ran on in three of three. The page was opened through a
+  redirect as BrowserAI's is, and told of its replacement by an event. Windows hands
+  a person's start to a browser as an address on a command line, so this is the
+  nearest a browser without a window comes to that tab. **Not shown**: a start
+  handed to a browser that is already up, since a second headless start on the
+  same profile opened nothing in the first in five of five rounds. Rig:
+  [`docs/probes/2026-12-25-replaced-tab`](../../docs/probes/2026-12-25-replaced-tab/README.md).
 - *Added 2026-10-12 by addition, measured by the same arm since the maintainer's
   74 a.* **Both engines follow the swap**: a tab opened by the address with the
   token shows the address without it, `document.cookie` holds no token, because

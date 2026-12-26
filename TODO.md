@@ -147,8 +147,13 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
          not add one, which takes away the browser's Back button on BrowserAI's
          page: a choice for him, and the only change the check can lead to.
 
-      What a browser without a window can say beforehand is
-      [`docs/probes/2026-12-25-replaced-tab`](docs/probes/2026-12-25-replaced-tab/README.md).
+      *Read beforehand on 2026-12-26, without a window, in both provisioned
+      Chromiums*: a tab that the browser's own command line opened closed in all
+      six rounds that left it alone, and stayed in all six that had followed one
+      of its links ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
+      [rig](docs/probes/2026-12-25-replaced-tab/README.md)). So one tab after the
+      second click and two after the third are what is expected. What only the
+      clicks show is a tab that a start hands to a browser already running.
 - [x] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
       way a Start Menu click does, through the COM activator of the toast's
       design. **What to do:** build it after the tab, against
