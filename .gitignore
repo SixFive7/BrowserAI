@@ -479,8 +479,8 @@ FodyWeavers.xsd
 # !! RE-SYNCED 2026-12-25, which ends that item. Corrected that day (previously
 # "Everything above this line is github/gitignore's VisualStudio.gitignore as of
 # 2026-04-17"): this half is upstream's file at its HEAD 2dd7806f of 2026-12-11
-# (blob bbcb2d2, last touched by commit 90e1bba3), which the six moves above are
-# all of, but for the anchoring the next paragraph describes. With it the
+# (blob bbcb2d2, last touched by commit 90e1bba3), but for the anchoring the next
+# paragraph describes. The six moves above are all that had changed. With them the
 # commented *.snk lines and the second *.ncb and *.aps block went, and *_i.h and
 # *.msixbundle came. `git check-ignore -v` over every tracked file under `src/`
 # and `tests/` named none that day, and with the anchor dropped it named a path

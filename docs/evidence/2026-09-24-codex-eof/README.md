@@ -6,7 +6,8 @@
 **What this is.** Four runs of a real `codex app-server`, **codex-cli
 0.155.0-alpha.9.2** on Windows 10.0.26200, with the published BrowserAI server
 registered through `codex mcp add` in a scratch `CODEX_HOME`: one `browserai_list`,
-then the app-server's stdin is ended and nothing is killed for ten seconds. Taken
+then the app-server's stdin is ended. In the three timed rounds nothing is killed for
+ten seconds; the driver of the first run ended two seconds after its last step. Taken
 2026-09-24 between 08:32Z and 08:35Z. The entry it carries was written that day and
 these logs stayed out of the tree; they were filed on 2026-12-25, unchanged but for
 the cuts below.

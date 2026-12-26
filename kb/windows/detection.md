@@ -1217,11 +1217,13 @@ consequence for a launch flag is measured in
 
 ## A window on a desktop nobody sees is drawn in full, and a task dialog too tall for its screen scrolls its buttons away -- measured 2026-09-25
 
-**Drawing.** BrowserAI's configuration window, a task dialog, was started 25 times on a
+**Drawing.** Taken with BrowserAI 1.1.1-alpha.0.127. No file of the batch names the Windows
+build; the Firefox batch of the same night ran on Windows 11 Pro 26200. BrowserAI's
+configuration window, a task dialog, was started 26 times, in 25 states, on a
 private desktop, one made with `CreateDesktopW` and never switched to, and drawn there with
-`PrintWindow` and `PW_RENDERFULLCONTENT` from a thread attached to that desktop. **All 27
+`PrintWindow` and `PW_RENDERFULLCONTENT` from a thread attached to that desktop. **All 28
 pictures came out whole at the first try**, two folder pickers among them, with nothing on
-the person's screen, and no desktop was left behind after any of the 46 runs of the pass.
+the person's screen, and no desktop was left behind after any of the 48 runs of the pass.
 Buttons answered to posted messages: `TDM_CLICK_BUTTON` for the dialog, `IDCANCEL` for a
 picker. The dialog's DPI read 96, its monitor's, in each of the 17 runs that asked; no other
 scale was drawn. `[MACHINE]`
