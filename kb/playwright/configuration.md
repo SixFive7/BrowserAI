@@ -1102,6 +1102,25 @@ explicitly, and why the round-trip test asserts both.
 > 2026-09-24. Row 152's staleness mark is cleared. The arms:
 > [the batch](../../docs/evidence/2026-10-04-lifetime/README.md).
 
+> ✅ *Verified 2026-12-26 for both halves @ Chrome for Testing 160.0.8195.19
+> (`chromium-1259`), `@playwright/mcp` 0.0.88, on a desktop that was never on the
+> screen.* Through the product's own funnel, with a window and without, the
+> switch changed nothing a page or a server can see: 43 of 43 properties and 13 of
+> 14 headers identical with and without it, the fourteenth `host` with its
+> ephemeral port, and `navigator.webdriver` `false` in all four arms. Through raw
+> `playwright-core`, with a window, `webdriver` is `true` without
+> `--disable-blink-features=AutomationControlled` and `false` with it, and it is
+> the only one of the 43 that moves. Against the arms of 2026-10-04 at chromium
+> 1247 only the four properties and two headers that carry the version differ, and
+> `host`. **A wider page reads the same**: of about 210 readings, the TLS hello and
+> the order of the request headers among them, none moved when the switch was taken
+> out of the payload's child, but the frame counts and one elapsed time, which
+> vary by themselves. The two `direct` arms reported nothing again, and
+> [the parity measurement](../chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)
+> shows why: on this machine a Chrome for Testing started plainly in a new profile
+> loads no page at its first start. The arms:
+> [the batch](../../docs/evidence/2026-12-25-browser-parity/README.md).
+
 ### The Google arms, and what they did not establish
 
 **Eight arms, interleaved, from one residential address**: the product funnel with

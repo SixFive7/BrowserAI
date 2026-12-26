@@ -272,7 +272,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       ✅ **Done, read 2026-11-17**: `dotnet tool list -g` reads `vpk` 1.2.161, the
       library's version, and the gate of that day packed its test installer with it. The scratch copy
       is still under `.work/rv-scratch/`, which is untracked and outside every build.
-- [ ] **Re-take the headed half of row 152**, the one part of the rows the 0.0.83
+- [x] **Re-take the headed half of row 152**, the one part of the rows the 0.0.83
       roll left `[STALE]` in [the re-verification index](kb/re-verification.md)
       that is still owed: what `--enable-automation` changes that a page or a
       server can see, through the product funnel with a window. It puts a browser
@@ -281,6 +281,16 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       122, 127's window time, 140, 141, 152 and 163 to 166"):* every other row is
       re-taken, and rows 5 and 66 are stamped with it, from
       [`docs/evidence/2026-10-03-reverify-0.0.83`](docs/evidence/2026-10-03-reverify-0.0.83/README.md).
+      ✅ **Done, on 2026-10-04 and again on 2026-12-26.** The headed half was taken on
+      2026-10-04 at chromium 1247, on a desktop that was never on the screen, the
+      maintainer's Q382 b, and this box was left open; it showed the page what the visible
+      desktop had shown it on 2026-09-24
+      ([evidence](docs/evidence/2026-10-04-lifetime/README.md)). Taken once more at chromium
+      1259 and `@playwright/mcp` 0.0.88, with a window and without: with and without the switch
+      43 of 43 properties and 13 of 14 headers are identical, the fourteenth the ephemeral port
+      ([row 152](kb/re-verification.md),
+      [evidence](docs/evidence/2026-12-25-browser-parity/README.md)). So it needs nobody at the
+      desk.
 - [x] **Re-sync the upstream half of `.gitignore`, the part copied from github/gitignore's
       `VisualStudio.gitignore`.** Added 2026-11-17 by the maintainer's 175 a, in his words
       verbatim: *"175 a"*, which asked for this item and left the re-sync itself for later
