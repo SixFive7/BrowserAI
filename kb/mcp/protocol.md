@@ -850,6 +850,12 @@ The two other apps are done all the same, and the first run after the file was l
 **DeepSeek Harness has no setting for asking**: under `--tool-approval unset` it reads `approve`, with
 the advice `settings-not-set` and exit code 0.
 
+**A second preview the same day, `1.0.0-alpha.0.98`** (3,995,648 bytes, SHA-256
+`5717a82df6050c0e468b0231ca3322bd5729f754fdcf232dd864ad9c6d7df096`), rewrote the text of the errors and
+advices and changed no key, action, code or exit code. The same runs, once each, gave the same answers:
+`register` over the entries of 2.0.0 in 1,827 ms, the next in 978, `status` in 286 to 1,033,
+`unregister` in 2,037 and again in 638, and exit code 6 with Claude Code's `settings.json` held open.
+
 **Not established:** the released 1.0.0; a machine under load, for which
 [the times with 0.4.0](#with-registerai-040-on-a-busy-machine----measured-2026-12-25) are the nearest;
 and an app that does not keep what was written, which none of the three did.

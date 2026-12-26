@@ -3354,7 +3354,11 @@ session files are the first Chromium's, stamped 16:38:50 and 16:38:52Z, and thre
 only ones written to after the second background had started, at 16:39:20 to 16:39:26Z. At 16:55:10Z
 each of the 38 opened exclusively. **Not established**: which process had them open, and until when.
 The suite waits for every process of a background it ends since, and each run's coverage block says in
-its `ended trees` row how long the slowest took.
+its `ended trees` row how long the slowest took. **A background's 21 processes, a Chromium and a Firefox
+at work among them, took 3.73 s to go in the PowerShell half of the two full runs of 2026-12-26 at
+`74b6d805` and 17.46 s in the Git Bash half**, a `chrome.exe` the last both times, and 0.25 s in a
+filtered run of a few classes. All of them ran at low priority. How long the same end takes at Normal in a full
+run was not measured.
 
 ### How to re-establish it
 
