@@ -78,7 +78,81 @@ internal sealed partial class ReVerificationIndexTests
 
         await Assert.That(emptied.Count).IsEqualTo(1);
         await Assert.That(emptied[0]).Contains("names neither a test nor manual");
+
+        // The word is a claim too, so inside the clause it is what the row used
+        // to say: such a row is judged by the test it names now. A name with a
+        // bracket is a log event, which no type or member can be called.
+        var formerlyManual = Offenders([("9", "`GoneTests.Vanished`, *previously \"manual: nothing reads it\"*", "")]);
+        var logEvent = Offenders([("9", "`ReVerificationIndexTests` reads `Startup[9]`", "")]);
+
+        await Assert.That(formerlyManual.Count).IsEqualTo(1);
+        await Assert.That(string.Join(Environment.NewLine, logEvent)).IsEmpty();
+
+        // A test named anywhere in a row is a claim that it is there, in a manual
+        // row as much as in one a test answers.
+        var besideManual = Offenders([("9", "*manual*; the rest is held", "run `GoneTests.Vanished`, then `GoneTests`, and read `extension.js`")]);
+        var besideManualFormerly = Offenders([("9", "*manual*", "`ReVerificationIndexTests` *(previously \"`GoneTests.Vanished`\")*")]);
+
+        await Assert.That(besideManual.Count).IsEqualTo(2);
+        await Assert.That(string.Join(Environment.NewLine, besideManualFormerly)).IsEmpty();
     }
+
+    /// <summary>
+    /// A numbered line of the index that does not split into five cells is a red
+    /// build and not a row nobody reads.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="RowsAsync"/> skips a line with any other count, so a row written
+    /// without one of its cells, or with a pipe inside one, left every gate over
+    /// this table at once, the one that asks for its answer included.
+    /// <c>HazardIndexTests.EveryLineOfTheTableSplitsIntoTheFieldsTheParserReads</c>
+    /// is the same guard on the other table. <b>Written on 2026-12-26</b>, after a
+    /// new row had arrived with its last two cells written as one.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryNumberedLineOfTheIndexSplitsIntoItsFiveCells()
+    {
+        var lines = await File.ReadAllLinesAsync(IndexPath);
+
+        await Assert.That(string.Join(Environment.NewLine, UnreadableRows(lines))).IsEmpty();
+
+        // Both ways of losing a row, and a line that is one.
+        var controls = UnreadableRows(["| 1 | a | b | c | d |", "| 2 | a | b | c |", "| 3b | a `x | y` | b | c | d |", "| What | a |"]);
+
+        await Assert.That(controls.Count).IsEqualTo(2);
+        await Assert.That(controls[0]).StartsWith("row 2: 4 cells and not 5");
+        await Assert.That(controls[1]).StartsWith("row 3b: 6 cells and not 5");
+    }
+
+    /// <summary>The numbered lines the parser passes over.</summary>
+    /// <param name="lines">The index's lines.</param>
+    /// <returns>One line per row, with the number of cells it has.</returns>
+    private static List<string> UnreadableRows(IEnumerable<string> lines) =>
+    [
+        .. from line in lines
+           let cells = line.Split('|', StringSplitOptions.None)
+           where line.StartsWith('|', StringComparison.Ordinal) && cells.Length != 7 && RowNumber().IsMatch(cells[1].Trim())
+           select $"row {cells[1].Trim()}: {(cells.Length - 2).ToString(CultureInfo.InvariantCulture)} cells and not 5, so no gate over this table reads it",
+    ];
+
+    /// <summary>
+    /// Whether a row leaves something to a person: its <c>Automated by</c> cell
+    /// says <i>manual</i>, outside every <c>previously "..."</c> clause.
+    /// </summary>
+    /// <remarks>
+    /// <b>One definition, asked by both gates.</b> <see cref="Offenders"/> passes
+    /// such a row without a test, and <c>UpstreamReviewTests</c> requires an
+    /// answer for it by name in <c>upstream-review.json</c>. A row a test holds
+    /// in part says which half is manual, and that half is what is answered.
+    /// Until 2026-12-26 the word counted inside the clause as well, so a row
+    /// corrected from <i>manual</i> to a test had that test's name read by
+    /// nothing.
+    /// </remarks>
+    /// <param name="automatedBy">The row's <c>Automated by</c> cell.</param>
+    /// <returns>Whether a person has to answer it.</returns>
+    internal static bool IsManual(string automatedBy) =>
+        CorrectionClause.Strip(automatedBy).Contains("manual", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The whole per-row judgement, so the controls can drive both directions
@@ -95,6 +169,14 @@ internal sealed partial class ReVerificationIndexTests
     /// which is a document bent around a test. Both now read as corrections, and
     /// the clause has [one definition](Harness/CorrectionClause.cs) that both
     /// gates ask.
+    /// <para>
+    /// <b>A test named in any cell has to exist, and that includes a manual row's.</b>
+    /// Until 2026-12-26 a row that said <i>manual</i> was passed over whole, and six
+    /// such rows named a test that had been renamed, deleted or never written, one of them
+    /// as the way to check the row. Only a name that ends in <c>Tests</c>, alone or
+    /// with a member, is read there, because those cells name other things in
+    /// backticks as well.
+    /// </para>
     /// </remarks>
     /// <param name="rows">The rows to judge.</param>
     /// <returns>One complaint per row that names nothing, or names something gone.</returns>
@@ -102,16 +184,24 @@ internal sealed partial class ReVerificationIndexTests
     {
         var offenders = new List<string>();
 
-        foreach (var (number, automatedBy, _) in rows)
+        foreach (var (number, automatedBy, content) in rows)
         {
-            if (automatedBy.Contains("manual", StringComparison.OrdinalIgnoreCase))
+            offenders.AddRange(Backticked().Matches(CorrectionClause.Strip(content))
+                .Select(match => match.Groups[1].Value)
+                .Where(name => TestName().IsMatch(name) && !Exists(name))
+                .Select(name => $"row {number}: '{name}' does not exist"));
+
+            if (IsManual(automatedBy))
             {
                 continue;
             }
 
             var claims = CorrectionClause.Strip(automatedBy);
 
-            var named = Backticked().Matches(claims).Select(match => match.Groups[1].Value).ToList();
+            var named = Backticked().Matches(claims)
+                .Select(match => match.Groups[1].Value)
+                .Where(name => !name.Contains('[', StringComparison.Ordinal))
+                .ToList();
             if (named.Count == 0)
             {
                 offenders.Add($"row {number}: '{automatedBy}' names neither a test nor manual");
@@ -123,7 +213,7 @@ internal sealed partial class ReVerificationIndexTests
                 .Select(name => $"row {number}: '{name}' does not exist"));
         }
 
-        return offenders;
+        return [.. offenders.Distinct(StringComparer.Ordinal)];
     }
 
     [Test]
@@ -348,6 +438,9 @@ internal sealed partial class ReVerificationIndexTests
 
     [GeneratedRegex(@"`([^`]+)`")]
     private static partial Regex Backticked();
+
+    [GeneratedRegex(@"^\w+Tests(\.\w+)?$")]
+    private static partial Regex TestName();
 
     [GeneratedRegex(@"\[FLOATS\]")]
     private static partial Regex Floats();

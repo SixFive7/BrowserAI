@@ -949,7 +949,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       lower one**. Two of the three found exactly that whenever they did follow a
       chain to its end.
 
-- [ ] **Make the marker entry answer every MANUAL re-verification row by name.**
+- [x] **Make the marker entry answer every MANUAL re-verification row by name.**
       [The gate](TESTING.md#what-the-marker-records) requires each
       [`upstream-review.json`](upstream-review.json) entry to gain two fields.
       **`snapshots` is built as of 2026-09-23** and this item is the other one.
@@ -981,6 +981,22 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       The test is the easy half and is written in outline already -- the same
       both-directions shape as the snapshots arm, over
       [the manual rows](kb/re-verification.md) instead of over four files.
+
+      **Done 2026-12-26.** The full manual pass was run on 2026-12-25 and
+      2026-12-26, and `reverification` in
+      [`upstream-review.json`](upstream-review.json) answers 181 manual rows by
+      name, nine of which the same round added: 179 run, four of them taken on to
+      the version reviewed by one proof, and 2 not reached, 115 and 218, each with
+      what it needs. *Corrected that day (previously "around forty answers per
+      entry"): the number was never counted. The word* manual *stood in 167 of the
+      244 rows; ten more rows left a half to a person without saying so and say it
+      now, and five that say it are a test's by now.* The answers stand in one block
+      for the file and not in each entry, because a row can rest on several
+      upstreams.
+      `UpstreamReviewTests.EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions`
+      holds them, [the procedure](UPSTREAM-REVIEW.md#the-manual-re-verification-rows)
+      says how the next bump answers them, and
+      [the evidence](docs/evidence/2026-12-25-reverify/README.md) is kept.
 
 ## Residue outside the app root
 

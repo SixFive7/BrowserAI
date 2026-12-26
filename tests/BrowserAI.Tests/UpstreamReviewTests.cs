@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace BrowserAI.Tests;
 
@@ -25,7 +26,7 @@ namespace BrowserAI.Tests;
 /// moved; this catches a version that moved whether or not its surface did.
 /// </para>
 /// </remarks>
-internal sealed class UpstreamReviewTests
+internal sealed partial class UpstreamReviewTests
 {
     /// <summary>
     /// Upstreams that are reviewed but that nothing in the build references
@@ -144,12 +145,13 @@ internal sealed class UpstreamReviewTests
     /// <para>
     /// <b>This is the <c>snapshots</c> half of what
     /// <see href="TESTING.md">the marker gate</see> specifies, and it is the half
-    /// that could be built.</b> The other half, <c>reverification</c> -- an
-    /// outcome for every manual row, by name -- is deliberately not built, and the
-    /// reason is in <c>TODO.md</c>: there are around forty manual rows, and a test
+    /// that could be built.</b> The other half, <c>reverification</c>, is built
+    /// since 2026-12-26 and held by
+    /// <see cref="EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions"/>.
+    /// <i>Corrected that day (previously "is deliberately not built, and the reason
+    /// is in <c>TODO.md</c>: there are around forty manual rows, and a test
     /// demanding an outcome for each of them today could only be satisfied by
-    /// typing forty outcomes nobody measured, which is the act
-    /// <c>UPSTREAM-REVIEW.md</c> exists to forbid.
+    /// typing forty outcomes nobody measured").</i>
     /// </para>
     /// <para>
     /// <b>The file list is asserted in BOTH directions, and that is the arm's real
@@ -218,6 +220,268 @@ internal sealed class UpstreamReviewTests
 
         await Assert.That(string.Join(Environment.NewLine, defective)).IsEmpty();
     }
+
+    /// <summary>
+    /// Every manual row of the re-verification index is answered by name, nothing
+    /// else is, and every answer holds for the versions this file says were reviewed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>This is the <c>reverification</c> half of what <c>TESTING.md</c>
+    /// specifies, built on 2026-12-26</b>, once every manual row had been run or named
+    /// as not reached. The rows are asked of
+    /// <see cref="ReVerificationIndexTests.IsManual"/>, so this gate and the index's
+    /// own cannot disagree about which rows a person answers.
+    /// </para>
+    /// <para>
+    /// <b>One block for the file and not one per upstream.</b> A row can rest on
+    /// several upstreams and has one answer; its <c>at</c> names each thing it rests
+    /// on with the version the answer was established at. A bump of one upstream
+    /// therefore turns red exactly the rows that name it, and one
+    /// <c>carried_over</c> line with one proof answers all that it did not move.
+    /// </para>
+    /// <para>
+    /// <b>A row is answered by a run or not at all, and a proof only takes that run
+    /// further.</b> There is no outcome <i>carried</i>, because the line in
+    /// <c>carried_over</c> is where a proof and the version of the run stand; an
+    /// answer that said <i>carried</i> by itself passed with neither, for a day, and
+    /// six rows had it. A row nobody reached has no run to carry.
+    /// </para>
+    /// <para>
+    /// <b>A name in <c>at</c> is a reviewed upstream or one of
+    /// <see cref="ThingsNoEntryReviews"/>.</b> The comparison is by name, so a
+    /// misspelt upstream would be compared with nothing and never go red.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>What this cannot see.</b> Whether an outcome is true. And nothing here
+    /// goes red when Windows, Claude Code, Codex or the .NET SDK moves, because no
+    /// entry of this file reviews them: the version stands in the row's <c>at</c>, and
+    /// <c>UPSTREAM-REVIEW.md</c> says when a person looks at it. Nor does it see an
+    /// upstream a row rests on and its <c>at</c> leaves out.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions()
+    {
+        var manual = (await ReVerificationIndexTests.RowsAsync())
+            .Where(row => ReVerificationIndexTests.IsManual(row.AutomatedBy))
+            .Select(row => row.Number)
+            .ToList();
+
+        // The corpus control: an index the parser no longer reads would leave
+        // nothing to answer.
+        await Assert.That(manual.Count).IsGreaterThan(100);
+
+        var reviewed = (await UpstreamsAsync()).ToDictionary(upstream => upstream.Name, upstream => upstream.Reviewed ?? string.Empty, StringComparer.Ordinal);
+
+        using var review = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(RepositoryLayout.Root.FullName, "upstream-review.json")));
+
+        await Assert.That(review.RootElement.TryGetProperty("reverification", out var block))
+            .IsTrue()
+            .Because($"{manual.Count.ToString(CultureInfo.InvariantCulture)} rows of kb/re-verification.md are manual and upstream-review.json has no 'reverification' to answer them in");
+
+        await Assert.That(string.Join(Environment.NewLine, ReverificationFaults(manual, reviewed, block))).IsEmpty();
+    }
+
+    /// <summary>One fault of each kind, and the answers beside it that carry none.</summary>
+    /// <param name="block">The doctored <c>reverification</c> block.</param>
+    /// <param name="expected">What the one fault says, or nothing where there is none.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":MISSED},"carried_over":[]}""", "")]
+    [Arguments("""{"rows":{"1":RUN,"2":RUN},"carried_over":[]}""", "row 3: manual in kb/re-verification.md and not answered")]
+    [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":MISSED,"4":RUN},"carried_over":[]}""", "row 4: answered, and not a manual row")]
+    [Arguments("""{"rows":{"1":RUN,"1":RUN,"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: answered twice")]
+    [Arguments("""{"rows":{"1":{"outcome":"fine","at":{"a":"2"},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'fine' is not an outcome")]
+    [Arguments("""{"rows":{"1":{"outcome":"run","at":{"a":"2"},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: run, with no date")]
+    [Arguments("""{"rows":{"1":RUN,"2":{"outcome":"carried","last":"2026-10-03 @ a 1","at":{"a":"2"},"says":"SAYS"},"3":MISSED},"carried_over":[]}""", "row 2: 'carried' is not an outcome")]
+    [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":{"outcome":"not reached","last":"never","at":{"a":"2"},"says":"SAYS"}},"carried_over":[]}""", "row 3: not reached, and 'needs' does not say what it takes")]
+    [Arguments("""{"rows":{"1":{"outcome":"run","date":"2026-12-25","at":{"a":"2"},"says":"held"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'says' does not say what came out")]
+    [Arguments("""{"rows":{"1":{"outcome":"run","date":"2026-12-25","at":{},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'at' names nothing it rests on")]
+    [Arguments("""{"rows":{"1":{"outcome":"run","date":"2026-12-25","at":{"a":"2","A":"2","Windows":"11"},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'A' in 'at' is no upstream this file reviews")]
+    [Arguments("""{"rows":{"1":OLD,"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: answered at a 1, and 2 is reviewed")]
+    [Arguments("""{"rows":{"1":OLD,"2":RUN,"3":MISSED},"carried_over":[{"upstream":"a","from":"1","to":"2","proof":"SAYS","rows":["1"]}]}""", "")]
+    [Arguments("""{"rows":{"1":OLD,"2":RUN,"3":MISSED},"carried_over":[{"upstream":"a","from":"1.5","to":"2","proof":"SAYS","rows":["1"]}]}""", "carried_over a 1.5 to 2: row 1 was not answered at 1.5")]
+    [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":MISSED},"carried_over":[{"upstream":"a","from":"1","to":"1.5","proof":"SAYS","rows":[]}]}""", "carried_over a 1 to 1.5: 2 is reviewed")]
+    [Arguments("""{"rows":{"1":OLD,"2":RUN,"3":MISSED},"carried_over":[{"upstream":"a","from":"1","to":"2","proof":"same","rows":["1"]}]}""", "carried_over a 1 to 2: 'proof' does not say what is the same")]
+    [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":{"outcome":"not reached","last":"never","needs":"SAYS","at":{"a":"1"},"says":"SAYS"}},"carried_over":[{"upstream":"a","from":"1","to":"2","proof":"SAYS","rows":["3"]}]}""", "carried_over a 1 to 2: row 3 was not reached")]
+    public async Task AReVerificationAnswerThatIsMissingOrIncompleteIsNamed(string block, string expected)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+
+        const string Says = "what was run and what came out of it, in a whole sentence";
+        const string Rest = "\"at\":{\"a\":\"2\"},\"says\":\"SAYS\"";
+
+        using var doctored = JsonDocument.Parse(block
+            .Replace("RUN", "{\"outcome\":\"run\",\"date\":\"2026-12-25\"," + Rest + "}", StringComparison.Ordinal)
+            .Replace("OLD", "{\"outcome\":\"run\",\"date\":\"2026-12-25\",\"at\":{\"a\":\"1\",\"Windows\":\"11\"},\"says\":\"SAYS\"}", StringComparison.Ordinal)
+            .Replace("MISSED", "{\"outcome\":\"not reached\",\"last\":\"never\",\"needs\":\"SAYS\"," + Rest + "}", StringComparison.Ordinal)
+            .Replace("SAYS", Says, StringComparison.Ordinal));
+
+        var faults = ReverificationFaults(
+            ["1", "2", "3"],
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["a"] = "2" },
+            doctored.RootElement);
+
+        await Assert.That(faults.Count).IsEqualTo(expected.Length is 0 ? 0 : 1);
+        await Assert.That(string.Concat(faults)).StartsWith(expected);
+    }
+
+    /// <summary>The whole judgement over the block, so the controls go through the same one.</summary>
+    /// <param name="manual">The numbers of the index's manual rows.</param>
+    /// <param name="reviewed">Each upstream's reviewed version.</param>
+    /// <param name="block">The <c>reverification</c> block.</param>
+    /// <returns>One line per fault.</returns>
+    private static List<string> ReverificationFaults(
+        IReadOnlyList<string> manual,
+        Dictionary<string, string> reviewed,
+        JsonElement block)
+    {
+        var faults = new List<string>();
+        var rows = block.GetProperty("rows").EnumerateObject().ToList();
+        var numbers = rows.Select(row => row.Name).ToList();
+
+        faults.AddRange(manual.Except(numbers, StringComparer.Ordinal)
+            .Select(number => $"row {number}: manual in kb/re-verification.md and not answered -- run it or say why it was not reached"));
+        faults.AddRange(numbers.Except(manual, StringComparer.Ordinal)
+            .Select(number => $"row {number}: answered, and not a manual row of kb/re-verification.md"));
+        faults.AddRange(numbers.CountBy(number => number, StringComparer.Ordinal)
+            .Where(counted => counted.Value > 1)
+            .Select(counted => $"row {counted.Key}: answered twice"));
+
+        var answeredAt = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        var notReached = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var row in rows)
+        {
+            var at = row.Value.TryGetProperty("at", out var versions)
+                ? versions.EnumerateObject().ToDictionary(thing => thing.Name, thing => thing.Value.GetString() ?? string.Empty, StringComparer.Ordinal)
+                : [];
+
+            answeredAt[row.Name] = at;
+
+            if (OutcomeFault(row.Value) is { } fault)
+            {
+                faults.Add($"row {row.Name}: {fault}");
+            }
+
+            if (TextOf(row.Value, "says").Length < 40)
+            {
+                faults.Add($"row {row.Name}: 'says' does not say what came out");
+            }
+
+            if (at.Count is 0)
+            {
+                faults.Add($"row {row.Name}: 'at' names nothing it rests on");
+            }
+
+            faults.AddRange(at.Keys
+                .Where(thing => !reviewed.ContainsKey(thing) && !ThingsNoEntryReviews.Contains(thing))
+                .Select(thing => $"row {row.Name}: '{thing}' in 'at' is no upstream this file reviews and none of the names beside them, so nothing would compare it"));
+
+            if (TextOf(row.Value, "outcome") is "not reached")
+            {
+                _ = notReached.Add(row.Name);
+            }
+        }
+
+        var carried = new HashSet<(string Row, string Upstream)>();
+
+        foreach (var line in block.GetProperty("carried_over").EnumerateArray())
+        {
+            var (upstream, from, to) = (TextOf(line, "upstream"), TextOf(line, "from"), TextOf(line, "to"));
+            var name = $"carried_over {upstream} {from} to {to}";
+
+            if (reviewed.GetValueOrDefault(upstream) is var version && version != to)
+            {
+                faults.Add($"{name}: {version ?? "no such upstream"} is reviewed");
+                continue;
+            }
+
+            if (TextOf(line, "proof").Length < 40)
+            {
+                faults.Add($"{name}: 'proof' does not say what is the same in both versions");
+            }
+
+            foreach (var number in line.GetProperty("rows").EnumerateArray().Select(row => row.GetString() ?? string.Empty))
+            {
+                // Against the version of the run itself, never the last hop: a row
+                // carried twice in small steps is a row nobody compared. And a row
+                // that was not reached has no run at the versions it names.
+                if (notReached.Contains(number))
+                {
+                    faults.Add($"{name}: row {number} was not reached, so there is no run to carry -- answer it anew");
+                }
+                else if (answeredAt.GetValueOrDefault(number)?.GetValueOrDefault(upstream) != from)
+                {
+                    faults.Add($"{name}: row {number} was not answered at {from}");
+                }
+
+                _ = carried.Add((number, upstream));
+            }
+        }
+
+        faults.AddRange(
+            from row in answeredAt
+            from thing in row.Value
+            where reviewed.TryGetValue(thing.Key, out var version)
+                && version != thing.Value
+                && !carried.Contains((row.Key, thing.Key))
+            select $"row {row.Key}: answered at {thing.Key} {thing.Value}, and {reviewed[thing.Key]} is reviewed -- run it again, or list it in carried_over with what shows that it did not move");
+
+        return faults;
+    }
+
+    /// <summary>
+    /// What a row can rest on that has no entry in this file: a bump of one turns
+    /// nothing red, so a name is added here by hand and never by a typing slip.
+    /// </summary>
+    private static readonly HashSet<string> ThingsNoEntryReviews =
+    [
+        with(StringComparer.Ordinal),
+        ".NET",
+        ".NET SDK",
+        "BannedApiAnalyzers",
+        "BrowserAI",
+        "Chromium",
+        "Claude Code",
+        "codex-cli",
+        "CsWin32",
+        "Firefox",
+        "Firefox, the installed one",
+        "Git for Windows",
+        "GitHub",
+        "ILC",
+        "Microsoft.Testing.Platform",
+        "MinVer",
+        "NuGet",
+        "PowerShell",
+        "Serilog.Sinks.Console",
+        "SQLite",
+        "TUnit",
+        "Windows",
+    ];
+
+    private static string? OutcomeFault(JsonElement answer) => TextOf(answer, "outcome") switch
+    {
+        "run" => DateOnly.TryParseExact(TextOf(answer, "date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            ? null
+            : "run, with no date",
+        "not reached" => TextOf(answer, "needs").Length < 20
+            ? "not reached, and 'needs' does not say what it takes"
+            : IsoDate().IsMatch(TextOf(answer, "last")) || TextOf(answer, "last") is "never"
+                ? null
+                : "not reached, and 'last' says neither when it was last run nor 'never'",
+        var other => $"'{other}' is not an outcome: run or not reached",
+    };
+
+    private static string TextOf(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) ? value.GetString() ?? string.Empty : string.Empty;
+
+    [GeneratedRegex(@"\b\d{4}-\d{2}-\d{2}\b")]
+    private static partial Regex IsoDate();
 
     /// <summary>Each entry's per-snapshot adjudications.</summary>
     /// <returns>One pair per upstream, naming the snapshot and its verdict.</returns>

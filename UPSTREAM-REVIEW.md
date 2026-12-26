@@ -35,7 +35,7 @@ Read these, in this order. The first two carry most of the value.
 | For `ModelContextProtocol`: `Directory.Packages.props` | Whether the SDK changed *its own* test framework. `Verified 2026-08-14 @ 2.2.0`: `xunit.v3`. We are on TUnit deliberately, and a move upstream is worth knowing about |
 | **[`kb/`](kb/README.md) → [Re-verification index](kb/re-verification.md)** | **Measured facts this project depends on that a bump can silently invalidate.** Work the table top-down; the first three each falsify a design decision if they move. Each row links to the article that established it. This is the half of the review that catches "upstream did not change its surface, it changed its behaviour" |
 
-**One specific thing to watch in the `playwright-core` diff.** Upstream passes `["chrome-win"]` to the `winldd` dependency check while Chromium extracts to `chrome-win64`, so for Chromium the check is a **permanent no-op**. `Verified 2026-08-15 @ playwright-core 1.63.0-alpha-2026-08-05`. If that one-character mismatch is ever fixed, Chromium starts validating its binaries **on every cold start**, cached for 30 days -- Firefox's measured figures for the same check are 39 binaries and +329 ms, and Chromium's own count is unmeasurable while the check does not run *(corrected 2026-08-19, previously "**39 binaries on every cold start** -- +329 ms", which asserted Firefox's measurement of Chromium)* -- and a bug fix upstream arrives here as a latency regression with nothing announcing it. The check is [re-verification row 10](kb/re-verification.md); this paragraph is why that row exists.
+**One specific thing to watch in the `playwright-core` diff.** Upstream passes `["chrome-win"]` to the `winldd` dependency check while Chromium extracts to `chrome-win64`, so for Chromium the check is a **permanent no-op**. `Verified 2026-08-15 @ playwright-core 1.63.0-alpha-2026-08-05`. If that one-character mismatch is ever fixed, Chromium starts validating its binaries **on every cold start**, cached for 30 days -- Firefox's measured figures for the same check are 39 binaries and +329 ms, and Chromium's own count is unmeasurable while the check does not run *(corrected 2026-08-19, previously "**39 binaries on every cold start** -- +329 ms", which asserted Firefox's measurement of Chromium)* -- and a bug fix upstream arrives here as a latency regression with nothing announcing it. The check is [re-verification row 10](kb/re-verification.md); this paragraph is why that row exists. *Corrected 2026-12-26 @ `playwright-core` 1.67.0-alpha-2026-12-17 (previously "**One specific thing to watch**", for as long as the mismatch stood):* upstream took the check away instead of mending it. Chromium's registry entries carry no host validation since 1.67, so nothing is checked on a cold start and there is nothing left to be switched on by a one-character fix. What to watch for is a `_validateHostRequirements` coming back on them.
 
 ## What to write down
 
@@ -43,15 +43,38 @@ Update the entry in [`upstream-review.json`](upstream-review.json):
 
 - `reviewed` -- the version you actually reviewed, matching what the build resolved
 - `date` -- today, ISO 8601
+- `snapshots` -- one line per golden snapshot, `unchanged` or `changed` and the adjudication
 - `notes` -- **not optional.** What changed, what was adopted, and **what was explicitly declined and why**
 
 ⚠️ **And, since 2026-08-26, a verdict for every tool the `tools-list.json` diff added, in [`tool-verdicts.json`](tool-verdicts.json).** BrowserAI **denies by default**, so a new tool with no row is a tool no call can reach -- `ToolVerdictTests` is red until one exists, in both directions, and a tool upstream *removed* needs its row deleted with a note saying what went. A `deny` needs the reason a caller will read, because that `why` **is** the refusal. This is the same principle as the line below: *a decline with a reason is worth as much as an adoption*, applied one tool at a time.
+
+And answer the manual re-verification rows the bump put in question, in the block the next section describes.
 
 A decline with a reason is worth as much as an adoption: it stops the same question being re-litigated at the next bump. An empty note is a review that did not happen, and it is visible as such in the diff.
 
 If the review surfaces work that is settled in intent but not yet done, it belongs in [`TODO.md`](TODO.md). If it surfaces a new failure mode, it belongs in the plan's [hazard index](HAZARDS.md#hazard-index), and the fact behind it in the [`kb/`](kb/README.md) article that owns the topic -- that list is what a reviewer checks the implementation against, and it says plainly: *if you find a new hazard, add it here*.
 
 **If a re-verification comes back different, update the [`kb/`](kb/README.md) article that carries the fact by re-running the measurement -- never by reasoning.** An entry whose number was adjusted to match an expectation reads identically to one that was measured, which makes it worse than no entry at all. If a check is owed and has not been run, mark it `[STALE]` and say so; a gap that announces itself is recoverable, a confident wrong number is not.
+
+## The manual re-verification rows
+
+A row of [the index](kb/re-verification.md) whose **`Automated by`** cell says *manual* leaves something to a person. Every such row has one answer in the block `reverification` of [`upstream-review.json`](upstream-review.json), beside the entries and not inside them, because one row can rest on several upstreams. `at` in an answer names each thing the row rests on, with the version the answer was established at. A name there is an entry of this file, spelled as it is there, or one of the list `ThingsNoEntryReviews` in `UpstreamReviewTests`; the test refuses any other, because it would compare a misspelt one with nothing.
+
+**To see which rows a bump puts in question, set `reviewed` and run `UpstreamReviewTests`.** The failure names every row that rests on the upstream you moved and no other. Each of them then gets one of these:
+
+| What you did | What you write |
+|---|---|
+| Ran it again | The row's answer anew: `outcome` `run`, `date`, `at`, and in `says` what came out. A fact that came out different is corrected in its article and its row as well |
+| Showed that nothing it rests on moved | The row's number in one line of `carried_over`: `upstream`, `from`, `to`, `proof` and `rows`. The row keeps its answer, `run` with the version it was run at, and there is no outcome *carried*. One proof answers every row it holds for. Proof is a file or a function that is byte for byte the same in both versions, or a diff that does not touch it. That it looks unlikely to have moved is no proof |
+| Neither | `outcome` `not reached`, with `last` for when it was last run, `says` for why not now, and `needs` for what it takes. Its `at` holds the versions of the day it was not reached, so it has no run to carry over and is answered anew at every bump |
+
+**`from` is the version the row was last answered at, and the test refuses any other.** At the second bump in a row the comparison is therefore between the version somebody ran and the newest one, and a row is never carried in small steps that nobody added up. Replace the line of the last bump; do not put a second one beside it. When a row is run again its number leaves the list.
+
+A new manual row needs its answer in the same commit, and a row that a test takes over loses its answer.
+
+⚠️ **Nothing goes red when Windows, Claude Code, Codex or the .NET SDK moves**, because no entry of this file reviews them. Their versions stand in `at`. When one of them has moved, search the block for its name and answer those rows the same way: the answer anew, since `carried_over` takes only the upstreams this file has.
+
+The first pass over all of them was taken on 2026-12-25 and 2026-12-26, with [its evidence](docs/evidence/2026-12-25-reverify/README.md).
 
 ## If the diff is large
 

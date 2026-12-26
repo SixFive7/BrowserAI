@@ -2136,7 +2136,9 @@ meaning *"these diffs were adjudicated"*. Each entry gains:
 - **`snapshots`** -- for each of the four, `unchanged` or an adjudication of what
   changed.
 - **`reverification`** -- for each manual row, its outcome. Automated rows are not
-  listed; the suite owns them.
+  listed; the suite owns them. *Corrected 2026-12-26 (previously a field of each
+  entry): it is one block beside the entries, because a row can rest on several
+  upstreams and has one answer.*
 - **`notes`** -- unchanged in spirit and now checkable: what changed, what was
   adopted, **and what was declined and why.** A decline with a reason is worth as
   much as an adoption, because it stops the same question being re-litigated at
@@ -2153,6 +2155,18 @@ property the approval prompt never had.
 > snapshot's own coherence checks (`UpstreamSnapshotTests`) and the `Automated by`
 > gate (`ReVerificationIndexTests`) are all built.
 >
+> ⚠️ ***Corrected 2026-12-26: `reverification` IS BUILT too, and the last
+> paragraph of this note is the record of why it waited.*** Every manual row was
+> run again, taken on by a proof or named as not reached on 2026-12-25 and
+> 2026-12-26, and `upstream-review.json` holds the answers.
+> `UpstreamReviewTests.EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions`
+> holds them against the index in **both directions**, and holds each answer to
+> the versions the file says were reviewed: a bump turns red the rows that rest
+> on what moved, by number, and no others. It cannot tell whether an outcome is
+> true, and nothing in it goes red when Windows, a client or the .NET SDK moves.
+> [How a bump is answered](UPSTREAM-REVIEW.md#the-manual-re-verification-rows)
+> is in the procedure.
+>
 > ⚠️ ***Corrected 2026-09-23: `snapshots` IS BUILT and `reverification` is
 > not, so the paragraph below is now about one field and not two.*** Every entry
 > carries a `snapshots` block -- one line per golden snapshot, `unchanged` or
@@ -2168,8 +2182,10 @@ property the approval prompt never had.
 > it. What it holds is that every snapshot was ANSWERED, which is the failure that
 > actually happens.
 >
-> **The `reverification` field is deliberately not built yet, and
-> the reason is not effort.** Today every entry in `upstream-review.json` is a
+> **The `reverification` field was deliberately not built until 2026-12-26, and
+> the reason was not effort.** *Corrected that day (previously "is deliberately
+> not built yet, and the reason is not effort"); the "around forty" below was never
+> counted, and on that day the word stood in 167 of the index's 244 rows.* Today every entry in `upstream-review.json` is a
 > baseline: nothing has moved, so there is nothing to adjudicate. A test demanding
 > that field now could only be satisfied by writing an outcome for **every manual
 > row** -- around forty of them, where the reviews that have happened answer a named
