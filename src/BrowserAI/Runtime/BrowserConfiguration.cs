@@ -687,15 +687,44 @@ internal static class BrowserConfiguration
     /// <para>
     /// ⚠️ <i>Corrected 2026-12-26 by addition</i>: without the key both families
     /// report the zone by its name, and by the name of the region set in Windows.
-    /// This conversion is made without the region, so for 193 of the pairs of a
-    /// Windows zone and a region it gives another name than the browser would
+    /// <i>Corrected the same day (previously "This conversion is made without the
+    /// region, so for 193 of the pairs of a Windows zone and a region it gives
+    /// another name than the browser would")</i>: it is made with the region, and
+    /// falls back to the world's name where the region has none
     /// ([kb](../../../kb/chromium/fingerprinting.md#the-time-zone-and-why-it-can-differ)).
+    /// </para>
+    /// <para>
+    /// <b>The region is <see cref="RegionInfo.CurrentRegion"/>, the country set in
+    /// Windows and not the one in the locale's name</b>, because that is where the
+    /// browser looks. Read in both sources: .NET 11 asks
+    /// <c>GetUserGeoID(GEOCLASS_NATION)</c> and <c>GetGeoInfo</c>, and so does the ICU
+    /// in Chromium 160 (<c>wintz.cpp</c>). They part where no country is set, or one
+    /// .NET has no culture for: .NET then takes the locale's region and ICU the
+    /// world's name.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>These are the names Windows' ICU keeps, and Playwright's Firefox refuses
+    /// some of them</b>: <c>Asia/Calcutta</c>, where Firefox lists
+    /// <c>Asia/Kolkata</c>. So a Firefox session in this zone is started without the
+    /// key; see <see cref="BrowserConfigurationRequest.MachineTimeZone"/>.
     /// </para>
     /// </remarks>
     public static string? HostTimeZone { get; } =
         TimeZoneInfo.Local.HasIanaId
             ? TimeZoneInfo.Local.Id
-            : TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana) ? iana : null;
+            : IanaNameOf(TimeZoneInfo.Local.Id, RegionInfo.CurrentRegion.TwoLetterISORegionName);
+
+    /// <summary>
+    /// The IANA name of a Windows time zone in one region, or the name it has for the world
+    /// when the region has none of its own.
+    /// </summary>
+    /// <param name="windowsId">The Windows zone's identifier.</param>
+    /// <param name="region">The two-letter ISO 3166 region, or <see langword="null"/> for none.</param>
+    /// <returns>The IANA name, or <see langword="null"/> when the zone has none.</returns>
+    public static string? IanaNameOf(string windowsId, string? region) =>
+        TimeZoneInfo.TryConvertWindowsIdToIanaId(windowsId, region, out var regional) ? regional
+            : TimeZoneInfo.TryConvertWindowsIdToIanaId(windowsId, out var world) ? world
+            : null;
 
     /// <summary>
     /// The keys that must survive into the child for a session to be the session
@@ -822,8 +851,9 @@ internal static class BrowserConfiguration
     ];
 
     /// <param name="browser">The family, as upstream names it.</param>
+    /// <param name="timeZone">The session's time zone, as its run was asked for it.</param>
     /// <returns>The keys that family's config must carry.</returns>
-    public static IReadOnlyList<string> RequiredSessionOpinions(string browser) =>
+    public static IReadOnlyList<string> RequiredSessionOpinions(string browser, string? timeZone) =>
     [
         "browser.browserName",
         "browser.userDataDir",
@@ -860,7 +890,11 @@ internal static class BrowserConfiguration
         // identifier would fail the launch and not degrade. So the key is
         // absent there, and requiring it unconditionally would make the round
         // trip red on a machine where the product is behaving correctly.
-        .. HostTimeZone is null ? [] : new[] { "browser.contextOptions.timezoneId" },
+        //
+        // ⚠️ And absent for a Firefox session in the machine's own zone since
+        // 2026-12-26, and only there: a zone that differs is required of both
+        // families. See BrowserConfigurationRequest.MachineTimeZone.
+        .. timeZone is null || (IsFirefox(browser) && timeZone == HostTimeZone) ? [] : new[] { "browser.contextOptions.timezoneId" },
 
         "capabilities",
         "outputDir",
@@ -1189,7 +1223,10 @@ internal static class BrowserConfiguration
 
             writer.WriteString("locale", request.Locale);
 
-            if (request.TimeZone is { } zone)
+            // ⚠️ Not for a Firefox session in the machine's own zone, since
+            // 2026-12-26. See BrowserConfigurationRequest.MachineTimeZone.
+            if (request.TimeZone is { } zone
+                && !(IsFirefox(request.Browser) && string.Equals(zone, request.MachineTimeZone, StringComparison.Ordinal)))
             {
                 writer.WriteString("timezoneId", zone);
             }
@@ -1504,6 +1541,33 @@ internal sealed record BrowserConfigurationRequest
     /// upstream's default in place.
     /// </summary>
     public string? TimeZone { get; init; } = BrowserConfiguration.HostTimeZone;
+
+    /// <summary>
+    /// The machine's own time zone. A Firefox session in this zone gets no
+    /// <c>timezoneId</c>, because its browser is in it already.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Playwright's Firefox starts with a zone only under the name Firefox itself
+    /// lists</b>, <c>Intl.supportedValuesOf("timeZone")</c>, and Windows' ICU keeps older
+    /// names for some. Measured 2026-12-26 at <c>firefox-1588</c>, through a session:
+    /// <c>Asia/Calcutta</c> and <c>Europe/Kiev</c> end every browser call with <i>"Invalid
+    /// timezone ID"</i>, so on a machine in India, and until the region was part of the
+    /// conversion in Finland too, a Firefox session with default settings never opened a
+    /// page. Without the key Firefox reports the machine's zone under its own name for it.
+    /// </para>
+    /// <para>
+    /// <b>Whether the caller named the zone or left it out makes no difference</b>, and a
+    /// zone that is not the machine's is always written. The session's record, the
+    /// comparison a resume makes and the tool's description keep the name. <b>Chromium keeps
+    /// the key</b>: it took all 366 names the conversion can give.
+    /// </para>
+    /// <para>
+    /// A property and not a reading of <see cref="BrowserConfiguration.HostTimeZone"/> where
+    /// the config is written, so that a test can be a machine in another country.
+    /// </para>
+    /// </remarks>
+    public string? MachineTimeZone { get; init; } = BrowserConfiguration.HostTimeZone;
 
     /// <summary>Whether TLS errors are ignored for every navigation in this context.</summary>
     public bool IgnoreHttpsErrors { get; init; }

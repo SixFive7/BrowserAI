@@ -463,6 +463,23 @@ more* link to its detail; nothing else depends on it.
   seconds is restarted. If no page opens after that box, a last one says so and names the log.
   And a start made while BrowserAI is being updated no longer starts it in the middle of the
   update.
+- 🐛 **A Firefox session with default settings now opens its pages on machines set to the time of India or Finland.**
+  Every session's browser is started in the machine's own time zone, under the name Windows'
+  conversion gives it, and Playwright's Firefox refuses a name that Firefox itself does not list:
+  `Asia/Calcutta`, where Firefox has `Asia/Kolkata`. Every browser call in such a session failed
+  with *"Invalid timezone ID"* on a machine in one of seven time zones, unless the session was
+  opened with another `timezone`: those of India, Nepal, Myanmar, Argentina, Greenland and
+  Indiana, and the one that Finland, the Baltic states, Ukraine and Bulgaria share. A Firefox
+  session in the machine's own time zone is now started without that name, and Firefox reports the
+  zone under its own. The session's record and the tool's text keep the name. Chromium takes
+  every name the conversion gives.
+
+- 🐛 **A session's default time zone now has the name of the country the machine is in.**
+  Windows has one time zone for many countries, and BrowserAI gave a page the one name that stands
+  for them all: `Europe/Berlin` on a machine in the Netherlands, where a browser left alone says
+  `Europe/Amsterdam`. It now looks at the country set in Windows, as the browsers do. **An existing
+  session whose default changes this way is held back once, at its next resume**: the answer names
+  the old and the new time zone, and the same call sent again goes through.
 
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which

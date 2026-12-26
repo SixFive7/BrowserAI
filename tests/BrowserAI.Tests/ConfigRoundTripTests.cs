@@ -89,14 +89,20 @@ internal sealed class ConfigRoundTripTests
         // needs the channel; Firefox has none and needs the
         // restart-registration preference, which is the only thing standing
         // between a Windows update and a resurrected browser.
-        foreach (var browser in ProvisionedBrowsers.Families)
+        //
+        // And each in this machine's own time zone and in another one, since
+        // 2026-12-26: a Firefox session in the machine's own is started without
+        // the zone's key, and that is the only one that may miss it.
+        var elsewhere = RunOptions.Default with { TimeZone = BrowserConfiguration.HostTimeZone is "Asia/Tokyo" ? "Europe/London" : "Asia/Tokyo" };
+
+        foreach (var (browser, run) in ProvisionedBrowsers.Families.SelectMany(family => new[] { (family, RunOptions.Default), (family, elsewhere) }))
         {
             var config = BrowserConfiguration.ForSession(
                 SessionPath.For(Path.Combine(await ScratchRoot.PathAsync(), "generator-shape")),
                 headed: false,
                 browser,
                 transcript: true,
-                RunOptions.Default);
+                run);
 
             var written = config.Opinions
                 .Select(opinion => opinion.Path)
@@ -105,7 +111,7 @@ internal sealed class ConfigRoundTripTests
             // This is the half that turns "delete one key from the generator"
             // red. The list is written down, not derived, because a
             // derived list shrinks in step with the deletion.
-            var dropped = BrowserConfiguration.RequiredSessionOpinions(browser)
+            var dropped = BrowserConfiguration.RequiredSessionOpinions(browser, run.TimeZone)
                 .Where(path => !written.Contains(path))
                 .ToList();
 
