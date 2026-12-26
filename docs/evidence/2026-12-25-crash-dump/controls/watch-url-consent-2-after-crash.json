@@ -1,0 +1,23 @@
+[
+  {
+    "second": 0,
+    "t": "2026-12-26T03:24:49.633Z",
+    "metadata": {
+      "bytes": 130,
+      "magic": "DAPC",
+      "records": [
+        {
+          "created": 1798255485,
+          "lastUploadAttempt": 1798255487,
+          "uploadAttempts": 1,
+          "state": "completed",
+          "uploaded": true,
+          "uploadRequested": false
+        }
+      ]
+    },
+    "reports": 1,
+    "handlers": 1,
+    "browsers": 0
+  }
+]

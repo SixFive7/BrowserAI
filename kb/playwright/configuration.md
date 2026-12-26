@@ -1308,7 +1308,9 @@ the decision does not rest on it.
 **A crash leaves a minidump in the profile**, `profile\Crashpad\reports\<id>.dmp`, 2,805,056
 bytes for the release red and 2.8 MB for each of the rig's, although Playwright launches
 Chromium with `--disable-breakpad`; it holds memory of the browser process. Whether Crashpad
-would upload one is not checked.
+would upload one is not checked. *Checked 2026-12-25 by addition:* it does not, at Chrome for
+Testing 160.0.8195.19
+([profiles](../chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25)).
 
 **To re-establish it**, run the rig as its README says, with and without the switch, and
 read each dump with `dumpsig.py`; run `StackProfilerTests` filtered with the switch taken

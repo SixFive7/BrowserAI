@@ -1,0 +1,43 @@
+{
+  "label": "url-consent-1-before",
+  "t": "2026-12-25T21:11:21.880Z",
+  "settings": {
+    "bytes": 40,
+    "magic": "sdPC",
+    "version": 1,
+    "options": 1,
+    "uploadsEnabled": true,
+    "lastUploadAttempt": 0
+  },
+  "metadata": {
+    "bytes": 0,
+    "records": []
+  },
+  "reports": [],
+  "handlers": [
+    {
+      "pid": 67904,
+      "ppid": 87324,
+      "created": "2026-12-25T21:11:15.900267Z",
+      "alive": true,
+      "url": "http://127.0.0.1:56625/cr/url-consent",
+      "cmd": "%USERPROFILE%\\Downloads\\tmp-browser-parity\\data-root\\browsers\\chromium-1259\\chrome-win64\\chrome.exe --type=crashpad-handler --user-data-dir=%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\url-consent-1798233074374\\profile /prefetch:4 --no-periodic-tasks --monitor-self-annotation=ptype=crashpad-handler --database=%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\url-consent-1798233074374\\profile\\Crashpad --url=http://127.0.0.1:56625/cr/url-consent --annotation=plat=Win64 \"--annotation=prod=Google Chrome for Testing\" --annotation=ver=160.0.8195.19 --initial-client-data=0x260,0x264,0x268,0x25c,0x26c,0x7ff6f5e18750,0x7ff6f5e18760,0x7ff6f5e18770"
+    },
+    {
+      "pid": 87324,
+      "ppid": 69448,
+      "created": "2026-12-25T21:11:15.818408Z",
+      "alive": true,
+      "url": "http://127.0.0.1:56625/cr/url-consent",
+      "cmd": "%USERPROFILE%\\Downloads\\tmp-browser-parity\\data-root\\browsers\\chromium-1259\\chrome-win64\\chrome.exe --type=crashpad-handler --user-data-dir=%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\url-consent-1798233074374\\profile /prefetch:4 --monitor-self --monitor-self-argument=--type=crashpad-handler --monitor-self-argument=--user-data-dir=%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\url-consent-1798233074374\\profile --monitor-self-argument=/prefetch:4 --monitor-self-annotation=ptype=crashpad-handler --user-stream-region=324,65568 --database=%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\url-consent-1798233074374\\profile\\Crashpad --url=http://127.0.0.1:56625/cr/url-consent --annotation=plat=Win64 \"--annotation=prod=Google Chrome for Testing\" --annotation=ver=160.0.8195.19 --initial-client-data=0x1d0,0x1cc,0x1c8,0xc4,0x1c4,0x7ffb718c8210,0x7ffb718c8220,0x7ffb718c8230"
+    }
+  ],
+  "browsers": [
+    {
+      "pid": 69448,
+      "created": "2026-12-25T21:11:15.635056Z",
+      "alive": true,
+      "cmd": "%USERPROFILE%\\Downloads\\tmp-browser-parity\\data-root\\browsers\\chromium-1259\\chrome-win64\\chrome.exe --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,SuppressFullscreenFromUnfocusedView,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --optimization-guide-performance-class=8 --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --enable-automation --disable-blink-features=AutomationControlled --restore-last-session --enable-aggressive-domstorage-flushing --hide-crash-restore-bubble --enable-features=WebMCP,CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies \"--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36\" --user-data-dir=%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\url-consent-1798233074374\\profile --remote-debugging-pipe"
+    }
+  ]
+}

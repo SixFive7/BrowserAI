@@ -156,3 +156,85 @@ BrowserAI must validate every path it hands the child before launch.**
 > BrowserAI manages, never one shipped inside the
 > installer](../../DECISIONS.md#processes-browsers-and-session-modes) -- the installer carries no
 > browser at all.
+
+## A crash's minidump stays in the profile, and nothing sends it anywhere -- measured 2026-12-25
+
+`[FLOATS]` Chrome for Testing **160.0.8195.19** (`chromium-1259`), `@playwright/mcp`
+**0.0.88**, `playwright-core` **1.67.0-alpha-2026-12-17**, Windows 11 Pro 10.0.26300, a
+hidden session through a published BrowserAI on a desktop of the rig's own.
+[Evidence](../../docs/evidence/2026-12-25-crash-dump/README.md),
+[rig](../../docs/probes/2026-12-25-crash-dump/README.md).
+
+**The question is the maintainer's 133 a of 2026-10-13**: a Chromium that crashes writes a
+minidump of the crashed process into the session's profile although Playwright passes
+`--disable-breakpad`
+([found that day](../playwright/configuration.md#chrome-for-testing-samples-its-own-stacks-and-the-sampler-can-crash-the-browser----measured-2026-10-13)),
+the memory in it may hold a login's state, and whether Chromium sends it anywhere was not
+checked.
+
+⭐ **It does not.** Under the configuration BrowserAI writes, Crashpad kept every dump as
+`pending` with no upload tried, after the crash and for the minute after the next start in
+the same profile, and its handler opened no connection of any kind.
+
+**What the database read**, `Crashpad\settings.dat` and `Crashpad\metadata` in the profile,
+once before the crash and again after each step:
+
+| Moment | Uploads allowed | Reports | Upload attempts | Crash handler |
+|---|---|---|--:|---|
+| Before the crash | No | None | -- | Running, no `--url` |
+| 30 s after the browser process was crashed through `Browser.crash` | No | One, `pending` | 0 | Gone within 3 s |
+| 60 s after the next start in the same profile | No | The same one, `pending` | 0 | A new one, no `--url` |
+| 29 s after a page was crashed through `Page.crash` | No | Two, both `pending` | 0 | The same |
+| After `browserai_close` | No | Two, both `pending` | 0 | Gone |
+
+`browserai_destroy` deleted the profile and both dumps with it.
+
+**Which process crashed**, read out of each dump by
+[`dumpsig.py`](../../docs/probes/2026-10-13-stack-profiler/dumpsig.py): the first is of the
+browser process, `ptype` `browser` and the browser's own pid, 3,111,184 bytes; the second is
+of the page's renderer, `ptype` `renderer`, 1,143,488 bytes. A run an hour and a half earlier
+gave 3,112,832 and 1,141,936 bytes and the same states.
+
+**What the processes opened**, read from Windows' own event trace of TCP, UDP, Winsock and
+name lookups, by pid and by each process's own lifetime:
+
+- **The two crash handlers: nothing.** Neither has a single event in the trace.
+- **The browser's network process, the only one of the browser's that opened anything**, at
+  each start: the rig's own page on `127.0.0.1`; two name lookups; a probe to
+  `[2001:4860:4860::8888]:443` that carries no data; and one address of Google's on port 443,
+  to which it sent 6,587 bytes at the first start and 11,355 at the start after the crash,
+  in all, against a dump of 3,111,184. Over the four starts of the other arms it sent 9,285
+  to 13,603 bytes there. Chromium's own net log of two of those names the address,
+  `www.google.com`, and what was asked of it: `/complete/s`, `/async/newtab_ogb` and, at the
+  first start, `/async/ddljson`, the new-tab page's own requests, and nothing of a crash.
+- **Windows Error Reporting took nothing either**: no `Application Error` and no `Windows
+  Error Reporting` event for the crashes, and no new report folder.
+
+**Why, and the two controls that show it.** Crashpad uploads when its handler was given an
+address, and when the database allows it. The session's handler has no address: Chrome for
+Testing is built without Google Chrome's, and the one other way to give it one, the variable
+`CHROME_CRASHPAD_SERVER_URL`, is not among the variables BrowserAI passes to a child. Two
+arms of the payload's own child, started on 2026-12-26 with that variable naming a server of
+the rig's own on `127.0.0.1`, show the rest:
+
+| Arm | Uploads allowed | After the crash |
+|---|---|---|
+| With an address | No, the default of a new profile | The report set to `completed` with no attempt, and no request at the server |
+| With an address, the database's bit set by the rig | Yes | One attempt: a `POST` of 704,890 bytes of gzip arrived at the server, the report `completed` and uploaded, and the trace shows the crash handler's own pid sending 705,496 bytes |
+
+The second is what makes the rest a finding: the same browser, crashed the same way, does
+send its dump once both conditions hold, and both the server and the trace see it.
+
+⚠️ **What this does not cover.** A dump's life past the minute after the next start was not
+watched; Crashpad's own retry, every 15 minutes, runs in its upload thread, which a handler
+without an address does not start (read in the source at 160.0.8195.19, not measured). Chromium's other
+uploaders, for WebRTC logs and for JavaScript errors of its own pages, share Google's crash
+address in the binary and take no minidump; they were not provoked. Firefox was not asked:
+no minidump of a Firefox session is known here.
+
+**What holds it**: `CrashUploadTests` starts a real session and reads the crash handler's
+command line and the profile's settings, so a Chromium roll that gives Chrome for Testing an
+address, or allows uploads in a new profile, is a red build.
+
+**To re-establish it**, run the rig as its README says and read the traces it takes; row 235
+of [the re-verification index](../re-verification.md) says when.

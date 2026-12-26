@@ -550,7 +550,7 @@ is named as candidates and says so.
       passed: the rig of 161 measured the blank page's close before it went in, 30 resumes,
       and the hazard row closed with it
       ([kb](kb/playwright/provisioning-and-timings.md#a-firefox-sessions-restore-with-playwrights-blank-page-kept-starts-in-about-a-second-and-closing-the-blank-page-once-a-reopened-tab-is-up-breaks-nothing----measured-2026-10-13)).
-- [ ] **Check whether Chromium sends anywhere the minidump a crash leaves in a session's
+- [x] **Check whether Chromium sends anywhere the minidump a crash leaves in a session's
       profile, after the release.** The maintainer's 133 a of 2026-10-13, in his words
       verbatim, *"133 a"*. A Chrome for Testing that crashes writes a minidump of the
       browser process into the session's profile, `Crashpad\reports`, although Playwright
@@ -573,6 +573,14 @@ is named as candidates and says so.
       Testing 155.0.8059.12, which the shared browsers root holds while the installed 2.0.0
       uses it, launched without the switch
       ([evidence](docs/evidence/2026-11-17-adopted-playwright/README.md)).
+      ⚠️ *Closed 2026-12-25 by addition:* **nothing sends it anywhere.** Crashed on the
+      payload's own Chrome for Testing 160.0.8195.19 instead, through the protocol's
+      `Browser.crash` and `Page.crash`, which need no profiler. Crashpad kept both dumps as
+      `pending` with no upload tried, after the crash and for the minute after the next start,
+      and the session's crash handlers opened no connection; given an address of the rig's own
+      and the database's consent, the same browser did send its dump
+      ([kb](kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25)).
+      The hazard row is closed with it, and `CrashUploadTests` holds the cause.
 
 ---
 

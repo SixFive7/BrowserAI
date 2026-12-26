@@ -4,7 +4,7 @@
 # 2026-12-25 -- what Chromium does with the minidump a crash leaves in a session's profile
 
 Establishes
-[A crash's minidump stays on the machine](../../../kb/playwright/configuration.md#a-crashs-minidump-stays-on-the-machine-under-browserais-configuration----measured-2026-12-25).
+[A crash's minidump stays in the profile, and nothing sends it anywhere](../../../kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25).
 Evidence:
 [`docs/evidence/2026-12-25-crash-dump/`](../../evidence/2026-12-25-crash-dump/README.md).
 

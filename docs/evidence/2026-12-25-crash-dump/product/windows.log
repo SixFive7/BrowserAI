@@ -1,0 +1,8 @@
+2026-12-25T22:34:27.657Z DESKTOP WinSta0\BrowserAI-parity-crash-56b45ae47105423abcbb45ef59decc51
+2026-12-25T22:34:27.672Z START pid=56760 cmd=<tree>\src\BrowserAI\bin\Release\net11.0-windows\win-x64\publish\payload\node\node.exe <tree>\docs\probes\2026-12-25-crash-dump\crash.mjs --exe <tree>\src\BrowserAI\bin\Release\net11.0-windows\win-x64\publish\BrowserAI.exe --data-root %USERPROFILE%\Downloads\tmp-browser-parity\data-root --scratch %USERPROFILE%\Downloads\tmp-browser-parity --out <scratch>\runs\crash4 --census <scratch>\runs\crash4\processes.jsonl --arms product
+2026-12-25T22:34:27.933Z HIDDEN processes=2 windows=[]
+2026-12-25T22:34:31.944Z HIDDEN processes=14 windows=[{"pid": 69764, "hwnd": 1574342, "class": "UAC_InputIndicatorOverlayWnd", "rect": [3742, 2062, 3792, 2112], "title": ""}, {"pid": 69764, "hwnd": 1901470, "class": "UAC Input Indicator", "rect": [3742, 2062, 3792, 2112], "title": ""}]
+2026-12-25T22:34:39.277Z HIDDEN processes=14 windows=[]
+2026-12-25T22:35:12.233Z HIDDEN processes=14 windows=[{"pid": 93928, "hwnd": 1377136, "class": "UAC_InputIndicatorOverlayWnd", "rect": [3742, 2062, 3792, 2112], "title": ""}, {"pid": 93928, "hwnd": 3806248, "class": "UAC Input Indicator", "rect": [3742, 2062, 3792, 2112], "title": ""}]
+2026-12-25T22:36:45.917Z HIDDEN processes=8 windows=[]
+2026-12-25T22:36:46.412Z SUMMARY {"exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 371, "maxProcesses": 16, "seconds": 138.7}

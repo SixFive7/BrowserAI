@@ -1,0 +1,97 @@
+{
+  "stopped": null,
+  "crash": {
+    "tool": "browser_run_code_unsafe",
+    "startedAt": "2026-12-25T22:34:37.331Z",
+    "answeredAt": "2026-12-25T22:34:39.778Z",
+    "ms": 2447,
+    "isError": true,
+    "text": "### Error\nError: cdpSession.send: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> %USERPROFILE%\\Downloads\\tmp-browser-parity\\data-root\\browsers\\chromium-1259\\chrome-win64\\chrome.exe --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,SuppressFullscreenFromUnfocusedView,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --optimization-guide-performance-class=8 --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --enable-automation --disable-blink-features=AutomationControlled --restore-last-session --enable-aggressive-domstorage-flushing --hide-crash-restore-bubble --enable-features=WebMCP,CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36 --user-data-dir=%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377\\profile --remote-debugging-pipe\n<launched> pid=69764"
+  },
+  "resume": {
+    "tool": "browserai_resume",
+    "startedAt": "2026-12-25T22:35:09.905Z",
+    "answeredAt": "2026-12-25T22:35:11.006Z",
+    "ms": 1101,
+    "isError": false,
+    "text": "NOTE: This session's browser ended at 2026-12-25T22:34:42.2037545+00:00 with exit code -2147483645 (0x80000003), which a crash or a kill leaves; BrowserAI had not asked it to close. This resume started a new browser server with the per-run settings it asked for. A browser that ends without a clean close keeps only what it had already written to disk, so read any stored value back before you rely on it.\nNOTE: the first browser call after this starts the browser, and its own session restore reopens the tabs this profile last recorded, if any. Refs from earlier snapshots do not carry over: call browser_tabs and browser_snapshot before you act, because the selected tab may not be the one you left.\n\nSession ready. Pass session='%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377' on every browser tool call.\n  directory: %USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377\n  browser: chromium\n  headed: false\n  idleMinutes: 10 -- the browser closes after 10 minutes with no call naming this session\n  profile: %USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377\\profile\n  output: %USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377\\output -- every file a tool writes lands here, flat, under whatever name the tool was given. Pass a plain 'filename' such as login.png; an absolute one, or one that climbs out of this directory, is refused by the browser server itself. A name that already exists is OVERWRITTEN.\n  downloads: %USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377\\downloads\n  purpose: crash dump rig, a browser that is crashed on purpose\n  created: 2026-12-25T23:34:29.2412557+01:00   last used: 2026-12-25T23:35:10.9721849+01:00\n  viewport: 1920x1080 -- a screenshot arrives at this size unscaled, so it is what one costs you\n  child protocol: 2025-11-25\n  browserProvisioning: installed -- chromium 160.0.8195.19 (revision 1259) is installed at '%USERPROFILE%\\Downloads\\tmp-browser-parity\\data-root\\browsers\\chromium-1259'.\n  how this session got here -- every field of browserai.data is an ordered list of timestamped statements, and these are the ones that have been more than one thing:\n    holder: 2026-12-25T23:34:29.2412557+01:00 PID 80224 started by node → 2026-12-25T23:35:10.0046809+01:00 PID 80224 started by node\n  other sessions under %USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions: 0\n"
+  },
+  "next": {
+    "tool": "browser_navigate",
+    "startedAt": "2026-12-25T22:35:11.007Z",
+    "answeredAt": "2026-12-25T22:35:12.796Z",
+    "ms": 1789,
+    "isError": false,
+    "text": "### Page\n- Page URL: http://127.0.0.1:55042/blank\n- Page Title: blank\n### Snapshot r1\n- [Snapshot](%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377\\output\\page-2026-12-25T22-35-12-705Z.yml)"
+  },
+  "pageCrash": {
+    "tool": "browser_run_code_unsafe",
+    "startedAt": "2026-12-25T22:36:16.558Z",
+    "answeredAt": "2026-12-25T22:36:20.234Z",
+    "ms": 3676,
+    "isError": false,
+    "text": "### Result\n\"asked\"\n### Page\n- Page URL: http://127.0.0.1:55042/blank\n- Page status: crashed"
+  },
+  "destroy": {
+    "tool": "browserai_destroy",
+    "startedAt": "2026-12-25T22:36:45.990Z",
+    "answeredAt": "2026-12-25T22:36:46.335Z",
+    "ms": 345,
+    "isError": false,
+    "text": "Destroyed the session at '%USERPROFILE%\\Downloads\\tmp-browser-parity\\crash-sessions\\product-1798238068377' (16.9 MiB). Its purpose was: crash dump rig, a browser that is crashed on purpose\nYou said it was being destroyed because: the readings are taken"
+  },
+  "profileLeft": false,
+  "backgroundStop": {
+    "answered": true,
+    "line": "{\"result\":{\"stopping\":true,\"pid\":80224},\"id\":\"browserai-start-1\",\"jsonrpc\":\"2.0\"}"
+  },
+  "backgroundExit": 0,
+  "failed": null,
+  "requests": [
+    {
+      "t": "2026-12-25T22:34:27.931Z",
+      "method": "GET",
+      "url": "/control",
+      "bytes": 0,
+      "type": null,
+      "encoding": null,
+      "agent": "node"
+    },
+    {
+      "t": "2026-12-25T22:34:32.037Z",
+      "method": "GET",
+      "url": "/blank",
+      "bytes": 0,
+      "type": null,
+      "encoding": null,
+      "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-25T22:34:32.077Z",
+      "method": "GET",
+      "url": "/favicon.ico",
+      "bytes": 0,
+      "type": null,
+      "encoding": null,
+      "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-25T22:35:12.582Z",
+      "method": "GET",
+      "url": "/blank",
+      "bytes": 0,
+      "type": null,
+      "encoding": null,
+      "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-25T22:35:12.625Z",
+      "method": "GET",
+      "url": "/favicon.ico",
+      "bytes": 0,
+      "type": null,
+      "encoding": null,
+      "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
+    }
+  ]
+}
