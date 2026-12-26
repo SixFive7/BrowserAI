@@ -1212,7 +1212,10 @@ internal sealed partial class RealInstallerTests
         // application id, and the uninstall above removes it; but no test may write
         // under those classes (tests/BrowserAI.Tests/BannedSymbols.txt bans
         // ToastActivatorRegistration.UserClasses), so a run whose uninstall never ran
-        // leaves that class behind, and no clearance reading looks there.
+        // leaves that class behind. The clearance's reading 9 names it with its removal
+        // line since 2026-10-10 (corrected 2026-12-26, previously "and no clearance
+        // reading looks there"), and
+        // SuiteCoverageTests.TheClearanceNamesATestPacksActivatorLeftBehind holds that.
     }
 
     /// <summary>
