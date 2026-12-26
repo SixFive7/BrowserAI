@@ -38,7 +38,10 @@ log.write('versions', { node: process.version, chromium: `${pins.chromium.revisi
 // person's browser, so it is a short list: the profile has to be new and not the person's own, and
 // Firefox has to be told not to hand the address to a Firefox that is running. A Chrome for Testing that
 // was never started before opens a welcome window and loads no page until somebody closes it, so the plain
-// arms get the empty file 'First Run' it leaves behind once it was closed, and no switch.
+// arms get the empty file 'First Run' it leaves behind once it was closed, and no switch. With that file
+// it still loads nothing the first time a profile is started, and loads the page the next time, so a plain
+// start that asks for nothing within 15 s is closed and made again on the same profile, and the arm says
+// how many starts it took.
 const PLAIN = {
   chromium: (profile, addresses, more) => [`--user-data-dir=${profile}`, ...more, ...addresses],
   firefox: (profile, addresses, more) => ['-no-remote', '-profile', profile, ...more, ...addresses],
@@ -60,6 +63,9 @@ const ARMS = {
   'chromium-window-h2': { how: 'child', of: 'chromium-window', change: 'with the certificate accepted' },
   'chromium-window-no-automation': { how: 'child', of: 'chromium-window', change: 'without --enable-automation' },
   'chromium-window-no-context': { how: 'child', of: 'chromium-window', change: "without BrowserAI's context options" },
+  // Twenty tabs of one session, each read for its language the moment it loads and again a little later.
+  'chromium-window-tabs': { how: 'tabs', family: 'chromium', headed: true },
+  'firefox-window-tabs': { how: 'tabs', family: 'firefox', headed: true },
   'firefox-window-h2': { how: 'child', of: 'firefox-window', change: 'with the certificate accepted' },
 };
 
@@ -104,14 +110,20 @@ async function plain(name, arm, run) {
   if (arm.family === 'chromium') await writeFile(join(profile, 'First Run'), '');
   if (arm.acceptCertificate) more.push(...await acceptCertificate(arm.family, profile));
   const start = (addresses) => { const list = PLAIN[arm.family](profile, addresses, more); log.write('start', { name, run, program, args: list }); return spawn(program, list, { env: process.env, stdio: 'ignore', windowsHide: false }); };
-  start([site.address(run), site.background(run)]);
-  const full = await site.wait(run, FULL, FULL_MS);
+  let starts = 0;
+  for (; starts < 5 && site.of(run).requests.length === 0;) {
+    if (starts > 0) { await closePlain(profile, program); await delay(1000); }
+    starts++;
+    start([site.address(run), site.background(run)]);
+    for (let waited = 0; waited < 15000 && site.of(run).requests.length === 0; waited += 250) await delay(250);
+  }
+  const full = site.of(run).requests.length > 0 && await site.wait(run, FULL, FULL_MS);
   const closed = await closePlain(profile, program);
   await delay(1000);
   start([site.address(`${run}-again`, '&only=identity,storage')]);
   const again = await site.wait(`${run}-again`, ['done'], 40000);
   const closedAgain = await closePlain(profile, program);
-  return { full, again, closed, closedAgain };
+  return { full, again, starts, closed, closedAgain };
 }
 
 // BrowserAI's own two processes, started once for all product arms and only when one is asked for.
@@ -163,6 +175,26 @@ async function product(name, arm, run) {
   } finally { await call('browserai_destroy', { directory, why: 'the arm is read' }).catch((error) => log.write('destroy-failed', { run, error: String(error) })); }
 }
 
+// The page's language and time zone in twenty new tabs, every other one reached by way of another host.
+async function tabs(name, arm, run) {
+  const { call } = await browserAi();
+  const directory = join(args.scratch, 'sessions', run), read = [];
+  await mkdir(dirname(directory), { recursive: true });
+  await call('browserai_init', { directory, purpose: 'browser parity rig, a local page only', browser: arm.family, headed: arm.headed, transcript: false, captureNetwork: false, idleMinutes: 10, debug: false });
+  try {
+    await call('browser_navigate', { session: directory, url: site.direct(`${run}-0`, '&only=identity,later'), why: 'the first tab' });
+    for (let index = 0; index <= 20; index++) {
+      const tab = `${run}-${index}`, direct = index % 2 === 0;
+      if (index > 0) await call('browser_tabs', { session: directory, action: 'new', url: (direct ? site.direct : site.address)(tab, '&only=identity,later'), why: 'one more tab' });
+      const done = await site.wait(tab, ['done'], 15000), { identity = {}, later } = site.of(tab).groups;
+      const pick = ({ language, languages, locale, timezone }) => ({ language, languages, locale, timezone });
+      read.push({ index, direct, done, header: site.of(tab).requests.find((request) => request.path === '/')?.values['accept-language'], atOnce: pick(identity), later });
+      if (index > 0) await call('browser_tabs', { session: directory, action: 'close', why: 'the tab is read' });
+    }
+    return { full: read.every((entry) => entry.done), tabs: read };
+  } finally { await call('browserai_destroy', { directory, why: 'the arm is read' }).catch((error) => log.write('destroy-failed', { run, error: String(error) })); }
+}
+
 async function child(name, arm, run) {
   const source = configs.get(arm.of) ?? JSON.parse(await readFile(join(args.configs ?? args.out, `config-${arm.of}.json`), 'utf8'));
   const config = structuredClone(source), root = join(args.scratch, 'profiles', run);
@@ -198,7 +230,7 @@ for (const item of args.arms.split(',')) {
   for (let round = 1; round <= Number(times ?? 1); round++) {
     const run = `${name}-${round}`, began = Date.now();
     let outcome;
-    try { outcome = await { plain, product, child }[arm.how](name, arm, run); } catch (error) { outcome = { error: String(error?.stack ?? error).slice(0, 1200) }; }
+    try { outcome = await { plain, product, tabs, child }[arm.how](name, arm, run); } catch (error) { outcome = { error: String(error?.stack ?? error).slice(0, 1200) }; }
     // A profile is made again by the next run; what it was read for is in the run's own file.
     await rm(join(args.scratch, 'profiles', run), { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch((error) => log.write('profile-left', { run, error: String(error) }));
     outcome.seconds = Math.round((Date.now() - began) / 1000);

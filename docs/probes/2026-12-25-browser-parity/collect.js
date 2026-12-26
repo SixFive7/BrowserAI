@@ -238,6 +238,9 @@ groups.tls = async () => {
   return { hellosAnswered: outcomes.filter((outcome) => outcome.startsWith('answered')).length, http2: typeof h2 === 'string' && h2.startsWith('{') ? 'answered' : `not reached: ${h2}` };
 };
 
+// Read again when everything else is read: a value that was still being set when the page started differs here.
+groups.later = async () => { await sleep(1000); return { language: navigator.language, languages: navigator.languages.join(','), locale: Intl.DateTimeFormat().resolvedOptions().locale, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }; };
+
 async function backForward() {
   // The second half of a back navigation: this page is left and come back to, and says whether it was kept whole.
   addEventListener('pageshow', async (event) => {

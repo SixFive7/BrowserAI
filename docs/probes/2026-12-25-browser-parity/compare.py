@@ -31,7 +31,7 @@ def flatten(run):
     """One run as {channel: {reading: value}}."""
     groups = run["groups"]
     out = collections.defaultdict(dict)
-    for name in ("identity", "surface", "media", "permissions", "metrics", "canvas", "webgl", "fonts", "audio", "storage", "behaviour", "backforward", "background", "tls"):
+    for name in ("identity", "surface", "media", "permissions", "metrics", "canvas", "webgl", "fonts", "audio", "storage", "behaviour", "backforward", "background", "later", "tls"):
         for key, value in (groups.get(name) or {"group": "missing"}).items():
             out["tls" if name == "tls" else name][key] = tuple(value) if isinstance(value, list) else plain(value)
     fresh = [hello for hello in run["hellos"] if not hello["resumes"]]
@@ -93,7 +93,7 @@ def main():
     for folder in values.folders:
         for path in sorted(pathlib.Path(folder).glob("*.json")):
             data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and "groups" in data and "arm" in data:
+            if isinstance(data, dict) and "groups" in data and "arm" in data and data.get("how") != "tabs":
                 if "done" not in data["groups"]:
                     print(f"left out, it never finished: {path.name}")
                     continue

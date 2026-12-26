@@ -93,11 +93,11 @@ export function readHello(data) {
   return {
     serverName: of(0) ? of(0).subarray(5).toString('latin1') : null, records: found.records, bytes: message.length, legacyVersion: hex4(legacyVersion), sessionIdBytes: session, compressions,
     ciphers: quiet(ciphers).map(hex4), extensionsInOrder: types.map((type) => (isGrease(type) ? 'grease' : type)), extensionsSorted: quiet(types).sort((a, b) => a - b), extensionSizes: Object.fromEntries(extensions.filter(({ type }) => !isGrease(type) && ![0, 21, 41, 65037].includes(type)).map(({ type, data: body }) => [type, body.length])),
-    groups: quiet(groups).map(hex4), signatureAlgorithms: algorithms.map(hex4), versions: quiet(versions).map(hex4), alpn, applicationSettings: settings ? `${settings.type}:${strings(settings.data).join(',')}` : null,
+    groups: quiet(groups).map(hex4), signatureAlgorithms: quiet(algorithms).map(hex4), versions: quiet(versions).map(hex4), alpn, applicationSettings: settings ? `${settings.type}:${strings(settings.data).join(',')}` : null,
     keyShares: shares.filter((entry) => !isGrease(entry.group)).map((entry) => `${hex4(entry.group)}:${entry.bytes}`), certificateCompression: list16(of(27), 1).map(hex4), pointFormats: [...(of(11)?.subarray(1) ?? [])], encryptedHello: of(65037) ? of(65037)[0] : null, resumes: types.includes(41),
-    greaseIn: [ciphers.some(isGrease) && 'ciphers', types.some(isGrease) && 'extensions', groups.some(isGrease) && 'groups', versions.some(isGrease) && 'versions', shares.some((entry) => isGrease(entry.group)) && 'key shares'].filter(Boolean),
+    greaseIn: [ciphers.some(isGrease) && 'ciphers', types.some(isGrease) && 'extensions', groups.some(isGrease) && 'groups', algorithms.some(isGrease) && 'signature algorithms', versions.some(isGrease) && 'versions', shares.some((entry) => isGrease(entry.group)) && 'key shares'].filter(Boolean),
     ja3: createHash('md5').update([legacyVersion, quiet(ciphers).join('-'), quiet(types).join('-'), quiet(groups).join('-'), [...(of(11)?.subarray(1) ?? [])].join('-')].join(',')).digest('hex'),
-    ja4: `t${highest}${of(0) ? 'd' : 'i'}${two(sortedCiphers.length)}${two(quiet(types).length)}${first[0]}${first.at(-1)}_${hash12(sortedCiphers.join(','))}_${hash12(`${sortedTypes.join(',')}_${algorithms.map(hex4).join(',')}`)}`,
+    ja4: `t${highest}${of(0) ? 'd' : 'i'}${two(sortedCiphers.length)}${two(quiet(types).length)}${first[0]}${first.at(-1)}_${hash12(sortedCiphers.join(','))}_${hash12(`${sortedTypes.join(',')}_${quiet(algorithms).map(hex4).join(',')}`)}`,
   };
 }
 
@@ -205,6 +205,7 @@ export async function startSite({ onReport, port = 0, own = false } = {}) {
   return {
     ports, certificate, runs,
     address: (run, extra = '') => `http://localhost:${ports.http}/first?run=${encodeURIComponent(run)}${extra}`,
+    direct: (run, extra = '') => `http://127.0.0.1:${ports.http}/?run=${encodeURIComponent(run)}${extra}`,
     background: (run) => `http://127.0.0.1:${ports.http}/background?run=${encodeURIComponent(run)}`,
     of,
     async wait(run, names, ms) {
