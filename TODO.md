@@ -99,7 +99,6 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [the measurement](kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26);
       what the figures mean is in the hazard row. The machine was in use while they were
       taken, which stands beside each of them.
-- [ ] **The browser tab, Q315 a: what is left.** Built on 2026-10-03, in
 - [x] **The browser tab, Q315 a: what is left.** Built on 2026-10-03, in
       `src/BrowserAI.App/Page/`: the listener, its gate and its token, the
       coordinator's minute, the newest tab winning, the status page with its

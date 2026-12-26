@@ -306,14 +306,15 @@ way the rigs above did, copied under `build/` with `observe.ps1` as the positive
 the scan named `observe.ps1` and nothing of the rig, which chooses every process by its full
 image path. **It adds nothing to what the scan would flag.**
 
-*Added 2026-12-25.* [`2026-12-25-two-revisions`](2026-12-25-two-revisions/README.md) arrived with
+*Added 2026-12-25.* **Fifty**, when
+[`2026-12-25-two-revisions`](2026-12-25-two-revisions/README.md) arrived with
 the measurement of what Claude Code and Codex open with and do at MCP revision `2026-07-28`. Its
 two scripts are of an extension the scan reads and carry none of the spellings
 `ProcessSelection` keys on, by a search that found one in `observe.ps1`, the positive control:
 they start a client by the path they are given and end it by its own handle. **It adds nothing to
 what the scan would flag.**
 
-*Added 2026-12-26.* **Forty-seven**, counted as its subdirectories, when
+*Added 2026-12-26.* **Fifty-one**, when
 [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) arrived, the
 rig that times an installed BrowserAI from its sign-in task to the first answered call. It holds one Python script and its README, which the
 scan does not read, and the script carries none of the eight spellings `ProcessSelection`
@@ -323,7 +324,7 @@ record, a client's server by the server's own log line, and what an install left
 the full path of its own folder, and it ends the background through its pipe. **It adds
 nothing to what the scan would flag.**
 
-*Added 2026-12-26.* Two more arrived with two open items of the maintainer's:
+*Added 2026-12-26.* **Fifty-three**: two more arrived with two open items of the maintainer's:
 [`2026-12-25-crash-dump`](2026-12-25-crash-dump/README.md) and
 [`2026-12-25-browser-parity`](2026-12-25-browser-parity/README.md). The first carries none of the
 eight spellings `ProcessSelection` keys on. The second carries one, `taskkill`, in `parity.mjs`
@@ -333,8 +334,7 @@ to the scan as well: a copy of their code files under `build/`, without the Pyth
 not read, and with `observe.ps1` beside them, run through `NeverByImageNameTests` on 2026-12-26,
 named `observe.ps1` and nothing else. **They add nothing to what the scan would flag.**
 
-
-*Added 2026-12-26.* **Forty-eight**, counted as its subdirectories, when
+*Added 2026-12-26.* **Fifty-five**, when
 [`2026-12-25-trace-viewer`](2026-12-25-trace-viewer/README.md) and
 [`2026-12-25-replaced-tab`](2026-12-25-replaced-tab/README.md) arrived with the work on the
 conversations page's trace link and on the tab a Start Menu click opens. The first holds one
@@ -347,7 +347,7 @@ flag.** *Added later that day:* `handover.mjs` and `handover.py` joined the seco
 search over both, with the same control, found none: the browser and every start after it are
 children of the script, and the job they are in ends them.
 
-*Added 2026-12-26.* **Forty-seven**, counted as its subdirectories, when
+*Added 2026-12-26.* **Fifty-six**, counted as its subdirectories, when
 [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) arrived with the requirement that
 BrowserAI and its browsers run at low priority. It holds four Python scripts, which the scan does
 not read, and one PowerShell script, which it does. None of the five carries one of the spellings
@@ -451,7 +451,6 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-25-two-revisions`](2026-12-25-two-revisions/README.md) | What a real Claude Code and a real Codex open a stdio server with, and what each does at MCP `2026-07-28`: a server that went away and came back, a subscription and its end, a list that says how long it may be kept, a result without its type, and twelve minutes with nothing to do, against a stand-in that writes every frame down | |
 | [`2026-12-25-crash-dump`](2026-12-25-crash-dump/README.md) | What Chromium does with the minidump a crash leaves in a session's profile, the maintainer's 133 a: a session through the published server, its browser process crashed through the protocol and later its page, Crashpad's settings and database read at each step, and every network event of every process it started read by pid out of an elevated trace, with an upload to an address of its own as the control ([evidence](../evidence/2026-12-25-crash-dump/README.md)) | |
 | [`2026-12-25-browser-parity`](2026-12-25-browser-parity/README.md) | What a server and a page can tell between BrowserAI's browser and the same browser started plainly, the open item on fingerprint parity: one page and three listeners on `127.0.0.1` read every channel out of each browser in turn, a session's with a window and without, a plain start, the payload's own child with one cause taken out, and row 152's arms; one command for the part that needs a screen, and a page for a browser a person opens themselves ([evidence](../evidence/2026-12-25-browser-parity/README.md)) | |
-| [`2026-12-25-replaced-tab`](2026-12-25-replaced-tab/README.md) | Whether Chromium closes a tab an address on its own command line opened once the page in it calls `window.close()`, with the page left alone and with one of its links followed first, headless | |
+| [`2026-12-25-replaced-tab`](2026-12-25-replaced-tab/README.md) | Whether a browser closes a tab once the page in it calls `window.close()`, with the page left alone and with one of its links followed first: a tab an address on Chromium's own command line opened, headless, and since 2026-12-26 a tab a second start handed to a running Chromium or Firefox, with windows on a desktop nobody sees | |
 | [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) | What Windows does with a process that lowers itself: which of the processor, disk and memory priorities a child inherits, what `ShellExecuteW` starts a program at, what a job's limit on the class does to a member that raises itself, to one that is there already and in a nested job, and which classes Windows takes as such a limit without a privilege, and what the Task Scheduler gives at task priorities 5 to 8 ([evidence](../evidence/2026-12-26-low-priority/README.md)) | |
 | [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) | An installed BrowserAI from its sign-in task to the first answered call, with the suite's own pack in scratch: what the server a client starts answers with no background at all, what a client that starts at the same moment as the background waits for its first call, its first session and its first page, and when a Codex thread's first model request goes out and whether BrowserAI's tools are in it. Run 2026-12-26, eight runs of each part: [the evidence](../evidence/2026-12-26-sign-in-to-first-call/README.md) | |
-| [`2026-12-25-replaced-tab`](2026-12-25-replaced-tab/README.md) | Whether a browser closes a tab once the page in it calls `window.close()`, with the page left alone and with one of its links followed first: a tab an address on Chromium's own command line opened, headless, and since 2026-12-26 a tab a second start handed to a running Chromium or Firefox, with windows on a desktop nobody sees | |
