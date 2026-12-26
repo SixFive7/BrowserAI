@@ -34,7 +34,7 @@ namespace BrowserAI.Sessions;
 ///   </item>
 ///   <item>
 ///     <term>Per-install-and-data-root, guarding a registration pass</term>
-///     <description><c>Global\BrowserAI-Registration-{install[..32]}-{data[..32]}</c>, held for one pass over the clients' entries, a hook's or the background's (<c>RegistrationPassLock</c>)</description>
+///     <description><c>Global\BrowserAI-Registration-{install[..32]}-{data[..32]}</c>, held for one pass over the clients' entries, a hook's or the background's, and for an update hook's steps (<c>RegistrationPassLock</c>)</description>
 ///   </item>
 /// </list>
 /// <para>

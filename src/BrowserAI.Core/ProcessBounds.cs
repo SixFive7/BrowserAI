@@ -178,11 +178,18 @@ internal static class ProcessBounds
     public static TimeSpan HookMargin { get; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// How long the background waits before it begins a registration pass that waited for
-    /// another process's: 10 s, in which Velopack has ended this process if the other was a
-    /// hook. Read by <c>SettingsFollower</c>.
+    /// How long after an install or an update hook has ended the background begins a
+    /// registration pass, and after another process's pass it waited for: 10 s, in which
+    /// Velopack has ended this process if there was a hook. Read by <c>SettingsFollower</c>
+    /// and <c>HookEnd</c>.
     /// </summary>
     public static TimeSpan AfterAnotherPass { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How often a registration pass asks again for a lock Windows does not let it open: 1 s.
+    /// Read by <c>RegistrationPassLock</c>.
+    /// </summary>
+    public static TimeSpan RegistrationLockReopen { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// How long BrowserAI waits for RegisterAI's two output pipes to drain once the run

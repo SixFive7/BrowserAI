@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -73,6 +74,9 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <summary>The folder under the payload it lives in.</summary>
     public const string FolderName = "registerai";
 
+    /// <summary>The runs of this process that are under way, by pid.</summary>
+    private static readonly ConcurrentDictionary<int, RegisterAiTool> UnderWay = new();
+
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <inheritdoc/>
@@ -95,6 +99,17 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         new(imagePath is { Length: > 0 } && Path.GetDirectoryName(imagePath) is { Length: > 0 } folder
             ? Path.Combine(folder, "payload", FolderName, FileName)
             : Path.Combine("payload", FolderName, FileName));
+
+    /// <summary>Where an install's RegisterAI is: the file <see cref="Beside"/> gives for the install's own executable.</summary>
+    /// <param name="installRoot">The install root.</param>
+    /// <returns>The path.</returns>
+    public static string In(string installRoot) =>
+        Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName, "payload", FolderName, FileName);
+
+    /// <summary>Whether a run under way was started by this process.</summary>
+    /// <param name="processId">The pid of a process that is held open, so that it names that process still.</param>
+    /// <returns>Whether it was.</returns>
+    public static bool StartedByThisProcess(int processId) => UnderWay.ContainsKey(processId);
 
     /// <inheritdoc/>
     public async Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
@@ -150,6 +165,8 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                 return new ToolRun(null, string.Empty, string.Empty, TimedOut: false, failure.Message);
             }
 
+            UnderWay[process.Id] = this;
+
             await process.StandardInput.DisposeAsync().ConfigureAwait(false);
 
             // ⚠️ EACH PIPE'S TEXT IS KEPT AS IT ARRIVES -- since 2026-10-10, after the gate at
@@ -185,7 +202,18 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         }
         finally
         {
+            // Before the handle goes, which is what keeps the pid this run's.
+            NoLongerUnderWay(process?.Id);
             process?.Dispose();
+        }
+    }
+
+    /// <summary>Takes a run off the list of those under way, when there was one.</summary>
+    private static void NoLongerUnderWay(int? processId)
+    {
+        if (processId is { } ended)
+        {
+            _ = UnderWay.TryRemove(ended, out _);
         }
     }
 

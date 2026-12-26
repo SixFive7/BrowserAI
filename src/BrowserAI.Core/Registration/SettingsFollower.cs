@@ -18,8 +18,9 @@ namespace BrowserAI.Registration;
 /// </para>
 /// <para>
 /// <b>And one pass at a time across processes, since 2026-12-25</b>: inside the gate a pass
-/// takes <see cref="RegistrationPassLock"/>, which the install and uninstall hooks take around
-/// theirs, before it reads the settings or an entry. A build that is not installed takes none,
+/// takes <see cref="RegistrationPassLock"/>, which every hook takes around its own work,
+/// before it reads the settings or an entry, and begins no sooner than Velopack has ended the
+/// install's processes after a hook. A build that is not installed takes none,
 /// because it registers nothing. A start's pass that did not get it waits again until it has,
 /// so no start ends with an entry against the settings; a change on the page that did not get
 /// it is refused before anything is written, and says so.
@@ -346,6 +347,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
             return Entry.Stopping;
         }
 
+        RegistrationPassLock? held = null;
         var kept = false;
 
         try
@@ -361,16 +363,17 @@ internal sealed class SettingsFollower : IAsyncDisposable
                 return new Entry(null, null, null, MayComeFree: false);
             }
 
-            var held = await RegistrationPassLock.TakeAsync(intent, root, _dataRoot, _passWait, _logger, _stopping.Token).ConfigureAwait(false);
+#pragma warning disable CA2000 // The entry this answers with disposes it, and the finally below when there is none, by an await the rule's dataflow does not follow.
+            held = await RegistrationPassLock.TakeAsync(intent, root, _dataRoot, _passWait, _logger, _stopping.Token).ConfigureAwait(false);
+#pragma warning restore CA2000
 
-            if (held.Waited > TimeSpan.Zero && held.Held)
+            if (held.Held)
             {
-                await LetVelopackEndThisProcessAsync().ConfigureAwait(false);
+                await LetVelopackEndThisProcessAsync(intent, held.MetAnother ? ProcessBounds.AfterAnotherPass : HookEnd.LeftAfterOneIn(root, _clock)).ConfigureAwait(false);
             }
 
             if (_stopping.IsCancellationRequested)
             {
-                await held.DisposeAsync().ConfigureAwait(false);
                 return Entry.Stopping;
             }
 
@@ -387,6 +390,11 @@ internal sealed class SettingsFollower : IAsyncDisposable
         {
             if (!kept)
             {
+                if (held is not null)
+                {
+                    await held.DisposeAsync().ConfigureAwait(false);
+                }
+
                 _ = _gate.Release();
             }
         }
@@ -394,16 +402,35 @@ internal sealed class SettingsFollower : IAsyncDisposable
 
     /// <summary>Waits out what follows a hook, before the first run of RegisterAI and with the lock held.</summary>
     /// <remarks>
+    /// <para>
     /// <b>Velopack ends every process of the install once a hook has returned</b>, this one
     /// and a RegisterAI it started included, and a RegisterAI ended inside a client's start
     /// leaves that client suspended for good. A pass that began the moment the hook let the
     /// lock go would be in exactly that place, so it begins only when that moment is over.
+    /// </para>
+    /// <para>
+    /// <b>Whether it waited for the hook or began after it.</b> A pass that waited for another
+    /// one, or took over from one that died, waits the whole
+    /// <see cref="ProcessBounds.AfterAnotherPass"/>, because the other may have been a hook and
+    /// Velopack may have ended it at its limit; any other waits what is left of it since the
+    /// last hook ended (<see cref="HookEnd"/>), which is nothing at almost every pass.
+    /// <i>Corrected 2026-12-26 (previously only a pass that had waited)</i>.
+    /// </para>
     /// </remarks>
-    private async Task LetVelopackEndThisProcessAsync()
+    /// <param name="intent">What the pass is for.</param>
+    /// <param name="wait">How long; zero for not at all.</param>
+    private async Task LetVelopackEndThisProcessAsync(RegistrationIntent intent, TimeSpan wait)
     {
+        if (wait <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        RegistrationLog.BeginsLater(_logger, intent, wait.TotalSeconds);
+
         try
         {
-            await Task.Delay(ProcessBounds.AfterAnotherPass, _clock, _stopping.Token).ConfigureAwait(false);
+            await Task.Delay(wait, _clock, _stopping.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

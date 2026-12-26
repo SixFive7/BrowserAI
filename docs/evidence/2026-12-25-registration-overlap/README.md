@@ -15,7 +15,7 @@ The three packs differ in the registration lock alone:
 |---|---|
 | `without-the-lock` | The install hook takes no lock before it sets the clients up, a plant made for this run |
 | `with-the-lock` | `RegistrationPassLock` around both passes, and a background's pass begins as soon as it has the lock |
-| `with-the-lock-and-the-wait` | The same, and a pass that waited for another begins `ProcessBounds.AfterAnotherPass` later: the tree as committed |
+| `with-the-lock-and-the-wait` | The same, and a pass that waited for another begins `ProcessBounds.AfterAnotherPass` later: the tree as committed that day, 2026-12-25 |
 
 ## Cited by
 

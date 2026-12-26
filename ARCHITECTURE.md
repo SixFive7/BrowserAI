@@ -484,8 +484,12 @@ ask for ([the decision](DECISIONS.md#the-registration-follows-browserais-setting
 ⚠️ *Since 2026-12-25* a pass that changes the entries holds
 `src/BrowserAI.Core/Registration/RegistrationPassLock.cs`, one per install root and data
 root and across processes: `HookRegistration` takes it once the background was asked to
-stop, `SettingsFollower` behind its own gate, and each says what it does when the other
-pass does not end in time. A `status` read for the page or for `--report` takes none.
+stop, the update hook's steps included, `SettingsFollower` behind its own gate, and each
+says what it does when the other pass does not end in time. Whoever takes it waits for a
+RegisterAI of the install that a pass before it left running. Installing and updating leave
+`hook-ended` in the install root as they end (`Registration/HookEnd.cs`), and no pass of the
+background begins within 10 s of it, in which Velopack ends every process of the install. A
+`status` read for the page or for `--report` takes no lock.
 
 ## Sessions
 

@@ -238,6 +238,7 @@ internal static class HookRegistration
     /// <param name="passWait">
     /// How long another pass is waited for, or <see langword="null"/> for what the hook's own
     /// limit leaves (<see cref="RegistrationBudget.InstallPassWait"/>,
+    /// <see cref="RegistrationBudget.UpdatePassWaitAfter"/>,
     /// <see cref="RegistrationBudget.UninstallPassWaitAfter"/>): the suite's seam, for the arms
     /// in which it does not end in time.
     /// </param>
@@ -345,14 +346,40 @@ internal static class HookRegistration
                 // leaves that install's logon task in the scheduler, and an uninstall goes on
                 // when the background did not end within its bound or could not be asked. After
                 // the stop, which a background's pass must be free to end inside, and until the
-                // last step but the data root's question.
-                if (located is not null && intent is RegistrationIntent.Install or RegistrationIntent.Uninstall)
+                // last step but the data root's question. The update hook takes it since
+                // 2026-12-26, although it registers nothing: a client that starts its server
+                // while the update is applied starts the background, and a pass beside this hook
+                // would be ended with it once the hook has returned.
+                if (located is not null)
                 {
-                    var wait = passWait ?? (intent is RegistrationIntent.Install
-                        ? RegistrationBudget.InstallPassWait
-                        : RegistrationBudget.UninstallPassWaitAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started)));
+                    var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                    var wait = passWait ?? intent switch
+                    {
+                        RegistrationIntent.Install => RegistrationBudget.InstallPassWait,
+                        RegistrationIntent.Update => RegistrationBudget.UpdatePassWaitAfter(elapsed),
+                        _ => RegistrationBudget.UninstallPassWaitAfter(elapsed),
+                    };
 
+#pragma warning disable CA2000 // The finally below awaits its disposal, which the rule's dataflow does not follow into an await.
                     held = await RegistrationPassLock.TakeAsync(intent, located.InstallRoot, paths.RootAppDir, wait, logger).ConfigureAwait(false);
+#pragma warning restore CA2000
+
+                    // Each hook does its work all the same. Velopack ends every process of the
+                    // install once this one has returned, the pass that was waited for and its
+                    // RegisterAI among them, so what this hook leaves to it nobody does: a
+                    // silent install starts no BrowserAI after its hook. Corrected 2026-12-26
+                    // (previously an install that did not get the lock registered nothing).
+                    if (held.NotHeld is { } why)
+                    {
+                        if (intent is RegistrationIntent.Uninstall)
+                        {
+                            RegistrationLog.UninstallNotWaiting(logger, why);
+                        }
+                        else
+                        {
+                            RegistrationLog.HookNotWaiting(logger, intent, why);
+                        }
+                    }
                 }
 
                 // ⚠️ EVERY CLIENT, AND ONE ANSWER EACH -- 2026-09-24, Q258 step 2.
@@ -386,17 +413,10 @@ internal static class HookRegistration
                 // hook has Velopack's 30 s, so it registers in one run and reads nothing first,
                 // and the start after it repairs what this run could not finish. The uninstall
                 // takes every entry of ours out whatever the settings say, and keeps the settings.
-                if (intent is RegistrationIntent.Install && held?.NotHeld is { } otherPass)
+                if (intent is RegistrationIntent.Install)
                 {
-                    // An install that did not get the lock registers nothing and writes no
-                    // record: what it read of the settings could be older than what the other
-                    // pass follows. That pass, and every start after it, follows them.
-                    passes = LeftToTheOtherPass(who, otherPass, imagePath);
-
-                    RegistrationLog.NotFollowed(logger, intent, otherPass);
-                }
-                else if (intent is RegistrationIntent.Install)
-                {
+                    // The settings are read after the wait for another pass, whether it ended or
+                    // not, so what a person switched meanwhile is what is followed.
                     var budget = RegistrationBudget.ForInstallAfter(held?.Waited ?? TimeSpan.Zero);
 
                     passes = await RegisterFollowingTheSettingsAsync(who, imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
@@ -405,13 +425,6 @@ internal static class HookRegistration
                 }
                 else if (intent is RegistrationIntent.Uninstall)
                 {
-                    // An uninstall takes the entries out whether it got the lock or not: one
-                    // that waited for a pass that never ends would leave every entry behind.
-                    if (held?.NotHeld is { } notWaiting)
-                    {
-                        RegistrationLog.UninstallNotWaiting(logger, notWaiting);
-                    }
-
                     var budget = RegistrationBudget.ForUninstallAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started));
 
                     passes = await McpRegistrar.ApplyAsync(who, intent, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget).ConfigureAwait(false);
@@ -481,6 +494,13 @@ internal static class HookRegistration
 
                     disposal = await DataRootDisposal.ChooseAsync(paths, silent, ask ?? (_ => Task.FromResult(false)), logger).ConfigureAwait(false);
                 }
+                else if (located is not null)
+                {
+                    // THE LAST THING INSIDE THE LOCK: a background that takes the lock after this
+                    // reads it, and starts no RegisterAI while Velopack ends every process of the
+                    // install (HookEnd). Every step above answers and none throws.
+                    await HookEnd.SayAsync(located.InstallRoot, logger).ConfigureAwait(false);
+                }
             }
 
             return new HookOutcome(passes, disposal is null ? null : await DataRootDisposal.RemoveAsync(disposal).ConfigureAwait(false), pathEntry, signIn);
@@ -510,6 +530,11 @@ internal static class HookRegistration
 
             await TryWriteWithoutALoggerAsync(paths.RootAppDir, failed, intent, version).ConfigureAwait(false);
 
+            if (located is not null && intent is not RegistrationIntent.Uninstall)
+            {
+                await HookEnd.SayAsync(located.InstallRoot, logger: null).ConfigureAwait(false);
+            }
+
             // The data root is KEPT on this path and nothing is asked. A hook
             // that could not open a log is a hook that cannot report what it
             // deleted, and an unreportable deletion of somebody's browsers is the
@@ -524,23 +549,6 @@ internal static class HookRegistration
             }
         }
     }
-
-    /// <summary>What an install concludes for each client when another pass did not end in time.</summary>
-    /// <param name="who">The clients.</param>
-    /// <param name="why">Why the lock was not held.</param>
-    /// <param name="imagePath">The running image.</param>
-    /// <returns>One pass per client, each refused with the same sentence, because no client was asked.</returns>
-    private static List<ClientRegistration> LeftToTheOtherPass(IReadOnlyList<RegistrationClient> who, string why, string? imagePath) =>
-    [
-        .. who.Select(client => new ClientRegistration(
-            client.Key,
-            client.DisplayName,
-            new RegistrationReport(
-                RegistrationStatus.Refused,
-                $"The install set nothing up in {client.DisplayName}: {why}. BrowserAI's next start makes its entry there follow BrowserAI's settings.",
-                null,
-                imagePath))),
-    ];
 
     /// <summary>
     /// A hook in a shipping copy outside the standard folder: nothing is set up, and what an
@@ -818,4 +826,11 @@ internal static partial class RegistrationHookLog
     /// <param name="failure">Why.</param>
     [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "The marker of an uninstall at {Marker} could not be written or taken away.")]
     public static partial void MarkerNotChanged(ILogger logger, string marker, Exception failure);
+
+    /// <summary>The file that says when a hook ended could not be written.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="path">The file's path.</param>
+    /// <param name="failure">Why.</param>
+    [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "The file at {Path} that says when this hook ended could not be written, so a BrowserAI that starts in the next seconds does not wait for the installer to be done with it.")]
+    public static partial void EndNotSaid(ILogger logger, string path, Exception failure);
 }

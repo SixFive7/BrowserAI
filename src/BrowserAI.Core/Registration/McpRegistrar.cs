@@ -196,6 +196,20 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     }
 
     /// <summary>
+    /// The longest the update hook waits for another pass once it has run for
+    /// <paramref name="elapsed"/>: what is left of Velopack's 15 s after the sign-in task's call
+    /// and <see cref="ProcessBounds.HookMargin"/>. It registers nothing, so it sets no run aside.
+    /// </summary>
+    /// <param name="elapsed">How long the hook has run.</param>
+    /// <returns>The wait, never less than nothing.</returns>
+    public static TimeSpan UpdatePassWaitAfter(TimeSpan elapsed)
+    {
+        var left = ProcessBounds.VelopackUpdateHookLimit - elapsed - ProcessBounds.ScheduledTasksCallBound - ProcessBounds.HookMargin;
+
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
+
+    /// <summary>
     /// The longest the uninstall hook waits for another pass once it has run for
     /// <paramref name="elapsed"/>: what is left of Velopack's 60 s after the least a run is
     /// given, the sign-in task's removal and <see cref="ProcessBounds.HookMargin"/>.
@@ -980,4 +994,66 @@ internal static partial class RegistrationLog
         Level = LogLevel.Warning,
         Message = "The uninstall removes BrowserAI from its clients without waiting any longer: {Why}. An entry that the other one adds after this stays behind, and `mcp remove browserai` in that client takes it away.")]
     public static partial void UninstallNotWaiting(ILogger logger, string why);
+
+    /// <summary>An install or an update that goes on beside another pass, which did not end in time.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">Which hook.</param>
+    /// <param name="why">Why the lock was not held.</param>
+    [LoggerMessage(
+        EventId = 27,
+        Level = LogLevel.Warning,
+        Message = "The {Intent} goes on without waiting any longer: {Why}. BrowserAI's next start makes every client's entry follow BrowserAI's settings, whichever of the two wrote it last.")]
+    public static partial void HookNotWaiting(ILogger logger, RegistrationIntent intent, string why);
+
+    /// <summary>A pass that took the lock from one that ended without letting it go.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What this pass is for.</param>
+    [LoggerMessage(
+        EventId = 28,
+        Level = LogLevel.Warning,
+        Message = "The BrowserAI that was setting its clients up in this install ended before it had finished, so this one ({Intent}) takes over.")]
+    public static partial void OtherPassDied(ILogger logger, RegistrationIntent intent);
+
+    /// <summary>A RegisterAI of this install that this process did not start and that still runs.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="processId">Its pid.</param>
+    /// <param name="started">When it started.</param>
+    /// <param name="intent">What this pass is for.</param>
+    /// <param name="seconds">How long it is waited for at most.</param>
+    /// <remarks>Written before the wait begins, as <see cref="WaitingForAnotherPass"/> is.</remarks>
+    [LoggerMessage(
+        EventId = 29,
+        Level = LogLevel.Warning,
+        Message = "A RegisterAI that another BrowserAI of this install started still runs (pid {ProcessId}, started {Started:o}), so this set-up ({Intent}) waits for it, for at most {Seconds:0} s.")]
+    public static partial void RunLeftBehind(ILogger logger, int processId, DateTimeOffset started, RegistrationIntent intent, double seconds);
+
+    /// <summary>Such a run that did not end within the wait.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="processId">Its pid.</param>
+    /// <param name="intent">What this pass is for.</param>
+    [LoggerMessage(
+        EventId = 30,
+        Level = LogLevel.Warning,
+        Message = "The RegisterAI with pid {ProcessId} still runs, and this set-up ({Intent}) goes on without waiting any longer. If it changes a client's entry after this, BrowserAI's next start makes that entry follow BrowserAI's settings.")]
+    public static partial void RunOutlastsTheWait(ILogger logger, int processId, RegistrationIntent intent);
+
+    /// <summary>Whether another RegisterAI runs could not be read.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What this pass is for.</param>
+    /// <param name="failure">Why.</param>
+    [LoggerMessage(
+        EventId = 31,
+        Level = LogLevel.Warning,
+        Message = "BrowserAI could not see whether another RegisterAI of this install still runs, so this set-up ({Intent}) goes on without waiting for one.")]
+    public static partial void RunsNotRead(ILogger logger, RegistrationIntent intent, Exception failure);
+
+    /// <summary>A pass that begins later, because the installer may be about to end this BrowserAI.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="intent">What this pass is for.</param>
+    /// <param name="seconds">How long it waits.</param>
+    [LoggerMessage(
+        EventId = 32,
+        Level = LogLevel.Information,
+        Message = "This set-up ({Intent}) begins in {Seconds:0.0} s: another one, or a hook of the installer, has only just ended, and the installer ends every BrowserAI of this install after a hook.")]
+    public static partial void BeginsLater(ILogger logger, RegistrationIntent intent, double seconds);
 }

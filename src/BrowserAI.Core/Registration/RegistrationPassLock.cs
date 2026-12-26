@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 
@@ -11,8 +13,7 @@ namespace BrowserAI.Registration;
 
 /// <summary>
 /// One registration pass at a time for one install and one data root, across processes: the
-/// lock the install hook, the uninstall hook and the background each hold around a pass that
-/// changes the clients' entries.
+/// lock each hook and the background hold around a pass that changes the clients' entries.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,21 +29,36 @@ namespace BrowserAI.Registration;
 /// [the kb](../../../kb/packaging/velopack.md) has the run on a real install.
 /// </para>
 /// <para>
+/// <b>The update hook takes it too, since 2026-12-26</b>, although it registers nothing:
+/// Velopack ends every process of the install once a hook has returned, and a pass that ran
+/// beside the hook would be ended inside a client's start. <see cref="HookEnd"/> is the other
+/// half, for the pass that begins once the hook has let go.
+/// </para>
+/// <para>
 /// <b>Named for the install root and the data root</b>, the pair the background's pipe is
 /// named for, so that a test pack never waits for the shipping install, nor one test pack for
 /// another. It does not hold apart two backgrounds of one install with two data roots, which
 /// follow two files of settings whatever their order.
 /// </para>
 /// <para>
-/// <b>Never taken without a bound, and what a caller does without it is the caller's</b>: an
-/// install registers nothing and leaves it to the pass it waited for and to every later
-/// start, an uninstall removes the entries all the same, a start waits again, and a change on
-/// the page is refused before it is written.
+/// <b>Never taken without a bound, and what a caller does without it is the caller's</b>: a
+/// hook does its work all the same, because Velopack ends the pass it waited for once the
+/// hook has returned; a start waits again; and a change on the page is refused before it is
+/// written. <i>Corrected 2026-12-26 (previously "an install registers nothing and leaves it to
+/// the pass it waited for and to every later start")</i>: that pass is one Setup ends.
 /// </para>
 /// <para>
-/// <b>A holder that died hands the lock on</b> (<see cref="MutexAcquisition.AcquiredAbandoned"/>),
-/// and nothing has to be repaired first: the entries are the clients' files, RegisterAI reads
-/// each one before it writes, and the next pass writes what the settings say.
+/// <b>A holder that died leaves the lock free and may leave its RegisterAI running</b>, which is
+/// started outside every job so that a client's own updater outlives it. So whoever takes the
+/// lock looks for a RegisterAI of this install that still runs, holds each by its handle, and
+/// waits for it within its own bound (<see cref="ProcessBounds.RegisterAiBudget"/> at the most)
+/// before it begins. It looks every time and not only when Windows says that the last holder
+/// died: Windows says so to a process that had the mutex open at that moment and to no other,
+/// because a mutex nobody has open is gone, and the next one of its name is new. After that
+/// nothing has to be repaired: the entries are the clients' files, RegisterAI reads each one
+/// before it writes, and this pass writes what the settings say. <i>Corrected 2026-12-26
+/// (previously "A holder that died hands the lock on, and nothing has to be repaired
+/// first").</i>
 /// </para>
 /// </remarks>
 internal sealed class RegistrationPassLock : IAsyncDisposable
@@ -50,14 +66,23 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// <summary>What every name of this lock starts with, beside <see cref="LockScopes"/>' own.</summary>
     public const string MutexPrefix = $@"{LockScopes.GlobalPrefix}BrowserAI-Registration-";
 
-    private readonly MachineMutex? _mutex;
+    private const string StoppingSentence = "BrowserAI is stopping";
+
+    private readonly RegistrationIntent _intent;
+    private readonly TimeSpan _bound;
+    private readonly ILogger _logger;
+    private readonly CancellationToken _stopping;
+    private readonly long _began = Stopwatch.GetTimestamp();
+    private MachineMutex? _mutex;
     private MutexHold? _hold;
 
-    /// <summary>One whose kernel object could not be opened, which holds nothing.</summary>
-    private RegistrationPassLock(Exception failure) => NotHeld = CannotBeOpened(failure);
-
-    /// <summary>One whose kernel object is open and not taken yet.</summary>
-    private RegistrationPassLock(string name) => _mutex = MachineMutex.Create(name);
+    private RegistrationPassLock(RegistrationIntent intent, TimeSpan bound, ILogger logger, CancellationToken stopping)
+    {
+        _intent = intent;
+        _bound = bound;
+        _logger = logger;
+        _stopping = stopping;
+    }
 
     /// <summary>
     /// The longest the background waits: as long as the longest hook can live, so that a
@@ -74,8 +99,18 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// <summary>Whether waiting again can take it: another pass held it, and nothing refused the lock itself.</summary>
     public bool MayComeFree { get; private set; }
 
-    /// <summary>How long the caller waited for another pass; zero when the lock was free.</summary>
+    /// <summary>How long the caller waited for another pass or for a run one left behind; zero when it met neither.</summary>
     public TimeSpan Waited { get; private set; }
+
+    /// <summary>
+    /// Whether there was another pass: this one waited for it, or took over from one that died,
+    /// whose RegisterAI may have been running still.
+    /// </summary>
+    /// <remarks>
+    /// Such a pass may have been a hook's, which Velopack follows by ending every process of the
+    /// install, so the background lets that moment pass before it begins.
+    /// </remarks>
+    public bool MetAnother { get; private set; }
 
     /// <summary>The kernel object's name for one install and one data root.</summary>
     /// <param name="installRoot">The install root.</param>
@@ -88,7 +123,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// <param name="intent">What the pass is for, for the log.</param>
     /// <param name="installRoot">The install root.</param>
     /// <param name="dataRoot">The data root.</param>
-    /// <param name="bound">How long another pass is waited for; zero or less waits for none.</param>
+    /// <param name="bound">How long another pass, and a RegisterAI one left behind, are waited for together; zero or less waits for none.</param>
     /// <param name="logger">Where a wait is said, before it begins.</param>
     /// <param name="stopping">Ends the wait: a background that stops waits for no other process.</param>
     /// <returns>The lock, which says whether it is held. Never throws.</returns>
@@ -107,23 +142,21 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(logger);
 
-        var taking = For(installRoot, dataRoot);
-
-        if (taking.NotHeld is not null)
-        {
-            return taking;
-        }
+        var taking = new RegistrationPassLock(intent, bound, logger, stopping);
 
         try
         {
-            await taking.TakeOrSayWhyAsync(intent, bound, logger, stopping).ConfigureAwait(false);
+            if (await taking.OpenAsync(NameFor(installRoot, dataRoot)).ConfigureAwait(false)
+                && await taking.TakeOrSayWhyAsync().ConfigureAwait(false))
+            {
+                await taking.LetTheRunsLeftBehindEndAsync(installRoot).ConfigureAwait(false);
+            }
         }
-#pragma warning disable CA1031 // The same boundary, for a wait that failed.
+#pragma warning disable CA1031 // The pass's boundary: a lock that cannot be made or waited for is an answer, and neither a hook nor a start may fail for it.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            taking.NotHeld = CannotBeOpened(failure);
-            taking._mutex?.Dispose();
+            await taking.NotHeldForAsync($"the lock that keeps two set-ups of BrowserAI's clients apart could not be opened: {failure.Message}").ConfigureAwait(false);
         }
 
         return taking;
@@ -133,84 +166,204 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// <returns>The release.</returns>
     public async ValueTask DisposeAsync()
     {
-        // One that is not held let its mutex go when it said why.
         if (_hold is not null)
         {
             await _hold.DisposeAsync().ConfigureAwait(false);
-            _mutex?.Dispose();
         }
+
+        _mutex?.Dispose();
     }
 
-    /// <summary>The lock of one install and one data root, its kernel object open or refused.</summary>
-    private static RegistrationPassLock For(string installRoot, string dataRoot)
+    /// <summary>Opens the kernel object, waiting while this process may not.</summary>
+    /// <returns>Whether it is open.</returns>
+    /// <remarks>
+    /// <b>A refusal of access is another pass's lock</b>: a mutex is there only while a process
+    /// has it open, and one made by a process that runs as administrator, which a hook of a
+    /// Setup started that way is, may not be opened by one that does not. It cannot be waited
+    /// on, so it is asked for again until it is gone. Every other refusal, a name another kind
+    /// of object has taken for one, is one a wait does not end, and is thrown.
+    /// </remarks>
+    private async Task<bool> OpenAsync(string name)
     {
-        try
+        while (true)
         {
-            return new(NameFor(installRoot, dataRoot));
-        }
-#pragma warning disable CA1031 // The pass's boundary: a lock that cannot be made is an answer, and neither a hook nor a start may fail for it.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            return new(failure);
-        }
-    }
-
-    private static string CannotBeOpened(Exception failure) =>
-        $"the lock that keeps two set-ups of BrowserAI's clients apart could not be opened: {failure.Message}";
-
-    /// <summary>The first try, and the wait after it when another pass holds the lock.</summary>
-    private async Task TakeOrSayWhyAsync(RegistrationIntent intent, TimeSpan bound, ILogger logger, CancellationToken stopping)
-    {
-        var hold = await _mutex!.HoldAsync(LockScopes.NeverWaits).ConfigureAwait(false);
-
-        if (hold.Held)
-        {
-            _hold = hold;
-            return;
-        }
-
-        var began = Stopwatch.GetTimestamp();
-
-        if (bound > TimeSpan.Zero && !stopping.IsCancellationRequested)
-        {
-            RegistrationLog.WaitingForAnotherPass(logger, intent, bound.TotalSeconds);
-
-            var waiting = _mutex.HoldAsync(bound);
+            try
+            {
+                _mutex = MachineMutex.Create(name);
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                if (!await WaitsAsync().ConfigureAwait(false))
+                {
+                    return false;
+                }
+            }
 
             try
             {
-                hold = await waiting.WaitAsync(stopping).ConfigureAwait(false);
+                var left = Left();
+                await Task.Delay(left < ProcessBounds.RegistrationLockReopen ? left : ProcessBounds.RegistrationLockReopen, _stopping).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+            {
+                // The next turn says so.
+            }
+        }
+    }
+
+    /// <summary>The first try, and the wait after it when another pass holds the lock.</summary>
+    /// <returns>Whether the lock is held.</returns>
+    private async Task<bool> TakeOrSayWhyAsync()
+    {
+        var hold = await _mutex!.HoldAsync(LockScopes.NeverWaits).ConfigureAwait(false);
+
+        // Again when it comes back a moment before the bound, which a wait may do.
+        while (!hold.Held)
+        {
+            if (!await WaitsAsync().ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            var waiting = _mutex.HoldAsync(Left());
+
+            try
+            {
+                hold = await waiting.WaitAsync(_stopping).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
             {
                 // The owner thread waits on until its bound and cannot be told to stop, so what
                 // it takes after this is let go at once. It is a background thread, and the
                 // process that is stopping does not wait for it.
-                _ = LetGoOnceTakenAsync(waiting);
+                _ = LetGoOnceTakenAsync(waiting, _mutex);
+                _mutex = null;
 
-                NotHeld = "BrowserAI is stopping";
-                Waited = Stopwatch.GetElapsedTime(began);
-                return;
+                await NotHeldForAsync(StoppingSentence).ConfigureAwait(false);
+                return false;
             }
         }
 
-        Waited = Stopwatch.GetElapsedTime(began);
+        _hold = hold;
 
-        if (hold.Held)
+        if (MetAnother)
         {
-            _hold = hold;
-            return;
+            Waited = Elapsed;
         }
 
-        _mutex.Dispose();
+        if (hold.Acquisition is MutexAcquisition.AcquiredAbandoned)
+        {
+            MetAnother = true;
+            RegistrationLog.OtherPassDied(_logger, _intent);
+        }
 
-        NotHeld = string.Create(CultureInfo.InvariantCulture, $"another set-up of BrowserAI's clients was still under way in this install after {Math.Max(0, bound.TotalSeconds):0} s");
-        MayComeFree = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Waits, with the lock held, for each RegisterAI of this install that still runs, within
+    /// what is left of the bound.
+    /// </summary>
+    /// <remarks>
+    /// <b>The runs of this process are left out</b>: the page reads how each client stands while
+    /// a pass runs, as it did before there was a lock, and such a read changes nothing. Any
+    /// other one was started by a pass that has ended without it, by an uninstall that did not
+    /// wait for the lock, or by another process's read; whichever it is, it ends within
+    /// RegisterAI's own budget.
+    /// </remarks>
+    private async Task LetTheRunsLeftBehindEndAsync(string installRoot)
+    {
+        var left = new List<HeldProcess>();
+
+        try
+        {
+            left.AddRange(BrowserProcesses.HoldRunning(RegisterAiTool.In(installRoot)));
+
+            foreach (var run in left.Where(run => !RegisterAiTool.StartedByThisProcess(run.ProcessId)))
+            {
+                var wait = Left() < ProcessBounds.RegisterAiBudget ? Left() : ProcessBounds.RegisterAiBudget;
+
+                MetAnother = true;
+                RegistrationLog.RunLeftBehind(_logger, run.ProcessId, DateTimeOffset.FromFileTime(run.CreatedFileTime), _intent, Math.Max(0, wait.TotalSeconds));
+
+                if (!await HandleWaits.WhenSignaledAsync(run, wait > TimeSpan.Zero ? wait : TimeSpan.Zero, _stopping).ConfigureAwait(false))
+                {
+                    RegistrationLog.RunOutlastsTheWait(_logger, run.ProcessId, _intent);
+                }
+
+                Waited = Elapsed;
+            }
+        }
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        {
+            await NotHeldForAsync(StoppingSentence).ConfigureAwait(false);
+        }
+        catch (Win32Exception failure)
+        {
+            // The lock is held and the entries can be followed; what is not known is whether
+            // another run is at them, which the log says.
+            RegistrationLog.RunsNotRead(_logger, _intent, failure);
+        }
+        finally
+        {
+            foreach (var run in left)
+            {
+                run.Dispose();
+            }
+        }
+    }
+
+    /// <summary>How long this call has run.</summary>
+    private TimeSpan Elapsed => Stopwatch.GetElapsedTime(_began);
+
+    /// <summary>What is left of the bound.</summary>
+    private TimeSpan Left() => _bound - Elapsed is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+    /// <summary>Whether another pass is waited for any longer: says so once when it is, and why the lock is not held when it is not.</summary>
+    private async Task<bool> WaitsAsync()
+    {
+        Waited = MetAnother ? Elapsed : TimeSpan.Zero;
+
+        if (_stopping.IsCancellationRequested)
+        {
+            await NotHeldForAsync(StoppingSentence).ConfigureAwait(false);
+            return false;
+        }
+
+        if (Left() == TimeSpan.Zero)
+        {
+            await NotHeldForAsync(string.Create(CultureInfo.InvariantCulture, $"another set-up of BrowserAI's clients was still under way in this install after {Math.Max(0, _bound.TotalSeconds):0} s")).ConfigureAwait(false);
+            MayComeFree = true;
+            return false;
+        }
+
+        if (!MetAnother)
+        {
+            MetAnother = true;
+            RegistrationLog.WaitingForAnotherPass(_logger, _intent, _bound.TotalSeconds);
+        }
+
+        return true;
+    }
+
+    /// <summary>Lets go of everything, and says why the lock is not held.</summary>
+    private async Task NotHeldForAsync(string why)
+    {
+        NotHeld = why;
+
+        if (_hold is { } hold)
+        {
+            _hold = null;
+            await hold.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _mutex?.Dispose();
+        _mutex = null;
     }
 
     /// <summary>Lets go of a hold nobody waits for any more, once its owner thread's wait has ended.</summary>
-    private async Task LetGoOnceTakenAsync(Task<MutexHold> waiting)
+    private static async Task LetGoOnceTakenAsync(Task<MutexHold> waiting, MachineMutex mutex)
     {
         try
         {
@@ -224,7 +377,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
         }
         finally
         {
-            _mutex?.Dispose();
+            mutex.Dispose();
         }
     }
 }

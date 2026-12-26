@@ -464,15 +464,19 @@ more* link to its detail; nothing else depends on it.
   page was not the committed one at those two line ends. The stamp writes line feeds now, and
   a test stamps a copy and refuses a carriage return in it.
 
-- 🐛 **An app you switched off no longer comes back when BrowserAI starts during a reinstall.**
-  Running the installer over a BrowserAI that is already there keeps its sign-in start, so
-  signing in or opening BrowserAI at that moment had two programs set the apps up at once, and
-  the one that finished last could write an app's entry against a switch changed just before.
-  In an uninstall that could not stop the running BrowserAI, an entry could stay behind the
-  same way. Each now waits for the other. An installer that waits 15 seconds in vain leaves
-  the apps to the BrowserAI it waited for, an uninstall removes the entries whatever happens,
-  and a change on the setup page that cannot be made then says so and changes nothing. While
-  BrowserAI is being uninstalled, the setup page sets no app up.
+- 🔧 **The apps are set up by one program at a time, during an install and an uninstall too.**
+  Every start of BrowserAI makes the apps follow its settings now, and running the installer
+  over a BrowserAI that is already there keeps its sign-in start. Signing in or opening
+  BrowserAI at that moment would have two programs set the apps up at once, and the one that
+  finished last could write an app's entry against a switch changed just before. In an
+  uninstall that could not stop the running BrowserAI, an entry could stay behind the same
+  way. So each waits for the other. An installer that waits 15 seconds in vain sets the apps
+  up all the same, as the settings say, an uninstall removes the entries whatever happens, and
+  a change on the setup page that cannot be made then says so and changes nothing. As its last
+  step an installer or an update ends every running BrowserAI, and one that was setting an app
+  up would leave that app's program hanging, so BrowserAI sets none up in the first 10 seconds
+  after it, and a change on the setup page then takes that much longer. While BrowserAI is
+  being uninstalled, the setup page sets no app up.
 
 - 🐛 **The setup page no longer reads a person's own Codex settings as a project's.**
   To show how a project was set up, the page looked for each app's project file in the nearest

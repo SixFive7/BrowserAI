@@ -281,7 +281,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       the hook runs, and an uninstall whose stop did not end the background meets its pass
       ([kb](kb/packaging/velopack.md#a-background-can-start-while-the-install-hook-runs----read-and-run-2026-12-25)).
       Each pass now holds `RegistrationPassLock`
-      ([the decision](DECISIONS.md#the-registration-follows-browserais-settings-decided-2026-12-15-and-2026-12-21)).*
+      ([the decision](DECISIONS.md#the-registration-follows-browserais-settings-decided-2026-12-15-and-2026-12-21)).
+      Since 2026-12-26 an update's hook holds it too, no pass begins within 10 s of a hook's
+      end, and whoever takes the lock waits for a RegisterAI that a pass before it left
+      running.*
 
 ### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
 

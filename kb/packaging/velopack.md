@@ -297,7 +297,7 @@ was whether the registration pass of a hook and that of a background ever run at
 |---|---|
 | The hook of a first install | No. Nothing starts a background before the hook's own last steps register the logon task, and Setup starts the program after the hook |
 | The hook of an install over an install | **Yes.** Setup ends every process of the folder, writes the new files and runs the hook (`install.rs:106` to `:245`), and the logon task and the Start Menu shortcut of the install before are still there: a sign-in or a person's start in those seconds starts the new `current\BrowserAI.exe --background`, whose pass follows the settings |
-| The two hooks of an update | No. Neither registers with a client, and the background starts after them |
+| The two hooks of an update | **Yes, a background that a client starts.** *Corrected 2026-12-26 (previously "No. Neither registers with a client, and the background starts after them")*: neither registers with a client, and `--veloapp-updated` runs from the new `current\` (`apply_windows_impl.rs:219`), where a client that starts its server meanwhile starts a background too. Its pass meets no other pass, and it meets the end of every process of the install that follows the hook. Read in the code, not run |
 | The hook of an uninstall | **Only one that the stop did not end.** Velopack ends the folder's processes before the hook and after it (`uninstall.rs:21` to `:24`), the task stands until the hook takes it out, and the hook writes `uninstalling` and asks a running background to stop before it touches an entry. A pass that finds the marker writes nothing; one already past that check when the stop runs out, or in a background that could not be asked, goes on beside the hook |
 | A second background of one install and data root | No. It is refused at the pipe |
 
@@ -323,10 +323,27 @@ it got the lock, 10 s, and in a third run with that wait Setup found the backgro
 *"Inspected 931 running processes in 328ms, 1 matched directory"*. It had started no
 RegisterAI.
 
+**Only a pass that had waited was held back, until 2026-12-26.** The look and the end come
+after the hook, so a background that asked for the lock just after the hook had let it go met
+no other pass, began at once, and was in the same place; in the second run above the hook's
+last line stands about 1 s before the kill. The install and the update hook now write
+`hook-ended` into the install root as the last thing they do with the lock held, the update
+hook takes the lock for that, and every pass begins 10 s after it at the earliest.
+
+**A RegisterAI outlives the process that started it**, because `JobLauncher.StartOutsideAnyJob`
+starts it outside every job, so that a client's own updater can outlive a run. A pass that died
+therefore let go of the lock while its RegisterAI still worked. Windows says that a mutex was
+abandoned only to a process that had it open at that moment: once nobody has it open it is
+gone, and the next one of its name is new. So whoever takes the lock looks for every
+`RegisterAI.exe` of the install that it did not start itself, and waits for each.
+
 **What stays**: a background that starts during an install over an install is ended by
 Setup after the hook, and a silent install starts no other, so BrowserAI runs again at the
-next sign-in, start or client. An install hook that waited 15 s in vain for another pass
-sets up nothing, and that next start follows the settings.
+next sign-in, start or client. That is why an install hook that waited 15 s in vain for
+another pass sets the apps up itself: *corrected 2026-12-26 (previously "sets up nothing, and
+that next start follows the settings")*. Two RegisterAI runs can then be at work at once for
+as long as the hook still has, and the other one is ended with the install. And a hook that
+Velopack ends at its own limit writes no `hook-ended`.
 
 **Re-establish it** with the rig, on the pack of the tree in question, and read the four
 callers of `run_hook` and `force_stop_package` in `install.rs`, `uninstall.rs` and

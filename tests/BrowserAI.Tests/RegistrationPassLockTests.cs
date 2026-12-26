@@ -12,8 +12,8 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// A hook's registration pass and a background's never run at once, in two processes as in one,
-/// and what each does when the other does not end in time leaves no entry against the settings
-/// and holds up no hook.
+/// what each does when the other does not end in time leaves no entry against the settings and
+/// holds up no hook, and none begins while Velopack may be ending the install's processes.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +28,7 @@ namespace BrowserAI.Tests;
 /// <b>The others hold the lock themselves</b> and drive one side against it.
 /// </para>
 /// </remarks>
-internal sealed class RegistrationPassLockTests
+internal sealed partial class RegistrationPassLockTests
 {
     /// <summary>What a pass logs before it waits, up to what it is for.</summary>
     private const string WaitingLine = "Another set-up of BrowserAI's clients is under way in this install";
@@ -124,13 +124,18 @@ internal sealed class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// An install that does not get the lock in time registers nothing and writes no record,
-    /// says so for every client, and still does the rest of the hook's work.
+    /// An install that does not get the lock in time registers its clients all the same, writes
+    /// the record and does the rest of its work, and its log says it did not wait any longer.
     /// </summary>
-    /// <remarks>Red without the hook's lock: it registered both clients beside the pass that held it.</remarks>
+    /// <remarks>
+    /// Velopack ends the pass it waited for once the hook has returned, and a silent install
+    /// starts no BrowserAI after it. <i>Turned round 2026-12-26 (previously
+    /// <c>AnInstallThatDoesNotGetTheLockRegistersNothingAndDoesTheRest</c>)</i>: red against the
+    /// install that left the clients to that pass, which registered nothing and wrote no record.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AnInstallThatDoesNotGetTheLockRegistersNothingAndDoesTheRest()
+    public async Task AnInstallThatDoesNotGetTheLockRegistersAllTheSame()
     {
         using var install = await ScratchDirectory.CreateAsync("pass-lock-refused");
         using var data = await ScratchDirectory.CreateAsync("pass-lock-refused-data");
@@ -144,17 +149,17 @@ internal sealed class RegistrationPassLockTests
 
         var outcome = await HookAsync(RegistrationIntent.Install, image, tool, data.Path, userPath, tasks, TimeSpan.Zero);
 
-        await Assert.That(tool.Calls.Count).IsEqualTo(0);
-        await Assert.That(outcome.IsWhatWasAskedFor).IsFalse();
+        await Assert.That(outcome.IsWhatWasAskedFor).IsTrue();
         await Assert.That(outcome.Registrations.Count).IsEqualTo(RegistrationClient.All.Count);
 
-        foreach (var pass in outcome.Registrations)
+        foreach (var client in RegistrationClient.All)
         {
-            await Assert.That(pass.Report.Status).IsEqualTo(RegistrationStatus.Refused);
-            await Assert.That(pass.Report.Detail).Contains("still under way in this install").And.Contains("next start");
+            await Assert.That(outcome.For(client.Key).Status).IsEqualTo(RegistrationStatus.Registered);
+            await Assert.That(tool.UserEntry(client.ToolId)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
         }
 
-        await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsFalse();
+        await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsTrue();
+        await Assert.That(await ProbeProcess.ReadProcessLogAsync(data.Path)).Contains("The Install goes on without waiting any longer");
         await Assert.That(userPath.Writes).IsEqualTo(1);
         await Assert.That(tasks.Registered.Count).IsEqualTo(1);
     }
@@ -531,7 +536,7 @@ internal sealed class RegistrationPassLockTests
         IRegisterAi tool,
         string dataRoot,
         ScratchUserPath? userPath = null,
-        ScratchLogonTasks? tasks = null,
+        ILogonTasks? tasks = null,
         TimeSpan? passWait = null) =>
         HookRegistration.RunAsync(
             intent,

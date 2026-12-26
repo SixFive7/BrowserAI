@@ -267,6 +267,46 @@ internal static partial class BrowserProcesses
     }
 
     /// <summary>
+    /// Every live process running exactly one executable, each held open from this moment to be
+    /// waited on and never to be ended.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26 for a RegisterAI that outlives the process that started it</b>
+    /// (<c>RegistrationPassLock</c>). Matched by full image path, every spelling of it, as
+    /// <see cref="FirstRunning"/> matches; the creation time is read off the handle that is
+    /// kept, so each is held by its identity. A process Windows does not let this one open to
+    /// wait on is not among them.
+    /// </remarks>
+    /// <param name="image">The executable's absolute path.</param>
+    /// <returns>The processes, which the caller owns.</returns>
+    /// <exception cref="Win32Exception">The process list could not be read at all.</exception>
+    public static IReadOnlyList<HeldProcess> HoldRunning(string image)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(image);
+
+        var wanted = ImageSpellings.Of([image]).Matched;
+        var held = new List<HeldProcess>();
+
+        foreach (var processId in ProcessIds())
+        {
+            var handle = OpenProcessToWaitOn(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
+
+            if (handle.IsInvalid
+                || ImagePathOf(handle) is not { } path
+                || !wanted.Contains(path)
+                || !GetProcessTimes(handle, out var created, out _, out _, out _))
+            {
+                handle.Dispose();
+                continue;
+            }
+
+            held.Add(new HeldProcess(processId, created, path, handle));
+        }
+
+        return held;
+    }
+
+    /// <summary>
     /// Opens a process to end it, once all three halves of its identity agree: the
     /// pid, the creation time recorded for it, and an image under a root BrowserAI
     /// owns.

@@ -275,7 +275,8 @@ internal sealed class RegistrationBudgetTests
     /// <remarks>
     /// <para>
     /// <b>The install</b>: the registration's wait and the sign-in task's one call. <b>The
-    /// update</b>: the sign-in task's call alone, since it runs no registration. <b>The
+    /// update</b>: a wait for another pass, which is what the rest leaves, and the sign-in
+    /// task's call, since it runs no registration. <b>The
     /// uninstall</b>: the background's stop, at every whole second up to its bound, the
     /// registration's wait for what the stop left, and the task's removal. The PATH entry,
     /// the record, the toasts' activator and the folder links' scheme are registry and file
@@ -297,6 +298,17 @@ internal sealed class RegistrationBudgetTests
 
         await Assert.That(RegistrationBudget.Install.Wait + task + margin).IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit);
         await Assert.That(task + margin).IsLessThanOrEqualTo(ProcessBounds.VelopackUpdateHookLimit);
+
+        // The update's wait for another pass, whatever the hook has spent before it (2026-12-26).
+        for (var spent = TimeSpan.Zero; spent + task + margin <= ProcessBounds.VelopackUpdateHookLimit; spent += TimeSpan.FromSeconds(1))
+        {
+            await Assert.That(spent + RegistrationBudget.UpdatePassWaitAfter(spent) + task + margin)
+                .IsLessThanOrEqualTo(ProcessBounds.VelopackUpdateHookLimit)
+                .Because(string.Create(CultureInfo.InvariantCulture, $"an update hook that took {spent.TotalSeconds:F0} s before the wait"));
+        }
+
+        await Assert.That(RegistrationBudget.UpdatePassWaitAfter(TimeSpan.Zero)).IsGreaterThan(TimeSpan.Zero);
+        await Assert.That(RegistrationBudget.UpdatePassWaitAfter(ProcessBounds.VelopackUpdateHookLimit)).IsEqualTo(TimeSpan.Zero);
 
         // A wait for another pass comes out of the run's budget and never on top of it (2026-12-25).
         for (var waited = TimeSpan.Zero; waited <= RegistrationBudget.InstallPassWait; waited += TimeSpan.FromSeconds(1))
