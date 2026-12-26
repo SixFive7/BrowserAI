@@ -185,9 +185,9 @@ internal sealed class PageGate
     /// <b>A tab's navigation can say <c>empty</c> where <c>document</c> is meant.</b> Once a
     /// service worker of the opened page answers for its address, Chromium sends what the worker
     /// passes on as <c>same-site</c>, <c>navigate</c> and <c>empty</c>, so the trace viewer's
-    /// second opening was refused until 2026-12-26. A frame's navigation passed on that way
-    /// reads the same, and what keeps it out of another origin's page is the answer's own
-    /// <c>X-Frame-Options</c> and <c>frame-ancestors</c>
+    /// second opening was refused until 2026-12-26. What a frame's navigation says when a worker
+    /// passes it on was not read; the answer's own <c>X-Frame-Options</c> and
+    /// <c>frame-ancestors</c> keep it out of another origin's page either way
     /// ([kb](../../../kb/playwright/tools-and-artifacts.md#the-viewers-own-files-and-one-file-route-replay-a-trace-named-as-json----measured-2026-12-25)).
     /// </para>
     /// </remarks>
