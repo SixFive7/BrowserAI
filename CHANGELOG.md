@@ -109,6 +109,14 @@ more* link to its detail; nothing else depends on it.
   browser call holds the session before they step to it, because a call lets go of the countdown
   only after its answer is sent.
 
+- ✅ **A test that ends a background waits until every process it started is gone.**
+  The test that reads the priority of every process around a browser ended a background, waited for
+  the one process it had started itself, and opened the same sessions again. Files that only the
+  ended browser had written could then still not be deleted, and the destroy at the end of the test
+  was refused. It now holds every process of that background before it ends it, waits for all of
+  them, and names what is left. Each run's coverage block has an `ended trees` row with how long
+  the slowest took.
+
 - ✅ **A gate sees a line about BrowserAI left in DeepSeek Harness's own settings, or taken away.**
   The snapshot either side of every gate run reads the lines that name BrowserAI in
   `~/.dsh/cordis.patch.yml` and in the desktop profile's file of the same name, and nothing else
@@ -376,9 +384,10 @@ more* link to its detail; nothing else depends on it.
   that is on your PC, today those two and DeepSeek Harness, and an app a later RegisterAI learns
   needs no change in BrowserAI. The page is called *Your AI apps* and has a card for each of
   them, with what RegisterAI says of it on the card itself: why a change failed, the command that
-  makes it by hand where the app has one, and anything you should know. When RegisterAI gives no
-  answer the page says so once and shows no card. Switch an app off there and BrowserAI is taken
-  out of that one only.
+  makes it by hand where the app has one, and anything you should know. When BrowserAI could not
+  set itself up in an app, the home page says so too, with the way to that card. When RegisterAI
+  gives no answer the page says so once and shows no card. Switch an app off there and BrowserAI
+  is taken out of that one only.
 
   BrowserAI also knows DeepSeek Harness when it connects. The pages and the messages an agent
   reads call it by that name, where they would have shown the name and version of a part inside
