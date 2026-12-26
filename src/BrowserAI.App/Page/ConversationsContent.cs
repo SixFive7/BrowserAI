@@ -61,6 +61,9 @@ internal static class ConversationsContent
     /// <remarks>The session page's line, moved here with its page on 2026-10-12.</remarks>
     private const string TracesNote = "Recordings Playwright can replay, in the session's output folder.";
 
+    /// <summary>What a click on a trace does, after <see cref="TracesNote"/> where it is a link.</summary>
+    private const string TracesOpen = " Each opens in Playwright's trace viewer, in a new tab.";
+
     /// <summary>Who deletes a session's folder, said beside its <i>Open folder</i> button (41 a).</summary>
     /// <remarks>
     /// The session page's notice, moved here with its page on 2026-10-12: its title, <i>This page
@@ -530,7 +533,7 @@ internal static class ConversationsContent
         _ = html.Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(session.Directory)).Append("</code></dd>")
             .Append("<dt>Size</dt><dd>").Append(PageContent.Text(SizeWords(view, session.Id))).Append("</dd>");
 
-        AppendTraces(html, session);
+        AppendTraces(html, view, session, "it-");
 
         _ = html.Append("</dl>");
 
@@ -562,13 +565,23 @@ internal static class ConversationsContent
         }
     }
 
-    /// <summary>A session's traces as a row of a definition list, with what a trace is.</summary>
-    private static void AppendTraces(StringBuilder html, SessionEntry session)
+    /// <summary>A session's traces as a row of a definition list, each a link that opens it, with what a trace is.</summary>
+    /// <remarks>
+    /// <b>Q317 c, 2026-10-01</b>. A tab of its own, because the viewer is another program's
+    /// page: this one stays where it was, and the viewer is given no way back to it.
+    /// </remarks>
+    /// <param name="html">Where the row goes.</param>
+    /// <param name="view">The page, which says whether a trace opens.</param>
+    /// <param name="session">The session.</param>
+    /// <param name="prefix">What the links' ids start with: the page draws a session twice.</param>
+    private static void AppendTraces(StringBuilder html, PageView view, SessionEntry session, string prefix)
     {
         if (session.Traces.Count > 0)
         {
-            _ = html.Append("<dt>Traces</dt><dd>").Append(PageContent.Text(string.Join(", ", session.Traces.Select(trace => trace.Name))))
-                .Append("<span class=\"dd-note\">").Append(TracesNote).Append("</span></dd>");
+            _ = html.Append("<dt>Traces</dt><dd>").AppendJoin(", ", session.Traces.Select(trace => view.OpensTraces
+                    ? "<a id=\"" + prefix + PageContent.Text(trace.Id) + "\" href=\"trace?id=" + PageContent.Text(trace.Id) + "\" target=\"_blank\" rel=\"noopener\">" + PageContent.Text(trace.Name) + "</a>"
+                    : PageContent.Text(trace.Name)))
+                .Append("<span class=\"dd-note\">").Append(TracesNote).Append(view.OpensTraces ? TracesOpen : string.Empty).Append("</span></dd>");
         }
     }
 
@@ -664,7 +677,7 @@ internal static class ConversationsContent
         _ = html.Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(session.Directory)).Append("</code></dd>")
             .Append("<dt>Size</dt><dd>").Append(PageContent.Text(SizeWords(view, session.Id))).Append("</dd>");
 
-        AppendTraces(html, session);
+        AppendTraces(html, view, session, "lt-");
 
         return html.Append("</dl><p class=\"keep-note\">").Append(KeepNote).Append("</p></details></div>")
             .Append("<div class=\"sess-actions\">").Append(PageContent.Button("lb-open-session-" + session.Id, "open-session", "Open folder", "btn quiet", "folder", ("session", session.Id))).Append("</div></div>\n")

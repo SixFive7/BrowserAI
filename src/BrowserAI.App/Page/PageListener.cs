@@ -33,6 +33,12 @@ internal interface IPageRoutes
     /// <param name="route">The route.</param>
     /// <returns>Whether it is a page.</returns>
     bool IsPage(string route);
+
+    /// <summary>What every admitted answer carries; the page's own set unless a listener serves something else.</summary>
+    IReadOnlyList<KeyValuePair<string, string>> Headers => PageListener.SecurityHeaders;
+
+    /// <summary>Whether a tab may be opened here from another port of this PC (<see cref="PageGate.OpensFromAnotherPort"/>).</summary>
+    bool OpensFromAnotherPort => false;
 }
 
 /// <summary>
@@ -176,7 +182,7 @@ internal sealed partial class PageListener : IAsyncDisposable
         {
             listener._application.Run(listener.ServeAsync);
             await listener._application.StartAsync(CancellationToken.None).ConfigureAwait(false);
-            listener._gate = new PageGate(port, PageGate.NewToken());
+            listener._gate = new PageGate(port, PageGate.NewToken()) { OpensFromAnotherPort = routes.OpensFromAnotherPort };
 
             if (tookAnother)
             {
@@ -261,6 +267,7 @@ internal sealed partial class PageListener : IAsyncDisposable
             request.Headers.TransferEncoding.Count > 0)
         {
             Cookie = Values(request.Headers.Cookie),
+            FetchDest = Values(request.Headers["Sec-Fetch-Dest"]),
         };
     }
 
@@ -283,7 +290,7 @@ internal sealed partial class PageListener : IAsyncDisposable
             return;
         }
 
-        foreach (var (name, value) in SecurityHeaders)
+        foreach (var (name, value) in _routes.Headers)
         {
             context.Response.Headers[name] = value;
         }

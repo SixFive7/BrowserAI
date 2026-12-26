@@ -69,6 +69,17 @@ internal static class SessionTimes
     public const int VisibleIdleMinutes = 60;
 
     /// <summary>
+    /// How long Playwright's trace viewer goes on serving a trace folder after its last
+    /// request: <b>an hour</b>, the time a visible window of a session's gets.
+    /// </summary>
+    /// <remarks>
+    /// The viewer reads the folder as a person clicks through it, and says nothing when its
+    /// tab closes, so only quiet tells that nobody uses it. The value of the page's
+    /// <c>TraceViewers</c>.
+    /// </remarks>
+    public static TimeSpan TraceViewerLinger { get; } = TimeSpan.FromMinutes(VisibleIdleMinutes);
+
+    /// <summary>
     /// How long Chromium's cookie store holds a change before it commits it to disk:
     /// <b>30 s</b>, the longest commit window measured among the stores a page writes.
     /// </summary>

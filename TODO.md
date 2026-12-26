@@ -83,6 +83,13 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       *"17 a"* of 2026-10-10 took every close off the page, and he answered the
       question again on 2026-12-25 the same way, *"243\*"*
       ([DECISIONS](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)).*
+      ✅ *Built 2026-12-25, this part: the trace viewer link. A Chromium trace in
+      a session's panel opens in Playwright's own viewer in a new tab, served by
+      `TraceViewers` in `src/BrowserAI.App/Page/` from the payload's files and
+      from the trace's own folder alone. `TraceViewerTests` holds it, in Chromium
+      and in Firefox, and
+      [the kb](kb/playwright/tools-and-artifacts.md) says what was measured
+      first.*
 - [x] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
       way a Start Menu click does, through the COM activator of the toast's
       design. **What to do:** build it after the tab, against

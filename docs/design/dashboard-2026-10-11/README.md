@@ -144,7 +144,7 @@ On every page: a row of four text links (Status, Sessions, Update, Changelog), a
 - **Folders**: *Open* for the install, data and log folders; *Open its folder* for each session.
 - **Sessions**: *Refresh*.
 - **Update**: *Install BrowserAI {version} now*.
-- **Not offered**: any close (the maintainer's 17 a); the trace viewer (the service accepts `open-trace`, no page renders it, and the desktop host answers that this build does not open the viewer yet); a delete of anything.
+- **Not offered**: any close (the maintainer's 17 a); the trace viewer (the service accepts `open-trace`, no page renders it, and the desktop host answers that this build does not open the viewer yet); a delete of anything. *Added 2026-12-25 by addition: the trace viewer is offered since that day, as a link on each trace's name ([Q317 c](../../../DECISIONS.md#the-management-interface-is-a-tab-in-the-system-browser)).*
 
 #### How navigation works
 

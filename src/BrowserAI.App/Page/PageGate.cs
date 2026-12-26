@@ -64,6 +64,9 @@ internal sealed record PageRequest(
     /// <summary>Every <c>Cookie</c> value, as sent.</summary>
     /// <remarks><b>Added 2026-10-12 for the maintainer's 74 a</b>: a page whose address carries no token is admitted by its cookie.</remarks>
     public IReadOnlyList<string> Cookie { get; init; } = [];
+
+    /// <summary>Every <c>Sec-Fetch-Dest</c> value: what the browser wants the answer for, <c>document</c> for a tab.</summary>
+    public IReadOnlyList<string> FetchDest { get; init; } = [];
 }
 
 /// <summary>
@@ -164,6 +167,17 @@ internal sealed class PageGate
     /// </summary>
     public string SetCookie => $"{CookieName}={Token}; Path=/; HttpOnly; SameSite=Strict";
 
+    /// <summary>
+    /// Whether a tab may be opened here from another port of this PC: the trace viewer's,
+    /// which BrowserAI's page links to from its own port.
+    /// </summary>
+    /// <remarks>
+    /// Another port is another origin on the same site, so the browser says
+    /// <c>same-site</c> of the link's own navigation. Only a whole tab's, and only with the
+    /// token or its cookie: a script or a frame on another port is refused as before.
+    /// </remarks>
+    public bool OpensFromAnotherPort { get; init; }
+
     /// <summary>A new token: 256 random bits, base64url with no padding.</summary>
     /// <returns>The token.</returns>
     public static string NewToken() =>
@@ -205,7 +219,8 @@ internal sealed class PageGate
         var site = Single(request.FetchSite);
 
         if (request.FetchSite.Count > 1
-            || (site is not null && site is not ("same-origin" or "none")))
+            || (site is not null && site is not ("same-origin" or "none")
+                && !(OpensFromAnotherPort && !post && site is "same-site" && Single(request.FetchDest) is "document")))
         {
             return PageRefusal.FetchSite;
         }

@@ -437,6 +437,9 @@ internal static partial class Program
             Releases = ShippedChangelog.Releases(),
             Install = install,
 
+            // Q317 c: a trace's link opens it in the payload's own trace viewer.
+            Traces = new TraceViewers(new PayloadLayout().TraceViewer, clock, backgroundLogger),
+
             // 69 d with fallback b, 2026-10-11: the port and the tab numbers outlive the
             // background, in the data root.
             Memory = PageListenerMemoryFile.In(paths.RootAppDir),

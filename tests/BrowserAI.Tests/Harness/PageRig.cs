@@ -37,6 +37,7 @@ internal sealed class PageRig : IAsyncDisposable
     /// <see langword="null"/> for what the process remembers.
     /// </param>
     /// <param name="releases">Every release the changelog holds, or <see langword="null"/> for none (56 a).</param>
+    /// <param name="traces">Makes what opens a trace in the viewer, or <see langword="null"/> for a page that only names its traces.</param>
     /// <returns>The rig.</returns>
     public static async Task<PageRig> CreateAsync(
         CapturingLoggerProvider? logs = null,
@@ -49,9 +50,10 @@ internal sealed class PageRig : IAsyncDisposable
         bool installed = true,
         Func<PageFacts, PageFacts>? facts = null,
         IPageListenerMemory? memory = null,
-        IReadOnlyList<ChangelogSection>? releases = null)
+        IReadOnlyList<ChangelogSection>? releases = null,
+        Func<PageRig, TraceViewers?>? traces = null)
     {
-        var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, wake, registration, occasion, holds, changelog, install, installed, facts, memory, releases);
+        var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, wake, registration, occasion, holds, changelog, install, installed, facts, memory, releases, traces);
 
         // The background's own start reads the after-update notice's record before any tab
         // (57 a), so the rig's does too.
@@ -71,7 +73,8 @@ internal sealed class PageRig : IAsyncDisposable
         bool installed = true,
         Func<PageFacts, PageFacts>? facts = null,
         IPageListenerMemory? memory = null,
-        IReadOnlyList<ChangelogSection>? releases = null)
+        IReadOnlyList<ChangelogSection>? releases = null,
+        Func<PageRig, TraceViewers?>? traces = null)
     {
         _scratch = scratch;
         Registration = registration ?? new FakeRegistration();
@@ -111,6 +114,7 @@ internal sealed class PageRig : IAsyncDisposable
             Releases = releases ?? [],
             Install = install,
             Memory = memory ?? new PageListenerMemoryInProcess(),
+            Traces = traces?.Invoke(this),
         };
     }
 

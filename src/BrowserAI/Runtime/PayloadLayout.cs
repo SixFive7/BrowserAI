@@ -65,6 +65,17 @@ internal sealed class PayloadLayout(string? root = null)
     public string BrowsersManifest =>
         Path.Combine(Root, "mcp", "node_modules", "playwright-core", "browsers.json");
 
+    /// <summary>
+    /// <c>playwright-core</c>'s own trace viewer, the static page the conversations page
+    /// opens a session's trace in (Q317 c).
+    /// </summary>
+    /// <remarks>
+    /// Its files' names carry a hash each and change with every upstream build, so it is a
+    /// folder to list and never a list of names.
+    /// </remarks>
+    public string TraceViewer =>
+        Path.Combine(Root, "mcp", "node_modules", "playwright-core", "lib", "vite", "traceViewer");
+
     // ⚠️ DELETED 2026-12-21: `ServerRegistryModule`, playwright-core's
     // lib/serverRegistry.js, whose `list()` the registry reaper required by absolute
     // path after every close to unlink the descriptors of browsers that had gone.

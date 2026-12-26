@@ -218,6 +218,12 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>What BrowserAI's own processes use, read by the background (59 b, 62 a and 65 a, 2026-10-11).</summary>
     internal required IPageUsage Usage { get; init; }
 
+    /// <summary>What opens a trace in Playwright's own viewer, or <see langword="null"/> where a trace is only named (Q317 c).</summary>
+    internal TraceViewers? Traces { get; init; }
+
+    /// <summary>What the tab a trace's link opened says when the trace is not there.</summary>
+    internal const string TraceIsGone = "This trace is not there any more. It was deleted or renamed after BrowserAI's page listed it. You can close this tab.";
+
     /// <summary>The installed version's section of the changelog shipped in the build, or <see langword="null"/>.</summary>
     internal ChangelogSection? Changelog { get; init; }
 
@@ -490,6 +496,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 UpdatedTo = _notice is { Seen: false } waiting && string.Equals(waiting.Version, _facts.Version, StringComparison.Ordinal) ? waiting.Version : null,
                 Releases = Releases,
                 Followed = _registrar.LastFollow,
+                OpensTraces = Traces is not null,
 
                 // 55 a and 70 a, 2026-10-11: the folder links carry the token of the listener up now.
                 Links = _facts.LinkScheme is { } scheme && _current is { } served ? new PageLinkContext(scheme, served.Listener.Gate.Token) : null,
@@ -531,6 +538,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             case "events" when get:
                 await StreamAsync(context, query).ConfigureAwait(false);
+                return true;
+
+            case "trace" when get && Traces is not null:
+                await OpenTraceAsync(context, query).ConfigureAwait(false);
                 return true;
 
             case "action" when !get:
@@ -576,6 +587,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         if (ending is not null)
         {
             await ending.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (Traces is not null)
+        {
+            await Traces.DisposeAsync().ConfigureAwait(false);
         }
 
         StopReadingUsage();
@@ -639,6 +655,34 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
 
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>
+    /// Sends the tab a trace's link opened on to the viewer, or says that the trace is gone.
+    /// </summary>
+    /// <remarks>
+    /// <b>A redirect, so no page carries the viewer's address</b>: its token is made when a
+    /// person follows the link, and only their browser is given it.
+    /// </remarks>
+    private async Task OpenTraceAsync(HttpContext context, string query)
+    {
+        TraceEntry? trace;
+
+        lock (_gate)
+        {
+            trace = PageGate.QueryValue(query, "id") is { } id ? _snapshot.TraceById(id) : null;
+        }
+
+        if (trace is not null && await Traces!.AddressOfAsync(trace).ConfigureAwait(false) is { } address)
+        {
+            context.Response.StatusCode = StatusCodes.Status303SeeOther;
+            context.Response.Headers.Location = address;
+            return;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync(TraceIsGone, context.RequestAborted).ConfigureAwait(false);
     }
 
     private string Page(PageKind kind, string query)

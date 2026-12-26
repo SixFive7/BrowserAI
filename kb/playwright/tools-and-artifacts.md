@@ -1785,6 +1785,41 @@ too. With `CLAUDECODE` set the command opens no browser of its own (:8323,
 It reads a file a session has already written. It connects to no browser, so
 nothing in the sections above applies to it. `[FLOATS]`
 
+### The viewer's own files and one file route replay a trace named as `.json` -- measured 2026-12-25
+
+`[FLOATS]` **The trace viewer is a folder of static files with a service worker,
+`playwright-core\lib\vite\traceViewer`, and any server that sends those files and
+one trace folder's replays a trace `browser_start_tracing` wrote, when its address
+names `trace-<ms>.json` and not `trace-<ms>.trace`.** Measured at `playwright-core`
+1.67.0-alpha-2026-12-17, the viewer calling itself v1.67.0-next, in Chrome for
+Testing 155.0.8059.12, headless, over one trace of a click on a button:
+
+| Address | What the viewer did |
+|---|---|
+| `index.html?trace=file%3Fpath%3Dtrace-<ms>.trace` | *Could not load trace from file?path=...* |
+| `index.html?trace=file%3Fpath%3Dtrace-<ms>.json` | Listed the click and replayed the page, the button reading what the click made it say |
+
+- **The `.json` file does not exist.** It is how the viewer asks for a list,
+  `{"entries": [{"name", "path"}]}`, of the files a trace that was never packed
+  into a ZIP archive is made of; upstream's server composes it on the request, read
+  in the bundle. The entries are the trace's own files and those of the folders
+  beside it that upstream's list names: `resources`, `screencast`, `screenshots`,
+  `aria`, `attachments` and `src`.
+- **Those two routes were everything it asked for**: 38 requests in the run, every
+  one answered 200, none with a `Range` header. After the tab's own first request
+  every one said `Sec-Fetch-Site: same-origin`.
+- **The replayed page is a frame of the viewer's own origin**, `snapshot.html` and
+  what the service worker answers under it, so whatever else that origin serves is
+  within reach of a page the trace recorded.
+- **Upstream's own server, `show-trace`, is a process of its own**, read in the same
+  bundle, and has no gate like the one BrowserAI's page stands behind, so the product
+  serves the files itself.
+
+**Re-establish** with [`docs/probes/2026-12-25-trace-viewer`](../../docs/probes/2026-12-25-trace-viewer/README.md)
+for the two addresses, and with `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`,
+which has the built product write a trace and opens it from the page's link in
+Chromium and in Firefox on every full run.
+
 ### A browser's registry title is its MCP client's name, so every BrowserAI session is titled alike
 
 > ⚠️ *Added 2026-12-21 by addition:* at `@playwright/mcp` 0.0.88 the bind has a condition
