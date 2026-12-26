@@ -58,15 +58,20 @@ namespace BrowserAI.Coordination;
 internal static class CoordinatorProtocol
 {
     /// <summary>
-    /// How long a start waits for a verb that asks for a tab: <b>10 s</b>.
+    /// How long a folder link's start waits for its answer, and how long a person's start
+    /// waits for a tab before it says so to the person: <b>10 s</b>.
     /// </summary>
     /// <remarks>
     /// <b>Longer than <c>ServerPipeProtocol.CallBound</c> on purpose</b>, a bound
     /// deleted on 2026-10-10 with the pipe per server it bounded.
     /// Such a verb may start the page's listener inside the coordinator before it is
-    /// answered, and that is Kestrel starting, not a pipe answering from memory. The
-    /// bound is a hang detector for a person's start: a coordinator that has not
-    /// answered by then is not starting a listener.
+    /// answered, and that is Kestrel starting, not a pipe answering from memory.
+    /// ⚠️ <i>Corrected 2026-12-26 (previously "The bound is a hang detector for a person's
+    /// start: a coordinator that has not answered by then is not starting a listener.")</i>:
+    /// a person's start ended the background after it, and a background that a busy machine
+    /// leaves waiting looks the same from here, so a person's start judges it hung only after
+    /// <c>PersonStart.DefaultHungBound</c>. A folder link's start still gives up here and ends
+    /// nothing.
     /// </remarks>
     public static TimeSpan HandOutBound { get; } = ProcessBounds.HandOutBound;
 

@@ -29,7 +29,8 @@ namespace BrowserAI;
 internal static class ProcessBounds
 {
     /// <summary>
-    /// How long a start waits for a verb that asks the background for a tab: 10 s. The
+    /// How long a folder link's start waits for the background's answer, and how long a
+    /// person's start waits before it tells the person that it is still waiting: 10 s. The
     /// value of <c>CoordinatorProtocol.HandOutBound</c>.
     /// </summary>
     public static TimeSpan HandOutBound { get; } = TimeSpan.FromSeconds(10);
@@ -100,6 +101,19 @@ internal static class ProcessBounds
     /// pipe: 30 s. The value of <c>PersonStart.DefaultStartBound</c>.
     /// </summary>
     public static TimeSpan PersonStartBound { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long a background that took a person's start's question may leave it unanswered
+    /// before that start judges it hung and ends it: 150 s, <see cref="ClientLimits.StricterToolCall"/>
+    /// halved. The value of <c>PersonStart.DefaultHungBound</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26</b>, the build's choice, for the maintainer's review: as long as a
+    /// relay waits before it calls the background hung (<c>RelayConstants.HangBound</c>, the
+    /// same half), because ending it closes every browser of every session, and since that day
+    /// the background runs below every program at Normal, so a busy machine makes it slow.
+    /// </remarks>
+    public static TimeSpan PersonStartHungBound { get; } = ClientLimits.StricterToolCall / 2;
 
     /// <summary>
     /// How often a person's start looks for that pipe while it waits: 100 ms. The value

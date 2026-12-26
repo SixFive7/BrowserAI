@@ -53,8 +53,18 @@ internal sealed record PersonStartSettings
     /// <summary>The Task Scheduler: the suite's seam.</summary>
     public required ILogonTasks Tasks { get; init; }
 
-    /// <summary>How long a background has to answer <c>show</c> before it is judged hung.</summary>
+    /// <summary>How long the person is left with nothing on the screen while a background does not answer <c>show</c>.</summary>
     public TimeSpan HandOutBound { get; init; } = CoordinatorProtocol.HandOutBound;
+
+    /// <summary>How long a background has to answer <c>show</c> before it is judged hung.</summary>
+    public TimeSpan HungBound { get; init; } = PersonStart.DefaultHungBound;
+
+    /// <summary>
+    /// Tells the person that BrowserAI has not answered yet, after <see cref="HandOutBound"/>,
+    /// or <see langword="null"/> for a start nobody is watching. What it returns is not waited
+    /// for: the box stands until the person closes it or this process ends.
+    /// </summary>
+    public required Func<string, Task>? TellThePerson { get; init; }
 
     /// <summary>How long a background the task started has to open its pipe.</summary>
     public TimeSpan StartBound { get; init; } = PersonStart.DefaultStartBound;
@@ -92,10 +102,20 @@ internal sealed record PersonStartSettings
 /// <para>
 /// <b>R and RESOLUTIONS 10</b>: with a crash recorded, it clears the record and starts
 /// a background through the task. A background that takes the connection and does not
-/// answer <c>show</c> within <see cref="PersonStartSettings.HandOutBound"/> is judged
+/// answer <c>show</c> within <see cref="PersonStartSettings.HungBound"/> is judged
 /// hung: it is ended by its pid after that pid's image path is verified to lie under
 /// the install root, the record is cleared, and a new one is started through the task.
 /// That is the person's own action, never an automatic one.
+/// </para>
+/// <para>
+/// ⚠️ <b>A background that is only slow is not ended</b>, since 2026-12-26, the build's
+/// choice, for the maintainer's review. <i>Corrected that day (previously "within
+/// <c>HandOutBound</c>", 10 s)</i>: ending it closes every browser of every session, the
+/// pipe takes a connection without the background running, so a background that waits for a
+/// processor or the disk looks like one that hangs, and since that day it runs below every
+/// program at Normal. After <see cref="PersonStartSettings.HandOutBound"/> the person is told
+/// that it has not answered yet, and the question stays open: the page opens the moment it is
+/// answered.
 /// </para>
 /// </remarks>
 internal static partial class PersonStart
@@ -105,6 +125,15 @@ internal static partial class PersonStart
     /// pipe: a hang detector over a start measured at a few hundred milliseconds.
     /// </summary>
     public static TimeSpan DefaultStartBound { get; } = ProcessBounds.PersonStartBound;
+
+    /// <summary>
+    /// How long a background that took the connection may leave the question unanswered
+    /// before it is judged hung: as long as a relay gives it.
+    /// </summary>
+    public static TimeSpan DefaultHungBound { get; } = ProcessBounds.PersonStartHungBound;
+
+    /// <summary>The title of the box a person meets when BrowserAI has not answered their start yet.</summary>
+    public const string SlowTitle = "BrowserAI has not answered yet";
 
     /// <summary>How often the pipe is looked for while it waits.</summary>
     public static TimeSpan LookInterval { get; } = ProcessBounds.PersonStartLookInterval;
@@ -129,7 +158,7 @@ internal static partial class PersonStart
         ArgumentNullException.ThrowIfNull(logger);
 
         var parameters = page is { Length: > 0 } named ? $"{{\"page\":\"{JsonEncodedText.Encode(named)}\"}}" : null;
-        var answer = await BackgroundClient.AskAsync(settings.PipeName, BackgroundPipe.Show, parameters, settings.HandOutBound).ConfigureAwait(false);
+        var answer = await AskForThePageAsync(settings, parameters, endsAHungOne: true, logger).ConfigureAwait(false);
 
         switch (answer.Outcome)
         {
@@ -154,6 +183,91 @@ internal static partial class PersonStart
         }
 
         return await StartThroughTheTaskAsync(settings, parameters, logger).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asks a background for the page and waits for it as long as
+    /// <see cref="PersonStartSettings.HungBound"/>, telling the person after
+    /// <see cref="PersonStartSettings.HandOutBound"/> that it has not answered yet.
+    /// </summary>
+    /// <remarks>
+    /// <b>One question, kept open</b>, so that a slow background answers it when it comes to
+    /// it, and hands out one tab and not one per try. A connection that closes without an
+    /// answer is no silence: a background that ended meanwhile closes it, and the next try
+    /// finds none, or the one that came after it.
+    /// </remarks>
+    /// <param name="settings">Where the background is.</param>
+    /// <param name="parameters">The question's parameters.</param>
+    /// <param name="endsAHungOne">Whether a background that stays silent is then ended, for what the person is told.</param>
+    /// <param name="logger">Where it reports.</param>
+    /// <returns>What came back: <see cref="BackgroundAnswerOutcome.NoAnswer"/> only once the whole bound has passed.</returns>
+    private static async Task<BackgroundAnswer> AskForThePageAsync(PersonStartSettings settings, string? parameters, bool endsAHungOne, ILogger logger)
+    {
+        var deadline = Environment.TickCount64 + (long)settings.HungBound.TotalMilliseconds;
+
+        using var over = new CancellationTokenSource();
+        var telling = TellWhenItTakesLongAsync(settings, endsAHungOne, logger, over.Token);
+
+        try
+        {
+            while (true)
+            {
+                var left = TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64));
+                var answer = await BackgroundClient.AskAsync(settings.PipeName, BackgroundPipe.Show, parameters, left).ConfigureAwait(false);
+
+                // With less than one look left, the bound has passed: the clock this reads
+                // moves in steps, and the wait inside the question does not end on one.
+                if (answer.Outcome is not BackgroundAnswerOutcome.NoAnswer
+                    || deadline - Environment.TickCount64 < (long)LookInterval.TotalMilliseconds)
+                {
+                    return answer;
+                }
+
+                await Task.Delay(LookInterval).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await over.CancelAsync().ConfigureAwait(false);
+            await telling.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Tells the person after a while that the background has not answered, unless it has.</summary>
+    /// <param name="settings">How long that is, and how the person is told.</param>
+    /// <param name="endsAHungOne">Whether a background that stays silent is then ended.</param>
+    /// <param name="logger">Where it reports.</param>
+    /// <param name="over">Ends the wait: the question has come out.</param>
+    /// <returns>A task that ends once the person is being told, or need not be.</returns>
+    private static async Task TellWhenItTakesLongAsync(PersonStartSettings settings, bool endsAHungOne, ILogger logger, CancellationToken over)
+    {
+        try
+        {
+            await Task.Delay(settings.HandOutBound, over).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        PersonStartLog.StillWaiting(logger, settings.HandOutBound.TotalSeconds, settings.HungBound.TotalSeconds);
+
+        // Not waited for: the page opens when the answer comes, and the box goes with this
+        // process, whoever is first.
+        _ = settings.TellThePerson?.Invoke(SlowSentence(settings.HungBound, endsAHungOne));
+    }
+
+    /// <summary>What the person is told while the background has not answered.</summary>
+    /// <param name="hungBound">How long it has before it is judged hung.</param>
+    /// <param name="endsAHungOne">Whether it is then ended.</param>
+    /// <returns>The sentences.</returns>
+    internal static string SlowSentence(TimeSpan hungBound, bool endsAHungOne)
+    {
+        const string Waiting = "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers.";
+
+        return endsAHungOne
+            ? string.Create(CultureInfo.InvariantCulture, $"{Waiting}\n\nIf there is no answer within {hungBound.TotalSeconds:0} seconds of your click, BrowserAI is restarted, which closes every browser it drives.")
+            : Waiting;
     }
 
     private static async Task<(PersonStartOutcome Outcome, string? Address)> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, ILogger logger)
@@ -218,7 +332,7 @@ internal static partial class PersonStart
 
         while (Environment.TickCount64 < deadline)
         {
-            var answer = await BackgroundClient.AskAsync(settings.PipeName, BackgroundPipe.Show, parameters, settings.HandOutBound).ConfigureAwait(false);
+            var answer = await AskForThePageAsync(settings, parameters, endsAHungOne: false, logger).ConfigureAwait(false);
 
             switch (answer.Outcome)
             {
@@ -406,4 +520,9 @@ internal static partial class PersonStartLog
     // task, or did not answer, and the detail is its own sentence.
     [LoggerMessage(EventId = 6113, Level = LogLevel.Error, Message = "The task '{Task}' was missing and was not registered again, so no background was started. {Detail}")]
     public static partial void NotRegisteredAgain(ILogger logger, string task, string detail);
+
+    // Added 2026-12-26 with the bound of 150 s: a slow background is waited for, and the
+    // log says since when the person has been told so.
+    [LoggerMessage(EventId = 6114, Level = LogLevel.Warning, Message = "The background took the connection and has not answered within {Seconds} s. This start goes on waiting, up to {HungSeconds} s, and opens the page when it answers.")]
+    public static partial void StillWaiting(ILogger logger, double seconds, double hungSeconds);
 }

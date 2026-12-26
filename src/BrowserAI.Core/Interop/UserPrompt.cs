@@ -6,19 +6,22 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// The one question BrowserAI ever asks a human, the one notice it ever shows, and the
-/// only channel it has for either.
+/// The one question BrowserAI ever asks a human, the two notices it ever shows, and the
+/// only channel it has for them.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>There are exactly two callers.</b> The uninstall hook
+/// <b>There are exactly three callers.</b> The uninstall hook
 /// (<c>Registration.DataRootDisposal</c>) asks whether the data root should go with the
-/// program; and since 2026-10-10 a person's start of a shipping copy outside the
-/// standard folder says why nothing was set up (<see cref="TellAsync"/>, the maintainer's 21).
+/// program; since 2026-10-10 a person's start of a shipping copy outside the
+/// standard folder says why nothing was set up (<see cref="TellAsync"/>, the maintainer's 21);
+/// and since 2026-12-26 a person's start says that the background has not answered yet
+/// (<c>App.PersonStart</c>), the build's choice, for the maintainer's review.
 /// Nothing on the serving path may reach this: a dialog from a background MCP server is
 /// an invisible hang, which is the whole reason <c>Runtime.BrowserConfiguration</c>
 /// refuses the browser features that prompt. <i>Corrected 2026-10-10 (previously "There
-/// is exactly one caller and it is the uninstall hook").</i>
+/// is exactly one caller and it is the uninstall hook"), and 2026-12-26 (previously "exactly
+/// two callers").</i>
 /// </para>
 /// <para>
 /// <b>Why a message box at all.</b> The hook has no console -- Velopack starts it
@@ -86,8 +89,9 @@ internal static partial class UserPrompt
     /// <param name="message">The notice, already composed.</param>
     /// <remarks>
     /// <b>Only a person's start reaches it</b>, and never a start nobody is watching:
-    /// <c>App.Program.TellsThePersonItWasNotSetUp</c> decides that before this is called.
-    /// A call that fails shows nothing and returns, because the line in the log says the
+    /// <c>App.Program.TellsThePersonItWasNotSetUp</c> decides that before this is called for
+    /// a copy that was not set up, and the start that writes the page's address to a file is
+    /// given no way here. A call that fails shows nothing and returns, because the line in the log says the
     /// same.
     /// </remarks>
     /// <returns>The notice, which completes once it is closed.</returns>

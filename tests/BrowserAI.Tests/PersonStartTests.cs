@@ -397,7 +397,7 @@ internal sealed class PersonStartTests
 
         var settings = scratch.Settings(tasks) with
         {
-            HandOutBound = PersonStart.LookInterval,
+            HungBound = PersonStart.LookInterval,
             EndProcess = (processId, createdFileTime, installRoot) =>
             {
                 asked.Add(string.Create(CultureInfo.InvariantCulture, $"{processId} {createdFileTime} {installRoot}"));
@@ -472,7 +472,7 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A background that takes the connection and does not answer within the hand-out
+    /// A background that takes the connection and does not answer within the hang
     /// bound is judged hung, and one the background's record does not name is not ended
     /// and nothing is started in its place.
     /// </summary>
@@ -485,8 +485,8 @@ internal sealed class PersonStartTests
     /// verification out of reach: no record is written.
     /// </para>
     /// <para>
-    /// <b>The hand-out bound is the start's own look interval</b>, a product constant,
-    /// so the arm judges the background hung without the ten seconds a person gives it;
+    /// <b>The hang bound is the start's own look interval</b>, a product constant,
+    /// so the arm judges the background hung without the 150 s a person's start gives it;
     /// the background holds the request until the rig lets it go.
     /// </para>
     /// <para>
@@ -504,7 +504,7 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks();
         using var logs = new CapturingLoggerProvider();
 
-        var hung = await ShowAsync(scratch.Settings(tasks) with { HandOutBound = PersonStart.LookInterval }, page: null, logs);
+        var hung = await ShowAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
 
         await Assert.That(hung).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6108)).IsEqualTo(1).Because("the start did not judge the background hung");
@@ -529,10 +529,12 @@ internal sealed class PersonStartTests
     /// for a background that took its pipe, wrote its record and stopped answering.
     /// </para>
     /// <para>
-    /// <b>The hand-out bound is a person's own</b>, because one bound governs both the
-    /// question the stuck background never answers and the one the new background must
-    /// answer in; the task's start waits for the stand-in to have gone before it starts
-    /// the new background on the same pipe.
+    /// <b>The hang bound is the ten seconds a person's start waits before it says so</b>, a
+    /// product constant, because one bound governs both the question the stuck background
+    /// never answers and the one the new background must answer in; the task's start waits
+    /// for the stand-in to have gone before it starts the new background on the same pipe.
+    /// <i>Corrected 2026-12-26 (previously "The hand-out bound is a person's own")</i>, when a
+    /// person's start came to wait 150 s before it ends anything.
     /// </para>
     /// <para>
     /// <b>Planted red 2026-10-10</b> against a start that verified the image against a
@@ -574,10 +576,23 @@ internal sealed class PersonStartTests
         try
         {
             using var logs = new CapturingLoggerProvider();
-            var shown = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+            var told = new ConcurrentQueue<string>();
+            var settings = scratch.Settings(tasks) with
+            {
+                HandOutBound = PersonStart.LookInterval,
+                HungBound = Coordination.CoordinatorProtocol.HandOutBound,
+                TellThePerson = message =>
+                {
+                    told.Enqueue(message);
+                    return Task.CompletedTask;
+                },
+            };
+            var shown = await ShowAsync(settings, page: null, logs);
 
             await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress))
                 .Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
+            await Assert.That(told.First()).IsEqualTo(PersonStart.SlowSentence(settings.HungBound, endsAHungOne: true))
+                .Because("the person was left with nothing on the screen for the whole wait");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6108)).IsEqualTo(1).Because("the start did not judge the background hung");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6110)).IsEqualTo(1).Because("the start did not say it ended the hung background");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6109)).IsEqualTo(0);
@@ -585,6 +600,134 @@ internal sealed class PersonStartTests
             await Assert.That(string.Join(" | ", recordAtTheRun)).IsEqualTo("False").Because("the task was asked while the stuck background's record was still there");
             await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
             await Assert.That(started.Count).IsEqualTo(1);
+        }
+        finally
+        {
+            foreach (var starting in started)
+            {
+                await (await starting).DisposeAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// A background that answers after the ten seconds a person's start used to give it is
+    /// waited for: the person is told, the page is the one it hands out, and nothing of the
+    /// background is ended or started.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-26</b>: a background that a busy machine leaves without a processor or
+    /// the disk takes the connection and answers late, and until that day a person's start
+    /// ended it after 10 s, with every browser of every session.
+    /// </para>
+    /// <para>
+    /// <b>No wait of the arm's is a guess</b>: the background holds its answer until the
+    /// person has been told, which is what comes after the short bound, and the long bound is
+    /// the product's own.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABackgroundThatIsOnlySlowIsWaitedForAndKeepsEverythingItHas()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-slow");
+        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
+
+        await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+
+        var record = await File.ReadAllBytesAsync(scratch.RecordPath);
+        var told = new ConcurrentQueue<string>();
+        var ended = new ConcurrentQueue<int>();
+        var tasks = new ScriptedLogonTasks();
+        using var logs = new CapturingLoggerProvider();
+
+        var shown = await ShowAsync(
+            scratch.Settings(tasks) with
+            {
+                HandOutBound = PersonStart.LookInterval,
+                TellThePerson = message =>
+                {
+                    told.Enqueue(message);
+                    background.Verbs.Release();
+                    return Task.CompletedTask;
+                },
+                EndProcess = (processId, _, _) =>
+                {
+                    ended.Enqueue(processId);
+                    return "the suite ends nothing";
+                },
+            },
+            page: null,
+            logs);
+
+        await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress))
+            .Because(string.Join(Environment.NewLine, logs.Records.Select(line => line.Message)));
+        await Assert.That(string.Join(" | ", told)).IsEqualTo(
+            "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
+            + "\n\nIf there is no answer within 150 seconds of your click, BrowserAI is restarted, which closes every browser it drives.");
+        await Assert.That(Lines(logs, 6114)).IsEqualTo("The background took the connection and has not answered within 0.1 s. This start goes on waiting, up to 150 s, and opens the page when it answers.");
+        await Assert.That(logs.Records.Count(line => line.EventId.Id is 6108)).IsEqualTo(0);
+        await Assert.That(ended).IsEmpty();
+        await Assert.That(tasks.Events).IsEmpty();
+        await Assert.That(background.Verbs.Stops).IsEqualTo(0);
+        await Assert.That(background.Verbs.Pages.Count).IsEqualTo(1).Because("the question stays open, and is not asked again of a background that has it");
+        await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(record)).IsTrue();
+    }
+
+    /// <summary>
+    /// A background that ends while it is asked is not judged hung: its connection closes,
+    /// and the start goes on to the one the task starts.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26 with the long bound</b>: a connection that closes with no answer
+    /// was judged hung at once until then, and there was no process left to end, so the
+    /// person's click came to nothing.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABackgroundThatEndsWhileItIsAskedIsNotJudgedHung()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-gone");
+        using var scope = new JobObjectScope();
+
+        var ready = Path.Combine(scratch.DataRoot, "stand-in.ready");
+        var standIn = await scope.LaunchAsync(Path.Combine(AppContext.BaseDirectory, ProbeImage.Name + ".exe"), scratch.DataRoot, "background-standin", scratch.PipeName, scratch.RecordPath, ready, "0");
+
+        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
+        await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
+
+        var started = new ConcurrentQueue<Task<BackgroundServerRig>>();
+        var tasks = new ScriptedLogonTasks
+        {
+            Started = async (_, _) =>
+            {
+                _ = await standIn.WaitForExitAsync(TestDefaults.InProcessHang);
+                started.Enqueue(Task.Run(() => BackgroundServerRig.StartAsync(scratch.PipeName)));
+            },
+        };
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        try
+        {
+            using var logs = new CapturingLoggerProvider();
+
+            var shown = await ShowAsync(
+                scratch.Settings(tasks) with
+                {
+                    HandOutBound = PersonStart.LookInterval,
+
+                    // The stand-in ends when its standard input closes, with the question open.
+                    TellThePerson = async _ => await standIn.StandardInput.DisposeAsync(),
+                },
+                page: null,
+                logs);
+
+            await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress))
+                .Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
+            await Assert.That(logs.Records.Count(record => record.EventId.Id is 6108 or 6109 or 6110)).IsEqualTo(0);
+            await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
         }
         finally
         {
@@ -682,6 +825,9 @@ internal sealed class PersonStartTests
             TaskName = TaskName,
             Definition = static () => throw new InvalidOperationException("The suite's start asked for a definition it was not given."),
             Tasks = tasks,
+
+            // Nobody is told anything unless an arm says how: a box would be on the person's screen.
+            TellThePerson = null,
         };
 
         /// <inheritdoc />

@@ -310,6 +310,9 @@ internal static class Program
                 Definition = () => installRoot is null ? Task.FromResult<string?>(null) : SignInTask.SavedDefinitionAsync(installRoot),
                 Tasks = ScheduledTasks.Instance,
                 StartedBy = firstRun ? PersonStart.StartedByTheInstaller : PersonStart.StartedByPerson,
+
+                // A start that writes the address to a file is the suite's, and nobody watches it.
+                TellThePerson = writeAddress is null ? static message => UserPrompt.TellAsync(PersonStart.SlowTitle, message) : null,
             },
             page,
             logger).ConfigureAwait(false);

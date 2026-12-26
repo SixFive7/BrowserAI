@@ -448,6 +448,13 @@ more* link to its detail; nothing else depends on it.
 
 ### Fixed
 
+- 🐛 **Opening BrowserAI from the Start Menu no longer closes its browsers when it is only slow.**
+  Such a start gave the background 10 seconds to answer, took silence for a hang and restarted
+  it, and the browser of every session went with it. It now waits up to 150 seconds and opens the
+  page as soon as the answer comes. After 10 seconds a box says that BrowserAI has not answered
+  yet, and what happens if it never does. Only a background that stays silent for the whole 150
+  seconds is restarted.
+
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which
   is a Firefox one or one saved as `.webm`, with its own advice to run an install command, and

@@ -1912,7 +1912,8 @@ longer ask. R adds that this start is the only thing that ends a hung background
 clears the crash record and starts a new one. The planning settled how it judges
 a hang: `show` with no answer within `HandOutBound` (10 s), then the background ended
 by its process id after verifying that id's image path under the install root
-("A person's start, the tab and the hooks", above).
+("A person's start, the tab and the hooks", above). *Changed 2026-12-26: 150 s, with a box
+after 10 s, [the decision](../../../DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25).*
 
 ### D14. The real-scheduler test: inside the suite, or a rig
 
