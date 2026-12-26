@@ -69,8 +69,11 @@ python -I visible.py --exe <...> --repo <tree> --data-root <...> --scratch <...>
 node own.mjs --out <new folder in scratch>      then http://localhost:47825/ in each browser, one after the other
 ```
 
-On the hidden desktop `visible.py` took 236 s on 2026-12-26, and its two time limits keep it under
+On the hidden desktop `visible.py` took 175 to 262 s on 2026-12-26, three runs, and its two time limits keep it under
 ten minutes whatever goes wrong. A person's page takes under a minute in each browser.
+
+**A plain Chromium's page can take minutes instead of seconds**, when Chromium counts it as hidden:
+`outcome.page` says so, and `times` how old the page was, in milliseconds, when each group arrived.
 
 **Keep one hold of the lock short.** Give each run a few arms; `compare.py` reads any number of
 folders together.
@@ -83,6 +86,14 @@ address and by a click in turn, and read the language of each twice; `compare.py
 and their counts are in `outcome.tabs`. **A plain Chrome for Testing loads no page at its first start
 in a new profile on the machine this was written on**, so a plain arm that is asked for nothing in
 15 s is closed and started again, up to five times, and `outcome.starts` says how often.
+
+**A tab a resume brings back is another reading.** The browser runs its page again, from its cache and
+with no request, under the name of the first one, so every load says a number of its own and what
+such a page reads is kept in `restored`. Until 2026-12-26 the rig wrote it over the first page's
+readings. `chromium-window-resumes`, `chromium-window-resumes-lang` and `firefox-window-resumes`
+close and resume one session, or restart the payload's own child on one profile, fifteen times or
+eight, with a language and a zone of their own, and `outcome.restored` holds what the first script of
+the page read each time. The two switches `-lang` adds are the rig's, and no session carries them.
 
 **Two rounds of one arm come first.** A reading that differs between them cannot tell two arms
 apart, and `compare.py` counts it as varying by itself. Extension order in Chromium's hello is one

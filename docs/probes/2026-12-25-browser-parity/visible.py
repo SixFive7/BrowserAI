@@ -38,7 +38,7 @@ def main():
     began = time.monotonic()
     print("started; windows open and close by themselves from now on", flush=True)
     # The two time limits together stay under ten minutes, whatever goes wrong in either.
-    first = run.measure(run.arguments(["--exe", values.exe, "--data-root", values.data_root, "--scratch", values.scratch, "--out", str(out / "parity"), "--arms", PARITY, "--timeout", "420", *seen]))
+    first = run.measure(run.arguments(["--exe", values.exe, "--data-root", values.data_root, "--scratch", values.scratch, "--out", str(out / "parity"), "--arms", PARITY, "--timeout", "540", *seen]))
     second = row152.measure(row152.arguments(["--repo", values.repo, "--browsers", str(browsers), "--out", str(out / "row152"), "--arms", ROW152, "--timeout", "35", *seen]))
     print(f"finished after {round(time.monotonic() - began)} s; no window of this run is left (exit {first} and {second})", flush=True)
     return first or second

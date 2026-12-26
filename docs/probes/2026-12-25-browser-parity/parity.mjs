@@ -66,6 +66,12 @@ const ARMS = {
   // Twenty tabs of one session, each read for its language the moment it loads and again a little later.
   'chromium-window-tabs': { how: 'tabs', family: 'chromium', headed: true },
   'firefox-window-tabs': { how: 'tabs', family: 'firefox', headed: true },
+  // One session closed and resumed again and again, with a language and a zone of its own: what the page of the
+  // tab the browser brings back reads in its first script, and a second later. The second arm of Chromium adds
+  // the browser's own switches for its language.
+  'chromium-window-resumes': { how: 'resumes', family: 'chromium', headed: true, times: 15 },
+  'chromium-window-resumes-lang': { how: 'restarts', of: 'chromium-window-resumes', change: 'with --accept-lang and --lang', times: 15 },
+  'firefox-window-resumes': { how: 'resumes', family: 'firefox', headed: true, times: 8 },
   'firefox-window-h2': { how: 'child', of: 'firefox-window', change: 'with the certificate accepted' },
 };
 
@@ -74,6 +80,11 @@ await mkdir(environment.CLAUDE_CONFIG_DIR, { recursive: true });
 await mkdir(environment.CODEX_HOME, { recursive: true });
 
 const FULL_MS = 90000;
+// A plain Chromium may count its page as hidden for as long as it is open, on the desktop nobody sees at
+// least. It then gives the page's timers a hundredth of the processor once the page is ten seconds old
+// (page_scheduler_impl.cc), and what takes ten seconds in a page that is shown takes minutes. A session is
+// spared that by the switches Playwright starts it with.
+const PLAIN_MS = 240000;
 const FULL = ['done', 'background'];
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -117,13 +128,13 @@ async function plain(name, arm, run) {
     start([site.address(run), site.background(run)]);
     for (let waited = 0; waited < 15000 && site.of(run).requests.length === 0; waited += 250) await delay(250);
   }
-  const full = site.of(run).requests.length > 0 && await site.wait(run, FULL, FULL_MS);
+  const full = site.of(run).requests.length > 0 && await site.wait(run, FULL, PLAIN_MS);
   const closed = await closePlain(profile, program);
   await delay(1000);
   start([site.address(`${run}-again`, '&only=identity,storage')]);
   const again = await site.wait(`${run}-again`, ['done'], 40000);
   const closedAgain = await closePlain(profile, program);
-  return { full, again, starts, closed, closedAgain };
+  return { full, again, starts, page: site.of(run).groups.metrics?.visibility ?? 'not read', closed, closedAgain };
 }
 
 // BrowserAI's own two processes, started once for all product arms and only when one is asked for.
@@ -195,7 +206,44 @@ async function tabs(name, arm, run) {
   } finally { await call('browserai_destroy', { directory, why: 'the arm is read' }).catch((error) => log.write('destroy-failed', { run, error: String(error) })); }
 }
 
-async function child(name, arm, run) {
+const FAR = { locale: 'ja-JP', timezone: 'Asia/Tokyo' };
+const resumed = (run) => { const { groups, restored } = site.of(run); return { first: { atStart: groups.atStart, later: groups.later }, restored: restored.map((page) => ({ atStart: page.groups.atStart, later: page.groups.later, times: page.times })) }; };
+async function resumes(name, arm, run) {
+  const { call } = await browserAi();
+  const directory = join(args.scratch, 'sessions', run);
+  await mkdir(dirname(directory), { recursive: true });
+  const settings = { headed: arm.headed, transcript: false, captureNetwork: false, idleMinutes: 10, debug: false, ...FAR };
+  await call('browserai_init', { directory, purpose: 'browser parity rig, a local page only', browser: arm.family, ...settings });
+  try {
+    await call('browser_navigate', { session: directory, url: site.direct(run, '&only=identity,later'), why: 'the page the resumes bring back' });
+    await keepConfig(name, join(directory, 'profile'));
+    let full = await site.wait(run, ['done'], 15000);
+    for (let time = 1; time <= arm.times; time++) {
+      await call('browserai_close', { session: directory, why: 'closing before the next resume' });
+      await call('browserai_resume', { directory, why: 'the tab comes back', ...settings });
+      await call('browser_tabs', { session: directory, action: 'list', why: 'the browser is up' });
+      full = await site.wait(run, [], 15000, time) && full;
+    }
+    return { full, ...resumed(run) };
+  } finally { await call('browserai_destroy', { directory, why: 'the arm is read' }).catch((error) => log.write('destroy-failed', { run, error: String(error) })); }
+}
+
+async function restarts(name, arm, run) {
+  const { config, start } = await childOf(name, arm, run);
+  if (arm.change === 'with --accept-lang and --lang') config.browser.launchOptions.args.push(`--accept-lang=${FAR.locale}`, `--lang=${FAR.locale}`);
+  let full = true;
+  for (let time = 0; time <= arm.times; time++) {
+    const client = await start();
+    await client.call(...(time === 0 ? ['browser_navigate', { url: site.direct(run, '&only=identity,later') }] : ['browser_tabs', { action: 'list' }]), 120000);
+    full = await site.wait(run, ['done'], 15000, time) && full;
+    await client.call('browser_close', {}, 60000);
+    await client.end(15000);
+  }
+  return { full, ...resumed(run) };
+}
+
+// The payload's own child on a new profile, with the configuration BrowserAI wrote for another arm.
+async function childOf(name, arm, run) {
   const source = configs.get(arm.of) ?? JSON.parse(await readFile(join(args.configs ?? args.out, `config-${arm.of}.json`), 'utf8'));
   const config = structuredClone(source), root = join(args.scratch, 'profiles', run);
   await mkdir(join(root, 'output'), { recursive: true });
@@ -211,9 +259,17 @@ async function child(name, arm, run) {
     (config.browser.launchOptions.args ??= []).push(...await acceptCertificate(config.browser.browserName, join(root, 'profile')));
   }
   if (arm.change === "without BrowserAI's context options") delete config.browser.contextOptions;
-  await writeFile(join(root, 'config.json'), JSON.stringify(config));
-  const client = new McpClient(join(payload, 'node', 'node.exe'), [join(payload, 'mcp', 'node_modules', '@playwright', 'mcp', 'cli.js'), '--config', join(root, 'config.json'), '--sandbox'], { cwd: root, stderrPath: join(args.out, `${run}.stderr.txt`), log, label: name, env: { ...environment, PLAYWRIGHT_BROWSERS_PATH: browsers, PLAYWRIGHT_SKIP_BROWSER_GC: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' } });
-  await client.handshake('2025-11-25', 'parity-rig');
+  const start = async () => {
+    await writeFile(join(root, 'config.json'), JSON.stringify(config));
+    const client = new McpClient(join(payload, 'node', 'node.exe'), [join(payload, 'mcp', 'node_modules', '@playwright', 'mcp', 'cli.js'), '--config', join(root, 'config.json'), '--sandbox'], { cwd: root, stderrPath: join(args.out, `${run}.stderr.txt`), log, label: name, env: { ...environment, PLAYWRIGHT_BROWSERS_PATH: browsers, PLAYWRIGHT_SKIP_BROWSER_GC: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' } });
+    await client.handshake('2025-11-25', 'parity-rig');
+    return client;
+  };
+  return { config, start };
+}
+
+async function child(name, arm, run) {
+  const client = await (await childOf(name, arm, run)).start();
   await client.call('browser_navigate', { url: site.background(run) }, 120000);
   await client.call('browser_tabs', { action: 'new', url: site.address(run) }, 120000);
   const full = await site.wait(run, FULL, FULL_MS);
@@ -230,7 +286,7 @@ for (const item of args.arms.split(',')) {
   for (let round = 1; round <= Number(times ?? 1); round++) {
     const run = `${name}-${round}`, began = Date.now();
     let outcome;
-    try { outcome = await { plain, product, tabs, child }[arm.how](name, arm, run); } catch (error) { outcome = { error: String(error?.stack ?? error).slice(0, 1200) }; }
+    try { outcome = await { plain, product, tabs, child, resumes, restarts }[arm.how](name, arm, run); } catch (error) { outcome = { error: String(error?.stack ?? error).slice(0, 1200) }; }
     // A profile is made again by the next run; what it was read for is in the run's own file.
     await rm(join(args.scratch, 'profiles', run), { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch((error) => log.write('profile-left', { run, error: String(error) }));
     outcome.seconds = Math.round((Date.now() - began) / 1000);

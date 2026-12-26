@@ -132,7 +132,7 @@ async function listenBoth(make, port = 0) {
 export async function startSite({ onReport, port = 0, own = false } = {}) {
   const certificate = makeCertificate();
   const runs = new Map();
-  const of = (run) => { if (!runs.has(run)) runs.set(run, { run, groups: {}, requests: [], hellos: [], http2: null, waiting: [] }); return runs.get(run); };
+  const of = (run) => { if (!runs.has(run)) runs.set(run, { run, groups: {}, times: {}, restored: [], requests: [], hellos: [], http2: null, waiting: [] }); return runs.get(run); };
   const sockets = new Set();
   const track = (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); socket.on('error', () => {}); };
   // The hello comes before any request can name its run, so the server is told whose turn it is by the last run that asked for a page.
@@ -175,9 +175,15 @@ export async function startSite({ onReport, port = 0, own = false } = {}) {
     const answer = (status, type, body, more = {}) => { response.writeHead(status, { 'content-type': type, ...more }); response.end(body); };
     if (request.method === 'POST' && url.pathname === '/report') {
       const parts = []; for await (const part of request) parts.push(part);
-      const entry = of(run), group = url.searchParams.get('group');
-      try { entry.groups[group] = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch (error) { entry.groups[group] = { unreadable: String(error) }; }
+      const entry = of(run), group = url.searchParams.get('group'), load = url.searchParams.get('load'), age = url.searchParams.get('age');
+      // A browser that brings a tab back runs its page again, from its cache and with no request, under the same
+      // name. Such a page is kept apart: it is another reading, and it would replace what the first one said.
+      if (group === 'atStart') { if (entry.load === undefined) entry.load = load; else entry.restored.push({ load, groups: {}, times: {} }); }
+      const into = entry.restored.find((page) => page.load === load) ?? entry;
+      try { into.groups[group] = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch (error) { into.groups[group] = { unreadable: String(error) }; }
       if (!entry.report) entry.report = headersOf(request);
+      // How old the page was when it sent a group: a slow reading and one that stopped look the same without it.
+      if (age) into.times[group] = Number(age);
       answer(204, 'text/plain', '');
       onReport?.(run, group);
       for (const waiter of entry.waiting.splice(0)) waiter();
@@ -189,7 +195,7 @@ export async function startSite({ onReport, port = 0, own = false } = {}) {
       const next = `http://127.0.0.1:${ports.http}/?${url.searchParams}`;
       return answer(200, 'text/html; charset=utf-8', `<!doctype html><title>starting</title><script>localStorage.setItem('parity-first', 'set at top level'); location.replace(${JSON.stringify(next)});</script>`, { 'set-cookie': 'parity-first=set-at-top-level; Path=/; SameSite=None; Secure' });
     }
-    if (url.pathname === '/') return answer(200, 'text/html; charset=utf-8', `<!doctype html><html lang="en"><meta charset="utf-8"><title>reading</title><body><h1>What a page can read about this browser</h1><p id="progress">Starting ...</p><p>This page is served from this PC and sends what it reads back to it, and nowhere else.</p><script id="ports" type="application/json">${JSON.stringify(ports)}</script><script type="module" src="/collect.js"></script></body></html>`, { 'accept-ch': 'Sec-CH-UA-Full-Version-List, Sec-CH-UA-Platform-Version, Sec-CH-UA-Arch, Sec-CH-UA-Bitness, Sec-CH-UA-Model, Sec-CH-UA-WoW64, Sec-CH-Prefers-Color-Scheme, Sec-CH-Prefers-Reduced-Motion, Device-Memory, DPR, Viewport-Width', 'cache-control': 'max-age=0' });
+    if (url.pathname === '/') return answer(200, 'text/html; charset=utf-8', `<!doctype html><html lang="en"><meta charset="utf-8"><title>reading</title><script>{ const format = Intl.DateTimeFormat().resolvedOptions(); globalThis.atStart = { language: navigator.language, languages: navigator.languages.join(','), locale: format.locale, timezone: format.timeZone }; }</script><body><h1>What a page can read about this browser</h1><p id="progress">Starting ...</p><p>This page is served from this PC and sends what it reads back to it, and nowhere else.</p><script id="ports" type="application/json">${JSON.stringify(ports)}</script><script type="module" src="/collect.js"></script></body></html>`, { 'accept-ch': 'Sec-CH-UA-Full-Version-List, Sec-CH-UA-Platform-Version, Sec-CH-UA-Arch, Sec-CH-UA-Bitness, Sec-CH-UA-Model, Sec-CH-UA-WoW64, Sec-CH-Prefers-Color-Scheme, Sec-CH-Prefers-Reduced-Motion, Device-Memory, DPR, Viewport-Width', 'cache-control': 'max-age=0' });
     if (url.pathname === '/collect.js') return answer(200, 'text/javascript; charset=utf-8', await readFile(new URL('collect.js', HERE)));
     if (url.pathname === '/worker.js') return answer(200, 'text/javascript', "self.addEventListener('fetch', () => {});");
     if (url.pathname === '/thread.js') return answer(200, 'text/javascript', 'postMessage(navigator.userAgent);');
@@ -208,9 +214,9 @@ export async function startSite({ onReport, port = 0, own = false } = {}) {
     direct: (run, extra = '') => `http://127.0.0.1:${ports.http}/?run=${encodeURIComponent(run)}${extra}`,
     background: (run) => `http://127.0.0.1:${ports.http}/background?run=${encodeURIComponent(run)}`,
     of,
-    async wait(run, names, ms) {
+    async wait(run, names, ms, restored = 0) {
       const until = Date.now() + ms, entry = of(run);
-      while (!names.every((name) => entry.groups[name] !== undefined)) {
+      while (restored > 0 ? entry.restored.filter((page) => page.groups.done).length < restored : !names.every((name) => entry.groups[name] !== undefined)) {
         const left = until - Date.now();
         if (left <= 0) return false;
         await new Promise((resolve) => { const timer = setTimeout(resolve, Math.min(left, 1000)); entry.waiting.push(() => { clearTimeout(timer); resolve(); }); });

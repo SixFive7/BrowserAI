@@ -18,7 +18,7 @@ const digest = async (data) => {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 12).map((byte) => byte.toString(16).padStart(2, '0')).join('');
 };
-const post = (group, value) => fetch(`/report?run=${encodeURIComponent(run)}&group=${group}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(value) });
+const post = (group, value) => fetch(`/report?run=${encodeURIComponent(run)}&group=${group}&load=${performance.timeOrigin}&age=${Math.round(performance.now())}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(value) });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const groups = {};
@@ -206,6 +206,8 @@ groups.behaviour = async () => {
   // Each change of address may become a line of the browsing history, so a person's own browser is not asked.
   if (query.has('own')) result.lastOf400UrlChanges = result.urlChangesThatThrew = 'not asked';
   else {
+    // Chromium holds a page at 200 of them only while the page is younger than ten seconds.
+    await post('urlChangesAt', { pageAgeMs: Math.round(performance.now()) });
     for (let index = 1; index <= 400; index++) { try { history.replaceState(null, '', `#flood${index}`); } catch { refused++; } }
     result.lastOf400UrlChanges = location.hash; result.urlChangesThatThrew = refused;
     attempt(() => history.replaceState(null, '', before));
@@ -276,6 +278,8 @@ async function finish() {
 }
 
 async function collect() {
+  // What the page's first script read, before anything here ran, and the first word of every load that reads.
+  await post('atStart', { ...atStart, navigation: performance.getEntriesByType('navigation')[0]?.type });
   const only = query.get('only')?.split(',');
   const order = Object.keys(groups).filter((name) => !only || only.includes(name));
   for (const [index, name] of order.entries()) {
