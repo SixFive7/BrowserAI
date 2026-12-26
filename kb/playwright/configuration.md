@@ -1117,7 +1117,7 @@ explicitly, and why the round-trip test asserts both.
 > out of the payload's child, but the frame counts and one elapsed time, which
 > vary by themselves. The two `direct` arms reported nothing again, and
 > [the parity measurement](../chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)
-> shows why: on this machine a Chrome for Testing started plainly in a new profile
+> shows a likely cause: on this machine a Chrome for Testing started plainly in a new profile
 > loads no page at its first start. The arms:
 > [the batch](../../docs/evidence/2026-12-25-browser-parity/README.md).
 

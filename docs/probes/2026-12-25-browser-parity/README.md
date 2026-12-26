@@ -75,8 +75,8 @@ ten minutes whatever goes wrong. A person's page takes under a minute in each br
 **Keep one hold of the lock short.** Give each run a few arms; `compare.py` reads any number of
 folders together.
 
-**The canvas digests of the evidence are of another drawing**: one emoji of it was changed on
-2026-12-26 after those runs, so a digest is compared inside one set of runs and never with them.
+**The canvas digests of the evidence are of another drawing, but for its folder `par6/`**: one emoji of
+it was changed on 2026-12-26 between the two, so a digest is compared inside one set of runs and never with them.
 
 **`chromium-window-tabs` and `firefox-window-tabs`** open twenty-one pages in one session, by
 address and by a click in turn, and read the language of each twice; `compare.py` leaves them out,

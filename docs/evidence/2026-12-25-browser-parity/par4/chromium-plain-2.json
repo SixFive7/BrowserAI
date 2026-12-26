@@ -27,8 +27,8 @@
    "webdriverOwn": false,
    "webdriverGetter": "function get webdriver() { [native code] }",
    "documentWebdriverAttribute": null,
-   "language": "<Windows display language>",
-   "languages": "<Windows display languages>",
+   "language": "<interface language>",
+   "languages": "<interface language list>",
    "doNotTrack": null,
    "globalPrivacyControl": false,
    "hardwareConcurrency": 32,
@@ -43,9 +43,9 @@
    "mobile": false,
    "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
    "timezone": "<zone, region>",
-   "locale": "<Windows display language>",
-   "dateSample": "<in the form of <Windows display language>>",
-   "numberSample": "<in the form of <Windows display language>>"
+   "locale": "<interface language>",
+   "dateSample": "<in the form of <interface language>>",
+   "numberSample": "<in the form of <interface language>>"
   },
   "surface": {
    "windowNames": "1239 names, f424fc1da85e6f4f73060c85",
@@ -243,9 +243,9 @@
    "http2": "not reached: rejected TypeError"
   },
   "later": {
-   "language": "<Windows display language>",
-   "languages": "<Windows display languages>",
-   "locale": "<Windows display language>",
+   "language": "<interface language>",
+   "languages": "<interface language list>",
+   "locale": "<interface language>",
    "timezone": "<zone, region>"
   },
   "backforward": {
@@ -276,7 +276,7 @@
     "sec-fetch-user": "?1",
     "sec-fetch-dest": "document",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>"
+    "accept-language": "<interface language list, with q>"
    }
   },
   {
@@ -297,7 +297,7 @@
     "sec-fetch-dest": "document",
     "referer": "http://localhost:53249/",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>"
+    "accept-language": "<interface language list, with q>"
    }
   },
   {
@@ -329,7 +329,7 @@
     "sec-fetch-dest": "script",
     "referer": "http://127.0.0.1:53249/?run=chromium-plain-2",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>"
+    "accept-language": "<interface language list, with q>"
    }
   },
   {
@@ -348,7 +348,7 @@
     "referer": "http://127.0.0.1:53249/?run=chromium-plain-2",
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },
@@ -371,7 +371,7 @@
     "sec-fetch-storage-access": "active",
     "referer": "http://127.0.0.1:53249/",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-first=set-at-top-level"
    }
   },
@@ -389,7 +389,7 @@
     "referer": "http://127.0.0.1:53249/?run=chromium-plain-2",
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },
@@ -409,7 +409,7 @@
     "referer": "http://127.0.0.1:53249/worker.js",
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },
@@ -442,7 +442,7 @@
     "sec-fetch-dest": "document",
     "referer": "http://127.0.0.1:53249/?run=chromium-plain-2",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },
@@ -475,7 +475,7 @@
     "sec-fetch-dest": "document",
     "referer": "http://localhost:53249/",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },
@@ -495,7 +495,7 @@
     "referer": "http://127.0.0.1:53249/worker.js",
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   }
@@ -2176,7 +2176,7 @@
    "sec-fetch-dest": "empty",
    "referer": "http://127.0.0.1:53249/?run=chromium-plain-2",
    "accept-encoding": "gzip, deflate, br, zstd",
-   "accept-language": "<Windows display languages, with q>"
+   "accept-language": "<interface language list, with q>"
   }
  },
  "again": {

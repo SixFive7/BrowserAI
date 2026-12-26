@@ -217,7 +217,8 @@ name lookups, by pid and by each process's own lifetime:
 - **Windows Error Reporting took nothing either**: no `Application Error` and no `Windows
   Error Reporting` event for the crashes, and no new report folder. Read off the Application log
   and the report folders, and the log again on 2026-12-26: 35 events between 2026-12-25 21:00Z and
-  2026-12-26 04:41Z, none during any of the four runs. No copy of that reading is in the evidence.
+  2026-12-26 04:41Z, none during any of the four runs. The log does show a browser's crash when
+  Windows gets it: a Firefox of another run that ended with `0x80000003` is in it. No copy of that reading is in the evidence.
 
 **Why, and the two controls that show it.** Crashpad uploads when its handler was given an
 address, and when the database allows it. The session's handler has no address: Chrome for

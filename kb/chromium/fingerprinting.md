@@ -299,9 +299,9 @@ on Chromium to the last reading.
 
 | Channel | Plain | Session with a window | |
 |---|---|---|---|
-| TLS, JA4 | `t13d1518h2_8daaf6152771_4980c97edce0` | `t13d1517h2_8daaf6152771_cb7bf5808d99` | **Different by one extension**, 4832, which BoringSSL names `server_padding`; ciphers, groups, signature algorithms and key shares are the same. JA3 is new for every connection in both, because Chromium shuffles its extensions |
+| TLS, JA4 | `t13d1518h2_8daaf6152771_4980c97edce0` | `t13d1517h2_8daaf6152771_cb7bf5808d99` | **Different by one extension**, 4832, which the main branch of BoringSSL named `server_padding` on 2026-12-26; ciphers, groups, signature algorithms and key shares are the same. JA3 is new for every connection in both, because Chromium shuffles its extensions |
 | HTTP/2 opening | Settings, window update, priority, order of the pseudo-headers | The same | Same, but for the place of `accept-language` among the headers |
-| `Accept-Language`, `navigator.languages` | The display languages set in Windows, each after the first with a `q` | The locale of the machine's region alone, without a `q` | **Different**, and `Accept-Language` stands before `Accept` where a plain browser puts it after `Accept-Encoding`. A session's service worker script is fetched with the plain list, so one session sends both |
+| `Accept-Language`, `navigator.languages` | The list Chromium has for its own interface language, which is that of Windows, each after the first with a `q` | The locale of the machine's region alone, without a `q` | **Different**, and `Accept-Language` stands before `Accept` where a plain browser puts it after `Accept-Encoding`. A session's service worker script is fetched with the plain list, so one session sends both |
 | Time zone, date and number formats | The zone of the machine's region | The zone Windows' name maps to without a region; formats of the region's locale | **Different where the two mappings differ**, below |
 | User agent, client hints, `webdriver` | `webdriver` `false` | The same | Same, high-entropy hints included |
 | Global names of the page | 1,239 on `window`, 84 on `navigator`, 313 on `document` | 1,243, 83 and 314 | **Different**: a session has WebMCP (`document.modelContext`, `ModelContext`, `Tool`, `ToolActivatedEvent`, `ToolCancelEvent`) and lacks `navigator.globalPrivacyControl`, which reads `false` in the plain browser |
@@ -315,7 +315,7 @@ on Chromium to the last reading.
 | An audio context without a click | `suspended` | `running` | **Different** |
 | A tab that is not in front | `hidden`, no focus, 4 ticks of a 100 ms timer in 5 s | `visible`, focused, 50 ticks | **Different** |
 | Why a page was not kept for Back | `masked` | `null` | **Different**; neither came back whole |
-| Extensions | None | None | Same: a new profile has none either way |
+| Extensions | Two addresses inside Chromium's own extensions, the PDF viewer's page and the Hangouts component, refused | The same | Same: what a page can see of a person's extensions was not looked at, because a new profile has none |
 | Profile over its life | Empty at the first start; cookie, storage, caches and service worker there at the second | The same | Same, but `history.length` is 1 and 1 against 2 and 3 |
 
 **A hidden session against one with a window** differs in three things: the high-entropy client hints
@@ -328,7 +328,8 @@ session's config, all of it reads as it does through BrowserAI. ✅ *Measured:*
 - **The config's `contextOptions` make the language, the zone, the formats, the screen and window
   sizes and all 20 permission readings.** Without that key each of them reads as in the plain
   browser. The config grants `clipboard-read`, and Playwright's `Browser.grantPermissions` answers
-  every permission it does not name with a refusal.
+  every permission it does not name with a refusal: that last half is the protocol's documentation,
+  and what is measured is the key.
 - **`--disable-field-trial-config`, a Playwright switch, makes the TLS hello and the missing
   `globalPrivacyControl`.** A plain start with only that switch sends the session's JA4 and lacks the
   property. Chrome for Testing otherwise applies the field trials Chromium tests with, so the plain
@@ -337,11 +338,13 @@ session's config, all of it reads as it does through BrowserAI. ✅ *Measured:*
   ([row 152](../re-verification.md)).
 
 *Read in the source of 1.67.0-alpha-2026-12-17 and not taken out one by one:* `--force-color-profile=srgb`
-for the colour, `--disable-popup-blocking`, `--disable-ipc-flooding-protection` for the address
-changes, `ThirdPartyStoragePartitioning` under `--disable-features`, `--disable-back-forward-cache`,
+for the colour, `--disable-popup-blocking`, `ThirdPartyStoragePartitioning` under `--disable-features`, `--disable-back-forward-cache`,
 `Emulation.setFocusEmulationEnabled` with the two background switches for the tab, and the light
 scheme Playwright emulates when none is asked for; BrowserAI's own `--enable-features=WebMCP` for
-WebMCP. What starts the audio context was not looked for.
+WebMCP. **Not established** are two causes. What starts the audio context was not looked for. And
+the 400 address changes: `--disable-ipc-flooding-protection` is among Playwright's switches, but the
+plain start with only the field trials switched off made all 400 as well, in a window that was not
+shown yet, so the trials, the window or both may be what holds a plain start at 200.
 
 ### Firefox
 
@@ -365,12 +368,16 @@ A hidden session's screen is 1366x768 with a page of 1920x1080 on it, and it has
 plainly, beside Playwright's build started plainly. Same: TLS, HTTP/2, header order, fonts, permissions, canvas pixels and storage. Different:
 `webdriver` `false`; a PDF viewer with its five plugins; a pop-up without a click blocked; address
 changes held at 199; a third-party frame's storage its own and its cookie not sent; a tab that is
-not in front `hidden`; the person's colour scheme; no Web Serial.
+not in front `hidden`; the person's colour scheme; no Web Serial. **Against a session** the installed
+one differs in these and in all that the table above holds, and in nothing else but the sizes of a
+window, its focus and the length of its history: 22 of its 32 readings of who it is are a session's, 7 of 11 behaviours, 22 of 22 permissions
+and 4 of 4 of the fonts.
 
 ### The time zone, and why it can differ
 
 .NET's `TimeZoneInfo.TryConvertWindowsIdToIanaId` without a region gives the zone Windows' name maps
-to for the world; Chromium and Firefox ask ICU, which looks at the region set in Windows first. Read
+to for the world; Chromium and Firefox take theirs from ICU, whose source looks at the region set in
+Windows first. That is read, and what is measured is that both gave this machine's regional name. Read
 with .NET 11.0.1 over its 144 Windows zones and 244 regions, 193 pairs of a zone and a region give
 another name than the world's, and 170 regions have at least one: `W. Europe Standard Time` is
 `Europe/Berlin`, and `Europe/Amsterdam` in the Netherlands; `Romance Standard Time` is `Europe/Paris`,
@@ -403,6 +410,9 @@ Ireland. For these three the clock is the same at every hour looked at, one in s
 - **WebGL in a Firefox with a window**: on a desktop that is never on a screen it has none, in all
   three ways of starting it.
 - **Focus and frames on a real monitor**, for either browser with a window.
+- **Visited links and autofill.** The page reads neither: a browser answers a page the same for a
+  visited link as for any other, and offers autofill to a person at a form and not to a script. That
+  is why there is nothing here to compare, and it was not tested.
 - **A person's own browser**: their profile's extensions, history and settings, their Chrome, which
   was not started because a Chrome started from anywhere writes to the registry key the person's own
   keeps its preference checksums in, and anything their Chrome adds to Chrome for Testing. The rig's

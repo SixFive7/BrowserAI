@@ -346,7 +346,7 @@
     "referer": "http://127.0.0.1:65321/?run=chromium-hidden-1",
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },
@@ -423,7 +423,7 @@
     "referer": "http://127.0.0.1:65321/worker.js",
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },
@@ -461,7 +461,7 @@
     "referer": "http://127.0.0.1:65321/worker.js",
     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "<Windows display languages, with q>",
+    "accept-language": "<interface language list, with q>",
     "cookie": "parity-visit=visit1"
    }
   },

@@ -26,7 +26,7 @@ rig's certificate, `again` the second start on the same profile, `outcome` how t
 | `par3/` | Chromium, one cause taken out at a time: `chromium-plain-no-trials` is a plain start with `--disable-field-trial-config`; `chromium-window-child` the payload's own child with a session's config, `-no-context` that config without `contextOptions`, `-no-automation` without `--enable-automation`; and the two arms that read HTTP/2 |
 | `par2/` | Firefox: Playwright's build plainly and through sessions with a window and without, two rounds each, and the copy of the installed one plainly |
 | `par5/` | HTTP/2 of a Firefox session, and twenty-one pages of one session of each family for the language |
-| `par6/` | Chromium from the timed run of `visible.py`, a third round: the same differences, and in `chromium-window-1` the page whose `identity` holds the browser's own language and zone and whose `later`, read at the end of the same page, holds the session's |
+| `par6/` | Chromium from the timed run of `visible.py`, a third round, taken with 6.7 GB of memory left for the machine to hand out: the same differences, and in `chromium-window-1` the page whose `identity` holds the browser's own language and zone and whose `later`, read at the end of the same page, holds the session's |
 | `par1/` | Two files of the first run, for two readings alone: the other Chromium session whose first page read another language than its request carried, and the plain Firefox's canvas. ⚠️ **Its Chromium JA4 is not to be used**: the rig still counted a reserved value Chromium puts among its signature algorithms, which is new for every connection |
 | `row152/` | `compared.json`: the arms of row 152 pair by pair, and against those of 2026-10-04. The two that start Chrome with nothing driving it were not read within their 45 s |
 
@@ -34,6 +34,8 @@ rig's certificate, `again` the second start on the same profile, `outcome` how t
 
 ## What to know when reading it
 
+- One emoji of the canvas drawing was changed between `par5/` and `par6/`, so their canvas digests
+  are not compared with each other.
 - `chromium-plain-1` of `par4` never answered the reading of a tab that is not in front, and
   `chromium-plain-2` has no second start, because its first did not close in time; every other
   reading of the two is complete.
@@ -47,7 +49,7 @@ rig's certificate, `again` the second start on the same profile, `outcome` how t
 
 - `%USERPROFILE%` stands for the home folder, `<tree>`, `<scratch>` and `<repository>` for the
   folders the run worked in, and `<region locale>`, `<zone, world>`, `<zone, region>`,
-  `<Windows display languages>`, `<GPU>` and `<this network>` for what the machine gave.
+  `<interface language list>`, `<GPU>` and `<this network>` for what the machine gave.
 - The list of fonts found is a count and a digest, and a date and a number in the machine's own
   form are named by the locale they are in.
 - `originals.sha256` holds the digest of each file as the run wrote it, and `left-out.sha256` those
