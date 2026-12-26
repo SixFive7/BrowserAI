@@ -14,7 +14,10 @@ Written 2026-12-26 and run once that day over one run of the cold path, as a che
 rig and not as a measurement.
 
 **What it touches.** It installs the suite's own pack, `BrowserAI.app.test`, and
-takes it off again. For as long as it runs there is an Add/Remove entry under that id, a
+takes it off again: through its own uninstaller, and then by name whatever that left, which
+is the task, the `PATH` entry of this install, a shortcut that names it, the Add/Remove key,
+the folder links' scheme and the class its toasts start. It refuses to start while an install
+of that pack is on the machine, because that one is not the rig's to take off. For as long as it runs there is an Add/Remove entry under that id, a
 sign-in task named after it, the scratch install's folder on the user's `PATH`, a Start
 Menu shortcut and the pack's activator class, exactly what
 `RealInstallerTests` leaves for the length of an arm. It takes `.work/installer.lock`
@@ -40,12 +43,24 @@ product's part of a sign-in and not a sign-in's.
 | `cold path` | With no background running, asks the scheduler to run the task and in the same moment starts the server; greets it, calls `browserai_list`, opens a session and loads a page, each timed from the moment the task was asked for. Reads the background's creation time from its record. Then destroys the session and stops the background through its pipe |
 | `codex` | `codex exec` over the home the installer registered BrowserAI in, with a scripted model: with no background, with one that is up, and with the task run in the same moment. Reads when the first request reached the model, counted from the creation time of the server Codex started, which that server's own log line carries; how many of BrowserAI's tools it offered; and, where the model calls `browserai_list`, when the request with the answer arrived |
 
-`runs.jsonl` holds one line per run with every figure and the share of the machine's
-processor time that was in use while it was taken, whatever used it; the rig cannot keep a
-machine quiet, and a figure is read beside that share. A line of minimum, median and maximum
+`runs.jsonl` holds one line per run with every figure, the memory Windows could still hand
+out before it, and the share of the machine's processor time that was in use while it was
+taken, whatever used it. The rig cannot keep a machine quiet, and a figure is read beside
+those two: with little memory left a browser can crash, which says nothing about BrowserAI.
+A line of minimum, median and maximum
 per figure stands at the end; `codex-<case>-<run>.txt` holds what each Codex wrote;
 `logs` is the install's own process log. The last line before the spreads, `clearance`,
-says whether the folder, the Add/Remove entry or a task was left.
+names what of the install is still on the machine: a process running from its folder, by its
+full path, a task, a `PATH` entry, a shortcut, a key or the folder. The rig ends with an
+error when that line names anything; it kills no process that is left, and keeps the folder
+then, whose uninstaller is what a person would use.
+
+Every wait has a limit of ten minutes, which says that something hangs and nothing about
+speed: a server's answer, the background's answer to its stop, the end of each process and
+each Codex run, which is held in a job so that a starter and the Codex it started end together.
+When the install hook ran out of its own time, which a busy machine does to it, the rig runs
+the task and waits for the background's own pass to register the clients, and `registered`
+says which of the two it was.
 
 ## Run it
 
@@ -57,5 +72,5 @@ does not exist yet, and with no other browser rig or suite run on the machine:
 uv run --no-project python -I docs/probes/2026-12-26-sign-in-to-first-call/measure.py <repository> <codex.exe> <chromium folder> <out> <runs>
 ```
 
-Read [`build/Get-ClearanceSnapshot.ps1`](../../../build/Get-ClearanceSnapshot.ps1) before and
-after, as a gate does.
+Run [`build/Get-ClearanceSnapshot.ps1`](../../../build/Get-ClearanceSnapshot.ps1) before and
+after with a `-Tag` each, as a gate does, and compare the two files it writes.

@@ -314,14 +314,15 @@ they start a client by the path they are given and end it by its own handle. **I
 what the scan would flag.**
 
 *Added 2026-12-26.* **Forty-seven**, counted as its subdirectories, when
-[`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) arrived with
-the measurement of an installed BrowserAI from its sign-in task to the first answered call.
-It holds one Python script and its README, which the scan does not read, and the script
-carries none of the eight spellings `ProcessSelection` keys on, by a search that found two of
-them on line 152 of `observe.ps1`, the positive control: it finds the background by the pid
-and the creation time in the background's own record and a client's server by the server's own
-log line, and it ends the background through its pipe. **It adds nothing to what the scan
-would flag.**
+[`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) arrived, the
+rig that times an installed BrowserAI from its sign-in task to the first answered call and
+has not yet been run as a measurement. It holds one Python script and its README, which the
+scan does not read, and the script carries none of the eight spellings `ProcessSelection`
+keys on, by a search that found two of them on line 152 of `observe.ps1`, the positive
+control: it finds the background by the pid and the creation time in the background's own
+record, a client's server by the server's own log line, and what an install left running by
+the full path of its own folder, and it ends the background through its pipe. **It adds
+nothing to what the scan would flag.**
 
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
