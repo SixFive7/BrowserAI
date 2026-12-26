@@ -612,6 +612,90 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// The row for a call .NET can neither read nor send on, provoked by half a character in
+    /// each place a call has one and by one name twice, with a whole character beside them that
+    /// goes through.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26.</b> Every one of these was answered with <c>-32603</c>: "An error
+    /// occurred.", or, where the call broke on its way to the child, that the browser server had
+    /// ended, which it had not. The connection stays up through all of them, which is why the
+    /// calls that go through come last.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheCallThatCannotBeReadRowIsEmittedWhereverTheCallHoldsHalfACharacter()
+    {
+        const string Navigate = "browser_navigate";
+        const string Half = @"""cut \ud83d""";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools[Navigate] = new FakeToolBehaviour());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var id = 9000;
+        var session = JsonValue.Create(rig.Session!).ToJsonString();
+        var ordinary = $@"""session"":{session},""why"":""the suite exercising this call""";
+
+        async Task<RawResponse> callAsync(string name, string arguments, string extra = "")
+        {
+            id++;
+            await rig.Client.SendRawAsync($@"{{""jsonrpc"":""2.0"",""id"":{id},""method"":""tools/call"",""params"":{{""name"":{name},""arguments"":{{{arguments}}}{extra}}}}}");
+            return await rig.Client.AwaitAsync(id, "tools/call");
+        }
+
+        (string Name, string Arguments, string Extra, string Expected)[] calls =
+        [
+            ($@"""{Navigate}""", $@"{ordinary},""url"":{Half}", "", SessionErrors.CallCannotBeRead(Navigate, "url", nameTwice: false)),
+            ($@"""{Navigate}""", $@"{ordinary},""url"":[{{""deeper"":{Half}}}]", "", SessionErrors.CallCannotBeRead(Navigate, "url", nameTwice: false)),
+            ($@"""{Navigate}""", $@"""session"":{session},""why"":{Half}", "", SessionErrors.CallCannotBeRead(Navigate, "why", nameTwice: false)),
+            ($@"""{Navigate}""", $@"""session"":{Half},""why"":""w""", "", SessionErrors.CallCannotBeRead(Navigate, "session", nameTwice: false)),
+            ($@"""{Navigate}""", $@"{ordinary},{Half}:1", "", SessionErrors.CallCannotBeRead(Navigate, argument: null, nameTwice: false)),
+            ($@"""{Navigate}""", ordinary, $@",""_meta"":{{""note"":{Half}}}", SessionErrors.CallCannotBeRead(Navigate, argument: null, nameTwice: false)),
+            ($@"""{Navigate}""", $@"{ordinary},""url"":""a"",""url"":""b""", "", SessionErrors.CallCannotBeRead(Navigate, argument: null, nameTwice: true)),
+            ($@"""{SessionToolSurface.List}""", $@"""directory"":{Half}", "", SessionErrors.CallCannotBeRead(SessionToolSurface.List, "directory", nameTwice: false)),
+            (Half, ordinary, "", SessionErrors.CallCannotBeRead(tool: null, argument: null, nameTwice: false)),
+        ];
+
+        var wrong = new List<string>();
+
+        foreach (var (name, arguments, extra, expected) in calls)
+        {
+            var answer = await callAsync(name, arguments, extra);
+
+            if (answer.Envelope["result"] is not JsonObject result || (bool?)result["isError"] is not true || TextOf(result) != expected)
+            {
+                wrong.Add($"{name} {{{arguments}}}{extra}{Environment.NewLine}  expected: {expected}{Environment.NewLine}  answered: {FrameChannel.TextOf(answer.Frame)}");
+            }
+        }
+
+        await Assert.That(wrong).IsEmpty().Because(string.Join(Environment.NewLine, wrong));
+        await Assert.That(rig.Child.ToolCallsReceived).DoesNotContain(Navigate);
+
+        // The session the call named keeps the refusal, as it keeps every other.
+        var record = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = rig.Session!,
+            [SessionToolSurface.WhyParameter] = "the suite reading back what was refused here",
+        }));
+
+        await Assert.That(record).Contains("the argument 'url' of 'browser_navigate' holds half of a two-part character");
+
+        // A whole character is no fault, in the two escapes JSON writes it as.
+        var whole = await callAsync($@"""{Navigate}""", $@"{ordinary},""url"":""https://example.test/\ud83d\ude00""");
+
+        await Assert.That((bool?)whole.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(FrameChannel.TextOf(whole.Frame));
+        await Assert.That(rig.Child.ToolCallsReceived).Contains(Navigate);
+
+        // And one name twice where nobody but the child reads it goes on as it was written.
+        var deeper = await callAsync($@"""{Navigate}""", $@"{ordinary},""url"":{{""a"":1,""a"":2}}");
+
+        await Assert.That((bool?)deeper.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(FrameChannel.TextOf(deeper.Frame));
+        await Assert.That(rig.Child.FramesReceived.Select(FrameChannel.TextOf).Any(frame => frame.Contains(@"""url"":{""a"":1,""a"":2}", StringComparison.Ordinal))).IsTrue();
+
+        Record(nameof(SessionErrors.CallCannotBeRead));
+    }
+
+    /// <summary>
     /// The argument refusal row, provoked by a tab in an isolated context in a session that
     /// captures its network traffic, with the two calls it does not refuse beside it.
     /// </summary>
@@ -2470,7 +2554,12 @@ internal sealed partial class ErrorCatalogueTests
         // `ArgumentRefusedWhileOn` arrived: a call carrying an argument its verdict refuses
         // while one of the session's per-run switches is on, which today is browser_tabs'
         // isolatedContext in a session that captures its network traffic.
-        await Assert.That(rows.Count).IsEqualTo(44);
+        //
+        // ⚠️ **Corrected 2026-12-26, to 45 (previously 44).** `CallCannotBeRead` arrived: a
+        // call that holds half a character, or one name twice, was answered as an internal
+        // error or as a browser server that had ended, and is told now what it holds and
+        // which argument holds it.
+        await Assert.That(rows.Count).IsEqualTo(45);
     }
 
     /// <summary>
@@ -2584,6 +2673,50 @@ internal sealed partial class ErrorCatalogueTests
             TextOf(titled),
             nameof(SessionErrors.PageToolNameDoesNotFollowTheRule),
             SessionErrors.PageToolNameDoesNotFollowTheRule("Human Title", "webmcp_Human_Title", "webmcp_raw_name"));
+    }
+
+    /// <summary>
+    /// The page a call names is checked against the tab list whatever a title in that list
+    /// holds, half a character included.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26.</b> The list is one block of text, so one title cut in the middle
+    /// of a character kept all of it from being read, and the call got an internal error.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ThePageOfACallIsCheckedWhateverATitleInTheTabListHolds()
+    {
+        const string Here = "http://example.test/here";
+
+        // In two halves, as in the arm above, so that no line spells a Markdown link.
+        const string TabLine = @"### Result\n- 0: [cut here \ud83d]" + @"(about:blank)\n- 1: (current) [a \\ud83d \ud83d\ude00 page]";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child =>
+        {
+            child.Tools["browser_tabs"] = new FakeToolBehaviour { RawResult = $$"""{"content":[{"type":"text","text":"{{TabLine}}({{Here}})"}]}""" };
+            child.Tools["webmcp_alpha"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"the page answered"}]}""" };
+        });
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        rig.Child.ToolsListResult =
+            """{"tools":[{"name":"webmcp_alpha","description":"[UNTRUSTED] a","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"alpha"}}]}""";
+
+        var accepted = await rig.Client.SendAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.PageTool,
+            ["arguments"] = new JsonObject
+            {
+                [SessionToolSurface.SessionParameter] = rig.Session!,
+                [SessionToolSurface.NameParameter] = "alpha",
+                [SessionToolSurface.ArgumentsParameter] = new JsonObject(),
+                [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+                [SessionToolSurface.PageParameter] = Here,
+            },
+        });
+
+        await Assert.That(FrameChannel.TextOf(accepted.Frame)).Contains("the page answered");
     }
 
     /// <summary>

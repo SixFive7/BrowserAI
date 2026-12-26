@@ -732,10 +732,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <param name="request">The call.</param>
     /// <returns>The name, or <c>&lt;none&gt;</c>.</returns>
     internal static string ToolNameOf(JsonRpcRequest request) =>
-        (request.Params as JsonObject)?["name"] is JsonValue value
-            && value.GetValueKind() is JsonValueKind.String
-                ? value.GetValue<string>()
-                : "<none>";
+        WireJson.Text(WireJson.Member(request.Params, "name")) ?? "<none>";
 
     /// <summary>
     /// Answers <c>tools/list</c> from the list compiled into this binary, rewritten.
@@ -841,8 +838,51 @@ internal sealed class BrowserProxy : IAsyncDisposable
         return named.Logger;
     }
 
+    /// <summary>
+    /// Refuses a call that holds what .NET hands over to nobody, with what it is and the
+    /// argument that holds it.
+    /// </summary>
+    /// <remarks>
+    /// What can be read of the call is used as every other refusal uses it: a session it names
+    /// restarts its countdown and has the refusal in its record.
+    /// </remarks>
+    /// <param name="caller">The connection to answer.</param>
+    /// <param name="request">The call.</param>
+    /// <param name="fault">What it holds.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <returns>The send task.</returns>
+    private async Task RefuseACallThatCannotBeReadAsync(McpServer caller, JsonRpcRequest request, JsonFault fault, CancellationToken cancellationToken)
+    {
+        var tool = WireJson.Text(WireJson.Member(request.Params, "name"));
+        var arguments = WireJson.Member(request.Params, "arguments");
+        var session = WireJson.Text(WireJson.Member(arguments, SessionToolSurface.SessionParameter));
+        var why = WireJson.Text(WireJson.Member(arguments, SessionToolSurface.WhyParameter));
+
+        _sessions.NoteActivity(session ?? SessionDirectoryNamedBy(tool, arguments));
+
+        // The argument is named when it is one that holds it; it may be the call's own metadata.
+        var at = WireJson.Fault(arguments) ?? fault with { Member = null };
+        var refusal = SessionErrors.CallCannotBeRead(tool, at.Member, at.NameTwice);
+        var named = tool ?? "<unreadable>";
+        var logger = await RecordOnTheNamedSessionAsync(session, named, why, refusal).ConfigureAwait(false);
+
+        ProxyLog.CallCannotBeRead(logger, named);
+        await RefuseAsync(caller, request.Id, refusal, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task AnswerToolsCallAsync(McpServer caller, JsonRpcRequest request, CancellationToken cancellationToken)
     {
+        // ⚠️ FIRST, BECAUSE NOTHING BELOW CAN READ SUCH A CALL OR SEND IT ON, since
+        // 2026-12-26: half a character throws wherever it is read or written, and one name
+        // twice in either of the two objects read here throws at the first look into it.
+        // The caller got a bare `-32603`, or was told that the browser server had ended
+        // during the call when it had not, where the call broke on its way to the child.
+        if ((WireJson.Fault(request.Params) ?? WireJson.Fault(WireJson.Member(request.Params, "arguments"))) is { } fault)
+        {
+            await RefuseACallThatCannotBeReadAsync(caller, request, fault, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var parameters = request.Params as JsonObject;
         var arguments = parameters?["arguments"] as JsonObject;
 
@@ -1525,11 +1565,9 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <param name="tool">The tool name.</param>
     /// <param name="arguments">The call's arguments.</param>
     /// <returns>The directory, or <see langword="null"/>.</returns>
-    private static string? SessionDirectoryNamedBy(string? tool, JsonObject? arguments) =>
+    private static string? SessionDirectoryNamedBy(string? tool, JsonNode? arguments) =>
         tool is SessionToolSurface.Init or SessionToolSurface.Resume or SessionToolSurface.Destroy
-            && arguments?["directory"] is JsonValue value
-            && value.GetValueKind() is JsonValueKind.String
-            ? value.GetValue<string>()
+            ? WireJson.Text(WireJson.Member(arguments, "directory"))
             : null;
 
     /// <summary>
@@ -2242,6 +2280,19 @@ internal static partial class ProxyLog
         Level = LogLevel.Warning,
         Message = "'{Tool}' arrived with arguments its schema does not have ({Arguments}); the call was refused and nothing ran.")]
     public static partial void UnrecognisedArguments(ILogger logger, string tool, string arguments);
+
+    /// <summary>A call held half a character, or one name twice in one object.</summary>
+    /// <remarks>
+    /// <b>Warning, like <see cref="UnrecognisedArguments"/>:</b> the refusal is correct, and a
+    /// client that keeps cutting text in the middle of a character has to be visible.
+    /// </remarks>
+    /// <param name="logger">The named session's own logger, or the machine-wide one.</param>
+    /// <param name="tool">The tool, or that its name could not be read.</param>
+    [LoggerMessage(
+        EventId = 31,
+        Level = LogLevel.Warning,
+        Message = "'{Tool}' arrived with half a character, or with one name twice, which cannot be read; the call was refused and nothing ran.")]
+    public static partial void CallCannotBeRead(ILogger logger, string tool);
 
     /// <summary>
     /// A call carried an argument its verdict refuses while one of the session's per-run

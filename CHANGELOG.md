@@ -538,7 +538,9 @@ more* link to its detail; nothing else depends on it.
   conversation. In a cancellation it interrupted every call the app had running. A field written
   twice did the one in what an app says of itself and the other in a cancellation. Such a message
   is now answered, with an error where it cannot be served, or passed over where the broken part
-  is the id an answer would need, and the connection goes on.
+  is the id an answer would need, and the connection goes on. A tool call that holds one, or that
+  gives one name twice, is told so and which argument it is. It was told only that an error
+  occurred, or that its browser server had ended, which was not so.
 
 - 🐛 **BrowserAI no longer starts a file that is not a program in place of RegisterAI, Node or a browser.**
   Each of them is read first, and a file whose header does not declare a Windows program is

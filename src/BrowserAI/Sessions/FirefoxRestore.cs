@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using Microsoft.Extensions.Logging;
@@ -584,7 +585,7 @@ internal static class FirefoxRestore
             return [];
         }
 
-        var text = TextOf(result);
+        var text = WireJson.TextOf(result);
 
         if (result["isError"] is JsonValue flag && flag.GetValueKind() is JsonValueKind.True)
         {
@@ -626,7 +627,7 @@ internal static class FirefoxRestore
                 FirstLine(answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer"));
         }
 
-        var text = TextOf(result);
+        var text = WireJson.TextOf(result);
 
         if (result["isError"] is JsonValue flag && flag.GetValueKind() is JsonValueKind.True)
         {
@@ -635,17 +636,6 @@ internal static class FirefoxRestore
 
         return new TabsAnswer(UpstreamTab.ParseList(text), Failure: null);
     }
-
-    /// <summary>Every text block of a tool result, joined.</summary>
-    /// <param name="result">The result.</param>
-    /// <returns>The text.</returns>
-    private static string TextOf(JsonObject result) =>
-        string.Join(
-            "\n",
-            (result["content"] as JsonArray ?? [])
-                .Where(block => (block as JsonObject)?["type"]?.GetValueKind() is JsonValueKind.String
-                    && block!["type"]!.GetValue<string>() is "text")
-                .Select(block => block!["text"]?.GetValueKind() is JsonValueKind.String ? block["text"]!.GetValue<string>() : string.Empty));
 
     /// <summary>The first line of an error that says something, without upstream's section heading.</summary>
     /// <param name="text">The error text.</param>

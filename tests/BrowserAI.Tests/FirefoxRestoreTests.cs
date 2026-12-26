@@ -213,6 +213,36 @@ internal sealed class FirefoxRestoreTests
     }
 
     /// <summary>
+    /// A reopened tab whose title is cut in the middle of a character is listed like any
+    /// other, with U+FFFD where the half was, and the resume does all it does.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26.</b> The tab list is one block of text, and half a character
+    /// anywhere in it kept all of it from being read, so the resume was answered with an
+    /// internal error after its browser had started.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AReopenedTabWhoseTitleIsCutInACharacterIsListedLikeAnyOther()
+    {
+        const string Cut = "CUTHERE";
+
+        var tabs = new FakeFirefoxTabs([(Cut, Reopened.Url)]);
+        var halved = new FakeToolBehaviour { RawResultFor = arguments => tabs.Answer(arguments).Replace(Cut, @"cut \ud83d", StringComparison.Ordinal) };
+
+        await using var sessions = await FirefoxRigAsync(halved, tabs.DocumentRead());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-halved", holdsASession: true);
+        var resumed = await ResumeAsync(rig, directory);
+        var text = TextOf(resumed);
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
+        await Assert.That(tabs.Actions).Contains("close 0");
+        await Assert.That(text).Contains(new UpstreamTab(0, IsCurrent: true, "cut \uFFFD", Reopened.Url, Crashed: false).Line);
+    }
+
+    /// <summary>
     /// A resumed Firefox session whose profile holds no session: the resume starts the
     /// browser, reads the tabs once, closes nothing and says there was nothing to reopen.
     /// </summary>

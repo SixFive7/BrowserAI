@@ -13,6 +13,7 @@ using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Logging;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using BrowserAI.Storage;
@@ -955,7 +956,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            var listing = TextOf(tabs);
+            var listing = WireJson.TextOf(tabs.Response?.Result);
 
             if (PageTools.CurrentTabUrl(listing) is not { } actual)
             {
@@ -4782,17 +4783,6 @@ internal sealed class SessionManager : IAsyncDisposable
             : throw new SessionToolException(
                 $"'{SessionToolSurface.ArgumentsParameter}' must be an object, and it arrived as {ArgumentKind.Of(value)}. Nothing was done.");
     }
-
-    /// <summary>Every text block of a child's answer, joined.</summary>
-    /// <param name="answer">What the child said.</param>
-    /// <returns>The text, or an empty string when there was none.</returns>
-    private static string TextOf(ChildAnswer answer) =>
-        string.Join(
-            "\n",
-            (answer.Response?.Result?["content"] as JsonArray ?? [])
-                .Where(block => (block as JsonObject)?["type"]?.GetValueKind() is JsonValueKind.String
-                    && block!["type"]!.GetValue<string>() is "text")
-                .Select(block => block!["text"]?.GetValueKind() is JsonValueKind.String ? block["text"]!.GetValue<string>() : string.Empty));
 
     private static string Required(JsonObject? arguments, string name) =>
         Optional(arguments, name)

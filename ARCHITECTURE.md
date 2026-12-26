@@ -994,6 +994,7 @@ a constant could not.
 | A BrowserAI note appended to an allowed tool's description, *added 2026-10-04* | `ToolVerdicts`, `SessionToolSurface.Rewrite` |
 | An argument an allowed tool's row refuses while one of the session's per-run switches is on, *added 2026-11-18, the maintainer's 208 b* | `tool-verdicts.json`'s `refuse` member, read by `ToolVerdicts` into `ArgumentRefusal`, applied in `BrowserProxy.AnswerToolsCallAsync` against `SessionRunSettings.IsOn`, answered with `SessionErrors.ArgumentRefusedWhileOn` |
 | A name no list carries, and an argument a schema does not have, refused before anything runs, *added 2026-10-04* | `BrowserProxy.AnswerToolsCallAsync`, `src/BrowserAI/Sessions/ToolSignatures.cs`, `SessionErrors.ToolDoesNotExist`, `SessionErrors.UnrecognisedArguments` -- *added 2026-10-10 by addition: `ToolDoesNotExist` takes the tool list as a required argument, and a `deny` verdict is `ToolDecision.Withheld`, a judgement with no words of its own, which the proxy answers with that refusal* |
+| A call that holds half a character or one name twice, which .NET can neither read nor send on, refused before anything runs, *added 2026-12-26* | `WireJson.Fault`, asked first in `BrowserProxy.AnswerToolsCallAsync`, `SessionErrors.CallCannotBeRead` |
 
 **Three verdicts.** `allow` forwards the call to the child of the session it
 names, byte-identical. `deny` refuses it at BrowserAI's door **and** drops the

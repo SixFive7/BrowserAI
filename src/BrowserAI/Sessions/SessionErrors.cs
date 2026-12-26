@@ -724,6 +724,35 @@ internal static class SessionErrors
     }
 
     /// <summary>
+    /// A call holds something .NET hands over to nobody: half a character, or one name twice
+    /// where BrowserAI reads it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-26.</b> Such a call was answered <c>An error occurred.</c>, or, when it
+    /// broke on its way to the child, with <see cref="BrowserServerEndedDuringTheCall"/>, which
+    /// was not true and sent the caller to resume a session that was open. What happened is that
+    /// the caller cut an emoji in two, and it can send the call again. The sentence names the
+    /// argument where there is one to name, and never quotes the value, which is what cannot be
+    /// read.
+    /// </remarks>
+    /// <param name="tool">The tool the call named, or <see langword="null"/> when that is what cannot be read.</param>
+    /// <param name="argument">The argument that holds it, or <see langword="null"/> when it is elsewhere in the call.</param>
+    /// <param name="nameTwice">Whether it is one name twice, and not half a character.</param>
+    /// <returns>The refusal.</returns>
+    public static string CallCannotBeRead(string? tool, string? argument, bool nameTwice)
+    {
+        var call = tool is null ? "this call" : $"'{RecordText.Escape(tool)}'";
+
+        var where = argument is not null
+            ? $"the argument '{RecordText.Escape(argument)}' of {call}"
+            : tool is null ? call : $"this call of {call}";
+
+        return nameTwice
+            ? $"Syntax error: {where} holds one name twice, so nothing ran and nothing changed. Call it again with every name once."
+            : $"Syntax error: {where} holds half of a two-part character, which an emoji cut in two leaves behind, so nothing ran and nothing changed. Call it again with the whole character, or without it.";
+    }
+
+    /// <summary>
     /// A call carried an argument its tool's verdict refuses while one of the session's
     /// own per-run switches is on.
     /// </summary>
