@@ -392,26 +392,33 @@ Ireland. For these three the clock is the same at every hour looked at, one in s
 
 ### What came up beside the question
 
-- ⚠️ **The page of a tab that a resume brings back can run its first script with the browser's own
-  language and time zone, in a Chromium session, and have the session's a moment later.** One session
-  with `locale` `ja-JP` and `timezone` `Asia/Tokyo` was closed and resumed fifteen times: in seven the
-  page's first script read the machine's own language, `Intl` locale and zone, and a script 10 to 73 ms
-  later read the session's in all fifteen. In three sessions of default settings, resumed once each, the
-  first script read the browser's own language three times and its zone once. The first page of a session
-  did in none of five, twenty more opened in one read the session's when the rig's script asked, and in
-  Firefox none of eleven tabs brought back did.
-  A page that asks once, as it starts, keeps the wrong answer, and a run that passes `locale` or
-  `timezone` to test another market can meet it.
+- ⚠️ **A tab that a resume brings back to a Chromium session asks its server with the browser's own
+  language, and its page can run its first script with the browser's own language and time zone.** One
+  session with `locale` `ja-JP` and `timezone` `Asia/Tokyo` was closed and resumed fifteen times over
+  a page the browser may not keep, so that each tab brought back asked for it again: **in 14 of 15 the
+  request carried the machine's own `Accept-Language`**, where the session's first request had carried
+  `ja-JP`. In 1 the page's first script read the machine's language, `Intl` locale and zone. Over a page
+  that came from the cache, with no request, that was 7 of 15, and in three sessions of default
+  settings, resumed once each, the language in all three and the zone in one. Before it was two seconds
+  old every one of these pages read the session's values. The first page of a session read them at once in all six
+  that were looked at, and in Firefox all eleven tabs brought back did; what Firefox's asked their
+  server with was not measured.
+  So a site can answer a resumed session in another language than before, one that asks the page once,
+  as it starts, keeps the wrong answer, and a run that passes `locale` or `timezone` to test another
+  market meets both.
   **Why**, read in Playwright's source: `--restore-last-session` has Chromium open the tab as it starts, and
   Playwright sets both per page once it has attached. It makes a new page wait for that, with
   `waitForDebuggerOnStart`, and cannot do so with one that is already running; Firefox it tells for the
   whole browser context at once. It is the gap measured
   [for the user agent on 2026-10-04](#a-hidden-chromium-sends-the-headed-user-agent-derived-from-the-browser----built-and-measured-2026-10-04).
   BrowserAI writes both settings into the child's configuration before the browser is started and makes
-  no call in between, so no order of its calls would close it. **What the command line can do**, measured in the payload's own child
-  over fifteen more restarts: with `--accept-lang=ja-JP` and `--lang=ja-JP` the first script read `ja-JP`
-  as its language in all fifteen, and in seven still the machine's zone, with `ja` for the `Intl` locale. Chromium
-  has no switch for the zone, and its ICU asks Windows alone. Nor can the tab be held back that way:
+  no call in between, so no order of its calls would close it. **What the command line can do**, measured
+  in the payload's own child on one profile, fifteen restarts each and not through a session: with
+  `--accept-lang=ja-JP` every tab brought back asked with `ja-JP,ja;q=0.9` and every first script read
+  `ja-JP` as its language, while the `Intl` locale and the zone were still the machine's in 4 of 15.
+  With `--lang=ja-JP` beside it, over the page from the cache, they were in 7 of 15, the locale then `ja`. There is no
+  switch for the zone: no text with `time-zone` in it stands in Chromium 160's `chrome.dll`, where
+  `accept-lang` does, and its ICU asks Windows alone. Nor can the tab be held back that way:
   a launch with a profile waits for a first page, so `--no-startup-window` would leave it waiting; that was
   read and not tried. An open row of the [hazard index](../../HAZARDS.md#hazard-index).
   *Corrected 2026-12-26 (previously "In 2 of 13 Chromium sessions with a locale of their own, a page read

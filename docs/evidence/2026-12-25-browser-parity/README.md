@@ -4,7 +4,7 @@
 # 2026-12-25 - what a server and a page can tell between BrowserAI's browser and a plainly started one
 
 **Runs of [the rig](../../probes/2026-12-25-browser-parity/README.md)** between 2026-12-25 23:15Z and 2026-12-26
-06:59Z, against a BrowserAI published from `79f23a48` with `@playwright/mcp` **0.0.88**,
+07:19Z, against a BrowserAI published from `79f23a48` with `@playwright/mcp` **0.0.88**,
 `playwright-core` **1.67.0-alpha-2026-12-17**, Chrome for Testing **160.0.8195.19**
 (`chromium-1259`), Playwright's `firefox-1588`, a copy of an installed Firefox **162.0.2** and
 node **v26.15.1**, on Windows 11 Pro 10.0.26300. Every browser ran on a desktop that was never on
@@ -28,6 +28,7 @@ rig's certificate, `again` the second start on the same profile, `outcome` how t
 | `par5/` | HTTP/2 of a Firefox session, and twenty-one pages of one session of each family for the language |
 | `par6/` | Chromium from the timed run of `visible.py`, a third round, taken with 6.7 GB of memory left for the machine to hand out: the same differences. In `chromium-window-1` `identity` holds the browser's own language and zone and `later` the session's: `identity` is of the tab the resume brought back, as said below |
 | `par7/` | Sessions and the tabs a resume brings back, kept apart: two rounds of a session with a window and one of a hidden one per family, a plain start of each, and `chromium-window-resumes`, `chromium-window-resumes-lang` and `firefox-window-resumes`, one session closed and resumed or one profile restarted again and again. `atStart` is what the page's first script read, `restored` what each page brought back read, and `times` how old a page was, in milliseconds, when it sent each group |
+| `par8/` | The same session and profile over a page the browser may not keep, `chromium-window-resumes-asked`, and with `--accept-lang` alone, `chromium-window-resumes-accept`. `outcome.asked` is the `Accept-Language` of each request, the first page's and then one per tab brought back |
 | `par1/` | Two files of the first run, for two readings alone: the other Chromium session whose `identity` holds another language than its request carried, and the plain Firefox's canvas. ⚠️ **Its Chromium JA4 is not to be used**: the rig still counted a reserved value Chromium puts among its signature algorithms, which is new for every connection |
 | `row152/` | `compared.json`: the arms of row 152 pair by pair, and against those of 2026-10-04. The two that start Chrome with nothing driving it were not read within their 45 s |
 

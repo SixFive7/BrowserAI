@@ -1,0 +1,1870 @@
+{
+ "arm": "chromium-window-resumes-accept",
+ "round": 1,
+ "how": "restarts",
+ "of": "chromium-window-resumes-asked",
+ "change": "with --accept-lang",
+ "times": {
+  "atStart": 1552,
+  "identity": 1745,
+  "later": 2765,
+  "done": 2768
+ },
+ "more": "&fresh=1",
+ "outcome": {
+  "full": true,
+  "asked": [
+   "ja-JP",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9",
+   "ja-JP,ja;q=0.9"
+  ],
+  "first": {
+   "atStart": {
+    "language": "ja-JP",
+    "languages": "ja-JP",
+    "locale": "ja-JP",
+    "timezone": "Asia/Tokyo",
+    "navigation": "navigate"
+   },
+   "later": {
+    "language": "ja-JP",
+    "languages": "ja-JP",
+    "locale": "ja-JP",
+    "timezone": "Asia/Tokyo"
+   }
+  },
+  "restored": [
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 333,
+     "identity": 375,
+     "later": 1381,
+     "done": 1384
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 300,
+     "identity": 333,
+     "later": 1346,
+     "done": 1349
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 438,
+     "identity": 540,
+     "later": 1553,
+     "done": 1555
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 331,
+     "identity": 358,
+     "later": 1371,
+     "done": 1374
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 335,
+     "identity": 381,
+     "later": 1399,
+     "done": 1402
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 160,
+     "identity": 179,
+     "later": 1197,
+     "done": 1200
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 182,
+     "identity": 203,
+     "later": 1207,
+     "done": 1209
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 771,
+     "identity": 796,
+     "later": 1806,
+     "done": 1808
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 181,
+     "identity": 202,
+     "later": 1221,
+     "done": 1224
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 273,
+     "identity": 294,
+     "later": 1300,
+     "done": 1303
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 280,
+     "identity": 304,
+     "later": 1314,
+     "done": 1318
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 306,
+     "identity": 326,
+     "later": 1343,
+     "done": 1346
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 335,
+     "identity": 373,
+     "later": 1417,
+     "done": 1420
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 317,
+     "identity": 342,
+     "later": 1350,
+     "done": 1353
+    }
+   },
+   {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "times": {
+     "atStart": 348,
+     "identity": 396,
+     "later": 1404,
+     "done": 1406
+    }
+   }
+  ],
+  "seconds": 54
+ },
+ "run": "chromium-window-resumes-accept-1",
+ "groups": {
+  "atStart": {
+   "language": "ja-JP",
+   "languages": "ja-JP",
+   "locale": "ja-JP",
+   "timezone": "Asia/Tokyo",
+   "navigation": "navigate"
+  },
+  "identity": {
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+   "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+   "platform": "Win32",
+   "vendor": "Google Inc.",
+   "vendorSub": "",
+   "product": "Gecko",
+   "productSub": "20030107",
+   "oscpu": "undefined",
+   "buildID": "undefined",
+   "webdriver": false,
+   "webdriverOwn": false,
+   "webdriverGetter": "function get webdriver() { [native code] }",
+   "documentWebdriverAttribute": null,
+   "language": "ja-JP",
+   "languages": "ja-JP",
+   "doNotTrack": null,
+   "globalPrivacyControl": "undefined",
+   "hardwareConcurrency": 32,
+   "deviceMemory": 32,
+   "maxTouchPoints": 0,
+   "cookieEnabled": true,
+   "onLine": true,
+   "pdfViewerEnabled": true,
+   "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+   "mimeTypes": "application/pdf,text/pdf",
+   "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+   "mobile": false,
+   "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+   "timezone": "Asia/Tokyo",
+   "locale": "ja-JP",
+   "dateSample": "<in the form of ja-JP>",
+   "numberSample": "<in the form of ja-JP>"
+  },
+  "later": {
+   "language": "ja-JP",
+   "languages": "ja-JP",
+   "locale": "ja-JP",
+   "timezone": "Asia/Tokyo"
+  },
+  "done": {
+   "at": "/"
+  }
+ },
+ "restored": [
+  {
+   "load": "1798269488435.6",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 333,
+    "identity": 375,
+    "later": 1381,
+    "done": 1384
+   }
+  },
+  {
+   "load": "1798269491322.1",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 300,
+    "identity": 333,
+    "later": 1346,
+    "done": 1349
+   }
+  },
+  {
+   "load": "1798269494163.2",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "<zone, region>",
+     "locale": "<interface language>",
+     "dateSample": "<in the form of <interface language>>",
+     "numberSample": "<in the form of <interface language>>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 438,
+    "identity": 540,
+    "later": 1553,
+    "done": 1555
+   }
+  },
+  {
+   "load": "1798269497300.5",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 331,
+    "identity": 358,
+    "later": 1371,
+    "done": 1374
+   }
+  },
+  {
+   "load": "1798269500150.1",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "<interface language>",
+     "timezone": "<zone, region>",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 335,
+    "identity": 381,
+    "later": 1399,
+    "done": 1402
+   }
+  },
+  {
+   "load": "1798269503177.8",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 160,
+    "identity": 179,
+    "later": 1197,
+    "done": 1200
+   }
+  },
+  {
+   "load": "1798269505794.9",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 182,
+    "identity": 203,
+    "later": 1207,
+    "done": 1209
+   }
+  },
+  {
+   "load": "1798269508530.1",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 771,
+    "identity": 796,
+    "later": 1806,
+    "done": 1808
+   }
+  },
+  {
+   "load": "1798269512055.3",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 181,
+    "identity": 202,
+    "later": 1221,
+    "done": 1224
+   }
+  },
+  {
+   "load": "1798269514833.5",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 273,
+    "identity": 294,
+    "later": 1300,
+    "done": 1303
+   }
+  },
+  {
+   "load": "1798269517710.7",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 280,
+    "identity": 304,
+    "later": 1314,
+    "done": 1318
+   }
+  },
+  {
+   "load": "1798269521865.5",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 306,
+    "identity": 326,
+    "later": 1343,
+    "done": 1346
+   }
+  },
+  {
+   "load": "1798269524720.6",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 335,
+    "identity": 373,
+    "later": 1417,
+    "done": 1420
+   }
+  },
+  {
+   "load": "1798269529658.8",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 317,
+    "identity": 342,
+    "later": 1350,
+    "done": 1353
+   }
+  },
+  {
+   "load": "1798269533799.7",
+   "groups": {
+    "atStart": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo",
+     "navigation": "back_forward"
+    },
+    "identity": {
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "appVersion": "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+     "platform": "Win32",
+     "vendor": "Google Inc.",
+     "vendorSub": "",
+     "product": "Gecko",
+     "productSub": "20030107",
+     "oscpu": "undefined",
+     "buildID": "undefined",
+     "webdriver": false,
+     "webdriverOwn": false,
+     "webdriverGetter": "function get webdriver() { [native code] }",
+     "documentWebdriverAttribute": null,
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "doNotTrack": null,
+     "globalPrivacyControl": "undefined",
+     "hardwareConcurrency": 32,
+     "deviceMemory": 32,
+     "maxTouchPoints": 0,
+     "cookieEnabled": true,
+     "onLine": true,
+     "pdfViewerEnabled": true,
+     "plugins": "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF",
+     "mimeTypes": "application/pdf,text/pdf",
+     "brands": "[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}]",
+     "mobile": false,
+     "highEntropy": "{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99\"},{\"brand\":\"Chromium\",\"version\":\"160\"}],\"formFactors\":[\"Desktop\"],\"fullVersionList\":[{\"brand\":\"Not)A;Brand\",\"version\":\"99.0.0.0\"},{\"brand\":\"Chromium\",\"version\":\"160.0.8195.19\"}],\"mobile\":false,\"model\":\"\",\"platform\":\"Windows\",\"platformVersion\":\"19.0.0\",\"uaFullVersion\":\"160.0.8195.19\",\"wow64\":false}",
+     "timezone": "Asia/Tokyo",
+     "locale": "ja-JP",
+     "dateSample": "<in the form of ja-JP>",
+     "numberSample": "<in the form of ja-JP>"
+    },
+    "later": {
+     "language": "ja-JP",
+     "languages": "ja-JP",
+     "locale": "ja-JP",
+     "timezone": "Asia/Tokyo"
+    },
+    "done": {
+     "at": "/"
+    }
+   },
+   "times": {
+    "atStart": 348,
+    "identity": 396,
+    "later": 1404,
+    "done": 1406
+   }
+  }
+ ],
+ "requests": [
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-platform,Upgrade-Insecure-Requests,User-Agent,Accept-Language,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept-language": "ja-JP",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  },
+  {
+   "path": "/",
+   "host": "127.0.0.1",
+   "order": "Host,Connection,device-memory,dpr,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-prefers-color-scheme,sec-ch-prefers-reduced-motion,Upgrade-Insecure-Requests,User-Agent,Accept,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-User,Sec-Fetch-Dest,Accept-Encoding,Accept-Language",
+   "values": {
+    "host": "127.0.0.1:59987",
+    "connection": "keep-alive",
+    "device-memory": "32",
+    "dpr": "1",
+    "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-arch": "\"x86\"",
+    "sec-ch-ua-platform": "\"Windows\"",
+    "sec-ch-ua-platform-version": "\"19.0.0\"",
+    "sec-ch-ua-model": "\"\"",
+    "sec-ch-ua-bitness": "\"64\"",
+    "sec-ch-ua-wow64": "?0",
+    "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+    "sec-ch-prefers-color-scheme": "dark",
+    "sec-ch-prefers-reduced-motion": "no-preference",
+    "upgrade-insecure-requests": "1",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-user": "?1",
+    "sec-fetch-dest": "document",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "accept-language": "ja-JP,ja;q=0.9"
+   }
+  }
+ ],
+ "hellos": [],
+ "http2": null,
+ "load": "1798269483780.9",
+ "report": {
+  "order": "Host,Connection,Content-Length,sec-ch-ua-full-version-list,sec-ch-ua-platform,viewport-width,device-memory,sec-ch-ua,sec-ch-ua-model,sec-ch-ua-mobile,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-arch,content-type,Accept-Language,sec-ch-prefers-reduced-motion,dpr,sec-ch-prefers-color-scheme,User-Agent,sec-ch-ua-platform-version,Accept,Origin,Sec-Fetch-Site,Sec-Fetch-Mode,Sec-Fetch-Dest,Referer,Accept-Encoding",
+  "values": {
+   "host": "127.0.0.1:59987",
+   "connection": "keep-alive",
+   "content-length": "105",
+   "sec-ch-ua-full-version-list": "\"Not)A;Brand\";v=\"99.0.0.0\", \"Chromium\";v=\"160.0.8195.19\"",
+   "sec-ch-ua-platform": "\"Windows\"",
+   "viewport-width": "1920",
+   "device-memory": "32",
+   "sec-ch-ua": "\"Not)A;Brand\";v=\"99\", \"Chromium\";v=\"160\"",
+   "sec-ch-ua-model": "\"\"",
+   "sec-ch-ua-mobile": "?0",
+   "sec-ch-ua-bitness": "\"64\"",
+   "sec-ch-ua-wow64": "?0",
+   "sec-ch-ua-arch": "\"x86\"",
+   "content-type": "application/json",
+   "accept-language": "ja-JP",
+   "sec-ch-prefers-reduced-motion": "no-preference",
+   "dpr": "1",
+   "sec-ch-prefers-color-scheme": "light",
+   "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+   "sec-ch-ua-platform-version": "\"19.0.0\"",
+   "accept": "*/*",
+   "origin": "http://127.0.0.1:59987",
+   "sec-fetch-site": "same-origin",
+   "sec-fetch-mode": "cors",
+   "sec-fetch-dest": "empty",
+   "referer": "http://127.0.0.1:59987/?run=chromium-window-resumes-accept-1&only=identity,later&fresh=1",
+   "accept-encoding": "gzip, deflate, br, zstd"
+  }
+ },
+ "again": {
+  "run": "chromium-window-resumes-accept-1-again",
+  "groups": {},
+  "times": {},
+  "restored": [],
+  "requests": [],
+  "hellos": [],
+  "http2": null
+ }
+}
