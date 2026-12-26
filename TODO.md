@@ -316,7 +316,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       Added in 2.1.277: https://code.claude.com/docs/en/changelog#2-1-277
       Extended in 2.1.281: https://code.claude.com/docs/en/changelog#2-1-281
       Remaining differences: https://github.com/anthropics/claude-code/tree/main/mods/agents-md#where-it-still-differs-from-claudemd
-- [ ] **Clean up old `.work` folders** (`.work/codex-eof-probe`, `.work/p1b`,
+- [x] **Clean up old `.work` folders** (`.work/codex-eof-probe`, `.work/p1b`,
       `.work/q261-2026-09-24`, `.work/q295`, `.work/zoomout`): their copies and
       clones carry CLAUDE.md/AGENTS.md files. `.claude/settings.json` keeps them
       out of Claude's context (`claudeMdExcludes`), but delete what is no longer
@@ -325,6 +325,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       and each of the nine git clones holds one commit of its public upstream and no change
       to it. What was worth keeping and not in the tree yet is there now: [the logs of how Codex ends a server](docs/evidence/2026-09-24-codex-eof/README.md)
       and one experiment on [the stuck Firefox launch](kb/playwright/provisioning-and-timings.md).
+      ✅ **Done, 2026-12-26**: all five are deleted, on the maintainer's word of 2026-12-25 and after
+      a last look: no link, no process that used one, and the six reports of `zoomout` in
+      `docs/evidence/`, each by its digest.
       Added in 2.1.277: https://code.claude.com/docs/en/changelog#2-1-277
       Extended in 2.1.281: https://code.claude.com/docs/en/changelog#2-1-281
       Remaining differences: https://github.com/anthropics/claude-code/tree/main/mods/agents-md#where-it-still-differs-from-claudemd
