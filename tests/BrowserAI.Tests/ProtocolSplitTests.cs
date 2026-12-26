@@ -200,6 +200,12 @@ internal sealed class ProtocolSplitTests
         // number somebody liked: the same value the snapshot generator recorded
         // by probing the child from both directions on every build.
         await Assert.That(BrowserProxy.ChildProtocolVersion).IsEqualTo(await SnapshotCeilingAsync());
+
+        // And the run every arm on it shares read a stderr that ended. From 2026-10-09 to
+        // 2026-12-26 it read the relay's, which outlives its background and so held the
+        // pipe open, and the run waited out the hang detector, 5 minutes, for a text no
+        // arm reads.
+        await Assert.That(run.StandardError).DoesNotContain("INCOMPLETE CAPTURE");
     }
 
     /// <summary>

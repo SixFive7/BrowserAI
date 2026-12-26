@@ -59,7 +59,7 @@ internal sealed record ObservedProcess(int ProcessId, long CreatedFileTime, stri
 /// <param name="BrowserAiProcessId">The published binary's own pid.</param>
 /// <param name="Survivors">Processes still alive after the published binary was terminated from outside.</param>
 /// <param name="StandardError">
-/// Everything BrowserAI wrote to stderr -- <b>as much of it as survived the kill</b>.
+/// Everything the background wrote to stderr -- <b>as much of it as survived the kill</b>.
 /// ⚠️ Do not assert that a record was written on this: stderr goes through
 /// <c>AddConsole</c>, whose background processor loses whatever it still holds
 /// when the process is terminated, and this run terminates it on purpose. Use
@@ -289,7 +289,13 @@ internal sealed record SliceRun(
         // pump is a pool work item, the runner had four cores and 431 tests on
         // them, and the capture stopped mid-run. The assertion that failed named
         // the product for the harness's own starvation.
-        var standardError = await client.DrainedStandardErrorAsync().ConfigureAwait(false);
+        //
+        // ⚠️ THE BACKGROUND'S, since 2026-12-26 (previously `DrainedStandardErrorAsync`,
+        // the relay's, from 2026-10-09 on). The process this run is about is the
+        // background, and the relay is alive at this line, so its pipe never ends: the
+        // read waited out the hang detector, 5 minutes, in every process that captured a
+        // slice.
+        var standardError = await client.DrainedBackgroundStandardErrorAsync().ConfigureAwait(false);
 
         return new SliceRun(
             initialize,
