@@ -880,6 +880,34 @@ program's stood, and `refused-unreadable` with exit code 4 and the reason where 
 broken, which stayed as it was. An id RegisterAI does not know, and `--except-harness` beside
 `--harness`, or on `status` or `unregister`, is exit code 2 with nothing registered.
 
+**A fourth preview the same day, `1.0.0-alpha.0.115`** (3,994,624 bytes, SHA-256
+`f360fa1082312e4becf983de211c6f96bfb53a0a02ed652e6bd4695d7a944aa6`), after RegisterAI's own review of its
+code. `describe` prints the same keys, verbs, options, words and exit codes as the third's, compared
+value by value, and other sentences. The times above are the third's and were not taken again. The
+cases its guide for installers has more to say about, once each against the same three apps:
+
+| Run | Answer | Exit code |
+|---|---|--:|
+| `register` over an entry of ours that names an older file, with Codex's `config.toml` read-only, or held open by another program | `failed`, and the entry stands as `ours-stale` | 1 |
+| The same with Claude Code's `.claude.json` read-only | `failed`, and the entry stands as `ours-stale` | 1 |
+| `unregister --harness codex` with `config.toml` read-only | `failed`, and the entry stands as `ours` | 1 |
+| `register --except-harness claude-code` where its entry is gone and its approval is not | `excepted` and `absent`, with nothing said of the approval | 0 |
+| `unregister --harness claude-code` after it | `none` and `absent`, nothing said, and the rule is gone from `settings.json` | 0 |
+| `unregister --harness claude-code` of an entry while `settings.json` is no JSON | `removed` and `absent`, with an error and the advice `settings-not-set` in the same words | 6 |
+| The same again | `none` and `absent`, with that error and advice | 6 |
+| The same again with the file made good | `none` and `absent`, nothing said, and the rule is gone | 0 |
+| The same with no entry, no rule and no JSON | `none` and `absent`, with that error and advice | 6 |
+
+**`manual` holds a line with every change, whatever became of it**: the one that adds for a `register`,
+the one that removes for an `unregister`, and null for DeepSeek Harness, whose file RegisterAI writes
+itself. In the two failed registers above it was `codex mcp add` and `claude mcp add` over an entry
+that stood. Claude Code refused the add RegisterAI made there itself, with *already exists*; that Codex's
+would write a new entry over the old is what RegisterAI's guide says, and was not run.
+
+**No reading says that an approval was left without an entry**, and an `unregister` takes one out, also
+one a person wrote as `mcp__browserai__*`. Without an entry it starts no app: 50 to 65 ms, five runs with
+`--harness claude-code`.
+
 **Not established:** the released 1.0.0; a machine under load, for which
 [the times with 0.4.0](#with-registerai-040-on-a-busy-machine----measured-2026-12-25) are the nearest;
 and an app that does not keep what was written, which none of the three did.
@@ -894,7 +922,9 @@ copy any program to `<scratch>\BrowserAI.app\current\BrowserAI.exe`, and run
 `status --name browserai --owned-root <scratch>\BrowserAI.app --timeout 60 -- <that program>`, then
 `register` with ` --mcp` after the program, twice, `unregister`, twice, and between them the same with
 a deny rule for `mcp__browserai__*` in Claude Code's `settings.json` and with that file held open; then the
-table of 2026-12-27, with one of the three left out. Four minutes. Never with a folder of a person's.
+table of 2026-12-27, with one of the three left out, and the cases of the fourth preview, with an entry
+whose command is another file under the same folder, `attrib +R` on an app's file, and `settings.json`
+with its last brace taken off. Five minutes. Never with a folder of a person's.
 
 ### What DeepSeek Harness's MCP client says of itself -- measured 2026-12-26
 
