@@ -225,7 +225,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 ### Still open, and the maintainer's to choose
 
-- [ ] **The Q371 work's choices inside his rules, for his review.** A bare resume
+- [ ] **The Q371 work's choices inside his rules, for his review.** *Narrowed
+      2026-12-28: the first was put to him as 239.1 and stands
+      ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)); what a
+      catch_up on a session leaves in its record is 239.2, still his to choose.* A bare resume
       with no browser up is now the no-op; a `purpose` passed with a no-op resume
       is still appended; a catch_up `why` on a session another BrowserAI holds
       goes to this BrowserAI's own log; catch_up names ten files of a kind by
@@ -252,14 +255,16 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [microsoft/playwright#43098](https://github.com/microsoft/playwright/issues/43098). The first and
       the third were closed as fixed upstream and their [watches](#upstream-asks) ended on
       2026-11-17; the comment is still watched.
-- [ ] **The night's own decisions, for his review.** Q356's second half --
+- [x] **The night's own decisions, for his review.** ✅ **Decided 2026-12-28**, 240
+      ([row](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). Q356's second half --
       (c) not built, and whether the 30-second Chromium cookie window under a
       hard kill matters enough to revisit it -- and the choices the coordinator
       core's writer made inside the design, which its rows in `DECISIONS.md`
       name. **What to do:** walk him through them and record each answer.
       *Corrected 2026-10-03 by addition: (c) is built since Q366 b, and its own
       choices are the next item.*
-- [ ] **Option c's decisions taken for review.** The ones
+- [x] **Option c's decisions taken for review.** ✅ **Decided 2026-12-28**, 240
+      ([row](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). The ones
       [the design](docs/design/coordinator-owned-browsers/README.md#decisions-taken-for-review)
       numbers, and one question the build left open: whether a
       session the host kept for a client that went should hold an update the way

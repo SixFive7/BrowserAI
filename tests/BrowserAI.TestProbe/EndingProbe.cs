@@ -26,7 +26,9 @@ namespace BrowserAI.TestProbe;
 /// </para>
 /// <para>
 /// <b>The wait parks a thread made for it</b>, because Windows gives a process's events only
-/// to the thread that attached to it. No worker of the pool waits here.
+/// to the thread that attached to it. No worker of the pool waits here. The maintainer
+/// approved it on 2026-12-28, 249 a, in his words verbatim: <i>"249*"</i>, and it is named
+/// with the other kept waits in <c>build/BannedSymbols.txt</c>.
 /// </para>
 /// </remarks>
 internal static partial class EndingProbe

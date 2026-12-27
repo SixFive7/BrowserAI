@@ -162,8 +162,10 @@ M:System.Diagnostics.Process.WaitForExit(System.Int32);Never WaitForExit, any ov
 ; inside the product's synchronous delete callback, which runs under its lock,
 ; to watch a second thread contend for it.
 ;
-; ADDED 2026-12-26 BY ADDITION, for the maintainer's review, one wait this list
-; cannot see: the suite's probe waits in WaitForDebugEvent
+; ADDED 2026-12-26 BY ADDITION, one wait this list cannot see, approved by the
+; maintainer on 2026-12-28 as 249 a, in his words verbatim: "249*", the asterisk
+; being the option that the arm stays with this one wait and that it is named
+; here (previously "for the maintainer's review"): the suite's probe waits in WaitForDebugEvent
 ; (tests/BrowserAI.TestProbe/EndingProbe.cs), on a thread made for it and never
 ; on a worker. Windows gives the events of a process that is debugged to the
 ; thread that attached to it alone, through that one call, and has no form of it

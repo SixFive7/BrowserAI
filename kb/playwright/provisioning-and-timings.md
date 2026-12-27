@@ -857,7 +857,8 @@ Re-establish by grepping `cftUrl` in the resolved bundle. `[FLOATS]`
 **This machine's DNS resolver fails intermittently on both Playwright CDN
 names.** `cdn.playwright.dev` and `playwright.download.prss.microsoft.com`
 resolve reliably through `1.1.1.1` and `8.8.8.8` and intermittently through the
-configured server (`10.20.30.254`) -- and a **tight retry loop makes it worse**,
+configured server (its address is masked since 2026-12-28, at the maintainer's
+245 b) -- and a **tight retry loop makes it worse**,
 because the failures are negatively cached: twenty queries with no delay left
 both names unresolvable for the following minute, six queries three seconds apart
 resolved on the first attempt. It presents as `EAI_AGAIN` then `ENOTFOUND` in the

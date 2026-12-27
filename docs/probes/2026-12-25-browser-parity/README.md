@@ -48,6 +48,11 @@ browser in turn, and the comparison says per reading whether two browsers answer
   lines in that browser's history**, all addresses of this page on `localhost` and `127.0.0.1`,
   because a page cannot remove those; the 400 address changes, which could each become such a line,
   are not asked of a person's browser. The page says so when it is done.
+- **A reading that stops half way is kept, since 2026-12-28.** The step that leaves the page and comes back
+  to it did not end within four minutes in a plain Chromium on the desktop nobody sees, in one trial of
+  that day, with every other group read. The page it leaves for opens the first one again after 15 s, and
+  `own.mjs` writes what a browser read once it has sent nothing for 45 s, with `whole` false: tried with a
+  Chromium that read it whole and a Firefox cut off on purpose, both without a window.
 
 ## Running it
 

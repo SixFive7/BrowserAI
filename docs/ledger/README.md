@@ -36,6 +36,15 @@ line touched, its header saying so beside the body's new sha256 and the old one,
 and its eight changed headings moving eight GitHub anchors that nothing in the
 tree links to, which was checked.
 
+⚠️ **A THIRD EXCEPTION, DECIDED BY THE MAINTAINER ON 2026-12-28 AS 245 b, in
+his words:** *"245\*"*, the asterisk being the option that masks his work
+address and the address of his own network's name server in the two files that
+held them. In the 2026-09-24 snapshot the five occurrences of the first read
+`[the work address, masked]`, its header saying so beside the body's new sha256
+and the old one; the second stood in
+[the kb](../../kb/playwright/provisioning-and-timings.md). The older versions of
+both files in the history still hold them, which the question said.
+
 **It is a record, so it is read-only.** Nothing here is edited after the
 snapshot -- not to fix a typo, not to reconcile it with what the code ended up
 doing. A ledger that disagrees with the tree is telling you something about the

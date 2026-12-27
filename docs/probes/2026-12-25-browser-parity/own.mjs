@@ -25,19 +25,24 @@ const until = Date.now() + (Number(args.hours ?? 12) * 3600000);
 const counts = new Map();
 const site = await startSite({ port: Number(args.port ?? 47825), own: true });
 console.log(`open http://localhost:${site.ports.http}/ in each browser, one after the other`);
-const written = new Set();
+const written = new Set(), heard = new Map();
 while (written.size < wanted && Date.now() < until) {
   await new Promise((resolve) => setTimeout(resolve, 500));
   for (const [run, entry] of site.runs) {
-    if (written.has(run) || entry.groups.done === undefined) continue;
+    // A page that stopped half way is written too, once it has sent nothing for 45 s: the browser is somebody's
+    // own and is not opened again for it. What it did not read is missing from the file, and compare.py says so.
+    const groups = Object.keys(entry.groups).length;
+    if (heard.get(run)?.groups !== groups) heard.set(run, { groups, at: Date.now() });
+    const whole = entry.groups.done !== undefined;
+    if (written.has(run) || (!whole && (groups < 5 || Date.now() - heard.get(run).at < 45000))) continue;
     const agent = entry.groups.identity?.userAgent ?? '';
     const family = /Firefox\//.test(agent) ? 'firefox' : /Edg\//.test(agent) ? 'edge' : /Chrome\//.test(agent) ? 'chrome' : 'other';
     const round = (counts.get(family) ?? 0) + 1;
     counts.set(family, round);
     written.add(run);
     const { waiting: _, ...record } = entry;
-    await writeFile(join(args.out, `own-${family}-${round}.json`), JSON.stringify({ arm: `own-${family}`, round, how: 'opened by a person', ...record }, null, 1));
-    console.log(`read: ${family}, ${Object.keys(entry.groups).length} groups`);
+    await writeFile(join(args.out, `own-${family}-${round}.json`), JSON.stringify({ arm: `own-${family}`, round, how: 'opened by a person', whole, ...record }, null, 1));
+    console.log(`read: ${family}, ${Object.keys(entry.groups).length} groups${whole ? '' : ', NOT WHOLE'}`);
   }
 }
 await new Promise((resolve) => setTimeout(resolve, 1500));
