@@ -858,17 +858,43 @@ codes and exit codes:
 `register` over the entries of 2.0.0 in 1,827 ms, the next in 978, `status` in 286 to 1,033,
 `unregister` in 2,037 and again in 638, and exit code 6 with Claude Code's `settings.json` held open.
 
+**A third preview, `1.0.0-alpha.0.99`, 2026-12-27** (4,002,816 bytes, SHA-256
+`46fff314c01ed613235e257eedff7ca7c3378d4b6a3f37b3d3f7446ba3d3d87e`), whose `register` takes
+`--except-harness <id>`, against the same three apps. Ten rounds, each begun with 17 to 36 % of the
+processor in use by other programs:
+
+| Run | End to end | Exit code |
+|---|---|--:|
+| `describe`, which starts no app | 45 to 598 ms, 10 runs, median 52 | 0 |
+| `register` with nothing left out and nothing to change | 710 to 1,307 ms, 10 runs, median 770 | 0 |
+| `register --except-harness codex`, nothing of Codex's to say | 549 to 1,466 ms, 10 runs, median 680 | 0 |
+| The same with an entry of ours in Codex | 747 to 1,362 ms, 5 runs, median 791 | 0 |
+| `unregister --harness codex` of that entry | 480 to 1,587 ms, 5 runs, median 530 | 0 |
+| `register` for every app after it, which adds Codex's again | 1,331 to 2,232 ms, 5 runs | 0 |
+
+**An app that is left out is read and never written.** Its action is `excepted`, and `after` is what
+stands there: `absent`, `ours`, `foreign` or `unreadable`, each seen, with no error and no advice, and
+exit code 0 for the run, also with all three left out. The `unregister --harness codex` after it
+answered `removed` where the entry was ours, `refused-foreign` with exit code 3 where another
+program's stood, and `refused-unreadable` with exit code 4 and the reason where `config.toml` was
+broken, which stayed as it was. An id RegisterAI does not know, and `--except-harness` beside
+`--harness`, or on `status` or `unregister`, is exit code 2 with nothing registered.
+
 **Not established:** the released 1.0.0; a machine under load, for which
 [the times with 0.4.0](#with-registerai-040-on-a-busy-machine----measured-2026-12-25) are the nearest;
 and an app that does not keep what was written, which none of the three did.
 
 **Re-establish it** with a payload's `RegisterAI.exe`: point `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
 `DSH_HOME`, `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and `TMP` at empty scratch folders,
+set `PYTHON_MANAGER_AUTOMATIC_INSTALL` and `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH` to `false` beside them,
+start any script outside that environment (the .NET SDK puts the tools folder of the profile it is
+started with on the user's `Path` at a first run, and Python's install manager, started with a moved
+one on 2026-12-26, registered the person's Python anew),
 copy any program to `<scratch>\BrowserAI.app\current\BrowserAI.exe`, and run
 `status --name browserai --owned-root <scratch>\BrowserAI.app --timeout 60 -- <that program>`, then
 `register` with ` --mcp` after the program, twice, `unregister`, twice, and between them the same with
-a deny rule for `mcp__browserai__*` in Claude Code's `settings.json` and with that file held open. Two
-minutes. Never with a folder of a person's.
+a deny rule for `mcp__browserai__*` in Claude Code's `settings.json` and with that file held open; then the
+table of 2026-12-27, with one of the three left out. Four minutes. Never with a folder of a person's.
 
 ### What DeepSeek Harness's MCP client says of itself -- measured 2026-12-26
 

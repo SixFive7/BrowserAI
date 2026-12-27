@@ -40,8 +40,8 @@ internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset A
 /// <para>
 /// ⚠️ <b>One <c>register</c>, and nothing read before it, since 2026-12-26.</b> RegisterAI reads
 /// every app, writes only what differs, and answers in under a second when nothing does, so
-/// asking it to register is asking it to look. Measured that day with three apps on one PC:
-/// 0.9 s where nothing changed, 2.8 s where it wrote all three. Where a
+/// asking it to register is asking it to look. Measured with three apps on one PC: 0.8 s where
+/// nothing changed, on 2026-12-27, and 2.8 s where it wrote all three, the day before. Where a
 /// person switched an app off, <see cref="RegistrationRuns"/> asks which apps there are before it,
 /// and takes an entry of ours out of that app after it.
 /// <i>Previously a start ran <c>status</c>, judged each app here, and ran a <c>register</c> or an

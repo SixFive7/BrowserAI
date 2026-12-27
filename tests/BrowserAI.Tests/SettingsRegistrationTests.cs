@@ -595,7 +595,8 @@ internal sealed class SettingsRegistrationTests
 
     /// <summary>
     /// With every app switched off, the one register leaves every one of them out and writes nothing,
-    /// and one <c>unregister</c> that names them takes each entry of ours out.
+    /// and one <c>unregister</c> that names them takes each entry of ours out, one whose program is
+    /// gone included.
     /// </summary>
     /// <remarks>
     /// <i>Corrected 2026-12-27 (previously <c>WithEveryAppSwitchedOffNoRegisterRunsAtAll</c>)</i>: the
@@ -612,6 +613,8 @@ internal sealed class SettingsRegistrationTests
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var tool = Registered(InstalledLayout.ServerIn(install.Path));
+
+        _ = tool.ProgramIsGone.Add("claude-code");
 
         await RegistrationSettingsFile.In(data.Path).WriteAsync(TestApps.All.Aggregate(RegistrationSettings.Defaults, (settings, app) => settings.With(app.Key, on: false)));
 
