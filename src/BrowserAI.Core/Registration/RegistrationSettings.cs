@@ -62,9 +62,9 @@ internal sealed record RegistrationSettings
     /// whether an entry of ours is there, and not whether an approval is: Claude Code's is a rule in
     /// another file, which can outlive the entry, and which RegisterAI takes out in an
     /// <c>unregister</c> that finds no entry as well. So each switch that goes off gets one, whatever
-    /// is read, and a removal that RegisterAI answered with exit code 6 is made again at the next
-    /// start. <b>Never at every start</b>: RegisterAI also takes out the same rule where a person
-    /// wrote it themselves.
+    /// is read, and a removal that RegisterAI answered with exit code 1 or 6 is made again at the
+    /// next start: the entry can be gone after either, and its approval still there. <b>Never at
+    /// every start</b>: RegisterAI also takes out the same rule where a person wrote it themselves.
     /// </para>
     /// <para>
     /// <b>Kept with the switch it belongs to, and not in the record of a pass</b>, the build's choice,

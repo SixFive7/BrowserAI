@@ -949,6 +949,54 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
+    /// A removal RegisterAI answered with exit code 1 although the entry is gone is made again at the
+    /// next start too, and that one takes out the approval the first left.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-27</b>, from the guide for installers of RegisterAI 1.0.0, which names exit code 1
+    /// beside 6: the entry can be gone then, and its approval still there. BrowserAI made it again
+    /// before the guide said so, and nothing held that. Red against a pass that counted a removal
+    /// answered with exit code 1 as made.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARemovalThatFailedWithTheEntryGoneIsMadeAgainForTheApprovalItLeft()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-off-half");
+        using var data = await ScratchDirectory.CreateAsync("follow-off-half-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = Registered(InstalledLayout.ServerIn(install.Path));
+        var file = RegistrationSettingsFile.In(data.Path);
+
+        tool.Claude.Allows = true;
+        _ = tool.Failing.Add("claude-code");
+        _ = tool.LosingTheEntry.Add("claude-code");
+
+        await file.WriteAsync(RegistrationSettings.Defaults.With("claude-code", on: false));
+
+        var off = (await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path)).For("claude-code")!.Report;
+
+        await Assert.That(tool.UserEntry("claude-code")).IsNull();
+        await Assert.That(tool.Claude.Allows).IsTrue();
+        await Assert.That(off.Status).IsEqualTo(RegistrationStatus.Failed);
+        await Assert.That(off.Manual).IsNull();
+        await Assert.That(string.Join(" ", (await file.ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("claude-code");
+
+        tool.Failing.Clear();
+
+        var calls = tool.Calls.Count;
+        var done = (await FollowAsync(RegistrationIntent.Start, image, tool, data.Path)).For("claude-code")!.Report;
+
+        await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("describe register unregister");
+        await Assert.That(FakeRegisterAi.Named(tool.Calls[^1])).IsEqualTo("claude-code");
+        await Assert.That(done.IsWhatWasAskedFor).IsTrue();
+        await Assert.That(tool.Claude.Allows).IsFalse();
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
+        await Assert.That((await FollowAsync(RegistrationIntent.Start, image, tool, data.Path)).Wrote).IsFalse();
+    }
+
+    /// <summary>
     /// That a removal is still to be made is in the settings with its switch: written with the switch
     /// that goes off, gone with the one that goes on, kept by a file nobody could write, and read as
     /// nothing where the file holds it in another form.

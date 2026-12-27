@@ -1,11 +1,11 @@
 {
   "_what_this_is": "What the last payload build put at payload\\registerai\\RegisterAI.exe, written by build/Get-RegisterAi.ps1. A provenance stamp like package-lock.json beside it, not a target: nothing reads it back to pin anything.",
   "_license": "LicenseRef-BrowserAI-FSL-1.1-MIT-5yr, Copyright 2026 Jori Huisman",
-  "version": "0.4.0",
-  "tag": "v0.4.0",
+  "version": "1.0.0",
+  "tag": "v1.0.0",
   "source": "release",
   "repository": "SixFive7/RegisterAI",
-  "release": "https://github.com/SixFive7/RegisterAI/releases/tag/v0.4.0",
-  "sha256": "abb2e0564e16d8103088aaf5a8e789a9fccc48a1001b6feeb2868d12fb731994",
-  "bytes": 3100160
+  "release": "https://github.com/SixFive7/RegisterAI/releases/tag/v1.0.0",
+  "sha256": "2fb95f911aca8128a1e91dec57b2075d0f750b1f6f21c9d21bac1ec5f96a7ffe",
+  "bytes": 3994624
 }

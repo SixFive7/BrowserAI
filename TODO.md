@@ -391,7 +391,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `tests/`, and it names a path under `src/BrowserAI/Artifacts/` once the anchor is
       dropped, which is the control. The note at the marker says so. #4735 was closed unmerged
       by the stale bot on 2026-11-21, so `!.vscode/mcp.json` stays.
-- [ ] **RegisterAI 1.0.0 into the payload, which the code already calls.** 231 b and 232 b
+- [x] **RegisterAI 1.0.0 into the payload, which the code already calls.** 231 b and 232 b
       ask for every BrowserAI tool to be usable without asking in every app, and the maintainer's
       words of 2026-12-26 for [every AI app RegisterAI knows, and none named](DECISIONS.md#every-ai-app-registerai-knows-and-none-named-decided-2026-12-26).
       BrowserAI calls 1.0.0 that way, reads its answer and shows it, and refuses an answer without
@@ -421,6 +421,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       three points more, which the preview `1.0.0-alpha.0.115` was read and run for and BrowserAI
       follows: when its line to run by hand helps, one `unregister` for every switch that goes off,
       and an exit code 6 of that run made good at a later start.
+      *Done 2026-12-27*: 1.0.0 was released that day at 16:20:37Z and is in the payload. Its `describe`
+      and its help print what the last preview printed but for the version, the review of the day has
+      the comparison and what was declined, and the rows of the re-verification index that rest on
+      RegisterAI are answered at 1.0.0.
 - [x] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.
