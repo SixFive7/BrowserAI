@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
@@ -378,28 +379,44 @@ internal sealed class DirectStdioClientTransportTests
     }
 
     /// <summary>
-    /// A process that never finishes ending holds a teardown for its bound and no longer, and
-    /// the log names it.
+    /// A tree that never finishes ending holds a teardown for its bound and no longer, and
+    /// the log names every process of it that is left.
     /// </summary>
+    /// <remarks>
+    /// <b>Two are held</b>, in place of one, since 2026-12-27. The arm asked for the one name
+    /// alone, and a full run of that night was red on <i>"pid 78772, 57512"</i>: a second process
+    /// of the tree was still ending after the arm's 200 ms, on a busy machine. The log does not say
+    /// what it was; Windows can give a probe a console host, which the job holds as well.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATreeThatNeverEndsHoldsATeardownForItsBoundAndIsNamed()
     {
         using var scratch = await ScratchDirectory.CreateAsync("tree-never-ends");
+        using var scratchOfTheSecond = await ScratchDirectory.CreateAsync("tree-never-ends-second");
         using var log = new CapturingLoggerProvider();
         using var loggers = LoggerFactory.Create(builder => builder.AddProvider(log));
         await using var child = await ProbeChild.StartAsync("client-tree-never-ends", treeEndTimeout: TimeSpan.FromMilliseconds(200), loggerFactory: loggers);
         using var held = await HeldAtItsEnd.StartAsync(child.Session.Job, scratch.Path);
+        using var second = await HeldAtItsEnd.StartAsync(child.Session.Job, scratchOfTheSecond.Path);
 
         await child.Session.DisposeAsync();
 
         await held.IsEndingAsync();
+        await second.IsEndingAsync();
         await Assert.That(await held.IsGoneAsync()).IsFalse().Because("nothing let it go, so the teardown returned with it still ending");
 
         var named = log.Records.Where(record => record.Message.Contains("still ending", StringComparison.Ordinal)).ToArray();
         await Assert.That(named).HasSingleItem();
         await Assert.That(named[0].Level).IsEqualTo(LogLevel.Warning);
-        await Assert.That(named[0].Message).Contains($"pid {held.ProcessId}.");
+
+        const string Before = " after they were told to: pid ";
+        var message = named[0].Message;
+        var from = message.IndexOf(Before, StringComparison.Ordinal) + Before.Length;
+        var left = message[from..message.IndexOf(". A file", from, StringComparison.Ordinal)].Split(", ");
+
+        await Assert.That(left).Contains(held.ProcessId.ToString(CultureInfo.InvariantCulture)).Because(message);
+        await Assert.That(left).Contains(second.ProcessId.ToString(CultureInfo.InvariantCulture)).Because(message);
     }
 
     [Test]

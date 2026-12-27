@@ -117,6 +117,12 @@ more* link to its detail; nothing else depends on it.
   them, and names what is left. Each run's coverage block has an `ended trees` row with how long
   the slowest took.
 
+- ✅ **Two tests no longer go red because a busy machine takes a moment longer.**
+  A full run was red on a report the test's own helper had just moved into place and that could not
+  be opened yet, and on a second process of an ended tree that was still ending beside the one the
+  test had asked for. The first test waits until the report can be read, and the second looks for
+  its processes among all that are named.
+
 - ✅ **A gate sees a line about BrowserAI left in DeepSeek Harness's own settings, or taken away.**
   The snapshot either side of every gate run reads the lines that name BrowserAI in
   `~/.dsh/cordis.patch.yml` and in the desktop profile's file of the same name, and nothing else

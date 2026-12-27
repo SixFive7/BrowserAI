@@ -198,7 +198,9 @@ internal static partial class PriorityProbe
 
         await File.WriteAllTextAsync(said + ".go", "read");
 
-        while (!File.Exists(said) && !child.HasExited)
+        // Its end, and not the name of its report: a report whose name is there can still be held
+        // by the move that put it there.
+        while (!child.HasExited)
         {
             await Task.Delay(25);
         }

@@ -70,6 +70,24 @@ internal static class ProbeReport
         throw new TimeoutException($"'{path}' was not readable within {patience}: {lastFailure}");
     }
 
+    /// <summary>Reads a report's text once, for a poll that has a look of its own at something else.</summary>
+    /// <param name="path">Where the probe was told to write.</param>
+    /// <returns>The text, or <see langword="null"/> while the report is absent or somebody holds it.</returns>
+    public static async Task<string?> TryReadTextAsync(string path)
+    {
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
+            using var reader = new StreamReader(stream);
+
+            return await reader.ReadToEndAsync();
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Waits for every report in a set.</summary>
     /// <param name="paths">Where each probe was told to write.</param>
     /// <param name="patience">How long to wait for all of them.</param>

@@ -151,6 +151,36 @@ internal sealed class LowPriorityTests
     }
 
     /// <summary>
+    /// A probe's report that cannot be opened yet is waited for, as one that is not there yet is.
+    /// </summary>
+    /// <remarks>
+    /// The probe moves its report into place, so it is whole once its name is there, and a read
+    /// can still be refused while the move or another program has it open.
+    /// <see cref="AProcessLowersItselfAndNeverRaisesItself"/> was red once on that, in a full run
+    /// of 2026-12-27: <i>"The process cannot access the file"</i>. Which of the two held it is not
+    /// known. The report is held here with no sharing, so the first look is refused whatever the
+    /// machine does.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AReportThatIsStillHeldIsWaitedFor()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("priority-held-report");
+        var report = Path.Combine(scratch.Path, "report.txt");
+        await File.WriteAllTextAsync(report, "Normal/Normal");
+
+        Task<string> reading;
+
+        await using (new FileStream(report, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            // Its first look is made before it returns.
+            reading = SaidAsync(null, report);
+        }
+
+        await Assert.That(await reading).IsEqualTo("Normal/Normal");
+    }
+
+    /// <summary>
     /// A process in the job the product starts a browser's tree in is at Low disk priority,
     /// and keeps Below Normal when it asks for more, while Windows tells it that it got what it
     /// asked for.
@@ -347,8 +377,13 @@ internal sealed class LowPriorityTests
     {
         var waited = Stopwatch.StartNew();
 
-        while (!File.Exists(report))
+        while (true)
         {
+            if (await ProbeReport.TryReadTextAsync(report) is { } text)
+            {
+                return text;
+            }
+
             if (probe?.HasExited is true && !File.Exists(report))
             {
                 using var said = new StreamReader(probe.StandardError);
@@ -358,13 +393,11 @@ internal sealed class LowPriorityTests
 
             if (waited.Elapsed > TestDefaults.ProcessHang)
             {
-                throw new TimeoutException($"No {Path.GetFileName(report)} after {waited.Elapsed}.");
+                throw new TimeoutException($"No {Path.GetFileName(report)} that can be read after {waited.Elapsed}.");
             }
 
             await Task.Delay(25);
         }
-
-        return await File.ReadAllTextAsync(report);
     }
 
     /// <summary>One process at one moment.</summary>
@@ -584,14 +617,13 @@ internal sealed class LowPriorityTests
 
                 while (!NamedPipes.HasFreeInstanceNow(pipe)
                     || await BackgroundRecord.ReadAsync(record) is not { Ended: null } state
-                    || !File.Exists(report)
-                    || (await File.ReadAllTextAsync(report)) != state.ProcessId.ToString(CultureInfo.InvariantCulture))
+                    || await ProbeReport.TryReadTextAsync(report) != state.ProcessId.ToString(CultureInfo.InvariantCulture))
                 {
                     if (starter.HasExited || waited.Elapsed > TestDefaults.ProcessHang)
                     {
                         throw new InvalidOperationException(
                             $"The background of {label} did not come up in {waited.Elapsed}: its starter {(starter.HasExited ? $"ended with {starter.TryReadExitCode()}" : "runs")}, "
-                            + $"and its report says '{(File.Exists(report) ? await File.ReadAllTextAsync(report) : "<nothing>")}'.");
+                            + $"and its report says '{await ProbeReport.TryReadTextAsync(report) ?? "<nothing>"}'.");
                     }
 
                     await Task.Delay(25);

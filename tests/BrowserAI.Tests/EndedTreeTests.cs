@@ -17,7 +17,8 @@ internal sealed class EndedTreeTests
     /// <remarks>
     /// A debugger holds one process at its end (<see cref="HeldAtItsEnd"/>), so nothing here depends
     /// on how long an end takes. Red against the wait for the started process alone, which is what
-    /// the arm of the low priority had.
+    /// the arm of the low priority had. It is let go once every other process of the job is gone,
+    /// because Windows can have given the probe a console host, and the last to go is the one named.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -27,8 +28,17 @@ internal sealed class EndedTreeTests
         using var job = JobObject.CreateKillOnClose();
         using var held = await HeldAtItsEnd.StartAsync(job, scratch.Path);
 
+        var others = BrowserProcesses.HoldMembersOf(job);
         var closing = closeAsync();
         await held.IsEndingAsync();
+
+        foreach (var other in others)
+        {
+            using (other)
+            {
+                await Assert.That(other.ProcessId == held.ProcessId || await HandleWaits.WhenSignaledAsync(other, TestDefaults.ProcessHang)).IsTrue();
+            }
+        }
 
         // The wait under test is waiting on it by the time it is let go or has returned already.
         var letGo = held.LetGoInAMomentAsync();
@@ -51,15 +61,18 @@ internal sealed class EndedTreeTests
     public async Task AProcessThatDoesNotGoIsNamed()
     {
         using var scratch = await ScratchDirectory.CreateAsync("ended-tree-left");
+        using var scratchOfTheSecond = await ScratchDirectory.CreateAsync("ended-tree-left-second");
         using var job = JobObject.CreateKillOnClose();
         using var held = await HeldAtItsEnd.StartAsync(job, scratch.Path);
+        using var second = await HeldAtItsEnd.StartAsync(job, scratchOfTheSecond.Path);
 
         var ended = await EndedTree.CloseAsync(job, TimeSpan.FromMilliseconds(500), counted: false);
 
-        await Assert.That(ended.StillThere).IsEquivalentTo([Named(held.ProcessId)]);
-
-        // Windows can have given the probe a console host, which the job holds as well.
-        await Assert.That(ended.ToString()).StartsWith($"of {ended.Held.Count} processes 1 still there ").And.EndsWith($": {Named(held.ProcessId)}");
+        // Windows can have given a probe a console host, which the job holds as well and which a
+        // busy machine can still be ending when the bound is over.
+        await Assert.That(ended.StillThere).Contains(Named(held.ProcessId));
+        await Assert.That(ended.StillThere).Contains(Named(second.ProcessId));
+        await Assert.That(ended.ToString()).StartsWith($"of {ended.Held.Count} processes {ended.StillThere.Count} still there ").And.EndsWith($": {string.Join(", ", ended.StillThere)}");
         await Assert.That((await EndedTree.CloseAsync(job, counted: false)).ToString()).IsEqualTo("nothing was in the job");
     }
 
