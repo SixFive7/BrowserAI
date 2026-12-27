@@ -825,7 +825,7 @@ switches in a BrowserAI session. About seven minutes. Never name a real home.
 ### What one run of RegisterAI 1.0.0 costs with three apps -- measured 2026-12-26
 
 *Added 2026-12-27:* **the released 1.0.0 answers as its previews did**, and its times stand at the
-end of this entry.
+end of this entry, with the one answer 1.0.1 gives otherwise.
 
 A **preview** of RegisterAI 1.0.0, `1.0.0-alpha.0.97` (`RegisterAI.exe` 3,986,944 bytes, SHA-256
 `6ff002e3f4d081b42c4243e86b3ceefe4c16e1cae42e671ca03d24b18e249844`), against Claude Code 2.1.358,
@@ -950,6 +950,21 @@ Claude Code's entry is gone and its approval is not; the next one, both files ma
 alone, where exit code 6 names the rule and the file, and its `manual` line, `claude mcp remove browserai
 --scope user`, takes no rule out. **And a `claude.exe` stopped in the middle of its write leaves its lock
 folder, `.claude.json.lock`, behind**: the `register` after it took 13.9 s and 9.1 s, where one takes 1 s.
+
+**The released 1.0.1, the evening of 2026-12-27** (3,994,624 bytes, SHA-256
+`4da1960787b9f906e2fce7f7a454afb27b49c194bed8f66dc2368ea3093da7d6`), against the same three apps
+([evidence](../../docs/evidence/2026-12-27-reverify/README.md), `row-249-at-1.0.1/`). *Corrected with it:*
+**the exit code 1 above is gone, and so is the approval it left.** `claude.exe` held still after its write, 361 to
+418 ms after the start, with limits of 3 s twice and 5 s twice: 4 of 4 ended with exit code 0, the action
+`removed`, no error, and the rule gone from `settings.json`. **An `unregister` can still end with exit code 1
+and leave an approval, in the run for two apps** that the paragraph on 1.0.0 describes, where the 1 is
+Codex's. Every other case above was taken again, with the same actions and exit codes. Three rounds, begun with 41
+to 53 % of the processor in use: `register` with nothing to change 809 to 879 ms, with Codex left out 672
+to 948, and `register` where no app has an entry 2,833 to 3,436.
+
+**The lock folder is what makes the next `register` slow.** It was there after 4 of 4 of these stops. Left
+there, the next `register` took 9.5 and 10.0 s; with the folder removed first, 0.5 and 0.6 s. RegisterAI leaves
+it where it is, and the 30 s BrowserAI gives a run are enough for it.
 
 **Not established:** *(corrected 2026-12-27, previously with "the released 1.0.0;" before it)* a machine
 under load, for which

@@ -65,7 +65,7 @@ more* link to its detail; nothing else depends on it.
   and the logging libraries it links are at 11.0.1 with it. The suite's own TUnit is at 1.95.10
   and its CsWin32 at 0.3.382, and neither reaches an installed BrowserAI.
 
-- ⬆️ **BrowserAI carries RegisterAI 1.0.0, up from 0.3.0.**
+- ⬆️ **BrowserAI carries RegisterAI 1.0.1, up from 0.3.0.**
   It is the small program that writes BrowserAI's entry into each AI app. This version knows
   DeepSeek Harness, approves BrowserAI's tools in Claude Code as well as in Codex, can leave an
   app out that you switched off, and reads every change back before it reports it as made.

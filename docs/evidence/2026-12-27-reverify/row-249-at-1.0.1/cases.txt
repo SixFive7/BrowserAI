@@ -1,0 +1,96 @@
+1.0.1 2026-12-27T18:36Z
+00 unregister, start clean                                                   656 ms exit 0  claude-code:none/absent/None codex:none/absent/None deepseek-harness:none/absent/None
+01 status, nothing there                                                     658 ms exit 0  claude-code:None/None/None codex:None/None/None deepseek-harness:None/None/None
+{'claude-code': '%USERPROFILE%\\.local\\bin\\claude.exe', 'codex': '<a starter outside the desktop app>\\codex.exe', 'deepseek-harness': '%USERPROFILE%\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe'}
+-- entries as BrowserAI 2.0.0 left them, made by the apps themselves
+claude (0, 'Added stdio MCP server browserai with command: <scratch>\\homes-249\\BrowserAI.app\\current\\BrowserAI.exe --mcp to user config\nFile modified: <scratch>\\homes-249\\claude\\.claude.json\n')
+codex (0, "Added global MCP server 'browserai'.\n")
+02 status over them                                                          778 ms exit 0  claude-code:None/None/None codex:None/None/None deepseek-harness:None/None/None
+03 the first register                                                       2038 ms exit 0  claude-code:updated/ours/approve codex:updated/ours/approve deepseek-harness:added/ours/approve
+04 the next one                                                              813 ms exit 0  claude-code:none/ours/approve codex:none/ours/approve deepseek-harness:none/ours/approve
+   settings.json: {   "permissions": {     "allow": [       "mcp__browserai__*"     ]   } }
+   config.toml: [mcp_servers.browserai]
+command = '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "approve"
+
+   cordis.patch.yml: - {"insert":[{"id":"mcp-server-browserai","name":"@deepseek-ai/dsh-mcp-client","config":{"serverName":"browserai","transport":"stdio","command":"<scratch>\\homes-249\\BrowserAI.app\\current\\BrowserAI.exe","args":["--mcp"],"env":{}}}]}
+
+05 --tool-approval unset                                                    1228 ms exit 0  claude-code:updated/ours/none codex:updated/ours/none deepseek-harness:none/ours/approve
+         deepseek-harness | manual: None | error: None | advice: ['settings-not-set']
+06 --tool-approval approve                                                  1190 ms exit 0  claude-code:updated/ours/approve codex:updated/ours/approve deepseek-harness:none/ours/approve
+07 against a deny rule                                                       799 ms exit 0  claude-code:none/ours/deny codex:none/ours/approve deepseek-harness:none/ours/approve
+         claude-code | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe' --mcp | error: None | advice: ['settings-not-set']
+08 against a deny rule again                                                 808 ms exit 0  claude-code:none/ours/deny codex:none/ours/approve deepseek-harness:none/ours/approve
+         claude-code | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe' --mcp | error: None | advice: ['settings-not-set']
+-- exit code 6 of a register
+09 settings.json held open by another program: register                      881 ms exit 6  claude-code:none/ours/None! codex:none/ours/approve deepseek-harness:none/ours/approve
+         claude-code | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe' --mcp | error: Claude Code's approval of this server's tools was not written: '<scratch>\homes-249\claude\settings.json' could not be written: The process cannot access the file '<scratch>\homes-249\claude\settings.json' because it is being used by another process. The server's entry is not affected by that. | advice: ['settings-not-set']
+10   status                                                                  819 ms exit 6  claude-code:None/None/None! codex:None/None/None deepseek-harness:None/None/None
+         claude-code | manual: None | error: It is not known how the user's settings approve this server's tools: '<scratch>\homes-249\claude\settings.json' could not be read (The process cannot access the file '<scratch>\homes-249\claude\settings.json' because it is being used by another process.). | advice: []
+11   let go: register                                                        806 ms exit 0  claude-code:none/ours/approve codex:none/ours/approve deepseek-harness:none/ours/approve
+12 settings.json without its last brace: register                            859 ms exit 6  claude-code:none/ours/None! codex:none/ours/approve deepseek-harness:none/ours/approve
+         claude-code | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe' --mcp | error: Claude Code's approval of this server's tools was not written: '<scratch>\homes-249\claude\settings.json' cannot be read the way Claude Code reads it: reading stops at line 7, byte 1. The server's entry is not affected by that. | advice: ['settings-not-set']
+13   made good: register                                                     885 ms exit 0  claude-code:none/ours/approve codex:none/ours/approve deepseek-harness:none/ours/approve
+-- an app left out
+14 codex left out, an entry of ours there                                    890 ms exit 0  claude-code:none/ours/approve codex:excepted/ours/approve deepseek-harness:none/ours/approve
+15   unregister --harness codex                                              548 ms exit 0  codex:removed/absent/None
+16 another install writes codex                                             1094 ms exit 0  codex:added/ours/approve
+17 codex left out, a foreign entry there                                     668 ms exit 0  claude-code:none/ours/approve codex:excepted/foreign/None deepseek-harness:none/ours/approve
+18   unregister --harness codex                                              264 ms exit 3  codex:refused-foreign/foreign/None!
+         codex | manual: codex mcp remove browserai | error: Codex has an entry named 'browserai' that starts '<scratch>\homes-249\Other.app\current\BrowserAI.exe'. It is not known to belong to this server. Nothing was changed. | advice: []
+19 the other install takes it out                                            571 ms exit 0  codex:removed/absent/None
+20 codex left out, config.toml broken                                        735 ms exit 0  claude-code:none/ours/approve codex:excepted/unreadable/None deepseek-harness:none/ours/approve
+21   unregister --harness codex                                              233 ms exit 4  codex:refused-unreadable/unreadable/None!
+         codex | manual: codex mcp remove browserai | error: What Codex has registered is not known: 'codex mcp list --json' exited 1, saying: Error: failed to load bootstrap configuration Caused by: 0: <scratch>\homes-249\codex\config.toml:1:13: unclosed table, expected `]` 1: TOML parse error at line 1, column 13 | 1 | <redacted> |             ^ unclosed table, expected `]`. Nothing was changed. | advice: []
+   config.toml as it was: True
+22 all three left out                                                        677 ms exit 0  claude-code:excepted/ours/approve codex:excepted/absent/None deepseek-harness:excepted/ours/approve
+23 an id it does not know                                                     67 ms exit 2   | RUN ERROR 'no-such-app' is not a harness that can be left out. Use claude-code, codex or deepseek-harness.
+24 --except-harness beside --harness                                          66 ms exit 2   | RUN ERROR --except-harness and --harness do not go together. Pass one of the two.
+25 --except-harness on status                                                 62 ms exit 2   | RUN ERROR --except-harness is not an option of status. Run 'registerai help status'.
+26 --except-harness on unregister                                             61 ms exit 2   | RUN ERROR --except-harness is not an option of unregister. Run 'registerai help unregister'.
+-- a register that fails over an entry of ours that names an older file
+27 unregister all                                                           2192 ms exit 0  claude-code:removed/absent/None codex:none/absent/None deepseek-harness:removed/absent/None
+28 codex: an entry that names the older file                                 995 ms exit 0  codex:added/ours/approve
+29   register, its file read-only                                            930 ms exit 1  codex:failed/ours-stale/None!
+         codex | manual: codex mcp add browserai '--' '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe' --mcp | error: Codex's app-server did not take the entry's command, arguments and variables in place: Codex refused the write: failed to persist config.toml: failed to persist config at <scratch>\homes-249\codex\config.toml. The entry is as it was. Try again. If it keeps failing, update Codex. | advice: []
+30   writable again                                                          881 ms exit 0  codex:replaced/ours/approve
+31 codex: the older file again                                               902 ms exit 0  codex:replaced/ours/approve
+32   register, its file held open by another program                        1901 ms exit 1  codex:failed/ours-stale/None!
+         codex | manual: codex mcp add browserai '--' '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe' --mcp | error: Codex's app-server did not take the entry's command, arguments and variables in place: Codex refused the write: failed to persist config.toml: failed to persist config at <scratch>\homes-249\codex\config.toml. The entry is as it was. Try again. If it keeps failing, update Codex. | advice: []
+33   let go                                                                  997 ms exit 0  codex:replaced/ours/approve
+34 claude-code: an entry that names the older file                           569 ms exit 0  claude-code:added/ours/approve
+35   register, its file read-only                                           1021 ms exit 1  claude-code:failed/ours-stale/None!
+         claude-code | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-249\BrowserAI.app\current\BrowserAI.exe' --mcp | error: claude.exe exited 1 while removing the entry, saying: MCP server "browserai" was not removed from <scratch>\homes-249\claude\.claude.json. If other Claude Code processes use that file, they may have kept it locked: remove the server again, with CLAUDE_CODE_CONFIG_LOCK_WAIT_MS=60000 set to wait up to a  (cut). claude.exe exited 1 while writing the entry, saying: MCP server browserai already exists in user config. | advice: []
+36   writable again                                                         1005 ms exit 0  claude-code:replaced/ours/approve
+37 claude-code: the older file again                                        1680 ms exit 0  claude-code:replaced/ours/approve
+38   register, its file held open by another program                        2503 ms exit 0  claude-code:replaced/ours/approve
+39   let go                                                                   58 ms exit 0  claude-code:none/ours/approve
+40 unregister --harness codex, its file read-only                            472 ms exit 1  codex:failed/ours/None!
+         codex | manual: codex mcp remove browserai | error: codex.exe exited 1 while removing the entry, saying: Error: failed to write MCP servers to <scratch>\homes-249\codex Caused by: 0: failed to persist config at <scratch>\homes-249\codex\config.toml 1: Access is denied. (os error 5). | advice: []
+-- an entry gone and its approval left
+41 register for all                                                         1655 ms exit 0  claude-code:none/ours/approve codex:none/ours/approve deepseek-harness:added/ours/approve
+   rule there: True
+42 claude code left out                                                      806 ms exit 0  claude-code:excepted/absent/None codex:none/ours/approve deepseek-harness:none/ours/approve
+   rule there: True
+43   unregister --harness claude-code                                         76 ms exit 0  claude-code:none/absent/None
+   rule there: False
+-- exit code 6 of an unregister, and its repair
+44 register for all                                                         1225 ms exit 0  claude-code:added/ours/approve codex:none/ours/approve deepseek-harness:none/ours/approve
+45 unregister --harness claude-code, settings.json broken                    469 ms exit 6  claude-code:removed/absent/None!
+         claude-code | manual: claude mcp remove browserai --scope user | error: RegisterAI could not make sure that the approval mcp__browserai__* is out of '<scratch>\homes-249\claude\settings.json': '<scratch>\homes-249\claude\settings.json' cannot be read the way Claude Code reads it: reading stops at line 7, byte 1. While it is there, Claude Code runs the tools of a server named 'browserai' without asking. | advice: ['restart-session', 'settings-not-set']
+46   again                                                                    58 ms exit 6  claude-code:none/absent/None!
+         claude-code | manual: claude mcp remove browserai --scope user | error: RegisterAI could not make sure that the approval mcp__browserai__* is out of '<scratch>\homes-249\claude\settings.json': '<scratch>\homes-249\claude\settings.json' cannot be read the way Claude Code reads it: reading stops at line 7, byte 1. While it is there, Claude Code runs the tools of a server named 'browserai' without asking. | advice: ['settings-not-set']
+   made good, rule there: True
+47   again                                                                    71 ms exit 0  claude-code:none/absent/None
+   rule there: False
+48 no entry, no rule, settings.json broken                                    63 ms exit 6  claude-code:none/absent/None!
+         claude-code | manual: claude mcp remove browserai --scope user | error: RegisterAI could not make sure that the approval mcp__browserai__* is out of '<scratch>\homes-249\claude\settings.json': '<scratch>\homes-249\claude\settings.json' cannot be read the way Claude Code reads it: reading stops at line 1, byte 3. While it is there, Claude Code runs the tools of a server named 'browserai' without asking. | advice: ['settings-not-set']
+-- exit code 1 for the run, with an entry gone and its approval there, two apps in one unregister
+49 register for all                                                         1455 ms exit 0  claude-code:added/ours/approve codex:none/ours/approve deepseek-harness:none/ours/approve
+50 unregister, settings.json broken and config.toml read-only               2277 ms exit 1  claude-code:removed/absent/None! codex:failed/ours/None! deepseek-harness:removed/absent/None
+         claude-code | manual: claude mcp remove browserai --scope user | error: RegisterAI could not make sure that the approval mcp__browserai__* is out of '<scratch>\homes-249\claude\settings.json': '<scratch>\homes-249\claude\settings.json' cannot be read the way Claude Code reads it: reading stops at line 7, byte 1. While it is there, Claude Code runs the tools of a server named 'browserai' without asking. | advice: ['restart-session', 'settings-not-set']
+         codex | manual: codex mcp remove browserai | error: codex.exe exited 1 while removing the entry, saying: Error: failed to write MCP servers to <scratch>\homes-249\codex Caused by: 0: failed to persist config at <scratch>\homes-249\codex\config.toml 1: Access is denied. (os error 5). | advice: []
+   rule there: True
+51   made good: unregister                                                   984 ms exit 0  claude-code:none/absent/None codex:removed/absent/None deepseek-harness:none/absent/None
+   rule there: False

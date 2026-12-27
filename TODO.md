@@ -424,7 +424,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       *Done 2026-12-27*: 1.0.0 was released that day at 16:20:37Z and is in the payload. Its `describe`
       and its help print what the last preview printed but for the version, the review of the day has
       the comparison and what was declined, and the rows of the re-verification index that rest on
-      RegisterAI are answered at 1.0.0.
+      RegisterAI are answered at 1.0.0. *Added that evening*: 1.0.1 was released at 18:30:44Z and is in
+      the payload in its place. It repairs one fault and changes no call: a removal whose Claude Code was
+      stopped after its write takes the approval out as well.
 - [x] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.

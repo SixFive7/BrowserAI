@@ -1,0 +1,13 @@
+1.0.1 2026-12-27T18:35Z
+processor before each round, % [53, 41, 47]
+describe                           n= 3 min    59 median    59 max    71  [71, 59, 59]
+status, no entry anywhere          n= 3 min   273 median   663 max   680  [273, 663, 680]
+register, no app has an entry      n= 3 min  2833 median  2979 max  3436  [2979, 3436, 2833]
+register, nothing to change        n= 3 min   809 median   821 max   879  [879, 821, 809]
+status, an entry in each           n= 3 min   822 median   851 max   892  [892, 822, 851]
+codex left out, its entry there    n= 3 min   820 median   821 max   948  [948, 821, 820]
+unregister --harness codex         n= 3 min   515 median   531 max   537  [531, 537, 515]
+codex left out, nothing there      n= 3 min   672 median   684 max   740  [740, 684, 672]
+codex on again                     n= 3 min  1507 median  1622 max  2675  [1622, 2675, 1507]
+unregister                         n= 3 min  2292 median  2310 max  2608  [2608, 2292, 2310]
+unregister, nothing there          n= 3 min   637 median   660 max   661  [661, 660, 637]

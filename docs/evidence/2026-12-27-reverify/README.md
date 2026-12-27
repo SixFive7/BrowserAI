@@ -35,6 +35,11 @@ times says how much of the processor they had.
 - `row-249/`: every case with its action, state, approval, exit code and error (`cases.txt`), the
   times of ten rounds (`times.txt`), and the `unregister` that ends with exit code 1 with the entry
   gone and the approval still there (`exit-1.txt`).
+- `row-249-at-1.0.1/`: the same evening with the released RegisterAI **1.0.1** (3,994,624 bytes, SHA-256
+  `4da1960787b9f906e2fce7f7a454afb27b49c194bed8f66dc2368ea3093da7d6`): every case again, three rounds of
+  times, and four holds of `claude.exe` after its write, two of them with its lock folder removed before
+  the next `register` (`exit-1.txt`, made by `one.py.txt`; the other two files are by
+  `row-249/r249.py.txt` with three rounds in place of ten).
 - `row-250/`: each request DeepSeek Harness sent a stand-in server, its ten tries to start one that
   had gone, the same through a published BrowserAI, and what was read in its code (`read.txt`).
 - `shared/lib.py.txt`: the scratch homes and the processor reading that the scripts of rows 148, 249

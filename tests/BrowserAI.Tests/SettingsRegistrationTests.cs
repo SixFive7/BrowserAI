@@ -956,7 +956,9 @@ internal sealed class SettingsRegistrationTests
     /// <b>Added 2026-12-27</b>, from the guide for installers of RegisterAI 1.0.0, which names exit code 1
     /// beside 6: the entry can be gone then, and its approval still there. BrowserAI made it again
     /// before the guide said so, and nothing held that. Red against a pass that counted a removal
-    /// answered with exit code 1 as made.
+    /// answered with exit code 1 as made. <i>RegisterAI 1.0.1, the same day, answers 0 and takes the
+    /// approval out where Claude Code was stopped after its write; its guide still names 1, which one
+    /// run for two apps ends with when the other app's file cannot be written.</i>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]

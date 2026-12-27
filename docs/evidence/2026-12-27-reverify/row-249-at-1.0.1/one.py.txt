@@ -1,0 +1,52 @@
+"""Exit code 1 of an unregister with the entry gone and its approval still there, from the released RegisterAI and the real
+Claude Code: first N runs with the shortest time limit and nothing done to them, then runs in which the claude.exe that
+RegisterAI started is held still the moment its write shows in .claude.json. Only processes this script started, found by
+parent pid from RegisterAI's own pid, are held."""
+import ctypes, ctypes.wintypes as w, json, os, subprocess, sys, threading, time
+from lib import *
+h = Home('homes-one'); ours = h.program(); CLAUDE = h.moved['CLAUDE_CONFIG_DIR'] + r'\.claude.json'; SETTINGS = h.moved['CLAUDE_CONFIG_DIR'] + r'\settings.json'
+k = ctypes.WinDLL('kernel32', use_last_error=True); nt = ctypes.WinDLL('ntdll')
+k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = ctypes.c_void_p; k.CloseHandle.argtypes = [ctypes.c_void_p]
+nt.NtSuspendProcess.argtypes = [ctypes.c_void_p]
+class PE(ctypes.Structure): _fields_ = [('dwSize', w.DWORD), ('u', w.DWORD), ('pid', w.DWORD), ('heap', ctypes.c_size_t), ('mod', w.DWORD), ('threads', w.DWORD), ('ppid', w.DWORD), ('pri', w.LONG), ('flags', w.DWORD), ('exe', ctypes.c_wchar*260)]
+k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.POINTER(PE)]
+def children(pid):
+    s = k.CreateToolhelp32Snapshot(2, 0); e = PE(); e.dwSize = ctypes.sizeof(PE); r = []; ok = k.Process32FirstW(s, ctypes.byref(e))
+    while ok:
+        if e.ppid == pid: r.append((e.pid, e.exe))
+        ok = k.Process32NextW(s, ctypes.byref(e))
+    k.CloseHandle(s); return r
+def rule(): return os.path.exists(SETTINGS) and 'mcp__browserai__*' in open(SETTINGS, encoding='utf-8').read()
+def entry(): return 'browserai' in json.load(open(CLAUDE, encoding='utf-8')).get('mcpServers', {})
+def argv(verb, t): return [RA, verb, '--name', 'browserai', '--harness', 'claude-code', '--owned-root', ours[0], '--timeout', str(t), '--', ours[1], '--mcp']
+def show(what, c, o, ms):
+    d = json.loads(o); x = d['results'][0]
+    print(f"{what:44} exit {c} {ms:6.0f} ms  {x['before']['state']} -> {x['action']} -> {x['after']['state']} | ran {[(r['exitCode'], r['timedOut']) for r in x['ran']]} | entry there: {entry()} rule there: {rule()} | error: {x['error']} | advice: {[a['code'] for a in x['advice']]} | manual: {x['manual']}", flush=True); return d
+def go(what, verb, t=60): c, o, e, ms = h.run(*argv(verb, t)); return c, show(what, c, o, ms)
+def held(what, t):
+    size = os.stat(CLAUDE); s0 = (size.st_size, size.st_mtime_ns, size.st_ino); t0 = time.perf_counter()
+    p = subprocess.Popen(argv('unregister', t), env=h.env, cwd=h.root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWINDOW)
+    kid = None; seen = None
+    while p.poll() is None and seen is None:
+        if kid is None:
+            c = [q for q in children(p.pid) if q[1].lower() == 'claude.exe']
+            if c: kid = (c[0][0], k.OpenProcess(0x0800 | 0x1000, False, c[0][0]))
+        else:
+            try: z = os.stat(CLAUDE); now = (z.st_size, z.st_mtime_ns, z.st_ino)
+            except OSError: continue
+            if now != s0: r = nt.NtSuspendProcess(kid[1]); seen = ((time.perf_counter()-t0)*1000, r & 0xFFFFFFFF)
+    o, e = p.communicate(timeout=60); ms = (time.perf_counter()-t0)*1000
+    print('   held claude.exe', kid[0] if kid else None, 'at ms, status', seen); d = show(what, p.returncode, o, ms); left = children(p.pid); print('   children of RegisterAI left:', left)
+    if kid: k.CloseHandle(kid[1])
+    return p.returncode, d
+print(time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime()), 'processor', round(load()))
+go('register', 'register'); seen = {}
+for i in range(3):
+    c, o, e, ms = h.run(*argv('unregister', 1)); d = json.loads(o); x = d['results'][0]; key = (c, x['action'], x['after']['state'], (x['error'] or '')[:160], 'entry there' if entry() else 'entry gone', 'rule there' if rule() else 'rule gone'); seen.setdefault(key, []).append(round(ms))
+    h.run(*argv('unregister', 60)); h.run(*argv('register', 60))
+print('-- --timeout 1, nothing done to it:'); [print('  ', len(v), key, v) for key, v in seen.items()]
+LOCK = CLAUDE + ".lock"
+for t, clear in ((3, False), (3, True), (5, False), (5, True)):
+    go("register", "register"); c, d = held(f'unregister --timeout {t}, claude.exe held after its write', t); json.dump(d, open(os.path.join(HERE, 'out249', f'one-{t}-{clear}.json'), 'w'), indent=1); print('   lock there:', os.path.exists(LOCK)); go('  the same call again', 'unregister')
+    if clear and os.path.isdir(LOCK): os.rmdir(LOCK); print('   lock folder removed')
+go('register', 'register'); go('unregister', 'unregister')
