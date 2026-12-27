@@ -3356,9 +3356,14 @@ each of the 38 opened exclusively. **Not established**: which process had them o
 The suite waits for every process of a background it ends since, and each run's coverage block says in
 its `ended trees` row how long the slowest took. **A background's 21 processes, a Chromium and a Firefox
 at work among them, took 3.73 s to go in the PowerShell half of the two full runs of 2026-12-26 at
-`74b6d805` and 17.46 s in the Git Bash half**, 14.30 s and 22.32 s in the halves at `a751c27b`, a
-`chrome.exe` the last each time, and 0.25 s in a filtered run of a few classes. All of them ran at low priority. How long the same end takes at Normal in a full
-run was not measured.
+`74b6d805` and 17.46 s in the Git Bash half**, 14.30 s and 22.32 s in the halves at `a751c27b`,
+8.13 s and 20.81 s at `a43b94e2`, and on 2026-12-27 31.72 s and 27.15 s at `84e6c815` and 22.21 s and
+9.12 s at `6ce67730`, a `chrome.exe` the last each time, and 0.25 s in a filtered run of a few classes.
+All of them ran at low priority. How long the same end takes at Normal in a full run was not measured.
+⚠️ **The longest is past the 30 s a teardown of the product waits for one session's tree**
+(`SessionTimes.ChildTreeEnd`). This was a whole background's tree, a Chromium and a Firefox at once,
+ended by force in the middle of a full run, and not one session's; whether one session's can take as
+long was not measured.
 
 ### How to re-establish it
 
