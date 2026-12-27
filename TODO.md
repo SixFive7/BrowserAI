@@ -1739,7 +1739,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       this?"* Nothing in `src` or `tests` names #23047 or a closed shadow root, read that
       day, which was his condition for a. No new issue goes out, and re-verification row
       174 still re-checks the snapshot at a roll, because the gap is upstream's.
-- [ ] **WATCH [microsoft/playwright#44199](https://github.com/microsoft/playwright/issues/44199),
+- [x] **WATCH [microsoft/playwright#44199](https://github.com/microsoft/playwright/issues/44199),
       a tab in an isolated context missing from the HTTP Archive.** Posted
       2026-11-18T03:21:32Z under SixFive7 on the maintainer's 209 a. With
       `contextOptions.recordHar` set, `playwright-core` 1.66 records every isolated context
