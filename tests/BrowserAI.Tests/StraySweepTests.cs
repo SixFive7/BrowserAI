@@ -327,6 +327,17 @@ internal sealed partial class StraySweepTests
     /// acquire is ordinary and the test passes for a build that never handles
     /// the exception at all. The <c>keepAlive</c> handle below is what makes
     /// this measure anything.
+    /// <para>
+    /// ⚠️ <b>THE MUTEX IS THIS ARM'S OWN, since 2026-12-27.</b> <i>Previously it was
+    /// <see cref="LockScopes.Sweep"/>, which every BrowserAI on the machine takes.</i> An
+    /// abandonment is reported to the first process that takes the mutex and to no other, so
+    /// a background another arm had started could take it before the pass below did, and the
+    /// arm then read an ordinary acquire: red in the PowerShell half of the run at
+    /// <c>9a34109a</c>, where the process log has pid 71312 finding the mutex abandoned. The
+    /// other order is the red of 2026-10-04, a stranger that died holding it between this
+    /// arm's two passes. The pass a stranger makes is made here, on the product's name, right
+    /// where it came between.
+    /// </para>
     /// </remarks>
     [Test]
     [NotInParallel(SweepGroup)]
@@ -334,10 +345,13 @@ internal sealed partial class StraySweepTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("sweep-abandoned");
 
+        var gate = $@"Global\BrowserAI-Test-{Guid.NewGuid():N}";
+        var sweep = new StraySweep([await PlantedProbe.ExecutablePathAsync()], index: null, NullLogger.Instance);
+
         // Opened BEFORE the holder dies, and never acquired. Without it the
         // object would be destroyed with the probe and the next Create would
         // make a fresh, unabandoned one.
-        using var keepAlive = MachineMutex.Create(LockScopes.Sweep);
+        using var keepAlive = MachineMutex.Create(gate);
 
         var ready = Path.Combine(scratch.Path, "held.json");
         int holder;
@@ -345,7 +359,7 @@ internal sealed partial class StraySweepTests
 
         using (var scope = new JobObjectScope())
         {
-            _ = await scope.LaunchAsync(ProbeExecutable, scratch.Path, "session-hold-named", LockScopes.Sweep, ready);
+            _ = await scope.LaunchAsync(ProbeExecutable, scratch.Path, "session-hold-named", gate, ready);
 
             var report = await ProbeReport.ReadAsync(ready, Patience);
 
@@ -355,19 +369,20 @@ internal sealed partial class StraySweepTests
 
             // While it holds, a sweep of ours skips -- which is R9's mechanism
             // and, here, the proof that the probe really has the object.
-            await Assert.That((await Sweep()).Outcome).IsEqualTo(StraySweepOutcome.Skipped);
+            await Assert.That((await sweep.RunAsync(LockScopes.NeverWaits, gate)).Outcome).IsEqualTo(StraySweepOutcome.Skipped);
 
             ProcessIdentity.Terminate(holder, holderCreated);
         }
 
         await WaitUntilGoneAsync(holder, holderCreated);
 
-        // Waiting, because these two need the pass to have RUN. An
-        // AbandonedMutexException is raised by the acquire whatever timeout it
-        // was given, so the property is unaffected by the wait -- what the wait
-        // removes is a stranger's BrowserAI holding the gate for a millisecond
-        // and turning this into Skipped.
-        var afterwards = await SweepAsync();
+        // A stranger's pass, on the product's own name, which leaves this arm's mutex alone.
+        await Assert.That((await SweepAsync()).Outcome).IsEqualTo(StraySweepOutcome.Ran);
+
+        // Waiting for nothing, because nothing else can hold this mutex. (Corrected
+        // 2026-12-27, previously a waiting pass, because a stranger's BrowserAI could hold
+        // the product's gate for a moment and turn this into Skipped.)
+        var afterwards = await sweep.RunAsync(LockScopes.NeverWaits, gate);
 
         await Assert.That(afterwards.GateWasAbandoned).IsTrue();
         await Assert.That(afterwards.Outcome).IsEqualTo(StraySweepOutcome.Ran);
@@ -375,7 +390,7 @@ internal sealed partial class StraySweepTests
         // Consumed: the very next pass is ordinary. Unhandled, the exception
         // would disable sweeping permanently after the first crash and nothing
         // would report it.
-        var next = await SweepAsync();
+        var next = await sweep.RunAsync(LockScopes.NeverWaits, gate);
 
         await Assert.That(next.GateWasAbandoned).IsFalse();
         await Assert.That(next.Outcome).IsEqualTo(StraySweepOutcome.Ran);

@@ -288,7 +288,10 @@ internal sealed class ClientReconnectTests
         // waiting for a server that was slow to come up.
         foreach (var connection in connections)
         {
-            await SpokeOneRevisionAsync([.. wire.Where(frame => frame.Shim == connection)], opening);
+            await SpokeOneRevisionAsync(
+                [.. wire.Where(frame => frame.Shim == connection)],
+                [.. wire.Where(frame => frame.Shim != connection)],
+                opening);
         }
 
         // Every tool, on the connection the client listed first.
@@ -453,8 +456,12 @@ internal sealed class ClientReconnectTests
         // that is a slow machine and no refusal of BrowserAI's.
         var servers = wire.Select(frame => frame.Shim).Distinct().ToList();
 
-        if (StoppedWaitingAt([.. wire.Where(frame => frame.Shim == servers.FirstOrDefault())]) is not null)
+        var opened = wire.Where(frame => frame.Shim == servers.FirstOrDefault()).ToList();
+        var others = wire.Where(frame => frame.Shim != servers.FirstOrDefault()).ToList();
+
+        if (StoppedWaitingAt(opened, others) is not null)
         {
+            others = servers.Count > 1 ? opened : others;
             wire = [.. wire.Where(frame => frame.Shim == servers[^1])];
         }
         else
@@ -462,7 +469,7 @@ internal sealed class ClientReconnectTests
             await Assert.That(servers.Count).IsEqualTo(1);
         }
 
-        await SpokeOneRevisionAsync(wire, opening);
+        await SpokeOneRevisionAsync(wire, others, opening);
         await Assert.That(ListedOn(wire)).IsEquivalentTo(WholeSurface());
 
         var listed = wire.FindIndex(frame => frame.Method == "tools/list");
@@ -870,24 +877,102 @@ internal sealed class ClientReconnectTests
     /// <summary>What a client opens with at every earlier revision.</summary>
     private const string OldOpening = "initialize";
 
+    /// <summary>The revision that opening is served at, which every request names from there on.</summary>
+    private const string NewRevision = "2026-07-28";
+
     /// <summary>
     /// Where a client that opened at 2026-07-28 stopped waiting for its answer and sent
-    /// <c>initialize</c>: before the server had answered anything.
+    /// <c>initialize</c>: before the server had answered anything, or while its answer was
+    /// on the way.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing answered before it is the whole of the condition</b>, so a client that
-    /// goes back to the older revision after BrowserAI refused the newer one, which is what
-    /// the pin of October had it do, is not excused by this.
+    /// <para>
+    /// <b>A refusal is never excused</b>, so a client that goes back to the older revision
+    /// after BrowserAI refused the newer one, which is what the pin of October had it do,
+    /// stays red: a refusal is an error answer, and the server names its version in a result
+    /// only.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>AN ANSWER THAT CROSSED THE CLIENT'S LIMIT IS EXCUSED SINCE 2026-12-27, AND
+    /// ONLY ON THE WORD OF THE OTHER CONNECTION.</b> <i>Previously nothing answered before
+    /// the <c>initialize</c> was the whole of the condition.</i> In the Git Bash half of the
+    /// run at <c>9a34109a</c> the answer passed the shim 2.712 s after the request and
+    /// Claude Code's <c>initialize</c> 1 ms after the answer: the client counts its 3 s from
+    /// before the shim is up, so the shim's times cannot say how long it had waited. Such a
+    /// crossing looks the same on the wire as a client that read the answer and would not
+    /// have it. What tells them apart is the same client with the same server in the same
+    /// run: it took that answer on its other connection and went on at 2026-07-28. Where no
+    /// other connection says so, the arm stays red.
+    /// </para>
     /// </remarks>
     /// <param name="connection">The connection's frames, in order.</param>
+    /// <param name="others">The frames of the run's other connections, in order.</param>
     /// <returns>The place of the <c>initialize</c>, or <see langword="null"/> for a client that waited, or never asked.</returns>
-    private static int? StoppedWaitingAt(List<WireFrame> connection)
+    private static int? StoppedWaitingAt(List<WireFrame> connection, List<WireFrame> others)
     {
         var initialize = connection.FindIndex(frame => frame.Request && frame.Method == OldOpening);
 
-        return initialize > 0 && connection.Take(initialize).All(frame => frame.Request && frame.Method == NewOpening)
+        if (initialize <= 0)
+        {
+            return null;
+        }
+
+        var before = connection.Take(initialize).ToList();
+        var asked = before.Count(frame => frame.Request && frame.Method == NewOpening);
+        var served = before.Count(frame => !frame.Request && frame.Method is null && frame.ServerVersion is not null);
+
+        if (asked + served != before.Count)
+        {
+            return null;
+        }
+
+        return served is 0 || others.Any(frame => frame.Request && frame.Method != NewOpening && frame.Revision == NewRevision)
             ? initialize
             : null;
+    }
+
+    /// <summary>
+    /// A client that stopped waiting is told from one that would not have the answer: an
+    /// answer that crossed its <c>initialize</c> is excused when the run's other connection
+    /// took the same answer, and a refusal never is.
+    /// </summary>
+    /// <remarks>
+    /// The first connection below is the one of 2026-12-27, frame for frame. It needs no
+    /// client, so what the two arms over real clients excuse is held on every machine.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task OnlyAnAnswerThatCrossedTheClientsLimitIsExcusedAndARefusalNever()
+    {
+        const string Served = "2.0.1";
+
+        var ask = new WireFrame(1, Request: true, NewOpening, NewRevision, ServerVersion: null, Tools: null);
+        var served = new WireFrame(1, Request: false, Method: null, Revision: null, Served, Tools: null);
+        var refused = served with { ServerVersion = null };
+        var older = new WireFrame(1, Request: true, OldOpening, Revision: null, ServerVersion: null, Tools: null);
+        var note = older with { Request = false, Method = "notifications/initialized" };
+        var call = new WireFrame(2, Request: true, "tools/call", NewRevision, ServerVersion: null, Tools: null);
+
+        List<WireFrame> stayed = [ask, served, call];
+        List<WireFrame> wentBack = [ask, served, older, note, call with { Revision = null }];
+
+        // Nothing answered yet, whatever the other connection did.
+        await Assert.That(StoppedWaitingAt([ask, older, served], [])).IsEqualTo(1);
+
+        // The answer crossed the client's own limit, and its other connection took it.
+        await Assert.That(StoppedWaitingAt(wentBack, stayed)).IsEqualTo(2);
+
+        // The same frames with nothing to show that the client takes such an answer.
+        await Assert.That(StoppedWaitingAt(wentBack, [])).IsNull();
+        await Assert.That(StoppedWaitingAt(wentBack, wentBack)).IsNull();
+        await Assert.That(StoppedWaitingAt(wentBack, [ask, served])).IsNull();
+
+        // A refusal, whatever the other connection did.
+        await Assert.That(StoppedWaitingAt([ask, refused, older], stayed)).IsNull();
+
+        // A client that opens at the older revision, and one that stayed at the newer.
+        await Assert.That(StoppedWaitingAt([older, served], stayed)).IsNull();
+        await Assert.That(StoppedWaitingAt(stayed, stayed)).IsNull();
     }
 
     /// <summary>
@@ -895,9 +980,10 @@ internal sealed class ClientReconnectTests
     /// revision of that opening, or none at the revisions that have no place for one.
     /// </summary>
     /// <param name="connection">The connection's frames, in order.</param>
+    /// <param name="others">The frames of the run's other connections, in order.</param>
     /// <param name="opening">The request it opens with.</param>
     /// <returns>The assertion task.</returns>
-    private static async Task SpokeOneRevisionAsync(List<WireFrame> connection, string opening)
+    private static async Task SpokeOneRevisionAsync(List<WireFrame> connection, List<WireFrame> others, string opening)
     {
         var requests = connection.Where(frame => frame.Request).ToList();
 
@@ -905,8 +991,8 @@ internal sealed class ClientReconnectTests
         await Assert.That(requests[0].Method).IsEqualTo(opening)
             .Because("this run is about a client that opens this way; a client that no longer does has changed what it does by itself, which the kb's section on both revisions says how to measure again");
 
-        var stopped = StoppedWaitingAt(connection);
-        var revision = opening == NewOpening && stopped is null ? "2026-07-28" : null;
+        var stopped = StoppedWaitingAt(connection, others);
+        var revision = opening == NewOpening && stopped is null ? NewRevision : null;
 
         if (stopped is { } at)
         {

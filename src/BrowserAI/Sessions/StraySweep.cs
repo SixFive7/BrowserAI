@@ -262,9 +262,15 @@ internal sealed class StraySweep
     /// this type's remarks.</i>
     /// </para>
     /// </remarks>
-    /// <param name="gatePatience">How long to wait for <see cref="LockScopes.Sweep"/>.</param>
+    /// <param name="gatePatience">How long to wait for the gate.</param>
+    /// <param name="gate">
+    /// The gate, which is <see cref="LockScopes.Sweep"/> for every pass the product
+    /// makes. The suite's arm over a gate left behind by a process that died names one of
+    /// its own since 2026-12-27, because any BrowserAI on the machine may take the
+    /// product's first, and an abandonment is reported to the first one only.
+    /// </param>
     /// <returns>What the pass found and what it did.</returns>
-    public async Task<StraySweepResult> RunAsync(TimeSpan gatePatience)
+    public async Task<StraySweepResult> RunAsync(TimeSpan gatePatience, string gate = LockScopes.Sweep)
     {
         var clock = Stopwatch.StartNew();
 
@@ -277,7 +283,7 @@ internal sealed class StraySweep
         {
             try
             {
-                mutex = MachineMutex.Create(LockScopes.Sweep);
+                mutex = MachineMutex.Create(gate);
             }
             catch (Exception failure) when (failure
                 is UnauthorizedAccessException
@@ -290,7 +296,7 @@ internal sealed class StraySweep
                 // browsers in one profile; here the alternative is a stray
                 // nobody noticed, and refusing to start over that would be the
                 // worse trade.
-                SweepLog.NoSweepLock(_logger, LockScopes.Sweep, failure);
+                SweepLog.NoSweepLock(_logger, gate, failure);
                 return new StraySweepResult { Outcome = StraySweepOutcome.NoLock, Elapsed = clock.Elapsed };
             }
 
@@ -314,7 +320,7 @@ internal sealed class StraySweep
                 // written. Read 2026-11-18: the product makes one pass when its
                 // background starts, and `--sweep` makes one for a measurement,
                 // both through `RunAsync()`.)
-                SweepLog.AlreadyRunning(_logger, LockScopes.Sweep);
+                SweepLog.AlreadyRunning(_logger, gate);
                 return new StraySweepResult { Outcome = StraySweepOutcome.Skipped, Elapsed = clock.Elapsed };
             }
 
@@ -324,7 +330,7 @@ internal sealed class StraySweep
                 // disables sweeping permanently after the first crash and
                 // nothing reports it -- so this is a log line and a flag on the
                 // result, never a reason to stop.
-                SweepLog.SweepLockWasAbandoned(_logger, LockScopes.Sweep);
+                SweepLog.SweepLockWasAbandoned(_logger, gate);
             }
 
             try

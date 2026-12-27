@@ -128,6 +128,13 @@ more* link to its detail; nothing else depends on it.
   run in which a test put its own task there took longer. Only the tests ask again. In an install a
   start from the Start Menu still registers a task that is missing.
 
+- ✅ **Two tests no longer fail because the computer is busy or because another BrowserAI runs.**
+  Claude Code waits 3 seconds for BrowserAI's first answer and then goes on at the older revision of
+  the protocol, and in one full run both happened within a millisecond. The test accepts that now,
+  but only when the same client took the same answer on its other connection. The test that a
+  sweep goes on after an earlier one died holding the lock uses a lock of its own, because any
+  BrowserAI on the computer could take the shared one first.
+
 - ✅ **A gate sees a line about BrowserAI left in DeepSeek Harness's own settings, or taken away.**
   The snapshot either side of every gate run reads the lines that name BrowserAI in
   `~/.dsh/cordis.patch.yml` and in the desktop profile's file of the same name, and nothing else

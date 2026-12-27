@@ -2562,6 +2562,13 @@ there.** The 3 s were measured 2026-12-26 with a stand-in that answered nothing 
 answered 3.7 s after its start was sent `initialize` 283 ms after the first request reached it.
 At 40 s the client gave the server up at its limit of 30 s for a connection.
 
+**The answer and the client's limit can cross**, met 2026-12-27 in a full run of the suite at the
+same client version: the answer to `server/discover` passed the shim 2.712 s after the request and
+the client's `initialize` 1 ms after the answer, and that connection went on at `2025-11-25` while
+the next one of the same client took the same answer and stayed at `2026-07-28`. The client counts
+from before the server's process is up, so a time read at the server's end is shorter than what it
+waited. To see it again, read `*.wire.jsonl` of an arm of `ClientReconnectTests` in the run's scratch.
+
 ### A server that went away and came back
 
 At `2026-07-28` Claude Code starts the server again as it does at `2025-11-25`: a new
