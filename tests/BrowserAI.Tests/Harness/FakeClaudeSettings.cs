@@ -13,7 +13,8 @@ namespace BrowserAI.Tests.Harness;
 /// <para>
 /// <b>Read from RegisterAI's contract and engine at 693f41c</b>, reduced to the server
 /// <c>browserai</c>: the sentences are RegisterAI's own, with a path of this fake's, <i>those of
-/// bdc7ac5 since 2026-12-26</i>, which wrote each for the person who reads it. A deny rule covering the server wins over an ask rule, that over an allow
+/// bdc7ac5 since 2026-12-26</i>, which wrote each for the person who reads it, read again at 6b827f6 on
+/// 2026-12-27. A deny rule covering the server wins over an ask rule, that over an allow
 /// rule, and RegisterAI reports the one word that wins. A register writes the allow rule where
 /// nothing is said, over any word with <c>--tool-approval approve</c>, which also takes out an
 /// ask rule of BrowserAI's own name, and takes every allow rule for the server out with
@@ -99,16 +100,15 @@ internal sealed class FakeClaudeSettings
         return (written, taken && failed is null ? null : NotTaken(failed, written), failed is not null || Unreadable is not null);
     }
 
-    /// <summary>What an unregister does to the file: the rule goes, or the answer says why it stayed.</summary>
+    /// <summary>
+    /// What an unregister does to the file, with an entry before it and without one: the rule goes, a
+    /// person's own of the same name included, or the answer says why it may still be there. A file
+    /// that cannot be read is said whether the rule is in it or not, as RegisterAI cannot tell.
+    /// </summary>
     /// <returns>Why, or <see langword="null"/>.</returns>
     public string? Unregister()
     {
-        if (!Allows)
-        {
-            return null;
-        }
-
-        if ((Unreadable ?? WriteProblem) is { } problem)
+        if ((Unreadable ?? (Allows ? WriteProblem : null)) is { } problem)
         {
             return $"RegisterAI could not make sure that the approval {Rule} is out of '{File}': {problem}. While it is there, Claude Code runs the tools of a server named 'browserai' without asking.";
         }

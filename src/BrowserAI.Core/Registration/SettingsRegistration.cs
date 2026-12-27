@@ -48,7 +48,11 @@ internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset A
 /// <c>unregister</c> for those that differed.</i>
 /// </para>
 /// <para>
-/// ⚠️ <b>Nothing is remembered from one start to the next, since the same day.</b> <i>Previously
+/// ⚠️ <b>One thing is remembered from one start to the next, since 2026-12-27: that BrowserAI still
+/// has to be taken out of an app a person switched off</b>
+/// (<see cref="RegistrationSettings.ToTakeOut"/>), which no app's own settings can say. <i>Corrected
+/// that day (previously "Nothing is remembered from one start to the next, since the same day").</i>
+/// An approval an app did not keep is not remembered since 2026-12-26. <i>Previously
 /// the record held an approval an app had not kept, by that app's executable, and a start did not
 /// ask for it again until something changed (<c>approvalNotKept</c>)</i>, because asking cost a
 /// start of that app each time. RegisterAI 1.0.0 answers such a run without writing: 0.9 s where a
@@ -60,7 +64,7 @@ internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset A
 /// <b>A start that changed nothing says nothing</b>, by RegisterAI's own rule
 /// (<see cref="McpRegistrar.ChangedNothing"/>): one line in the log, no record, and nothing on the
 /// page that a reading of each app does not show as well. Everything else is in the record, in the
-/// log and on the page.
+/// log and on the page, a removal that was finished included.
 /// </para>
 /// <para>
 /// <b>Never <c>--replace</c></b>: a register over an entry of ours that names this server keeps
@@ -174,6 +178,8 @@ internal static class SettingsRegistration
                 return NotFollowed(intent, at, pass.Problem!);
             }
 
+            await SettleAsync(dataRoot, pass, logger).ConfigureAwait(false);
+
             if (pass.ChangedNothing)
             {
                 if (pass.FoundNoApp)
@@ -198,6 +204,44 @@ internal static class SettingsRegistration
         {
             RegistrationLog.PassFailed(logger, failure);
             return NotFollowed(intent, at, $"Following the settings failed: {failure.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Writes into the settings which apps BrowserAI still has to be taken out of, where a pass has
+    /// changed that (<see cref="RegistrationSettings.ToTakeOut"/>).
+    /// </summary>
+    /// <param name="dataRoot">The data root, where the settings are.</param>
+    /// <param name="pass">The pass.</param>
+    /// <param name="logger">Where a failure is said.</param>
+    /// <returns>The write. Never throws: the file then still names the app, and the next start takes BrowserAI out of it once more.</returns>
+    /// <remarks>
+    /// <b>The file is read again first</b>, so that what is written is the settings as they stand and
+    /// this one thing. Every change on the page takes the gate and the lock this pass holds
+    /// (<see cref="SettingsFollower"/>), so nothing changes them in between but a hook that did not
+    /// wait any longer.
+    /// </remarks>
+    internal static async Task SettleAsync(string dataRoot, RegistrationPass pass, ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(pass);
+
+        if (pass.Removals is not { Count: > 0 } removals)
+        {
+            return;
+        }
+
+        var file = RegistrationSettingsFile.In(dataRoot);
+
+        try
+        {
+            if ((await file.ReadAsync().ConfigureAwait(false)).Settings is { } settings && settings.After(removals) is var after && !after.Equals(settings))
+            {
+                await file.WriteAsync(after).ConfigureAwait(false);
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            RegistrationLog.NotSettled(logger, file.Where, failure);
         }
     }
 

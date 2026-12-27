@@ -3,6 +3,7 @@
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BrowserAI.App;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
@@ -137,7 +138,8 @@ internal sealed class RegisterAiTests
         {
             tool.Register("claude-code", theirs);
 
-            var refused = await TestApps.ApplyAsync(TestApps.ClaudeCode, intent, image, tool, logger);
+            // An uninstall names no app: a run that names one takes BrowserAI out of an app a person switched off.
+            var refused = (await McpRegistrar.ApplyAsync(apps: null, intent, image, tool, logger)).For(TestApps.ClaudeCode);
 
             await Assert.That(refused.Status).IsEqualTo(RegistrationStatus.Refused);
             await Assert.That(refused.Detail).Contains("Another BrowserAI is registered with Claude Code at");
@@ -325,6 +327,114 @@ internal sealed class RegisterAiTests
         }
 
         await Assert.That(said.Count).IsEqualTo(7);
+    }
+
+    /// <summary>
+    /// RegisterAI's line to run by hand is offered only where it does what was asked and no more:
+    /// the one that adds where the app has no entry after the change that failed, and the one that
+    /// removes where one of ours is there or may be. Nothing is said of the entry that is not so.
+    /// </summary>
+    /// <param name="intent">What was asked.</param>
+    /// <param name="state">What the app reads after the change that failed.</param>
+    /// <param name="line">The line that is offered, or <see langword="null"/> for none.</param>
+    /// <param name="says">What is said of the entry, or <see langword="null"/> for nothing.</param>
+    /// <remarks>
+    /// <b>Added 2026-12-27, for RegisterAI's own guide</b>: it gives the line with every change,
+    /// whatever it found, and over an entry that is there the one that adds writes another, so what a
+    /// person set in the old one is lost. Red against the registrar that passed the line on with every
+    /// change that failed, in the three rows with no line, and against the sentences that said that
+    /// the entry is missing where it stands and that the app may still point here where it is gone.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments("Install", "absent", "claude mcp add browserai", "what is missing is Claude Code's pointer at it")]
+    [Arguments("Install", "ours", null, null)]
+    [Arguments("Install", "ours-stale", null, null)]
+    [Arguments("Install", "unreadable", null, null)]
+    [Arguments("Uninstall", "ours", "claude mcp remove browserai", "Claude Code may still point at BrowserAI.")]
+    [Arguments("Uninstall", "ours-stale", "claude mcp remove browserai", "Claude Code may still point at BrowserAI.")]
+    [Arguments("Uninstall", "unreadable", "claude mcp remove browserai", "Claude Code may still point at BrowserAI.")]
+    [Arguments("Uninstall", "absent", null, "There is no entry named 'browserai' there now.")]
+    public async Task TheLineToRunByHandIsOfferedOnlyWhereItDoesWhatWasAskedAndNoMore(string intent, string state, string? line, string? says)
+    {
+        using var install = await ScratchDirectory.CreateAsync("registerai-manual-state");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var (logger, log) = Capture();
+        var asked = Enum.Parse<RegistrationIntent>(intent);
+        var tool = new FakeRegisterAi { Failing = { "claude-code" }, LosingTheEntry = { "claude-code" } };
+
+        tool.Register("claude-code", InstalledLayout.ServerIn(install.Path));
+
+        // The answer to a change that failed, with what the app reads afterwards as this row has it.
+        var answered = await tool.RunAsync(McpRegistrar.Arguments(asked is RegistrationIntent.Uninstall ? "unregister" : "register", apps: null, install.Path, replace: true, InstalledLayout.ServerIn(install.Path)), McpRegistrar.ToolBudget);
+        var document = JsonNode.Parse(answered.Output)!;
+        var result = document["results"]![0]!;
+
+        await Assert.That(result["action"]!.GetValue<string>()).IsEqualTo("failed");
+        await Assert.That(result["manual"]).IsNotNull();
+        result["after"]!["state"] = state;
+
+        var pass = await McpRegistrar.ApplyAsync(apps: null, asked, image, new FakeRegisterAi { Answer = answered with { Output = document.ToJsonString() } }, logger);
+        var report = pass.For(TestApps.ClaudeCode);
+
+        await Assert.That(report.Status).IsEqualTo(RegistrationStatus.Failed);
+        await Assert.That(report.IsWhatWasAskedFor).IsFalse();
+
+        // The report, its whole text, the log and the record, all four.
+        using var record = JsonDocument.Parse(RegistrationRecord.ToUtf8(pass.Clients, pass.Problem, asked, "9.9.9", DateTimeOffset.UnixEpoch));
+        var written = record.RootElement.GetProperty("clients")[0].GetProperty("manual").GetString();
+        var logged = string.Join(Environment.NewLine, log.Records.Select(static entry => entry.Message));
+
+        foreach (var (where, text) in new[] { ("the report", report.Manual), ("the record", written), ("the text", report.Detail), ("the log", logged) })
+        {
+            if (line is null)
+            {
+                await Assert.That(text ?? string.Empty).DoesNotContain("claude mcp").Because(where);
+                await Assert.That(text ?? string.Empty).DoesNotContain("by hand").Because(where);
+            }
+            else
+            {
+                await Assert.That(text ?? string.Empty).Contains(line).Because(where);
+            }
+        }
+
+        foreach (var sentence in new[] { "what is missing is Claude Code's pointer at it", "Claude Code may still point at BrowserAI.", "There is no entry named 'browserai' there now." })
+        {
+            await Assert.That(report.Detail.Contains(sentence, StringComparison.Ordinal)).IsEqualTo(sentence == says).Because($"{sentence} in: {report.Detail}");
+            await Assert.That(logged.Contains(sentence, StringComparison.Ordinal)).IsEqualTo(sentence == says).Because($"{sentence} in the log: {logged}");
+        }
+    }
+
+    /// <summary>
+    /// The record holds RegisterAI's reason once: an advice whose text the error carries already is
+    /// left out of it, and every other stays, the one about when the change is seen included.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-27, from RegisterAI's own guide</b>: a setting that could not be written is in
+    /// both, in the same words. Red against the record that wrote every advice.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheRecordHoldsRegisterAisReasonOnce()
+    {
+        using var install = await ScratchDirectory.CreateAsync("registerai-record-once");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var (logger, _) = Capture();
+        var tool = new FakeRegisterAi { NotKeeping = { "codex" }, Advises = { ["codex"] = [("said-by-a-later-one", "Something else about Codex.")] } };
+        var pass = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, tool, logger);
+        var report = pass.For(TestApps.Codex);
+
+        await Assert.That(report.Error).IsNotNull();
+        await Assert.That(string.Join(' ', report.Advice!.Select(static item => item.Code))).IsEqualTo($"{AdviceCodes.RestartSession} {AdviceCodes.SettingsNotSet} said-by-a-later-one");
+
+        using var record = JsonDocument.Parse(RegistrationRecord.ToUtf8(pass.Clients, pass.Problem, RegistrationIntent.Install, "9.9.9", DateTimeOffset.UnixEpoch));
+        var written = record.RootElement.GetProperty("clients").EnumerateArray().Single(static client => client.GetProperty("key").GetString() is "codex");
+
+        await Assert.That(written.GetProperty("error").GetString()).IsEqualTo(report.Error);
+        await Assert.That(string.Join(' ', written.GetProperty("advice").EnumerateArray().Select(static item => item.GetProperty("code").GetString()))).IsEqualTo($"{AdviceCodes.RestartSession} said-by-a-later-one");
+        await Assert.That(report.Detail.Split(report.Error!).Length - 1).IsEqualTo(1);
     }
 
     /// <summary>

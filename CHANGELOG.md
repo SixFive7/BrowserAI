@@ -395,12 +395,14 @@ more* link to its detail; nothing else depends on it.
   that is on your PC, today those two and DeepSeek Harness, and an app a later RegisterAI learns
   needs no change in BrowserAI. The page is called *Your AI apps* and has a card for each of
   them, with what RegisterAI says of it on the card itself: why a change failed, the command that
-  makes it by hand where the app has one, and anything you should know. What RegisterAI says there
-  BrowserAI does not repeat in words of its own, and the page says what RegisterAI is. When BrowserAI could not
-  set itself up in an app, the home page says so too, with the way to that card. When RegisterAI
-  gives no answer the page says so once and shows no card. Switch an app off there and BrowserAI
-  asks RegisterAI to leave that one out, then takes its own entry out of it. What kept that from
-  happening stands on the app's card, and the next start tries again.
+  makes it by hand, where the app has one and it would not write over an entry that is there, and
+  anything you should know. What RegisterAI says there BrowserAI does not repeat in words of its
+  own, and the page says what RegisterAI is. When BrowserAI could not set itself up in an app, the
+  home page says so too, with the way to that card. When RegisterAI gives no answer the page says
+  so once and shows no card. Switch an app off there and BrowserAI asks RegisterAI to leave that
+  one out, then takes its own entry out of it, and the approval of its tools with it, also where
+  only the approval was left. What kept that from happening stands on the app's card, and each
+  start tries again until it is done.
 
   BrowserAI also knows DeepSeek Harness when it connects. The pages and the messages an agent
   reads call it by that name, where they would have shown the name and version of a part inside

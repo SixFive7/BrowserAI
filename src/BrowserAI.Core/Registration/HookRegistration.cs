@@ -411,6 +411,7 @@ internal static class HookRegistration
                     var budget = RegistrationBudget.ForInstallAfter(held?.Waited ?? TimeSpan.Zero);
 
                     pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
+                    await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger).ConfigureAwait(false);
 
                     if (pass.FoundNoApp)
                     {

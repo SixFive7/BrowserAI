@@ -215,7 +215,9 @@ internal static class SetupContent
 
     /// <summary>
     /// Whether an app is as BrowserAI's settings ask, by what was read last: what a pass before that
-    /// reading could not do is then no longer so, and is not said any more.
+    /// reading could not do is then no longer so, and is not said any more. An app without an entry that
+    /// BrowserAI still has to be taken out of is not (<see cref="RegistrationSettings.ToTakeOut"/>): what
+    /// a reading finds says nothing of an approval left behind, so why stands until a start has made it so.
     /// </summary>
     /// <param name="client">The app's state.</param>
     /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
@@ -227,7 +229,19 @@ internal static class SetupContent
         && client.UserScope.Unreadable is null
         && (settings.IsSetUpIn(client.Client.Key)
             ? client.UserScope.Ownership is RegistrationOwnership.OursAndPresent && settings.ApprovalIsAsAsked(client.UserScope.ToolApproval)
-            : client.UserScope.Ownership is RegistrationOwnership.Absent or RegistrationOwnership.Foreign);
+            : client.UserScope.Ownership is RegistrationOwnership.Foreign
+                || (client.UserScope.Ownership is RegistrationOwnership.Absent && !settings.ToTakeOut.Contains(client.Client.Key)));
+
+    /// <summary>
+    /// Whether RegisterAI's line for a change that failed still does what was asked and no more, by what
+    /// was read last: the line that adds is for an app without an entry, and the one that removes for
+    /// an entry of ours, or one that may be. Added 2026-12-27.
+    /// </summary>
+    private static bool LineFits(ClientState client, RegistrationSettings? settings) =>
+        settings is not null
+        && (settings.IsSetUpIn(client.Client.Key)
+            ? client.UserScope is { Unreadable: null, Ownership: RegistrationOwnership.Absent }
+            : client.UserScope.Unreadable is not null || client.UserScope.Ownership is RegistrationOwnership.OursAndPresent or RegistrationOwnership.OursAndStale);
 
     /// <summary>What RegisterAI's own words on an app's card say already, so that the card does not say it in ours beside them.</summary>
     /// <param name="Unread">That what the app has could not be read, and why.</param>
@@ -327,7 +341,7 @@ internal static class SetupContent
             }
         }
 
-        if (stands && report.Manual is { Length: > 0 } manual)
+        if (stands && report.Manual is { Length: > 0 } manual && LineFits(client, settings))
         {
             lines.Add(("info", "To make that change by hand, run:", manual));
         }

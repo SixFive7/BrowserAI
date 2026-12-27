@@ -52,6 +52,29 @@ internal sealed record RegistrationSettings
     /// <summary>The apps a person switched, by RegisterAI's id; an app not named is set up.</summary>
     public ImmutableDictionary<string, bool> SetUpIn { get; init; } = ImmutableDictionary<string, bool>.Empty.WithComparers(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The apps a person switched off that BrowserAI still has to be taken out of, by id: from the
+    /// moment of the switch until RegisterAI has answered that nothing of ours is left there.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-27, the one thing a start remembers.</b> What an app's own settings read says
+    /// whether an entry of ours is there, and not whether an approval is: Claude Code's is a rule in
+    /// another file, which can outlive the entry, and which RegisterAI takes out in an
+    /// <c>unregister</c> that finds no entry as well. So each switch that goes off gets one, whatever
+    /// is read, and a removal that RegisterAI answered with exit code 6 is made again at the next
+    /// start. <b>Never at every start</b>: RegisterAI also takes out the same rule where a person
+    /// wrote it themselves.
+    /// </para>
+    /// <para>
+    /// <b>Kept with the switch it belongs to, and not in the record of a pass</b>, the build's choice,
+    /// for the maintainer's review: it is written in the same write as the switch, so a pass that a
+    /// stop, a time limit, a crash or a RegisterAI without an answer kept from running leaves it
+    /// standing, and <see cref="RegistrationRecord"/> stays a file nothing reads back.
+    /// </para>
+    /// </remarks>
+    public ImmutableSortedSet<string> ToTakeOut { get; init; } = ImmutableSortedSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+
     /// <summary>The approval switch.</summary>
     public ToolsWithoutAsking ToolsWithoutAsking { get; init; } = ToolsWithoutAsking.NeverUsed;
 
@@ -83,7 +106,7 @@ internal sealed record RegistrationSettings
         return !SetUpIn.TryGetValue(key, out var on) || on;
     }
 
-    /// <summary>These settings with one app switched.</summary>
+    /// <summary>These settings with one app switched. One that goes off is to be taken out of (<see cref="ToTakeOut"/>), and one that was off already is not again.</summary>
     /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
     /// <param name="on">Whether BrowserAI is to be set up in it.</param>
     /// <returns>The new settings.</returns>
@@ -91,7 +114,26 @@ internal sealed record RegistrationSettings
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
 
-        return this with { SetUpIn = SetUpIn.SetItem(key, on) };
+        return this with
+        {
+            SetUpIn = SetUpIn.SetItem(key, on),
+            ToTakeOut = on ? ToTakeOut.Remove(key) : IsSetUpIn(key) ? ToTakeOut.Add(key) : ToTakeOut,
+        };
+    }
+
+    /// <summary>These settings after a pass that took BrowserAI out of apps, or could not.</summary>
+    /// <param name="removals">Per app that was answered about, by id: whether BrowserAI still has to be taken out of it.</param>
+    /// <returns>The new settings. An app that is switched on is never in <see cref="ToTakeOut"/>.</returns>
+    public RegistrationSettings After(IReadOnlyDictionary<string, bool> removals)
+    {
+        ArgumentNullException.ThrowIfNull(removals);
+
+        return this with
+        {
+            ToTakeOut = ToTakeOut
+                .Except(removals.Where(static app => !app.Value).Select(static app => app.Key))
+                .Union(removals.Where(app => app.Value && !IsSetUpIn(app.Key)).Select(static app => app.Key)),
+        };
     }
 
     /// <summary>
@@ -123,6 +165,7 @@ internal sealed record RegistrationSettings
     public bool Equals(RegistrationSettings? other) =>
         other is not null
         && ToolsWithoutAsking == other.ToolsWithoutAsking
+        && ToTakeOut.SetEquals(other.ToTakeOut)
         && SetUpIn.Count == other.SetUpIn.Count
         && SetUpIn.All(pair => other.SetUpIn.TryGetValue(pair.Key, out var on) && on == pair.Value);
 
@@ -271,7 +314,8 @@ internal sealed class RegistrationSettingsFile(string path)
     /// <remarks>
     /// <b>The approval is written only once a person used it</b>, so a file holds
     /// <c>toolsWithoutAsking</c> only after a person switched it, and never used stays
-    /// a state of its own across a write of the clients' switches.
+    /// a state of its own across a write of the clients' switches. <c>toTakeOut</c>, since
+    /// 2026-12-27, is there only while an app is in it.
     /// </remarks>
     public static byte[] ToUtf8(RegistrationSettings settings)
     {
@@ -297,6 +341,18 @@ internal sealed class RegistrationSettingsFile(string path)
             if (settings.ToolsWithoutAsking is not ToolsWithoutAsking.NeverUsed)
             {
                 writer.WriteString("toolsWithoutAsking", WordOf(settings.ToolsWithoutAsking));
+            }
+
+            if (!settings.ToTakeOut.IsEmpty)
+            {
+                writer.WriteStartArray("toTakeOut");
+
+                foreach (var key in settings.ToTakeOut)
+                {
+                    writer.WriteStringValue(key);
+                }
+
+                writer.WriteEndArray();
             }
 
             writer.WriteEndObject();
@@ -387,7 +443,13 @@ internal sealed class RegistrationSettingsFile(string path)
                 }
             }
 
-            return new RegistrationSettingsReading(new RegistrationSettings { SetUpIn = setUpIn, ToolsWithoutAsking = approval }, null);
+            // Not a choice of the person's, so what cannot be read of it is nothing remembered, and no reason to follow nothing.
+            var settings = new RegistrationSettings { SetUpIn = setUpIn, ToolsWithoutAsking = approval };
+            var toTakeOut = root.TryGetProperty("toTakeOut", out var apps) && apps.ValueKind is JsonValueKind.Array
+                ? apps.EnumerateArray().Where(static app => app.ValueKind is JsonValueKind.String).Select(static app => app.GetString()!).Where(app => app.Length > 0 && !settings.IsSetUpIn(app))
+                : [];
+
+            return new RegistrationSettingsReading(settings with { ToTakeOut = settings.ToTakeOut.Union(toTakeOut) }, null);
         }
     }
 

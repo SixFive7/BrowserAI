@@ -42,6 +42,8 @@ namespace BrowserAI.Registration;
 /// since 2026-12-21: an approval a client did not keep.</b>", so that a start did not ask an app
 /// again for what it had not kept)</i>: RegisterAI 1.0.0 answers a start that has nothing to
 /// write without writing, so there is nothing to remember (<see cref="SettingsRegistration"/>).
+/// <i>Added 2026-12-27</i>: the one thing a start does remember, a removal that is still to be made,
+/// is kept with the switch it belongs to (<see cref="RegistrationSettings.ToTakeOut"/>), and not here.
 /// </para>
 /// </remarks>
 internal static class RegistrationRecord
@@ -69,7 +71,9 @@ internal static class RegistrationRecord
     /// and, where a change failed, <c>manual</c>; the top level carries <c>problem</c>, for a pass
     /// that could say nothing about any app, whose <c>clients</c> is then empty.
     /// <c>approvalNotKept</c> is gone, and so is each client's <c>scope</c>, which was always the
-    /// user's.
+    /// user's. <i>Since 2026-12-27, in the same schema</i>, an <c>advice</c> whose text the
+    /// <c>error</c> holds already is left out, and <c>manual</c> stands only where the line does what
+    /// was asked and no more.
     /// </para>
     /// </remarks>
     public const int CurrentSchemaVersion = 4;
@@ -159,7 +163,7 @@ internal static class RegistrationRecord
                 writer.WritePropertyName("advice");
                 writer.WriteStartArray();
 
-                foreach (var advice in pass.Report.Advice ?? [])
+                foreach (var advice in pass.Report.AdviceBesideTheError)
                 {
                     writer.WriteStartObject();
                     writer.WriteString("code", advice.Code);

@@ -109,18 +109,22 @@ internal sealed class FakeRegisterAiTests
     }
 
     /// <summary>
-    /// What RegisterAI refuses as a usage error the stand-in refuses with the same exit code and in
-    /// the same words, and the stand-in's <c>describe</c> names the apps the way RegisterAI's does.
+    /// What RegisterAI refuses as a usage error the stand-in refuses too, with the same exit code, no
+    /// result and a sentence of its own, and the stand-in's <c>describe</c> names the apps the way
+    /// RegisterAI's does.
     /// </summary>
     /// <remarks>
     /// <b>Added 2026-12-27, for the maintainer's 16 b</b>: an id RegisterAI does not know, passed to
     /// the option that leaves an app out, ends the whole call, so BrowserAI asks which it knows
     /// first; a stand-in that let such an id through would keep a pass that never asks green. The
-    /// real one is asked in the run and changes nothing: a usage error starts no app.
+    /// real one is asked in the run and changes nothing: a usage error starts no app. <i>Corrected
+    /// the same day (previously <c>WhatRegisterAiRefusesAsAUsageErrorTheStandInRefusesInTheSameWords</c>,
+    /// which compared the sentences)</i>: RegisterAI may word a refusal otherwise in any version, and
+    /// BrowserAI reads the code.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task WhatRegisterAiRefusesAsAUsageErrorTheStandInRefusesInTheSameWords()
+    public async Task WhatRegisterAiRefusesAsAUsageErrorTheStandInRefusesToo()
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
@@ -152,7 +156,12 @@ internal sealed class FakeRegisterAiTests
 
             await Assert.That(theirs.ExitCode).IsEqualTo(2).Because(what);
             await Assert.That(ours.ExitCode).IsEqualTo(theirs.ExitCode).Because(what);
-            await Assert.That(stood.RootElement.GetProperty("error").GetString()).IsEqualTo(refused.RootElement.GetProperty("error").GetString()).Because(what);
+
+            foreach (var document in new[] { refused, stood })
+            {
+                await Assert.That(document.RootElement.GetProperty("results").GetArrayLength()).IsEqualTo(0).Because(what);
+                await Assert.That(document.RootElement.GetProperty("error").GetString()).IsNotNullOrWhiteSpace().Because(what);
+            }
         }
 
         using var published = JsonDocument.Parse((await real.RunAsync(["describe"], McpRegistrar.ToolBudget)).Output);
@@ -242,6 +251,9 @@ internal sealed class FakeRegisterAiTests
         yield return ("no app at all", () => with(new FakeRegisterAi(), tool => tool.Missing.UnionWith(Ids)));
         yield return ("entries of ours and no app", () => with(registered(server), tool => tool.Missing.UnionWith(Ids)));
         yield return ("writes that fail", () => with(new FakeRegisterAi(), tool => tool.Failing.UnionWith(Ids)));
+        yield return ("removals that fail and take the entry out all the same", () => with(registered(server), tool => with(tool, failing => failing.Failing.UnionWith(Ids)).LosingTheEntry.UnionWith(Ids)));
+        yield return ("an approval without an entry", () => with(new FakeRegisterAi(), tool => tool.Claude.Allows = true));
+        yield return ("a settings file that cannot be read and no entry", () => with(new FakeRegisterAi(), tool => tool.Claude.Unreadable = "it is not strict JSON"));
         yield return ("approvals that are not kept", () => with(registered(server), tool => tool.NotKeeping.UnionWith(Ids)));
         yield return ("approvals that are not read back", () => with(registered(server), tool => tool.ReadBackSpent.UnionWith(Ids)));
         yield return ("a status with something wrong", () => with(registered(server), tool => tool.StatusErrors["codex"] = "Its settings could not all be read."));

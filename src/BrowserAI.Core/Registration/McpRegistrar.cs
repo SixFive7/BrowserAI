@@ -124,7 +124,7 @@ internal enum RegistrationStatus
 /// change that was made, where its approval was not. An app that was not found has none, because
 /// that is no problem as long as another app was. Added 2026-12-26.
 /// </param>
-/// <param name="Manual">RegisterAI's line that makes a change that failed by hand, or <see langword="null"/>: nothing failed, or the app has no command for it. Added 2026-12-26.</param>
+/// <param name="Manual">RegisterAI's line that makes a change that failed by hand, or <see langword="null"/>: nothing failed, the app has no command for it, or the line would do more than was asked, or nothing. Added 2026-12-26.</param>
 internal sealed record RegistrationReport(
     RegistrationStatus Status,
     string Detail,
@@ -153,7 +153,14 @@ internal sealed record RegistrationReport(
     /// <see cref="Error"/> says already. Added 2026-12-26, for RegisterAI 1.0.0.
     /// </summary>
     public IEnumerable<ToolAdvice> AdviceToShow =>
-        (Advice ?? []).Where(item => item.Code is not AdviceCodes.RestartSession && item.Text.Length > 0 && Error?.Contains(item.Text, StringComparison.Ordinal) is not true);
+        AdviceBesideTheError.Where(static item => item.Code is not AdviceCodes.RestartSession && item.Text.Length > 0);
+
+    /// <summary>
+    /// What RegisterAI advised that <see cref="Error"/> does not say already: a setting that failed is
+    /// in both, in the same words. What the record holds. Added 2026-12-27.
+    /// </summary>
+    public IEnumerable<ToolAdvice> AdviceBesideTheError =>
+        (Advice ?? []).Where(item => item.Text.Length is 0 || Error?.Contains(item.Text, StringComparison.Ordinal) is not true);
 
     /// <summary>
     /// Whether the app sees the change only in a conversation started after it, as RegisterAI
@@ -175,17 +182,19 @@ internal sealed record RegistrationReport(
 /// <c>none</c> left <c>ours-stale</c>.
 /// </param>
 /// <param name="Stopped">Whether nothing was changed because the caller said stop, which <paramref name="Problem"/> then words.</param>
-/// <param name="StillIn">
-/// The apps a register was told to leave out and whose entry may still be ours, by id, or
-/// <see langword="null"/>: RegisterAI read it as <c>ours</c>, <c>ours-stale</c> or <c>unreadable</c>,
-/// and a register never removes one. Added 2026-12-27.
+/// <param name="Removals">
+/// Per app a register was told to leave out, by id, whether an <c>unregister</c> is still to be made
+/// there, or <see langword="null"/> where the pass says nothing of it: one is where RegisterAI read
+/// an entry of ours or could not read, and where the switch has just gone off or the last one was
+/// not finished (<see cref="RegistrationSettings.ToTakeOut"/>), unless another program's entry is
+/// there. Added 2026-12-27.
 /// </param>
 /// <remarks>
 /// ⚠️ <b>An empty list is not a success.</b> BrowserAI knows no app by itself since 2026-12-26, so a
 /// RegisterAI that gave no answer leaves nothing to report per app, and <paramref name="Problem"/>
 /// is the only thing that tells such a pass from one in which everything is well.
 /// </remarks>
-internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Clients, string? Problem, bool ChangedNothing, bool Stopped = false, IReadOnlyList<string>? StillIn = null)
+internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Clients, string? Problem, bool ChangedNothing, bool Stopped = false, IReadOnlyDictionary<string, bool>? Removals = null)
 {
     /// <summary>Whether every app is as asked, and every app was answered about.</summary>
     public bool IsWhatWasAskedFor => IsAsAsked(Clients, Problem);
@@ -439,6 +448,11 @@ internal static class McpRegistrar
     /// for none; never beside <paramref name="apps"/>. An unregister never carries it: RegisterAI
     /// refuses the option there. Added 2026-12-27.
     /// </param>
+    /// <param name="toTakeOut">
+    /// Of those left out, the ones an <c>unregister</c> is to be made in whatever is read there
+    /// (<see cref="RegistrationSettings.ToTakeOut"/>), or <see langword="null"/> for none. RegisterAI
+    /// is not told. Added 2026-12-27.
+    /// </param>
     /// <returns>What the run concluded. Never <see langword="null"/>, never throws.</returns>
     public static async Task<RegistrationPass> ApplyAsync(
         IReadOnlyList<string>? apps,
@@ -450,7 +464,8 @@ internal static class McpRegistrar
         IReadOnlyList<string>? commandArguments = null,
         RegistrationBudget? budget = null,
         string? toolApproval = null,
-        IReadOnlyList<string>? leftOut = null)
+        IReadOnlyList<string>? leftOut = null,
+        IReadOnlySet<string>? toTakeOut = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(logger);
@@ -493,11 +508,14 @@ internal static class McpRegistrar
 
             var quiet = ChangedNothing(document);
 
+            // An unregister that names its apps is for apps a person switched off: an uninstall names none.
+            var switchedOff = removing && apps is not null;
+
             return new RegistrationPass(
-                [.. document.Results.Select(result => new ClientRegistration(result.App.Key, result.App.DisplayName, ReportOn(result, removing, target.Command, quiet ? NullLogger.Instance : logger)))],
+                [.. document.Results.Select(result => new ClientRegistration(result.App.Key, result.App.DisplayName, ReportOn(result, removing, switchedOff, isToTakeOut(result), target.Command, quiet && !switchedOff ? NullLogger.Instance : logger)))],
                 Problem: null,
                 quiet,
-                StillIn: [.. document.Results.Where(static result => result.Action is LeftOutAction && result.After.State is "ours" or "ours-stale" or "unreadable").Select(static result => result.App.Key)]);
+                Removals: removing ? null : document.Results.Where(static result => result.Action is LeftOutAction).ToDictionary(static result => result.App.Key, isToTakeOut, StringComparer.Ordinal));
         }
 #pragma warning disable CA1031 // The hook boundary. A registration failure is a log line, a record on disk and an install that still succeeds, never an exception into the installer.
         catch (Exception failure)
@@ -507,6 +525,12 @@ internal static class McpRegistrar
 
             return RegistrationPass.NotDone(NotDone($"The registration pass failed: {failure.Message.TrimEnd('.')}.", removing));
         }
+
+        // RegisterAI refuses another program's entry and writes nothing beside it, an approval included.
+        bool isToTakeOut(ToolResult result) =>
+            result.Action is LeftOutAction
+            && (result.After.State is "ours" or "ours-stale" or "unreadable"
+                || (result.After.State is not "foreign" && toTakeOut?.Contains(result.App.Key) is true));
     }
 
     /// <summary>The command line one run is given.</summary>
@@ -580,9 +604,13 @@ internal static class McpRegistrar
     /// <param name="document">What it answered.</param>
     /// <returns>Whether it did.</returns>
     /// <remarks>
-    /// Its words: <i>"show nothing when the exit code is 0 or 5, every action is none,
-    /// excepted or harness-not-found, and no entry with the action none is ours-stale"</i>.
+    /// Its words until 2026-12-27: <i>"show nothing when the exit code is 0 or 5, every action is
+    /// none, excepted or harness-not-found, and no entry with the action none is ours-stale"</i>.
     /// <i>Corrected 2026-12-27 (previously without <c>excepted</c>)</i>, for <c>--except-harness</c>.
+    /// ⚠️ <i>Added the same day by addition</i>: its guide has put it the other way round since its
+    /// review, as what a program is to look for when nothing else is wrong, <c>ours-stale</c> and the
+    /// advice <c>entry-differs</c>. The rule stays as it is here: an entry of ours that a person gave
+    /// other arguments is kept, and the page says so when the app is read.
     /// </remarks>
     internal static bool ChangedNothing(ToolDocument document)
     {
@@ -605,7 +633,7 @@ internal static class McpRegistrar
     /// run was not made. <i>Moved here 2026-12-27 (previously in <see cref="RegistrationRuns"/>, over a
     /// <c>status</c>).</i>
     /// </remarks>
-    private static RegistrationReport LeftOut(ToolResult result, string command)
+    private static RegistrationReport LeftOut(ToolResult result, bool toTakeOut, string command)
     {
         var name = result.App.DisplayName;
 
@@ -617,6 +645,11 @@ internal static class McpRegistrar
         if (result.After.State is "unreadable")
         {
             return new RegistrationReport(RegistrationStatus.Failed, $"BrowserAI is switched off for {name}, and whether it has an entry of its own there is not known.", result.ClientPath, command, Advice: result.Advice);
+        }
+
+        if (toTakeOut)
+        {
+            return new RegistrationReport(RegistrationStatus.Failed, $"BrowserAI is switched off for {name} and has no entry of its own there, and whether an approval of its tools was left there is not known.", result.ClientPath, command, Advice: result.Advice);
         }
 
         if (result.ClientPath is not { Length: > 0 })
@@ -637,7 +670,7 @@ internal static class McpRegistrar
     /// RegisterAI can add a word within its schema: an entry as asked and no error is a change that
     /// was made, and anything else is one that was not.
     /// </remarks>
-    private static RegistrationReport ReportOn(ToolResult result, bool removing, string command, ILogger logger)
+    private static RegistrationReport ReportOn(ToolResult result, bool removing, bool switchedOff, bool toTakeOut, string command, ILogger logger)
     {
         var name = result.App.DisplayName;
         var where = result.Before.Command ?? "<an entry with no local command>";
@@ -670,6 +703,11 @@ internal static class McpRegistrar
 
                 return done(RegistrationStatus.Unregistered, $"Removed '{ServerName}' from {name} for this user.", command);
 
+            case "none" when switchedOff:
+                RegistrationLog.NothingOfOursIn(logger, name, ServerName);
+
+                return done(RegistrationStatus.NothingToUnregister, $"BrowserAI is switched off for {name}, and there was no entry named '{ServerName}' there to remove.", command);
+
             case "none" when removing:
                 RegistrationLog.NothingToUnregister(logger, ServerName, name);
 
@@ -680,8 +718,10 @@ internal static class McpRegistrar
 
                 return done(RegistrationStatus.AlreadyRegistered, $"'{ServerName}' is already registered with {name} at '{where}' and was left exactly as it is.", result.Before.Command);
 
+            // Another program's entry that came between the register and the unregister is no more a refusal to a person than one that was there before.
             case LeftOutAction:
-                return LeftOut(result, command);
+            case "refused-foreign" when switchedOff:
+                return LeftOut(result, toTakeOut, command);
 
             case "refused-foreign":
                 var foreign = Foreign(name, where, removing);
@@ -741,39 +781,67 @@ internal static class McpRegistrar
     /// gives none for an app that has none <i>(previously BrowserAI kept a line per app to add
     /// and to remove)</i>. A removal is given the line that removes the entry, since 2026-10-10, round
     /// 2 of the texts review: following the other one put back what a person had asked to remove.
+    /// ⚠️ <i>Corrected 2026-12-27 (previously wherever RegisterAI gave a line, which it does with
+    /// every change)</i>: only where the line does what was asked and nothing else
+    /// (<see cref="ByHand"/>).
     /// </remarks>
     private static RegistrationReport Failed(ToolResult result, bool removing, string command, ILogger logger)
     {
         var name = result.App.DisplayName;
         var error = result.Error ?? "RegisterAI reported the change as not done.";
         var said = $"{error}{(result.Said is { Length: > 0 } words && !Repeats(error, words) ? $" What {name} printed: {words}" : string.Empty)}";
-        var byHand = result.Manual is { Length: > 0 } line ? $" To do it by hand, run: {line}" : string.Empty;
+        var manual = ByHand(result, removing);
+        var byHand = manual is null ? string.Empty : $" To do it by hand, run: {manual}";
+        var isAbsent = result.After.State is "absent";
 
         if (removing)
         {
-            RegistrationLog.RemovalFailed(logger, name, said, byHand);
+            var left = isAbsent ? $"There is no entry named '{ServerName}' there now." : $"{name} may still point at BrowserAI.";
+
+            RegistrationLog.RemovalFailed(logger, name, said, left, byHand);
 
             return new RegistrationReport(
                 RegistrationStatus.Failed,
-                $"BrowserAI could not unregister itself from {name}. {said} {name} may still point at BrowserAI.{byHand}",
+                $"BrowserAI could not unregister itself from {name}. {said} {left}{byHand}",
                 result.ClientPath,
                 command,
                 Advice: result.Advice,
                 Error: error,
-                Manual: result.Manual);
+                Manual: manual);
         }
 
-        RegistrationLog.Failed(logger, name, said, byHand);
+        var missing = isAbsent ? $"; what is missing is {name}'s pointer at it, and" : ", and";
+
+        RegistrationLog.Failed(logger, name, said, missing, byHand);
 
         return new RegistrationReport(
             RegistrationStatus.Failed,
-            $"BrowserAI could not register itself with {name}. {said} BrowserAI is installed and working; what is missing is {name}'s pointer at it, and BrowserAI's next start tries again.{byHand}",
+            $"BrowserAI could not register itself with {name}. {said} BrowserAI is installed and working{missing} BrowserAI's next start tries again.{byHand}",
             result.ClientPath,
             command,
             Advice: result.Advice,
             Error: error,
-            Manual: result.Manual);
+            Manual: manual);
     }
+
+    /// <summary>RegisterAI's line for a change that failed, where running it does what was asked and no more, or <see langword="null"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-27, from RegisterAI's own guide for installers.</b> The line that adds is for
+    /// an app that has no entry: over one that is there it writes a new one, and what a person set in
+    /// the old, such as the switch that kept it off, is lost. What could not be read may hold one.
+    /// </para>
+    /// <para>
+    /// <b>The line that removes is for an entry of ours, or one that may be</b>: where none is left
+    /// it has nothing to take out, and where the removal uncovered another program's entry of the name
+    /// it would take that one.
+    /// </para>
+    /// </remarks>
+    private static string? ByHand(ToolResult result, bool removing) =>
+        result.Manual is { Length: > 0 } line
+        && (removing ? result.After.State is "ours" or "ours-stale" or "unreadable" : result.After.State is "absent")
+            ? line
+            : null;
 
     /// <summary>Whether RegisterAI's sentence carries everything the app printed already, on one line, which it does up to 300 characters of it since 2026-12-26.</summary>
     private static bool Repeats(string error, string printed) =>
@@ -868,6 +936,26 @@ internal static partial class RegistrationLog
         Message = "There was no '{Server}' registered with {App} to remove. Nothing is wrong: this is what uninstalling a BrowserAI that was already unregistered looks like.")]
     public static partial void NothingToUnregister(ILogger logger, string server, string app);
 
+    /// <summary>A person switched an app off, and there is no entry of ours in it.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="app">The app.</param>
+    /// <param name="server">The name.</param>
+    [LoggerMessage(
+        EventId = 39,
+        Level = LogLevel.Information,
+        Message = "BrowserAI is switched off for {App}, and there was no entry named '{Server}' there to remove.")]
+    public static partial void NothingOfOursIn(ILogger logger, string app, string server);
+
+    /// <summary>What a pass took out, or could not, was not written into the settings.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="path">The settings file.</param>
+    /// <param name="failure">Why.</param>
+    [LoggerMessage(
+        EventId = 40,
+        Level = LogLevel.Warning,
+        Message = "BrowserAI could not write into '{Path}' which apps it still has to be taken out of. The next start looks again in those the file names.")]
+    public static partial void NotSettled(ILogger logger, string path, Exception failure);
+
     /// <summary>One app is not on this machine.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="app">The app.</param>
@@ -895,7 +983,7 @@ internal static partial class RegistrationLog
         Message = "{App} was not found, so there is nothing to remove BrowserAI from there, and nothing was changed.")]
     public static partial void NoClientToRemoveFrom(ILogger logger, string app);
 
-    /// <summary>A removal the app did not do, with the line that removes the entry by hand where there is one.</summary>
+    /// <summary>A removal the app did not do, with the line that removes the entry by hand where that would help.</summary>
     /// <remarks>
     /// <b>Added 2026-10-10, round 2 of the texts review</b>: a removal took
     /// <see cref="Failed"/>, which says what is missing is the app's pointer at
@@ -904,12 +992,13 @@ internal static partial class RegistrationLog
     /// <param name="logger">Where to write.</param>
     /// <param name="app">The app, by its name.</param>
     /// <param name="said">What happened, in its own words where it had any.</param>
+    /// <param name="left">Whether an entry of BrowserAI's is still there, in one sentence.</param>
     /// <param name="byHand">The sentence with RegisterAI's line that removes the entry by hand, with a space before it, or nothing.</param>
     [LoggerMessage(
         EventId = 13,
         Level = LogLevel.Error,
-        Message = "BrowserAI could not unregister itself from {App}. {Said} {App} may still point at BrowserAI.{ByHand}")]
-    public static partial void RemovalFailed(ILogger logger, string app, string said, string byHand);
+        Message = "BrowserAI could not unregister itself from {App}. {Said} {Left}{ByHand}")]
+    public static partial void RemovalFailed(ILogger logger, string app, string said, string left, string byHand);
 
     /// <summary>BrowserAI refused to register the path it was given.</summary>
     /// <param name="logger">Where to write.</param>
@@ -924,6 +1013,7 @@ internal static partial class RegistrationLog
     /// <param name="logger">Where to write.</param>
     /// <param name="app">The app, by its name.</param>
     /// <param name="said">What it did, in its own words where it had any.</param>
+    /// <param name="missing">What leads to the end of the sentence: that the app has no entry, where that is so.</param>
     /// <param name="byHand">The sentence with RegisterAI's line that registers by hand, with a space before it, or nothing.</param>
     /// <remarks>
     /// <i>Corrected 2026-10-10, the texts polish (previously "with the MCP client. {Client}
@@ -933,8 +1023,8 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 7,
         Level = LogLevel.Error,
-        Message = "BrowserAI could not register itself with {App}. {Said} BrowserAI is installed and working; what is missing is {App}'s pointer at it, and BrowserAI's next start tries again.{ByHand}")]
-    public static partial void Failed(ILogger logger, string app, string said, string byHand);
+        Message = "BrowserAI could not register itself with {App}. {Said} BrowserAI is installed and working{Missing} BrowserAI's next start tries again.{ByHand}")]
+    public static partial void Failed(ILogger logger, string app, string said, string missing, string byHand);
 
     /// <summary>The pass threw, which the installer must never see.</summary>
     /// <param name="logger">Where to write.</param>

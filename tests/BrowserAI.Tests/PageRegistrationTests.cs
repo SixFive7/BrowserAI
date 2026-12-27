@@ -297,7 +297,19 @@ internal sealed partial class PageRegistrationTests
 
         await Assert.That(html).IsNotNull();
         await Assert.That(html!).Contains("<summary id=\"d-note-s\">Show details</summary><pre>");
-        await Assert.That(html).Contains(PageContent.Text("codex mcp add browserai"));
+        await Assert.That(html).Contains(PageContent.Text("codex.exe exited 1 while writing the entry"));
+
+        // Its entry still stands, so the line that adds one is not offered: it would write over it.
+        await Assert.That(html).DoesNotContain("mcp add");
+
+        // Where the old entry went before the new one could not be written, the line stands.
+        tool.LosingTheEntry.Add("codex");
+
+        await Assert.That((await rig.ActAsync("""{"action":"register","client":"codex"}""")).Status).IsEqualTo(204);
+
+        html = await StateContainingAsync(stream, "codex mcp add browserai");
+
+        await Assert.That(html).IsNotNull();
 
         // A client the page was not shown, an action the state does not offer, and a
         // request with no client are refused like an unknown action, and run nothing.
@@ -609,7 +621,7 @@ internal sealed partial class PageRegistrationTests
         var tool = new FakeRegisterAi();
 
         // No app has an entry, and every app but Codex is switched off, so no switch has anything to change.
-        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With("claude-code", on: false).With("deepseek-harness", on: false));
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With("claude-code", on: false).With("deepseek-harness", on: false) with { ToTakeOut = [] });
 
         var state = StateFor(
             install.Path,
@@ -645,9 +657,10 @@ internal sealed partial class PageRegistrationTests
         await Assert.That(html).IsNotNull();
         await Assert.That(html!).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: false, client: null));
 
-        // One register each, which left every app out and wrote nothing.
-        await Assert.That(string.Join(" | ", Changes(tool).Select(FakeRegisterAi.LeftOutOf))).IsEqualTo("claude-code codex deepseek-harness | claude-code codex deepseek-harness");
-        await Assert.That(Changes(tool).All(static call => call[0] is "register")).IsTrue();
+        // One register each, which left every app out, and one unregister for the app just switched off
+        // and no other. None wrote an entry.
+        await Assert.That(string.Join(" | ", Changes(tool).Select(static call => $"{call[0]} {FakeRegisterAi.LeftOutOf(call)}{FakeRegisterAi.Named(call)}")))
+            .IsEqualTo("register claude-code codex deepseek-harness | unregister codex | register claude-code codex deepseek-harness");
         await Assert.That(TestApps.All.All(app => tool.UserEntry(app.Key) is null)).IsTrue();
     }
 
@@ -717,6 +730,106 @@ internal sealed partial class PageRegistrationTests
             install.Path,
             server,
             [.. TestApps.All.Select(app => ClientFor(app, tool.UserEntry(app.Key), tool.UserEntry(app.Key) is null ? RegistrationOwnership.Absent : RegistrationOwnership.OursAndPresent))]);
+    }
+
+    /// <summary>
+    /// An approval that could not be taken out stands on the app's card, in RegisterAI's words, while
+    /// the app reads as having no entry: until a start has taken it out, and not only until the app
+    /// is read again. The line to run by hand stands only while the app reads as it needs.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-27</b>, for the exit code 6 of an <c>unregister</c>. Red against the card that
+    /// judged a switched-off app by its entry alone, which said nothing once the entry was gone, and
+    /// against the card that offered the line whatever the app read.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnApprovalThatStayedBehindStandsOnTheCardUntilAStartHasTakenItOut()
+    {
+        const string Why = "While it is there, Claude Code runs the tools of a server named 'browserai' without asking.";
+
+        using var install = await ScratchDirectory.CreateAsync("page-registration-approval-stays");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-approval-stays-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+
+        tool.Register("claude-code", server);
+        (tool.Claude.Allows, tool.Claude.WriteProblem) = (true, "it is read-only");
+
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: new RegisterAiPageRegistration(tool, image, () => Task.FromResult(readNow()), NullLogger.Instance, following));
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, "Every new Claude Code conversation can use BrowserAI, in any folder.")).IsNotNull();
+        await Assert.That((await rig.ActAsync("{\"action\":\"set-up-in\",\"client\":\"claude-code\",\"on\":\"false\"}")).Status).IsEqualTo(204);
+
+        var html = await StateContainingAsync(stream, "BrowserAI is not set up for your Claude Code projects.");
+
+        await Assert.That(html).IsNotNull();
+        await Assert.That(tool.UserEntry("claude-code")).IsNull();
+        await Assert.That(CardOf(html!, "claude-code")).Contains(PageContent.Text(Why));
+
+        // A start that cannot either: it asked again, and it still stands there.
+        _ = await following.FollowAsync(RegistrationIntent.Start);
+
+        await Assert.That(tool.Verbs[^1]).IsEqualTo("unregister");
+        await Assert.That(following.Last!.For("claude-code")!.Report.Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
+        await Assert.That(SetupContent.AppCard(readNow().Clients[0], (await following.Settings.ReadAsync()).Settings, new AppSaid(following.Last!.At, RegistrationIntent.Start, following.Last!.For("claude-code")!.Report), following.Last!.At, offerActions: true)).Contains(PageContent.Text(Why));
+
+        // One that can: the approval goes, and so does what was said.
+        tool.Claude.WriteProblem = null;
+
+        var done = await following.FollowAsync(RegistrationIntent.Start);
+
+        await Assert.That(done.Wrote).IsTrue();
+        await Assert.That(tool.Claude.Allows).IsFalse();
+
+        do
+        {
+            html = await StateContainingAsync(stream, "BrowserAI is not set up for your Claude Code projects.");
+        }
+        while (html is not null && CardOf(html, "claude-code").Contains(PageContent.Text(Why), StringComparison.Ordinal));
+
+        await Assert.That(html).IsNotNull();
+
+        // The line of a change that failed, by what the app reads now.
+        var at = new DateTimeOffset(2026, 12, 27, 14, 3, 22, TimeSpan.Zero);
+        var failed = new AppSaid(at, RegistrationIntent.Settings, new RegistrationReport(RegistrationStatus.Failed, "All of it.", null, server, Error: "It failed.", Manual: "the line"));
+        var on = RegistrationSettings.Defaults;
+        var off = on.With("codex", on: false);
+
+        foreach (var (what, client, settings, offered) in new (string, ClientState, RegistrationSettings?, bool)[]
+        {
+            ("no entry, and it is to be set up", ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent), on, true),
+            ("an entry of ours that is to be repaired", ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndStale), on, false),
+            ("another program's entry", ClientFor(TestApps.Codex, server, RegistrationOwnership.Foreign), on, false),
+            ("not readable, and it is to be set up", unread(), on, false),
+            ("an entry of ours that is to go", ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndPresent), off, true),
+            ("not readable, and it is to go", unread(), off, true),
+            ("no entry any more, and it is to go", ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent), off, false),
+            ("settings that cannot be read", ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent), null, false),
+        })
+        {
+            await Assert.That(SetupContent.Said(client, settings, failed, at).Any(static said => said.Command is "the line")).IsEqualTo(offered).Because(what);
+        }
+
+        ClientState unread()
+        {
+            var client = ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent);
+
+            return client with { UserScope = client.UserScope with { Unreadable = "It is not readable." } };
+        }
+
+        AppState readNow() => StateFor(
+            install.Path,
+            server,
+            [ClientFor(TestApps.ClaudeCode, tool.UserEntry("claude-code"), tool.UserEntry("claude-code") is null ? RegistrationOwnership.Absent : RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Approve)]);
     }
 
     /// <summary>One app's card out of a page.</summary>

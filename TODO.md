@@ -416,7 +416,11 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       [the measured runs](kb/mcp/protocol.md#what-one-run-of-registerai-100-costs-with-three-apps----measured-2026-12-26)
       again with it. *Corrected 2026-12-27 (previously with a last sentence about an option that
       leaves one app out of the default call, which RegisterAI might get)*: it has one,
-      `register --except-harness`, and `RegistrationRuns` uses it.
+      `register --except-harness`, and `RegistrationRuns` uses it. *Added later that day*: RegisterAI's
+      own review changed no option, key, word, code or exit code, and its guide for installers has
+      three points more, which the preview `1.0.0-alpha.0.115` was read and run for and BrowserAI
+      follows: when its line to run by hand helps, one `unregister` for every switch that goes off,
+      and an exit code 6 of that run made good at a later start.
 - [x] **Two passes in two processes at once: the install hook's and a background's.** The gate
       that keeps one pass at a time, `SettingsFollower`, is the background's own, so the install
       hook's pass and the pass of a background that runs while the hook does are not held apart.

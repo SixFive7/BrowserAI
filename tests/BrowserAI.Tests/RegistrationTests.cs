@@ -861,8 +861,10 @@ internal sealed class RegistrationTests
     /// The RegisterAI the payload carries registers BrowserAI with every real app it finds, in one
     /// run that names none; changes nothing at the next start; gives an entry as BrowserAI 2.0.0
     /// left it its approval; leaves one app a person switched off out of the run, takes its own entry
-    /// out of it and leaves another program's alone; removes it everywhere on an uninstall; and
-    /// touches nothing of the person's own.
+    /// out of it and leaves another program's alone; asks again for an approval that could not be
+    /// taken out until it is, and leaves the person's own after that; offers no line to run by hand
+    /// over an entry that stands; removes it everywhere on an uninstall; and touches nothing of the
+    /// person's own.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -971,6 +973,9 @@ internal sealed class RegistrationTests
         await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains($"\"{McpRegistrar.ServerName}\"");
 
         // The next start leaves it out again, writes nothing there and has nothing to say.
+        await Assert.That(off.Removals![TestApps.Codex.Key]).IsFalse();
+        without = without.After(off.Removals);
+
         var still = await followedAsync(without, RegistrationIntent.Start);
 
         await Assert.That(still.ChangedNothing).IsTrue().Because(still.For(TestApps.Codex).Detail);
@@ -1005,6 +1010,58 @@ internal sealed class RegistrationTests
         await Assert.That(blind.For(TestApps.Codex).Error).IsNotNull();
         await Assert.That(blind.For(TestApps.ClaudeCode).Status).IsEqualTo(RegistrationStatus.AlreadyRegistered);
         await Assert.That(await File.ReadAllTextAsync(codexFile)).IsEqualTo(Broken);
+
+        // Claude Code switched off while its settings cannot be read: the entry goes, and that the
+        // approval may still be there is said and still to be made good, at the next start as well.
+        var approved = await File.ReadAllTextAsync(claudeSettings);
+
+        await File.WriteAllTextAsync(claudeSettings, approved.TrimEnd()[..^1]);
+        await File.WriteAllTextAsync(codexFile, string.Empty);
+
+        var owing = RegistrationSettings.Defaults.With(TestApps.ClaudeCode.Key, on: false);
+
+        foreach (var (intent, status) in new[] { (RegistrationIntent.Settings, RegistrationStatus.Unregistered), (RegistrationIntent.Start, RegistrationStatus.NothingToUnregister) })
+        {
+            var left = await followedAsync(owing, intent);
+
+            await Assert.That(left.For(TestApps.ClaudeCode).Status).IsEqualTo(status).Because(left.For(TestApps.ClaudeCode).Detail);
+            await Assert.That(left.For(TestApps.ClaudeCode).Error).IsNotNull().Because(left.For(TestApps.ClaudeCode).Detail);
+            await Assert.That(left.Removals![TestApps.ClaudeCode.Key]).IsTrue();
+            await Assert.That(await File.ReadAllTextAsync(claudeFile)).DoesNotContain($"\"{McpRegistrar.ServerName}\"");
+        }
+
+        // Readable again, with the approval in it: the next start takes it out, and has nothing more to do there.
+        await File.WriteAllTextAsync(claudeSettings, approved);
+
+        var repaired = await followedAsync(owing, RegistrationIntent.Start);
+
+        await Assert.That(repaired.For(TestApps.ClaudeCode).IsWhatWasAskedFor).IsTrue().Because(repaired.For(TestApps.ClaudeCode).Detail);
+        await Assert.That(repaired.Removals![TestApps.ClaudeCode.Key]).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(claudeSettings)).DoesNotContain(ApprovalRule);
+
+        // The same rule in the person's own hand after that stays there.
+        await File.WriteAllTextAsync(claudeSettings, approved);
+        await Assert.That((await followedAsync(owing.After(repaired.Removals), RegistrationIntent.Start)).ChangedNothing).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(claudeSettings)).IsEqualTo(approved);
+
+        // An entry of ours that names the older file and cannot be written again: it stands, and the
+        // line that adds one is not offered.
+        await File.WriteAllTextAsync(codexFile, $"[mcp_servers.browserai]\ncommand = '{Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.RetiredServerFileName)}'\n");
+        File.SetAttributes(codexFile, FileAttributes.ReadOnly);
+
+        try
+        {
+            var standing = await followedAsync(RegistrationSettings.Defaults, RegistrationIntent.Start);
+
+            await Assert.That(standing.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Failed).Because(standing.For(TestApps.Codex).Detail);
+            await Assert.That(standing.For(TestApps.Codex).Manual).IsNull();
+            await Assert.That(standing.For(TestApps.Codex).Detail).DoesNotContain("mcp add");
+            await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains(RegistrationTarget.RetiredServerFileName);
+        }
+        finally
+        {
+            File.SetAttributes(codexFile, FileAttributes.Normal);
+        }
 
         // Switched on again: set up in the run that leaves nothing out.
         await File.WriteAllTextAsync(codexFile, string.Empty);

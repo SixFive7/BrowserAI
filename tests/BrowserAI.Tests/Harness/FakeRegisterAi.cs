@@ -36,7 +36,10 @@ namespace BrowserAI.Tests.Harness;
 /// <b><c>--except-harness</c> is a register's alone</b>, since 2026-12-27: the harness it names is
 /// read and not written, its action is <c>excepted</c>, and <c>describe</c> says which ids there are.
 /// An id it does not know, the option beside <c>--harness</c> and the option on another verb are usage
-/// errors, in the shipped tool's own words, which <c>FakeRegisterAiTests</c> holds each to.
+/// errors, which <c>FakeRegisterAiTests</c> holds each to. <i>Corrected the same day (previously "in the
+/// shipped tool's own words, which <c>FakeRegisterAiTests</c> holds each to")</i>: the sentences here
+/// are copied from RegisterAI's source at 6b827f6 and are held to nothing, because its words are its own
+/// to change.
 /// </para>
 /// <para>
 /// <b>Ownership is RegisterAI's rule, reduced:</b> an entry naming exactly the command
@@ -103,6 +106,13 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
     /// <summary>Harnesses whose write fails, by id.</summary>
     public HashSet<string> Failing { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Of those in <see cref="Failing"/>, the ones whose entry is gone all the same, by id: a removal that
+    /// ended in an error after it had removed, and a replacement whose second half was not made. RegisterAI
+    /// then looks at no approval.
+    /// </summary>
+    public HashSet<string> LosingTheEntry { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>Harnesses in which a person switched the entry off, by id: it reads <c>enabled</c> false, and a register says so.</summary>
     public HashSet<string> SwitchedOff { get; } = [with(StringComparer.Ordinal)];
@@ -315,7 +325,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return leftOut.Count > 0 && verb is not "register" ? $"--except-harness is not an option of {verb}. Run 'registerai help {verb}'."
             : asked.Find(id => id is not "all" && !ids.Contains(id)) is { } unknown ? $"'{unknown}' is not a harness. Use {either([.. ids, "all"])}."
             : leftOut.Find(id => !ids.Contains(id)) is { } stranger ? $"'{stranger}' is not a harness that can be left out. Use {either(ids)}."
-            : leftOut.Count > 0 && asked.Count > 0 ? "--except-harness leaves a harness out of a call for every harness, so it does not go with --harness. Pass one of the two."
+            : leftOut.Count > 0 && asked.Count > 0 ? "--except-harness and --harness do not go together. Pass one of the two."
             : null;
 
         static string either(List<string> words) => $"{string.Join(", ", words[..^1])} or {words[^1]}";
@@ -452,6 +462,12 @@ internal sealed class FakeRegisterAi : IRegisterAi
             error = $"{Path.GetFileName(harness.Program)} exited 1 while {(action is "removed" ? "removing" : "writing")} the entry, saying: {(words.Length <= 300 ? words : words[..300] + " (cut)")}.";
             action = "failed";
             code = 1;
+
+            if (LosingTheEntry.Contains(client))
+            {
+                _ = _entries.Remove(client);
+                _ = Approvals.Remove(client);
+            }
         }
         else if (action is "added" or "replaced")
         {
@@ -508,7 +524,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
             (error, code) = (stayed, 6);
         }
 
-        var afterState = action is "failed" ? state : _entries.TryGetValue(client, out var now) ? Classify(client, now, command, roots) : state is "unknown" or "unreadable" ? state : "absent";
+        var afterState = _entries.TryGetValue(client, out var now) ? Classify(client, now, command, roots) : state is "unknown" or "unreadable" ? state : "absent";
         var afterApproval = verb is "unregister" || action is "failed" || ReadBackSpent.Contains(client) ? null : ApprovalReading(client, afterState);
 
         place["before"] = before;
@@ -594,12 +610,12 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>The advice a change of an entry carries about when it is seen, in RegisterAI's words for that harness.</summary>
     private static JsonObject SeenWhen(FakeHarness harness) => Advice("restart-session", harness.Id switch
     {
-        "claude-code" => "Claude Code reads its MCP configuration when a session starts. Sessions already open do not see this change until they are restarted.",
-        "codex" => "Codex does not pick up this change in a thread that is already open. Start a new thread to use it.",
-        _ => $"A {harness.Name} that is running picks this change up within seconds. Start a new session to use it.",
+        "codex" => "Start a new Codex thread to use the change.",
+        _ => $"Start a new {harness.Name} session to use the change.",
     });
 
-    private static string SwitchedOffText(FakeHarness harness) => $"The entry is switched off in {harness.Name}, so {harness.Name} does not start the server. RegisterAI leaves it off; to switch it on, set enabled = true for it in '{harness.Config}'.";
+    private static string SwitchedOffText(FakeHarness harness) =>
+        $"The entry is switched off in {harness.Name}, so {harness.Name} does not start the server. To switch it on, {(harness.Id is "deepseek-harness" ? "take \"disabled\": true or \"enabled\": false out of its row" : "set enabled = true for it")} in '{harness.Config}'.";
 
     private static JsonObject Advice(string code, string text) => new() { ["code"] = code, ["text"] = text };
 

@@ -31,6 +31,13 @@ namespace BrowserAI.Registration;
 /// registered by name.</i>
 /// </para>
 /// <para>
+/// ⚠️ <b>And once for every switch that goes off, whatever is read there</b>, since the same day
+/// (<see cref="RegistrationSettings.ToTakeOut"/>): what is read says nothing of an approval that was
+/// left behind when an entry went. It is made again at each start until RegisterAI answers that
+/// nothing of ours is left, and never after that, because it takes out the same rule where a person
+/// wrote it. <i>Previously an app that read as having no entry got none.</i>
+/// </para>
+/// <para>
 /// <b>The one place where an app is named</b>, beside a person's click on one app's own button.
 /// </para>
 /// <para>
@@ -109,27 +116,35 @@ internal static class RegistrationRuns
 
         var registered = await registerAsync([.. off.Where(known.Ids.Contains)], budget).ConfigureAwait(false);
 
-        if (registered.StillIn is not { Count: > 0 } still)
+        if (registered.Removals is not { } removals)
         {
             return registered;
         }
 
-        var notNow = stopped?.Invoke() ?? (HasLeft(within, time.GetElapsedTime(started), out budget) ? null : OutOfTime);
+        var still = removals.Where(static app => app.Value).Select(static app => app.Key).ToList();
+        var notNow = still.Count is 0 ? null : stopped?.Invoke() ?? (HasLeft(within, time.GetElapsedTime(started), out budget) ? null : OutOfTime);
         var removed = notNow is null
             ? await McpRegistrar.ApplyAsync(still, RegistrationIntent.Uninstall, imagePath, tool, logger, budget: budget).ConfigureAwait(false)
             : RegistrationPass.NotDone(notNow);
+        var owed = removals.ToDictionary(static app => app.Key, app => app.Value && answered(app.Key)?.Report.IsWhatWasAskedFor is not true, StringComparer.Ordinal);
 
+        // A pass that has to write the settings has something to say: the page reads them again, and
+        // the record stops naming a removal that was not finished once it is.
         return new RegistrationPass(
             [.. registered.Clients.Select(client => still.Contains(client.Key) ? takenOut(client) : client)],
             registered.Problem,
-            registered.ChangedNothing && removed.ChangedNothing);
+            registered.ChangedNothing && removed.ChangedNothing && settings.After(owed).Equals(settings),
+            Removals: owed);
 
         Task<RegistrationPass> registerAsync(IReadOnlyList<string>? leftOut, RegistrationBudget? limit) =>
-            McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: limit, toolApproval: settings.ApprovalWord, leftOut: leftOut);
+            McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: limit, toolApproval: settings.ApprovalWord, leftOut: leftOut, toTakeOut: settings.ToTakeOut);
 
-        // The unregister's answer about the app, or, where there is none, that its entry stands and why.
+        ClientRegistration? answered(string key) =>
+            removed.Clients.FirstOrDefault(answer => string.Equals(answer.Key, key, StringComparison.Ordinal));
+
+        // The unregister's answer about the app, or, where there is none, what may still be there and why.
         ClientRegistration takenOut(ClientRegistration client) =>
-            removed.Clients.FirstOrDefault(answer => string.Equals(answer.Key, client.Key, StringComparison.Ordinal))
+            answered(client.Key)
             ?? client with { Report = client.Report with { Detail = $"{client.Report.Detail} {removed.Problem}".TrimEnd() } };
     }
 
