@@ -1,0 +1,27 @@
+2026-12-27T16:34:13.343Z harness pid 27476
+2026-12-27T16:34:17.642Z dsh web: http://127.0.0.1:62072/?token=<hidden>
+2026-12-27T16:34:18.901Z >> row added
+2026-12-27T16:34:21.936Z info: BrowserAI.Startup[1]
+
+      BrowserAI 2.0.1-alpha.0.292 started. pid=74168 image=<worktree at 0.4.0>\src\BrowserAI\bin\Release\net11.0-windows\win-x64\publish\BrowserAI.exe cwd=<scratch>\homes-dsh-relay\cwd sqlite=3.55.0 sqliteBuild=intended priority=BelowNormal/Low
+2026-12-27T16:34:21.937Z warn: BrowserAI.Startup[4]
+
+      This BrowserAI was started with --data-root, so its data root is <scratch>\homes-dsh-relay\data, not the one under %LocalAppData%. Its browsers, session index and log are there.
+2026-12-27T16:34:21.937Z info: BrowserAI.Startup[70]
+
+      Watching the MCP client, pid 93108, through an open process handle. It is signalled when the client exits; nothing polls and nothing is pinged.
+2026-12-27T16:34:21.940Z info: BrowserAI.Relay[30]
+
+      Relay: the client opened at MCP revision 2026-07-28.
+2026-12-27T16:34:33.916Z >> row removed
+2026-12-27T16:34:36.158Z info: BrowserAI.Relay[11]
+
+      Relay: the client closed its input, so the relay ends.
+2026-12-27T16:34:36.158Z info: BrowserAI.Relay[21]
+
+      Relay: ended (ClientWentAway); the background's pipe is closed.
+
+info: BrowserAI.Relay[25]
+
+      The relay ended: its client went away, closing its input or no longer reading its output.
+2026-12-27T16:34:37.943Z harness exit null SIGTERM

@@ -1,0 +1,251 @@
+
+$ codex --version
+codex-cli 0.180.0-alpha.5.1
+[exit 0, 95 ms]
+
+$ codex mcp add --help
+Usage: codex mcp add [OPTIONS] <NAME> (--url <URL> | -- <COMMAND>...)
+
+Arguments:
+  <NAME>
+          Name for the MCP server configuration
+
+  [COMMAND]...
+          Command to launch the MCP server. Use --url for a streamable HTTP server
+
+Options:
+  -c, --config <key=value>
+          Deprecated. Override a legacy configuration key.
+
+          Prefer a dedicated flag or set the key in `config.toml`. Use dotted paths for nested keys.
+          Values are parsed as TOML or, if parsing fails, as literal strings.
+
+      --env <KEY=VALUE>
+          Environment variables to set when launching the server. Only valid with stdio servers
+
+      --enable <FEATURE>
+          Enable a feature (repeatable)
+
+      --url <URL>
+          URL for a streamable HTTP MCP server
+
+      --bearer-token-env-var <ENV_VAR>
+          Optional environment variable to read for a bearer token. Only valid with streamable HTTP
+          servers
+
+      --disable <FEATURE>
+          Disable a feature (repeatable)
+
+      --oauth-client-id <CLIENT_ID>
+          Optional OAuth client identifier to use for this MCP server
+
+      --oauth-client-secret <CLIENT_SECRET>
+          Optional OAuth client secret for the pre-registered client
+
+      --oauth-client-registration <AUTO|CIMD|DCR>
+          OAuth client-registration strategy for the immediate login only
+
+          [possible values: auto, cimd, dcr]
+
+      --oauth-resource <RESOURCE>
+          Optional OAuth resource parameter to include during MCP login
+
+  -h, --help
+          Print help (see a summary with '-h')
+[exit 0, 86 ms]
+
+$ codex mcp add browserai -- C:\x\BrowserAI.exe (add 1)
+Added global MCP server 'browserai'.
+[exit 0, 90 ms]
+
+$ codex mcp add browserai -- C:\x\BrowserAI.exe (add 2)
+Added global MCP server 'browserai'.
+[exit 0, 126 ms]
+
+$ codex mcp add browserai -- C:\x\BrowserAI.exe (add 3)
+Added global MCP server 'browserai'.
+[exit 0, 142 ms]
+--- config.toml: 55 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+---
+
+$ codex mcp list --json
+[
+  {
+    "name": "browserai",
+    "enabled": true,
+    "disabled_reason": null,
+    "transport": {
+      "type": "stdio",
+      "command": "C:\\x\\BrowserAI.exe",
+      "args": [],
+      "env": null,
+      "env_vars": [],
+      "cwd": null
+    },
+    "startup_timeout_sec": null,
+    "tool_timeout_sec": null,
+    "auth_status": "unsupported"
+  }
+]
+[exit 0, 116 ms]
+
+$ codex mcp remove browserai
+Removed global MCP server 'browserai'.
+[exit 0, 105 ms]
+
+$ codex mcp remove browserai (absent)
+No MCP server named 'browserai' found.
+[exit 0, 78 ms]
+--- config.toml: 0 bytes
+---
+
+$ codex mcp add browserai -c mcp_servers.browserai.startup_timeout_sec=30 -- ...
+Error: failed to load bootstrap configuration
+
+Caused by:
+    invalid transport
+    in `mcp_servers.browserai`
+[exit 1, 114 ms]
+--- config.toml: 0 bytes
+---
+
+$ codex -c mcp_servers.browserai.startup_timeout_sec=30 mcp add browserai -- ...
+Error: failed to load bootstrap configuration
+
+Caused by:
+    invalid transport
+    in `mcp_servers.browserai`
+[exit 1, 91 ms]
+--- config.toml: 0 bytes
+---
+
+$ RegisterAI register, no approval word
+  1.0.0 exit 0, 1079 ms: absent -> added -> ours-stale, toolApproval approve, settings {'startupTimeout': None, 'toolTimeout': None, 'error': None}, advice ['restart-session'], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe mcp add browserai -- C:\x\BrowserAI.exe --mcp -> 0
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+   ran codex.exe -c features.plugins=false app-server -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+--- config.toml: 112 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "approve"
+---
+
+$ RegisterAI register again
+  1.0.0 exit 0, 251 ms: ours-stale -> none -> ours-stale, toolApproval approve, settings {'startupTimeout': None, 'toolTimeout': None, 'error': None}, advice [], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+--- config.toml: 112 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "approve"
+---
+
+$ RegisterAI register --tool-approval unset
+  1.0.0 exit 0, 531 ms: ours-stale -> updated -> ours-stale, toolApproval none, settings {'startupTimeout': None, 'toolTimeout': None, 'error': None}, advice ['restart-session'], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+   ran codex.exe -c features.plugins=false app-server -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+--- config.toml: 72 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+---
+
+$ RegisterAI register, no approval word
+  1.0.0 exit 0, 482 ms: ours-stale -> updated -> ours-stale, toolApproval approve, settings {'startupTimeout': None, 'toolTimeout': None, 'error': None}, advice ['restart-session'], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+   ran codex.exe -c features.plugins=false app-server -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+--- config.toml: 112 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "approve"
+---
+
+$ the entry with the mode prompt: RegisterAI register, no approval word
+  1.0.0 exit 0, 253 ms: ours-stale -> none -> ours-stale, toolApproval prompt, settings {'startupTimeout': None, 'toolTimeout': None, 'error': None}, advice [], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+   mode now: ['default_tools_approval_mode = "prompt"']
+
+$ the entry with the mode writes: RegisterAI register, no approval word
+  1.0.0 exit 0, 260 ms: ours-stale -> none -> ours-stale, toolApproval writes, settings {'startupTimeout': None, 'toolTimeout': None, 'error': None}, advice [], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+   mode now: ['default_tools_approval_mode = "writes"']
+
+$ the entry with the mode auto: RegisterAI register, no approval word
+  1.0.0 exit 0, 245 ms: ours-stale -> none -> ours-stale, toolApproval auto, settings {'startupTimeout': None, 'toolTimeout': None, 'error': None}, advice [], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+   mode now: ['default_tools_approval_mode = "auto"']
+
+$ RegisterAI register --startup-timeout 60 --tool-timeout 600
+  1.0.0 exit 0, 544 ms: ours-stale -> updated -> ours-stale, toolApproval auto, settings {'startupTimeout': 60, 'toolTimeout': 600, 'error': None}, advice ['restart-session'], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+   ran codex.exe -c features.plugins=false app-server -> 0
+   ran codex.exe -c mcp_servers.browserai.enabled=true mcp get browserai -> 0
+--- config.toml: 157 bytes
+[mcp_servers.browserai]
+command = 'C:\x\BrowserAI.exe'
+args = ["--mcp"]
+default_tools_approval_mode = "auto"
+startup_timeout_sec = 60
+tool_timeout_sec = 600
+---
+
+$ RegisterAI unregister
+  1.0.0 exit 0, 355 ms: ours-stale -> removed -> absent, toolApproval None, settings None, advice ['restart-session'], error None
+   ran codex.exe mcp list --json -> 0
+   ran codex.exe mcp remove browserai -> 0
+   ran codex.exe mcp list --json -> 0
+--- config.toml: 0 bytes
+---
+home of the verbs ['config.toml', 'tmp'] tmp: ['tmp\\arg0-windows']
+home of RegisterAI's runs ['.sandbox', 'config.toml', 'goals_1.sqlite', 'goals_1.sqlite-shm', 'goals_1.sqlite-wal', 'installation_id', 'logs_2.sqlite', 'memories_1.sqlite', 'memories_1.sqlite-shm', 'memories_1.sqlite-wal', 'queue_1.sqlite', 'queue_1.sqlite-shm', 'queue_1.sqlite-wal', 'skills', 'state_5.sqlite', 'state_5.sqlite-shm', 'state_5.sqlite-wal', 'tmp'] tmp: ['tmp\\arg0-windows']
+
+== how RegisterAI finds each app on this account
+{'claude-code': '%USERPROFILE%\\.local\\bin\\claude.exe', 'codex': '<a starter outside the desktop app>\\codex.exe', 'deepseek-harness': '%USERPROFILE%\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe'}
+with every folder that holds a codex.exe taken off the PATH, and the profile in scratch: exit 0 <a starter outside the desktop app>\codex.exe None
+[
+ {
+  "id": "claude-code",
+  "search": [
+   "PATH",
+   "%USERPROFILE%\\.local\\bin",
+   "an npm global install, <prefix>\\node_modules\\@anthropic-ai\\claude-code for each PATH folder holding claude.cmd and then %APPDATA%\\npm: bin\\claude.exe, else the claude.exe of the platform package claude-code-win32-x64 or claude-code-win32-arm64 beside or inside it",
+   "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list",
+   "in all of these, PATH included, only a file whose product name is Claude Code is taken"
+  ]
+ },
+ {
+  "id": "codex",
+  "search": [
+   "PATH",
+   "%USERPROFILE%\\.local\\bin",
+   "the Codex desktop app's package OpenAI.Codex_2p2nqsd0c76g0, <install folder>\\app\\resources\\codex.exe",
+   "the Codex desktop app's manifest, %LOCALAPPDATA%\\OpenAI\\Codex\\chrome-native-hosts-v2.json",
+   "an npm global install, %APPDATA%\\npm\\node_modules\\@openai\\codex"
+  ]
+ },
+ {
+  "id": "deepseek-harness",
+  "search": [
+   "PATH",
+   "%USERPROFILE%\\.local\\bin",
+   "the DeepSeek Harness app, DeepSeek Harness.exe in the folder its installer noted in the registry and then in %LOCALAPPDATA%\\Programs\\DeepSeek Harness",
+   "an npm global install, %APPDATA%\\npm\\dsh.cmd"
+  ]
+ }
+]

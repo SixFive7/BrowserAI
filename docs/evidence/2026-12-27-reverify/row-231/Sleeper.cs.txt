@@ -1,0 +1,2 @@
+// A stand-in for a client that is still at work: it reads nothing, writes nothing and ends after a minute.
+public static class Sleeper { public static int Main() { System.Threading.Thread.Sleep(60000); return 0; } }

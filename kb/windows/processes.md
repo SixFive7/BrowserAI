@@ -3037,7 +3037,7 @@ suspended start asked for. The client was a copy of `whoami.exe` named as Codex 
 **So the call holds its child's first thread suspended until it returns, and a caller that ends
 inside the call leaves a child that never runs.** Nothing in the child's tree ends it either: it
 waits suspended, holding its image, its working directory and every handle it inherited, until
-something ends it by hand or the session ends. `[FLOATS]` for the Windows build. The hazard
+something ends it by hand, a job it is in ends it, or the session ends. `[FLOATS]` for the Windows build. The hazard
 index's row on the frozen child that held a gate driver's pipe said the same of `CreateProcess`
 on 2026-10-11, read and not measured; the row on the packaged start measured a longer window of
 the same kind for a suspended start that is assigned to a job after the call.
@@ -3049,10 +3049,29 @@ leaves that client suspended for good, as in the gate on `e3cc3a4f`, where the C
 registration was answered *"gave no answer: it did not finish in time and was stopped"*. See
 [the hazard index](../../HAZARDS.md#hazard-index).
 
+⚠️ *Corrected 2026-12-27 for RegisterAI 1.0.0 (previously true of every release):* **RegisterAI 1.0.0
+puts itself in a job of its own that ends with it** (`src/RegisterAI/OwnJob.cs` at `v1.0.0`), and the
+client it is starting is in that job, so ending RegisterAI ends the client. Measured that day with the
+same rig on Windows 11 Pro 10.0.26300.10253
+([evidence](../../docs/evidence/2026-12-27-reverify/README.md), `row-231/`):
+
+| Caller | RegisterAI ended | The client, 3 s later |
+|---|---|---|
+| 1.0.0, 10 armed | 0.16 to 0.36 ms after the job reported the client | Gone, 0 ms of CPU, 10 of 10 |
+| 0.4.0, 5 armed | 0.14 to 0.49 ms after | Running, its one thread `Wait`/`Suspended`, 0 ms of CPU, 5 of 5 |
+| 1.0.0, 5 with a client that was still at work | about 0.3 s after | Gone, 5 of 5 |
+| 0.4.0, 3 the same way | about 0.3 s after | Still at work, 3 of 3 |
+
+**So Windows does what it did, and what changed is the caller.** The 2 controls and the 5 late trials
+at 1.0.0, and the 1 and the 3 at 0.4.0, left no client: it had ended by itself, and RegisterAI with exit
+code 4 before the late end reached it. The other side of the job is that a client RegisterAI was made to
+leave in the middle of its work no longer finishes it.
+
 **How to re-establish it:** the rig and its runs are in
 [the evidence batch](../../docs/evidence/2026-11-18-registerai-orphan/README.md), which says how to
 run it again at below-normal priority, with nothing on the screen and nothing outside the rig's
-own job acted on.
+own job acted on. *Added 2026-12-27:* since RegisterAI 1.0.0 the caller has to be one without a job
+of its own, RegisterAI 0.4.0 or older, or the client is ended with it and nothing is seen of the call.
 
 ## A text file named `.exe` handed to `CreateProcessW` puts a dialog on the screen and holds the call until the dialog is closed -- measured 2026-12-21
 
@@ -3459,7 +3478,11 @@ holds `claude.cmd` and then `%APPDATA%\npm`, and in the VS Code extension,
 `%USERPROFILE%\.vscode\extensions\<folder>\resources\native-binary\claude.exe`; and for Codex
 on `PATH`, in `%USERPROFILE%\.local\bin`, through the desktop app's manifest
 `%LOCALAPPDATA%\OpenAI\Codex\chrome-native-hosts-v2.json`, and in
-`%APPDATA%\npm\node_modules\@openai\codex`.
+`%APPDATA%\npm\node_modules\@openai\codex`. *Added 2026-12-27, read in the `describe` of
+RegisterAI 1.0.0:* the lists are the same but for Codex, which it looks for in the desktop app's own
+package, `OpenAI.Codex_2p2nqsd0c76g0`, before the manifest, and for the new third app, DeepSeek
+Harness: on `PATH`, in `%USERPROFILE%\.local\bin`, in the folder its installer noted in the registry,
+in `%LOCALAPPDATA%\Programs\DeepSeek Harness`, and as `%APPDATA%\npm\dsh.cmd`.
 
 **A COM/interop enum value the running OS does not know throws on assignment** --
 at the property set, not at load and not at compile time. The managed enum is only

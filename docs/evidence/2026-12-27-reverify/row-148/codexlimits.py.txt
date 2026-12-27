@@ -1,0 +1,5 @@
+import os, subprocess, sys
+from lib import *
+h = Home('homes-148-limits'); py = sys.executable
+r = subprocess.run([py, '-I', WT + r'\docs\probes\2026-12-21-codex-time-limits\probe.py', CODEX_APP, os.path.join(HERE, 'out148', 'short'), '15'], env=h.env, cwd=h.root, stdin=subprocess.DEVNULL, capture_output=True, creationflags=NOWINDOW)
+print(r.returncode, r.stdout.decode()[-3000:], r.stderr.decode()[-800:])

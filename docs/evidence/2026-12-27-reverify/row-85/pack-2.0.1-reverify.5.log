@@ -1,0 +1,41 @@
+Drift check: every dependency is the latest, read today from <scratch>\r85\t\drift-check.json.
+vpk 1.2.161 matches Velopack 1.2.161.
+Packing version 2.0.1-reverify.5 on channel win.
+Release validation: first.
+Publishing the one executable (NativeAOT) to <scratch>\r85\t\artifacts\publish-BrowserAI ...
+ILC ran a full pass (862 lines read).
+ILC output for the one executable is clean (862 lines read, 0 complaints).
+Copied the one executable into <scratch>\r85\t\artifacts\publish-release.
+No decorated version string for 2.0.1-reverify.5 in either linked binary (5 third-party decorations present and inert).
+vpk pack --packId BrowserAI.app --packVersion 2.0.1-reverify.5 --packDir <scratch>\r85\t\artifacts\publish-release --packTitle BrowserAI --packAuthors <author> --channel win --outputDir <scratch>\r85\feed --icon <scratch>\r85\t\assets\BrowserAI.ico --mainExe BrowserAI.exe --shortcuts StartMenuRoot --delta None
+vpk pack of BrowserAI.app took 10.1 s.
+Renamed the installer to BrowserAI.exe.
+Renamed the portable archive to BrowserAI.zip.
+Rewrote the download names in assets.win.json.
+Nothing to clear in <scratch>\r85\feed\test-pack : the test-pack feed holds none of the files the next pack regenerates.
+vpk pack --packId BrowserAI.app.test --packVersion 2.0.1-reverify.5 --packDir <scratch>\r85\t\artifacts\publish-release --packTitle BrowserAI (suite) --packAuthors <author> --channel win --outputDir <scratch>\r85\feed\test-pack --icon <scratch>\r85\t\assets\BrowserAI.ico --mainExe BrowserAI.exe --shortcuts StartMenuRoot --delta None
+vpk pack of BrowserAI.app.test took 9.5 s.
+Packed the suite's own installer as BrowserAI.test-installer.exe under <scratch>\r85\feed\test-pack (pack id BrowserAI.app.test). It is NEVER published.
+Resolved-set manifest: <scratch>\r85\feed\archive\BrowserAI-2.0.1-reverify.5-manifest (8 files + manifest.json)
+No release body for 2.0.1-reverify.5: it carries a pre-release suffix, so there is no changelog section for it and this pack is not a release.
+Dropped from assets.win.json: BrowserAI.zip.
+assets.win.json names 2 file(s), all of them in the declared upload set: BrowserAI.exe, BrowserAI.app-2.0.1-reverify.5-full.nupkg.
+
+This release publishes 3 assets and no others:
+  BrowserAI.exe  69.008.531 bytes
+  BrowserAI.app-2.0.1-reverify.5-full.nupkg  61.447.315 bytes
+  releases.win.json  282 bytes
+
+gh release create <tag> --title <title> --notes-file <body> "<scratch>\r85\feed\BrowserAI.exe" "<scratch>\r85\feed\BrowserAI.app-2.0.1-reverify.5-full.nupkg" "<scratch>\r85\feed\releases.win.json"
+
+
+Version           : 2.0.1-reverify.5
+PackDirBytes      : 267930557
+ShippedBytes      : 157770605
+FullPackageBytes  : 61447315
+DeltaPackageBytes :
+CompressionRatio  : 0,3895
+
+
+seconds: 130.5
+exit: 0

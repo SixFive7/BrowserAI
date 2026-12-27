@@ -1,0 +1,20 @@
+// web.mjs <DeepSeek Harness.exe> <server command> <server args as JSON> <seconds>: the installed app's own command line, as
+// Node.js and without a window, profile web, in the DSH_HOME it is given; the row goes into its cordis.patch.yml while it runs.
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+const [exe, command, args, secs] = process.argv.slice(2)
+const cli = path.join(path.dirname(exe), 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')
+const row = [{ insert: [{ id: 'mcp-server-browserai', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'browserai', transport: 'stdio', command, args: JSON.parse(args), env: {} } }] }]
+const H = path.join(process.env.DSH_HOME, 'cordis.patch.yml'), put = t => { fs.writeFileSync(H + '.t', t); fs.renameSync(H + '.t', H) }
+const sleep = ms => new Promise(f => setTimeout(f, ms)), at = () => new Date().toISOString()
+put('[]\n')
+const p = spawn(exe, ['--expose-internals', cli, '--profile', 'web', '--no-open', '--port', '0'], { cwd: process.cwd(), windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] })
+console.log(at(), 'harness pid', p.pid)
+let up = false, ended = false
+p.on('exit', (c, s) => { ended = true; console.log(at(), 'harness exit', c, s) })
+for (const s of [p.stdout, p.stderr]) s.on('data', d => { const t = String(d).replace(/token=[^\s&]+/g, 'token=<hidden>'); console.log(at(), t.slice(0, 900).trim()); if (/https?:\/\/(127|localhost)/.test(t)) up = true })
+for (let i = 0; i < 80 && !up && !ended; i++) await sleep(500)
+if (!ended) { await sleep(1000); put('- ' + JSON.stringify(row[0]) + '\n'); console.log(at(), '>> row added'); await sleep(Number(secs) * 1000); put('[]\n'); console.log(at(), '>> row removed'); await sleep(4000) }
+if (!ended) { p.kill(); for (let i = 0; i < 20 && !ended; i++) await sleep(250) }
+process.exit(0)

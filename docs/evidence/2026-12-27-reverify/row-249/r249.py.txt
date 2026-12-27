@@ -1,0 +1,86 @@
+"""Row 249 at the released RegisterAI: first the times over ten rounds, then every case the article lists, on nine scratch
+folders. uv runs this in the person's own environment; only RegisterAI and the apps' own commands get the moved folders."""
+import json, os, shutil, stat, statistics, subprocess, sys, time
+from lib import *
+h = Home('homes-249'); OUT = os.path.join(HERE, 'out249')
+ours, theirs = h.program(), h.program('Other.app'); old = (ours[0], h.program(name='BrowserAI.Server.exe')[1])
+CODEX = h.moved['CODEX_HOME'] + r'\config.toml'; CLAUDE = h.moved['CLAUDE_CONFIG_DIR'] + r'\.claude.json'; SETTINGS = h.moved['CLAUDE_CONFIG_DIR'] + r'\settings.json'
+RULE = 'mcp__browserai__*'; AP = ['--tool-approval', 'approve']; n = 0
+def call(*a, own=ours, env=None):
+    argv = [RA, *a] if a[0] == 'describe' else [RA, a[0], '--name', 'browserai', *a[1:], '--owned-root', own[0], '--timeout', '30', '--', own[1], '--mcp']
+    c, o, e, ms = h.run(*argv); d = json.loads(o)
+    return ms, c, d, e
+def act(d): return [x.get('action') for x in d.get('results', [])]
+def run(what, *a, own=ours, quiet=False):
+    global n
+    ms, c, d, e = call(*a, own=own); json.dump(d, open(os.path.join(OUT, f'{n:02d}.json'), 'w', encoding='utf-8'), indent=1)
+    s = ' '.join(f"{x['harness']}:{x.get('action')}/{(x.get('after') or {}).get('state')}/{(x.get('after') or {}).get('toolApproval')}{'!' if x.get('error') else ''}" for x in d.get('results', []))
+    print(f"{n:02d} {what:70} {ms:6.0f} ms exit {c}  {s}{' | RUN ERROR ' + d['error'] if d.get('error') else ''}", flush=True); n += 1
+    if not quiet:
+        for x in d.get('results', []):
+            codes = [i['code'] for i in x.get('advice', [])]
+            if x.get('error') or [i for i in codes if i != 'restart-session']: print('        ', x['harness'], '| manual:', x.get('manual'), '| error:', x.get('error'), '| advice:', codes, flush=True)
+    return d
+def rule(): return os.path.exists(SETTINGS) and RULE in open(SETTINGS, encoding='utf-8').read()
+def writable(p, yes): os.chmod(p, stat.S_IREAD | stat.S_IWRITE if yes else stat.S_IREAD)
+def put(p, t): open(p, 'w', encoding='utf-8', newline='\n').write(t)
+if sys.argv[1] == 'times':
+    print(h.run(RA, '--version')[1].strip(), time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime()))
+    t, loads = {}, []
+    def add(k, r, code, actions=None):
+        assert r[1] == code and (actions is None or act(r[2]) == actions), (k, r[1], act(r[2]), r[2]); t.setdefault(k, []).append(r[0])
+    call('unregister'); OFF = ['--except-harness', 'codex']
+    for i in range(10):
+        loads.append(load(1.0))
+        add('describe', call('describe'), 0)
+        add('status, no entry anywhere', call('status'), 0)
+        add('register, no app has an entry', call('register', *AP), 0, ['added']*3)
+        add('register, nothing to change', call('register', *AP), 0, ['none']*3)
+        add('status, an entry in each', call('status'), 0)
+        add('codex left out, its entry there', call('register', *OFF, *AP), 0, ['none', 'excepted', 'none'])
+        add('unregister --harness codex', call('unregister', '--harness', 'codex'), 0, ['removed'])
+        add('codex left out, nothing there', call('register', *OFF, *AP), 0, ['none', 'excepted', 'none'])
+        add('codex on again', call('register', *AP), 0, ['none', 'added', 'none'])
+        add('unregister', call('unregister'), 0, ['removed']*3)
+        add('unregister, nothing there', call('unregister'), 0, ['none']*3)
+    print('processor before each round, %', [round(x) for x in loads])
+    for k, v in t.items(): print(f"{k:34} n={len(v):2} min {min(v):5.0f} median {statistics.median(v):5.0f} max {max(v):5.0f}  {[round(x) for x in v]}")
+    sys.exit()
+print(h.run(RA, '--version')[1].strip(), time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime()))
+run('unregister, start clean', 'unregister'); found = {x['harness']: x['harnessPath'] for x in run('status, nothing there', 'status')['results']}; print(found)
+print('-- entries as BrowserAI 2.0.0 left them, made by the apps themselves')
+print('claude', h.run(found['claude-code'], 'mcp', 'add', 'browserai', '--scope', 'user', '--', ours[1], '--mcp')[:2]); print('codex', h.run(found['codex'], 'mcp', 'add', 'browserai', '--', ours[1], '--mcp')[:2])
+run('status over them', 'status'); run('the first register', 'register'); run('the next one', 'register'); print('   settings.json:', open(SETTINGS, encoding='utf-8').read().replace('\n', ' ')); print('   config.toml:', open(CODEX, encoding='utf-8').read()); print('   cordis.patch.yml:', open(h.moved['DSH_HOME']+r'\cordis.patch.yml', encoding='utf-8').read())
+run('--tool-approval unset', 'register', '--tool-approval', 'unset'); run('--tool-approval approve', 'register', *AP)
+good = open(SETTINGS, encoding='utf-8').read(); s = json.loads(good); s.setdefault('permissions', {})['deny'] = [RULE]; put(SETTINGS, json.dumps(s))
+run('against a deny rule', 'register', *AP); run('against a deny rule again', 'register', *AP); put(SETTINGS, good)
+print('-- exit code 6 of a register')
+import msvcrt, ctypes
+k = ctypes.windll.kernel32; k.CreateFileW.restype = ctypes.c_void_p
+def hold(p): return ctypes.c_void_p(k.CreateFileW(p, 0x80000000, 0, None, 3, 0, None))
+f = hold(SETTINGS); run('settings.json held open by another program: register', 'register', *AP); run('  status', 'status'); k.CloseHandle(f)
+run('  let go: register', 'register', *AP)
+put(SETTINGS, good.rstrip()[:-1]); run('settings.json without its last brace: register', 'register', *AP); put(SETTINGS, good); run('  made good: register', 'register', *AP)
+print('-- an app left out')
+run('codex left out, an entry of ours there', 'register', '--except-harness', 'codex', *AP); run('  unregister --harness codex', 'unregister', '--harness', 'codex')
+run('another install writes codex', 'register', '--harness', 'codex', own=theirs); run('codex left out, a foreign entry there', 'register', '--except-harness', 'codex', *AP); run('  unregister --harness codex', 'unregister', '--harness', 'codex'); run('the other install takes it out', 'unregister', '--harness', 'codex', own=theirs)
+put(CODEX, '[mcp_servers\n'); run('codex left out, config.toml broken', 'register', '--except-harness', 'codex', *AP); run('  unregister --harness codex', 'unregister', '--harness', 'codex'); print('   config.toml as it was:', open(CODEX).read() == '[mcp_servers\n'); put(CODEX, '')
+ALL = [w for x in ('claude-code', 'codex', 'deepseek-harness') for w in ('--except-harness', x)]
+run('all three left out', 'register', *ALL, *AP)
+run('an id it does not know', 'register', '--except-harness', 'no-such-app'); run('--except-harness beside --harness', 'register', '--except-harness', 'codex', '--harness', 'codex'); run('--except-harness on status', 'status', '--except-harness', 'codex'); run('--except-harness on unregister', 'unregister', '--except-harness', 'codex')
+print('-- a register that fails over an entry of ours that names an older file')
+run('unregister all', 'unregister', quiet=True)
+for app, file in (('codex', CODEX), ('claude-code', CLAUDE)):
+    run(f'{app}: an entry that names the older file', 'register', '--harness', app, own=old, quiet=True); writable(file, False); run('  register, its file read-only', 'register', '--harness', app); writable(file, True); run('  writable again', 'register', '--harness', app, quiet=True)
+    run(f'{app}: the older file again', 'register', '--harness', app, own=old, quiet=True)
+    with open(file, encoding='utf-8'): run('  register, its file held open by another program', 'register', '--harness', app)
+    run('  let go', 'register', '--harness', app, quiet=True)
+writable(CODEX, False); run('unregister --harness codex, its file read-only', 'unregister', '--harness', 'codex'); writable(CODEX, True)
+print('-- an entry gone and its approval left'); run('register for all', 'register', *AP, quiet=True)
+d = json.load(open(CLAUDE, encoding='utf-8')); d['mcpServers'].pop('browserai'); put(CLAUDE, json.dumps(d)); print('   rule there:', rule())
+run('claude code left out', 'register', '--except-harness', 'claude-code', *AP); print('   rule there:', rule()); run('  unregister --harness claude-code', 'unregister', '--harness', 'claude-code'); print('   rule there:', rule())
+print('-- exit code 6 of an unregister, and its repair'); run('register for all', 'register', *AP, quiet=True); good = open(SETTINGS, encoding='utf-8').read(); put(SETTINGS, good.rstrip()[:-1])
+run('unregister --harness claude-code, settings.json broken', 'unregister', '--harness', 'claude-code'); run('  again', 'unregister', '--harness', 'claude-code'); put(SETTINGS, good); print('   made good, rule there:', rule()); run('  again', 'unregister', '--harness', 'claude-code'); print('   rule there:', rule())
+put(SETTINGS, '{ broken'); run('no entry, no rule, settings.json broken', 'unregister', '--harness', 'claude-code'); put(SETTINGS, '{}')
+print('-- exit code 1 for the run, with an entry gone and its approval there, two apps in one unregister'); run('register for all', 'register', *AP, quiet=True); good = open(SETTINGS, encoding='utf-8').read(); put(SETTINGS, good.rstrip()[:-1]); writable(CODEX, False)
+run('unregister, settings.json broken and config.toml read-only', 'unregister'); put(SETTINGS, good); writable(CODEX, True); print('   rule there:', rule()); run('  made good: unregister', 'unregister'); print('   rule there:', rule())

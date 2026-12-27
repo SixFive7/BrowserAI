@@ -1,0 +1,21 @@
+    0.080 codex-cli 0.180.0-alpha.5.1
+    0.722 thread started
+    0.722 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "tool_default", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.722 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "tool5", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.723 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "start_default", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.723 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "start60", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.723 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "quick", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.723 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "tool700", "environmentId": null, "status": "starting", "durationMs": null, "error": null, "failureReason": null}
+    0.831 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "tool700", "environmentId": null, "status": "ready", "durationMs": 113, "error": null, "failureReason": null}
+    0.860 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "quick", "environmentId": null, "status": "ready", "durationMs": 143, "error": null, "failureReason": null}
+    0.874 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "tool_default", "environmentId": null, "status": "ready", "durationMs": 156, "error": null, "failureReason": null}
+    0.876 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "tool5", "environmentId": null, "status": "ready", "durationMs": 158, "error": null, "failureReason": null}
+    2.876 RESULT quick: 2.015 s {"content": [{"type": "text", "text": "done"}]}
+    5.891 RESULT tool5: 5.014 s {"code": -32603, "message": "tool call failed for `tool5/wait`: timed out awaiting tools/call after 5s"}
+   15.877 RESULT tool_default: 15.003 s {"content": [{"type": "text", "text": "done"}]}
+   15.887 RESULT tool700: 15.055 s {"content": [{"type": "text", "text": "done"}]}
+   45.848 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "start60", "environmentId": null, "status": "ready", "durationMs": 45130, "error": null, "failureReason": null}
+   45.850 RESULT start60: 0.002 s {"content": [{"type": "text", "text": "done"}]}
+   60.802 startup {"threadId": "01a2b85a-46d8-7001-b9cc-ca8e4f9d2536", "name": "start_default", "environmentId": null, "status": "failed", "durationMs": 60084, "error": "MCP client for `start_default` timed out after 30 seconds. Add or adjust `startup_timeout_sec` in your config.toml:\n[mcp_servers.start_default]\nst
+   60.803 RESULT start_default: 0.001 s {"code": -32603, "message": "failed to get client: MCP startup failed: timed out handshaking with MCP server after 29.9999989s: deadline has elapsed"}
+   60.849 app-server exit 0

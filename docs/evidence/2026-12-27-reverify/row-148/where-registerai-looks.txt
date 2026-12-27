@@ -1,0 +1,22 @@
+claude-code [
+ "PATH",
+ "%USERPROFILE%\\.local\\bin",
+ "an npm global install, <prefix>\\node_modules\\@anthropic-ai\\claude-code for each PATH folder holding claude.cmd and then %APPDATA%\\npm: bin\\claude.exe, else the claude.exe of the platform package claude-code-win32-x64 or claude-code-win32-arm64 beside or inside it",
+ "the VS Code extension, %USERPROFILE%\\.vscode\\extensions\\<folder>\\resources\\native-binary\\claude.exe, the folder extensions.json names for anthropic.claude-code, else the highest version that .obsolete does not list",
+ "in all of these, PATH included, only a file whose product name is Claude Code is taken"
+]
+
+codex [
+ "PATH",
+ "%USERPROFILE%\\.local\\bin",
+ "the Codex desktop app's package OpenAI.Codex_2p2nqsd0c76g0, <install folder>\\app\\resources\\codex.exe",
+ "the Codex desktop app's manifest, %LOCALAPPDATA%\\OpenAI\\Codex\\chrome-native-hosts-v2.json",
+ "an npm global install, %APPDATA%\\npm\\node_modules\\@openai\\codex"
+]
+
+deepseek-harness [
+ "PATH",
+ "%USERPROFILE%\\.local\\bin",
+ "the DeepSeek Harness app, DeepSeek Harness.exe in the folder its installer noted in the registry and then in %LOCALAPPDATA%\\Programs\\DeepSeek Harness",
+ "an npm global install, %APPDATA%\\npm\\dsh.cmd"
+]

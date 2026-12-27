@@ -1,0 +1,5 @@
+2026-12-27T16:38:19.356Z harness pid 88184
+2026-12-27T16:38:23.457Z dsh web: http://127.0.0.1:49183/?token=<hidden>
+2026-12-27T16:38:24.922Z >> row added
+2026-12-27T16:41:19.934Z >> row removed
+2026-12-27T16:41:23.962Z harness exit null SIGTERM

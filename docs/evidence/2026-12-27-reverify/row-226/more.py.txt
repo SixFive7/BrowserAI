@@ -1,0 +1,17 @@
+import json,glob,statistics as s,os,collections
+for pre in ('run02','run03','run05'):
+    R=[json.load(open(f,encoding='utf-8-sig')) for f in sorted(glob.glob('r226/runs/%s*/summary.json'%pre))]
+    sh=[];gap=[];n=[];after=[];img=collections.Counter()
+    for r in R:
+        P=r['processes']
+        for p in P: img[os.path.basename(p['image'])]+=1
+        top=[p for p in P if os.path.basename(p['image']) in('codex.exe','claude.exe')]
+        # merged busy time
+        iv=sorted((p['startMs'],p['startMs']+p['lifeMs']) for p in top); busy=0;e=0
+        for a,b in iv:
+            a=max(a,e)
+            if b>a: busy+=b-a; e=b
+        cod=[p for p in top if p['image'].endswith('codex.exe')]
+        big=max(p['lifeMs'] for p in cod); sh.append(big/r['elapsedMs']); gap.append(r['elapsedMs']-busy); n.append(len(P)); after.append(r['elapsedMs']-e)
+    b=[r['processorBefore'] for r in R]; d=[r['processorDuring'] for r in R]
+    print(pre,len(R),'whole med',round(s.median(r['elapsedMs'] for r in R)),'app-server share med %.2f min %.2f max %.2f'%(s.median(sh),min(sh),max(sh)),'no child running med %d min %d max %d'%(s.median(gap),min(gap),max(gap)),'after last child med %d'%s.median(after),'procs',set(n),'cpu before %d-%d med %d during %d-%d med %d'%(min(b),max(b),s.median(b),min(d),max(d),s.median(d)),dict(img),'over14s',sum(r['overProductBudget14s'] for r in R),'jobEmptied',all(r['jobEmptied'] for r in R), r['before']['utc'])

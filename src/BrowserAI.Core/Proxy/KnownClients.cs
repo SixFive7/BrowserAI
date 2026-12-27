@@ -31,9 +31,11 @@ namespace BrowserAI.Proxy;
 /// installed app 0.3.0-rc.5: its MCP client calls itself <c>dsh-mcp-client</c>, version
 /// <c>0.0.1</c>, both fixed in its code, so neither the name nor the version is the app's. One
 /// connection serves the whole app, made before any conversation from a folder of its own, and
-/// nothing it sends names a conversation (<see cref="ServesTheWholeApp"/>). ⚠️ <i>Read in its code on the same day and not measured</i>: once
-/// its server has gone it tries ten times in about two and a half minutes to start it again, and
-/// after that not before the app is restarted.
+/// nothing it sends names a conversation (<see cref="ServesTheWholeApp"/>). Once its server has gone
+/// it tries ten times to start it again, 2 min 37 s in all, timed 2026-12-27 at 0.4.0-rc.1
+/// (<i>previously read in its code and not measured</i>), and, as its code reads, after that not
+/// before the app is restarted. The test of a server in its Connectors tab calls itself
+/// <c>dsh-mcp-probe</c>, read in its code that day and not run.
 /// </para>
 /// <para>
 /// <b>An unrecognised client is not a problem and is never treated as one.</b>
@@ -56,13 +58,16 @@ internal static class KnownClients
     /// <summary>What DeepSeek Harness's MCP client calls itself.</summary>
     public const string DeepSeekHarness = "dsh-mcp-client";
 
+    /// <summary>What DeepSeek Harness calls itself for the seconds in which a person has it test a server.</summary>
+    public const string DeepSeekHarnessProbe = "dsh-mcp-probe";
+
     /// <summary>What a person calls the app a client belongs to.</summary>
     /// <param name="clientName">What the client put in <c>clientInfo.name</c>, if anything.</param>
     /// <returns>The app's name, or <see langword="null"/> for a client this build has never met, which is called what it calls itself.</returns>
     public static string? AppOf(string? clientName) =>
         Matches(clientName, ClaudeCode) ? "Claude Code"
         : Matches(clientName, Codex) ? "Codex"
-        : Matches(clientName, DeepSeekHarness) ? "DeepSeek Harness"
+        : ServesTheWholeApp(clientName) ? "DeepSeek Harness"
         : null;
 
     /// <summary>
@@ -71,7 +76,7 @@ internal static class KnownClients
     /// </summary>
     /// <param name="clientName">What the client put in <c>clientInfo.name</c>, if anything.</param>
     /// <returns><see langword="true"/> for DeepSeek Harness.</returns>
-    public static bool ServesTheWholeApp(string? clientName) => Matches(clientName, DeepSeekHarness);
+    public static bool ServesTheWholeApp(string? clientName) => Matches(clientName, DeepSeekHarness) || Matches(clientName, DeepSeekHarnessProbe);
 
     /// <summary>
     /// Whether the client that handshaked is the one named.

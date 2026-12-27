@@ -804,9 +804,10 @@ looks for a project's file.
 its pass logged at its end: 2.12 s and 1.93 s for the first start, both registrations
 included, and 0.24 to 0.62 s for the eight starts that wrote nothing.
 
-**Not established:** a Codex entry whose mode is `prompt`, `writes` or `auto`, which
-RegisterAI's README says it leaves as it is; a kept entry whose settings could not be
-read, where RegisterAI reports `codex-settings-not-set`; a project's registration; a Codex
+**Not established:** a kept entry whose settings could not be
+read (*corrected 2026-12-27, previously with "a Codex entry whose mode is `prompt`,
+`writes` or `auto`, which RegisterAI's README says it leaves as it is" before it: RegisterAI
+1.0.0 kept each of the three and started nothing that writes*), where RegisterAI reports `codex-settings-not-set`; a project's registration; a Codex
 home a person is signed in to while the desktop app runs; an install through the real
 installer, since both runs started the published program from a folder of their own; and
 how many page reads each run made, which no log records.
@@ -822,6 +823,9 @@ on the pipe. Between steps send `browserai/show` with the page `setup` and turn 
 switches in a BrowserAI session. About seven minutes. Never name a real home.
 
 ### What one run of RegisterAI 1.0.0 costs with three apps -- measured 2026-12-26
+
+*Added 2026-12-27:* **the released 1.0.0 answers as its previews did**, and its times stand at the
+end of this entry.
 
 A **preview** of RegisterAI 1.0.0, `1.0.0-alpha.0.97` (`RegisterAI.exe` 3,986,944 bytes, SHA-256
 `6ff002e3f4d081b42c4243e86b3ceefe4c16e1cae42e671ca03d24b18e249844`), against Claude Code 2.1.358,
@@ -908,7 +912,47 @@ would write a new entry over the old is what RegisterAI's guide says, and was no
 one a person wrote as `mcp__browserai__*`. Without an entry it starts no app: 50 to 65 ms, five runs with
 `--harness claude-code`.
 
-**Not established:** the released 1.0.0; a machine under load, for which
+**The released 1.0.0, 2026-12-27** (3,994,624 bytes, SHA-256
+`2fb95f911aca8128a1e91dec57b2075d0f750b1f6f21c9d21bac1ec5f96a7ffe`), against Claude Code 2.1.358,
+codex-cli 0.180.0-alpha.5.1 and DeepSeek Harness 0.4.0-rc.1
+([evidence](../../docs/evidence/2026-12-27-reverify/README.md), `row-249/`). **Every case above was taken
+again and each action and exit code came out the same**, a `register` that failed over an entry that
+stands among them: Claude Code refused the remove and then the add, and Codex refused its app-server's
+write of the new command. Ten rounds, one run at a time, each round begun with 18 to 72 % of the
+processor in use by other programs:
+
+| Run | End to end | Exit code |
+|---|---|--:|
+| `describe`, which starts no app | 46 to 102 ms, median 53 | 0 |
+| `status` with no entry anywhere | 495 to 824 ms, median 615 | 0 |
+| `register` where no app has an entry | 2,484 to 3,957 ms, median 2,775 | 0 |
+| `register` with nothing to change, as at a start of BrowserAI | 680 to 961 ms, median 774 | 0 |
+| `status` with an entry in each | 689 to 940 ms, median 759 | 0 |
+| `register --except-harness codex` with an entry of ours in Codex | 660 to 1,670 ms, median 814 | 0 |
+| `unregister --harness codex` of that entry | 416 to 536 ms, median 439 | 0 |
+| `register --except-harness codex`, nothing of Codex's to say | 528 to 827 ms, median 603 | 0 |
+| `register` for every app after it, which adds Codex's again | 1,230 to 1,491 ms, median 1,330 | 0 |
+| `unregister` | 1,920 to 2,583 ms, median 2,111 | 0 |
+| `unregister` again with nothing there | 588 to 736 ms, median 627 | 0 |
+
+**Exit code 1 of an `unregister` whose entry is gone and whose approval is not comes from the real
+program, and it took force to get it.** `claude.exe` was suspended the moment its write showed in
+`.claude.json`, 363 to 375 ms after the start, so that RegisterAI's own limit ran out over it, 3 s twice
+and 5 s once. Three of three: exit code 1, the action `failed`, `ours` before and `absent` after, the rule
+still in `settings.json`, no advice, and the error *"claude.exe did not finish in time and was stopped
+while removing the entry. It printed nothing."* The same call again answered `none` with exit code 0 in 73
+to 108 ms and the rule was gone. Without the force it did not come: 20 runs with a limit of 1 s all ended
+well, in 482 to 926 ms, begun with 98 % of the processor in use. With two apps in one run no force is needed: an `unregister`
+with a `settings.json` that is no JSON and a read-only `config.toml` ends with exit code 1, for Codex, and
+Claude Code's entry is gone and its approval is not; the next one, both files made good, took both out.
+
+**The answer does not name the approval it left.** The error of that exit code 1 speaks of the entry
+alone, where exit code 6 names the rule and the file, and its `manual` line, `claude mcp remove browserai
+--scope user`, takes no rule out. **And a `claude.exe` stopped in the middle of its write leaves its lock
+folder, `.claude.json.lock`, behind**: the `register` after it took 13.9 s and 9.1 s, where one takes 1 s.
+
+**Not established:** *(corrected 2026-12-27, previously with "the released 1.0.0;" before it)* a machine
+under load, for which
 [the times with 0.4.0](#with-registerai-040-on-a-busy-machine----measured-2026-12-25) are the nearest;
 and an app that does not keep what was written, which none of the three did.
 
@@ -935,10 +979,24 @@ both fixed in its code, so neither the name nor the version is the app's; it spe
 good. A row added to its settings while it ran started BrowserAI within 2.5 s, all 72 tools were
 listed, and BrowserAI ended when the row was taken out. `[FLOATS]`
 
+**Run again 2026-12-27 at DeepSeek Harness 0.4.0-rc.1, and unchanged**: the same name and version, the
+same revision, two starts for a connection, BrowserAI up 3 s after the row was added, 72 tools listed,
+and BrowserAI ended with exit code 0 when the row was taken out
+([evidence](../../docs/evidence/2026-12-27-reverify/README.md), `row-250/`).
+
+**The ten tries are measured now**, *corrected 2026-12-27 (previously read in its code, "about two and a
+half minutes in all")*. A stand-in that ended itself 0.2 s after it was asked for its tools was started
+again 1.03, 2.50, 4.98, 9.49, 18.08, 34.68, 65.14, 95.62, 126.10 and 156.58 s after its first start, so
+after 0.5 s at first and twice as long each time up to 30 s, ten times in 2 min 37 s; in the 15 s after
+the tenth there was no other. That it does not try again before the app is started again is read.
+
+**A second name, read and not run**: the button of its Connectors tab that tests a server starts it as
+`dsh-mcp-probe`, version `0.0.1`, for up to 10 s. The published 0.3.0-rc.4 and 0.3.0-rc.5 of its package
+have it as well. BrowserAI knows the first name and not this one, so it would show the probe under that
+name.
+
 **Read in its code and not measured:** one connection serves the whole app, made before any
-conversation from the folder of its profile, and nothing it sends names a conversation; once a server
-has gone it tries ten times to start it again, after 0.5 s at first and twice as long each time up to
-30 s, about two and a half minutes in all, and then not before the app is started again.
+conversation from the folder of its profile, and nothing it sends names a conversation.
 
 **Not established:** a call by a model in a conversation, which needs an account, and what the app's
 own window shows.
@@ -946,7 +1004,9 @@ own window shows.
 **Re-establish it** with a stand-in stdio server that writes each request it is sent to a file: give it
 to the app in a scratch `DSH_HOME` as `cordis.patch.yml` names a server, start the app's program without
 a window, and read `clientInfo` in the first request. For the ten tries, end the server and note when
-each start comes.
+each start comes. *Added 2026-12-27:* let the stand-in declare no `listChanged`, or answer
+`subscriptions/listen`: against one that declares it and answers nothing the app waited 60 s before it
+asked for the tools.
 
 ### The same questions at codex-cli 0.180.0-alpha.5.1 -- measured 2026-12-25
 
@@ -996,7 +1056,10 @@ whose own `app\resources\codex.exe` is 0.180.0-alpha.5.1, and no entry of the ma
 names it. RegisterAI 0.4.0 looks on the PATH, in `~\.local\bin`, in that manifest and in
 npm's global folder, in that order. So on a PC that has only the desktop app, BrowserAI
 would be registered through a CLI fourteen minor versions behind the app that then reads
-the entry. That route was not run today, because the machine measured has a small starter
+the entry. ⚠️ *Corrected 2026-12-27 for RegisterAI 1.0.0:* it looks in the desktop app's own
+package, `OpenAI.Codex_2p2nqsd0c76g0`, before that manifest, so such a PC is registered
+through the CLI the app itself runs; read in its `describe` and not run, for the reason
+that follows, and the manifest was still the one of 2026-11-12. That route was not run today, because the machine measured has a small starter
 outside the app, which calls itself a proxy for the app's `codex.exe`, in one of the places
 looked at first.
 
@@ -1005,8 +1068,24 @@ came from a build that asked a child for its tool list. In the logs of the insta
 2.0.0, 346 Codex connections of nine versions, 0.171.0-alpha.13.2 to 0.180.0-alpha.5.1,
 had their `initialize` answered in the background 47 to 1,636 ms after the relay's process
 was created, median 73 and 95th 200 ms; the relay answers the client before it greets the
-background, so the client had its answer no later than that. A run of today's published
-build beside a stopwatch was not made.
+background, so the client had its answer no later than that. *Corrected 2026-12-27
+(previously "A run of today's published build beside a stopwatch was not made"):* a build
+published on 2026-12-26, 2.0.1-alpha.0.292, answered `initialize` 47 to 74 ms after its
+start, six runs, three of them each with a new data root, and `tools/list` 2 ms later.
+
+**Run again 2026-12-27 with the released RegisterAI 1.0.0, codex-cli the same**
+([evidence](../../docs/evidence/2026-12-27-reverify/README.md), `row-148/`), and Codex's own
+verbs, options and refusals are unchanged. RegisterAI wrote the approval line, wrote
+nothing the second time, took that one line out for `--tool-approval unset`, wrote it again
+without the word, and left 0 bytes after an unregister. An entry whose mode is `prompt`,
+`writes` or `auto` was kept as it was. Three things are new against 0.4.0: the limits are
+set with `--startup-timeout` and `--tool-timeout`, which wrote `startup_timeout_sec` and
+`tool_timeout_sec`; the advice after a change is `restart-session` where it was
+`codex-new-thread`; and an entry of ours whose command is out of date is written over
+through the app-server, without `mcp add`. Of the limits, a server that answers after 45 s
+failed at 60.08 s, still "timed out after 30 seconds", and was ready at 45.13 s with
+`startup_timeout_sec = 60`; a call was given up at 5.01 s with a limit of 5 s and answered
+after 15 s without one. The 300 s of a call were not run again.
 
 ## How long BrowserAI's registration with Codex takes -- measured 2026-11-17
 
@@ -1099,8 +1178,29 @@ load, and no correction of those above:*
 writes the tool approval, and it was the longest of the six in 28 of 30 runs. The slowest
 registration used 19.8 s of the 30 s BrowserAI allows.
 
-**Not established:** the same on a quiet machine, so how much of this is the release and
-how much the load is open; the first start after a reboot; and a real Codex home.
+**Not established:** the first start after a reboot, and a real Codex home. *Corrected
+2026-12-27 (previously with "the same on a quiet machine, so how much of this is the
+release and how much the load is open" before them): the next entry has it.*
+
+### With RegisterAI 1.0.0, on a quieter machine -- measured 2026-12-27
+
+codex-cli 0.180.0-alpha.5.1, RegisterAI **1.0.0**, Claude Code 2.1.358 and DeepSeek Harness
+0.4.0-rc.1, the same rig with `--timeout 30`, 30 runs one at a time into fresh scratch homes
+between 16:44Z and 16:51Z. **The processor was at 13 to 59 % in the second before a run and
+at 19 to 69 % during it**, where 2026-12-25 had 94 to 100 %. Every run exited 0.
+[Evidence](../../docs/evidence/2026-12-27-reverify/README.md), `row-226/`.
+
+| Condition | Runs | End to end | The app-server call | Every other Codex call | Claude Code's `mcp add` |
+|---|--:|---|---|---|---|
+| All three apps, Codex through a starter outside the app | 10 | 2,595 to 8,672 ms, median 3,129 | 449 to 1,482 ms | 132 to 230 ms | 478 to 5,380 ms, median 592 |
+| Codex alone, the same way | 10 | 1,074 to 1,881 ms, median 1,314 | 386 to 1,011 ms | 112 to 197 ms | - |
+| Codex alone, the app's own `codex.exe` named | 10 | 690 to 2,068 ms, median 883 | 295 to 1,644 ms | 50 to 82 ms | - |
+
+**So the load was most of what 2026-12-25 measured**: the medians are a quarter, a tenth and
+a fifth of that day's, with a third app in the first row. RegisterAI 1.0.0 still starts Codex
+six times for a first registration, in the same order, and the app-server is the longest of the
+six in 30 of 30. The slowest run took 8.7 s of the 30 s, 5.4 s of it in one `claude mcp add`.
+DeepSeek Harness's own program is started twice, 0.7 to 1.1 s together.
 
 ## What Codex hands a stdio server, and how it ends one -- measured 2026-09-24
 

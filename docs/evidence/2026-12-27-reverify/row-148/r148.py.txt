@@ -1,0 +1,36 @@
+"""Row 148: what Codex's own mcp verbs accept and print, and what RegisterAI writes and removes, on scratch homes."""
+import json, os, sys, time
+from lib import *
+a = Home('homes-148-codex'); b = Home('homes-148-ra'); S = r'C:\x\BrowserAI.exe'
+CX = CODEX_APP
+def show(h):
+    p = h.moved['CODEX_HOME'] + r'\config.toml'; print(f'--- config.toml: {os.path.getsize(p) if os.path.exists(p) else None} bytes'); print(open(p, encoding='utf-8').read() if os.path.exists(p) else '', end=''); print('---')
+def cx(what, *args):
+    c, o, e, ms = a.run(CX, *args); print(f'\n$ {what}\n{(o + e).strip()[:2600]}\n[exit {c}, {ms:.0f} ms]')
+def ra(what, *args):
+    c, o, e, ms = b.run(RA, *args); d = json.loads(o); x = d['results'][0]
+    print(f"\n$ {what}\n  {d['version']} exit {c}, {ms:.0f} ms: {x['before']['state']} -> {x.get('action')} -> {x['after']['state']}, toolApproval {x['after']['toolApproval']}, settings {x['after']['settings']}, advice {[i['code'] for i in x['advice']]}, error {x['error']}")
+    for r in x['ran']: print('   ran', ' '.join(['codex.exe'] + r['argv'][1:]), '->', r['exitCode'], 'timed out' if r['timedOut'] else '')
+    return d
+cx('codex --version', '--version'); cx('codex mcp add --help', 'mcp', 'add', '--help')
+for i in (1, 2, 3): cx(f'codex mcp add browserai -- {S} (add {i})', 'mcp', 'add', 'browserai', '--', S)
+show(a); cx('codex mcp list --json', 'mcp', 'list', '--json'); cx('codex mcp remove browserai', 'mcp', 'remove', 'browserai'); cx('codex mcp remove browserai (absent)', 'mcp', 'remove', 'browserai'); show(a)
+cx('codex mcp add browserai -c mcp_servers.browserai.startup_timeout_sec=30 -- ...', 'mcp', 'add', 'browserai', '-c', 'mcp_servers.browserai.startup_timeout_sec=30', '--', S); show(a)
+cx('codex -c mcp_servers.browserai.startup_timeout_sec=30 mcp add browserai -- ...', '-c', 'mcp_servers.browserai.startup_timeout_sec=30', 'mcp', 'add', 'browserai', '--', S); show(a)
+A = ['--name', 'browserai', '--harness', 'codex', '--harness-exe', 'codex=' + CX]
+ra('RegisterAI register, no approval word', 'register', *A, '--', S, '--mcp'); show(b)
+ra('RegisterAI register again', 'register', *A, '--', S, '--mcp'); show(b)
+ra('RegisterAI register --tool-approval unset', 'register', *A, '--tool-approval', 'unset', '--', S, '--mcp'); show(b)
+ra('RegisterAI register, no approval word', 'register', *A, '--', S, '--mcp'); show(b)
+for word in ('prompt', 'writes', 'auto'):
+    p = b.moved['CODEX_HOME'] + r'\config.toml'; t = open(p, encoding='utf-8').read(); import re; open(p, 'w', encoding='utf-8', newline='\n').write(re.sub(r'default_tools_approval_mode = "\w+"', f'default_tools_approval_mode = "{word}"', t))
+    ra(f'the entry with the mode {word}: RegisterAI register, no approval word', 'register', *A, '--', S, '--mcp'); print('   mode now:', [l for l in open(p, encoding='utf-8').read().splitlines() if 'approval' in l])
+ra('RegisterAI register --startup-timeout 60 --tool-timeout 600', 'register', *A, '--startup-timeout', '60', '--tool-timeout', '600', '--', S, '--mcp'); show(b)
+ra('RegisterAI unregister', 'unregister', *A, '--', S, '--mcp'); show(b)
+for h, n in ((a, 'home of the verbs'), (b, "home of RegisterAI's runs")):
+    c = h.moved['CODEX_HOME']; print(n, sorted(os.listdir(c)), 'tmp:', [os.path.relpath(os.path.join(r, x), c) for r, ds, fs in os.walk(c + r'\tmp') for x in ds + fs][:12])
+print('\n== how RegisterAI finds each app on this account'); own = b.program()
+c, o, e, ms = b.run(RA, 'status', '--name', 'browserai', '--owned-root', own[0], '--', own[1]); print({x['harness']: x['harnessPath'] for x in json.loads(o)['results']})
+env = dict(b.env); b.env['PATH'] = ';'.join(p for p in env['PATH'].split(';') if p and not os.path.exists(os.path.join(p, 'codex.exe')))
+c, o, e, ms = b.run(RA, 'status', '--name', 'browserai', '--harness', 'codex', '--owned-root', own[0], '--', own[1]); x = json.loads(o)['results'][0]; print('with every folder that holds a codex.exe taken off the PATH, and the profile in scratch: exit', c, x['harnessPath'], x['error'])
+d = json.loads(b.run(RA, 'describe')[1]); print(json.dumps([{'id': i['id'], 'search': i.get('search')} for i in d['harnesses']], indent=1))

@@ -1,0 +1,38 @@
+Row 85, run 2026-12-27: two packs of 267b999a through its own build/New-Release.ps1, in a clone no cut uses, one hold of the publish lock each.
+No tag, nothing uploaded, nothing installed. SDK 11.0.101, ILC 11.0.1, vpk and Velopack 1.2.161, @playwright/mcp 0.0.88, node v26.15.1, RegisterAI 1.0.0.
+
+== the two feeds
+61447315 b  BrowserAI.app-2.0.1-reverify.5-full.nupkg
+61447315 b  BrowserAI.app-2.0.1-reverify.6-full.nupkg
+69008531 b  BrowserAI.exe
+61408568 b  BrowserAI.zip
+186 b  RELEASES
+136 b  assets.win.json
+552 b  releases.win.json
+61447315 b  archive/BrowserAI.app-2.0.1-reverify.5-full.nupkg
+61447315 b  archive/BrowserAI.app-2.0.1-reverify.6-full.nupkg
+61447366 b  test-pack/BrowserAI.app.test-2.0.1-reverify.6-full.nupkg
+69008582 b  test-pack/BrowserAI.test-installer.exe
+61408595 b  test-pack/BrowserAI.test-portable.zip
+99 b  test-pack/RELEASES
+237 b  test-pack/assets.win.json
+292 b  test-pack/releases.win.json
+
+== what the second publish holds, .pdb files left out
+aspnetcorev2_inprocess.dll 1 files 363856 b
+BrowserAI.App.xml 1 files 450835 b
+BrowserAI.Core.xml 1 files 1227426 b
+BrowserAI.exe 1 files 29600256 b
+BrowserAI.xml 1 files 2016263 b
+THIRD-PARTY-NOTICES.txt 1 files 30955 b
+payload/payload.json 1 files 1130 b
+payload/mcp 204 files 19402620 b
+payload/node 2 files 100682640 b
+payload/registerai 1 files 3994624 b
+all: 214 files 157770605 b
+
+== ILC, src/BrowserAI/packages.lock.json of the clone
+      "Microsoft.DotNet.ILCompiler": {
+        "type": "Direct",
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",

@@ -32,8 +32,10 @@ namespace BrowserAI.Registration;
 /// <para>
 /// <b>A stop ends no run of RegisterAI.</b> It keeps the next pass and the next run from
 /// starting and waits for the run under way, which RegisterAI's own budget bounds
-/// (<see cref="RegistrationBudget.Unbounded"/>): RegisterAI ended inside a client's start
-/// leaves that client suspended (the hazard index).
+/// (<see cref="RegistrationBudget.Unbounded"/>): RegisterAI ended in the middle of a change ends
+/// the app's own program with it, which can leave the change half made and a lock of the app's
+/// behind. <i>Corrected 2026-12-27 for RegisterAI 1.0.0 (previously "RegisterAI ended inside a
+/// client's start leaves that client suspended", which an older one does).</i>
 /// </para>
 /// </remarks>
 internal sealed class SettingsFollower : IAsyncDisposable
@@ -404,8 +406,8 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// <remarks>
     /// <para>
     /// <b>Velopack ends every process of the install once a hook has returned</b>, this one
-    /// and a RegisterAI it started included, and a RegisterAI ended inside a client's start
-    /// leaves that client suspended for good. A pass that began the moment the hook let the
+    /// and a RegisterAI it started included, and with a RegisterAI ends the app's own program it
+    /// has at work, in the middle of a change. A pass that began the moment the hook let the
     /// lock go would be in exactly that place, so it begins only when that moment is over.
     /// </para>
     /// <para>

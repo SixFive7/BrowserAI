@@ -208,6 +208,7 @@ internal sealed class UpdatePageTests
     [Arguments("claude-code", null, "Claude Code")]
     [Arguments("codex-mcp-client", "0.165.0", "Codex 0.165.0")]
     [Arguments("dsh-mcp-client", "0.0.1", "DeepSeek Harness")]
+    [Arguments("dsh-mcp-probe", "0.0.1", "DeepSeek Harness")]
     [Arguments("someclient", "1", "someclient 1")]
     [Arguments(null, "2.1.296", PageWords.UnnamedApp)]
     [Arguments(null, null, PageWords.UnnamedApp)]

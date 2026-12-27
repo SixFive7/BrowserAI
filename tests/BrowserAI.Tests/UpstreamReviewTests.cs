@@ -456,6 +456,7 @@ internal sealed partial class UpstreamReviewTests
         "Claude Code",
         "codex-cli",
         "CsWin32",
+        "DeepSeek Harness",
         "Firefox",
         "Firefox, the installed one",
         "Git for Windows",

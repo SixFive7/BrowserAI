@@ -1,0 +1,19 @@
+2026-12-27T16:30Z processor 98
+register                                     exit 0    952 ms  absent -> added -> ours | ran [(0, False)] | entry there: True rule there: True | error: None | advice: ['restart-session'] | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-one\BrowserAI.app\current\BrowserAI.exe' --mcp
+-- --timeout 1, nothing done to it:
+   20 (0, 'removed', 'absent', '', 'entry gone', 'rule gone') [701, 703, 562, 483, 516, 482, 520, 926, 552, 536, 610, 754, 549, 502, 543, 612, 656, 561, 515, 494]
+register                                     exit 0     61 ms  ours -> none -> ours | ran [] | entry there: True rule there: True | error: None | advice: [] | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-one\BrowserAI.app\current\BrowserAI.exe' --mcp
+   held claude.exe 78284 at ms, status (364.2063000006601, 0)
+unregister --timeout 3, claude.exe held after its write exit 1   3092 ms  ours -> failed -> absent | ran [(None, True)] | entry there: False rule there: True | error: claude.exe did not finish in time and was stopped while removing the entry. It printed nothing. | advice: [] | manual: claude mcp remove browserai --scope user
+   children of RegisterAI left: []
+  the same call again                        exit 0     73 ms  absent -> none -> absent | ran [] | entry there: False rule there: False | error: None | advice: [] | manual: claude mcp remove browserai --scope user
+register                                     exit 0  13853 ms  absent -> added -> ours | ran [(0, False)] | entry there: True rule there: True | error: None | advice: ['restart-session'] | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-one\BrowserAI.app\current\BrowserAI.exe' --mcp
+   held claude.exe 82588 at ms, status (362.7995999995619, 0)
+unregister --timeout 3, claude.exe held after its write exit 1   3097 ms  ours -> failed -> absent | ran [(None, True)] | entry there: False rule there: True | error: claude.exe did not finish in time and was stopped while removing the entry. It printed nothing. | advice: [] | manual: claude mcp remove browserai --scope user
+   children of RegisterAI left: []
+  the same call again                        exit 0    108 ms  absent -> none -> absent | ran [] | entry there: False rule there: False | error: None | advice: [] | manual: claude mcp remove browserai --scope user
+register                                     exit 0   9064 ms  absent -> added -> ours | ran [(0, False)] | entry there: True rule there: True | error: None | advice: ['restart-session'] | manual: claude mcp add browserai --scope user '--' '<scratch>\homes-one\BrowserAI.app\current\BrowserAI.exe' --mcp
+   held claude.exe 91828 at ms, status (374.9099999986356, 0)
+unregister --timeout 5, claude.exe held after its write exit 1   5089 ms  ours -> failed -> absent | ran [(None, True)] | entry there: False rule there: True | error: claude.exe did not finish in time and was stopped while removing the entry. It printed nothing. | advice: [] | manual: claude mcp remove browserai --scope user
+   children of RegisterAI left: []
+  the same call again                        exit 0     76 ms  absent -> none -> absent | ran [] | entry there: False rule there: False | error: None | advice: [] | manual: claude mcp remove browserai --scope user

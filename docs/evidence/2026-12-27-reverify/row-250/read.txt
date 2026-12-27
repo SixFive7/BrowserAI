@@ -1,0 +1,15 @@
+DeepSeek Harness 0.4.0-rc.1, read on 2026-12-27.
+
+The version: "0.4.0-rc.1" in the version resource of the installed "DeepSeek Harness.exe" (246,534,640 bytes) and in the package.json inside its app.asar.
+
+The names its MCP code gives, in the package @deepseek-ai/dsh-mcp-client, whose files in the installed app were compared with the published package of the same version:
+  lib/types/connection.js, line 321   new Client({ name: 'dsh-mcp-client', version: '0.0.1' }, { capabilities: {}, versionNegotiation: { mode: 'auto' }, ...
+  lib/types/probe.js, line 47         new Client({ name: 'dsh-mcp-probe', version: '0.0.1' }, { capabilities: {}, versionNegotiation: { mode: 'auto' } })
+The second name is in the published 0.3.0-rc.4 and 0.3.0-rc.5 as well. mcpManager.probe uses it, which the Connectors tab calls to test a server, within 10 s. It was read and not run.
+
+connection.js of 0.4.0-rc.1 differs from the one of 0.3.0-rc.5 in its header comment and in the quotes of its imports, and in nothing else.
+
+The ten tries, from tries.jsonl: the first server was started at 16:38:27.287Z to be asked its version and at 16:38:27.452Z for good, and ended itself 0.2 s after it was asked for its tools.
+Starts, seconds after the first: 0.00, 0.17, 1.03, 1.18, 2.50, 2.64, 4.98, 5.11, 9.49, 9.65, 18.08, 18.34, 34.68, 34.82, 65.14, 65.28, 95.62, 95.77, 126.10, 126.24, 156.58, 156.74
+The server ended itself, seconds after the first start: 0.38, 1.38, 2.85, 5.33, 9.86, 18.55, 35.03, 65.49, 95.98, 126.45, 156.95
+processes started: 22 connections: 11

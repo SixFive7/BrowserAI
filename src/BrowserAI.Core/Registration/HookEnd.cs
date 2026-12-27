@@ -14,10 +14,12 @@ namespace BrowserAI.Registration;
 /// <b>Added 2026-12-26.</b> Velopack looks through every process once a hook has returned and
 /// ends each one that runs from the install's folder. A background that waited for the hook
 /// (<see cref="RegistrationPassLock"/>) knows that it met one; a background that started a
-/// moment later finds the lock free and would start RegisterAI inside that look, which ends it
-/// in the middle of a client's start and leaves the client suspended for good. So every pass
+/// moment later finds the lock free and would start RegisterAI inside that look, which ends it,
+/// and the app's own program it has at work with it, in the middle of a change. So every pass
 /// reads this file once it holds the lock, and begins only when
-/// <see cref="ProcessBounds.AfterAnotherPass"/> has gone by since a hook ended.
+/// <see cref="ProcessBounds.AfterAnotherPass"/> has gone by since a hook ended. <i>Corrected
+/// 2026-12-27 for RegisterAI 1.0.0 (previously "in the middle of a client's start and leaves the
+/// client suspended for good", which an older one does).</i>
 /// </para>
 /// <para>
 /// <b>Written inside the lock</b>, as the last thing before the hook lets it go, so that a pass

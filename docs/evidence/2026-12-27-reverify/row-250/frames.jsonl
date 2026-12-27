@@ -1,0 +1,5 @@
+{"at":"2026-12-27T16:38:10.758Z","pid":77616,"ev":"start","cwd":"<scratch>\\homes-dsh-frames\\cwd"}
+{"at":"2026-12-27T16:38:10.762Z","pid":77616,"method":"server/discover","id":"server-discover-probe-1","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"dsh-mcp-client","version":"0.0.1"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+{"at":"2026-12-27T16:38:10.931Z","pid":83640,"ev":"start","cwd":"<scratch>\\homes-dsh-frames\\cwd"}
+{"at":"2026-12-27T16:38:10.935Z","pid":83640,"method":"tools/list","id":0,"params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"dsh-mcp-client","version":"0.0.1"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+{"at":"2026-12-27T16:38:16.575Z","pid":83640,"ev":"stdin ended"}
