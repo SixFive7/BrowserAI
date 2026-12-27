@@ -329,7 +329,7 @@ internal sealed partial class RealInstallerTests
         await Assert.That(await HashAsync(install.UpdateExe)).IsEqualTo(install.UpdaterDigest);
 
         // ---- The task deleted, as a person deletes it.
-        await Assert.That((await ScheduledTasks.Instance.RemoveAsync(install.TaskName)).Change).IsEqualTo(TaskChange.Removed);
+        await Assert.That((await PatientScheduler.Real.RemoveAsync(install.TaskName)).Change).IsEqualTo(TaskChange.Removed);
 
         // The same relay, with no updater running: its next call is held for the hold
         // bound and then answered with the missing task, which it read and did not

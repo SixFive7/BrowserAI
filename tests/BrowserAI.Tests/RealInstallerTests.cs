@@ -1188,7 +1188,7 @@ internal sealed partial class RealInstallerTests
         // key>`, and an arm that died before its uninstall would leave it in the
         // person's scheduler. The name is this root's under the test id and can be
         // nobody else's.
-        _ = await ScheduledTasks.Instance.RemoveAsync(SignInTask.NameFor(ReleaseLayout.TestPackId, installRoot));
+        _ = await PatientScheduler.Real.RemoveAsync(SignInTask.NameFor(ReleaseLayout.TestPackId, installRoot));
 
         try
         {

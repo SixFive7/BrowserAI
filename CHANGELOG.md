@@ -123,6 +123,11 @@ more* link to its detail; nothing else depends on it.
   test had asked for. The first test waits until the report can be read, and the second looks for
   its processes among all that are named.
 
+- ✅ **A test that puts a task into the Task Scheduler asks again when Windows does not answer.**
+  BrowserAI gives the scheduler 5 seconds, so that an installer's hook ends in time, and one full
+  run in which a test put its own task there took longer. Only the tests ask again. In an install a
+  start from the Start Menu still registers a task that is missing.
+
 - ✅ **A gate sees a line about BrowserAI left in DeepSeek Harness's own settings, or taken away.**
   The snapshot either side of every gate run reads the lines that name BrowserAI in
   `~/.dsh/cordis.patch.yml` and in the desktop profile's file of the same name, and nothing else

@@ -708,7 +708,7 @@ internal sealed class SignInTaskTests
 
         try
         {
-            var registered = await ScheduledTasks.Instance.RegisterAsync(name, SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path));
+            var registered = await PatientScheduler.Real.RegisterAsync(name, SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path));
 
             await Assert.That(registered.Change).IsEqualTo(TaskChange.Registered).Because(registered.Detail);
 
@@ -722,19 +722,84 @@ internal sealed class SignInTaskTests
             await Assert.That(kept.Descendants().Single(element => element.Name.LocalName == "Arguments").Value).IsEqualTo(SignInTask.Arguments);
 
             // Registering again replaces it, which is what the update hook does.
-            await Assert.That((await ScheduledTasks.Instance.RegisterAsync(name, SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path))).Change)
+            await Assert.That((await PatientScheduler.Real.RegisterAsync(name, SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path))).Change)
                 .IsEqualTo(TaskChange.Registered);
         }
         finally
         {
-            var removed = await ScheduledTasks.Instance.RemoveAsync(name);
+            var removed = await PatientScheduler.Real.RemoveAsync(name);
 
             await Assert.That(removed.Change).IsEqualTo(TaskChange.Removed).Because(removed.Detail);
         }
 
         await Assert.That(await ScheduledTasks.DefinitionOfAsync(name)).IsNull();
-        await Assert.That((await ScheduledTasks.Instance.RemoveAsync(name)).Change).IsEqualTo(TaskChange.Absent);
+        await Assert.That((await PatientScheduler.Real.RemoveAsync(name)).Change).IsEqualTo(TaskChange.Absent);
         await Assert.That((await ScheduledTasks.Instance.RunAsync(name, App.PersonStart.StartedByPerson)).Change).IsEqualTo(TaskChange.NotRegistered);
+    }
+
+    /// <summary>
+    /// An arm that puts a task of its own there asks the scheduler again while it does not answer
+    /// within the product's bound, and takes any other answer as it is.
+    /// </summary>
+    /// <remarks>
+    /// Red against one ask, on the words a full run of 2026-12-27 was red on: <i>"the scheduler did
+    /// not answer within 5 s"</i>. The clock is the arm's, so no bound is waited out here.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASchedulerThatDoesNotAnswerInTimeIsAskedAgainAndAnyOtherAnswerIsTheOneJudged()
+    {
+        var clock = new ManualClock();
+        var late = ScheduledTasks.Failed("register 'x'", "the scheduler did not answer within 5 s");
+        var refused = ScheduledTasks.Failed("register 'x'", "Access is denied.");
+
+        // Two that ran past the bound, and an answer.
+        var slow = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (ScheduledTasks.CallBound, late), (TimeSpan.Zero, new TaskReport(TaskChange.Registered, "x")));
+        await Assert.That((await new PatientScheduler(slow, clock).RegisterAsync("x", "<Task />")).Change).IsEqualTo(TaskChange.Registered);
+        await Assert.That(slow.Left).IsEqualTo(0);
+
+        // A refusal within the bound is judged on the first ask.
+        var refusing = new SlowScheduler(clock, (TimeSpan.FromSeconds(1), refused), (TimeSpan.Zero, new TaskReport(TaskChange.Registered, "x")));
+        await Assert.That(await new PatientScheduler(refusing, clock).RegisterAsync("x", "<Task />")).IsEqualTo(refused);
+        await Assert.That(refusing.Left).IsEqualTo(1);
+
+        // A removal that ran past the bound was made after all; one that finds no task at once was not.
+        var removedLate = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, new TaskReport(TaskChange.Absent, "x")));
+        await Assert.That((await new PatientScheduler(removedLate, clock).RemoveAsync("x")).Change).IsEqualTo(TaskChange.Removed);
+
+        var absent = new SlowScheduler(clock, (TimeSpan.Zero, new TaskReport(TaskChange.Absent, "x")));
+        await Assert.That((await new PatientScheduler(absent, clock).RemoveAsync("x")).Change).IsEqualTo(TaskChange.Absent);
+
+        // One that never answers is given up on, with its last answer.
+        var never = new SlowScheduler(clock, [.. Enumerable.Repeat((TimeSpan.FromMinutes(4), late), 9)]);
+        await Assert.That(await new PatientScheduler(never, clock).RegisterAsync("x", "<Task />")).IsEqualTo(late);
+        await Assert.That(never.Left).IsEqualTo(6);
+    }
+
+    /// <summary>A scheduler that gives one answer after another, each after a time its clock is moved by.</summary>
+    private sealed class SlowScheduler(ManualClock clock, params (TimeSpan Took, TaskReport Report)[] answers) : ILogonTasks
+    {
+        private int _given;
+
+        /// <summary>How many answers were not asked for.</summary>
+        public int Left => answers.Length - _given;
+
+        /// <inheritdoc />
+        public Task<TaskReport> RegisterAsync(string name, string definition) => Next();
+
+        /// <inheritdoc />
+        public Task<TaskReport> RemoveAsync(string name) => Next();
+
+        /// <inheritdoc />
+        public Task<TaskReport> RunAsync(string name, string argument) => Next();
+
+        private Task<TaskReport> Next()
+        {
+            var (took, report) = answers[_given++];
+            clock.Advance(took);
+
+            return Task.FromResult(report);
+        }
     }
 
     /// <summary>

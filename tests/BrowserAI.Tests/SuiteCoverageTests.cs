@@ -2406,7 +2406,7 @@ internal sealed partial class SuiteCoverageTests
             foreach (var name in names)
             {
                 // Nothing of this name is there: its root is a folder this arm just made.
-                var registered = await BrowserAI.Registration.ScheduledTasks.Instance.RegisterAsync(name, definition);
+                var registered = await PatientScheduler.Real.RegisterAsync(name, definition);
 
                 await Assert.That(registered.Change).IsEqualTo(BrowserAI.Registration.TaskChange.Registered).Because(registered.Detail);
             }
@@ -2417,7 +2417,7 @@ internal sealed partial class SuiteCoverageTests
         {
             foreach (var name in names)
             {
-                _ = await BrowserAI.Registration.ScheduledTasks.Instance.RemoveAsync(name);
+                _ = await PatientScheduler.Real.RemoveAsync(name);
             }
         }
 
