@@ -3380,8 +3380,9 @@ at work among them, took 3.73 s to go in the PowerShell half of the two full run
 9.12 s at `6ce67730`, a `chrome.exe` the last each time, and 0.25 s in a filtered run of a few classes.
 The seven full runs after those, the same day at `f1fa2f36`, `9a34109a` and `7a0304fe`, read 1.26 s to
 17.77 s, a `chrome.exe` the last again, and the two after them, at `c310b11e`, 37.50 s from
-PowerShell and 16.44 s from Git Bash, the last a `chrome.exe` as well: over all nineteen, two were
-past 30 s.
+PowerShell and 16.44 s from Git Bash, the last a `chrome.exe` as well. The next two, that evening at
+`28bf8a7a`, read 1.20 s from PowerShell, a `firefox.exe` the last, and 43.39 s from Git Bash, a
+`chrome.exe`, the longest so far: over all twenty-one, three were past 30 s.
 All of them ran at low priority. How long the same end takes at Normal in a full run was not measured.
 ⚠️ **The longest is past the 30 s a teardown of the product waits for one session's tree**
 (`SessionTimes.ChildTreeEnd`). This was a whole background's tree, a Chromium and a Firefox at once,
