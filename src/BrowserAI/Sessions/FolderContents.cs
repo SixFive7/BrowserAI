@@ -35,15 +35,30 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
     /// </summary>
     public const int CountedAtMost = 1000;
 
+    /// <summary>
+    /// What Windows said when the folder itself is there and could not be listed, so nothing is
+    /// known of what it holds; <see langword="null"/> for a folder that was counted.
+    /// </summary>
+    public string? CannotBeListed { get; init; }
+
     /// <summary>Whether there is nothing in it that is not BrowserAI's own.</summary>
-    public bool IsEmpty => Files is 0 && Folders is 0;
+    public bool IsEmpty => Files is 0 && Folders is 0 && CannotBeListed is null;
 
     /// <summary>Counts what a folder holds, on the file-system thread.</summary>
     /// <remarks>
-    /// A folder that is not there holds nothing. Nor, for this question, does one that cannot
-    /// be listed: what cannot be listed cannot be deleted either, and the init that follows
-    /// answers for a folder it cannot write to. A link is counted and never followed, as
+    /// <para>
+    /// A folder that is not there holds nothing. A link is counted and never followed, as
     /// <see cref="TreeDelete"/> takes a link away and leaves what it points at.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>One that is there and cannot be listed says so, since 2026-12-28</b>, the
+    /// maintainer's 260.13. <i>Previously "Nor, for this question, does one that cannot be
+    /// listed: what cannot be listed cannot be deleted either, and the init that follows answers
+    /// for a folder it cannot write to."</i> The second half was wrong for an account that may
+    /// write there and not look: the init went through without a word. A folder <i>in</i> it
+    /// that cannot be listed counts as one folder, whatever it is called, so the init is held
+    /// back for it.
+    /// </para>
     /// </remarks>
     /// <param name="location">The folder.</param>
     /// <returns>The count.</returns>
@@ -76,6 +91,11 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
 
     private static FolderContents Count(string root)
     {
+        if (WhyItCannotBeListed(root) is { } said)
+        {
+            return new FolderContents(Files: 0, Folders: 0, More: false) { CannotBeListed = said };
+        }
+
         var files = 0;
         var folders = 0;
         var waiting = new Stack<string>([root]);
@@ -84,7 +104,7 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
         {
             // One more than may still be counted, so "more" is seen and not guessed. The
             // session's own names are at most a handful, and only directly in the folder.
-            foreach (var entry in EntriesOf(directory, CountedAtMost - files - folders + 1 + (directory == root ? OwnNamesAtMost : 0)))
+            foreach (var entry in EntriesOf(directory, CountedAtMost - files - folders + 1 + (directory == root ? OwnNamesAtMost : 0)) ?? [])
             {
                 if (directory == root && IsAnInitsOwn(entry))
                 {
@@ -130,10 +150,26 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
         entry is DirectoryInfo
             ? OwnFolders.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)
                 && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
-                && EntriesOf(entry.FullName, 1).Count is 0
+                && EntriesOf(entry.FullName, 1) is { Count: 0 }
             : SessionLayout.IsOwnRecordFile(entry.Name);
 
-    private static IReadOnlyList<FileSystemInfo> EntriesOf(string directory, int most)
+    /// <summary>What Windows says when a folder that is there cannot be listed, or <see langword="null"/>.</summary>
+    private static string? WhyItCannotBeListed(string directory)
+    {
+        try
+        {
+            _ = FileSystemThread.Here.Entries(directory, 1);
+            return null;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // A folder that is not there, and a file of that name, are the init's own to answer.
+            return Directory.Exists(directory) ? failure.Message : null;
+        }
+    }
+
+    /// <summary>What a folder holds, or <see langword="null"/> when it cannot be listed.</summary>
+    private static IReadOnlyList<FileSystemInfo>? EntriesOf(string directory, int most)
     {
         try
         {
@@ -141,7 +177,7 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            return [];
+            return null;
         }
     }
 }

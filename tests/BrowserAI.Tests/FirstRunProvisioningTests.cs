@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -27,9 +28,10 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>It is driven through the published binary and not in process</b>,
 /// because the property being proven is what a <i>caller</i> experiences: an
-/// <c>init</c> that answers at once, a browser call refused with a size and a
-/// route out, and the same session -- same child, no restart -- navigating once
-/// the install lands.
+/// <c>init</c> that answers at once, a browser call that waits for the download,
+/// and the same session -- same child, no restart -- navigating once the install
+/// lands. <i>Corrected 2026-12-28 (previously "a browser call refused with a size and
+/// a route out")</i>, the maintainer's 260.15 and 260.16.
 /// </para>
 /// <para>
 /// <b>The download costs about 204 MB and, on the maintainer's link, about
@@ -59,7 +61,7 @@ namespace BrowserAI.Tests;
 /// end</description>
 /// </item>
 /// <item>
-/// <term>Every browser tool is refused with the size and a route out</term>
+/// <term>A browser call made meanwhile waits, and runs once the browser is there</term>
 /// <description>real · real</description>
 /// </item>
 /// <item>
@@ -67,7 +69,7 @@ namespace BrowserAI.Tests;
 /// <description>real · real</description>
 /// </item>
 /// <item>
-/// <term>The same child navigates once the marker lands, no restart</term>
+/// <term>The same child makes that call, no restart</term>
 /// <description>real · real, against a real Chromium</description>
 /// </item>
 /// <item>
@@ -235,34 +237,6 @@ internal sealed class FirstRunProvisioningTests
         await Assert.That((bool?)init["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(init)).Contains("browserProvisioning: provisioning");
 
-        // A browser-needing call is refused instead of hanging, and the refusal
-        // is §H.4 row 6 -- with the size, so a caller can decide what waiting
-        // costs it.
-        var refused = await CallAsync(client, "browser_navigate", new JsonObject
-        {
-            ["url"] = SliceRun.TargetUrl,
-            [SessionToolSurface.SessionParameter] = session,
-            [SessionToolSurface.WhyParameter] = "the suite exercising this call",
-        });
-
-        await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(TextOf(refused)).Contains(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
-
-        // ⚠️ browser_get_config is refused as well, and that is a CORRECTION to
-        // §A found by this very test. It said the tool keeps working; measured
-        // 2026-08-16 @ 0.0.79 against the child directly, twice, it does not --
-        // it resolves the browser executable before answering. So row 6 covers
-        // it too, and the property §A wanted is delivered by BrowserAI's own
-        // tools below.
-        var config = await CallAsync(client, "browser_get_config", new JsonObject
-        {
-            [SessionToolSurface.SessionParameter] = session,
-            [SessionToolSurface.WhyParameter] = "the suite exercising this call",
-        });
-
-        await Assert.That((bool?)config["isError"]).IsTrue();
-        await Assert.That(TextOf(config)).Contains(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
-
         // What does keep working: the session is listable, resumable and
         // re-purposable throughout, because none of those needs a browser.
         var listed = await CallAsync(client, SessionToolSurface.List, new JsonObject
@@ -272,6 +246,17 @@ internal sealed class FirstRunProvisioningTests
 
         await Assert.That((bool?)listed["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(listed)).Contains(session);
+
+        // A browser-needing call waits for the download inside itself, since 2026-12-28
+        // (previously it was refused with the size of the download, and this arm made it
+        // again once the browser was there). Sent before the browser exists and not awaited
+        // yet; its caller has an answer within 45 seconds, whatever the download does.
+        var navigating = CallAsync(client, "browser_navigate", new JsonObject
+        {
+            ["url"] = SliceRun.TargetUrl,
+            [SessionToolSurface.SessionParameter] = session,
+            [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+        });
 
         // On a cached run the tree arrives here, markers last, which is where a
         // real install's would have arrived. On a CDN run this is a no-op and
@@ -302,13 +287,25 @@ internal sealed class FirstRunProvisioningTests
 
         // ⚠️ In-session recovery, and this is the assertion the plan asks for by
         // name. Same session, same child, no restart and no second init: the
-        // very call that was refused above now succeeds.
-        var navigate = await CallAsync(client, "browser_navigate", new JsonObject
+        // very call that was made before there was a browser now runs. On a download that
+        // took longer than 45 seconds its answer so far is `still_running`, which says what
+        // it waits for, and the result is fetched under the value in it.
+        var navigate = await navigating;
+
+        while (TextOf(navigate).StartsWith("{\"status\":\"" + StillRunningText.Status + "\"", StringComparison.Ordinal))
         {
-            ["url"] = SliceRun.TargetUrl,
-            [SessionToolSurface.SessionParameter] = session,
-            [SessionToolSurface.WhyParameter] = "the suite exercising this call",
-        });
+            var still = JsonNode.Parse(TextOf(navigate))!;
+
+            if ((string?)still["waitingFor"] is { } waitsFor)
+            {
+                await Assert.That(waitsFor).Contains(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
+            }
+
+            navigate = await CallAsync(client, SessionToolSurface.WaitForResult, new JsonObject
+            {
+                [SessionToolSurface.CallParameter] = (string)still[SessionToolSurface.CallParameter]!,
+            });
+        }
 
         await Assert.That((bool?)navigate["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(navigate)).Contains("Page URL: data:text/html");

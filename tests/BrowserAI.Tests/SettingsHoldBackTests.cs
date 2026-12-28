@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -113,7 +114,7 @@ internal sealed class SettingsHoldBackTests
             "Updates wait while this browser is open. "
             + "BrowserAI installs an update on its own only once every session's browser has closed; a browser with no window closes after 10 minutes by default, and this one after 240 minutes in which no call names the session, or when browserai_close closes it. "
             + "The person can still choose Install now, which closes this browser and installs at once.");
-        await Assert.That(TextOf(held)).EndsWith("If you meant it, send exactly the same call again and it will go through. Otherwise send it with idleMinutes: 10 or less.");
+        await Assert.That(TextOf(held)).EndsWith("\nTo go without a longer time, send it with idleMinutes: 10 or less.\nIf you meant it, send exactly the same call again and it will go through.");
         await Assert.That(Directory.Exists(longer)).IsFalse()
             .Because("a held-back init created the directory");
 
@@ -179,8 +180,10 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(text).StartsWith("Held back once, and the call is valid: its settings differ from those of the session's last run, and BrowserAI holds a change back so that it is a choice and not an accident.\nWhat differs:\n");
         await Assert.That(text).Contains("- headed: the last run had false, this call asks for true\n");
         await Assert.That(text).Contains($"- viewport: the last run had '{OtherViewport}', this call asks for '{BrowserConfiguration.DefaultViewport}' (the default, because the call left it out)\n");
-        await Assert.That(text).Contains("If you meant it, send exactly the same call again and it will go through, and the session opens with these settings.\n");
-        await Assert.That(text).EndsWith($"To keep the last run's settings, send them instead: headed: false, transcript: false, captureNetwork: false, idleMinutes: 10, viewport: '{OtherViewport}', locale: '{OtherLocale}'.");
+        await Assert.That(text).EndsWith(
+            "The call opens the session with these settings.\n"
+            + $"To keep the last run's settings, send them instead: headed: false, transcript: false, captureNetwork: false, idleMinutes: 10, viewport: '{OtherViewport}', locale: '{OtherLocale}'.\n"
+            + "If you meant it, send exactly the same call again and it will go through.");
         await Assert.That(text).DoesNotContain("Updates wait")
             .Because("an hour for a visible window is its default, and the warning is for a longer time");
 
@@ -196,7 +199,7 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That((bool?)again["isError"]).IsTrue();
         await Assert.That(TextOf(again)).Contains("- headed: the last run had true, this call asks for false\n");
-        await Assert.That(TextOf(again)).Contains("the session's browser has not started yet, so it starts with these settings at that call in a Firefox session, and at the first browser call after it in a Chromium one.");
+        await Assert.That(TextOf(again)).Contains("The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session, and at the first browser call after it in a Chromium one.\n");
     }
 
     /// <summary>
@@ -227,7 +230,7 @@ internal sealed class SettingsHoldBackTests
         var held = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, asked));
 
         await Assert.That((bool?)held["isError"]).IsTrue();
-        await Assert.That(TextOf(held)).Contains("If you meant it, send exactly the same call again and it will go through: the session's browser then closes and opens again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n");
+        await Assert.That(TextOf(held)).Contains("The call closes the session's browser and opens it again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n");
 
         // ⚠️ Since 2026-10-10, the texts polish, page #47 (previously it ended "This call
         // started the session's idle countdown again, as every call that names it does."):
@@ -284,7 +287,7 @@ internal sealed class SettingsHoldBackTests
 
         var held = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, Settings(headed: false)));
 
-        await Assert.That(TextOf(held)).EndsWith($"To keep the last run's settings, send them instead: headed: false, transcript: false, captureNetwork: false, idleMinutes: 10, viewport: '{OtherViewport}'.");
+        await Assert.That(TextOf(held)).Contains($"\nTo keep the last run's settings, send them instead: headed: false, transcript: false, captureNetwork: false, idleMinutes: 10, viewport: '{OtherViewport}'.\n");
 
         // Exactly that list, as a call.
         var kept = await CallAsync(harness, SessionToolSurface.Resume, new JsonObject
@@ -300,6 +303,127 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That((bool?)kept["isError"]).IsFalse();
         await Assert.That(TextOf(kept)).StartsWith(SessionManager.AlreadyLive(browserUp: true, purposeChanged: false));
+    }
+
+    /// <summary>
+    /// Every call that was held back is remembered and not only the last: another one held back
+    /// after it, and other calls in between, reset nothing. One that went through is used up, so
+    /// a change made, undone and asked for again is held back again.
+    /// </summary>
+    /// <remarks>
+    /// <b>Points 6 and 7 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.
+    /// <i>Previously a call held back replaced the one before it</i>, so the first of two was held
+    /// back a second time.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryHeldBackCallIsRememberedUntilItHasGoneThrough()
+    {
+        await using var rig = await SessionsAsync(new ManualClock());
+        await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
+
+        var directory = Path.Combine(rig.Root, "remembered");
+        var made = Settings(headed: false);
+        var recording = Settings(headed: false, transcript: true);
+        var smaller = Settings(headed: false, viewport: OtherViewport);
+
+        await OpenAsync(harness, directory, made);
+
+        foreach (var asked in new[] { recording, smaller })
+        {
+            await Assert.That(TextOf(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, asked)))).StartsWith(SettingsHoldBack.HeldBackOnce);
+        }
+
+        _ = await NavigateAsync(harness, directory, "another call in between");
+
+        // One the session already has goes through at once, and forgets neither of the two.
+        await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, made)))["isError"]).IsFalse();
+
+        var through = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, recording));
+
+        await Assert.That((bool?)through["isError"]).IsFalse().Because(TextOf(through));
+
+        // Back to what it was, which is a change of its own and is said, and then the same again.
+        await Assert.That(TextOf(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, made)))).StartsWith(SettingsHoldBack.HeldBackOnce);
+        await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, made)))["isError"]).IsFalse();
+        await Assert.That(TextOf(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, recording)))).StartsWith(SettingsHoldBack.HeldBackOnce)
+            .Because("a change that went through, was undone and is asked for again is a choice made again");
+
+        // The other one is still the call its caller was told of.
+        var other = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, smaller));
+
+        await Assert.That((bool?)other["isError"]).IsFalse().Because(TextOf(other));
+    }
+
+    /// <summary>
+    /// Two equal calls sent side by side are both held back, because neither was sent by a
+    /// caller that had read the answer to the other; the one after them goes through.
+    /// </summary>
+    /// <remarks>
+    /// <b>Point 7 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.
+    /// <i>Previously the second went through.</i> The arm holds the session's own store, so that
+    /// neither is answered before both have come: what a held-back resume writes of itself waits
+    /// for it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TwoEqualCallsSentSideBySideAreBothHeldBack()
+    {
+        await using var sessions = await SessionsAsync(new ManualClock());
+        await using var background = await BackgroundServerRig.StartAsync(sessions: sessions);
+        using var relay = await background.ConnectARelayAsync();
+
+        var directory = SessionPath.For(Path.Combine(sessions.Root, "side-by-side"));
+        var opened = await relay.RequestAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = InitArguments(directory.FullPath, Settings(headed: false)),
+        });
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.Text);
+
+        JsonObject change() => new()
+        {
+            ["name"] = SessionToolSurface.Resume,
+            ["arguments"] = ResumeArguments(directory.FullPath, Settings(headed: false, transcript: true)),
+        };
+
+        using (var writer = SqliteDatabase.OpenForWriting(directory.DataFile))
+        {
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            foreach (var id in new[] { "one", "two" })
+            {
+                await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = "tools/call", ["params"] = change() }.ToJsonString());
+            }
+
+            // The connection's messages are taken one by one, so by the answer to this one both
+            // of them have come, and neither was answered.
+            await relay.SendAsync("""{"jsonrpc":"2.0","id":"barrier","method":"tools/list","params":{}}""");
+            await Assert.That((await relay.AnswerToAsync("barrier")).Before).IsEmpty();
+
+            writer.Execute("COMMIT;");
+        }
+
+        var (second, before) = await relay.AnswerToAsync("two");
+        var first = before.SingleOrDefault(static frame => frame.IdText is "one") ?? (await relay.AnswerToAsync("one")).Answer;
+
+        await Assert.That(first.ToolText).StartsWith(SettingsHoldBack.HeldBackOnce);
+        await Assert.That(second.ToolText).IsEqualTo(first.ToolText);
+
+        var through = await relay.RequestAsync("tools/call", change());
+
+        await Assert.That(through.IsToolError).IsFalse().Because(through.Text);
+
+        // The rule itself: the two above can both be judged before either is answered, and a
+        // call that came before an answer went out is no repeat, whenever it is judged.
+        var held = new HeldBackCalls();
+        var call = HeldBackCall.OfAResume(directory.Key, Run(Settings(headed: false, transcript: true)), []);
+
+        held.Tell(call, moment: 5);
+
+        await Assert.That(held.WasTold(call, came: 4)).IsFalse();
+        await Assert.That(held.WasTold(call, came: 6)).IsTrue();
     }
 
     /// <summary>

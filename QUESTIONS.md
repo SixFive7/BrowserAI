@@ -1100,7 +1100,9 @@ tools are refused until it lands and BrowserAI's own tools keep working; wait an
 call the same tool again on the same session, which does not have to be
 re-created"*, asserted on the branch where a reader has least to go on
 (`ProvisioningTests.AProcessWaitingOnAnotherOneDoesNotSayItIsDownloading`) and on
-the download branch (`.InitReturnsImmediatelyAndSaysTheBrowserIsDownloading`). A
+the download branch (`.InitReturnsImmediatelyAndSaysTheBrowserIsDownloading`). *Corrected
+2026-12-28 by addition: since the maintainer's 260.15 and 260.16 a browser call waits for the
+download itself, and the sentence says that.* A
 rename that leaves a model with a state and no action is not a neutral rename.
 
 **What it cost, against what (b) predicted:** `ARCHITECTURE.md`, `TESTING.md` and

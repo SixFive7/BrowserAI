@@ -696,9 +696,10 @@ anything -- which is why the round trip is cheap on a provisioned machine -- but
 the binary has to be there. **This contradicts
 [The provisioning design](../../ARCHITECTURE.md#the-runtime-it-ships)'s claim that the
 tool keeps working during first-run provisioning**, and the plan was corrected
-and not the measurement: BrowserAI refuses every upstream tool while a
+and not the measurement: BrowserAI keeps every upstream tool waiting while a
 download is running, including this one, because upstream's error would advise
-provisioning a browser that is already being provisioned. Re-establish with
+provisioning a browser that is already being provisioned (*corrected 2026-12-28, previously
+"refuses every upstream tool while a download is running"*). Re-establish with
 `cli.js --config <cfg>` against a fresh browsers root and one
 `browser_get_config` call. `[FLOATS]`
 

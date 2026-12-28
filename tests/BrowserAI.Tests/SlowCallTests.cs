@@ -38,6 +38,9 @@ internal sealed partial class SlowCallTests
 
     private const string Snapshot = "browser_snapshot";
 
+    /// <summary>The page every <see cref="Navigate"/> goes to that names no other.</summary>
+    private const string Page = "data:text/html,<h1>ok</h1>";
+
     /// <summary>An answer with everything a rewrite would lose: an image, a member no contract knows, a number spelled its own way and a character outside ASCII.</summary>
     private const string RawAnswer =
         """{"content":[{"type":"text","text":"done \u00e9 é"},{"type":"image","data":"iVBORw0KGgo=","mimeType":"image/png","x-unknown":{"a":1.50}}],"isError":false,"_meta":{"k":1.0}}""";
@@ -121,14 +124,269 @@ internal sealed partial class SlowCallTests
 
             rig.Release(Navigate);
 
-            // The same call again, now answered at once, is what the first would have been.
+            var (fetched, _) = await FetchAsync(relay, "fetch", value);
+
+            // The same call again, now answered at once, is what the first would have been. After
+            // the fetch: before it, it would be given the first one's result.
             await relay.SendAsync(Call("quick", directory, Navigate));
 
             var (quick, _) = await relay.AnswerToAsync("quick");
-            var (fetched, _) = await FetchAsync(relay, "fetch", value);
 
             await Assert.That(fetched.Text).IsEqualTo(quick.Text.Replace("\"quick\"", "\"fetch\"", StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>
+    /// The same call sent again after its <c>still_running</c> runs nothing: it waits for the
+    /// first one's result, says <c>still_running</c> with the same value when that takes too
+    /// long, and gets the result with a sentence that says so. The value is gone then, and the
+    /// same call sent once more is a new one.
+    /// </summary>
+    /// <remarks>
+    /// <b>Point 3 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28. The
+    /// repeat here has another <c>why</c> and its arguments in another order, because what the
+    /// call asks for is compared and not how it is written.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheSameCallSentAgainWaitsForTheFirstAndRunsNothing()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "repeated");
+        var value = await rig.GoSlowAsync(relay, "slow-1", directory, Navigate);
+
+        await relay.SendAsync(Repeat("again-1", directory));
+        await rig.WaitIsArmedAsync();
+        rig.Clock.Advance(RelayConstants.AnswerWithin);
+
+        var (still, _) = await relay.AnswerToAsync("again-1");
+
+        await Assert.That(ValueIn(still)).IsEqualTo(value).Because("the repeat was given a value of its own");
+        await Assert.That((int?)JsonNode.Parse(still.ToolText)!["runningSeconds"]).IsEqualTo(90);
+
+        // A repeat of a repeat is still the first one's.
+        await relay.SendAsync(Repeat("again-2", directory));
+        await rig.WaitIsArmedAsync();
+        rig.Release(Navigate);
+
+        await Assert.That((await relay.AnswerToAsync("again-2")).Answer.Text).IsEqualTo(FrameOf("again-2", OfTheCallBefore(RawAnswer)));
+
+        // One call reached the browser's server, and one row is in the session's record.
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
+        await Assert.That((await RecordedSession.LogOfAsync(directory)).Count(static row => row.Tool == Navigate)).IsEqualTo(1);
+
+        // It was fetched by that, so there is nothing under the value any more.
+        await Assert.That(rig.Slow.Count).IsEqualTo(0);
+        await Assert.That((await relay.RequestAsync("tools/call", Wait(value))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
+
+        await relay.SendAsync(Repeat("anew", directory));
+
+        await Assert.That((await relay.AnswerToAsync("anew")).Answer.Text).IsEqualTo(FrameOf("anew", RawAnswer));
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// A call that ended and whose result nobody fetched gives that result to the same call sent
+    /// again, as long as its caller made no other call since; a wait for some result is no other
+    /// call, and another connection's call neither gets it nor stands in the way.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ACallThatEndedGivesItsResultToTheSameCallUntilItsCallerMadeAnother()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+        using var other = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "ended");
+        var first = await rig.GoSlowAsync(relay, "slow-1", directory, Navigate);
+
+        rig.Release(Navigate);
+        await rig.IsReadyAsync(first);
+
+        // Somebody else's equal call is a call of its own, which is refused because this caller
+        // drives the session, and is not handed the result.
+        await other.SendAsync(Call("theirs", directory, Navigate));
+
+        var (theirs, _) = await other.AnswerToAsync("theirs");
+
+        await Assert.That(theirs.IsToolError).IsTrue().Because(theirs.Text);
+        await Assert.That(theirs.ToolText).StartsWith($"'{directory}' is open in BrowserAI and another conversation (");
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
+
+        await Assert.That((await relay.RequestAsync("tools/call", Wait(new string('0', 32)))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
+
+        // It names the session, so the countdown starts again as with every call that does.
+        rig.Clock.Advance(TimeSpan.FromMinutes(1));
+        await relay.SendAsync(Repeat("again", directory));
+
+        await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswer)));
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
+        await Assert.That(rig.Background.Host.Sessions.Find(directory)!.Idle!.ClosesAt).IsEqualTo(rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(SessionTimes.HiddenIdleMinutes));
+
+        // Another call in between can have changed what the same call would do now, so it runs.
+        var second = await rig.GoSlowAsync(relay, "slow-2", directory, Snapshot);
+
+        rig.Release(Snapshot);
+        await rig.IsReadyAsync(second);
+        await relay.SendAsync(Call("between", directory, Navigate));
+        _ = await relay.AnswerToAsync("between");
+        await relay.SendAsync(Call("runs", directory, Snapshot));
+
+        await Assert.That((await relay.AnswerToAsync("runs")).Answer.Text).IsEqualTo(FrameOf("runs", RawAnswer));
+        await Assert.That(rig.Received(Snapshot)).IsEqualTo(2);
+
+        // And the first one's result is still under its value.
+        await Assert.That((await FetchAsync(relay, "fetch", second)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+    }
+
+    /// <summary>
+    /// While the first still runs, another call in between does not make the same call a new
+    /// one; and one whose arguments ask for something else is a call of its own.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WhileTheFirstRunsAnotherCallInBetweenChangesNothingAndOtherArgumentsAreAnotherCall()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "between");
+        var value = await rig.GoSlowAsync(relay, "slow-1", directory, Navigate);
+
+        await relay.SendAsync(Call("elsewhere", directory, Navigate, url: "data:text/html,<h1>other</h1>"));
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Received(Navigate) is 2, "a call for another page was taken for a repeat");
+
+        await relay.SendAsync(Repeat("again", directory));
+        await rig.WaitIsArmedAsync();
+        rig.Release(Navigate);
+
+        await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswer)));
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(2);
+        await Assert.That(rig.Slow.Count).IsEqualTo(0).Because($"the result under '{value}' was handed over and is kept all the same");
+    }
+
+    /// <summary>
+    /// Two equal calls sent before either was answered both run, because both can be meant, and
+    /// so do two of which the client cancelled the first; the next one after their
+    /// <c>still_running</c> is a repeat of the newest.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TwoEqualCallsSentSideBySideBothRunAndACancelledOneIsJoinedByNone()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "side-by-side");
+
+        await rig.SendSlowAsync(relay, "cancelled", directory, Navigate);
+        await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"cancelled","reason":"the suite"}}""");
+        await SlowRig.SettledAsync(directory, Navigate, SessionStore.Failed);
+
+        // Each reaches the browser's server, which is what makes it a run.
+        await rig.SendSlowAsync(relay, "one", directory, Navigate);
+        await rig.SendSlowAsync(relay, "two", directory, Navigate);
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(3);
+
+        rig.Clock.Advance(RelayConstants.AnswerWithin);
+
+        var one = ValueIn((await relay.AnswerToAsync("one")).Answer);
+        var two = ValueIn((await relay.AnswerToAsync("two")).Answer);
+
+        await Assert.That(one).IsNotEqualTo(two);
+
+        await relay.SendAsync(Repeat("again", directory));
+        await rig.WaitIsArmedAsync();
+        rig.Release(Navigate);
+
+        await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswer)));
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(3);
+        await Assert.That((await relay.RequestAsync("tools/call", Wait(two))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
+        await rig.IsReadyAsync(one);
+    }
+
+    /// <summary>
+    /// A failure is handed to a repeat as it came with the same sentence: behind a tool's own
+    /// error as a block, and behind a browser server's JSON-RPC error in its message, which has
+    /// no blocks.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARepeatIsToldOfAFailureInTheSameWay()
+    {
+        await Assert.That(await toldAsync(new FakeToolBehaviour { RawResult = RawFailure })).IsEqualTo(FrameOf("again", OfTheCallBefore(RawFailure)));
+
+        var error = JsonNode.Parse(await toldAsync(new FakeToolBehaviour { ErrorCode = -32001, ErrorMessage = "The browser server's own words.", RawErrorData = """{"x":1.50}""" }))!["error"]!;
+
+        await Assert.That((int?)error["code"]).IsEqualTo(-32001);
+        await Assert.That((string?)error["message"]).EndsWith($"The browser server's own words. {CallAnswer.OfTheCallBefore}");
+        await Assert.That((double?)error["data"]!["x"]).IsEqualTo(1.5);
+
+        static async Task<string> toldAsync(FakeToolBehaviour behaviour)
+        {
+            await using var rig = await SlowRig.StartAsync(behaviour);
+            using var relay = await rig.Background.ConnectARelayAsync();
+
+            var directory = await rig.OpenAsync(relay, "failed");
+            var value = await rig.GoSlowAsync(relay, "slow-1", directory, Navigate);
+
+            rig.Release(Navigate);
+            await rig.IsReadyAsync(value);
+            await relay.SendAsync(Repeat("again", directory));
+
+            var (answer, _) = await relay.AnswerToAsync("again");
+
+            await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
+            return answer.Text;
+        }
+    }
+
+    /// <summary>
+    /// A repeat whose first call is forgotten while it waits, because its session was destroyed,
+    /// is made like any other call and told what is true then; and one the client cancels has
+    /// taken nothing.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARepeatIsLeftWithNothingOfACallThatWasForgottenAndTakesNothingWhenItIsCancelled()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var stays = await rig.OpenAsync(relay, "stays");
+        var value = await rig.GoSlowAsync(relay, "slow-1", stays, Snapshot);
+
+        await relay.SendAsync(Call("cancelled", stays, Snapshot));
+        await rig.WaitIsArmedAsync();
+        await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"cancelled","reason":"the suite"}}""");
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Waiting is 0, "a cancelled repeat still waits");
+        rig.Release(Snapshot);
+        await rig.IsReadyAsync(value);
+        await Assert.That((await FetchAsync(relay, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+
+        var directory = await rig.OpenAsync(relay, "destroyed");
+
+        _ = await rig.GoSlowAsync(relay, "slow-2", directory, Navigate);
+        await relay.SendAsync(Repeat("again", directory));
+        await rig.WaitIsArmedAsync();
+
+        await relay.SendAsync(Request("destroy", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Destroy,
+            ["arguments"] = new JsonObject { ["directory"] = directory, ["why"] = "the suite deleting a session a repeat waits in" },
+        }));
+
+        var (told, before) = await relay.AnswerToAsync("again");
+        var gone = before.SingleOrDefault(static frame => frame.IdText is "destroy") ?? (await relay.AnswerToAsync("destroy")).Answer;
+
+        await Assert.That(gone.IsToolError).IsFalse().Because(gone.ToolText);
+        await Assert.That(told.IsToolError).IsTrue();
+        await Assert.That(told.ToolText).Contains(directory);
+        await Assert.That(told.Text).DoesNotContain(CallAnswer.OfTheCallBefore);
+        await Assert.That(rig.Slow.Count).IsEqualTo(0);
     }
 
     /// <summary>A result is fetched once: the second time there is nothing under the value, and the answer says so.</summary>
@@ -358,6 +616,9 @@ internal sealed partial class SlowCallTests
 
         await leaving.SendAsync(Request("init", Init(directory, headed: false)));
         await BackgroundServerRig.WaitUntilAsync(() => rig.Clock.TimersCreated > armed, "the init's bound was never armed");
+
+        // The bound runs before the work begins, and the answer names the folder only once it has.
+        await BackgroundServerRig.WaitUntilAsync(() => Directory.Exists(directory), "the init never began");
         rig.Clock.Advance(RelayConstants.AnswerWithin);
 
         var (slow, _) = await leaving.AnswerToAsync("init");
@@ -765,17 +1026,29 @@ internal sealed partial class SlowCallTests
         },
     };
 
-    private static string Call(string id, string directory, string tool)
+    private static string Call(string id, string directory, string tool, string url = Page)
     {
         var arguments = new JsonObject { ["session"] = directory, ["why"] = "the suite making a call that takes its time" };
 
         if (tool is Navigate)
         {
-            arguments["url"] = "data:text/html,<h1>ok</h1>";
+            arguments["url"] = url;
         }
 
         return Request(id, new JsonObject { ["name"] = tool, ["arguments"] = arguments });
     }
+
+    /// <summary>What <see cref="Call"/> asks of <see cref="Navigate"/>, for another reason and in another order.</summary>
+    private static string Repeat(string id, string directory) =>
+        Request(id, new JsonObject
+        {
+            ["name"] = Navigate,
+            ["arguments"] = new JsonObject { ["url"] = Page, ["why"] = "the suite sending the same call again", ["session"] = directory },
+        });
+
+    /// <summary>A result with the sentence behind it that a repeat reads.</summary>
+    private static string OfTheCallBefore(string result) =>
+        Encoding.UTF8.GetString(VisibleWindowReminder.After(Encoding.UTF8.GetBytes(result), CallAnswer.OfTheCallBefore)!);
 
     /// <summary>A background on a clock of the arm's own, whose sessions hold every call of the two tools until the arm lets that tool go.</summary>
     private sealed class SlowRig : IAsyncDisposable
@@ -895,7 +1168,8 @@ internal sealed partial class SlowCallTests
             await Sessions.DisposeAsync();
         }
 
-        private int Received(string tool) =>
+        /// <summary>How many calls of a tool reached a session's browser server.</summary>
+        public int Received(string tool) =>
             Sessions.SessionChildren.Sum(child => child.ToolCallsReceived.Count(received => received == tool));
     }
 }

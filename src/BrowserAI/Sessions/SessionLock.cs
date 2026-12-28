@@ -386,7 +386,7 @@ internal sealed class SessionLock : IAsyncDisposable
                         SessionLockOutcome.Busy,
                         $"'{location.FullPath}' is being opened or closed by another BrowserAI, and the queue for it did not clear within {LockScopes.PerDirectoryGate.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds. " +
                         "Only processes trying to TAKE this directory queue here -- one that merely wanted to know who holds it would already have been told -- so either a process is wedged inside create-or-take, or more BrowserAI processes are opening this one directory at once than the queue can serve. Nothing was changed. " +
-                        "Wait and call again, or give this session a directory of its own, which is the arrangement this design expects and which never queues at all.");
+                        "One of them has to finish or end first. Call again after that, or give this session a directory of its own, which is the arrangement this design expects and which never queues at all.");
                 }
 
                 if (held.Acquisition is MutexAcquisition.AcquiredAbandoned)
@@ -1893,7 +1893,7 @@ internal sealed class SessionLock : IAsyncDisposable
         return holder is null
             ? new SessionLockResult(
                 SessionLockOutcome.Held,
-                $"'{location.FullPath}' is held by another process, which removed its '{SessionLayout.LockFileName}' between the refusal and the read. Nothing was changed. Try again, or choose another directory.")
+                $"'{location.FullPath}' is held by another process, which removed its '{SessionLayout.LockFileName}' between the refusal and the read. Nothing was changed. That process has to let the directory go first. Call again after that, or choose another directory.")
             : HeldBy(location, holder, (await RecordForARefusalAsync(location).ConfigureAwait(false))?.Purpose);
     }
 

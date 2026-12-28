@@ -38,9 +38,12 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     private readonly Dictionary<string, DateTimeOffset> _created = [with(StringComparer.Ordinal)];
     private readonly ConcurrentDictionary<CallInHand, byte> _calls = new();
     private readonly ConcurrentDictionary<RequestId, TimeSpan> _waited = new();
+    private readonly TaskCompletionSource _gone = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private McpServer? _server;
     private int _ended;
     private int _late;
+    private long _moments;
+    private long _lastCall;
 
     /// <summary>This process's own number for the connection, in the order it was accepted.</summary>
     public long Number { get; } = Interlocked.Increment(ref _numbers);
@@ -60,17 +63,51 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <summary>Whether the conversation is still open.</summary>
     public bool IsOpen => Volatile.Read(ref _ended) is 0;
 
+    /// <summary>Completes once the conversation has ended, for a wait nobody is left to want.</summary>
+    public Task Gone => _gone.Task;
+
     /// <summary>
     /// The <c>init</c> and <c>resume</c> calls held back on this connection, which go
     /// through when sent again unchanged.
     /// </summary>
     /// <remarks>
-    /// <b>Per connection, RESOLUTIONS 5 of 2026-10-08</b>: the call that goes through is
-    /// the one held back just before on the same connection for the same session, and
-    /// any other connection meets its own hold-back. See
-    /// <see cref="Sessions.SettingsHoldBack"/>.
+    /// <b>Per connection, RESOLUTIONS 5 of 2026-10-08</b>, and every one of them since
+    /// 2026-12-28 (previously "the one held back just before on the same connection for the
+    /// same session"): any other connection meets its own hold-back. See
+    /// <see cref="Sessions.HeldBackCalls"/>.
     /// </remarks>
     public Sessions.HeldBackCalls HeldBack { get; } = new();
+
+    /// <summary>
+    /// The next number in the order of what happens on this connection: a call that came, and an
+    /// answer that began to go out.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with the maintainer's 267</b>, whose rules turn on which of two came
+    /// first. A clock says that of two moments only when they are far enough apart, and two calls
+    /// sent side by side are not.
+    /// </remarks>
+    /// <returns>The number, higher than every one before it.</returns>
+    public long NextMoment() => Interlocked.Increment(ref _moments);
+
+    /// <summary>
+    /// When the newest call came that was made for itself: not a wait for a result, and not a
+    /// repeat that joined a call still running.
+    /// </summary>
+    public long LastCall => Volatile.Read(ref _lastCall);
+
+    /// <summary>Records a call that was made for itself.</summary>
+    /// <param name="came">When it came, from <see cref="NextMoment"/>.</param>
+    public void MadeACall(long came)
+    {
+        lock (_gate)
+        {
+            if (came > _lastCall)
+            {
+                Volatile.Write(ref _lastCall, came);
+            }
+        }
+    }
 
     /// <summary>
     /// Records that this connection created a session: its key, and the moment its record
@@ -138,6 +175,8 @@ internal sealed class CallerConnection(int? clientProcessId = null)
         {
             return false;
         }
+
+        _ = _gone.TrySetResult();
 
         foreach (var call in _calls.Keys)
         {

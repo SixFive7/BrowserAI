@@ -25,9 +25,8 @@ internal enum ProvisioningState
 
     /// <summary>
     /// The tree is being made ready, here or in another BrowserAI process.
-    /// Browser calls are refused with
-    /// <see cref="Sessions.SessionErrors.ProvisioningInProgress"/> and not
-    /// blocked.
+    /// Browser calls wait for it (<see cref="BrowserProvisioner.WaitUntilUsableAsync"/>), and
+    /// <see cref="Sessions.SessionErrors.WaitsForTheDownload"/> says how far it is.
     /// </summary>
     /// <remarks>
     /// ⚠️ <b>Renamed 2026-08-18 (previously <c>Downloading</c>, and the word it
@@ -65,7 +64,7 @@ internal sealed record ProvisioningStatus(string Browser, ProvisioningState Stat
     /// <remarks>
     /// <b>Carried on the status and not folded into <see cref="Detail"/>,
     /// because two different sentences render it</b> -- the provisioner's own
-    /// state line and <c>SessionErrors.ProvisioningInProgress</c>, which is what
+    /// state line and <c>SessionErrors.WaitsForTheDownload</c>, which is what
     /// a model reads. A pre-rendered string would make the second one quote the
     /// first one's phrasing forever.
     /// </remarks>
@@ -76,6 +75,12 @@ internal sealed record ProvisioningStatus(string Browser, ProvisioningState Stat
     /// cannot start without, which is what is on its way.
     /// </summary>
     public string? OnlyMissing { get; init; }
+
+    /// <summary>
+    /// Whether the install is another BrowserAI process's, which this one waits for: it has
+    /// started no download, and <see cref="Progress"/> counts from the moment it began to wait.
+    /// </summary>
+    public bool ByAnotherProcess { get; init; }
 
     /// <summary>
     /// How long BrowserAI still waits before a browser call starts the next install, or
@@ -318,9 +323,12 @@ internal sealed record ProvisioningTimers
 /// A caller that waits three minutes inside one tool call has had whatever
 /// timing it was managing corrupted, with nothing to read and no way to decide
 /// whether waiting is worth it. So <see cref="EnsureAsync"/> returns immediately with
-/// <see cref="ProvisioningState.Provisioning"/> and every upstream call is
-/// refused with <see cref="Sessions.SessionErrors.ProvisioningInProgress"/>,
-/// which names the download size and says the same call will work shortly. The
+/// <see cref="ProvisioningState.Provisioning"/>. ⚠️ <b>A browser call waits for the
+/// install since 2026-12-28</b>, the maintainer's 260.15 and 260.16
+/// (<see cref="WaitUntilUsableAsync"/>), and is an ordinary slow call meanwhile: its caller
+/// has an answer within 45 seconds, <c>still_running</c>, which says how far the download is
+/// and is what a caller that waited in silence had not. <i>Previously every upstream call was
+/// refused with a sentence that named the size and asked for the same call again.</i> The
 /// same child then navigates once the install lands -- no restart, because
 /// nothing about the child depended on the browser existing when it started.
 /// </para>
@@ -332,10 +340,10 @@ internal sealed record ProvisioningTimers
 /// <i>launches</i> a browser, which is why the round trip is cheap on a
 /// provisioned machine, but the executable has to exist
 /// ([kb](../../../kb/playwright/configuration.md#browser-provisioning)). So
-/// <b>every</b> upstream tool is refused meanwhile, that one included, and
+/// <b>every</b> upstream tool waits meanwhile, that one included, and
 /// letting it through would have bought a worse answer and not a working
 /// one. What keeps a downloading session inspectable is BrowserAI's <b>own</b>
-/// tools -- <c>browserai_list</c>, <c>browserai_resume</c> and
+/// tools -- <c>browserai_list</c>, <c>browserai_catch_up</c> and
 /// <c>browserai_change_purpose</c> all answer throughout, because none of them
 /// needs a browser.
 /// </para>
@@ -1015,6 +1023,16 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <returns>Where it stands, as of this instant.</returns>
     public async Task<ProvisioningStatus> EnsureAsync(string browser)
     {
+        var (status, _, _) = await JoinAsync(browser).ConfigureAwait(false);
+
+        return status;
+    }
+
+    /// <summary>What <see cref="EnsureAsync"/> does, with the attempt that was joined or started.</summary>
+    /// <param name="browser">The family, as upstream names it.</param>
+    /// <returns>Where it stands, the attempt, which is <see langword="null"/> when nothing is left to install, and the payload's manifest.</returns>
+    private async Task<(ProvisioningStatus Status, Attempt? Attempt, BrowsersManifest Manifest)> JoinAsync(string browser)
+    {
         ArgumentNullException.ThrowIfNull(browser);
 
         var manifest = await ManifestAsync().ConfigureAwait(false);
@@ -1026,7 +1044,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
             var revision = manifest.For(browser);
             var directory = Path.Combine(BrowsersDirectory, revision.DirectoryName);
 
-            return new ProvisioningStatus(browser, ProvisioningState.Installed, directory, InstalledAt(revision, directory));
+            return (new ProvisioningStatus(browser, ProvisioningState.Installed, directory, InstalledAt(revision, directory)), null, manifest);
         }
 
         var attempt = _attempts.AddOrUpdate(
@@ -1044,6 +1062,62 @@ internal sealed partial class BrowserProvisioner : IDisposable
             attempt.Phase.Tell();
         }
 
+        return (status, attempt, manifest);
+    }
+
+    /// <summary>
+    /// Waits until a family can be started, or until the install that was to bring it has
+    /// ended without it: what a browser call does while its browser is on its way.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28</b> for the maintainer's 260.15 and 260.16. The install is joined
+    /// or started as <see cref="EnsureAsync"/> joins or starts it, so every call and every
+    /// session waits for one and the same.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>It waits for one attempt and not for the browser.</b> An attempt ends: by itself,
+    /// at <see cref="ProvisioningTimers.StallCap"/> or <see cref="ProvisioningTimers.ExtractionCap"/>,
+    /// or with this process. What the disk says then is the answer, so an install that ends
+    /// without its browser is told and not started again under the same call.
+    /// </para>
+    /// <para>
+    /// <b>It does not wait for what comes after the browser.</b> The recorder and the pruning
+    /// of old revisions are the same attempt's, and a session needs neither to start.
+    /// </para>
+    /// </remarks>
+    /// <param name="browser">The family, as upstream names it.</param>
+    /// <param name="standing">Told where the install stands, once before the wait and at every look.</param>
+    /// <param name="cancellationToken">Ends the wait and not the install.</param>
+    /// <returns>Installed, or failed with what the install said.</returns>
+    public async Task<ProvisioningStatus> WaitUntilUsableAsync(string browser, Action<ProvisioningStatus> standing, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(standing);
+
+        var (status, attempt, manifest) = await JoinAsync(browser).ConfigureAwait(false);
+
+        if (attempt is null || status.State is not ProvisioningState.Provisioning)
+        {
+            return status;
+        }
+
+        using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
+
+        while (status.State is ProvisioningState.Provisioning)
+        {
+            standing(status);
+
+            _ = await Task.WhenAny(attempt.Task, ticker.WaitForNextPollAsync(cancellationToken)).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            status = StatusOf(browser, manifest, attempt);
+        }
+
+        if (status.State is ProvisioningState.Failed)
+        {
+            attempt.Phase.Tell();
+        }
+
         return status;
     }
 
@@ -1055,7 +1129,8 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <b>No tool a model calls goes through here except the reinstall</b>, which
     /// is explicitly an operation the caller asked to have happen. Everything on
     /// the <c>init</c> path uses <see cref="EnsureAsync"/> and is answered
-    /// immediately.
+    /// immediately, and a browser call waits through <see cref="WaitUntilUsableAsync"/>,
+    /// which does not wait for the recorder.
     /// </remarks>
     /// <param name="browser">The family, as upstream names it.</param>
     /// <param name="cancellationToken">The caller's token.</param>
@@ -1125,9 +1200,10 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// </para>
     /// </remarks>
     /// <param name="browser">The family, as upstream names it.</param>
+    /// <param name="begins">Called when no install is in the way and the delete begins.</param>
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>What was removed, what would not go, and where the new tree stands.</returns>
-    public async Task<ReinstallOutcome> ReinstallAsync(string browser, CancellationToken cancellationToken = default)
+    public async Task<ReinstallOutcome> ReinstallAsync(string browser, Action? begins = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(browser);
 
@@ -1136,7 +1212,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
         // Inside the named mutex, which a thread of its own holds, for the reason in
         // the remarks.
-        var (removed, removedBytes, failures) = await RemoveForReinstallAsync(browser, directory).ConfigureAwait(false);
+        var (removed, removedBytes, failures) = await RemoveForReinstallAsync(browser, directory, begins).ConfigureAwait(false);
 
         if (!removed)
         {
@@ -1155,8 +1231,8 @@ internal sealed partial class BrowserProvisioner : IDisposable
                     browser,
                     ProvisioningState.Failed,
                     directory,
-                    $"Another BrowserAI process is provisioning {browser} into '{directory}' right now, so nothing was deleted and nothing was downloaded. "
-                    + "Deleting a tree an installer is extracting into produces a directory that is neither the old install nor the new one, and upstream then marks it complete. Wait for that download to finish and call this again."));
+                    $"{browser} is being provisioned into '{directory}' right now, so nothing was deleted and nothing was downloaded. "
+                    + "Deleting a tree an installer is extracting into produces a directory that is neither the old install nor the new one, and upstream then marks it complete."));
         }
 
         if (failures.Count is not 0)
@@ -1282,13 +1358,14 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// and the hold across delete <i>and</i> install is what closes it.
     /// </para>
     /// </remarks>
+    /// <param name="begins">Called when no install is in the way and the delete begins.</param>
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>What was removed, what would not go, and where the components stand.</returns>
-    public async Task<ReinstallOutcome> ReinstallSharedAsync(CancellationToken cancellationToken = default)
+    public async Task<ReinstallOutcome> ReinstallSharedAsync(Action? begins = null, CancellationToken cancellationToken = default)
     {
         var directories = await SharedComponentDirectoriesAsync().ConfigureAwait(false);
 
-        return await ReinstallSharedHeldAsync(directories).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return await ReinstallSharedHeldAsync(directories, begins).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -1319,15 +1396,18 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <remarks>
     /// <b>Zero timeout, exactly as the install path uses it.</b> An install in
     /// flight is not something to queue behind -- the caller is a model waiting on
-    /// a tool call, and a 203.8 MB download is minutes -- it is a reason to refuse
-    /// and say which. <b>An abandoned mutex is an acquisition</b> (race R3): the
+    /// a tool call, and a 203.8 MB download is minutes -- it is a reason to delete nothing
+    /// and say so. ⚠️ <i>Corrected 2026-12-28 (previously "it is a reason to refuse and say
+    /// which")</i>: the tool that asked waits and asks again, without holding anything
+    /// meanwhile. <b>An abandoned mutex is an acquisition</b> (race R3): the
     /// previous holder died, the holding thread owns it, and refusing here would make
     /// one crashed installer disable reinstalls until the machine is rebooted.
     /// </remarks>
     /// <param name="browser">The family.</param>
     /// <param name="directory">Its revision directory.</param>
+    /// <param name="begins">Called once the mutex is held.</param>
     /// <returns>What was there, what would not go, and whether the delete happened at all.</returns>
-    private async Task<(bool Removed, long RemovedBytes, List<string> Failures)> RemoveForReinstallAsync(string browser, string directory)
+    private async Task<(bool Removed, long RemovedBytes, List<string> Failures)> RemoveForReinstallAsync(string browser, string directory, Action? begins)
     {
         using var mutex = MachineMutex.Create(MutexNameFor(BrowsersDirectory, browser));
 
@@ -1339,6 +1419,8 @@ internal sealed partial class BrowserProvisioner : IDisposable
             {
                 return (false, 0, []);
             }
+
+            begins?.Invoke();
 
             var removedBytes = await SizeOfAsync(directory).ConfigureAwait(false);
             var failures = new List<string>();
@@ -1365,8 +1447,9 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// The whole of <see cref="ReinstallSharedAsync"/>, inside the three mutexes.
     /// </summary>
     /// <param name="directories">Every shared component's tree, absolute.</param>
+    /// <param name="begins">Called once all three are held.</param>
     /// <returns>The outcome.</returns>
-    private async Task<ReinstallOutcome> ReinstallSharedHeldAsync(IReadOnlyList<string> directories)
+    private async Task<ReinstallOutcome> ReinstallSharedHeldAsync(IReadOnlyList<string> directories, Action? begins)
     {
         // Two lists deliberately. `created` is what has to be disposed and
         // `acquired` is what has to be RELEASED first, and they differ by exactly
@@ -1392,16 +1475,20 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
                 if (!held.Held)
                 {
-                    ProvisioningLog.ReinstallDeferred(_logger, name, string.Join(", ", directories));
+                    var kept = string.Join(", ", directories);
+
+                    ProvisioningLog.ReinstallDeferred(_logger, name, kept);
 
                     return Unchanged(
                         directories,
-                        $"Another BrowserAI process is provisioning {name} right now, and a {name} install also writes the shared components -- so nothing was deleted and nothing was downloaded. "
-                        + "Deleting a tree an installer is extracting into produces a directory that is neither the old install nor the new one, and upstream then marks it complete. Wait for that download to finish and call this again.");
+                        $"{name} is being provisioned right now, and a {name} install also writes the shared components -- so nothing was deleted and nothing was downloaded. "
+                        + "Deleting a tree an installer is extracting into produces a directory that is neither the old install nor the new one, and upstream then marks it complete.");
                 }
 
                 acquired.Add(held);
             }
+
+            begins?.Invoke();
 
             return await RebuildSharedAsync(directories).ConfigureAwait(false);
         }
@@ -1643,12 +1730,15 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// could not keep naming the one phase out of five that this is not always.
     /// </para>
     /// <para>
-    /// <b>Both sentences end with what to do next, and that is not decoration.</b>
-    /// <c>downloading</c> told a model, by itself, that time and bandwidth were
-    /// what it was waiting on. <c>provisioning</c> says only <i>not yet</i>, so
+    /// <b>Both sentences end with what a browser call does meanwhile, and that is not
+    /// decoration.</b> <c>downloading</c> told a model, by itself, that time and bandwidth
+    /// were what it was waiting on. <c>provisioning</c> says only <i>not yet</i>, so
     /// the sentence has to carry the recovery the word used to imply -- otherwise
     /// the rename would leave the reader worse off, which is the one outcome it
-    /// was not allowed to have.
+    /// was not allowed to have. ⚠️ <i>Corrected 2026-12-28 (previously "Browser tools are
+    /// refused until it lands and BrowserAI's own tools keep working; wait and call the same
+    /// tool again on the same session, which does not have to be re-created.")</i>: a browser
+    /// call waits by itself since that day.
     /// </para>
     /// </remarks>
     /// <param name="browser">The family.</param>
@@ -1677,12 +1767,16 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 // holder is doing -- downloading, extracting, or pruning old
                 // revisions, which walks every process on the machine -- is not
                 // knowable from here, so it is not claimed. See AttemptPhase.
-                ? $"Another BrowserAI process holds the provisioning lock for {browser}; this one is watching for its completion marker into '{directory}', not starting a second copy, and has been since {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. Browser tools are refused until the marker appears and BrowserAI's own tools keep working; wait and call the same tool again on the same session, which does not have to be re-created."
-                : $"{Coming(browser, revision, directory)}; started {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. Browser tools are refused until it lands and BrowserAI's own tools keep working; wait and call the same tool again on the same session, which does not have to be re-created.")
+                ? $"Another BrowserAI process holds the provisioning lock for {browser}; this one is watching for its completion marker into '{directory}', not starting a second copy, and has been since {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. {ABrowserToolWaits}"
+                : $"{Coming(browser, revision, directory)}; started {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. {ABrowserToolWaits}")
         {
             Progress = attempt.Phase.Reading(downloadBytes),
             OnlyMissing = OnlyMissingBeside(browser, directory),
+            ByAnotherProcess = attempt.Phase.IsWaitingForAnotherProcess,
         };
+
+    /// <summary>What a session's first browser call does while its browser is on its way.</summary>
+    private const string ABrowserToolWaits = "Use the browser tools as usual: one that is called now waits until the browser is there and then runs.";
 
     /// <summary>The shared component a browser that is there cannot start without, or <see langword="null"/> when it needs none or is not there itself.</summary>
     /// <param name="browser">The family.</param>
@@ -2958,7 +3052,7 @@ internal static partial class ProvisioningLog
     [LoggerMessage(
         EventId = 60,
         Level = LogLevel.Information,
-        Message = "Provisioning {Browser} revision {Revision} into {Root}. init does not wait for this; browser calls are refused until it lands.")]
+        Message = "Provisioning {Browser} revision {Revision} into {Root}. init does not wait for this; browser calls wait until it lands.")]
     public static partial void Downloading(ILogger logger, string browser, string revision, string root);
 
     /// <summary>The browser's own directory appeared, so extraction has begun.</summary>
@@ -3097,13 +3191,17 @@ internal static partial class ProvisioningLog
     /// <summary>
     /// A reinstall did not delete anything, because an install is in flight.
     /// </summary>
+    /// <remarks>
+    /// <b>At <c>Debug</c> since 2026-12-28 (previously a warning)</b>: the tool waits for that
+    /// install and looks every second, and its own line says once that it waits.
+    /// </remarks>
     /// <param name="logger">Where it goes.</param>
     /// <param name="browser">The family.</param>
     /// <param name="directory">The revision directory that was left alone.</param>
     [LoggerMessage(
         EventId = 72,
-        Level = LogLevel.Warning,
-        Message = "browserai_reinstall_browser did not delete {Directory}: another BrowserAI process holds the {Browser} provisioning mutex, so an installer is extracting into that tree right now. Deleting it here would leave a directory that is neither install, which upstream would then mark complete.")]
+        Level = LogLevel.Debug,
+        Message = "browserai_reinstall_browser did not delete {Directory} yet: somebody holds the {Browser} provisioning mutex, so an installer is extracting into that tree right now. Deleting it here would leave a directory that is neither install, which upstream would then mark complete.")]
     public static partial void ReinstallDeferred(ILogger logger, string browser, string directory);
 
     /// <summary>

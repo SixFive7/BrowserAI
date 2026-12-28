@@ -28,14 +28,19 @@ namespace BrowserAI.Tests;
 /// root through the published binary and downloads for real.
 /// </para>
 /// <para>
-/// <b>The refusal is the feature, not a limitation.</b> A blocking <c>init</c>
-/// would hold a caller for minutes with nothing to read; these assert the other
-/// shape -- the session opens, the call is refused with a size and a route out,
-/// and the very next attempt on the same session succeeds.
+/// <b>An <c>init</c> does not wait and a browser call does.</b> A blocking <c>init</c>
+/// would hold a caller for minutes with nothing to read; these assert the other shape -- the
+/// session opens, and the call waits for the download and then runs on the same child. What a
+/// caller is told meanwhile, and what else ends the wait, is <see cref="DownloadWaitTests"/>'.
+/// <i>Corrected 2026-12-28 (previously "the call is refused with a size and a route out, and
+/// the very next attempt on the same session succeeds")</i>, the maintainer's 260.15 and 260.16.
 /// </para>
 /// </remarks>
 internal sealed partial class ProvisioningTests
 {
+    /// <summary>What every sentence about a browser on its way ends with.</summary>
+    private const string OneThatIsCalledNowWaits = "Use the browser tools as usual: one that is called now waits until the browser is there and then runs.";
+
     /// <summary>
     /// <c>init</c> answers while the install is still running, and the word it
     /// answers with is <c>provisioning</c>.
@@ -89,87 +94,25 @@ internal sealed partial class ProvisioningTests
 
         // The download branch of the sentence, which is the other half of what
         // the rename had to keep: the state word alone no longer tells a model
-        // that waiting is the recovery, so the sentence beside it says so.
+        // what to do, so the sentence beside it says so. Since 2026-12-28 that is to use
+        // the browser tools as usual, because a call waits by itself.
         await Assert.That(TextOf(answer)).Contains("is being downloaded into");
-        await Assert.That(TextOf(answer)).Contains("call the same tool again on the same session");
+        await Assert.That(TextOf(answer)).Contains(OneThatIsCalledNowWaits);
+        await Assert.That(TextOf(answer)).DoesNotContain("call the same tool again");
     }
 
-    [Test]
-    public async Task EveryBrowserToolIsRefusedWithRowSixIncludingTheConfigOne()
-    {
-        // Held open for the same reason, and here the alternative was worse than
-        // a promptness assertion: a thirty-second installer is an assumption that
-        // this whole test finishes inside thirty seconds, and a run that took
-        // longer would see the install LAND and the refusals below turn into
-        // successes -- a red build caused by a slow machine, reported as a
-        // product defect.
-        var stillDownloading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        await using var sessions = await RigSessionEnvironment.CreateAsync(
-            Answering,
-            installer: (browser, root) => FakeInstaller.SucceedingWhenReleased(
-                Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName),
-                stillDownloading.Task));
-
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
-        var directory = Init(sessions, "refused-while-downloading")["directory"]!.GetValue<string>();
-
-        _ = await CallAsync(rig, SessionToolSurface.Init, Init(sessions, "refused-while-downloading"));
-
-        var navigate = await CallAsync(rig, "browser_navigate", new JsonObject
-        {
-            ["url"] = "data:text/html,<h1>ok</h1>",
-            ["session"] = directory,
-            ["why"] = "the suite exercising this call",
-        });
-
-        var text = TextOf(navigate);
-
-        await Assert.That((bool?)navigate["isError"]).IsTrue();
-
-        // §H.4 row 6, and each clause is something a model acts on: the size it
-        // is waiting for, where it is going, and that the same call will work.
-        await Assert.That(text).Contains(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
-        await Assert.That(text).Contains("call the same tool again on the same session");
-        await Assert.That(text).Contains(RigSessionEnvironment.ChromiumDirectoryName);
-
-        // And the child was never asked, which is the difference between
-        // refusing and forwarding into a launch that blocks for the whole
-        // download.
-        await Assert.That(sessions.SessionChildren.Sum(child => child.MethodsReceived.Count(method => method is "tools/call"))).IsEqualTo(0);
-
-        // ⚠️ browser_get_config too, and this is a CORRECTION to §A and not
-        // an implementation choice. Measured 2026-08-16 @ 0.0.79, twice,
-        // against the child directly: the tool resolves the browser executable
-        // before it answers and fails `throwIfExecutableMissing` when the root
-        // is empty. Letting it through would hand the caller upstream's "not
-        // installed" advice -- provision it -- while provisioning is already
-        // running, instead of row 6, which says how big the download is and that
-        // the same call will work shortly.
-        var config = await CallAsync(rig, "browser_get_config", new JsonObject { ["session"] = directory, ["why"] = "the suite exercising this call" });
-
-        await Assert.That((bool?)config["isError"]).IsTrue();
-        await Assert.That(TextOf(config)).Contains(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
-
-        // Still nothing reached the child, which is what makes the refusal
-        // cheaper as well as more useful than upstream's own error.
-        await Assert.That(sessions.SessionChildren.Sum(child => child.MethodsReceived.Count(method => method is "tools/call"))).IsEqualTo(0);
-
-        // And what DOES answer while the download runs is BrowserAI's own
-        // tools, which is the property §A was reaching for.
-        var listed = await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root });
-
-        await Assert.That((bool?)listed["isError"]).IsNotEqualTo(true);
-        await Assert.That(TextOf(listed)).Contains(directory);
-    }
+    // MOVED 2026-12-28: EveryBrowserToolIsRefusedWithRowSixIncludingTheConfigOne, which held
+    // that browser_navigate and browser_get_config are refused while the browser is downloaded,
+    // that neither reaches the child and that browserai_list answers meanwhile. Both calls wait
+    // since that day, and DownloadWaitTests.EveryCallThatNeedsTheBrowserWaitsForOneDownload and
+    // .TheOtherToolsDoNotWaitBehindItAndACloseEndsTheWait hold the rest.
 
     [Test]
     public async Task TheSameChildNavigatesOnceTheInstallLandsWithNoRestart()
     {
         // The install lands when this test says so and not a millisecond
         // earlier: with a duration instead, a fast machine finishes the download
-        // before the first call arrives and the test fails on the refusal and
-        // not on the recovery it is about. Observed 2026-08-16.
+        // before the first call arrives and nothing waited. Observed 2026-08-16.
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
@@ -183,24 +126,20 @@ internal sealed partial class ProvisioningTests
         _ = await CallAsync(rig, SessionToolSurface.Init, Init(sessions, "recovers-in-session"));
 
         var childrenAfterInit = sessions.SessionChildren.Count;
-        var refused = await CallAsync(rig, "browser_navigate", Navigate(directory));
-
-        await Assert.That((bool?)refused["isError"]).IsTrue();
+        var waiting = CallAsync(rig, "browser_navigate", Navigate(directory));
 
         // The install lands. Nothing is restarted, nothing is re-created, and no
-        // tool is called to make it happen.
+        // tool is called to make it happen: the call that was already made runs.
         release.SetResult();
-        _ = await sessions.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
-        var accepted = await CallAsync(rig, "browser_navigate", Navigate(directory));
+        var accepted = await waiting;
 
         await Assert.That((bool?)accepted["isError"]).IsNotEqualTo(true);
 
         // ⚠️ The load-bearing half. "It works afterwards" would also be true of a
         // design that quietly replaced the child, and that design would lose the
         // session's whole browser state on every first run. No child was added,
-        // and exactly one tools/call reached one of them -- the refused attempt
-        // never left BrowserAI.
+        // and exactly one tools/call reached one of them.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(childrenAfterInit);
         await Assert.That(sessions.SessionChildren.Sum(child => child.MethodsReceived.Count(method => method is "tools/call"))).IsEqualTo(1);
     }
@@ -622,8 +561,8 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// The refusal a browser call meets while provisioning runs is a progress
-    /// report.
+    /// What a browser call that waits for its browser's download says meanwhile is a progress
+    /// report. That the caller reads it is <see cref="DownloadWaitTests"/>'.
     /// </summary>
     /// <remarks>
     /// <b>Asserted against a sample the test can predict, which is why the
@@ -635,7 +574,7 @@ internal sealed partial class ProvisioningTests
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task TheRefusalWhileProvisioningReportsBytesAgainstTheMeasuredTotal()
+    public async Task TheWaitForADownloadReportsBytesAgainstTheMeasuredTotal()
     {
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -647,7 +586,6 @@ internal sealed partial class ProvisioningTests
             timers: new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) });
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
-        var directory = Path.Combine(sessions.Root, "reads-a-progress-report");
 
         _ = await CallAsync(rig, SessionToolSurface.Init, Init(sessions, "reads-a-progress-report"));
 
@@ -655,7 +593,7 @@ internal sealed partial class ProvisioningTests
         // last sample, so this waits for a sample to exist and not for a
         // duration.
         var text = await Eventually(
-            async () => TextOf(await CallAsync(rig, "browser_navigate", Navigate(directory))),
+            async () => SessionErrors.WaitsForTheDownload("browser_navigate", await sessions.Provisioner.EnsureAsync(SessionManager.DefaultBrowser)),
             said => said.Contains("Progress:", StringComparison.Ordinal));
 
         try
@@ -1261,18 +1199,15 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.Detail).Contains(ProvisionedBrowsers.LibraryCheck);
         await Assert.That(status.OnlyMissing).IsEqualTo(ProvisionedBrowsers.LibraryCheck);
 
-        // ⚠️ And the browser call that meets it, since 2026-12-28: it was told that Firefox had
-        // to be downloaded first, with the size of the whole browser.
-        var told = await RefusalForAsync(status);
+        // ⚠️ And the browser call that waits for it, since 2026-12-28: it was told that Firefox
+        // had to be downloaded first, with the size of the whole browser.
+        var told = SessionErrors.WaitsForTheDownload("browser_navigate", status);
 
-        await Assert.That(told).Contains($"which is at '{firefox}' and is not downloaded again").Because(told);
-        await Assert.That(told).Contains($"What it still needs to start is {ProvisionedBrowsers.LibraryCheck}").Because(told);
-        await Assert.That(told).DoesNotContain(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Firefox)).Because(told);
-        await Assert.That(told).DoesNotContain("being unpacked").Because(told);
-        await Assert.That(told).DoesNotContain("its own copy first").Because(told);
+        await Assert.That(told).IsEqualTo(
+            $"This call waits for the session's browser: BrowserAI is downloading {ProvisionedBrowsers.LibraryCheck}, a small program firefox needs to start, and browser_navigate goes on by itself once that is there.");
 
         // The other side: a browser that is on its way itself is told with its size.
-        var whole = await RefusalForAsync(new ProvisioningStatus(ProvisionedBrowsers.Firefox, ProvisioningState.Provisioning, firefox, status.Detail));
+        var whole = SessionErrors.WaitsForTheDownload("browser_navigate", new ProvisioningStatus(ProvisionedBrowsers.Firefox, ProvisioningState.Provisioning, firefox, status.Detail));
 
         await Assert.That(whole).Contains(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Firefox)).Because(whole);
 
@@ -1282,44 +1217,6 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That(installed.State).IsEqualTo(ProvisioningState.Installed).Because(installed.Detail);
         await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
-    }
-
-    /// <summary>What a session's browser call is answered with while its family stands as <paramref name="status"/> says.</summary>
-    /// <param name="status">What the provisioner says of the family.</param>
-    /// <returns>The refusal.</returns>
-    private static async Task<string> RefusalForAsync(ProvisioningStatus status)
-    {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, provisioningProbe: _ => status);
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
-
-        var directory = Path.Combine(sessions.Root, "meets-an-install");
-
-        var opened = await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = SessionToolSurface.Init,
-            ["arguments"] = new JsonObject
-            {
-                ["directory"] = directory,
-                ["purpose"] = "meets a browser that is being installed",
-                ["browser"] = status.Browser,
-                ["headed"] = false,
-                ["transcript"] = false,
-                ["captureNetwork"] = false,
-                ["idleMinutes"] = 10,
-            },
-        });
-
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true);
-
-        var refused = await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = "browser_navigate",
-            ["arguments"] = new JsonObject { ["url"] = "about:blank", ["session"] = directory, ["why"] = "the suite meeting a browser that is being installed" },
-        });
-
-        await Assert.That((bool?)refused["isError"]).IsTrue();
-
-        return string.Concat((refused["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
     }
 
     [Test]
@@ -1598,7 +1495,13 @@ internal sealed partial class ProvisioningTests
             // And it says what to do next. Without this the rename from
             // `downloading` to `provisioning` would leave a model reading the
             // most opaque of the five phases with a state and no action.
-            await Assert.That(waiting.Detail).Contains("call the same tool again on the same session");
+            await Assert.That(waiting.Detail).Contains(OneThatIsCalledNowWaits);
+
+            // The call that waits for it says whose install it is, and claims no size of it.
+            var told = SessionErrors.WaitsForTheDownload("browser_navigate", waiting);
+
+            await Assert.That(told).StartsWith("This call waits for the session's browser: another BrowserAI process is installing chromium, and browser_navigate goes on by itself once that is there.");
+            await Assert.That(told).DoesNotContain(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
         }
         finally
         {
@@ -1940,7 +1843,7 @@ internal sealed partial class ProvisioningTests
     /// the same shape as <c>SqliteTests</c> holding the vendored
     /// <c>SQLITE_VERSION</c> against the pin in <c>drift-check.json</c>.
     /// <see cref="BrowserProvisioner.FirstRunDownloadBytes"/> reaches a caller
-    /// inside <see cref="SessionErrors.ProvisioningInProgress"/>, a sentence
+    /// inside <see cref="SessionErrors.WaitsForTheDownload"/>, a sentence
     /// that reads as a measurement whatever is in it;
     /// <c>kb/playwright/provisioning-and-timings.md</c> is where the measurement
     /// actually lives. <c>FirefoxSessionTests.EveryFamilyThisBuildProvisionsHasAMeasuredDownloadSize</c>

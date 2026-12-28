@@ -135,10 +135,19 @@ internal sealed class ToolListInRefusalsTests
 
         foreach (var client in new string?[] { null, KnownClients.ClaudeCode, KnownClients.Codex, "an-unknown-client" })
         {
-            // The second is what a client at MCP 2026-07-28 with no subscription is told.
-            refusals.Add(SessionErrors.ToolListPredatesThisServer(name, BuildVersion.Current, client, tools));
-            refusals.Add(SessionErrors.ToolListPredatesThisServer(name, BuildVersion.Current, client, tools, announced: false));
+            // A name no tool has and one that a tool has, which are answered in two ways since
+            // 2026-12-28. The second of each is what a client at MCP 2026-07-28 with no
+            // subscription is told.
+            foreach (var called in new[] { name, SessionToolSurface.ReinstallBrowser })
+            {
+                refusals.Add(SessionErrors.ToolListPredatesThisServer(called, BuildVersion.Current, client, tools));
+                refusals.Add(SessionErrors.ToolListPredatesThisServer(called, BuildVersion.Current, client, tools, announced: false));
+            }
         }
+
+        // Held back once only where the same call goes through when it is made again.
+        await Assert.That(refusals.Count(static refusal => refusal.StartsWith(SettingsHoldBack.HeldBackOnce, StringComparison.Ordinal) && refusal.Contains(" Then make the call again: it goes through.\n", StringComparison.Ordinal))).IsEqualTo(8);
+        await Assert.That(refusals.Count(refusal => refusal.StartsWith($"'{name}' was not run and nothing was changed: this BrowserAI has no tool by that name, ", StringComparison.Ordinal) && refusal.Contains(" Then call one of the tools below.\n", StringComparison.Ordinal))).IsEqualTo(8);
 
         var longest = refusals.Max(refusal => refusal.Length);
 

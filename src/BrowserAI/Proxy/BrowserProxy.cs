@@ -1018,16 +1018,18 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // only from an authored tool, which is how two of them end up disagreeing.
         if (SessionToolSurface.IsAuthored(name) && !string.Equals(name, SessionToolSurface.PageTool, StringComparison.Ordinal))
         {
-            var authored = await _sessions.InvokeAsync(Connection, name!, arguments, cancellationToken).ConfigureAwait(false);
+            var authored = await _sessions.InvokeAsync(call, name!, arguments, cancellationToken).ConfigureAwait(false);
 
             // 255, 2026-12-28: an answer about a session whose window is up carries the line
             // as well, but the one that opened the window, which ends with the longer hint.
-            await call.AnswerAsync(CallAnswer.Text(
+            var answer = CallAnswer.Text(
                 authored.Text,
                 authored.IsError,
                 authored.Text.Contains(SettingsHoldBack.HeadedHint, StringComparison.Ordinal)
                     ? null
-                    : reader => _sessions.HasAVisibleWindow(about, reader))).ConfigureAwait(false);
+                    : reader => _sessions.HasAVisibleWindow(about, reader));
+
+            await call.AnswerAsync(answer with { GoesOut = authored.GoesOut }).ConfigureAwait(false);
 
             return;
         }
@@ -1233,12 +1235,21 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // the call for the same reason the liveness decision does: a browser tool
         // forwarded now would block inside the child's own launch for the whole
         // download and answer with upstream's `npx` advice at the end of it.
-        if (await _sessions.ProvisioningRefusalAsync(tool, live).ConfigureAwait(false) is { } notYet)
+        //
+        // ⚠️ THE LOOK IS HERE AND THE WAIT IS BELOW, since 2026-12-28 (previously a browser
+        // on its way was a refusal here, which asked for the same call again). The look
+        // starts the download, and the call then meets every other refusal before it waits.
+        var (waitsFor, noBrowser) = await _sessions.LookForTheBrowserAsync(tool, live).ConfigureAwait(false);
+
+        if (noBrowser is not null)
         {
-            await RefusedAsync(live, tool, why, notYet).ConfigureAwait(false);
-            await RefuseAsync(live, call, notYet).ConfigureAwait(false);
+            await RefusedAsync(live, tool, why, noBrowser).ConfigureAwait(false);
+            await RefuseAsync(live, call, noBrowser).ConfigureAwait(false);
             return;
         }
+
+        var waitsForItsBrowser = waitsFor is not null;
+        call.WaitsFor(waitsFor);
 
         // ⚠️ THE CHILD IS ASKED WHETHER IT IS STILL THERE, AND THIS IS THE ONE
         // PLACE IT CAN BE ASKED CHEAPLY ENOUGH TO ASK EVERY TIME. Added
@@ -1295,9 +1306,10 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // never heard of the parameter, so forwarding the call would succeed and
         // the session's log would silently lose the entry the whole feature
         // exists for. The refusal is deliberately AFTER routing and provisioning:
-        // a call that names an unknown session or a browser that is still
-        // downloading has a more useful thing to be told first, and both of
-        // those refusals already say what to do next.
+        // a call that names an unknown session or a browser that could not be
+        // installed has a more useful thing to be told first, and both of
+        // those refusals already say what to do next. It is BEFORE the wait for a
+        // browser on its way, which would be minutes for nothing.
         if (string.IsNullOrWhiteSpace(why))
         {
             ProxyLog.WhyMissing(live.Logger, tool, live.Location.FullPath);
@@ -1333,7 +1345,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // ⚠️ AND THE CALL COUNTS AS RUNNING ON THE SESSION FROM HERE UNTIL ITS ROW IS SETTLED,
         // since 2026-12-28: it goes on when its client has gone, so the session may be judged
         // or let go meanwhile. See LiveSession.Running.
-        using var running = live.Running();
+        using var running = live.Running(onlyWaits: waitsForItsBrowser);
         long row;
 
         try
@@ -1427,6 +1439,25 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // Held while somebody can still want the call, and not a moment longer: its client
             // may go while it runs, 2026-12-28.
             call.Drives(driving);
+
+            // ⚠️ A CALL WHOSE BROWSER IS ON ITS WAY WAITS HERE AND THEN RUNS, since
+            // 2026-12-28, the maintainer's 260.15 and 260.16. Inside everything a slow call
+            // has: its row is open, it holds the countdown while somebody can want it, and
+            // its caller has `still_running` within 45 seconds, which says how far the
+            // download is. See SessionManager.WaitForTheBrowserAsync for what ends the wait.
+            if (waitsForItsBrowser)
+            {
+                if (await _sessions.WaitForTheBrowserAsync(tool, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } whyNot)
+                {
+                    outcome = SessionStore.Failed;
+                    payload = Encoding.UTF8.GetBytes(whyNot);
+
+                    await RefuseAsync(live, call, whyNot).ConfigureAwait(false);
+                    return;
+                }
+
+                running.GoesOn();
+            }
 
             // 8 b: what an earlier tab close left no longer decides how a browser that
             // ends from here on is described.
@@ -2118,7 +2149,7 @@ internal static partial class ProxyLog
     [LoggerMessage(
         EventId = 24,
         Level = LogLevel.Information,
-        Message = "'{Tool}' arrived from client '{Client}' before any tools/list on this connection to the session host, BrowserAI {Version}, which cannot tell whether the client's list was its own. Refused once, and notifications/tools/list_changed was sent with the refusal.")]
+        Message = "'{Tool}' arrived from client '{Client}' before any tools/list on this connection to the session host, BrowserAI {Version}, which cannot tell whether the client's list was its own. Held back once, and notifications/tools/list_changed was sent with the answer.")]
     public static partial void ToolListMayPredateTheSessionHost(ILogger logger, string tool, string client, string version);
 
     /// <summary>A tool call named a session another connection of the session host drives.</summary>
@@ -2317,7 +2348,7 @@ internal static partial class ProxyLog
     [LoggerMessage(
         EventId = 18,
         Level = LogLevel.Information,
-        Message = "'{Tool}' arrived from client '{Client}' before any tools/list on this connection, so its tool list predates BrowserAI {Version}. Refused once, and notifications/tools/list_changed was sent with the refusal.")]
+        Message = "'{Tool}' arrived from client '{Client}' before any tools/list on this connection, so its tool list predates BrowserAI {Version}. Held back once, and notifications/tools/list_changed was sent with the answer.")]
     public static partial void ToolListPredatesThisServer(ILogger logger, string tool, string client, string version);
 
     /// <summary>A call named a tool this BrowserAI does not have.</summary>

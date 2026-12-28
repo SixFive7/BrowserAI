@@ -97,7 +97,10 @@ namespace BrowserAI.Runtime;
 /// session open therefore never lets a reinstall through -- that is the
 /// maintainer's decision and it is not a defect to be mitigated. Waiting on a
 /// browser a human may never close is exactly the shape this product spent a
-/// week removing.
+/// week removing. ⚠️ <i>Added 2026-12-28 by addition, his 267</i>: what ends by itself is
+/// waited for by the call that met it, outside this lock and by asking again every second. A
+/// session's call waits for a reinstall, and a reinstall for another one, for an install that is
+/// running and for the browser of a closed session. An open session is still not waited for.
 /// </para>
 /// <para>
 /// <b>The order it is taken in, and why nothing here can deadlock.</b> This lock
@@ -364,9 +367,8 @@ internal sealed class MaintenanceLock : IDisposable
     /// ⚠️ <b>Zero bytes is not a stall and the renderer must not say it is.</b>
     /// The staging directory is empty during the delete, which comes first, and
     /// again after extraction begins. See
-    /// <c>SessionErrors.BrowsersAreBeingReinstalled</c>, which says which of
-    /// those it cannot distinguish instead of implying progress it has not
-    /// measured.
+    /// <c>SessionErrors.WaitsForTheBrowsers</c>, which says that it is the one or the
+    /// other instead of implying progress it has not measured.
     /// </para>
     /// </remarks>
     /// <param name="browsersDirectory">The browsers root.</param>
@@ -543,15 +545,15 @@ internal readonly record struct MaintenanceClaim(MaintenanceLock? Lock, Maintena
 /// <c>OpenForLockedAppend</c> on <b>log</b> files -- so <b>no BrowserAI holder can
 /// produce <c>ERROR_LOCK_VIOLATION</c> on this open at all</b>. A 33 here can only
 /// come from a foreign process byte-range-locking the file, and it is routed to
-/// <see cref="Contended"/> and thence to <i>"BrowserAI is replacing the browsers ...
-/// right now"</i> with a progress clause counting from zero.
+/// <see cref="Contended"/> and thence to a wait for a reinstall, with a progress clause
+/// counting from zero.
 /// </para>
 /// <para>
 /// <b>Left as it is, deliberately, and this is the note, not the fix.</b>
 /// It is the same trade already taken and written down for code 32 -- an AV
 /// scanner, a backup agent or an indexer holding <c>reinstall.lock</c> reads as a
-/// reinstall -- in <c>SessionManager.TheRootCouldNotBeClaimedAsync</c>'s remarks, and
-/// the recovery a caller is given (wait, then look again) is right for a foreign
+/// reinstall -- in <c>SessionManager.TheRootCouldNotBeOpened</c>'s remarks, and
+/// what a call does about it, which is to wait and look again, is right for a foreign
 /// holder too. What was wrong was a sentence that made the misdiagnosis
 /// impossible; naming it is what stops the next reader deriving from it.
 /// </para>
@@ -566,4 +568,21 @@ internal enum MaintenanceDenial
 
     /// <summary>It could not be opened at all, and why is not knowable here.</summary>
     Unreachable,
+}
+
+/// <summary>What has this machine's browsers and lets them go by itself, so that a call that needs them waits for it.</summary>
+/// <remarks>
+/// <b>The maintainer's 267, 2026-12-28.</b> An open session is not among them: when it closes is
+/// somebody's choice, and a reinstall is refused for it.
+/// </remarks>
+internal enum BrowsersHeldBy
+{
+    /// <summary>A reinstall, which holds the claim to itself.</summary>
+    AReinstall,
+
+    /// <summary>An install that is running, which writes the tree a reinstall would delete.</summary>
+    AnInstall,
+
+    /// <summary>The browser of a session that was closed, which is still ending.</summary>
+    AClosingBrowser,
 }

@@ -503,10 +503,10 @@ internal sealed partial class FirefoxSessionTests
     /// <b>The mechanism the doc comment on
     /// <see cref="BrowserProvisioner.FirstRunDownloadSizes"/> promises.</b> The
     /// figure reaches a caller inside
-    /// <see cref="SessionErrors.ProvisioningInProgress"/>, a sentence that reads
+    /// <see cref="SessionErrors.WaitsForTheDownload"/>, a sentence that reads
     /// as a measurement whatever is in it -- so a third family added without one
     /// would quote another browser's number or a placeholder, and neither is
-    /// distinguishable from a measurement by anyone reading the refusal. This is
+    /// distinguishable from a measurement by anyone reading it. This is
     /// the same shape as the deny-by-default tool classification: a family the
     /// build does not know the cost of fails the build and not the caller.
     /// </remarks>

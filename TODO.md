@@ -271,12 +271,15 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       session the host kept for a client that went should hold an update the way
       a connected client's does, where today the update closes its browser.
       **What to do:** walk him through them and record each answer.
-- [ ] **The build's choices on slow calls, for his review.** *Added 2026-12-28.* What he decided, 250
+- [x] **The build's choices on slow calls, for his review.** *Added 2026-12-28.* What he decided, 250
       and 269, is built; what the build chose inside it stands in the rows of
       [the decision](DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28) that say so:
       what BrowserAI does its own way beside OutlookAI, a connection's first message that keeps its
       150 s, an answer that can come at 50 s, and a browser's reinstall that answers `still_running`
       like any other call. **What to do:** put them to him and record each answer.
+      *Done 2026-12-28:* they were put to him as 260.15 to 260.20, he answered those he wanted otherwise
+      and agreed to the rest, and what BrowserAI and OutlookAI do alike is
+      [the agreement of his 267](DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28).
 
 ### Paused work
 

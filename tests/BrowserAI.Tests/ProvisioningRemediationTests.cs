@@ -275,8 +275,8 @@ internal sealed class ProvisioningRemediationTests
     /// <para>
     /// <b>The child is started directly and not through BrowserAI, and it
     /// has to be.</b> Through the product, an empty browsers root never reaches
-    /// upstream at all -- <c>SessionManager.ProvisioningRefusalAsync</c> answers the
-    /// call itself and starts a download, which is the correct behaviour and the
+    /// upstream at all -- <c>SessionManager.LookForTheBrowserAsync</c> starts a download
+    /// and the call waits for it, which is the correct behaviour and the
     /// reason the genuine error is unreachable from that direction. So this
     /// starts <c>node.exe</c> on the payload's own <c>cli.js</c> with
     /// <c>PLAYWRIGHT_BROWSERS_PATH</c> pointed at an empty directory, which is

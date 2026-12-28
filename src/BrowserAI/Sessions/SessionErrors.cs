@@ -136,9 +136,18 @@ internal static class SessionErrors
     /// ordinary session never meets this at all.
     /// </para>
     /// <para>
-    /// <b>It says nothing was forwarded, because nothing was.</b> The refusal is
+    /// <b>It says nothing was changed, because nothing was.</b> The refusal is
     /// made before the session is resolved, so there is no browser state to
     /// reason about and the retry the sentence recommends is safe.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>It opens as every hold-back opens and has an end of its own, since 2026-12-28</b>,
+    /// point 9 of the contract with OutlookAI, the maintainer's 267. <i>Previously "'...' was
+    /// NOT forwarded, once, because this connection has never asked BrowserAI for its tool
+    /// list", with "RETRY this call and it will go through" for one client and "if you call
+    /// again without a list, the call is forwarded normally" for all.</i> <b>With a name this
+    /// BrowserAI has no tool by it is a refusal and no hold-back</b>, because the same call
+    /// would never go through.
     /// </para>
     /// <para>
     /// ⚠️ <i>Narrowed 2026-10-13 by the maintainer's 127 c, by addition; the words are
@@ -171,12 +180,16 @@ internal static class SessionErrors
     /// <param name="tools">The tool list this server answers now, for the block that names every tool in it.</param>
     /// <param name="announced">Whether the client was sent a <c>tools/list_changed</c> notification with this refusal.</param>
     /// <returns>The refusal.</returns>
-    public static string ToolListPredatesThisServer(string tool, string version, string? clientName, ToolSignatures? tools = null, bool announced = true) =>
-        $"'{tool}' was NOT forwarded, once, because this connection has never asked BrowserAI for its tool list. "
-        + $"The BrowserAI serving you is version {version}, and it started after the tool list you are calling from was read -- so that list came from a different BrowserAI and may name tools this one does not have, or be missing tools it does. "
-        + $"{(announced ? Remedy(clientName) : RemedyWithNoNotification(clientName))} "
-        + "Nothing reached a browser, no session was opened or changed, and this is said once per connection: if you call again without a list, the call is forwarded normally."
-        + ToolsNow(tools);
+    public static string ToolListPredatesThisServer(string tool, string version, string? clientName, ToolSignatures? tools = null, bool announced = true)
+    {
+        var (opening, end) = tools is not null && tools.Find(tool) is null
+            ? ($"'{tool}' was not run and nothing was changed: this BrowserAI has no tool by that name, and this connection has never asked it for its tool list.", "Then call one of the tools below.")
+            : ($"{SettingsHoldBack.HeldBackOnce} nothing was changed, because this connection has never asked BrowserAI for its tool list.", "Then make the call again: it goes through.");
+
+        return $"{opening} The BrowserAI serving you is version {version}, and it started after the tool list you are calling from was read, so that list came from a different BrowserAI and may name tools this one does not have, or be missing tools it does. "
+            + $"{(announced ? Remedy(clientName) : RemedyWithNoNotification(clientName))} {end}"
+            + ToolsNow(tools);
+    }
 
     /// <summary>
     /// What to do about a tool list that predates the running server, spelled for
@@ -186,7 +199,7 @@ internal static class SessionErrors
     /// <b>Not a public row, deliberately.</b> There is one condition and one
     /// refusal; this is the recovery clause inside it, and three rows would be
     /// three sentences to keep in step about one state -- the shape
-    /// <see cref="BrowsersAreBeingReinstalled"/>'s own note argues against. The
+    /// <see cref="WaitsForTheBrowsers"/>'s own note argues against. The
     /// names are <see cref="KnownClients"/>' and were read off the wire. <i>Corrected
     /// 2026-12-28 for Codex, here and in <see cref="RemedyWithNoNotification"/> (previously
     /// "it does not re-launch a server that has gone -- so a retry has nothing to
@@ -197,9 +210,9 @@ internal static class SessionErrors
     /// <returns>One sentence naming the fix.</returns>
     private static string Remedy(string? clientName) =>
         KnownClients.Matches(clientName, KnownClients.ClaudeCode)
-            ? "RETRY this call and it will go through: your client re-dialled BrowserAI on its own, this refusal is made once per connection, and the connection is live. BrowserAI has also sent a tools/list_changed notification; do not assume it refreshed anything -- if a tool you expected is missing, or a name is not one this server just confirmed, ask for the tool list before you call it."
+            ? "Your client re-dialled BrowserAI on its own, and the connection is live. BrowserAI has also sent a tools/list_changed notification; do not assume it refreshed anything -- if a tool you expected is missing, or a name is not one this server just confirmed, ask for the tool list before you call it."
             : KnownClients.Matches(clientName, KnownClients.Codex)
-                ? "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread and does not act on the tools/list_changed notification BrowserAI has just sent, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours. This connection is live, so a call to a tool this server has goes through."
+                ? "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread and does not act on the tools/list_changed notification BrowserAI has just sent, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours."
                 : "Ask BrowserAI for its tool list before calling again -- BrowserAI has also sent a tools/list_changed notification, in case your client acts on one -- and call from the list that comes back and not from the one you are holding.";
 
     /// <summary>
@@ -217,9 +230,9 @@ internal static class SessionErrors
     /// <returns>One sentence naming the fix.</returns>
     private static string RemedyWithNoNotification(string? clientName) =>
         KnownClients.Matches(clientName, KnownClients.ClaudeCode)
-            ? "RETRY this call and it will go through: your client re-dialled BrowserAI on its own, this refusal is made once per connection, and the connection is live. Do not assume the retry refreshed your list -- if a tool you expected is missing, or a name is not one this server just confirmed, ask for the tool list before you call it."
+            ? "Your client re-dialled BrowserAI on its own, and the connection is live. Do not assume that this refreshed your list -- if a tool you expected is missing, or a name is not one this server just confirmed, ask for the tool list before you call it."
             : KnownClients.Matches(clientName, KnownClients.Codex)
-                ? "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours. This connection is live, so a call to a tool this server has goes through."
+                ? "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours."
                 : "Ask BrowserAI for its tool list before calling again, and call from the list that comes back and not from the one you are holding.";
 
     // ⚠️ DELETED 2026-10-10, by the maintainer's decision "9 a": Row 0's two
@@ -1012,73 +1025,90 @@ internal static class SessionErrors
             + "Instead, take screenshots of the viewport, without 'fullPage', and scroll the page between them; or use a Firefox session, which takes a full-page screenshot up to 32,767 px.";
     }
 
-    /// <summary>Row 6 -- the browser this session needs is still being provisioned.</summary>
+    /// <summary>
+    /// Row 6 -- the browser this call needs is on its way, and the call waits for it: what its
+    /// <c>still_running</c> answers say beside the words every slow call has.
+    /// </summary>
     /// <remarks>
+    /// <para>
+    /// ⚠️ <b>A sentence beside <c>still_running</c> and no refusal any more, since
+    /// 2026-12-28</b>, the maintainer's 260.15 and 260.16, in his words: <i>"I have the feeling
+    /// that the 'fail but retry to do anyway' and the 'slow response ask later with number'
+    /// pattern is now implemented differently on multiple places. Can we get these all
+    /// aligned."</i> <i>Previously <c>ProvisioningInProgress</c>, an error that said "The
+    /// download has started" and "When it is done, call the same tool again on the same
+    /// session"</i>, so an agent had to guess when to try, and each try was a failed call in
+    /// the session's record.
+    /// </para>
     /// <para>
     /// <b>The number is quoted because the wait is the caller's decision.</b> An
     /// agent told "wait a moment" cannot tell a ten-second pause from a
     /// twenty-seven-minute one, and the difference between those is the link
-    /// and not anything BrowserAI knows. Naming the size and the destination
-    /// lets it decide whether to wait, do something else first, or tell a human.
-    /// </para>
-    /// <para>
-    /// <b>It is an error and not a block, which is the whole design.</b>
-    /// <c>init</c> returned immediately, this call is refused immediately, and
-    /// the same session's same child answers the same call once the install
-    /// lands -- no restart, no new session, nothing to re-create. A blocking
-    /// <c>init</c> would have corrupted whatever timing the caller was managing
-    /// and told it nothing.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>It became a PROGRESS REPORT on 2026-08-19, at the maintainer's
-    /// decision (previously the size, the destination and "wait about ten
-    /// seconds").</b> A size is what a caller needs on the <i>first</i> refusal
-    /// and nothing at all on the fourth: "wait about ten seconds" said the same
-    /// thing at 8 s in and at 25 minutes in, so a model had no way to tell a
-    /// download that was working from one that was not, and its only recourse was
-    /// to keep calling. What it now reads is measured -- bytes written, elapsed,
-    /// and the rate those two give -- which is the same sample the stall detector
-    /// judges the install on, so the sentence and the cap can never disagree.
+    /// and not anything BrowserAI knows. It became a progress report on 2026-08-19: bytes
+    /// written, elapsed, and the rate those two give, which is the same sample the stall
+    /// detector judges the install on, so the sentence and the cap can never disagree.
     /// </para>
     /// <para>
     /// <b>There is no protocol alternative and that is measured, not assumed.</b>
     /// <c>@playwright/mcp</c> emits no <c>notifications/progress</c> at all
     /// ([kb](../../../kb/mcp/sdk.md#lossless-passthrough-cancellation-notifications-and-error-frames),
-    /// re-verification row 104), so there is nothing to relay and this refusal is
-    /// the whole mechanism.
+    /// re-verification row 104), so there is nothing to relay.
     /// </para>
     /// <para>
-    /// ⚠️ <b>Corrected 2026-12-28 (previously "needs a browser, and this is the first use
-    /// of {browser} on this machine")</b>: every install meets this again after an update
-    /// that brings a newer browser, and that is not a first use. What went with it is
-    /// how the session goes on inside BrowserAI, which a caller does nothing with.
+    /// <b>What another BrowserAI process installs is told by what it has written since this one
+    /// began to wait</b>, because that is all this one sees of it.
     /// </para>
     /// </remarks>
-    /// <param name="tool">The tool that was called.</param>
-    /// <param name="browser">What is being downloaded, with its revision.</param>
-    /// <param name="directory">Where it is going.</param>
-    /// <param name="megabytes">How large the download is, as measured from the CDN.</param>
-    /// <param name="progress">What has been written so far, or <see langword="null"/> before the first poll.</param>
-    /// <param name="onlyMissing">
-    /// The one program a complete browser still needs to start, or <see langword="null"/> when
-    /// the browser itself is on its way. <b>Added 2026-12-28</b>: a Firefox beside which only
-    /// <c>winldd</c> was missing was told as a first download of the whole browser, with a
-    /// progress measured against that.
-    /// </param>
+    /// <param name="tool">The tool that waits.</param>
+    /// <param name="status">Where the install stands.</param>
+    /// <returns>One or two sentences.</returns>
+    public static string WaitsForTheDownload(string tool, ProvisioningStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+
+        var installer = status.ByAnotherProcess ? "another BrowserAI process is installing" : "BrowserAI is downloading";
+        var coming = status.OnlyMissing is { } helper ? $"{helper}, a small program {status.Browser} needs to start" : status.Browser;
+        var progress = status switch
+        {
+            // Its few hundred kilobytes, against the figure of a whole browser, say nothing.
+            { OnlyMissing: not null } => string.Empty,
+            { ByAnotherProcess: true, Progress: { } sample } => $" It has written {BrowserProvisioner.Megabytes(sample.Written)} in the {Elapsed(sample.Elapsed)} since BrowserAI began to wait for it.",
+            { ByAnotherProcess: true } => string.Empty,
+            _ => $" {Progress(status.Progress, BrowserProvisioner.DownloadSizeFor(status.Browser))}",
+        };
+
+        return $"This call waits for the session's browser: {installer} {coming}, and {tool} goes on by itself once that is there.{progress}";
+    }
+
+    /// <summary>
+    /// A call that waited for its browser's download, and whose session a
+    /// <c>browserai_destroy</c> or a <c>browserai_resume</c> took away meanwhile.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> with the wait. A session that was closed meanwhile is told with
+    /// <see cref="SessionWasClosed"/>, as any call on a closed session is.
+    /// </remarks>
+    /// <param name="tool">The tool that waited.</param>
+    /// <param name="path">The session directory.</param>
+    /// <param name="destroyed">Whether it was a destroy; otherwise it was a resume with other settings.</param>
     /// <returns>The refusal.</returns>
-    public static string ProvisioningInProgress(
-        string tool,
-        string browser,
-        string directory,
-        string megabytes,
-        ProvisioningProgress? progress = null,
-        string? onlyMissing = null) =>
-        (onlyMissing is null
-            ? $"'{tool}' needs {browser}, and this version of BrowserAI has to download its own copy first ({megabytes}, into '{directory}'). The download has started. Nothing was changed and no browser was launched. "
-                + $"{Progress(progress, megabytes)} "
-            : $"'{tool}' needs {browser}, which is at '{directory}' and is not downloaded again. What it still needs to start is {onlyMissing}, a small program beside it, and BrowserAI is downloading that now. Nothing was changed and no browser was launched. ")
-        + "When it is done, call the same tool again on the same session: the session stays as it is. "
-        + $"Every browser tool is refused until then, 'browser_get_config' too; {SessionToolSurface.List}, {SessionToolSurface.Resume} and {SessionToolSurface.ChangePurpose} work meanwhile.";
+    public static string SessionWentWhileTheCallWaited(string tool, string path, bool destroyed) =>
+        destroyed
+            ? $"'{tool}' was not run: while it waited for the session's browser to be downloaded, {SessionToolSurface.Destroy} was called on '{path}'. Nothing was sent to a browser."
+            : $"'{tool}' was not run: while it waited for the session's browser to be downloaded, {SessionToolSurface.Resume} opened '{path}' again with other settings. Nothing was sent to a browser, so call '{tool}' again if you still want it.";
+
+    /// <summary>A call that waited for this machine's browsers, and whose client went meanwhile.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> with the waits: a resume that needs its browser first, and an
+    /// <c>init</c>, a resume and a reinstall that meet a reinstall. Read by whoever fetches the
+    /// result under the call's value, because the client that asked is not there any more. A
+    /// browser call in the same place is told how its session was closed, because letting the
+    /// session go is what ended its wait.
+    /// </remarks>
+    /// <param name="tool">The tool that waited.</param>
+    /// <returns>The refusal.</returns>
+    public static string TheClientWentWhileTheCallWaited(string tool) =>
+        $"'{tool}' was not run and nothing was changed: the app that called it went away while the call waited for this machine's browsers. What it waited for goes on.";
 
     /// <summary>
     /// The progress clause, which is the whole of what a caller has to decide on.
@@ -1235,33 +1265,29 @@ internal static class SessionErrors
     }
 
     /// <summary>
-    /// Row 25 -- a <c>browserai_reinstall_browser</c> holds this machine's
-    /// browsers root, so nothing may start a session against it and nothing may
-    /// start a second reinstall.
+    /// Row 25 -- a call that needs this machine's browsers waits for whoever has them, in the
+    /// one sentence its <c>still_running</c> answers carry after the shared words.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>One row, three callers, and that is the point of it being one.</b>
-    /// <c>browserai_init</c>, <c>browserai_resume</c> and
-    /// <c>browserai_reinstall_browser</c> all meet the same state -- somebody is
-    /// replacing the browsers -- and the recovery is the same for all three. Three
-    /// rows would be three sentences to keep in step about one condition.
+    /// ⚠️ <b>A wait since 2026-12-28, the maintainer's 267</b> (previously the refusal
+    /// <c>BrowsersAreBeingReinstalled</c>, "'...' was not run and nothing was changed: BrowserAI
+    /// is replacing the browsers ... Call the same tool again once it lands"): what BrowserAI
+    /// can wait for itself, it waits for inside the call.
+    /// </para>
+    /// <para>
+    /// <b>One row for three causes, and that is the point of it being one.</b> A reinstall
+    /// holds off <c>browserai_init</c>, <c>browserai_resume</c> and another reinstall, and an
+    /// install and a closing browser hold off a reinstall. Each ends by itself, and the call
+    /// goes on then.
     /// </para>
     /// <para>
     /// ⚠️ <b>One condition was split out of it on 2026-08-24, and this says which
     /// so that the next reader does not merge them back.</b> Until then every
-    /// failure to open the claim file wore this sentence, including the ones that
+    /// failure to open the claim file wore this row's sentence, including the ones that
     /// were not a holder at all -- an ACL denial, a full volume, an unwritable
-    /// profile. <see cref="TheBrowsersRootCouldNotBeClaimed"/> is that case, and
-    /// it is a separate row because <b>the recovery is the opposite one</b>:
-    /// waiting clears this and will never clear that.
-    /// </para>
-    /// <para>
-    /// <b>It is an error and not a wait, on the same reasoning as
-    /// <c>browserai_destroy</c>'s survivors:</b> the call did not do what was
-    /// asked. A block would put an <c>init</c> behind a 203.8 MB download with
-    /// nothing to read, which is the thing the whole provisioning design exists
-    /// to avoid.
+    /// profile. <see cref="TheBrowsersRootCouldNotBeClaimed"/> is that case, and it is a
+    /// refusal, because waiting will never clear it.
     /// </para>
     /// <para>
     /// <b>The mutual case is the maintainer's, verbatim</b> -- <i>"No reinstall if
@@ -1269,27 +1295,23 @@ internal static class SessionErrors
     /// sessions."</i> Two reinstalls over one root would delete the tree the
     /// other is extracting into, which is the corruption the provisioning mutex
     /// already prevents between an installer and an installer and could not
-    /// prevent between a <b>delete</b> and an installer.
+    /// prevent between a <b>delete</b> and an installer. An open session is refused for and
+    /// not waited for, because when it closes is somebody's choice.
     /// </para>
     /// </remarks>
-    /// <param name="tool">The tool that was refused.</param>
-    /// <param name="browsersDirectory">The browsers root being replaced.</param>
-    /// <param name="holder">What the holder wrote about itself.</param>
+    /// <param name="tool">The tool that waits.</param>
+    /// <param name="by">Who has the browsers.</param>
     /// <param name="progress">
     /// How far in the reinstall is, measured from outside the process running
-    /// it, or <see langword="null"/> when there was nothing to time from.
+    /// it, or <see langword="null"/> when there is nothing to time from.
     /// </param>
-    /// <returns>The refusal.</returns>
-    public static string BrowsersAreBeingReinstalled(
-        string tool,
-        string browsersDirectory,
-        string holder,
-        MaintenanceProgress? progress = null) =>
-        $"'{tool}' was not run and nothing was changed: BrowserAI is replacing the browsers under '{browsersDirectory}' on this machine right now, and no session can start and no second reinstall can begin until that finishes. "
-        + $"The claim says: {holder}. "
-        + $"{ReinstallProgress(progress)} "
-        + "It deletes a browser tree and downloads it again, so a session started meanwhile would launch out of a directory that is being removed. "
-        + $"Nothing was terminated and there is deliberately no force option. Call the same tool again once it lands -- a browser download is minutes, not seconds, and {SessionToolSurface.List} answers throughout.";
+    /// <returns>One or two sentences.</returns>
+    public static string WaitsForTheBrowsers(string tool, BrowsersHeldBy by, MaintenanceProgress? progress = null) => by switch
+    {
+        BrowsersHeldBy.AReinstall => $"This call waits for another call's reinstall of a browser to end, because nothing can use this machine's browsers while they are replaced, and {tool} goes on by itself after that.{ReinstallProgress(progress)}",
+        BrowsersHeldBy.AnInstall => $"This call waits for a browser download that is running to end, because a reinstall would delete what it writes, and {tool} goes on by itself after that.",
+        _ => $"This call waits for the browser of a closed session to end, and {tool} goes on by itself after that.",
+    };
 
     /// <summary>
     /// Row 28 -- the browsers root's claim file could not be opened at all, and
@@ -1297,13 +1319,10 @@ internal static class SessionErrors
     /// </summary>
     /// <remarks>
     /// <para>
-    /// ⚠️ <b>A separate row from <see cref="BrowsersAreBeingReinstalled"/> and
-    /// not a clause inside it, and the test is the recovery.</b> That row's
-    /// three callers share one row because they share one recovery -- <i>wait,
-    /// then call again</i>. This condition's recovery is the opposite: nothing
+    /// ⚠️ <b>A separate row from <see cref="WaitsForTheBrowsers"/> and
+    /// not a clause inside it, and the test is the recovery.</b> What that row names
+    /// ends by itself and is waited for. This condition is the opposite: nothing
     /// will change by waiting, and something outside BrowserAI has to be fixed.
-    /// Two recoveries are two rows; one row that says both is a sentence a model
-    /// cannot act on.
     /// </para>
     /// <para>
     /// <b>It names the causes and refuses to pick one.</b> An ACL denial, a full
@@ -1324,61 +1343,60 @@ internal static class SessionErrors
         + $"Check that '{browsersDirectory}' exists and is writable by this account and that its volume has space, then call '{tool}' again. Nothing was terminated and nothing was changed.";
 
     /// <summary>
-    /// The progress clause a reinstall's refusal carries, which is the whole of
-    /// what a blocked caller has to decide on.
+    /// The progress clause of a call that waits for a reinstall, which is the whole of
+    /// what its caller has to decide on.
     /// </summary>
     /// <remarks>
     /// <para>
     /// ⚠️ <b>Added 2026-08-20, at the maintainer's instruction that a reinstall
     /// report progress "just like the first run provisioning" does.</b> Before
-    /// it, this refusal named the holder and said <i>minutes , not
+    /// it, the answer said <i>minutes, not
     /// seconds</i> -- which reads identically at 4 s in and at 4 minutes in, so a
     /// caller had no way to tell a reinstall that was working from one that was
-    /// not, and its only recourse was to keep calling. That is the same defect
-    /// the first-run refusal had and the same fix.
+    /// not.
     /// </para>
     /// <para>
     /// <b>Zero staged bytes is reported as a phase and not as a stall, and
     /// the honesty is the point.</b> A reinstall deletes a tree and then
     /// downloads it, so the staging directory is empty for the whole delete and
-    /// again once extraction starts. This clause says which two things it cannot
-    /// tell apart instead of implying either.
+    /// again once extraction starts. This clause names both, because it cannot
+    /// tell them apart.
     /// </para>
     /// <para>
     /// <b>No percentage, and that is not an omission.</b> The measured download
     /// totals are per family, and which family is being reinstalled is the
-    /// holder's to say -- it is in the quoted claim, one clause above. A
+    /// holder's to say. A
     /// percentage computed against the wrong family's total would be a confident
     /// number that is simply wrong, which this catalogue never prefers to an
     /// admitted gap.
     /// </para>
     /// </remarks>
     /// <param name="progress">The reading, or <see langword="null"/>.</param>
-    /// <returns>One sentence.</returns>
+    /// <returns>One sentence with a space before it, or nothing without a reading.</returns>
     private static string ReinstallProgress(MaintenanceProgress? progress)
     {
         if (progress is not { } sample)
         {
-            return "There is no claim file to time it from, so there is no progress to report.";
+            return string.Empty;
         }
 
         var elapsed = Elapsed(sample.Elapsed);
 
         if (sample.StagedBytes <= 0)
         {
-            return $"Progress: it has been running {elapsed} and there is nothing in the download staging directory -- which is either the delete, which comes first, or an extraction already under way; the two look the same from outside the process doing them.";
+            return $" It has run for {elapsed}, and is deleting the old files or unpacking the new ones.";
         }
 
         var written = BrowserProvisioner.Megabytes(sample.StagedBytes);
 
         if (sample.Elapsed <= TimeSpan.Zero)
         {
-            return $"Progress: {written} staged so far.";
+            return $" It has downloaded {written}.";
         }
 
         var rate = sample.StagedBytes * 8d / sample.Elapsed.TotalSeconds / 1_000_000d;
 
-        return $"Progress: {written} downloaded in {elapsed}, {rate.ToString("F2", CultureInfo.InvariantCulture)} Mbps observed. The claim above names which browser it is fetching, and that is what the figure is against.";
+        return $" It has run for {elapsed} and downloaded {written}, {rate.ToString("F2", CultureInfo.InvariantCulture)} Mbps observed.";
     }
 
     /// <summary>A <c>device</c> the browser server has none of: 241 a, 2026-12-28.</summary>
@@ -1400,15 +1418,22 @@ internal static class SessionErrors
 
     /// <summary>
     /// A resume that would lose a tab, because the browser that has to keep the session's tabs
-    /// for a phone or a tablet first is not on this machine yet (<see cref="DeviceTabs"/>).
+    /// for a phone or a tablet first could not be installed (<see cref="DeviceTabs"/>).
     /// </summary>
+    /// <remarks>
+    /// ⚠️ <b>Corrected 2026-12-28 (previously <c>DeviceWaitsForTheBrowser</c>, said while the
+    /// browser was still being downloaded as well, with "Call browserai_resume again, the same
+    /// way, once the browser is there.")</b>: a resume waits for the download since that day, the
+    /// maintainer's 260.12, and what is left is an install that failed.
+    /// </remarks>
     /// <param name="path">The session directory.</param>
-    /// <param name="why">Where the browser's install stands.</param>
+    /// <param name="why">What the install said.</param>
+    /// <param name="wait">How long before a resume starts the download again, or <see langword="null"/> when the next one does.</param>
     /// <returns>The refusal.</returns>
-    public static string DeviceWaitsForTheBrowser(string path, string why) =>
-        $"'{path}' was not opened. The browser it needs is not installed on this machine yet: {Sentence(why)} "
+    public static string DeviceNeedsTheBrowser(string path, string why, TimeSpan? wait = null) =>
+        $"'{path}' was not opened, because the browser it needs is not installed. {Sentence(why)} "
         + "A session that is to act as a phone or a tablet from now on has its tabs prepared by that browser first, and opened without it one of them would be lost. "
-        + $"Nothing was changed. Call {SessionToolSurface.Resume} again, the same way, once the browser is there.";
+        + $"Nothing was changed. {NextDownload(wait, SessionToolSurface.Resume)}";
 
     /// <summary>
     /// What stopped a resume whose tabs could not be prepared for a phone or a tablet, for
@@ -1465,12 +1490,13 @@ internal static class SessionErrors
     /// well. The wait is quoted because a call inside it starts nothing, and an agent that is
     /// told only to call again would go on calling.
     /// </remarks>
-    /// <param name="wait">How long until then, or <see langword="null"/> when the next browser call does it.</param>
+    /// <param name="wait">How long until then, or <see langword="null"/> when the next such call does it.</param>
+    /// <param name="call">The call that does it, as this answer's caller would make it.</param>
     /// <returns>One or two sentences.</returns>
-    internal static string NextDownload(TimeSpan? wait) =>
+    internal static string NextDownload(TimeSpan? wait, string call = "browser call") =>
         wait is { } left
-            ? $"BrowserAI waits before it downloads again: a browser call {Elapsed(TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)))} from now starts the download, and one before that gets this answer. Tell the person what failed."
-            : "The next browser call starts the download again; if it fails the same way, tell the person.";
+            ? $"BrowserAI waits before it downloads again: a {call} {Elapsed(TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)))} from now starts the download, and one before that gets this answer. Tell the person what failed."
+            : $"The next {call} starts the download again; if it fails the same way, tell the person.";
 
     /// <summary>
     /// The session's browser server lists tools that differ from the list this
@@ -1828,18 +1854,23 @@ internal static class SessionErrors
             _ = text.Append(SettingsHoldBack.UpdatesWait(asked)).Append('\n');
         }
 
-        _ = text.Append("If you meant it, send exactly the same call again and it will go through")
+        // ⚠️ 2026-12-28, point 5 of the contract with OutlookAI (previously the first of these
+        // three stood behind "If you meant it, send exactly the same call again and it will go
+        // through:", which did not end the answer): what the call does, then the safe other
+        // call, then the shared sentence.
+        _ = text
             .Append(session switch
             {
-                ResumeFinds.LiveWithItsBrowserUp => ": the session's browser then closes and opens again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n",
+                ResumeFinds.LiveWithItsBrowserUp => "The call closes the session's browser and opens it again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n",
                 // ⚠️ 2026-10-13, the maintainer's 161 (previously ": the session's browser has not
                 // started yet, so the first browser call after it starts the browser with these
                 // settings."): the call sent again opens the session afresh, and a Firefox
                 // session's resume starts its browser itself since that day.
-                ResumeFinds.LiveWithNoBrowserYet => ": the session's browser has not started yet, so it starts with these settings at that call in a Firefox session, and at the first browser call after it in a Chromium one.\n",
-                _ => ", and the session opens with these settings.\n",
+                ResumeFinds.LiveWithNoBrowserYet => "The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session, and at the first browser call after it in a Chromium one.\n",
+                _ => "The call opens the session with these settings.\n",
             })
-            .Append("To keep the last run's settings, send them instead: ").Append(SettingsHoldBack.LastRunAsACall(lastRun)).Append('.');
+            .Append("To keep the last run's settings, send them instead: ").Append(SettingsHoldBack.LastRunAsACall(lastRun)).Append(".\n")
+            .Append(SettingsHoldBack.SendItAgain);
 
         return text.ToString();
     }
@@ -1864,7 +1895,8 @@ internal static class SessionErrors
         // once so that", which said "once" twice in one sentence).
         return $"{SettingsHoldBack.HeldBackOnce} it sets a longer idle time than the default, and BrowserAI holds that back so that it is a choice and not an accident.\n"
             + $"{SettingsHoldBack.UpdatesWait(asked)}\n"
-            + $"If you meant it, send exactly the same call again and it will go through. Otherwise send it with {IdleSetting.ParameterName}: {IdleSetting.DefaultFor(asked.Headed)} or less.";
+            + $"To go without a longer time, send it with {IdleSetting.ParameterName}: {IdleSetting.DefaultFor(asked.Headed)} or less.\n"
+            + SettingsHoldBack.SendItAgain;
     }
 
     /// <summary>
@@ -1890,9 +1922,31 @@ internal static class SessionErrors
             : $"It also sets a longer idle time than the default. {SettingsHoldBack.UpdatesWait(longerIdle)}\n";
 
         return $"{SettingsHoldBack.HeldBackOnce} '{directory}' already holds {holds.Describe()}, and BrowserAI holds that back so that it is a choice and not an accident.\n"
-            + $"A session is its whole folder, so {SessionToolSurface.Destroy} deletes what is in it now as well. A new folder keeps the two apart.\n"
+            + $"A session is its whole folder, so {SessionToolSurface.Destroy} deletes what is in it now as well.\n"
             + updates
-            + "If you meant this folder, send exactly the same call again and it will go through.";
+            + "A new folder keeps the two apart.\n"
+            + SettingsHoldBack.SendItAgain;
+    }
+
+    /// <summary>
+    /// An <c>init</c> in a folder that is there and whose contents this account may not see.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's 260.13, 2026-12-28</b>, in his words: <i>"should we not tell the agent
+    /// that we cannot read it by returning an error?"</i> <i>Previously such a folder was read as
+    /// an empty one</i>, and the warning of his 258 a was not given. It is a refusal every time
+    /// and not a hold-back, because sending the call again tells BrowserAI nothing more.
+    /// </remarks>
+    /// <param name="directory">The folder.</param>
+    /// <param name="said">What Windows said.</param>
+    /// <returns>The refusal.</returns>
+    public static string FolderCannotBeRead(string directory, string said)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+
+        return $"No session was made in '{directory}': that folder is there, and BrowserAI cannot see what is in it. Windows said: {Sentence(said)} "
+            + $"A session is its whole folder, so {SessionToolSurface.Destroy} would delete what is in it now as well, and BrowserAI cannot tell you what that is. "
+            + "Nothing was created and nothing was changed. Name another folder, or ask the person to give this Windows account access to this one.";
     }
 
     /// <summary>A reason as one sentence: with a full stop at its end unless it already ends one.</summary>
@@ -1958,7 +2012,7 @@ internal static class SessionErrors
         var client = clientName is { } name ? $", started by {name}" : string.Empty;
 
         return $"'{path}' is in use by PID {processId.ToString(CultureInfo.InvariantCulture)}{client}, running since {Stamp(since)}, which took the lock at {Stamp(took)}. {Recorded(purpose)} "
-            + "Nothing was changed. BrowserAI does not wait for a lock, because it cannot know what waiting costs you: wait and call again, or choose another directory.";
+            + "Nothing was changed. The session has to be closed there, or that process has to end, before it can be used here: call again after that, or choose another directory. BrowserAI does not wait for it, because it cannot know how long that takes.";
     }
 
     /// <summary>

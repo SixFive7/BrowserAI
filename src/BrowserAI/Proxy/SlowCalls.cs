@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
@@ -37,6 +39,13 @@ namespace BrowserAI.Proxy;
 /// <b>One for the whole background</b>, owned by <see cref="SessionHost"/>, so a result is
 /// fetched on whatever connection asks for it and a call goes on when the one that made it has
 /// ended.
+/// </para>
+/// <para>
+/// ⚠️ <b>And the same call sent again joins the first, since the maintainer's 267 of
+/// 2026-12-28</b>, point 3 of the contract with OutlookAI. A caller that was told
+/// <c>still_running</c> and sends its call again, instead of asking for its result, gets the
+/// first one's result, and nothing runs twice (<see cref="TheFirstOf"/>). <i>Previously a repeat
+/// ran, so a slow click or an evaluation was made a second time.</i>
 /// </para>
 /// </remarks>
 internal sealed class SlowCalls : IAsyncDisposable
@@ -136,8 +145,20 @@ internal sealed class SlowCalls : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(work);
 
+        // ⚠️ IN THE ORDER THE CALLS CAME, with nothing awaited before it: the connection's messages
+        // are read one by one and each is handled up to its first wait before the next is read.
         var arrived = Time.GetTimestamp();
-        var call = new CallInHand(this, connection, caller, request.Id, BrowserProxy.ToolNameOf(request), arrived, connection.TakeWaited(request.Id));
+        var call = new CallInHand(this, connection, caller, request, arrived, connection.TakeWaited(request.Id));
+        var first = TheFirstOf(call);
+
+        if (first is not null)
+        {
+            call.JoinsAnother = true;
+        }
+        else if (call.MayTurnLate)
+        {
+            connection.MadeACall(call.Came);
+        }
 
         lock (_gate)
         {
@@ -151,7 +172,7 @@ internal sealed class SlowCalls : IAsyncDisposable
         // ⚠️ THE BOUND BEFORE THE WORK, so whoever sees the work begin knows that the bound runs.
         var bound = call.MayTurnLate ? BoundAsync(call, answered.Token) : Task.Delay(Timeout.InfiniteTimeSpan, answered.Token);
 
-        _ = Task.Run(() => DoAsync(call, work), CancellationToken.None);
+        _ = Task.Run(() => DoAsync(call, first is null ? work : (repeat, token) => JoinAsync(repeat, first, work, token)), CancellationToken.None);
 
         var cancel = cancelled.UnsafeRegister(static state => ((CallInHand)state!).TheClientCancelled(), call);
 
@@ -213,27 +234,112 @@ internal sealed class SlowCalls : IAsyncDisposable
             return;
         }
 
+        // Released while this waited: its session was destroyed.
+        if (!await AnswerWithTheResultOfAsync(wait, call, value, cancellationToken).ConfigureAwait(false))
+        {
+            await wait.AnswerAsync(CallAnswer.Text(SessionErrors.NoResultUnderThatCall(), isError: true)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The call that a new one repeats, whose result the new one is to have; or nothing when the
+    /// new one is a call of its own.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Point 3 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28. The same
+    /// tool with the same arguments, compared as what they say and not as they are written, and
+    /// without <c>why</c>, which says why the call is made and not what it does; on the same
+    /// connection; and sent after the first one's <c>still_running</c> had gone out. Two equal
+    /// calls sent side by side both run, because both can be meant: two clicks are two clicks.
+    /// </para>
+    /// <para>
+    /// <b>Once the first has ended, only while its caller has made no other call since</b>: a call
+    /// in between can have changed what the same call would do now. A wait for a result and
+    /// another repeat change nothing and do not count.
+    /// </para>
+    /// </remarks>
+    /// <param name="call">The call that has just come.</param>
+    /// <returns>The newest call it repeats, or <see langword="null"/>.</returns>
+    private CallInHand? TheFirstOf(CallInHand call)
+    {
+        if (!call.MayTurnLate)
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            return _late.Values.Where(first => first.IsRepeatedBy(call)).MaxBy(static first => first.Came);
+        }
+    }
+
+    /// <summary>Answers a repeat with the result of the call it repeats, and runs nothing for it.</summary>
+    /// <remarks>
+    /// A first call that was forgotten meanwhile, because its session was destroyed, leaves the
+    /// repeat a call like any other: it is made, and answered with what is true then.
+    /// </remarks>
+    /// <param name="repeat">The repeat.</param>
+    /// <param name="first">The call it repeats.</param>
+    /// <param name="work">What the repeat does when there is no first any more.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>The answer task.</returns>
+    private async Task JoinAsync(CallInHand repeat, CallInHand first, Func<CallInHand, CancellationToken, Task> work, CancellationToken cancellationToken)
+    {
+        // Every call that names an open session starts its countdown again, and this one names it.
+        _sessions.NoteActivity(first.Session?.FullPath);
+
+        if (await AnswerWithTheResultOfAsync(repeat, first, first.Value!, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        repeat.JoinsAnother = false;
+        repeat.Connection.MadeACall(repeat.Came);
+
+        await work(repeat, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Answers one request with another call's result once it is there, and releases it when it
+    /// was handed over; or with <c>still_running</c> when the request has waited as long as it may.
+    /// </summary>
+    /// <param name="asking">The request: a wait for a result, or a repeat of the call.</param>
+    /// <param name="call">The call whose result it is to have.</param>
+    /// <param name="value">The value that result stands under.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>Whether it was answered; not when the result was released before it came.</returns>
+    private async Task<bool> AnswerWithTheResultOfAsync(CallInHand asking, CallInHand call, string value, CancellationToken cancellationToken)
+    {
         call.AskedFor();
 
         var ready = call.Ready;
 
-        if (!await IsReadyInTimeAsync(wait, ready, cancellationToken).ConfigureAwait(false))
+        if (!await IsReadyInTimeAsync(asking, ready, cancellationToken).ConfigureAwait(false))
         {
-            await wait.AnswerAsync(call.StillRunning(value)).ConfigureAwait(false);
-            return;
+            await asking.AnswerAsync(call.StillRunning(value)).ConfigureAwait(false);
+            return true;
         }
 
-        // Released while this waited: its session was destroyed.
         if (await ready.ConfigureAwait(false) is not { } answer)
         {
-            await wait.AnswerAsync(CallAnswer.Text(SessionErrors.NoResultUnderThatCall(), isError: true)).ConfigureAwait(false);
-            return;
+            return false;
         }
 
-        if (await wait.HandOverAsync(answer).ConfigureAwait(false))
+        // ⚠️ BEFORE IT GOES OUT: its caller may send the same call once more, to run it anew, the
+        // moment it has read this, and that call joins nothing any more.
+        call.IsHandedOver = true;
+
+        if (await asking.HandOverAsync(asking.JoinsAnother ? answer with { ForARepeat = true } : answer).ConfigureAwait(false))
         {
             _ = Release(call);
         }
+        else
+        {
+            call.IsHandedOver = false;
+        }
+
+        return true;
     }
 
     /// <summary>Ends every call that still runs and forgets every result.</summary>
@@ -473,6 +579,7 @@ internal sealed class CallInHand
     private readonly SlowCalls _calls;
     private readonly McpServer _caller;
     private readonly RequestId _id;
+    private readonly JsonObject? _asks;
     private readonly long _arrived;
     private readonly TimeSpan _waited;
     private readonly CancellationTokenSource _work;
@@ -481,12 +588,14 @@ internal sealed class CallInHand
     private readonly TaskCompletionSource<CallAnswer?> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private string? _named;
+    private string? _waitingFor;
     private LiveSession.DrivingScope? _driving;
     private bool _answered;
     private bool _late;
     private bool _cancelled;
     private bool _done;
     private bool _forgotten;
+    private long _told;
     private long? _asked;
     private ITimer? _askedTimer;
     private ITimer? _hour;
@@ -495,21 +604,22 @@ internal sealed class CallInHand
     /// <param name="calls">The store it belongs to.</param>
     /// <param name="connection">The connection it came on.</param>
     /// <param name="caller">The server to answer through.</param>
-    /// <param name="id">The request's id.</param>
-    /// <param name="tool">The tool it names.</param>
+    /// <param name="request">The request.</param>
     /// <param name="arrived">When it came, on the store's clock.</param>
     /// <param name="waited">How long the relay had held it before that.</param>
-    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, RequestId id, string tool, long arrived, TimeSpan waited)
+    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, TimeSpan waited)
     {
         _calls = calls;
         _caller = caller;
-        _id = id;
+        _id = request.Id;
+        _asks = WhatItAsks(request);
         _arrived = arrived;
         _waited = waited;
         _work = CancellationTokenSource.CreateLinkedTokenSource(calls.Ending);
         Work = _work.Token;
         Connection = connection;
-        Tool = tool;
+        Tool = BrowserProxy.ToolNameOf(request);
+        Came = connection.NextMoment();
     }
 
     /// <summary>The connection the call came on.</summary>
@@ -521,11 +631,29 @@ internal sealed class CallInHand
     /// <summary>What ends the work: the client's cancel while the request is open, or the background's end.</summary>
     public CancellationToken Work { get; }
 
+    /// <summary>When it came, in the order of its connection (<see cref="CallerConnection.NextMoment"/>).</summary>
+    public long Came { get; }
+
+    /// <summary>Whether it repeats a call that had answered <c>still_running</c>, and waits for that one's result.</summary>
+    public bool JoinsAnother
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
+
+    /// <summary>Whether its result is on its way to a request that asked for it, so that no repeat joins it any more.</summary>
+    public bool IsHandedOver
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
+
     /// <summary>
-    /// Whether the call may turn late. The wait for a result may not: it has a bound of its own
-    /// and answers what the call it waits for would.
+    /// Whether the call may turn late. The wait for a result may not, and neither may a repeat
+    /// that joined another call: each has a bound of its own and answers what the call it waits
+    /// for would.
     /// </summary>
-    public bool MayTurnLate => !string.Equals(Tool, SessionToolSurface.WaitForResult, StringComparison.Ordinal);
+    public bool MayTurnLate => !JoinsAnother && !string.Equals(Tool, SessionToolSurface.WaitForResult, StringComparison.Ordinal);
 
     /// <summary>The value its result is fetched under, once it has turned late.</summary>
     public string? Value { get; private set; }
@@ -554,9 +682,66 @@ internal sealed class CallInHand
     /// <summary>The result of a call that turned late, or <see langword="null"/> when it was released before it came.</summary>
     public Task<CallAnswer?> Ready => _ready.Task;
 
+    /// <summary>Whether a call that has just come is this one sent again, after its caller was told that it is still running.</summary>
+    /// <remarks>
+    /// Asked under the store's lock, which is the one place the arguments of two calls are read
+    /// side by side, so it takes no lock of this call's.
+    /// </remarks>
+    /// <param name="call">The call that has just come.</param>
+    /// <returns>Whether it is to have this one's result.</returns>
+    public bool IsRepeatedBy(CallInHand call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        var told = Volatile.Read(ref _told);
+
+        return ReferenceEquals(call.Connection, Connection)
+            && string.Equals(call.Tool, Tool, StringComparison.Ordinal)
+            && told < call.Came
+            && !IsHandedOver
+            && (!_ready.Task.IsCompleted || Connection.LastCall < told)
+            && _asks is not null
+            && call._asks is not null
+            && JsonNode.DeepEquals(_asks, call._asks);
+    }
+
+    /// <summary>
+    /// What a call asks for: its arguments but for <c>why</c>, a copy of them as they came, or
+    /// nothing for a call that cannot be read and is refused for that.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The arguments, or <see langword="null"/>.</returns>
+    private static JsonObject? WhatItAsks(JsonRpcRequest request)
+    {
+        if (request.Params is not JsonObject parameters || WireJson.Fault(parameters) is not null)
+        {
+            return null;
+        }
+
+        var given = parameters["arguments"];
+
+        if (given is not (null or JsonObject) || WireJson.Fault(given) is not null)
+        {
+            return null;
+        }
+
+        var asks = given?.DeepClone().AsObject() ?? [];
+
+        _ = asks.Remove(SessionToolSurface.WhyParameter);
+        return asks;
+    }
+
     /// <summary>Records the session the call names, as it named it.</summary>
     /// <param name="session">The path in the call, or <see langword="null"/>.</param>
     public void Names(string? session) => Volatile.Write(ref _named, session);
+
+    /// <summary>Records what the call waits for before it can begin, for the <c>still_running</c> answers.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, the maintainer's 260.15 and 260.16: a call whose browser is
+    /// still being downloaded says how far that is.
+    /// </remarks>
+    /// <param name="sentence">One or two sentences, or <see langword="null"/> once it waits for nothing.</param>
+    public void WaitsFor(string? sentence) => Volatile.Write(ref _waitingFor, sentence);
 
     /// <summary>How long ago the call reached the relay.</summary>
     /// <returns>The time.</returns>
@@ -605,6 +790,12 @@ internal sealed class CallInHand
             }
         }
 
+        // One the client cancelled is not sent, and nobody was told anything.
+        if (!Work.IsCancellationRequested)
+        {
+            answer.GoesOut?.Invoke();
+        }
+
         await _caller.SendMessageAsync(answer.For(_id, Connection), Work).ConfigureAwait(false);
     }
 
@@ -647,7 +838,13 @@ internal sealed class CallInHand
     /// <summary>Sends an answer to this request.</summary>
     /// <param name="answer">The answer.</param>
     /// <returns>The send.</returns>
-    public Task SendAsync(CallAnswer answer) => _caller.SendMessageAsync(answer.For(_id, Connection), CancellationToken.None);
+    public Task SendAsync(CallAnswer answer)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+
+        answer.GoesOut?.Invoke();
+        return _caller.SendMessageAsync(answer.For(_id, Connection), CancellationToken.None);
+    }
 
     /// <summary>Turns the call late when its bound has run out with no answer, and gives it its value.</summary>
     /// <returns>Whether it is late, so its caller is owed <c>still_running</c>.</returns>
@@ -657,13 +854,16 @@ internal sealed class CallInHand
 
         lock (_gate)
         {
-            if (_answered || _cancelled || _done || !Connection.IsOpen || Work.IsCancellationRequested)
+            if (_answered || _cancelled || _done || !MayTurnLate || !Connection.IsOpen || Work.IsCancellationRequested)
             {
                 return false;
             }
 
             _late = true;
             Session = session;
+
+            // Before the value is given: from then on a call that comes is compared with this one.
+            Volatile.Write(ref _told, Connection.NextMoment());
             Value = _calls.Register(this);
 
             // Before still_running goes out, so the client's relay has a call in flight without a break.
@@ -676,7 +876,7 @@ internal sealed class CallInHand
     /// <param name="value">The value its result is fetched under.</param>
     /// <returns>The answer.</returns>
     public CallAnswer StillRunning(string value) =>
-        CallAnswer.Text(StillRunningText.Of(value, Tool, SinceItCame(), Session?.FullPath), isError: false);
+        CallAnswer.Text(StillRunningText.Of(value, Tool, SinceItCame(), Session?.FullPath, Volatile.Read(ref _waitingFor)), isError: false);
 
     /// <summary>Records that somebody asked for the result, which keeps the call wanted for another hour.</summary>
     public void AskedFor()

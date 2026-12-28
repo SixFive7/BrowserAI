@@ -25,6 +25,14 @@ namespace BrowserAI.Proxy;
 /// </remarks>
 internal sealed record CallAnswer
 {
+    /// <summary>What a repeat that joined a call made before is told behind that call's result.</summary>
+    /// <remarks>
+    /// <b>Point 3 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28, word for
+    /// word the same in both programs. It stands behind the result and not in it, so what the
+    /// tool answered is unchanged.
+    /// </remarks>
+    public const string OfTheCallBefore = "The same call was still running from before: this is its result, and nothing ran twice. Send it once more to run it anew.";
+
     /// <summary>What the SDK answers a request whose handler threw, read in its 2.5.0.</summary>
     private const string TheSdksWords = "An error occurred.";
 
@@ -45,6 +53,16 @@ internal sealed record CallAnswer
     /// reminder.
     /// </summary>
     public Func<CallerConnection, bool>? WindowIsUp { get; init; }
+
+    /// <summary>Whether it goes to a repeat that joined the call it is the answer of, which is said behind it.</summary>
+    public bool ForARepeat { get; init; }
+
+    /// <summary>
+    /// Told in the moment before it goes out, whether at once or fetched later: a call that is
+    /// held back counts as said from then on. Before and not after, because the caller's next
+    /// call can be here before the send has returned.
+    /// </summary>
+    public Action? GoesOut { get; init; }
 
     /// <summary>What a call that failed inside BrowserAI answers: what the SDK would have sent.</summary>
     public static CallAnswer InternalError { get; } = new()
@@ -81,6 +99,12 @@ internal sealed record CallAnswer
     {
         if (Error is { } error)
         {
+            // An error has no content to put a line behind, so its message takes it.
+            if (ForARepeat)
+            {
+                return new JsonRpcError { Id = id, Error = new JsonRpcErrorDetail { Code = error.Code, Message = $"{error.Message} {OfTheCallBefore}", Data = error.Data } };
+            }
+
             var failed = new JsonRpcError { Id = id, Error = error };
 
             if (Bytes is { } theirs)
@@ -101,13 +125,18 @@ internal sealed record CallAnswer
 
         var answer = new JsonRpcResponse { Id = id, Result = result };
 
+        IEnumerable<string> behind = [.. ForARepeat ? [OfTheCallBefore] : Array.Empty<string>(), .. remind ? [VisibleWindowReminder.Text] : Array.Empty<string>()];
+
         if (Bytes is { } bytes)
         {
-            Verbatim.Attach(answer, (remind ? VisibleWindowReminder.After(bytes) : null) ?? bytes);
+            Verbatim.Attach(answer, behind.Aggregate(bytes, static (written, line) => VisibleWindowReminder.After(written, line) ?? written));
         }
-        else if (remind && result is JsonObject ours)
+        else if (result is JsonObject ours)
         {
-            VisibleWindowReminder.AddTo(ours);
+            foreach (var line in behind)
+            {
+                VisibleWindowReminder.AddTo(ours, line);
+            }
         }
 
         return answer;
@@ -134,8 +163,13 @@ internal static class StillRunningText
     /// <param name="tool">The tool that is still running.</param>
     /// <param name="running">For how long, since the call reached the relay.</param>
     /// <param name="session">The session's folder, when the call named one.</param>
+    /// <param name="waitingFor">
+    /// What the call waits for before it can begin, when BrowserAI knows, which is a browser on
+    /// its way. <b>BrowserAI's own and not shared</b>: a field after the shared ones, there only
+    /// while it says something, so nothing agreed with OutlookAI moves.
+    /// </param>
     /// <returns>One line of JSON.</returns>
-    public static string Of(string value, string tool, TimeSpan running, string? session)
+    public static string Of(string value, string tool, TimeSpan running, string? session, string? waitingFor = null)
     {
         var written = new ArrayBufferWriter<byte>();
 
@@ -155,6 +189,12 @@ internal static class StillRunningText
             }
 
             writer.WriteString("advice"u8, Advice(tool));
+
+            if (waitingFor is not null)
+            {
+                writer.WriteString("waitingFor"u8, waitingFor);
+            }
+
             writer.WriteEndObject();
         }
 

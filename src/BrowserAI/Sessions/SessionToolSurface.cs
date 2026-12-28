@@ -1048,8 +1048,10 @@ internal static class SessionToolSurface
                 // ⚠️ 2026-12-28 (previously "Each family is downloaded once per machine on first
                 // use (...), so naming the other one for the first time starts a download and the
                 // first browser call is refused until it lands."): an update that brings a newer
-                // browser downloads it again.
-                ["browser"] = Enumerated($"The browser family, permanent for the directory's life -- a profile belongs to the browser that made it, so this cannot be changed on resume. Defaults to '{SessionManager.DefaultBrowser}'. Each family is downloaded when a session first needs it, and again after an update that brings a newer one ({string.Join(", ", ProvisionedBrowsers.Families.Select(family => $"{family} {BrowserProvisioner.DownloadSizeFor(family)}"))}); browser calls are refused until the download is done.", ProvisionedBrowsers.Families),
+                // browser downloads it again. ⚠️ And the same day, the maintainer's 260.15 and
+                // 260.16 (previously "browser calls are refused until the download is done."): a
+                // browser call waits for it.
+                ["browser"] = Enumerated($"The browser family, permanent for the directory's life -- a profile belongs to the browser that made it, so this cannot be changed on resume. Defaults to '{SessionManager.DefaultBrowser}'. Each family is downloaded when a session first needs it, and again after an update that brings a newer one ({string.Join(", ", ProvisionedBrowsers.Families.Select(family => $"{family} {BrowserProvisioner.DownloadSizeFor(family)}"))}); a browser call made meanwhile waits for the download and then runs.", ProvisionedBrowsers.Families),
                 // ⚠️ Q371 c, 2026-10-04: `tracing` is `transcript`. See
                 // TranscriptDescription for what both descriptions said before.
                 ["transcript"] = Property("boolean", TranscriptDescription),

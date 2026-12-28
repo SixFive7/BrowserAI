@@ -36,6 +36,7 @@ Makes a session in the folder you name, and the folder itself when it is not the
 
 - A folder that is already a session is refused, with the advice to resume it.
 - A folder that already holds files is held back once, with their number, because `browserai_destroy` deletes them too. The same call sent again makes the session there.
+- A folder that BrowserAI may not look into is refused every time, with what Windows said, because nobody could tell you what a later delete would take with it.
 - It starts the download of the browser when that is not there yet. The first browser call then waits for it, and answers `still_running` when that takes longer than 45 seconds.
 
 ## browserai_resume
@@ -115,7 +116,7 @@ Deletes one of the downloaded browsers and downloads the same version again. Arg
 | `firefox` | Firefox, 136.4 MB |
 | `shared` | `ffmpeg`, which records video, and `winldd`, which checks what a browser needs. Both browsers use them |
 
-It is refused while any session is open, whichever browser that session has, and the answer names the sessions. Close them with `browserai_close`; that is enough. There is no way to force it, because that would end browsers other agents are using. A browser that was never downloaded does not need it: opening a session starts that download.
+It is refused while any session is open, whichever browser that session has, and the answer names the sessions. Close them with `browserai_close`; that is enough. There is no way to force it, because that would end browsers other agents are using. What ends by itself it waits for: another reinstall, a download that is running, and the browser of a session that was just closed. While it runs, `browserai_init` and `browserai_resume` wait for it. A browser that was never downloaded does not need it: opening a session starts that download.
 
 ---
 

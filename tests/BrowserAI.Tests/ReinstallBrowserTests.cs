@@ -3,6 +3,8 @@
 
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
+using BrowserAI.Proxy;
+using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -365,10 +367,11 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// A reinstall is mutual against itself: the second one is refused while the
-    /// first holds the browsers root.
+    /// A reinstall is mutual against itself: the second one changes nothing while the
+    /// first holds the browsers root, waits for its end and then runs.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>The maintainer asked for this in the same breath as the rest</b> --
     /// <i>"Including any reinstall sessions."</i> Two of them over one root would
     /// have the second's recursive delete land inside the first's extraction,
@@ -376,36 +379,50 @@ internal sealed class ReinstallBrowserTests
     /// two installers and cannot prevent between a delete and an installer. The
     /// claim is taken here exactly as the product takes it, so this is the same
     /// object and not a stand-in.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>It waits since 2026-12-28</b>, his 267 (<i>previously it was refused, and its caller
+    /// asked to call again once the first had landed</i>).
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ASecondReinstallIsRefusedWhileOneHoldsTheBrowsersRoot()
+    public async Task ASecondReinstallWaitsForTheFirstAndThenRuns()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         using var claim = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
 
         await Assert.That(claim).IsNotNull();
 
-        var refused = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
-        var text = TextOf(refused);
+        var (value, waitsFor) = await AskAndWaitAsync(rig, clock, SessionToolSurface.ReinstallBrowser, Chromium);
 
-        await Assert.That((bool?)refused["isError"]).IsTrue().Because(text);
-        await Assert.That(text).Contains("no second reinstall can begin");
+        await Assert.That(waitsFor).StartsWith(
+            "This call waits for another call's reinstall of a browser to end, because nothing can use this machine's browsers while they are replaced, and browserai_reinstall_browser goes on by itself after that.");
 
-        // It names the holder instead of saying "busy": the claim carries the
+        // The log names the holder instead of saying "busy": the claim carries the
         // pid and its start time, which is this repository's rule for naming a
         // process at all.
-        await Assert.That(text).Contains($"is reinstalling '{ProvisionedBrowsers.Chromium}'");
+        await Assert.That(rig.Logs.Records.Any(static record => record.Message.Contains($"is reinstalling '{ProvisionedBrowsers.Chromium}'", StringComparison.Ordinal))).IsTrue();
 
-        // And the tree is untouched, which is what "nothing was changed" means.
+        // And the tree is untouched for as long as it waits.
         await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+
+        claim!.Dispose();
+
+        var (text, isError) = await ResultAsync(rig, clock, value);
+
+        await Assert.That(isError).IsFalse().Because(text);
+        await Assert.That(text).Contains("Re-provisioned");
     }
 
     /// <summary>
-    /// <c>browserai_init</c> and <c>browserai_resume</c> are both refused while a
-    /// reinstall holds the browsers root.
+    /// <c>browserai_init</c> and <c>browserai_resume</c> both wait while a
+    /// reinstall holds the browsers root, make nothing meanwhile, and open their sessions
+    /// by themselves after it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -421,73 +438,301 @@ internal sealed class ReinstallBrowserTests
     /// under the same tree, so it is exactly as unsafe and reaches the browser by
     /// a different method.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>They wait since 2026-12-28</b>, the maintainer's 267 (<i>previously both were
+    /// refused</i>).
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task InitAndResumeAreBothRefusedWhileAReinstallHoldsTheBrowsersRoot()
+    public async Task InitAndResumeBothWaitForAReinstallAndThenOpenTheirSessions()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var built = Path.Combine(sessions.Root, "created-before-the-reinstall");
-        var session = Path.Combine(sessions.Root, "resumable-and-held-by-nobody");
+        // A session nobody has open: every open one holds the browsers root shared, and the
+        // reinstall below could not be running beside it.
+        var kept = SessionPath.For(Path.Combine(sessions.Root, "resumable-and-held-by-nobody"));
 
-        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        _ = Directory.CreateDirectory(kept.FullPath);
+
+        await using (var made = (await SessionLock.TryAcquireAsync(
+            kept,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session that exists so resume has something to name" },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!)
         {
-            ["directory"] = built,
-            ["purpose"] = "a session that exists so resume has something to name",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
-
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
-
-        // ⚠️ A RECORD COPIED ASIDE, AND THEN NOTHING LIVE ANYWHERE, which is a
-        // consequence of the reader/writer claim and not ceremony: since
-        // 2026-08-20 every open session holds the browsers root SHARED, so a
-        // reinstall cannot take it exclusively while one exists. Leaving the
-        // session open -- which is what this test did until that day -- would now
-        // fail the exclusive open and test the opposite direction.
-        //
-        // The copy is exactly the shape `browserai_resume` needs: a directory
-        // holding a record that no live process owns.
-        _ = Directory.CreateDirectory(session);
-        await TestFiles.CopyAsync(
-            Path.Combine(built, SessionLayout.LockFileName),
-            Path.Combine(session, SessionLayout.LockFileName));
-
-        _ = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject { ["directory"] = built, ["why"] = "the suite exercising this call" });
+            await Assert.That(made).IsNotNull();
+        }
 
         using var claim = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
 
-        // The control: it really was taken, which is only possible because
-        // nothing holds the root shared any more.
         await Assert.That(claim).IsNotNull();
 
-        var refusedInit = TextOf(await CallAsync(rig, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = Path.Combine(sessions.Root, "must-not-be-created"),
-            ["purpose"] = "a session that must not start while the browsers are being replaced",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        }));
+        var created = Path.Combine(sessions.Root, "not-made-before-the-reinstall-is-over");
+        var (init, initWaitsFor) = await AskAndWaitAsync(rig, clock, SessionToolSurface.Init, Opening(created, "purpose"));
+        var (resume, resumeWaitsFor) = await AskAndWaitAsync(rig, clock, SessionToolSurface.Resume, Opening(kept.FullPath, "why"));
 
-        var refusedResume = TextOf(await CallAsync(rig, SessionToolSurface.Resume, new JsonObject { ["directory"] = session, ["why"] = "the suite exercising this call", ["headed"] = false, ["transcript"] = false, ["captureNetwork"] = false, ["idleMinutes"] = 10 }));
+        await Assert.That(initWaitsFor).Contains(" and browserai_init goes on by itself after that.");
+        await Assert.That(resumeWaitsFor).Contains(" and browserai_resume goes on by itself after that.");
 
-        foreach (var text in new[] { refusedInit, refusedResume })
+        // ⚠️ Nothing was created or opened while they wait, which is the property that
+        // makes this a lock and not a message.
+        await Assert.That(Directory.Exists(created)).IsFalse();
+        await Assert.That(sessions.SessionChildren).IsEmpty();
+
+        claim!.Dispose();
+
+        foreach (var value in new[] { init, resume })
         {
-            await Assert.That(text).Contains("BrowserAI is replacing the browsers under");
-            await Assert.That(text).Contains("no session can start");
+            var (text, isError) = await ResultAsync(rig, clock, value);
+
+            await Assert.That(isError).IsFalse().Because(text);
         }
 
-        // ⚠️ Refused BEFORE anything was created, which is the property that
-        // makes this a lock and not a message: a directory made and then
-        // abandoned is a session record nobody owns.
-        await Assert.That(Directory.Exists(Path.Combine(sessions.Root, "must-not-be-created"))).IsFalse();
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
+        await Assert.That(await sessions.BrowsersAreFreeAsync()).IsFalse();
+    }
+
+    /// <summary>
+    /// What is wrong with a call, and what it is held back for, is said at once while a
+    /// reinstall runs: its caller does not wait for minutes to be told that it did not go
+    /// through.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WhatIsWrongOrHeldBackIsSaidAtOnceWhileAReinstallRuns()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        using var claim = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
+
+        await Assert.That(claim).IsNotNull();
+
+        var directory = Path.Combine(sessions.Root, "holds-a-letter");
+
+        _ = Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, "letter.txt"), "a person's");
+
+        var withoutAPurpose = Opening(directory, "purpose");
+
+        _ = withoutAPurpose.Remove("purpose");
+
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Init, withoutAPurpose))).Contains("'purpose'");
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Init, Opening(directory, "purpose")))).StartsWith(SettingsHoldBack.HeldBackOnce);
+        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Resume, Opening(directory, "why")))["isError"]).IsTrue();
+        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = "a browser nobody ships" }))["isError"]).IsTrue();
+
+        // The same init again was told, so it waits.
+        var (value, _) = await AskAndWaitAsync(rig, clock, SessionToolSurface.Init, Opening(directory, "purpose"));
+
+        claim!.Dispose();
+
+        var (text, isError) = await ResultAsync(rig, clock, value);
+
+        await Assert.That(isError).IsFalse().Because(text);
+    }
+
+    /// <summary>
+    /// A client that goes while its call waits for a reinstall ends the wait: nothing is made
+    /// for it, and whoever has the value is told so.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientThatGoesEndsItsWaitForTheReinstall()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var host = await SessionHostRig.StartAsync(sessions);
+
+        using var claim = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
+
+        await Assert.That(claim).IsNotNull();
+
+        var leaving = await host.ConnectAsync("the client that goes");
+        var next = await host.ConnectAsync("the next client");
+        var directory = Path.Combine(sessions.Root, "nobody-is-left-to-open-it-for");
+
+        var asked = new Dictionary<int, string>();
+
+        foreach (var (tool, arguments) in new[]
+        {
+            (SessionToolSurface.Init, Opening(directory, "purpose")),
+            (SessionToolSurface.ReinstallBrowser, Chromium),
+        })
+        {
+            asked.Add(await leaving.Client.BeginAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments }), tool);
+            await BackgroundServerRig.WaitUntilAsync(() => WaitsIn(host.Logs, tool) is 1, $"'{tool}' never waited for the browsers");
+        }
+
+        clock.Advance(RelayConstants.AnswerWithin);
+
+        var values = (await leaving.Client.AwaitManyAsync(asked.Keys))
+            .ToDictionary(answer => asked[answer.Id], static answer => (string)JsonNode.Parse(TextOf(answer.Envelope["result"]!.AsObject()))!["call"]!);
+
+        await leaving.EndAsync();
+
+        foreach (var (tool, value) in values)
+        {
+            await Assert.That(HostConnection.TextOf(await next.CallAsync(SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = value })))
+                .IsEqualTo(SessionErrors.TheClientWentWhileTheCallWaited(tool));
+        }
+
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+    }
+
+    /// <summary>
+    /// A reinstall waits for an install that is running, deletes nothing of what that writes,
+    /// keeps nobody else from the browsers meanwhile, and then runs.
+    /// </summary>
+    /// <remarks>
+    /// The provisioning mutex held here is what an installer in another process holds; see
+    /// <see cref="ItDeletesNothingWhileAnotherProcessIsInstallingIntoTheTree"/>. <i>Until
+    /// 2026-12-28 the reinstall was refused, with "Wait for that download to finish and call
+    /// this again."</i>
+    /// </remarks>
+    /// <param name="target">What is reinstalled.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task AReinstallWaitsForADownloadThatIsRunningAndThenRuns(string target)
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        string value;
+        string waitsFor;
+
+        await using (var installing = await ProvisioningClaim.TakeAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium))
+        {
+            await Assert.That(installing.Held).IsTrue();
+
+            (value, waitsFor) = await AskAndWaitAsync(rig, clock, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
+
+            await Assert.That(waitsFor).IsEqualTo(
+                "This call waits for a browser download that is running to end, because a reinstall would delete what it writes, and browserai_reinstall_browser goes on by itself after that.");
+            await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+
+            // It looks every second and holds the browsers only while it looks.
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+
+            while (!await sessions.BrowsersAreFreeAsync())
+            {
+                if (waited.Elapsed > TestDefaults.InProcessHang)
+                {
+                    throw new TimeoutException("A reinstall that only waits keeps the browsers to itself.");
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(20));
+            }
+        }
+
+        var (text, isError) = await ResultAsync(rig, clock, value);
+
+        await Assert.That(isError).IsFalse().Because(text);
+        await Assert.That(text).Contains($"Re-provisioned {target}");
+    }
+
+    /// <summary>
+    /// A reinstall waits for the browser of a session that was closed to end, and names that
+    /// session to nobody: its caller has nothing left to close.
+    /// </summary>
+    /// <remarks>
+    /// <i>Until 2026-12-28 it was refused, and the session listed as "closed, and its browser is
+    /// still ending: call again in a moment".</i>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AReinstallWaitsForTheBrowserOfAClosedSessionAndThenRuns()
+    {
+        var clock = new ManualClock();
+        var browserHasClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await InstalledAsync(clock, child =>
+        {
+            child.Tools["browser_navigate"] = new FakeToolBehaviour();
+            child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour { HoldUntil = browserHasClosed.Task };
+        });
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var session = Path.Combine(sessions.Root, "closed-and-still-ending");
+
+        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Init, Opening(session, "purpose")))["isError"]).IsNotEqualTo(true);
+        await Assert.That((bool?)(await CallAsync(rig, "browser_navigate", new JsonObject { ["session"] = session, ["why"] = "the call that starts the browser", ["url"] = "data:text/html,ok" }))["isError"]).IsNotEqualTo(true);
+
+        _ = await rig.Client.BeginAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Close,
+            ["arguments"] = new JsonObject { ["session"] = session, ["why"] = "making room for the reinstall" },
+        });
+        await BackgroundServerRig.WaitUntilAsync(
+            () => sessions.SessionChildren.Single().ToolCallsReceived.Contains(LiveSession.BrowserCloseTool),
+            "the close never reached the browser");
+
+        string value;
+
+        try
+        {
+            (value, var waitsFor) = await AskAndWaitAsync(rig, clock, SessionToolSurface.ReinstallBrowser, Chromium);
+
+            await Assert.That(waitsFor).IsEqualTo("This call waits for the browser of a closed session to end, and browserai_reinstall_browser goes on by itself after that.");
+        }
+        finally
+        {
+            // Also when the arm has failed: the rig's own end waits for this close, on a clock
+            // that nobody moves any more, and the whole run would wait with it.
+            browserHasClosed.SetResult();
+        }
+
+        var (text, isError) = await ResultAsync(rig, clock, value);
+
+        await Assert.That(isError).IsFalse().Because(text);
+        await Assert.That(text).Contains("Re-provisioned");
+    }
+
+    /// <summary>
+    /// Nothing is waited for without an end: when something has the browsers' claim open that is
+    /// neither a reinstall nor a session BrowserAI knows of, the reinstall is refused after a
+    /// minute, with what has to change first.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AReinstallIsRefusedAfterAMinuteForAHolderNobodyKnows()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var root = sessions.Environment.Paths.BrowsersDirectory;
+
+        // Held as a session holds it, and no session is behind it.
+        using var held = (await MaintenanceLock.TakeSharedAsync(root)).Lock;
+
+        await Assert.That(held).IsNotNull();
+
+        var asked = await rig.Client.BeginAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.ReinstallBrowser, ["arguments"] = Chromium });
+        var still = JsonNode.Parse(TextOf(await AnswerAsync(rig, clock, asked)))!;
+
+        await Assert.That((string?)still["status"]).IsEqualTo(StillRunningText.Status);
+        await Assert.That(still["waitingFor"]).IsNull().Because("nobody knows what this waits for");
+
+        var (text, isError) = await ResultAsync(rig, clock, (string)still["call"]!);
+
+        await Assert.That(isError).IsTrue();
+        await Assert.That(text).IsEqualTo(
+            $"browserai_reinstall_browser was not run and nothing was changed: something has '{MaintenanceLock.PathIn(root)}' open, and it is neither a reinstall nor a session BrowserAI knows of. "
+            + "Every session that is open in any conversation has to be closed first, and when that does not help, the person has to find the program that has the file open. Then call browserai_reinstall_browser again.");
+        await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
     }
 
     /// <summary>
@@ -1005,33 +1250,25 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// A resume of a closed session is refused while a reinstall runs, as one of a session that
-    /// nobody has open is, and goes through once it has ended.
+    /// A resume of a closed session waits while a reinstall runs, as one of a session that
+    /// nobody has open does, touches nothing of it meanwhile, and goes on once it has ended.
     /// </summary>
     /// <remarks>
     /// <b>Added 2026-12-28</b>, for the other half of a close that frees the browsers: what
-    /// starts a browser in that session again has to hold them first.
+    /// starts a browser in that session again has to hold them first. <i>Corrected the same day
+    /// (previously the resume was refused)</i>, the maintainer's 267.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AResumeOfAClosedSessionIsRefusedWhileAReinstallRuns()
+    public async Task AResumeOfAClosedSessionWaitsWhileAReinstallRuns()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var session = Path.Combine(sessions.Root, "closed-before-the-reinstall");
-
-        JsonObject settings(string what) => new()
-        {
-            ["directory"] = session,
-            [what] = "the suite opening a session around a reinstall",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        };
-
-        var opened = await CallAsync(rig, SessionToolSurface.Init, settings("purpose"));
+        var opened = await CallAsync(rig, SessionToolSurface.Init, Opening(session, "purpose"));
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
@@ -1039,20 +1276,21 @@ internal sealed class ReinstallBrowserTests
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
 
-        using (var reinstalling = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock)
-        {
-            await Assert.That(reinstalling).IsNotNull();
+        using var reinstalling = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
 
-            var refused = await CallAsync(rig, SessionToolSurface.Resume, settings("why"));
+        await Assert.That(reinstalling).IsNotNull();
 
-            await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
-            await Assert.That(TextOf(refused)).Contains("BrowserAI is replacing the browsers under");
-            await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
-        }
+        var (value, waitsFor) = await AskAndWaitAsync(rig, clock, SessionToolSurface.Resume, Opening(session, "why"));
 
-        var resumed = await CallAsync(rig, SessionToolSurface.Resume, settings("why"));
+        await Assert.That(waitsFor).StartsWith("This call waits for another call's reinstall of a browser to end, ");
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
 
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        reinstalling!.Dispose();
+
+        var (text, isError) = await ResultAsync(rig, clock, value);
+
+        await Assert.That(isError).IsFalse().Because(text);
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
         await Assert.That(await sessions.BrowsersAreFreeAsync()).IsFalse();
     }
 
@@ -1202,8 +1440,7 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// The refusal a session tool meets during a reinstall says how far in the
-    /// reinstall is.
+    /// A call that waits for a reinstall says how far in the reinstall is.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1221,9 +1458,11 @@ internal sealed class ReinstallBrowserTests
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task TheRefusalDuringAReinstallSaysHowFarInItIs()
+    public async Task TheWaitForAReinstallSaysHowFarInItIs()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var root = sessions.Environment.Paths.BrowsersDirectory;
@@ -1233,19 +1472,11 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(claim).IsNotNull();
 
         // Nothing staged yet: the delete comes first, and the sentence must say
-        // which two things it cannot tell apart instead of implying a stall.
-        var beforeTheDownload = TextOf(await CallAsync(rig, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = Path.Combine(sessions.Root, "refused-before-the-download"),
-            ["purpose"] = "refused while the tree is being deleted",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        }));
+        // both things it can be instead of implying a stall.
+        var (_, beforeTheDownload) = await AskAndWaitAsync(rig, clock, SessionToolSurface.Init, Opening(Path.Combine(sessions.Root, "waits-before-the-download"), "purpose"));
 
-        await Assert.That(beforeTheDownload).Contains("nothing in the download staging directory");
-        await Assert.That(beforeTheDownload).Contains("an extraction already under way");
+        await Assert.That(beforeTheDownload).Contains(" goes on by itself after that. It has run for ");
+        await Assert.That(beforeTheDownload).EndsWith(", and is deleting the old files or unpacking the new ones.");
 
         // An archive in flight, as upstream's installer would have written it:
         // the child's TEMP points at this directory, so it is the one place a
@@ -1256,22 +1487,112 @@ internal sealed class ReinstallBrowserTests
         _ = Directory.CreateDirectory(staging);
         await File.WriteAllBytesAsync(Path.Combine(staging, "chrome-win64.zip"), new byte[2_500_000]);
 
-        var duringTheDownload = TextOf(await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        var (_, duringTheDownload) = await AskAndWaitAsync(rig, clock, SessionToolSurface.Init, Opening(Path.Combine(sessions.Root, "waits-during-the-download"), "purpose"));
+
+        await Assert.That(duringTheDownload).Contains(" and downloaded 2.5 MB, ");
+        await Assert.That(duringTheDownload).EndsWith(" Mbps observed.");
+    }
+
+    /// <summary>A rig whose Chromium and shared parts are installed, whose installer installs at once, and whose calls run on the arm's own clock.</summary>
+    /// <param name="clock">The clock.</param>
+    /// <param name="configure">What each session's browser server answers.</param>
+    /// <returns>The rig, with no install running.</returns>
+    private static async Task<RigSessionEnvironment> InstalledAsync(ManualClock clock, Action<FakePlaywrightChild>? configure = null)
+    {
+        var sessions = await RigSessionEnvironment.CreateAsync(
+            configure,
+            opensDefaultSession: false,
+            clock: clock,
+            installer: (target, root) => FakeInstaller.SucceedingForAll(
+                target == ProvisionedBrowsers.SharedInstallTarget
+                    ? BrowserAiPaths.SharedComponentDirectoriesIn(root)
+                    : [Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName)],
+                TimeSpan.Zero),
+            timers: new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) });
+
+        try
         {
-            ["directory"] = Path.Combine(sessions.Root, "refused-during-the-download"),
-            ["purpose"] = "refused while the archive is arriving",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        }));
+            _ = await sessions.Environment.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
+            await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
+            return sessions;
+        }
+        catch
+        {
+            await sessions.DisposeAsync();
+            throw;
+        }
+    }
 
-        await Assert.That(duringTheDownload).Contains("2.5 MB downloaded in");
-        await Assert.That(duringTheDownload).Contains("Mbps observed");
+    /// <summary>What an <c>init</c> or a resume of a session is called with.</summary>
+    private static JsonObject Opening(string directory, string what) => new()
+    {
+        ["directory"] = directory,
+        [what] = "the suite opening a session around a reinstall",
+        ["headed"] = false,
+        ["transcript"] = false,
+        ["captureNetwork"] = false,
+        ["idleMinutes"] = 10,
+    };
 
-        // And it still names the holder, which is the half the progress clause
-        // must not have displaced.
-        await Assert.That(duringTheDownload).Contains($"is reinstalling '{ProvisionedBrowsers.Chromium}'");
+    /// <summary>How often a tool began to wait for this machine's browsers, by the log.</summary>
+    private static int WaitsIn(CapturingLoggerProvider logs, string tool) =>
+        logs.Records.Count(record => record.Message.StartsWith($"'{tool}' waits for this machine's browsers and goes on by itself after that: ", StringComparison.Ordinal));
+
+    /// <summary>Makes a call that has to wait for this machine's browsers, and reads what its caller is told after 45 seconds.</summary>
+    /// <returns>The value its result stands under, and what it says it waits for.</returns>
+    private static async Task<(string Value, string WaitsFor)> AskAndWaitAsync(McpTestHarness rig, ManualClock clock, string tool, JsonObject arguments)
+    {
+        var before = WaitsIn(rig.Logs, tool);
+        var asked = await rig.Client.BeginAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
+
+        await BackgroundServerRig.WaitUntilAsync(() => WaitsIn(rig.Logs, tool) > before, $"'{tool}' never waited for the browsers");
+        clock.Advance(RelayConstants.AnswerWithin);
+
+        var still = JsonNode.Parse(TextOf((await rig.Client.AwaitAsync(asked, "tools/call")).Result!))!;
+
+        return ((string)still["call"]!, (string)still["waitingFor"]!);
+    }
+
+    /// <summary>Reads the answer to a call while the clock goes on, a look of the waiting call at a time.</summary>
+    private static async Task<JsonObject> AnswerAsync(McpTestHarness rig, ManualClock clock, int asked)
+    {
+        var answering = rig.Client.AwaitAsync(asked, "tools/call");
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        while (!answering.IsCompleted && waited.Elapsed < TestDefaults.InProcessHang)
+        {
+            clock.Advance(SessionTimes.ProvisioningPoll);
+            await Task.Delay(TimeSpan.FromMilliseconds(20));
+        }
+
+        return (await answering).Result!;
+    }
+
+    /// <summary>Fetches the result of a call that waited, asking again for as long as it is still running.</summary>
+    private static async Task<(string Text, bool IsError)> ResultAsync(McpTestHarness rig, ManualClock clock, string value)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        while (true)
+        {
+            var asked = await rig.Client.BeginAsync("tools/call", new JsonObject
+            {
+                ["name"] = SessionToolSurface.WaitForResult,
+                ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = value },
+            });
+            var answer = await AnswerAsync(rig, clock, asked);
+            var text = TextOf(answer);
+
+            if (!text.StartsWith("{\"status\":\"" + StillRunningText.Status + "\"", StringComparison.Ordinal))
+            {
+                return (text, (bool?)answer["isError"] is true);
+            }
+
+            if (waited.Elapsed > TestDefaults.ProcessHang)
+            {
+                throw new TimeoutException($"The call was still running after {waited.Elapsed.TotalSeconds:F0} s: {text}");
+            }
+        }
     }
 
     /// <summary>Waits for a probe's ready file, with a hang detector and not a budget.</summary>

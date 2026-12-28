@@ -116,6 +116,17 @@ internal sealed class FakeInstaller : IInstallerRun
         Scripted(directory, TimeSpan.Zero, createDirectory: true, writeMarker: true, exitCode: 0, "Downloading a browser\nDone", release: release);
 
     /// <summary>
+    /// An installer that fails the way a dead mirror does, and only when the test says so, for a
+    /// call that waits for it.
+    /// </summary>
+    /// <param name="directory">The browser directory it creates before failing.</param>
+    /// <param name="said">What it wrote before dying.</param>
+    /// <param name="release">Completed by the test when the install should fail.</param>
+    /// <returns>The run.</returns>
+    public static FakeInstaller FailingWhenReleased(string directory, string said, Task release) =>
+        Scripted(directory, TimeSpan.Zero, createDirectory: true, writeMarker: false, exitCode: 1, said, release: release);
+
+    /// <summary>
     /// An installer that exits 0 having written no marker -- the shape that
     /// produces <c>spawn EFTYPE</c> and never re-downloads.
     /// </summary>

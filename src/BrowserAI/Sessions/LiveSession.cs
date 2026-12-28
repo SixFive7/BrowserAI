@@ -547,6 +547,9 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// <summary>How many calls run on this session now, each from its row to that row's outcome.</summary>
     private int _callsRunning;
 
+    /// <summary>How many of those only wait for the session's browser to be downloaded.</summary>
+    private int _callsWaiting;
+
     /// <summary>Completes once none runs; there only while a teardown waits for it.</summary>
     private TaskCompletionSource? _noCallRuns;
 
@@ -586,6 +589,9 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     private readonly CancellationToken _cutShortToken;
 
     private SessionClosure? _closed;
+
+    /// <summary>See <see cref="Over"/>.</summary>
+    private readonly TaskCompletionSource _over = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _lastActivity;
 
     /// <summary>The start of this session's browser by its resume, completed when there is none; see <see cref="BrowserStartSettled"/>.</summary>
@@ -673,6 +679,35 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// </para>
     /// </remarks>
     public SessionClosure? Closed => Volatile.Read(ref _closed);
+
+    /// <summary>
+    /// Completes once this object can serve no call any more: the session was closed, or it is
+    /// being torn down.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, for a call that waits for its browser's download: it holds no
+    /// browser and has nothing with the child, so neither a close nor a teardown ended it.
+    /// </remarks>
+    public Task Over => _over.Task;
+
+    /// <summary>
+    /// Whether it is a <c>browserai_destroy</c> that ends this session.
+    /// </summary>
+    public bool IsBeingDestroyed => _cutShortToken.IsCancellationRequested;
+
+    /// <summary>Marks the session closed, unless it was already.</summary>
+    /// <param name="closure">How and when.</param>
+    /// <returns>Whether this is what closed it.</returns>
+    private bool ClosesNow(SessionClosure closure)
+    {
+        if (Interlocked.CompareExchange(ref _closed, closure, null) is not null)
+        {
+            return false;
+        }
+
+        _ = _over.TrySetResult();
+        return true;
+    }
 
     /// <summary>
     /// Whether a clean close is still in flight on this session: sent, and neither
@@ -928,25 +963,35 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// having no browser up yet, and its teardown waits until each call that its child's end
     /// has ended has written so in the record, which is closed next.
     /// </remarks>
+    /// <param name="onlyWaits">Whether it waits for the browser's download first; see <see cref="HasACallRunning"/>.</param>
     /// <returns>A scope to dispose once the call's row is settled.</returns>
-    public IDisposable Running()
+    public RunningScope Running(bool onlyWaits)
     {
         lock (_runningGate)
         {
             _callsRunning++;
+            _callsWaiting += onlyWaits ? 1 : 0;
         }
 
-        return new RunningScope(this);
+        return new RunningScope(this, onlyWaits);
     }
 
-    /// <summary>Whether a forwarded call runs on this session now.</summary>
+    /// <summary>
+    /// Whether a forwarded call runs on this session now, but for one that only waits for the
+    /// browser's download.
+    /// </summary>
+    /// <remarks>
+    /// Such a call has started no browser, so the session has nothing to keep when its client
+    /// goes, and letting the session go is what ends the wait. Its row is still open, which
+    /// <see cref="WaitForTheCallsToEndAsync"/> counts.
+    /// </remarks>
     public bool HasACallRunning
     {
         get
         {
             lock (_runningGate)
             {
-                return _callsRunning > 0;
+                return _callsRunning > _callsWaiting;
             }
         }
     }
@@ -976,10 +1021,12 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         }
     }
 
-    private void OneCallEnded()
+    private void OneCallEnded(bool onlyWaited)
     {
         lock (_runningGate)
         {
+            _callsWaiting -= onlyWaited ? 1 : 0;
+
             if (--_callsRunning is 0)
             {
                 _ = _noCallRuns?.TrySetResult();
@@ -1251,15 +1298,34 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
     /// <summary>One running call's place in the count.</summary>
     /// <param name="session">The session.</param>
-    private sealed class RunningScope(LiveSession session) : IDisposable
+    /// <param name="onlyWaits">Whether the call begins by waiting for the browser's download.</param>
+    internal sealed class RunningScope(LiveSession session, bool onlyWaits) : IDisposable
     {
+        private int _onlyWaits = onlyWaits ? 1 : 0;
         private int _disposed;
 
+        /// <summary>The wait is over and the call goes on to the browser.</summary>
+        /// <remarks>
+        /// One whose wait ended any other way never calls this: it counts as waiting until its
+        /// row is settled, so a session judged in between is not kept for it.
+        /// </remarks>
+        public void GoesOn()
+        {
+            if (Interlocked.Exchange(ref _onlyWaits, 0) is 1)
+            {
+                lock (session._runningGate)
+                {
+                    session._callsWaiting--;
+                }
+            }
+        }
+
+        /// <summary>The call's row is settled.</summary>
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) is 0)
             {
-                session.OneCallEnded();
+                session.OneCallEnded(Interlocked.Exchange(ref _onlyWaits, 0) is 1);
             }
         }
     }
@@ -1376,7 +1442,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         };
 
         // 8 b: the reason is recorded, and its row is the call's own.
-        if (Interlocked.CompareExchange(ref _closed, closure, null) is not null)
+        if (!ClosesNow(closure))
         {
             return AgentClose.AlreadyClosed;
         }
@@ -1527,7 +1593,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
                 By = AttachedTo?.Conversation(),
             };
 
-            if (Interlocked.CompareExchange(ref _closed, closure, null) is null)
+            if (ClosesNow(closure))
             {
                 await RecordAsync(closure, writeRow: true).ConfigureAwait(false);
             }
@@ -1667,6 +1733,10 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         {
             return;
         }
+
+        // A call that waits for the browser's download has nothing with the child, whose end
+        // ends every other call below.
+        _ = _over.TrySetResult();
 
         // ⚠️ NOTHING CUTS A CLEAN CLOSE SHORT, 2026-10-04. A release, a shutdown
         // and the resume that reopens a session all come through here, and a close
@@ -1920,7 +1990,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         var closure = new SessionClosure(cause, _clock.GetUtcNow(), Idle?.Period) { ExitCode = exitCode };
 
-        if (Interlocked.CompareExchange(ref _closed, closure, null) is not null)
+        if (!ClosesNow(closure))
         {
             return;
         }
@@ -1981,7 +2051,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         var closure = new SessionClosure(cause, _clock.GetUtcNow(), Idle?.Period) { By = by };
 
-        return Interlocked.CompareExchange(ref _closed, closure, null) is null
+        return ClosesNow(closure)
             ? RecordAsync(closure, writeRow: true)
             : Task.CompletedTask;
     }
@@ -2002,7 +2072,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         var closure = new SessionClosure(SessionCloseCause.Released, _clock.GetUtcNow(), Idle?.Period) { By = by, Detail = detail };
 
-        return Interlocked.CompareExchange(ref _closed, closure, null) is null
+        return ClosesNow(closure)
             ? RecordAsync(closure, writeRow: true)
             : Task.CompletedTask;
     }
@@ -2131,7 +2201,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             Detail = Settings.Headed ? CloseReasons.NobodyUsedTheWindow : null,
         };
 
-        if (Interlocked.CompareExchange(ref _closed, idle, null) is not null)
+        if (!ClosesNow(idle))
         {
             // The caller's own close got there first, and it is the close in flight.
             return null;

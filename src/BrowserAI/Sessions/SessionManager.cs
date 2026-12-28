@@ -893,8 +893,8 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// Why a browser-needing call cannot run yet, or <see langword="null"/> when
-    /// it can.
+    /// Whether a browser-needing call can run, has to wait for its browser, or is refused
+    /// because the browser could not be installed. Starts the download when nothing has.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -913,26 +913,22 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <para>
     /// So letting it through bought a worse answer and not a working one: a
     /// caller would get upstream's "not installed" error, whose advice is to
-    /// provision -- which is already happening -- instead of
-    /// <see cref="SessionErrors.ProvisioningInProgress"/>, which says
-    /// how large the download is and that the same call will work shortly. What
+    /// provision -- which is already happening. What
     /// keeps a downloading session inspectable is BrowserAI's <b>own</b> tools:
-    /// <c>browserai_list</c>, <c>browserai_resume</c> and
+    /// <c>browserai_list</c>, <c>browserai_catch_up</c> and
     /// <c>browserai_change_purpose</c> answer throughout, because none of them needs
     /// a browser.
     /// </para>
     /// <para>
-    /// <b>It refuses instead of waiting, and that is the whole non-blocking
-    /// design seen from the other end.</b> The session is open, its child is
-    /// running, and the very same call succeeds on the next turn once the
-    /// download lands -- so the recovery is "call this again", which is the one
-    /// recovery a model needs no help to perform.
+    /// ⚠️ <b>A browser on its way is waited for, since 2026-12-28</b>, the maintainer's 260.15
+    /// and 260.16: see <see cref="WaitForTheBrowserAsync"/>. <i>Previously the call was refused
+    /// at once, and the recovery was "call this again".</i>
     /// </para>
     /// </remarks>
     /// <param name="tool">The tool being called.</param>
     /// <param name="session">The session it named.</param>
-    /// <returns>The refusal, or <see langword="null"/>.</returns>
-    public async Task<string?> ProvisioningRefusalAsync(string tool, LiveSession session)
+    /// <returns>What the call has to wait for first, as its caller reads it, and the refusal when it cannot run at all.</returns>
+    public async Task<(string? WaitsFor, string? Refusal)> LookForTheBrowserAsync(string tool, LiveSession session)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(session);
@@ -950,19 +946,134 @@ internal sealed class SessionManager : IAsyncDisposable
 #pragma warning restore CA1031
         {
             SessionToolLog.ProvisioningUnreadable(_logger, browser, failure);
-            return null;
+            return (null, null);
         }
 
-        if (status.State is ProvisioningState.Installed)
+        if (status.State is not ProvisioningState.Failed)
+        {
+            return (status.State is ProvisioningState.Provisioning ? SessionErrors.WaitsForTheDownload(tool, status) : null, null);
+        }
+
+        SessionToolLog.CallRefusedWithoutItsBrowser(_logger, tool, browser);
+
+        return (null, SessionErrors.BrowserNotInstalled(tool, session.Location.FullPath, status.Detail, status.NextAttemptIn));
+    }
+
+    /// <summary>
+    /// Waits, for a call that is about to be forwarded, until its session's browser is there.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The maintainer's 260.15 and 260.16, 2026-12-28</b>, in his words: <i>"I have the
+    /// feeling that the 'fail but retry to do anyway' and the 'slow response ask later with
+    /// number' pattern is now implemented differently on multiple places. Can we get these all
+    /// aligned."</i> So a call that needs a browser on its way is an ordinary slow call: its row
+    /// is open, it holds its session's countdown, and its caller has <c>still_running</c> within
+    /// 45 seconds.
+    /// </para>
+    /// <para>
+    /// <b>It always ends</b>: with the download, which ends by itself (<see cref="BrowserProvisioner.WaitUntilUsableAsync"/>);
+    /// with the session, which a close, a destroy, a resume with other settings and the
+    /// going of its client all end; and with <paramref name="cancellationToken"/>. The last two
+    /// end the wait and leave the download running.
+    /// </para>
+    /// </remarks>
+    /// <param name="tool">The tool that waits.</param>
+    /// <param name="session">The session it named.</param>
+    /// <param name="caller">The connection it came on.</param>
+    /// <param name="waits">Told what the call waits for, and nothing once it waits no more.</param>
+    /// <param name="cancellationToken">The call's own token.</param>
+    /// <returns>Why the call cannot run after all, or <see langword="null"/> when it goes on.</returns>
+    public async Task<string?> WaitForTheBrowserAsync(string tool, LiveSession session, CallerConnection caller, Action<string?> waits, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(caller);
+
+        var browser = session.Lock.Record.Browser;
+        var path = session.Location.FullPath;
+
+        SessionToolLog.WaitsForItsBrowser(session.Logger, tool, path, browser);
+
+        var status = await WaitForTheDownloadAsync(tool, browser, session.Over, waits, cancellationToken).ConfigureAwait(false);
+
+        if (session.Closed is { } closure)
+        {
+            return SessionErrors.SessionWasClosed(tool, path, closure, caller);
+        }
+
+        // Every other end writes a close first: a client that went, an update and a shutdown.
+        if (session.Over.IsCompleted)
+        {
+            return SessionErrors.SessionWentWhileTheCallWaited(tool, path, session.IsBeingDestroyed);
+        }
+
+        if (status is { State: ProvisioningState.Failed })
+        {
+            return SessionErrors.BrowserNotInstalled(tool, path, status.Detail, status.NextAttemptIn);
+        }
+
+        // The browser server was asked about before the wait, which can be long.
+        if (session.Child.ChildHasGone)
+        {
+            await session.RecordTheServerEndedAsync().ConfigureAwait(false);
+            return SessionErrors.BrowserServerHasGone(tool, path);
+        }
+
+        return null;
+    }
+
+    /// <summary>Waits until a browser can be started or cannot be installed, or until something else is over first.</summary>
+    /// <param name="tool">The tool that waits, for the sentence its caller reads.</param>
+    /// <param name="browser">The family.</param>
+    /// <param name="over">Ends the wait and not the download.</param>
+    /// <param name="waits">Told what the call waits for, and nothing once it waits no more.</param>
+    /// <param name="cancellationToken">Ends the wait too, and is thrown.</param>
+    /// <returns>Where the install ended, or <see langword="null"/> when <paramref name="over"/> was first.</returns>
+    private async Task<ProvisioningStatus?> WaitForTheDownloadAsync(string tool, string browser, Task over, Action<string?> waits, CancellationToken cancellationToken)
+    {
+        using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var download = TheDownloadsEndAsync(browser, status => waits(SessionErrors.WaitsForTheDownload(tool, status)), ended.Token);
+
+        if (await Task.WhenAny(download, over).ConfigureAwait(false) == over)
+        {
+            await ended.CancelAsync().ConfigureAwait(false);
+        }
+
+        try
+        {
+            return await download.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return null;
         }
+        finally
+        {
+            waits(null);
+        }
+    }
 
-        SessionToolLog.CallRefusedWhileProvisioning(_logger, tool, browser, status.State);
+    private async Task<ProvisioningStatus> TheDownloadsEndAsync(string browser, Action<ProvisioningStatus> standing, CancellationToken cancellationToken)
+    {
+        if (_environment.ProvisioningProbe is not { } probe)
+        {
+            return await _environment.Provisioner.WaitUntilUsableAsync(browser, standing, cancellationToken).ConfigureAwait(false);
+        }
 
-        return status.State is ProvisioningState.Provisioning
-            ? SessionErrors.ProvisioningInProgress(tool, browser, status.Directory, BrowserProvisioner.DownloadSizeFor(browser), status.Progress, status.OnlyMissing)
-            : SessionErrors.BrowserNotInstalled(tool, session.Location.FullPath, status.Detail, status.NextAttemptIn);
+        while (true)
+        {
+            var status = probe(browser);
+
+            if (status.State is not ProvisioningState.Provisioning)
+            {
+                return status;
+            }
+
+            standing(status);
+            await Task.Delay(SessionTimes.ProvisioningPoll, _environment.Clock, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -1092,27 +1203,29 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>Runs one of the authored tools.</summary>
-    /// <param name="connection">The connection the call arrived on, which a session it opens or takes over is attached to.</param>
+    /// <param name="call">The call, with the connection it arrived on, which a session it opens or takes over is attached to.</param>
     /// <param name="tool">The tool name, <c>browserai_</c> prefixed.</param>
     /// <param name="arguments">Its arguments, as they arrived.</param>
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>What to tell the caller, and whether it is a refusal.</returns>
-    public async Task<ToolOutcome> InvokeAsync(CallerConnection connection, string tool, JsonObject? arguments, CancellationToken cancellationToken)
+    public async Task<ToolOutcome> InvokeAsync(CallInHand call, string tool, JsonObject? arguments, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(call);
+
+        var connection = call.Connection;
 
         try
         {
             return tool switch
             {
-                SessionToolSurface.Init => await InitAsync(connection, arguments, cancellationToken).ConfigureAwait(false),
-                SessionToolSurface.Resume => await ResumeAsync(connection, arguments, cancellationToken).ConfigureAwait(false),
+                SessionToolSurface.Init => await InitAsync(call, arguments, cancellationToken).ConfigureAwait(false),
+                SessionToolSurface.Resume => await ResumeAsync(call, arguments, cancellationToken).ConfigureAwait(false),
                 SessionToolSurface.Close => await CloseAsync(connection, arguments, cancellationToken).ConfigureAwait(false),
                 SessionToolSurface.CatchUp => await CatchUpAsync(connection, arguments).ConfigureAwait(false),
                 SessionToolSurface.List => await ListAsync(arguments).ConfigureAwait(false),
                 SessionToolSurface.Destroy => await DestroyAsync(connection, arguments).ConfigureAwait(false),
                 SessionToolSurface.ChangePurpose => await ChangePurposeAsync(connection, arguments).ConfigureAwait(false),
-                SessionToolSurface.ReinstallBrowser => await ReinstallBrowserAsync(arguments, cancellationToken).ConfigureAwait(false),
+                SessionToolSurface.ReinstallBrowser => await ReinstallBrowserAsync(call, arguments, cancellationToken).ConfigureAwait(false),
                 _ => new ToolOutcome(SessionToolSurface.NotOneOfOurs(tool), IsError: true),
             };
         }
@@ -1445,13 +1558,16 @@ internal sealed class SessionManager : IAsyncDisposable
         }
     }
 
-    private async Task<ToolOutcome> InitAsync(CallerConnection connection, JsonObject? arguments, CancellationToken cancellationToken)
+    private async Task<ToolOutcome> InitAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken)
     {
+        var connection = call.Connection;
+
         // ⚠️ FIRST, AND HELD FROM HERE UNTIL THE SESSION'S BROWSER IS CLOSED. This is the
         // reader half of the machine-wide reader/writer claim on the browsers
-        // root -- see MaintenanceLock. Nothing below may run while a reinstall
+        // root -- see MaintenanceLock. Nothing below may be made while a reinstall
         // holds it exclusively, and once this handle exists no reinstall can
-        // take it away.
+        // take it away. Since 2026-12-28 a call that meets a reinstall is looked at
+        // first, which touches no browser, and then waits for the reinstall's end.
         var shared = await MaintenanceLock.TakeSharedAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false);
         var claim = shared.Lock;
         var (denial, denialDetail) = (shared.Denial, shared.Detail);
@@ -1468,9 +1584,9 @@ internal sealed class SessionManager : IAsyncDisposable
 
         try
         {
-            if (claim is null)
+            if (claim is null && denial is MaintenanceDenial.Unreachable)
             {
-                return await TheRootCouldNotBeClaimedAsync(SessionToolSurface.Init, denial, denialDetail).ConfigureAwait(false);
+                return TheRootCouldNotBeOpened(SessionToolSurface.Init, denialDetail);
             }
 
             var named = Required(arguments, "directory");
@@ -1515,11 +1631,13 @@ internal sealed class SessionManager : IAsyncDisposable
             // warning is in the same answer when both apply: the same call sent again goes
             // through, and it could not if each had an answer of its own.
             var holds = await FolderContents.OfAsync(location).ConfigureAwait(false);
-            var longerIdle = asked.Idle.IsLongerThanTheDefaultFor(asked.Headed) ? asked : null;
 
-            if (!holds.IsEmpty && connection.HeldBack.HoldsTheFolder(location.Key, longerIdle))
+            // ⚠️ AND ONE WHOSE CONTENTS CANNOT BE LISTED IS REFUSED, EVERY TIME, since
+            // 2026-12-28, the maintainer's 260.13 (previously read as an empty one): there is
+            // no warning to give and nothing a second try would add.
+            if (holds.CannotBeListed is { } said)
             {
-                return new ToolOutcome(SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle), IsError: true);
+                return new ToolOutcome(SessionErrors.FolderCannotBeRead(location.FullPath, said), IsError: true);
             }
 
             // ⚠️ F2 d and E2, 2026-10-08. At init there is no last run to compare with,
@@ -1527,19 +1645,24 @@ internal sealed class SessionManager : IAsyncDisposable
             // once, with the warning that updates wait, and the same call sent again on
             // this connection goes through. Asked before anything is created, so a call
             // held back leaves nothing behind.
-            if (longerIdle is not null)
+            var longerIdle = asked.Idle.IsLongerThanTheDefaultFor(asked.Headed) ? asked : null;
+            var regretted = holds.IsEmpty && longerIdle is null ? null : HeldBackCall.OfAnInit(location.Key, browser, asked, holds);
+
+            if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Came))
             {
-                if (!connection.HeldBack.GoesThrough(SessionToolSurface.Init, location.Key, asked))
-                {
-                    return new ToolOutcome(SessionErrors.LongerIdleHeldBack(asked), IsError: true);
-                }
-            }
-            else
-            {
-                connection.HeldBack.Forget(SessionToolSurface.Init, location.Key);
+                return HoldBack(call, regretted, holds.IsEmpty
+                    ? SessionErrors.LongerIdleHeldBack(asked)
+                    : SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle));
             }
 
-            connection.HeldBack.ForgetTheFolder(location.Key);
+            // ⚠️ A REINSTALL IS WAITED FOR, since 2026-12-28, 267 (previously refused, with
+            // "Call the same tool again once it lands"). After everything that can refuse the call
+            // or hold it back, which is told at once, and before anything is made; and then from
+            // the start, because the folder can hold something else by then.
+            if (claim is null)
+            {
+                return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Init, () => InitAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
 
             try
             {
@@ -1558,7 +1681,7 @@ internal sealed class SessionManager : IAsyncDisposable
             var held = claim;
             claim = null;
 
-            return await OpenAsync(
+            var opened = await OpenAsync(
                 connection,
                 location,
                 new SessionLockRequest
@@ -1583,6 +1706,14 @@ internal sealed class SessionManager : IAsyncDisposable
                 SpellingNote(named, location, verdict) is { } note ? [note] : [],
                 held,
                 cancellationToken).ConfigureAwait(false);
+
+            // One that did not open is not held back again: its caller was told.
+            if (!opened.IsError)
+            {
+                connection.HeldBack.WentThrough(regretted);
+            }
+
+            return opened;
         }
         finally
         {
@@ -1590,8 +1721,22 @@ internal sealed class SessionManager : IAsyncDisposable
         }
     }
 
-    private async Task<ToolOutcome> ResumeAsync(CallerConnection connection, JsonObject? arguments, CancellationToken cancellationToken)
+    /// <summary>Holds a call back once: what it is answered, and that its connection was told once that answer goes out.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="held">What makes a call sent later the same one.</param>
+    /// <param name="text">What its caller reads.</param>
+    /// <returns>The answer.</returns>
+    private ToolOutcome HoldBack(CallInHand call, HeldBackCall held, string text)
     {
+        SessionToolLog.CallHeldBack(_logger, held.Tool, held.Session);
+
+        return new(text, IsError: true) { GoesOut = () => call.Connection.HeldBack.Tell(held, call.Connection.NextMoment()) };
+    }
+
+    private async Task<ToolOutcome> ResumeAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken)
+    {
+        var connection = call.Connection;
+
         // ⚠️ FIRST, exactly as `init` does and for the same reason: a resume
         // opens a browser into an existing profile under the same tree, so it is
         // exactly as unsafe while a reinstall is replacing it.
@@ -1604,9 +1749,9 @@ internal sealed class SessionManager : IAsyncDisposable
 
         try
         {
-            if (claim is null)
+            if (claim is null && denial is MaintenanceDenial.Unreachable)
             {
-                return await TheRootCouldNotBeClaimedAsync(SessionToolSurface.Resume, denial, denialDetail).ConfigureAwait(false);
+                return TheRootCouldNotBeOpened(SessionToolSurface.Resume, denialDetail);
             }
 
             var named = Required(arguments, "directory");
@@ -1638,6 +1783,9 @@ internal sealed class SessionManager : IAsyncDisposable
             var notes = new List<string>();
             var createdHere = false;
             var noticeGiven = false;
+
+            // What this call changes, when it is one that is held back once.
+            HeldBackCall? regretted = null;
 
             // ⚠️ WHO DRIVES IT FIRST -- Q366 b, 2026-10-03. In the session host one
             // process holds the sessions of every client, so "this process holds
@@ -1755,19 +1903,14 @@ internal sealed class SessionManager : IAsyncDisposable
                 // instruction to close first, and with no browser up it was applied.
                 var differences = SettingsHoldBack.Differences(already.Settings, requested, arguments);
 
-                // 241 a: before the hold-back, as below, for a session that is opened again here.
-                if ((!stillLive || differences.Count > 0)
-                    && await TabsWaitForTheBrowserAsync(location, already.Lock.Record.Browser, requested.Run).ConfigureAwait(false) is { } waits)
-                {
-                    return waits;
-                }
-
                 // ⚠️ GOING BACK TO NO WINDOW IS NOT HELD BACK, since 2026-12-28, 255: every
                 // answer of a visible session asks for exactly this call, so refusing its
                 // first try would answer the reminder with a refusal.
                 var onlyHides = SettingsHoldBack.OnlyHidesTheWindow(already.Settings, requested, differences);
 
-                if (differences.Count > 0 && !onlyHides && !connection.HeldBack.GoesThrough(SessionToolSurface.Resume, location.Key, requested))
+                regretted = differences.Count is 0 || onlyHides ? null : HeldBackCall.OfAResume(location.Key, requested, differences);
+
+                if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Came))
                 {
                     SessionToolLog.Why(already.Logger, SessionToolSurface.Resume, why);
 
@@ -1784,12 +1927,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     // told. Until that day the row was settled failed.
                     await already.Lock.SettleAsync(heldRow, SessionStore.HeldBack, Encoding.UTF8.GetBytes(heldBack)).ConfigureAwait(false);
 
-                    return new ToolOutcome(heldBack, IsError: true);
-                }
-
-                if (differences.Count is 0 || onlyHides)
-                {
-                    connection.HeldBack.Forget(SessionToolSurface.Resume, location.Key);
+                    return HoldBack(call, regretted, heldBack);
                 }
 
                 if (stillLive && differences.Count is 0)
@@ -1812,6 +1950,25 @@ internal sealed class SessionManager : IAsyncDisposable
                     return new ToolOutcome(
                         await DescribeAsync(already, notes, lead: AlreadyLive(browserUp, purposeChanged: appended is not null, never: already.Settings.Idle.IsNever)).ConfigureAwait(false),
                         IsError: false);
+                }
+
+                // A closed session holds no browsers, so a reinstall can run beside it, and nothing
+                // of it is touched before that has ended. As on init.
+                if (claim is null)
+                {
+                    return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                }
+
+                // 241 a and 260.12: the session is opened again below, and nothing of it is
+                // touched before the browser that keeps its tabs is there.
+                if (await TheTabsNeedAMissingBrowserAsync(location, already.Lock.Record.Browser, requested.Run).ConfigureAwait(false))
+                {
+                    // Let go first: a reinstall asked for meanwhile would meet this claim, find
+                    // no session behind it and say that another reinstall is running.
+                    claim.Dispose();
+                    claim = null;
+
+                    return await ResumeOnceTheBrowserIsThereAsync(call, arguments, location, already.Lock.Record.Browser, cancellationToken).ConfigureAwait(false);
                 }
 
                 // ⚠️ THE SWITCH, F1 a, decided 2026-10-08 by the maintainer: a resume held
@@ -1897,14 +2054,6 @@ internal sealed class SessionManager : IAsyncDisposable
             // refusal.
             createdHere = createdHere || connection.HasCreated(location.Key, record.Created);
 
-            // 241 a: asked before anything is held back, so that the call the refusal asks for
-            // is held back once and not twice. A session this process holds was asked above.
-            if (already is null
-                && await TabsWaitForTheBrowserAsync(location, record.Browser, requested.Run).ConfigureAwait(false) is { } needsItsBrowser)
-            {
-                return needsItsBrowser;
-            }
-
             // ⚠️ F2 d, 2026-10-08, for a session this BrowserAI does not hold: compared
             // with the settings its record says the last run used. A record with none was
             // written before that day, and is treated as an init: only an idle time longer
@@ -1919,28 +2068,44 @@ internal sealed class SessionManager : IAsyncDisposable
                 {
                     var differences = SettingsHoldBack.Differences(lastRun, requested, arguments);
 
-                    if (differences.Count is 0 || SettingsHoldBack.OnlyHidesTheWindow(lastRun, requested, differences))
+                    if (differences.Count > 0 && !SettingsHoldBack.OnlyHidesTheWindow(lastRun, requested, differences))
                     {
-                        connection.HeldBack.Forget(SessionToolSurface.Resume, location.Key);
-                    }
-                    else if (!connection.HeldBack.GoesThrough(SessionToolSurface.Resume, location.Key, requested))
-                    {
-                        return new ToolOutcome(
-                            SessionErrors.SettingsHeldBack(differences, lastRun, requested, ResumeFinds.NotLive),
-                            IsError: true);
+                        regretted = HeldBackCall.OfAResume(location.Key, requested, differences);
+
+                        if (!connection.HeldBack.WasTold(regretted, call.Came))
+                        {
+                            return HoldBack(call, regretted, SessionErrors.SettingsHeldBack(differences, lastRun, requested, ResumeFinds.NotLive));
+                        }
                     }
                 }
                 else if (requested.Idle.IsLongerThanTheDefaultFor(requested.Headed))
                 {
-                    if (!connection.HeldBack.GoesThrough(SessionToolSurface.Resume, location.Key, requested))
+                    regretted = HeldBackCall.OfAResume(location.Key, requested, []);
+
+                    if (!connection.HeldBack.WasTold(regretted, call.Came))
                     {
-                        return new ToolOutcome(SessionErrors.LongerIdleHeldBack(requested), IsError: true);
+                        return HoldBack(call, regretted, SessionErrors.LongerIdleHeldBack(requested));
                     }
                 }
-                else
-                {
-                    connection.HeldBack.Forget(SessionToolSurface.Resume, location.Key);
-                }
+            }
+
+            // A reinstall is waited for, as on init. Never with a session of this process's in
+            // hand: that one had its claim above.
+            if (claim is null)
+            {
+                return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
+
+            // 241 a and 260.12, for a session this process does not hold, as above. After the
+            // hold-back, which answers at once: a call that waited first would be told after
+            // minutes that it did not go through.
+            if (already is null
+                && await TheTabsNeedAMissingBrowserAsync(location, record.Browser, requested.Run).ConfigureAwait(false))
+            {
+                claim.Dispose();
+                claim = null;
+
+                return await ResumeOnceTheBrowserIsThereAsync(call, arguments, location, record.Browser, cancellationToken).ConfigureAwait(false);
             }
 
             string? movedFrom = null;
@@ -2055,7 +2220,7 @@ internal sealed class SessionManager : IAsyncDisposable
             var held = claim;
             claim = null;
 
-            return await OpenAsync(
+            var opened = await OpenAsync(
                 connection,
                 location,
                 new SessionLockRequest
@@ -2074,6 +2239,13 @@ internal sealed class SessionManager : IAsyncDisposable
                 noticeGiven,
                 unrecorded,
                 startTheBrowser).ConfigureAwait(false);
+
+            if (!opened.IsError)
+            {
+                connection.HeldBack.WentThrough(regretted);
+            }
+
+            return opened;
         }
         finally
         {
@@ -4071,7 +4243,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 + $"\n\nBUT {failures.Count.ToString(CultureInfo.InvariantCulture)} {SurvivorsHeading}\n"
                 + Listing(failures)
                 + $"\n\nThe session is NOT destroyed yet: its record, '{SessionLayout.DataFileName}', is still there, because something kept it open for the {_environment.HeldRecordPatience.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited. A program that reads the record does that. Its browser is closed, and everything that is not listed above is gone."
-                + $"\nCall {SessionToolSurface.Destroy} on '{location.FullPath}' again in a moment: once nothing has the record open, that call removes the rest. Until then {SessionToolSurface.List} still shows the session.",
+                + $"\nCall {SessionToolSurface.Destroy} on '{location.FullPath}' again once no other program has the record open: that call removes the rest. Until then {SessionToolSurface.List} still shows the session.",
                 IsError: true);
         }
 
@@ -4394,7 +4566,10 @@ internal sealed class SessionManager : IAsyncDisposable
     /// open with its browser not currently launched let the delete through. The
     /// maintainer's decision of 2026-08-19: <i>"No reinstall if there is any
     /// session running system wide. Including any reinstall sessions."</i> See
-    /// <see cref="TheRootIsBusyAsync"/>.
+    /// <see cref="WhoHoldsTheRootAsync"/>. ⚠️ <i>Added 2026-12-28 by addition, his 267</i>: what
+    /// ends by itself is waited for and not refused, which is another reinstall, an install that
+    /// is running and the browser of a session that was closed. An open session is refused for,
+    /// as before.
     /// </para>
     /// <para>
     /// ⚠️ <b>Corrected 2026-08-18 (previously "No extra lock is taken around the
@@ -4413,103 +4588,209 @@ internal sealed class SessionManager : IAsyncDisposable
     /// answer can be held across the delete.
     /// </para>
     /// </remarks>
-    private async Task<ToolOutcome> ReinstallBrowserAsync(JsonObject? arguments, CancellationToken cancellationToken)
+    private async Task<ToolOutcome> ReinstallBrowserAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken)
     {
         var target = Browser(arguments, "browser", fallback: null, ProvisionedBrowsers.ReinstallTargets);
+        var root = _environment.Paths.BrowsersDirectory;
+        BrowsersHeldBy? toldOf = null;
+        long? unknownSince = null;
 
-        // ⚠️ FIRST, AND HELD FOR THE WHOLE CALL. This is the WRITER half of the
-        // machine-wide reader/writer claim on the browsers root, and it is the
-        // whole gate: every open session holds the same file shared, so this
-        // open is refused by the kernel while any of them lives -- of any
-        // family, in any process, on this machine. Everything below -- the
-        // process census, the recursive delete and the download -- happens
-        // inside it, so a peer's `browserai_init` cannot launch a browser into a
-        // tree this call is part way through deleting.
-        //
-        // The ordering is the deadlock argument: this is the OUTERMOST lock and
-        // the provisioning mutexes are taken under it, never the other way
-        // round. See MaintenanceLock's remarks.
-        var claim = await MaintenanceLock.TryTakeExclusiveAsync(_environment.Paths.BrowsersDirectory, target).ConfigureAwait(false);
-
-        using var maintenance = claim.Lock;
-
-        if (maintenance is null)
+        try
         {
-            return new ToolOutcome(await TheRootIsBusyAsync(claim.Denial, claim.Detail).ConfigureAwait(false), IsError: true);
-        }
+            while (true)
+            {
+                // ⚠️ FIRST, AND HELD FOR THE WHOLE REINSTALL. This is the WRITER half of the
+                // machine-wide reader/writer claim on the browsers root, and it is the
+                // whole gate: every open session holds the same file shared, so this
+                // open is refused by the kernel while any of them lives -- of any
+                // family, in any process, on this machine. Everything below -- the
+                // process census, the recursive delete and the download -- happens
+                // inside it, so a peer's `browserai_init` cannot launch a browser into a
+                // tree this call is part way through deleting.
+                //
+                // The ordering is the deadlock argument: this is the OUTERMOST lock and
+                // the provisioning mutexes are taken under it, never the other way
+                // round. See MaintenanceLock's remarks.
+                var claim = await MaintenanceLock.TryTakeExclusiveAsync(root, target).ConfigureAwait(false);
+                BrowsersHeldBy? heldBy = BrowsersHeldBy.AnInstall;
 
-        return ProvisionedBrowsers.IsShared(target)
-            ? await ReinstallSharedAsync(cancellationToken).ConfigureAwait(false)
-            : await ReinstallFamilyAsync(target, cancellationToken).ConfigureAwait(false);
+                using (var maintenance = claim.Lock)
+                {
+                    if (maintenance is null)
+                    {
+                        (var refusal, heldBy) = await WhoHoldsTheRootAsync(claim.Denial, claim.Detail).ConfigureAwait(false);
+
+                        if (refusal is not null)
+                        {
+                            return new ToolOutcome(refusal, IsError: true);
+                        }
+                    }
+                    else if (await (ProvisionedBrowsers.IsShared(target)
+                        ? ReinstallSharedAsync(call, cancellationToken)
+                        : ReinstallFamilyAsync(call, target, cancellationToken)).ConfigureAwait(false) is { } outcome)
+                    {
+                        return outcome;
+                    }
+                }
+
+                // ⚠️ WHAT ENDS BY ITSELF IS WAITED FOR, since 2026-12-28, the maintainer's 267
+                // (previously each of the three was a refusal that asked for the same call
+                // again). Without the claim, so nothing is kept from starting by a call that
+                // only waits.
+                if (heldBy is { } by)
+                {
+                    unknownSince = null;
+                    call.WaitsFor(SessionErrors.WaitsForTheBrowsers(SessionToolSurface.ReinstallBrowser, by, await HowFarItIsAsync(by).ConfigureAwait(false)));
+
+                    if (toldOf != by)
+                    {
+                        var what = await WhatHoldsThemAsync(by).ConfigureAwait(false);
+
+                        toldOf = by;
+                        SessionToolLog.WaitsForTheBrowsers(_logger, SessionToolSurface.ReinstallBrowser, what);
+                    }
+                }
+                else
+                {
+                    // A session that is just being opened or closed, most often, which the next
+                    // look finds or does not meet any more. Never waited for without an end.
+                    unknownSince ??= _environment.Clock.GetTimestamp();
+
+                    if (_environment.Clock.GetElapsedTime(unknownSince.Value) >= SessionTimes.BrowserCloseCap)
+                    {
+                        return new ToolOutcome(
+                            $"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: something has '{MaintenanceLock.PathIn(root)}' open, and it is neither a reinstall nor a session BrowserAI knows of. "
+                            + $"Every session that is open in any conversation has to be closed first, and when that does not help, the person has to find the program that has the file open. Then call {SessionToolSurface.ReinstallBrowser} again.",
+                            IsError: true);
+                    }
+                }
+
+                if (!await StillThereAfterAMomentAsync(call, cancellationToken).ConfigureAwait(false))
+                {
+                    return new ToolOutcome(SessionErrors.TheClientWentWhileTheCallWaited(SessionToolSurface.ReinstallBrowser), IsError: true);
+                }
+            }
+        }
+        finally
+        {
+            call.WaitsFor(null);
+        }
     }
 
-    /// <summary>
-    /// The refusal <c>init</c> and <c>resume</c> earn when the shared claim
-    /// could not be taken.
-    /// </summary>
+    /// <summary>The refusal every tool earns that needs this machine's browsers root and cannot open its claim.</summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The take IS the check since 2026-08-20 (previously a
-    /// <c>MaintenanceLock.Probe</c> that acquired nothing).</b> The probe existed
-    /// because an <c>init</c> that took the claim for a microsecond would make a
-    /// racing reinstall report that another reinstall was running -- and under the
-    /// reader/writer design there is nothing to probe with: an open that a
-    /// reinstall's exclusive handle refuses is exactly the shared open a session
-    /// needs anyway, and it is held and not released, so there is no
-    /// microsecond and no second question.
-    /// </para>
-    /// <para>
-    /// <b>The refusal names the reinstall by quoting the record the writer
-    /// wrote</b>, and carries how far in it is -- see
-    /// <see cref="SessionErrors.BrowsersAreBeingReinstalled"/>. A caller blocked
-    /// by a 203.8 MB download should learn what it is waiting on and how far
-    /// through it is, which is the same treatment first-run provisioning already
-    /// gives.
-    /// </para>
+    /// ⚠️ <b>The kernel's answer picks between this and a wait</b>, since 2026-08-24: an ACL
+    /// denial, a full volume and a path that is too long are not a reinstall that ends. A sharing
+    /// violation on this open really is contention, by the exclusion arithmetic in
+    /// <see cref="MaintenanceLock"/>'s remarks.
     /// </remarks>
     /// <param name="tool">The tool being refused.</param>
+    /// <param name="detail">Windows' own message.</param>
     /// <returns>The refusal.</returns>
-    private async Task<ToolOutcome> ReinstallHoldsTheRootAsync(string tool) =>
-        new(
-            SessionErrors.BrowsersAreBeingReinstalled(
-                tool,
-                _environment.Paths.BrowsersDirectory,
-                await MaintenanceLock.DescribeAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false),
-                await MaintenanceLock.ProgressOfAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false)),
-            IsError: true);
+    private ToolOutcome TheRootCouldNotBeOpened(string tool, string detail) =>
+        new(SessionErrors.TheBrowsersRootCouldNotBeClaimed(tool, _environment.Paths.BrowsersDirectory, detail), IsError: true);
 
     /// <summary>
-    /// Picks between the two refusals a failed shared claim can earn, on the
-    /// kernel's own answer.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Added 2026-08-24. Until then every cause wore the reinstall's
-    /// sentence</b>, so an ACL denial, a full volume and a path that is too long
-    /// all told the caller to wait minutes for a download that was not running --
-    /// and the recovery for those is the opposite of waiting. A sharing violation
-    /// on this open really is contention, by the exclusion arithmetic in
-    /// <see cref="MaintenanceLock"/>'s remarks, so <b>that half is deliberately
-    /// left unhedged</b>: hedging a sentence that is right in every case the
-    /// kernel can distinguish, to cover one it cannot, is a loss.
-    /// </remarks>
-    /// <param name="tool">The tool being refused.</param>
-    /// <param name="denial">What the kernel said.</param>
-    /// <param name="detail">Windows' own message, for the unreachable arm.</param>
-    /// <returns>The refusal.</returns>
-    private async Task<ToolOutcome> TheRootCouldNotBeClaimedAsync(string tool, MaintenanceDenial denial, string detail) =>
-        denial is MaintenanceDenial.Unreachable
-            ? new ToolOutcome(
-                SessionErrors.TheBrowsersRootCouldNotBeClaimed(tool, _environment.Paths.BrowsersDirectory, detail),
-                IsError: true)
-            : await ReinstallHoldsTheRootAsync(tool).ConfigureAwait(false);
-
-    /// <summary>
-    /// The refusal a reinstall earns when the exclusive claim could not be
-    /// taken.
+    /// Waits until no reinstall holds this machine's browsers, and then makes the call from
+    /// its start.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// ⚠️ <b>The kernel decides, and this only says which of the two causes it
+    /// <b>The maintainer's 267, 2026-12-28</b>: what BrowserAI can wait for itself, it waits for
+    /// inside the call. <i>Previously an <c>init</c> and a resume that met a reinstall were
+    /// refused, with "Call the same tool again once it lands".</i> The call answers
+    /// <c>still_running</c> within 45 seconds and says how far the reinstall is.
+    /// </para>
+    /// <para>
+    /// <b>The take IS the check.</b> An open that a reinstall's exclusive handle refuses is the
+    /// shared open a session needs anyway. It is let go again before the call starts anew,
+    /// because the call takes it itself, and one that meets the next reinstall waits for that.
+    /// </para>
+    /// </remarks>
+    /// <param name="call">The call.</param>
+    /// <param name="tool">Its tool.</param>
+    /// <param name="again">The call, from its start.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>The call's own answer, or why it was not made.</returns>
+    private async Task<ToolOutcome> OnceTheReinstallIsOverAsync(CallInHand call, string tool, Func<Task<ToolOutcome>> again, CancellationToken cancellationToken)
+    {
+        var logged = false;
+
+        try
+        {
+            do
+            {
+                var shared = await MaintenanceLock.TakeSharedAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false);
+                var isOver = shared.Lock is not null;
+
+                shared.Lock?.Dispose();
+
+                if (isOver)
+                {
+                    call.WaitsFor(null);
+                    return await again().ConfigureAwait(false);
+                }
+
+                if (shared.Denial is MaintenanceDenial.Unreachable)
+                {
+                    return TheRootCouldNotBeOpened(tool, shared.Detail);
+                }
+
+                call.WaitsFor(SessionErrors.WaitsForTheBrowsers(tool, BrowsersHeldBy.AReinstall, await HowFarItIsAsync(BrowsersHeldBy.AReinstall).ConfigureAwait(false)));
+
+                if (!logged)
+                {
+                    var what = await WhatHoldsThemAsync(BrowsersHeldBy.AReinstall).ConfigureAwait(false);
+
+                    logged = true;
+                    SessionToolLog.WaitsForTheBrowsers(_logger, tool, what);
+                }
+            }
+            while (await StillThereAfterAMomentAsync(call, cancellationToken).ConfigureAwait(false));
+        }
+        finally
+        {
+            call.WaitsFor(null);
+        }
+
+        return new ToolOutcome(SessionErrors.TheClientWentWhileTheCallWaited(tool), IsError: true);
+    }
+
+    /// <summary>Waits until the next look at what a call waits for.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>Whether its client is still there.</returns>
+    private async Task<bool> StillThereAfterAMomentAsync(CallInHand call, CancellationToken cancellationToken)
+    {
+        _ = await Task.WhenAny(Task.Delay(SessionTimes.ProvisioningPoll, _environment.Clock, cancellationToken), call.Connection.Gone).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return call.Connection.IsOpen;
+    }
+
+    /// <summary>How far a reinstall is that a call waits for; nothing else is measured.</summary>
+    /// <param name="by">What it waits for.</param>
+    /// <returns>The reading, or <see langword="null"/>.</returns>
+    private async Task<MaintenanceProgress?> HowFarItIsAsync(BrowsersHeldBy by) =>
+        by is BrowsersHeldBy.AReinstall ? await MaintenanceLock.ProgressOfAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false) : null;
+
+    /// <summary>What a call waits for, for the log.</summary>
+    /// <param name="by">What it waits for.</param>
+    /// <returns>Half a sentence.</returns>
+    private async Task<string> WhatHoldsThemAsync(BrowsersHeldBy by) => by switch
+    {
+        BrowsersHeldBy.AReinstall => $"a reinstall holds them, and their claim says: {await MaintenanceLock.DescribeAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false)}",
+        BrowsersHeldBy.AnInstall => "a download is running",
+        _ => "the browser of a closed session is still ending",
+    };
+
+    /// <summary>
+    /// What a reinstall that could not take the exclusive claim does about it: the refusal, or
+    /// what it waits for.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ⚠️ <b>The kernel decides, and this only says which of the causes it
     /// was -- a correction of 2026-08-20 (previously a census that decided).</b>
     /// The gate used to be a census that counted sessions and
     /// refused on the count; it is now the exclusive open itself, which is
@@ -4518,21 +4799,17 @@ internal sealed class SessionManager : IAsyncDisposable
     /// one cannot see, still holds a handle.
     /// </para>
     /// <para>
-    /// <b>The two causes are mutually exclusive by construction, which is why no
-    /// parsing is needed to tell them apart.</b> A reinstall can only hold the
-    /// claim exclusively when no session holds it shared -- so if the census finds
-    /// sessions, sessions are the cause and they are what the caller must close;
-    /// if it finds none <i>and the kernel said the file was held</i>, another
-    /// reinstall has it and the record says which.
+    /// ⚠️ <b>Another reinstall is asked of the kernel as well, since 2026-12-28</b> (previously
+    /// "if the census finds none, another reinstall has it"). A reinstall can only hold the
+    /// claim exclusively when no session holds it shared, so a shared open that is refused means
+    /// a reinstall, and one that is given means that something else has it: a session, or one
+    /// whose closed browser is still ending, or something BrowserAI has no name for, which a call
+    /// may not wait for without an end.
     /// </para>
     /// <para>
-    /// ⚠️ ***Corrected 2026-08-24 (previously "if it finds none, another
-    /// reinstall has it and the record says which").*** There is a third case the
-    /// census cannot see and it was being reported as the second: <b>the claim
-    /// could not be opened at all.</b> The mutual exclusion holds for the kernel's
-    /// refusal and not for the count, so a census of zero over a file nothing
-    /// could open concluded <i>another reinstall has it</i> about a machine on
-    /// which no reinstall was running.
+    /// ⚠️ <i>Corrected 2026-08-24</i>: <b>the claim can also be one that could not be opened at
+    /// all</b>, which is asked first. A census of zero over a file nothing could open used to
+    /// conclude that another reinstall was running on a machine where none was.
     /// </para>
     /// <para>
     /// ⚠️ <b>The family filter is gone, and the maintainer removed it on purpose:
@@ -4548,7 +4825,8 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <b>There is no drain and no intent marker, and writer starvation is
     /// accepted</b> -- the maintainer's words: <i>"it should not start a
     /// drain/preventstart process of sorts. Keep it simple. Let the user solve the
-    /// open sessions block."</i>
+    /// open sessions block."</i> So an open session is refused for and never waited for: when
+    /// it closes is somebody's choice and not something that comes by itself.
     /// </para>
     /// <para>
     /// ⚠️ <b>A close frees the claim, since 2026-12-28</b>
@@ -4558,39 +4836,46 @@ internal sealed class SessionManager : IAsyncDisposable
     /// the end of the conversation).</i>
     /// </para>
     /// </remarks>
-    /// <returns>The whole refusal.</returns>
-    private async Task<string> TheRootIsBusyAsync(MaintenanceDenial denial, string detail)
+    /// <param name="denial">What the kernel said.</param>
+    /// <param name="detail">Windows' own message, for a claim that could not be opened.</param>
+    /// <returns>The whole refusal, or what to wait for, or neither when what holds the claim has no name.</returns>
+    private async Task<(string? Refusal, BrowsersHeldBy? WaitsFor)> WhoHoldsTheRootAsync(MaintenanceDenial denial, string detail)
     {
         var root = _environment.Paths.BrowsersDirectory;
 
-        // ⚠️ BEFORE THE CENSUS, and the order is the fix. A census of zero over
-        // a file nothing could open is not evidence of a second reinstall; it is
-        // evidence that the question was never asked.
         if (denial is MaintenanceDenial.Unreachable)
         {
-            return SessionErrors.TheBrowsersRootCouldNotBeClaimed(SessionToolSurface.ReinstallBrowser, root, detail);
+            return (SessionErrors.TheBrowsersRootCouldNotBeClaimed(SessionToolSurface.ReinstallBrowser, root, detail), null);
+        }
+
+        // "Including any reinstall sessions." -- the maintainer. Let go at once: it is asked
+        // and not used.
+        var shared = await MaintenanceLock.TakeSharedAsync(root).ConfigureAwait(false);
+        var noReinstall = shared.Lock is not null;
+
+        shared.Lock?.Dispose();
+
+        if (!noReinstall)
+        {
+            return (null, BrowsersHeldBy.AReinstall);
         }
 
         var claimants = await LiveSessionsAsync().ConfigureAwait(false);
 
-        if (claimants.Count is 0)
+        if (claimants.Count is not 0)
         {
-            // Nothing holds it shared, so what holds it is another writer --
-            // mutual against itself, and the maintainer said so explicitly:
-            // "Including any reinstall sessions."
-            return SessionErrors.BrowsersAreBeingReinstalled(
-                SessionToolSurface.ReinstallBrowser,
-                root,
-                await MaintenanceLock.DescribeAsync(root).ConfigureAwait(false),
-                await MaintenanceLock.ProgressOfAsync(root).ConfigureAwait(false));
+            return (
+                $"{SessionToolSurface.ReinstallBrowser} was not run: it needs this machine's browsers root to itself, and {claimants.Count.ToString(CultureInfo.InvariantCulture)} session(s) are holding it:\n"
+                + Listing(claimants)
+                + "\nNothing was changed and nothing was terminated. "
+                + "A session of either browser holds these installs until its browser is closed. "
+                + $"Call {SessionToolSurface.Close} on each of them: it keeps the session, and {SessionToolSurface.Resume} opens it again afterwards. One that another conversation is driving can be closed only there, or by the person. Then call {SessionToolSurface.ReinstallBrowser} again. "
+                + "There is no force option, because it would end browsers other agents are driving.",
+                null);
         }
 
-        return $"{SessionToolSurface.ReinstallBrowser} was not run: it needs this machine's browsers root to itself, and {claimants.Count.ToString(CultureInfo.InvariantCulture)} session(s) are holding it:\n"
-            + Listing(claimants)
-            + "\nNothing was changed and nothing was terminated. "
-            + "A session of either browser holds these installs until its browser is closed. "
-            + $"Call {SessionToolSurface.Close} on each of them: it keeps the session, and {SessionToolSurface.Resume} opens it again afterwards. One that another conversation is driving can be closed only there, or by the person. Then call {SessionToolSurface.ReinstallBrowser} again. "
-            + "There is no force option, because it would end browsers other agents are driving.";
+        // Closed, and it gives its claim up as soon as its browser has ended.
+        return (null, _live.Values.Any(static session => session.BrowsersClaim.IsHeld) ? BrowsersHeldBy.AClosingBrowser : null);
     }
 
     /// <summary>
@@ -4640,9 +4925,10 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <b>Still no force flag</b>, for the same reason the family path has none.
     /// </para>
     /// </remarks>
+    /// <param name="call">The call, whose wait is over when the delete begins.</param>
     /// <param name="cancellationToken">The caller's token.</param>
-    /// <returns>What to tell the caller.</returns>
-    private async Task<ToolOutcome> ReinstallSharedAsync(CancellationToken cancellationToken)
+    /// <returns>What to tell the caller, or <see langword="null"/> when an install is running and nothing was done.</returns>
+    private async Task<ToolOutcome?> ReinstallSharedAsync(CallInHand call, CancellationToken cancellationToken)
     {
         var directories = await _environment.Provisioner.SharedComponentDirectoriesAsync().ConfigureAwait(false);
         var named = string.Join("' and '", directories);
@@ -4681,12 +4967,12 @@ internal sealed class SessionManager : IAsyncDisposable
                 IsError: true);
         }
 
-        var outcome = await _environment.Provisioner.ReinstallSharedAsync(cancellationToken).ConfigureAwait(false);
+        var outcome = await _environment.Provisioner.ReinstallSharedAsync(() => call.WaitsFor(null), cancellationToken).ConfigureAwait(false);
 
-        return AnswerFor(ProvisionedBrowsers.Shared, outcome);
+        return outcome.Deleted ? AnswerFor(ProvisionedBrowsers.Shared, outcome) : null;
     }
 
-    private async Task<ToolOutcome> ReinstallFamilyAsync(string browser, CancellationToken cancellationToken)
+    private async Task<ToolOutcome?> ReinstallFamilyAsync(CallInHand call, string browser, CancellationToken cancellationToken)
     {
         var directory = await _environment.Provisioner.DirectoryForAsync(browser).ConfigureAwait(false);
 
@@ -4724,9 +5010,9 @@ internal sealed class SessionManager : IAsyncDisposable
                 IsError: true);
         }
 
-        var outcome = await _environment.Provisioner.ReinstallAsync(browser, cancellationToken).ConfigureAwait(false);
+        var outcome = await _environment.Provisioner.ReinstallAsync(browser, () => call.WaitsFor(null), cancellationToken).ConfigureAwait(false);
 
-        return AnswerFor(browser, outcome);
+        return outcome.Deleted ? AnswerFor(browser, outcome) : null;
     }
 
     /// <summary>
@@ -4734,20 +5020,10 @@ internal sealed class SessionManager : IAsyncDisposable
     /// over one tree or two.
     /// </summary>
     /// <param name="target">What the caller named.</param>
-    /// <param name="outcome">What happened.</param>
+    /// <param name="outcome">What happened. Every sentence here asserts a delete, so one that deleted nothing does not come here.</param>
     /// <returns>What to tell the caller.</returns>
     private static ToolOutcome AnswerFor(string target, ReinstallOutcome outcome)
     {
-        if (!outcome.Deleted)
-        {
-            // Nothing happened, and the answer says only that. Every sentence
-            // below asserts a delete, and a tool answer that claims a
-            // destructive act it did not perform is worse than a refusal.
-            return new ToolOutcome(
-                $"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed. {outcome.Status.Detail}",
-                IsError: true);
-        }
-
         var removed = outcome.RemovedBytes < 0
             ? "an amount that could not be measured"
             : Megabytes(outcome.RemovedBytes);
@@ -4804,7 +5080,10 @@ internal sealed class SessionManager : IAsyncDisposable
     /// refusal a line instead of costing the machine a guarantee.
     /// </para>
     /// </remarks>
-    /// <returns>One line per live session, of any family.</returns>
+    /// <returns>
+    /// One line per open session, of any family. A closed one whose browser is still ending is
+    /// not among them: that ends by itself, and a reinstall waits for it.
+    /// </returns>
     private async Task<List<string>> LiveSessionsAsync()
     {
         var lines = new List<string>();
@@ -4813,9 +5092,9 @@ internal sealed class SessionManager : IAsyncDisposable
         {
             // A closed session has given its claim up, or gives it up as soon as its browser
             // has ended, and closing it once more would not help.
-            if (session.BrowsersClaim.IsHeld)
+            if (session.BrowsersClaim.IsHeld && session.Closed is null)
             {
-                lines.Add($"  {session.Location.FullPath} -- {(session.Closed is null ? "open in this BrowserAI" : "closed, and its browser is still ending: call again in a moment")} (browser '{session.Lock.Record.Browser}')");
+                lines.Add($"  {session.Location.FullPath} -- open in this BrowserAI (browser '{session.Lock.Record.Browser}')");
             }
         }
 
@@ -5265,9 +5544,9 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <remarks>
     /// <b>161, 2026-10-13.</b> A resume that started a browser still being provisioned would
     /// wait inside the child's own launch for the whole download, which is what
-    /// <see cref="ProvisioningRefusalAsync"/> keeps every browser call from doing. A probe
+    /// <see cref="WaitForTheBrowserAsync"/> keeps every browser call from doing. A probe
     /// that cannot answer is read as not installed: the session then answers as a Chromium
-    /// one does, and its first browser call meets the provisioning refusal with its own words.
+    /// one does, and its first browser call waits for the download or says why there is none.
     /// </remarks>
     /// <param name="browser">The family.</param>
     /// <returns>Whether its browser is installed.</returns>
@@ -5289,24 +5568,73 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// The refusal of a resume that would lose a tab: a Chromium session that is to act as a phone
-    /// or a tablet for the first time, whose browser has to keep its tabs first
+    /// Whether a resume would lose a tab if it went on now: a Chromium session that is to act as a
+    /// phone or a tablet for the first time, whose browser has to keep its tabs first
     /// (<see cref="DeviceTabs"/>, 241 a, 2026-12-28) and is not installed.
     /// </summary>
     /// <param name="location">The session.</param>
     /// <param name="browser">Its browser's family.</param>
     /// <param name="run">The settings the resume asks for.</param>
-    /// <returns>The refusal, or <see langword="null"/> when the resume can go on.</returns>
-    private async Task<ToolOutcome?> TabsWaitForTheBrowserAsync(SessionPath location, string browser, RunOptions run)
+    /// <returns>Whether the resume has to have that browser first.</returns>
+    private async Task<bool> TheTabsNeedAMissingBrowserAsync(SessionPath location, string browser, RunOptions run)
     {
         var profile = Path.Combine(location.FullPath, SessionLayout.ProfileFolderName);
 
         return DeviceTabs.Concern(browser, run)
             && DeviceTabs.MayHoldTabs(profile)
             && !await DeviceTabs.AreKeptAsync(profile).ConfigureAwait(false)
-            && !await TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
-                ? new ToolOutcome(SessionErrors.DeviceWaitsForTheBrowser(location.FullPath, await ProvisioningAsync(browser).ConfigureAwait(false)), IsError: true)
-                : null;
+            && !await TheBrowserIsInstalledAsync(browser).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Waits for the browser a resume needs before it may touch anything, and then makes the
+    /// resume from its start.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's 260.12, 2026-12-28.</b> <i>Previously the resume was refused, with
+    /// "Call browserai_resume again, the same way, once the browser is there."</i> From its start,
+    /// because the session may have been closed, destroyed or taken over by another client while
+    /// this waited, and what a resume finds is judged there. Nothing was changed before the
+    /// wait, so nothing is done twice, and its caller is not told a second time what it changes:
+    /// a hold-back is used up when the call has gone through (<see cref="HeldBackCalls"/>).
+    /// </remarks>
+    /// <param name="call">The resume.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <param name="location">The session.</param>
+    /// <param name="browser">Its browser's family.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>The resume's own answer, or why the browser is not there.</returns>
+    private async Task<ToolOutcome> ResumeOnceTheBrowserIsThereAsync(
+        CallInHand call,
+        JsonObject? arguments,
+        SessionPath location,
+        string browser,
+        CancellationToken cancellationToken)
+    {
+        var logged = false;
+
+        var status = await WaitForTheDownloadAsync(SessionToolSurface.Resume, browser, call.Connection.Gone, waits, cancellationToken).ConfigureAwait(false);
+
+        // Nobody is left to open it for.
+        if (status is null || !call.Connection.IsOpen)
+        {
+            return new ToolOutcome(SessionErrors.TheClientWentWhileTheCallWaited(SessionToolSurface.Resume), IsError: true);
+        }
+
+        return status.State is ProvisioningState.Installed
+            ? await ResumeAsync(call, arguments, cancellationToken).ConfigureAwait(false)
+            : new ToolOutcome(SessionErrors.DeviceNeedsTheBrowser(location.FullPath, status.Detail, status.NextAttemptIn), IsError: true);
+
+        void waits(string? sentence)
+        {
+            call.WaitsFor(sentence);
+
+            if (sentence is not null && !logged)
+            {
+                logged = true;
+                SessionToolLog.WaitsForItsBrowser(_logger, SessionToolSurface.Resume, location.FullPath, browser);
+            }
+        }
     }
 
     /// <summary>
@@ -5566,8 +5894,8 @@ internal sealed class SessionManager : IAsyncDisposable
     /// three minutes inside one tool call has had whatever timing it was managing
     /// corrupted, with nothing to read and no basis for deciding whether to keep
     /// waiting. So the download starts here and the answer says so; every upstream
-    /// call is refused with
-    /// <see cref="SessionErrors.ProvisioningInProgress"/> meanwhile -- including
+    /// call waits for it meanwhile, as a slow call whose caller is told how far it is
+    /// (<see cref="WaitForTheBrowserAsync"/>) -- including
     /// <c>browser_get_config</c>, which resolves the executable before it answers
     /// -- BrowserAI's own tools keep working throughout, and the same child
     /// navigates once the install lands.
@@ -5589,8 +5917,8 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <i>failed</i>, and a mutex-loser belongs in the middle exactly as a
     /// downloader does. What separates the five is
     /// <see cref="ProvisioningStatus.Detail"/>, the sentence printed beside the
-    /// word -- and both of its unfinished branches were given an explicit "wait
-    /// and call the same tool again" at the same time, because <c>downloading</c>
+    /// word -- and both of its unfinished branches say what a browser call does
+    /// meanwhile, because <c>downloading</c>
     /// implied a recovery that <c>provisioning</c> does not. <c>QUESTIONS.md</c>
     /// §9 records the decision.
     /// </para>
@@ -6235,7 +6563,11 @@ internal sealed class SessionManager : IAsyncDisposable
 /// <summary>What one authored tool produced.</summary>
 /// <param name="Text">What to tell the caller.</param>
 /// <param name="IsError">Whether this is a refusal and not an answer.</param>
-internal sealed record ToolOutcome(string Text, bool IsError);
+internal sealed record ToolOutcome(string Text, bool IsError)
+{
+    /// <summary>Told in the moment before the answer goes out: <see cref="Proxy.CallAnswer.GoesOut"/>.</summary>
+    public Action? GoesOut { get; init; }
+}
 
 /// <summary>
 /// An authored tool refusing what it was asked, with a recovery in its message.
@@ -6351,16 +6683,26 @@ internal static partial class SessionToolLog
     [LoggerMessage(EventId = 44, Level = LogLevel.Error, Message = "Session at {Directory} was locked but its browser runtime could not be started; the lock has been released.")]
     public static partial void CouldNotOpen(ILogger logger, string directory, Exception failure);
 
-    /// <summary>A browser-needing call was refused because the browser is not there yet.</summary>
+    /// <summary>A browser-needing call was refused because its browser could not be installed.</summary>
     /// <param name="logger">Where it goes.</param>
     /// <param name="tool">The tool that was called.</param>
     /// <param name="browser">The family.</param>
-    /// <param name="state">Where provisioning stands.</param>
     [LoggerMessage(
         EventId = 45,
         Level = LogLevel.Information,
-        Message = "'{Tool}' was refused because {Browser} provisioning is '{State}'. The session stays open and the same call succeeds once it lands.")]
-    public static partial void CallRefusedWhileProvisioning(ILogger logger, string tool, string browser, ProvisioningState state);
+        Message = "'{Tool}' was refused because {Browser} could not be installed. The session stays open.")]
+    public static partial void CallRefusedWithoutItsBrowser(ILogger logger, string tool, string browser);
+
+    /// <summary>A call waits for its browser's download, and goes on by itself after it.</summary>
+    /// <param name="logger">Where it goes.</param>
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="directory">The session directory.</param>
+    /// <param name="browser">The family.</param>
+    [LoggerMessage(
+        EventId = 57,
+        Level = LogLevel.Information,
+        Message = "'{Tool}' on the session at {Directory} waits until {Browser} is downloaded, and goes on by itself after that.")]
+    public static partial void WaitsForItsBrowser(ILogger logger, string tool, string directory, string browser);
 
     /// <summary>The provisioning state could not be read at all.</summary>
     /// <remarks>
@@ -6445,6 +6787,26 @@ internal static partial class SessionToolLog
         Level = LogLevel.Warning,
         Message = "The session at {Directory} is not destroyed yet: something kept its record open for the {Patience} the destroy waited. {CouldNotRemove} item(s) could not be removed, and the session stays in the index.")]
     public static partial void NotYetDestroyed(ILogger logger, string directory, TimeSpan patience, int couldNotRemove);
+
+    /// <summary>A call waits for this machine's browsers, and goes on by itself after that.</summary>
+    /// <param name="logger">The process log.</param>
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="why">What holds them.</param>
+    [LoggerMessage(
+        EventId = 58,
+        Level = LogLevel.Information,
+        Message = "'{Tool}' waits for this machine's browsers and goes on by itself after that: {Why}.")]
+    public static partial void WaitsForTheBrowsers(ILogger logger, string tool, string why);
+
+    /// <summary>A valid call was held back once, and its caller told how to go on.</summary>
+    /// <param name="logger">The process log.</param>
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="directory">The session it named.</param>
+    [LoggerMessage(
+        EventId = 59,
+        Level = LogLevel.Information,
+        Message = "'{Tool}' on {Directory} was held back once. The same call goes through when it comes again.")]
+    public static partial void CallHeldBack(ILogger logger, string tool, string directory);
 
     // Ids 49 and 50 were `ChildRelaunched` and `ChildNotRelaunched`, written by
     // the in-place relaunch a resume made from 2026-09-17 when it met a dead

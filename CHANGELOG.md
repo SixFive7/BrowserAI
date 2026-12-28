@@ -109,8 +109,10 @@ BrowserAI open.
   An app gives a call up after a time of its own, DeepSeek Harness after 60 seconds, and the agent
   then never heard how it ended. A call that is not done after 45 seconds now answers
   `still_running` with a value and goes on. The new tool `browserai_wait_for_result` returns its
-  result for that value, once, and for an hour after it is ready. Such a call is mostly a long script
-  or a browser that is being installed again. No time limit has to be set in any app.
+  result for that value, once, and for an hour after it is ready. Such a call is mostly a long script,
+  the first use of a browser that is still being downloaded or a browser that is being installed
+  again. An agent that sends the same call again after that answer gets the first one's result, and
+  nothing runs twice. No time limit has to be set in any app.
 
   An agent also hears within 50 seconds that BrowserAI is not running or does not answer, and
   whether its call was run. That took two and a half minutes.
@@ -206,7 +208,14 @@ BrowserAI open.
   Such a folder becomes the session, and `browserai_destroy`, which an agent calls when its work is
   done, deletes it with everything in it, your own files too. Now `browserai_init` answers with how
   many files and folders are there and what the destroy will take, and opens the session only if the
-  agent sends the same call again.
+  agent sends the same call again. A folder that BrowserAI may not look into is refused, with what
+  Windows said.
+
+- 🔧 **A call that needs a browser that is still being downloaded waits for it and then runs.**
+  It failed until now, and the agent was asked to make it again once the browser was there. A
+  download that takes longer than 45 seconds is answered with `still_running` and with how far it
+  is. A session that is opened while a browser is being installed again waits in the same way, and a
+  reinstall waits for a download that is running.
 
 - 🔧 **A page in a Chromium session may now replace what is on your clipboard, and do six things more.**
   An AI that presses a Copy button is the case it is for. The six are keeping the screen on, reading

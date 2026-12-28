@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Proxy;
+using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -1270,8 +1271,8 @@ internal sealed partial class ErrorCatalogueTests
 
     /// <summary>
     /// The four rows of a session that is to act as a phone or a tablet, the maintainer's 241 a:
-    /// a name Playwright has none of, a device beside a viewport, a resume before the browser that
-    /// has to keep the session's tabs is there, and one whose browser does not keep them.
+    /// a name Playwright has none of, a device beside a viewport, a resume when the browser that
+    /// has to keep the session's tabs cannot be installed, and one whose browser does not keep them.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -1354,23 +1355,28 @@ internal sealed partial class ErrorCatalogueTests
 
         foreach (var named in new[] { directory, location.FullPath })
         {
-            var asked = resume("Pixel 7");
+            JsonObject asked()
+            {
+                var arguments = resume("Pixel 7");
 
-            asked["directory"] = named;
+                arguments["directory"] = named;
+                return arguments;
+            }
 
-            var waits = TextOf(await CallAsync(rig, SessionToolSurface.Resume, asked));
-            var row = SessionErrors.DeviceWaitsForTheBrowser(SessionPath.For(named).FullPath, "|").Split('|');
+            // The one whose last run this BrowserAI knows is told once what the call changes.
+            if (named == directory)
+            {
+                await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, asked()))).Contains("this call asks for 'Pixel 7'");
+            }
 
-            await Assert.That(waits).StartsWith(row[0]);
-            await Assert.That(waits).EndsWith(row[1].TrimStart('.'));
+            Match(
+                TextOf(await CallAsync(rig, SessionToolSurface.Resume, asked())),
+                nameof(SessionErrors.DeviceNeedsTheBrowser),
+                SessionErrors.DeviceNeedsTheBrowser(SessionPath.For(named).FullPath, "the suite's installer would not start"));
         }
 
-        Record(nameof(SessionErrors.DeviceWaitsForTheBrowser));
-
-        // Refused before the setting is held back, so the call it asks for is held back once.
+        // Not held back again: what its caller was told of has not gone through yet.
         installed = true;
-
-        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, resume("Pixel 7")))).Contains("'Pixel 7'");
 
         var lost = await CallAsync(rig, SessionToolSurface.Resume, resume("Pixel 7"));
 
@@ -1527,6 +1533,23 @@ internal sealed partial class ErrorCatalogueTests
             TextOf(answer),
             nameof(SessionErrors.FolderWithFilesHeldBack),
             SessionErrors.FolderWithFilesHeldBack(directory, new FolderContents(Files: 1, Folders: 0, More: false), longerIdle: null));
+
+        // And his 260.13: the same folder when this account may not see what is in it.
+        using (DirectoryDenial.Apply(directory, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            Match(
+                TextOf(await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+                {
+                    ["directory"] = directory,
+                    ["purpose"] = "an init in a folder that cannot be listed",
+                    [RunSettingNames.Headed] = false,
+                    [RunSettingNames.Transcript] = false,
+                    [RunSettingNames.CaptureNetwork] = false,
+                    [IdleSetting.ParameterName] = 10,
+                })),
+                nameof(SessionErrors.FolderCannotBeRead),
+                SessionErrors.FolderCannotBeRead(directory, (await FolderContents.OfAsync(SessionPath.For(directory))).CannotBeListed!));
+        }
     }
 
     /// <summary>
@@ -2025,16 +2048,18 @@ internal sealed partial class ErrorCatalogueTests
         // Corrected 2026-08-18 (previously `FakeInstaller.Succeeding(..., 30 s)`).
         // Thirty seconds was an assumption that this test finishes inside thirty
         // seconds; at unbounded suite parallelism that is not safe, and a run
-        // slow enough to break it would see the install LAND and the row-6
-        // refusal below become a success -- a red build caused by a busy machine
-        // and reported as the product emitting the wrong error. Never released,
-        // so "still downloading" is a fact about state and not about time.
+        // slow enough to break it would see the install LAND and the call below
+        // run -- a red build caused by a busy machine and reported as the product
+        // emitting the wrong row. Never released, so "still downloading" is a fact
+        // about state and not about time.
+        var clock = new ManualClock();
         var stillDownloading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
             installer: (_, root) => FakeInstaller.SucceedingWhenReleased(
                 Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName),
-                stillDownloading.Task));
+                stillDownloading.Task),
+            clock: clock);
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
         var directory = Path.Combine(sessions.Root, "still-downloading");
@@ -2051,15 +2076,25 @@ internal sealed partial class ErrorCatalogueTests
 
         // Row 6. The condition is real -- this rig's browsers root is empty and
         // its installer cannot finish until this test releases it, which it never
-        // does -- and the call is answered, not held.
-        var refused = await CallAsync(rig, "browser_navigate", new JsonObject
+        // does -- and since 2026-12-28 the call waits, and its caller reads the row
+        // beside `still_running` once the clock has moved past the bound.
+        var asked = await rig.Client.BeginAsync("tools/call", new JsonObject
         {
-            ["url"] = "data:text/html,x",
-            [SessionToolSurface.SessionParameter] = directory,
-            [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+            ["name"] = "browser_navigate",
+            ["arguments"] = new JsonObject
+            {
+                ["url"] = "data:text/html,x",
+                [SessionToolSurface.SessionParameter] = directory,
+                [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+            },
         });
 
-        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await BackgroundServerRig.WaitUntilAsync(
+            () => rig.Logs.Records.Any(record => record.Message.Contains(" waits until ", StringComparison.Ordinal)),
+            "the call never waited for the browser");
+        clock.Advance(RelayConstants.AnswerWithin);
+
+        var still = JsonNode.Parse(TextOf((await rig.Client.AwaitAsync(asked, "tools/call")).Result!))!;
 
         // ⚠️ Matched on the row's INVARIANT HALF since 2026-08-19, and the
         // variable half is asserted separately. The row became a progress report,
@@ -2068,29 +2103,22 @@ internal sealed partial class ErrorCatalogueTests
         // measurement of the machine, not of the product. What is recomposed is
         // everything the row says regardless of progress; what is checked
         // separately is that a progress clause was rendered at all.
-        var text = TextOf(refused);
+        var text = (string)still["waitingFor"]!;
+        var coming = new ProvisioningStatus(SessionManager.DefaultBrowser, ProvisioningState.Provisioning, sessions.Environment.Paths.BrowsersDirectory, string.Empty);
 
         Match(
             text,
-            nameof(SessionErrors.ProvisioningInProgress),
-            SessionErrors.ProvisioningInProgress(
-                "browser_navigate",
-                SessionManager.DefaultBrowser,
-                Path.Combine(sessions.Environment.Paths.BrowsersDirectory, RigSessionEnvironment.ChromiumDirectoryName),
-                BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser))
-                .Split("Nothing has been sampled yet")[0]);
+            nameof(SessionErrors.WaitsForTheDownload),
+            SessionErrors.WaitsForTheDownload("browser_navigate", coming).Split("Nothing has been sampled yet")[0]);
 
         // ⚠️ Added 2026-12-28 (previously "this is the first use of {browser} on this
         // machine"): every install meets this row again after an update that brings a newer
         // browser, and the unpacking may take up to an hour on a busy disk.
         await Assert.That(text).DoesNotContain("first use");
 
-        var unpacking = SessionErrors.ProvisioningInProgress(
+        var unpacking = SessionErrors.WaitsForTheDownload(
             "browser_navigate",
-            SessionManager.DefaultBrowser,
-            sessions.Environment.Paths.BrowsersDirectory,
-            BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser),
-            new ProvisioningProgress(Written: 400_000_000, DownloadBytes: 331_000_000, Elapsed: TimeSpan.FromMinutes(2), Extracting: true));
+            coming with { Progress = new ProvisioningProgress(Written: 400_000_000, DownloadBytes: 331_000_000, Elapsed: TimeSpan.FromMinutes(2), Extracting: true) });
 
         await Assert.That(unpacking).Contains("the download has landed and is being unpacked");
         await Assert.That(unpacking).Contains("can take much longer on a slow disk or while other programs use it");
@@ -2102,6 +2130,103 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That(text.Contains("Progress:", StringComparison.Ordinal) || text.Contains("Nothing has been sampled yet", StringComparison.Ordinal))
             .IsTrue()
             .Because(text);
+
+        // And what a call is told when the session it waits in goes. A call of its own, because
+        // the destroy forgets the results of the one above.
+        var second = await rig.Client.BeginAsync("tools/call", new JsonObject
+        {
+            ["name"] = "browser_navigate",
+            ["arguments"] = new JsonObject
+            {
+                ["url"] = "data:text/html,y",
+                [SessionToolSurface.SessionParameter] = directory,
+                [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+            },
+        });
+
+        await BackgroundServerRig.WaitUntilAsync(
+            () => rig.Logs.Records.Count(record => record.Message.Contains(" waits until ", StringComparison.Ordinal)) is 2,
+            "the second call never waited for the browser");
+
+        var destroy = await rig.Client.BeginAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Destroy,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = directory,
+                [SessionToolSurface.WhyParameter] = "the suite destroying a session whose call waits",
+            },
+        });
+        var answers = (await rig.Client.AwaitManyAsync([second, destroy])).ToDictionary(static answer => answer.Id, static answer => answer.Envelope["result"]!.AsObject());
+
+        await Assert.That((bool?)answers[destroy]["isError"]).IsNotEqualTo(true).Because(TextOf(answers[destroy]));
+
+        Match(
+            TextOf(answers[second]),
+            nameof(SessionErrors.SessionWentWhileTheCallWaited),
+            SessionErrors.SessionWentWhileTheCallWaited("browser_navigate", SessionPath.For(directory).FullPath, destroyed: true));
+    }
+
+    /// <summary>
+    /// A resume that waits for the browser that has to keep its tabs, and whose client goes: its
+    /// result is what another client that has the value reads.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheClientThatWentRowIsEmittedByAResumeThatWaitedForItsBrowser()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            opensDefaultSession: false,
+            clock: clock,
+            provisioningProbe: static browser => new ProvisioningStatus(browser, ProvisioningState.Provisioning, string.Empty, "the suite's download that never ends"));
+        await using var host = await SessionHostRig.StartAsync(sessions);
+
+        // A session known from its record alone, whose browser has run by the folder it makes.
+        var location = SessionPath.For(Path.Combine(sessions.Root, "its-client-goes"));
+
+        _ = Directory.CreateDirectory(Path.Combine(location.FullPath, SessionLayout.ProfileFolderName, "Default"));
+
+        await using (var made = (await SessionLock.TryAcquireAsync(
+            location,
+            new SessionLockRequest { Browser = "chromium", Purpose = "a session the suite makes a phone" },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!)
+        {
+            await Assert.That(made).IsNotNull();
+        }
+
+        var leaving = await host.ConnectAsync("the client that goes");
+        var next = await host.ConnectAsync("the next client");
+
+        var asked = await leaving.Client.BeginAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Resume,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = location.FullPath,
+                [SessionToolSurface.WhyParameter] = "the suite resuming it as a phone",
+                [RunSettingNames.Device] = "Pixel 7",
+                [RunSettingNames.Headed] = false,
+                [RunSettingNames.Transcript] = false,
+                [RunSettingNames.CaptureNetwork] = false,
+                [IdleSetting.ParameterName] = 10,
+            },
+        });
+
+        await BackgroundServerRig.WaitUntilAsync(
+            () => host.Logs.Records.Any(record => record.Message.Contains(" waits until ", StringComparison.Ordinal)),
+            "the resume never waited for the browser");
+        clock.Advance(RelayConstants.AnswerWithin);
+
+        var still = JsonNode.Parse(TextOf((await leaving.Client.AwaitAsync(asked, "tools/call")).Result!))!;
+
+        await leaving.EndAsync();
+
+        Match(
+            HostConnection.TextOf(await next.CallAsync(SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = (string)still[SessionToolSurface.CallParameter]! })),
+            nameof(SessionErrors.TheClientWentWhileTheCallWaited),
+            SessionErrors.TheClientWentWhileTheCallWaited(SessionToolSurface.Resume));
     }
 
     /// <summary>
@@ -2117,7 +2242,9 @@ internal sealed partial class ErrorCatalogueTests
     [Test]
     public async Task TheMaintenanceRowIsEmittedByAnInitThatMeetsARunningReinstall()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        var clock = new ManualClock();
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, clock: clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var root = sessions.Environment.Paths.BrowsersDirectory;
@@ -2126,34 +2253,35 @@ internal sealed partial class ErrorCatalogueTests
 
         await Assert.That(claim).IsNotNull();
 
-        var refused = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        // Since 2026-12-28 the init waits, and its caller reads the row beside
+        // `still_running` once the clock has moved past the bound.
+        var asked = await rig.Client.BeginAsync("tools/call", new JsonObject
         {
-            ["directory"] = Path.Combine(sessions.Root, "refused-while-the-browsers-are-replaced"),
-            ["purpose"] = "a session that must not start during a reinstall",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = Path.Combine(sessions.Root, "waits-while-the-browsers-are-replaced"),
+                ["purpose"] = "a session that must not start during a reinstall",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            },
         });
 
-        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await BackgroundServerRig.WaitUntilAsync(
+            () => rig.Logs.Records.Any(record => record.Message.Contains(" waits for this machine's browsers ", StringComparison.Ordinal)),
+            "the init never waited for the reinstall");
+        clock.Advance(RelayConstants.AnswerWithin);
 
-        // ⚠️ Compared against the part of the row that does not move. Since
-        // 2026-08-20 the refusal carries a progress clause -- how long the
-        // reinstall has been running and what is staged -- and the elapsed
-        // figure advances between the call and this line, so a whole-string
-        // comparison would be asserting that two clocks agree. The clause itself
-        // is asserted in ReinstallBrowserTests, where the reinstall is the thing
-        // under test and not the catalogue.
-        var reference = SessionErrors.BrowsersAreBeingReinstalled(
-            SessionToolSurface.Init,
-            root,
-            await MaintenanceLock.DescribeAsync(root));
+        var still = JsonNode.Parse(TextOf((await rig.Client.AwaitAsync(asked, "tools/call")).Result!))!;
 
+        // The part of the row that does not move: how far the reinstall is stands after
+        // it, and ReinstallBrowserTests holds that.
         Match(
-            TextOf(refused),
-            nameof(SessionErrors.BrowsersAreBeingReinstalled),
-            reference[..reference.IndexOf("There is no claim file", StringComparison.Ordinal)]);
+            (string)still["waitingFor"]!,
+            nameof(SessionErrors.WaitsForTheBrowsers),
+            SessionErrors.WaitsForTheBrowsers(SessionToolSurface.Init, BrowsersHeldBy.AReinstall));
     }
 
     /// <summary>
@@ -2163,7 +2291,7 @@ internal sealed partial class ErrorCatalogueTests
     /// <remarks>
     /// <para>
     /// <b>Two recoveries, so two rows.</b> A sharing violation on this open is a
-    /// holder and is waited out; anything else is a failure to reach the file,
+    /// holder and is waited out (by the call itself, since 2026-12-28); anything else is a failure to reach the file,
     /// and waiting will never clear it. Until 2026-08-24 both wore the reinstall's
     /// sentence, so an ACL denial told the caller to wait minutes for a download
     /// that was not running.
@@ -2224,7 +2352,7 @@ internal sealed partial class ErrorCatalogueTests
         }
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(TextOf(refused)).DoesNotContain("is replacing the browsers");
+        await Assert.That(TextOf(refused)).DoesNotContain("another call's reinstall");
         await Assert.That(TextOf(refused)).Contains("was not a sharing violation");
 
         // Compared against the part of the row that does not move: the clause
@@ -2836,6 +2964,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(ARefusalEchoesNoControlCharacterAndNamesNoCSharpParameter))]
     [DependsOn(nameof(ADirectoryWithNoRoomLeftForItsOutputFolderIsRefusedAtTheDoorRatherThanAtLaunch))]
     [DependsOn(nameof(TheDeviceRowsAreEmittedByCallsThatNameOne))]
+    [DependsOn(nameof(TheClientThatWentRowIsEmittedByAResumeThatWaitedForItsBrowser))]
     [DependsOn(nameof(TheOtherProfileRowIsEmittedByAChromiumThatNamesAnotherFolder))]
     [DependsOn(nameof(TheUnusableProfileRowIsEmittedByAResumeWhoseProfileFolderRefusesTheAccount))]
     public async Task EveryRowInTheCatalogueWasTriggeredBySomethingAbove()
@@ -2899,6 +3028,8 @@ internal sealed partial class ErrorCatalogueTests
         // Written as one row on purpose: three would be three sentences to keep
         // in step about one state, and the census would then require three
         // provocations of the same condition to prove the same thing.
+        // *Renamed 2026-12-28 to `WaitsForTheBrowsers`, his 267: the three wait now, and the
+        // row stands beside `still_running`.*
         //
         // ⚠️ **Corrected 2026-08-20 to 26 (previously 25).** `WhyMissing`
         // arrived with the required `why` on every session-scoped call. It is
@@ -3131,7 +3262,16 @@ internal sealed partial class ErrorCatalogueTests
         // ⚠️ **And to 53 the same day**, with the repairs before 2.1.0. `ProfileCannotBeUsed` and
         // `BrowserRunsOnAnotherProfile` arrived: a profile folder no browser can use, and a
         // Chromium a Windows policy moved to a folder of its own.
-        await Assert.That(rows.Count).IsEqualTo(53);
+        //
+        // ⚠️ **And to 56 the same day**, his 260.12, 260.13, 260.15 and 260.16. A browser call and
+        // a resume wait for a browser that is being downloaded: `ProvisioningInProgress` became
+        // `WaitsForTheDownload`, which stands beside `still_running`, `DeviceWaitsForTheBrowser`
+        // became `DeviceNeedsTheBrowser`, for a browser that cannot be installed, and
+        // `SessionWentWhileTheCallWaited` and `TheClientWentWhileTheCallWaited` arrived.
+        // `FolderCannotBeRead` arrived for an init in a folder this account may not look into.
+        // His 267 of the same day renamed `BrowsersAreBeingReinstalled` to `WaitsForTheBrowsers`,
+        // because what met it waits, and moved no count.
+        await Assert.That(rows.Count).IsEqualTo(56);
     }
 
     /// <summary>

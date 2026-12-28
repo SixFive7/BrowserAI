@@ -46,19 +46,19 @@ internal static class VisibleWindowReminder
     /// </remarks>
     public const string Text = "Window visible. Resume with headed: false unless the user must act in it or asked to keep it.";
 
-    private static readonly byte[] Block = Encoding.UTF8.GetBytes($$"""{"type":"text","text":"{{JsonEncodedText.Encode(Text)}}"}""");
-
-    /// <summary>A child's <c>result</c> with the line behind its content.</summary>
+    /// <summary>A child's <c>result</c> with a line of BrowserAI's behind its content.</summary>
     /// <param name="result">The child's bytes, which are not changed.</param>
+    /// <param name="line">The line: this reminder, or that the result is of a call made before (<see cref="CallAnswer.OfTheCallBefore"/>, since 2026-12-28).</param>
     /// <returns>New bytes, or <see langword="null"/> when there is no <c>content</c> array to put the line in.</returns>
-    public static byte[]? After(byte[] result)
+    public static byte[]? After(byte[] result, string line = Text)
     {
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(line);
 
         try
         {
             return ClosingBracket(result) is { } at
-                ? [.. result.AsSpan(0, at.Position), .. at.Empty ? default : ","u8, .. Block, .. result.AsSpan(at.Position)]
+                ? [.. result.AsSpan(0, at.Position), .. at.Empty ? default : ","u8, .. Encoding.UTF8.GetBytes($$"""{"type":"text","text":"{{JsonEncodedText.Encode(line)}}"}"""), .. result.AsSpan(at.Position)]
                 : null;
         }
         catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
@@ -67,15 +67,17 @@ internal static class VisibleWindowReminder
         }
     }
 
-    /// <summary>Puts the line behind the content of an answer BrowserAI wrote itself.</summary>
+    /// <summary>Puts a line behind the content of an answer BrowserAI wrote itself.</summary>
     /// <param name="result">The answer.</param>
-    public static void AddTo(JsonObject result)
+    /// <param name="line">The line, as for <see cref="After"/>.</param>
+    public static void AddTo(JsonObject result, string line = Text)
     {
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(line);
 
         if (result["content"] is JsonArray content)
         {
-            content.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = Text });
+            content.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = line });
         }
     }
 

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 
@@ -99,9 +98,16 @@ internal enum ResumeFinds
 /// last call with an instant ok, or request a new parameter set with a similar single
 /// refuse message again."</i> The resolutions of the same day settle the rest: every
 /// per-run setting is compared, an optional one a call leaves out counts as its
-/// default and the text says so, "the same changed set" is the call held back just
-/// before on the same connection for the same session, and an idle time longer than
-/// its mode's default is held back with a strong warning that updates wait.
+/// default and the text says so, "the same changed set" is one held back before on the
+/// same connection for the same session, and an idle time longer than its mode's default
+/// is held back with a strong warning that updates wait. <i>Corrected 2026-12-28
+/// (previously "is the call held back just before"), with <see cref="HeldBackCalls"/>.</i>
+/// </para>
+/// <para>
+/// ⚠️ <b>The form is shared with OutlookAI since 2026-12-28</b>, the maintainer's 267: how a
+/// hold-back opens, what it says in which order and the sentence it ends with
+/// (<see cref="SendItAgain"/>) are point 5 of the contract, which stands whole in
+/// <c>DECISIONS.md</c>. Not a word of it changes in one of the two alone.
 /// </para>
 /// <para>
 /// <b>What the text has to make plain is that nothing is wrong</b>, his words of
@@ -154,6 +160,14 @@ internal static class SettingsHoldBack
     /// sent again goes through.
     /// </remarks>
     public const string HeldBackOnce = "Held back once, and the call is valid:";
+
+    /// <summary>The sentence every hold-back ends with, but for the one that asks for something to be read first.</summary>
+    /// <remarks>
+    /// <b>Point 5 of the contract with OutlookAI, 2026-12-28.</b> <i>Previously each hold-back
+    /// had an end of its own</i>: "If you meant this folder, ...", or the safe other call behind
+    /// this sentence.
+    /// </remarks>
+    public const string SendItAgain = "If you meant it, send exactly the same call again and it will go through.";
 
     /// <summary>Every setting the call asks for that differs from the last run's, in the order they are listed.</summary>
     /// <param name="lastRun">What the session's last run used.</param>
@@ -329,110 +343,110 @@ internal static class SettingsHoldBack
 }
 
 /// <summary>
-/// The calls held back on one connection, one per tool and session: the call that,
-/// sent again unchanged, goes through.
+/// A call that is held back: what makes a call sent later the same one.
+/// </summary>
+/// <remarks>
+/// <b>Point 8 of the contract with OutlookAI, 2026-12-28</b>: the tool and the arguments that
+/// decide what it does, and what it acts on when that can change in between. The words that say
+/// why a call is made are no part of it, and neither is an <c>init</c>'s purpose.
+/// </remarks>
+/// <param name="Tool">The tool, <c>browserai_init</c> or <c>browserai_resume</c>.</param>
+/// <param name="Session">The session's key.</param>
+/// <param name="Browser">The browser an <c>init</c> asks for; a resume cannot choose one.</param>
+/// <param name="Asked">The settings the call asks for.</param>
+/// <param name="ActsOn">
+/// What its caller was told of the thing it acts on: what an <c>init</c>'s folder holds, or the
+/// settings of the last run that a resume would change. Another folder's worth of files, or
+/// another last run, is another call.
+/// </param>
+internal sealed record HeldBackCall(string Tool, string Session, string? Browser, SessionRunSettings Asked, string ActsOn)
+{
+    /// <summary>A resume that changes settings.</summary>
+    /// <param name="session">The session's key.</param>
+    /// <param name="asked">The settings the call asks for.</param>
+    /// <param name="differences">What it would change; none for a session whose last run is not known.</param>
+    /// <returns>The call.</returns>
+    public static HeldBackCall OfAResume(string session, SessionRunSettings asked, IReadOnlyList<SettingDifference> differences) =>
+        new(SessionToolSurface.Resume, session, Browser: null, asked, string.Join('\n', differences.Select(static difference => $"{difference.Name} {difference.LastRun}")));
+
+    /// <summary>An <c>init</c> in a folder that holds something, or with a longer idle time than the default.</summary>
+    /// <param name="session">The session's key.</param>
+    /// <param name="browser">The browser the call asks for.</param>
+    /// <param name="asked">The settings the call asks for.</param>
+    /// <param name="holds">What the folder holds.</param>
+    /// <returns>The call.</returns>
+    public static HeldBackCall OfAnInit(string session, string browser, SessionRunSettings asked, FolderContents holds)
+    {
+        ArgumentNullException.ThrowIfNull(holds);
+
+        return new(SessionToolSurface.Init, session, browser, asked, holds.IsEmpty ? string.Empty : holds.Describe());
+    }
+}
+
+/// <summary>
+/// The calls held back on one connection: each of them, sent again unchanged, goes through.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>RESOLUTIONS 5 of 2026-10-08</b>: "the same changed set as the last call" is the
-/// call held back just before on the same connection, for the same session, and any
-/// other connection meets its own hold-back. So the memory belongs to the connection
-/// and ends with it.
+/// <b>Points 6 and 7 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28. The
+/// memory belongs to the connection and ends with it, as RESOLUTIONS 5 of 2026-10-08 has it, and
+/// it has no time limit. Every call that was held back is remembered, and another call in between
+/// resets nothing. ⚠️ <i>Corrected that day (previously "One call per tool and session, the
+/// newest": a call held back replaced the one held before it, and one that went through with no
+/// change cleared it).</i>
 /// </para>
 /// <para>
-/// <b>One call per tool and session, the newest</b>: a call held back replaces the one
-/// held before it, so a new set is held once again (F2 d's third way on), and a call
-/// that goes through clears it, so a change made, undone and asked for again is a
-/// choice made again.
+/// <b>A repeat counts only when it came in after the answer had gone out</b>, so two equal calls
+/// sent side by side are both held back: neither caller had read anything when it sent the
+/// second. <i>Previously the second went through.</i>
+/// </para>
+/// <para>
+/// <b>And a hold-back is used up when the call has gone through</b>, not when it was repeated: a
+/// repeat that fails for another reason, or waits first, is not held back again. A change made,
+/// undone and asked for again is therefore a choice made again.
 /// </para>
 /// </remarks>
 internal sealed class HeldBackCalls
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, SessionRunSettings> _held = [with(StringComparer.Ordinal)];
-    private readonly HashSet<string> _foldersToldOf = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<HeldBackCall, long> _told = [];
 
-    /// <summary>
-    /// Whether this call is the one held back just before for the same tool and
-    /// session. When it is, it goes through and is forgotten; when it is not, it is the
-    /// one held back now.
-    /// </summary>
-    /// <param name="tool">The tool, <c>browserai_init</c> or <c>browserai_resume</c>.</param>
-    /// <param name="session">The session's key.</param>
-    /// <param name="asked">What the call asks for.</param>
-    /// <returns>Whether it goes through.</returns>
-    public bool GoesThrough(string tool, string session, SessionRunSettings asked)
-    {
-        ArgumentNullException.ThrowIfNull(asked);
-
-        var key = Key(tool, session);
-
-        lock (_gate)
-        {
-            if (_held.TryGetValue(key, out var held) && held == asked)
-            {
-                _ = _held.Remove(key);
-                return true;
-            }
-
-            _held[key] = asked;
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Whether an <c>init</c> is held back for what its folder holds, which it is until this
-    /// connection has been told of that folder once.
-    /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's 258 a.</b> Kept by the folder and not by the call's settings: what
-    /// the caller was told is what the folder holds, and another idle time does not change
-    /// that. <see cref="ForgetTheFolder"/> ends it, at the call that goes through.
-    /// </remarks>
-    /// <param name="folder">The folder's session key.</param>
-    /// <param name="alsoHeld">
-    /// The call's settings when the answer says of its idle time as well that updates wait,
-    /// so the same call sent again goes through for both, or <see langword="null"/>.
-    /// </param>
-    /// <returns>Whether the call is held back.</returns>
-    public bool HoldsTheFolder(string folder, SessionRunSettings? alsoHeld)
+    /// <summary>Whether this connection was told that a call is held back before the call came.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="came">When it came, from <see cref="Proxy.CallerConnection.NextMoment"/>.</param>
+    /// <returns>Whether it is a repeat, which goes through.</returns>
+    public bool WasTold(HeldBackCall call, long came)
     {
         lock (_gate)
         {
-            if (!_foldersToldOf.Add(folder))
-            {
-                return false;
-            }
-
-            if (alsoHeld is not null)
-            {
-                _held[Key(SessionToolSurface.Init, folder)] = alsoHeld;
-            }
-
-            return true;
+            return _told.TryGetValue(call, out var told) && told < came;
         }
     }
 
-    /// <summary>Forgets that this connection was told what a folder holds, because an <c>init</c> of it goes through.</summary>
-    /// <param name="folder">The folder's session key.</param>
-    public void ForgetTheFolder(string folder)
+    /// <summary>The answer that holds a call back goes out now.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="moment">Now, from <see cref="Proxy.CallerConnection.NextMoment"/>.</param>
+    public void Tell(HeldBackCall call, long moment)
     {
         lock (_gate)
         {
-            _ = _foldersToldOf.Remove(folder);
+            // The first answer counts: one to an equal call sent beside it says nothing new.
+            _ = _told.TryAdd(call, moment);
         }
     }
 
-    /// <summary>Forgets what was held back for a tool and session, because a call went through without it.</summary>
-    /// <param name="tool">The tool.</param>
-    /// <param name="session">The session's key.</param>
-    public void Forget(string tool, string session)
+    /// <summary>A call that was held back has gone through, so the same call later is a new choice.</summary>
+    /// <param name="call">The call, or <see langword="null"/> for one that never was.</param>
+    public void WentThrough(HeldBackCall? call)
     {
+        if (call is null)
+        {
+            return;
+        }
+
         lock (_gate)
         {
-            _ = _held.Remove(Key(tool, session));
+            _ = _told.Remove(call);
         }
     }
-
-    private static string Key(string tool, string session) => string.Create(CultureInfo.InvariantCulture, $"{tool}\n{session}");
 }

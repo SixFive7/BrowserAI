@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -43,8 +44,9 @@ internal sealed class FolderHoldBackTests
         await Assert.That((bool?)held["isError"]).IsTrue();
         await Assert.That(TextOf(held)).IsEqualTo(
             $"Held back once, and the call is valid: '{directory}' already holds 2 files and 1 folder, and BrowserAI holds that back so that it is a choice and not an accident.\n"
-            + "A session is its whole folder, so browserai_destroy deletes what is in it now as well. A new folder keeps the two apart.\n"
-            + "If you meant this folder, send exactly the same call again and it will go through.");
+            + "A session is its whole folder, so browserai_destroy deletes what is in it now as well.\n"
+            + "A new folder keeps the two apart.\n"
+            + "If you meant it, send exactly the same call again and it will go through.");
 
         await Assert.That(EntriesOf(directory)).IsEqualTo(before)
             .Because("a call that was held back changed something in the folder");
@@ -132,7 +134,12 @@ internal sealed class FolderHoldBackTests
     /// A call held back for its idle time as well is answered once for both, so what the
     /// answer says of the same call sent again is true.
     /// </summary>
-    /// <remarks>Planted red by leaving the idle time out of the first answer and of its memory.</remarks>
+    /// <remarks>
+    /// Planted red by leaving the idle time out of the first answer and of its memory. The
+    /// second half is of 2026-12-28, the contract with OutlookAI (<i>previously the idle time
+    /// that was asked for later had an answer of its own, which did not say the folder
+    /// again</i>): every reason that applies stands in the one answer.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALongerIdleTimeIsSaidInTheSameAnswerAndTheSameCallThenGoesThrough()
@@ -151,8 +158,7 @@ internal sealed class FolderHoldBackTests
 
         await Assert.That((bool?)through["isError"]).IsNotEqualTo(true).Because(TextOf(through));
 
-        // An idle time that is asked for only after the folder was said has an answer of its
-        // own, which does not say the folder again.
+        // With another idle time it is another call, which has not been said yet.
         var later = await FolderWithFilesAsync(sessions, "one-after-the-other");
 
         await Assert.That(TextOf(await CallAsync(rig, InitArguments(later)))).DoesNotContain("idle time");
@@ -160,11 +166,150 @@ internal sealed class FolderHoldBackTests
         var heldForTheIdleTime = await CallAsync(rig, InitArguments(later, idle: IdleSetting.NeverWord));
 
         await Assert.That((bool?)heldForTheIdleTime["isError"]).IsTrue();
-        await Assert.That(TextOf(heldForTheIdleTime)).DoesNotContain("already holds");
+        await Assert.That(TextOf(heldForTheIdleTime)).Contains(" already holds 2 files and 1 folder, ");
+        await Assert.That(TextOf(heldForTheIdleTime)).Contains("It also sets a longer idle time than the default.");
 
         var throughAsWell = await CallAsync(rig, InitArguments(later, idle: IdleSetting.NeverWord));
 
         await Assert.That((bool?)throughAsWell["isError"]).IsNotEqualTo(true).Because(TextOf(throughAsWell));
+    }
+
+    /// <summary>
+    /// A repeat that fails for another reason is not held back again: the hold-back is used up
+    /// when the call has gone through, and not when it was repeated.
+    /// </summary>
+    /// <remarks>
+    /// <b>Point 7 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.
+    /// <i>Previously a repeat forgot the folder before it was made</i>, so its caller was told of
+    /// the folder a second time.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARepeatThatFailsForAnotherReasonIsNotHeldBackAgain()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        // A file where the session needs a folder, so the init is refused by Windows.
+        var directory = Path.Combine(sessions.Root, "in-the-way");
+        var inTheWay = Path.Combine(directory, SessionLayout.ProfileFolderName);
+
+        _ = Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(inTheWay, "a person's");
+
+        await Assert.That(TextOf(await CallAsync(rig, InitArguments(directory)))).StartsWith(SettingsHoldBack.HeldBackOnce);
+
+        var failed = await CallAsync(rig, InitArguments(directory));
+
+        await Assert.That((bool?)failed["isError"]).IsTrue();
+        await Assert.That(TextOf(failed)).StartsWith($"'{directory}' could not be created (");
+
+        // Still one file, under another name.
+        File.Move(inTheWay, Path.Combine(directory, "letter.txt"));
+
+        var through = await CallAsync(rig, InitArguments(directory));
+
+        await Assert.That((bool?)through["isError"]).IsNotEqualTo(true).Because(TextOf(through));
+    }
+
+    /// <summary>
+    /// What the folder holds is a part of the call that was held back: with one file more its
+    /// caller has not been told what a destroy would take.
+    /// </summary>
+    /// <remarks><b>Point 8 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.</remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARepeatInAFolderThatHoldsMoreByThenIsHeldBackForWhatItHoldsNow()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await FolderWithFilesAsync(sessions, "still-growing");
+
+        await Assert.That(TextOf(await CallAsync(rig, InitArguments(directory)))).Contains(" already holds 2 files and 1 folder, ");
+        await File.WriteAllTextAsync(Path.Combine(directory, "one more.txt"), "a person's");
+
+        var held = await CallAsync(rig, InitArguments(directory));
+
+        await Assert.That((bool?)held["isError"]).IsTrue();
+        await Assert.That(TextOf(held)).Contains(" already holds 3 files and 1 folder, ");
+
+        var through = await CallAsync(rig, InitArguments(directory));
+
+        await Assert.That((bool?)through["isError"]).IsNotEqualTo(true).Because(TextOf(through));
+    }
+
+    /// <summary>
+    /// A folder that is there and whose contents this account may not see is refused, with what
+    /// Windows said, every time and with nothing made; and once it can be seen it is held back
+    /// for what it holds.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's 260.13, 2026-12-28</b>, in his words verbatim: <i>"should we not tell
+    /// the agent that we cannot read it by returning an error?"</i> <i>Previously such a folder
+    /// was read as an empty one and the session was made in it.</i>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnInitInAFolderThatCannotBeListedIsRefusedEveryTime()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await FolderWithFilesAsync(sessions, "not-to-be-seen");
+
+        using (DirectoryDenial.Apply(directory, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            var seen = await FolderContents.OfAsync(SessionPath.For(directory));
+
+            await Assert.That(seen.CannotBeListed).IsNotNull();
+            await Assert.That(seen.IsEmpty).IsFalse();
+
+            for (var time = 1; time <= 2; time++)
+            {
+                var refused = await CallAsync(rig, InitArguments(directory));
+
+                await Assert.That((bool?)refused["isError"]).IsTrue();
+                await Assert.That(TextOf(refused)).IsEqualTo(
+                    $"No session was made in '{directory}': that folder is there, and BrowserAI cannot see what is in it. Windows said: {seen.CannotBeListed} "
+                    + "A session is its whole folder, so browserai_destroy would delete what is in it now as well, and BrowserAI cannot tell you what that is. "
+                    + "Nothing was created and nothing was changed. Name another folder, or ask the person to give this Windows account access to this one.");
+            }
+        }
+
+        await Assert.That(Directory.EnumerateFileSystemEntries(directory).Count()).IsEqualTo(2)
+            .Because("a refused init left something in the folder");
+
+        var held = await CallAsync(rig, InitArguments(directory));
+
+        await Assert.That(TextOf(held)).Contains(" already holds 2 files and 1 folder, ");
+    }
+
+    /// <summary>
+    /// A folder inside it that cannot be listed counts as one folder, also under a name that is
+    /// BrowserAI's own, so the init is held back and says what it knows.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AFolderInItThatCannotBeListedCountsAsOne()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-contents-denied");
+
+        foreach (var name in new[] { "letters", SessionLayout.ProfileFolderName })
+        {
+            var directory = Path.Combine(scratch.Path, $"around-{name}");
+            var inside = Path.Combine(directory, name);
+
+            _ = Directory.CreateDirectory(inside);
+
+            // The control: empty and to be seen, the one that is BrowserAI's own counts for nothing.
+            await Assert.That((await FolderContents.OfAsync(SessionPath.For(directory))).IsEmpty).IsEqualTo(name == SessionLayout.ProfileFolderName);
+
+            using (DirectoryDenial.Apply(inside, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+            {
+                await Assert.That(await FolderContents.OfAsync(SessionPath.For(directory))).IsEqualTo(new FolderContents(Files: 0, Folders: 1, More: false));
+            }
+        }
     }
 
     /// <summary>

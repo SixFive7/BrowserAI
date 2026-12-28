@@ -159,9 +159,15 @@ child, with a named list of required keys, so deleting one from the generator
 turns the suite red.
 
 **Provisioning happens on first use and returns immediately.** `init` starts the
-download and answers `browserProvisioning: provisioning`; every upstream tool is
-refused until the marker lands, and the *same* child then navigates with no
-restart. The installer is upstream's own, out of the payload, inside a job,
+download and answers `browserProvisioning: provisioning`; a call of any upstream
+tool waits until the marker lands, and the *same* child then runs it with no
+restart. *Corrected 2026-12-28 (previously "every upstream tool is refused until the
+marker lands"), the maintainer's 260.15 and 260.16:* `SessionManager.WaitForTheBrowserAsync`
+holds the call inside everything a slow call has, its open row in the record, the countdown
+and the `still_running` answer, and `BrowserProvisioner.WaitUntilUsableAsync` is the wait. It
+ends with the browser, the download's failure, the session's close or destroy, or the
+client's end, none of which ends the download. A resume as a phone or a tablet whose tabs
+the browser has to prepare waits the same way. `DownloadWaitTests` drives each. The installer is upstream's own, out of the payload, inside a job,
 watched against **two** caps -- ten minutes with **no progress at all**, and ten
 minutes from the moment the browser's directory appears -- with upstream's own
 30-second socket stall left alone. *Corrected 2026-08-19 (previously "three caps
@@ -681,9 +687,15 @@ window away, the idle time beside it at most the usual one, goes through at once
 an `init` in a folder that already holds files is held back once too, with
 `SessionErrors.FolderWithFilesHeldBack`, before anything is made in it: `FolderContents`
 counts what is there, up to 1,000, and leaves out the empty folders and the lock an earlier
-`init` left when it ended before its record. `HeldBackCalls.HoldsTheFolder` remembers for the
-connection that it was told of that folder, and a longer idle time is said in the same
-answer. `FolderHoldBackTests` drives each branch. ⚠️ *Added 2026-10-10 by addition, the maintainer's 23.2 c:* a resume held
+`init` left when it ended before its record. A longer idle time is said in the same
+answer. `FolderHoldBackTests` drives each branch. A folder whose contents cannot be listed is
+refused every time, with `SessionErrors.FolderCannotBeRead`, 260.13. ⚠️ *Corrected 2026-12-28
+by addition, his 267 (previously the call held back just before went through, and the
+connection remembered one call per session and one folder):* `HeldBackCalls` keeps a
+`HeldBackCall` for each, which is the tool, the session and what the caller was told, so it
+knows the same call by what it does and not by its words. It counts as told once the answer
+is on its way out (`CallAnswer.GoesOut`), a repeat that came in before that is held back too,
+and it is forgotten when its call has gone through. ⚠️ *Added 2026-10-10 by addition, the maintainer's 23.2 c:* a resume held
 back on a session this process holds writes its row and settles it
 `SessionStore.HeldBack`, and `browserai_catch_up` lists that row as *HELD BACK* with
 what the client was told, where it was settled `failed` until then; the client is told
@@ -954,8 +966,8 @@ would refuse every `init` on the machine until a reboot. Windows closes a file
 handle however the process ends.
 
 **It is mutual against itself, it knows nothing about browser families, and it
-does not drain.** A second reinstall is refused for the same reason a session is,
-and a live Firefox session refuses a Chromium reinstall -- the claim is one file at
+does not drain.** A second reinstall waits for the first as a session does (*corrected
+2026-12-28, previously "is refused for the same reason a session is"*), and a live Firefox session refuses a Chromium reinstall -- the claim is one file at
 the root of the browsers directory, so *nothing runs during a reinstall, whatever
 family it belongs to*. **The family filter that used to narrow the refusal is
 gone**; `SessionManager.LiveSessionsAsync` survives only to name what the caller must
@@ -969,12 +981,22 @@ taken under it, never the other way round, and every acquisition on both sides i
 non-blocking, so even an inverted order would produce a refusal, not a
 hang.
 
-**A caller refused by a reinstall is told how far in it is.** The refusal quotes
-the record the writer wrote and adds what the download staging directory weighs
-and how long the claim has been held -- both read off the filesystem, because the
-peer cannot see the other process's provisioner at all. Zero staged bytes is
-reported as *the delete, or an extraction already under way*, not as a
-stall, which is the honest reading of an empty staging directory.
+**What ends by itself is waited for inside the call**, since 2026-12-28, the maintainer's
+267 (*previously each of these was a refusal that asked for the same call later*). An `init`
+and a resume wait for a reinstall (`SessionManager.OnceTheReinstallIsOverAsync`), and a
+reinstall waits for another one, for an install that is running, and for the browser of a
+closed session (`BrowsersHeldBy`). They look once a second, `SessionTimes.ProvisioningPoll`,
+and hold nothing in between. An open session is refused for, as above. When the claim is
+held and none of these holds it, the reinstall looks for a minute more and is then refused,
+so nothing waits without an end for a program BrowserAI does not know.
+
+**A call that waits for a reinstall is told how far in it is.** `still_running` carries what
+the download staging directory weighs and how long the claim has been held -- both read
+off the filesystem, because the peer cannot see the other process's provisioner at all --
+and the log quotes the record the writer wrote. Zero staged bytes is reported as
+*deleting the old files or unpacking the new ones*, not as a stall, which is the honest
+reading of an empty staging directory. *Corrected 2026-12-28 (previously "**A caller refused
+by a reinstall is told how far in it is.** The refusal quotes the record").*
 
 ⚠️ **Session modes were deleted on 2026-08-20, and the one table with them.**
 *Corrected 2026-08-20 (previously "**One table drives six consumers.**
@@ -1707,6 +1729,18 @@ when it comes. Both are decided under one lock, so a call never gets both answer
 neither. Because the object stands round the whole call, it does not matter what the call waits
 for: the page, the session's lock, a browser that is starting or closing, a record another
 program holds, or a download. None of those needed a limit of its own, and none was given one.
+*Added 2026-12-28, 260.15 and 260.16:* a call that waits for something BrowserAI can name says
+so, beside the shared words and never in place of them: `CallInHand.WaitsFor`, which every
+`still_running` answer of that call reads as it is written.
+
+**The same call sent again joins the first**, since 2026-12-28, [his 267](DECISIONS.md#when-a-call-takes-long-and-when-a-call-is-held-back-decided-2026-12-28).
+`SlowCalls` looks at every call as it comes in for one of the same connection, the same tool
+and the same arguments but for `why`, compared as parsed and not as text, that had told its
+caller `still_running` before this one came. It joins while that one runs, and also when that
+one has ended, nobody has its result and its connection made no other call since; a
+request for a result and a joined repeat are no such call. The joined call runs nothing. It
+answers what the first answers with one sentence more, or `still_running` with the first
+one's value after 45 seconds.
 
 | Concern | Implemented by |
 |---|---|
@@ -1716,10 +1750,12 @@ program holds, or a download. None of those needed a limit of its own, and none 
 | Handing a result over once: to every request waiting for it at that moment, released when one of them was still open as it was written, and otherwise an hour after it was ready, on a timer of its own | `SlowCalls`, `SessionTimes.ResultKeptFor` |
 | Whether anybody can still want a call, and so whether it holds the session's countdown | `CallInHand`, through `LiveSession.DrivingScope`; asked again when its client goes, when somebody asks for the result and an hour after that |
 | A value nobody knows, or no longer | `SessionErrors.NoResultUnderThatCall`, which names no value |
+| A repeat that joins the first call, and what its answer says of that | `SlowCalls`, `CallerConnection.LastCall` and `.MadeACall`, `CallAnswer.ForARepeat` |
+| What a call waits for, said beside `still_running` | `CallInHand.WaitsFor`, with `SessionErrors.WaitsForTheDownload` and `.WaitsForTheBrowsers` |
 | The times: 60 s less 15, the 5 s more a live background gets, and the 20 s after which it counts as silent | `RelayConstants.AnswerWithin`, `.AnswerMargin`, `.AnswerGrace`, `.SilentAfter` and `.HoldBound`, from `ClientLimits.DeepSeekHarnessToolCall` |
 | The time a call had waited in the relay before it was passed on, said to the background just before that call and for no other | `browserai/waited`, `RelayProtocol.Waited`, read by `RelayLink` |
 | The answers the relay gives in the background's place | `src/BrowserAI/Relay/RelayEngine*.cs`, with the sentences in `RelayErrors.cs` |
-| The tests | `SlowCallTests` for the background's half, `RelayTests` for the relay's |
+| The tests | `SlowCallTests` for the background's half, `DownloadWaitTests` and `ReinstallBrowserTests` for what is waited for, `RelayTests` for the relay's |
 
 **What a slow call holds, and for how long.** While the client that made it is there, the
 session's countdown does not run out and an update waits, as for any call. A client that goes
