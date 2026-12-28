@@ -1808,8 +1808,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             // Corrected 2026-10-11 (previously "Closing every session and connection, then
             // installing ..."), 42 a: a browser closes, and a session is a folder that stays.
             // And the reader pass of that day (previously "... and ending every connection, ..."):
-            // the page says conversation, never connection.
-            _notes[PageKind.Update] = new PageNote($"Closing every browser and disconnecting every conversation, then installing BrowserAI {version}.");
+            // the page says conversation, never connection. And 2026-12-28 (previously "Closing every
+            // browser and disconnecting every conversation, then installing ..."): the look comes
+            // first, and with a program in the way nothing closes.
+            _notes[PageKind.Update] = new PageNote($"Installing BrowserAI {version}: first a look whether another program is in its way, then every browser closes and every conversation is disconnected.");
         }
 
         Push();

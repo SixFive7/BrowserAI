@@ -1504,7 +1504,7 @@ room but the amount named. Only
   free. Four left the whole old version and seven the whole new one, read by a digest over all
   files, and six of the seven had less than 1.2 MB to spare.
 - **The package goes with a failed unpacking**, "to prevent update loop" in Velopack's words, so it
-  is downloaded again. BrowserAI waits an hour before it tries a version again that failed, then
+  is downloaded again. BrowserAI waits ten minutes before it tries a version again that failed (*an hour, until later that day*), then
   twice as long each time, up to eight (`UpdateBudgets.FailedUpdateFirstWait`, `FailedUpdateTests`),
   and looks for
   an update again in ten minutes where the download failed. Both were read and not run here.

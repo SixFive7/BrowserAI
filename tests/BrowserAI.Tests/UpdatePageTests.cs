@@ -655,7 +655,7 @@ internal sealed class UpdatePageTests
 
         // The page's own note while the request runs, then a new state once the
         // background has the install, and no word of its own to the tabs.
-        await Assert.That(await StateContainingAsync(stream, "Closing every browser and disconnecting every conversation, then installing BrowserAI 1.2.0.")).IsNotNull();
+        await Assert.That(await StateContainingAsync(stream, "Installing BrowserAI 1.2.0: first a look whether another program is in its way, then every browser closes and every conversation is disconnected.")).IsNotNull();
 
         var handedOver = await stream.NextAsync();
 
