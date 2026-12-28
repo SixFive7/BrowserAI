@@ -7,8 +7,8 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// The level BrowserAI and everything it starts run at: Below Normal processor priority,
-/// and Low disk (I/O) priority for a session's Node and browser and for a download.
+/// The level BrowserAI and everything it starts run at: Below Normal processor priority and
+/// Low disk (I/O) priority.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,30 +24,37 @@ namespace BrowserAI.Interop;
 /// Windows' disk class driver serves a request at Low only once no Normal one has been
 /// outstanding for 12 ms, or once in 500 ms while the disk stays busy
 /// ([kb](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26)).
-/// So BrowserAI's own processes, which a client or a person waits for, keep the disk
-/// priority they were started with, and only what reads and writes the most has Low: a
-/// session's Node with every process it starts, the Chromium asked for its user agent, and
-/// a browser's download. The build's choice as well, for his review.
+/// ⚠️ <i>Corrected 2026-12-28 (previously "So BrowserAI's own processes, which a client or a
+/// person waits for, keep the disk priority they were started with, and only what reads and
+/// writes the most has Low: a session's Node with every process it starts, the Chromium
+/// asked for its user agent, and a browser's download. The build's choice as well, for his
+/// review.")</i>: every part has Low, the maintainer's choice of that day, in his words
+/// verbatim: <i>"246 b - the risks is not there right? As it is already async not?"</i> What
+/// it does to a start whose program is not in memory yet was measured the same day
+/// ([kb](../../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)),
+/// and so a client's server has its disk priority lowered later than the rest, once it has
+/// answered its first tool list (<see cref="LowerTheDisk"/>).
 /// </para>
 /// <para>
 /// ⚠️ <b>Three mechanisms, because no single one of them holds everything</b>, measured
 /// 2026-12-26 on Windows 10.0.26300
 /// ([kb](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26)).
-/// Every BrowserAI process but an installer's hook lowers its processor priority before it
-/// does any work (<see cref="Lower"/>), so it holds whatever started it: a client at Normal,
-/// the Task Scheduler, the installer. What it starts inherits that, which is how the
-/// background's RegisterAI gets it. A child tree goes into a job of the product's
+/// Every BrowserAI process but an installer's hook lowers itself before it does any
+/// work (<see cref="Lower"/>), a client's server in its class alone, so it holds whatever started it: a client at Normal,
+/// the Task Scheduler, the installer. What it starts inherits both, which is how the
+/// background's RegisterAI gets them. A child tree goes into a job of the product's
 /// (<see cref="JobObject.CreateKillOnCloseAtLowPriority"/>), which holds the class of a member
 /// that raises itself, as Chromium's GPU process does, and whose child
 /// <see cref="JobLauncher"/> gives Low disk priority right after the start
-/// (<see cref="LowerTheDiskOf"/>). What that child starts from there on inherits the disk
-/// priority, and no documented job limit holds it.
+/// (<see cref="LowerTheDiskOf"/>), for the one BrowserAI that could not lower its own. What
+/// that child starts from there on inherits the disk priority, and no documented job limit
+/// holds it.
 /// </para>
 /// <para>
 /// <b>What BrowserAI only opens for the person keeps Normal</b> (<see cref="AtNormal"/>):
 /// their browser and a folder are theirs, and the shell starts a browser that is not
 /// running as this process's child. <b>So does Velopack's updater</b>, which runs the hooks
-/// of an update and hands them its own class.
+/// of an update and hands them its own levels.
 /// </para>
 /// <para>
 /// <b>Never a raise.</b> A start that already has a lower level, <c>start /low</c> for
@@ -84,14 +91,14 @@ internal static partial class ProcessPriority
     /// <summary><c>IoPriorityNormal</c>.</summary>
     private const int IoPriorityNormal = 2;
 
-    /// <summary>Held for the few instructions that change this process's class.</summary>
+    /// <summary>Held for the few instructions that change this process's levels.</summary>
     private static readonly Lock Gate = new();
 
     /// <summary>How many hand-offs are being made at Normal now.</summary>
     private static int _handOffs;
 
-    /// <summary>The class this process had before the first of them, which the last one puts back.</summary>
-    private static uint _before;
+    /// <summary>The levels this process had before the first of them, which the last one puts back.</summary>
+    private static (uint PriorityClass, int Io) _before;
 
     /// <summary>
     /// The class the product's jobs hold their members at: Below Normal, and Idle in a
@@ -101,8 +108,8 @@ internal static partial class ProcessPriority
     public static uint ClassForAJob => GetPriorityClass(GetCurrentProcess()) is IdlePriorityClass ? IdlePriorityClass : BelowNormalPriorityClass;
 
     /// <summary>
-    /// Puts this process at Below Normal processor priority, unless it is there or lower
-    /// already. Its disk priority stays what it was started with.
+    /// Puts this process at Below Normal processor priority and, unless it is a client's
+    /// server, at Low disk priority, each unless it is there or lower already.
     /// </summary>
     /// <remarks>
     /// <b>It answers nothing and throws nothing.</b> An ordinary process may lower itself,
@@ -110,7 +117,8 @@ internal static partial class ProcessPriority
     /// it was given. The first record a background, a relay or a sweep writes says which level
     /// it has (<see cref="Report"/>).
     /// </remarks>
-    public static void Lower()
+    /// <param name="theDiskToo">Whether the disk priority goes with it now, or later through <see cref="LowerTheDisk"/>.</param>
+    public static void Lower(bool theDiskToo)
     {
         var self = GetCurrentProcess();
 
@@ -121,10 +129,53 @@ internal static partial class ProcessPriority
                 _ = SetPriorityClass(self, BelowNormalPriorityClass);
             }
         }
+
+        if (theDiskToo)
+        {
+            _ = LowerTheDisk();
+        }
     }
 
     /// <summary>
-    /// Puts a child that was just started at Low disk priority, unless it was given less.
+    /// Puts this process at Low disk priority, unless it is there or lower already: the second
+    /// step of a client's server, once it has answered its first tool list.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Two steps for the server a client starts, since 2026-12-28.</b> A client's first turn
+    /// waits a second or two for the server's tools, and at Low the pages of a program that is
+    /// not in memory wait for every other program's reads: such starts took up to three seconds
+    /// ([kb](../../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
+    /// So until that answer the server reads at the priority its client gave it. The build's
+    /// choice under the maintainer's 246 b, for his review.
+    /// </para>
+    /// <para>
+    /// <b>In a hand-over it takes effect when that is over</b>: what is handed on starts at
+    /// Normal in both, and <see cref="AtNormal"/> puts Low back in place of what it had found.
+    /// </para>
+    /// </remarks>
+    /// <returns>Zero when it is at Low or less, or will be once a hand-over is done, and otherwise the <c>NTSTATUS</c> of the refusal.</returns>
+    public static int LowerTheDisk()
+    {
+        lock (Gate)
+        {
+            if (_handOffs is 0)
+            {
+                return LowerTheDiskOf(GetCurrentProcess());
+            }
+
+            if (_before.Io > IoPriorityLow)
+            {
+                _before.Io = IoPriorityLow;
+            }
+
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Puts a process at Low disk priority, unless it was given less: this one, and a child
+    /// that was just started.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -134,13 +185,15 @@ internal static partial class ProcessPriority
     /// ([kb](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26)).
     /// </para>
     /// <para>
-    /// <b>The child runs for a moment before the call</b>, so its own first instructions, and a
-    /// process it starts in them, are at the disk priority it inherited. Node starts a browser
-    /// only on a call the background sends it, which is after the launch has returned, so no
-    /// browser is among them.
+    /// <b>A child has Low from the BrowserAI that starts it</b>, since that has it itself
+    /// (<see cref="Lower"/>, 2026-12-28), and this is what puts it there where a Windows
+    /// refused the starter. Such a child runs for a moment before the call, so its own first
+    /// instructions, and a process it starts in them, are at the disk priority it inherited.
+    /// Node starts a browser only on a call the background sends it, which is after the launch
+    /// has returned, so no browser is among them.
     /// </para>
     /// </remarks>
-    /// <param name="process">The child's handle, which <c>CreateProcessW</c> gives in full.</param>
+    /// <param name="process">The process's handle: this process's own, or the one <c>CreateProcessW</c> gives in full.</param>
     /// <returns>Zero when it is at Low or less, and otherwise the <c>NTSTATUS</c> of the refusal.</returns>
     public static int LowerTheDiskOf(nint process)
     {
@@ -149,29 +202,40 @@ internal static partial class ProcessPriority
             return 0;
         }
 
-        var status = NtSetInformationProcess(process, ProcessIoPriority, IoPriorityLow, sizeof(int));
+        var status = SetTheDiskOf(process, IoPriorityLow);
 
         return status < 0 ? status : 0;
     }
 
+    /// <summary>Puts a process at one disk priority, up or down.</summary>
+    /// <param name="process">The process's handle.</param>
+    /// <param name="io">The hint.</param>
+    /// <returns>The <c>NTSTATUS</c>.</returns>
+    private static int SetTheDiskOf(nint process, int io) => NtSetInformationProcess(process, ProcessIoPriority, io, sizeof(int));
+
     /// <summary>
-    /// Makes one call with this process at Normal processor priority, and puts back what it
-    /// had.
+    /// Makes one call with this process at Normal processor and disk priority, and puts back
+    /// what it had.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>For two calls, and nothing else</b>: the one that hands something to the person's
     /// shell, which starts a browser that is not running yet as this process's child, and the
     /// one that starts Velopack's updater, whose hooks are timed and waited for
-    /// (<see cref="Updates.VelopackUpdateClient"/>). The child takes its class from this process
-    /// at that moment. This process's disk priority was never lowered, so there is nothing of
-    /// it to put right.
+    /// (<see cref="Updates.VelopackUpdateClient"/>). The child takes both levels from this
+    /// process at that moment. <i>Corrected 2026-12-28 (previously "This process's disk priority
+    /// was never lowered, so there is nothing of it to put right.")</i>: it is Low like the rest
+    /// of BrowserAI since that day, so it goes up and back with the class, which Windows lets an
+    /// ordinary process do. A client's server that has not lowered its disk priority yet gets back
+    /// what it had, and one that is told to in the middle of the call gets Low
+    /// (<see cref="LowerTheDisk"/>).
     /// </para>
     /// <para>
     /// <b>It is the whole process that goes up, for as long as the call takes</b>, because
     /// Windows has no call that gives another process's child a level. What this process
     /// starts on another thread in the same moment would take Normal, except a browser, whose
-    /// job holds the class; and a shell that does not return leaves the process there. In an
+    /// job holds the class and whose Node is set to Low disk priority after its start; and a
+    /// shell that does not return leaves the process there. In an
     /// installed BrowserAI every hand-off is made by a process that starts nothing else: a
     /// person's start, a folder link's, or a background that has closed its sessions for an
     /// update. One that is not installed has no folder links, and its background opens the
@@ -191,8 +255,9 @@ internal static partial class ProcessPriority
         {
             if (_handOffs++ is 0)
             {
-                _before = GetPriorityClass(self);
+                _before = Read(self);
                 _ = SetPriorityClass(self, NormalPriorityClass);
+                _ = SetTheDiskOf(self, IoPriorityNormal);
             }
         }
 
@@ -204,10 +269,16 @@ internal static partial class ProcessPriority
         {
             lock (Gate)
             {
-                // Zero is a class that could not be read, and Windows would take it for Normal.
-                if (--_handOffs is 0 && _before is not 0)
+                if (--_handOffs is 0)
                 {
-                    _ = SetPriorityClass(self, _before);
+                    // Zero is a class that could not be read, and Windows would take it for Normal.
+                    if (_before.PriorityClass is not 0)
+                    {
+                        _ = SetPriorityClass(self, _before.PriorityClass);
+                    }
+
+                    // One that could not be read goes to the level every BrowserAI has.
+                    _ = SetTheDiskOf(self, _before.Io < 0 ? IoPriorityLow : _before.Io);
                 }
             }
         }

@@ -485,18 +485,31 @@ more* link to its detail; nothing else depends on it.
   **Last used** stands in a session's panel and, in the list, under the fold that names it: the
   time of the last call that named the session or, for one with a window, of the last key or click in it.
 - 🔧 **BrowserAI and every browser it drives now run at low priority, on every machine.**
-  Processor priority is Below Normal, so a person's own programs go first whenever both want a
-  processor. It holds for the background, the server of every conversation, Node with Playwright,
-  Chromium and Firefox with every process they start, a browser download and its unpacking, and
-  the setup of your AI apps that BrowserAI's page starts, whatever the priority of the
-  program that started them. The browsers with their Node, and the downloads, have Low disk
-  priority as well. Until now all of it ran at Normal, with Chromium's graphics process one step
-  above it. On a machine whose processors are all taken BrowserAI waits for one, and a browser
-  takes longer to read what is not in memory yet, because Windows serves such reads between
-  those of other programs. The installer's own steps, an update's included, keep the priority
-  they had, and so does what BrowserAI only opens for the person, their own browser at the
-  settings page or a folder. The log says which priority the background, each conversation's
-  server and a sweep have.
+  Processor priority is Below Normal and disk priority is Low, so a person's own programs go
+  first whenever both want a processor or the disk. It holds for the background, the server of
+  every conversation, Node with Playwright, Chromium and Firefox with every process they start, a
+  browser download and its unpacking, and the setup of your AI apps that BrowserAI's page starts,
+  whatever the priority of the program that started them. Until now all of it ran at Normal, with
+  Chromium's graphics process one step above it. On a machine whose processors are all taken
+  BrowserAI waits for one, and what is not in memory yet takes longer to read, because Windows
+  serves such reads between those of other programs. The server of a conversation gives way on
+  the disk only once it has shown its tools, or half a minute after its start, because an app
+  sends its first message without the tools of a server that takes more than a second or two. The
+  installer's own steps, an update's included, keep the priority they had, and so does what
+  BrowserAI only opens for the person, their own browser at the settings page or a folder. The
+  log says which priority the background, each conversation's server and a sweep have, and when a
+  server gave way on the disk.
+- 🔧 **A page in a Chromium session may now write to the clipboard and do six things more.**
+  The six are keeping the screen on, reading each of three motion sensors, background sync and a
+  payment handler of its own.
+  A normal Chromium allows a page all seven without asking. BrowserAI allows pages to read the clipboard,
+  and Chromium then refuses every permission that is not named beside it, so all seven were refused
+  in a session. An AI that presses a Copy button may now replace what is on your clipboard.
+  Whatever Chromium would ask a person about, such as the camera or the location, stays refused.
+  Three more that it allows without asking stay refused too, because Playwright has no name for
+  them: holding the mouse pointer, catching the keyboard in full screen and downloading in the
+  background. Firefox sessions are as they were. The notes of 1.0.0 say that a page could write to
+  the clipboard already, which was wrong.
 
 ### Removed
 

@@ -178,7 +178,9 @@ internal static partial class Program
     /// ⚠️ <b>Straight behind the hooks this process lowers itself, since 2026-12-26</b>
     /// (<see cref="ProcessPriority.Lower"/>): a background, a client's relay, a person's start
     /// and every other mode are at Below Normal processor priority whatever started this
-    /// process. <b>A hook keeps the priority the installer gave it</b>, an update's as well,
+    /// process, and since 2026-12-28 at Low disk priority as well, a client's relay once it has
+    /// answered its first tool list (<see cref="IsAClientsServer"/>). <b>A hook keeps the
+    /// priorities the installer gave it</b>, an update's as well,
     /// whose updater the background starts at Normal, and so does the RegisterAI it starts: it
     /// lasts seconds, a person waits for it, and Velopack ends one that takes longer than its
     /// 15 to 60 s. What a hook starts that lives on as BrowserAI is
@@ -201,7 +203,7 @@ internal static partial class Program
         await VelopackStartup.RunAndServeLifecycleHooksAsync(args, (level, message, failure) => velopack.Add((level, message, failure))).ConfigureAwait(false);
 
         // No hook gets here: its process ended in the call above.
-        ProcessPriority.Lower();
+        ProcessPriority.Lower(theDiskToo: !IsAClientsServer(args));
 
         App.Program.ClearTheInstallersOwnVariables();
 
@@ -229,6 +231,24 @@ internal static partial class Program
 
         return args.Contains(McpArgument, StringComparer.Ordinal)
             || args.Contains(SweepArgument, StringComparer.Ordinal);
+    }
+
+    /// <summary>Whether this start becomes a client's relay, once it is found to have a pipe to serve.</summary>
+    /// <remarks>
+    /// <b>The one start whose disk priority is lowered later</b>, by the relay itself
+    /// (<see cref="Relay.RelayEngine"/>). It asks in the order <see cref="ServeAsync"/> does, where a
+    /// background and a sweep come first, so that no other start is left at the disk priority
+    /// it was given.
+    /// </remarks>
+    /// <param name="args">The command line.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool IsAClientsServer(IReadOnlyList<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        return args.Contains(McpArgument, StringComparer.Ordinal)
+            && !args.Contains(SweepArgument, StringComparer.Ordinal)
+            && !IsTheTasksStart(args);
     }
 
     /// <summary>Whether the Task Scheduler started this process: the background's start.</summary>

@@ -88,6 +88,19 @@ internal static class RelayConstants
     /// </remarks>
     public static TimeSpan IdleCountdown { get; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// How long a relay keeps the disk priority its client gave it when no <c>tools/list</c>
+    /// comes: 30 s.
+    /// </summary>
+    /// <remarks>
+    /// <b>The longer of the two clients' limits on a server's start.</b> The priority is kept
+    /// for the client's first list, which a start that is read from a disk would answer late at
+    /// Low, and a client that has not asked by then has given that start up or asks for no list.
+    /// Added 2026-12-28 under the maintainer's 246 b, the build's choice.
+    /// </remarks>
+    public static TimeSpan FirstListBound { get; } =
+        ClientLimits.CodexStartup > ClientLimits.ClaudeCodeStartup ? ClientLimits.CodexStartup : ClientLimits.ClaudeCodeStartup;
+
     /// <summary>The least time between two activity reports to the background: 1 s.</summary>
     /// <remarks>
     /// The background shows each relay's countdown on the dashboard and the update

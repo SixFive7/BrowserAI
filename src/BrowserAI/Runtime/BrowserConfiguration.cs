@@ -547,22 +547,28 @@ internal static class BrowserConfiguration
     ];
 
     /// <summary>
-    /// The permissions every context is granted, hard-coded.
+    /// The permissions every Chromium context is granted, hard-coded.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b><c>clipboard-read</c>, and nothing else.</b> Measured: the provisioned
-    /// Chromium already grants <c>clipboard-write</c> to a page without asking,
-    /// so naming it would be an opinion with no effect; <c>clipboard-read</c> is
-    /// the one that prompts, and a prompt in a headless browser is a call that
-    /// silently does nothing.
+    /// <b><c>clipboard-read</c>, and the seven a plain Chromium grants without asking.</b>
+    /// The first would show a prompt, and a prompt in a headless browser is a call that
+    /// silently does nothing. ⚠️ <b>The seven are named because a grant refuses every
+    /// permission it does not name</b>: with <c>clipboard-read</c> alone each of them read
+    /// <c>denied</c>, and writing to the clipboard was one, measured at Chrome for Testing
+    /// 160.0.8195.19
+    /// ([kb](../../../kb/chromium/fingerprinting.md#what-a-page-of-a-session-may-do-without-being-asked----measured-2026-12-28)).
+    /// <i>Corrected 2026-12-28 (previously "<c>clipboard-read</c>, and nothing else. Measured:
+    /// the provisioned Chromium already grants <c>clipboard-write</c> to a page without asking,
+    /// so naming it would be an opinion with no effect")</i>, by the maintainer's answer to 247,
+    /// in his words verbatim: <i>"247*"</i>, on the option <i>"The seven work as in a normal
+    /// Chromium; everything that would show a prompt stays refused"</i>.
     /// </para>
     /// <para>
-    /// ⚠️ <i>Added 2026-12-26 by addition</i>: naming it has an effect after all,
-    /// because a grant refuses every permission it does not name. With this list
-    /// <c>clipboard-write</c> and six others a plain Chromium grants without asking
-    /// read <c>denied</c>, measured at Chrome for Testing 160.0.8195.19
-    /// ([kb](../../../kb/chromium/fingerprinting.md#what-came-up-beside-the-question)).
+    /// <b>The three sensors are one permission underneath</b>: Playwright turns each name into
+    /// Chromium's <c>sensors</c>, so naming one grants all three. They are named one by one
+    /// because that is what a page asks for, and a Playwright that tells them apart then needs
+    /// no change here.
     /// </para>
     /// <para>
     /// ⚠️ <b>CHROMIUM ONLY, and this is measured, not assumed.</b>
@@ -577,7 +583,7 @@ internal static class BrowserConfiguration
     /// <see cref="RequiredSessionOpinions"/> requires it for Chromium only.
     /// </para>
     /// <para>
-    /// <b>Nothing else is granted, and that is the decision.</b> Geolocation,
+    /// <b>Nothing that would show a prompt is granted beside it, and that is the decision.</b> Geolocation,
     /// notifications, camera and microphone all change what a page can do about
     /// the machine and not about the page, and none of them is needed to read
     /// or drive one. A caller that needs one should have to ask for it, and
@@ -585,7 +591,17 @@ internal static class BrowserConfiguration
     /// gap discovered.
     /// </para>
     /// </remarks>
-    public static IReadOnlyList<string> Permissions { get; } = ["clipboard-read"];
+    public static IReadOnlyList<string> Permissions { get; } =
+    [
+        "clipboard-read",
+        "clipboard-write",
+        "screen-wake-lock",
+        "accelerometer",
+        "gyroscope",
+        "magnetometer",
+        "background-sync",
+        "payment-handler",
+    ];
 
     /// <summary>
     /// The key that lifts upstream's workspace guardrail, spelled once so the

@@ -62,6 +62,12 @@ namespace BrowserAI.Relay;
 /// (<see cref="RecordTheList"/>). The record is written off the loop, after the answer
 /// and never in front of it.
 /// </para>
+/// <para>
+/// ⚠️ <i>Added 2026-12-28 by addition, the maintainer's 246 b:</i> the relay keeps the disk
+/// priority its client gave it until it has answered its first <c>tools/list</c>, or for
+/// <see cref="RelayConstants.FirstListBound"/> when none is asked for, and is at Low from
+/// then on (<see cref="GiveWayOnTheDisk"/>).
+/// </para>
 /// </remarks>
 internal sealed partial class RelayEngine
 {
@@ -73,6 +79,7 @@ internal sealed partial class RelayEngine
     private readonly Func<string?, ClientReading> _readClient;
     private readonly RelayFacts _facts;
     private readonly IToolListRecord _toolListRecord;
+    private readonly Func<int> _lowerTheDisk;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
 
@@ -109,6 +116,11 @@ internal sealed partial class RelayEngine
     /// Where the tool list this relay's client was last answered is kept, written when this
     /// relay answers <c>tools/list</c> (127 c, 2026-10-12).
     /// </param>
+    /// <param name="lowerTheDisk">
+    /// Puts this process at Low disk priority: production hands
+    /// <see cref="Interop.ProcessPriority.LowerTheDisk"/>. Zero says it is done, and anything
+    /// else is Windows' refusal, which the relay logs. Asked once in a relay's life.
+    /// </param>
     /// <param name="clock">The clock every countdown runs on.</param>
     /// <param name="logger">Where the relay logs.</param>
     public RelayEngine(
@@ -120,6 +132,7 @@ internal sealed partial class RelayEngine
         Func<string?, ClientReading> readClient,
         RelayFacts facts,
         IToolListRecord toolListRecord,
+        Func<int> lowerTheDisk,
         TimeProvider clock,
         ILogger logger)
     {
@@ -131,6 +144,7 @@ internal sealed partial class RelayEngine
         ArgumentNullException.ThrowIfNull(readClient);
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(toolListRecord);
+        ArgumentNullException.ThrowIfNull(lowerTheDisk);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -142,6 +156,7 @@ internal sealed partial class RelayEngine
         _readClient = readClient;
         _facts = facts;
         _toolListRecord = toolListRecord;
+        _lowerTheDisk = lowerTheDisk;
         _clock = clock;
         _logger = logger;
     }
@@ -163,6 +178,9 @@ internal sealed partial class RelayEngine
 
         /// <summary>The trailing activity report.</summary>
         Report,
+
+        /// <summary>The moment no <c>tools/list</c> has come for the first-list bound.</summary>
+        FirstList,
     }
 
     /// <summary>How many events are queued and not yet handled, for an arm that has to order two of them.</summary>
@@ -198,6 +216,9 @@ internal sealed partial class RelayEngine
         // 127 c: what the record says this client was last answered, read before its
         // first frame is, so a first call before a list rarely waits for the disk.
         _recordedList = ReadTheRecord();
+
+        // 246 b: the disk priority is kept for the first list, and for no longer than this.
+        Arm(RelayTimer.FirstList, _idleAt + RelayConstants.FirstListBound);
 
         StartReadingTheClient();
 
@@ -291,6 +312,7 @@ internal sealed partial class RelayEngine
         RelayTimer.Probe => OnProbeTimer(),
         RelayTimer.Hang => OnHangTimerAsync(),
         RelayTimer.Report => OnReportTimer(),
+        RelayTimer.FirstList => OnFirstListTimer(),
         _ => Task.CompletedTask,
     };
 

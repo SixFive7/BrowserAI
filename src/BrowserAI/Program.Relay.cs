@@ -99,6 +99,10 @@ internal static partial class Program
             // 127 c, 2026-10-12: the tool list this relay's client was last answered, kept
             // under the data root for the client process and this relay's command line.
             new ToolListRecordFile(paths.RootAppDir, ToolListRecordFile.Parent, Environment.CommandLine),
+
+            // 246 b, 2026-12-28: Main lowered this process's class and left its disk priority,
+            // which the relay lowers behind its first tool list.
+            ProcessPriority.LowerTheDisk,
             TimeProvider.System,
             relayLogger);
 

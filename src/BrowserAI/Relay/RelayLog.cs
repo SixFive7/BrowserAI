@@ -252,4 +252,27 @@ internal static partial class RelayLog
         Level = LogLevel.Debug,
         Message = "Relay: the background answered call {Id} after the client had cancelled it, so the answer was dropped.")]
     public static partial void AnswerToACancelledCall(ILogger logger, RequestId id);
+
+    /// <summary>The relay is at Low disk priority from here on.</summary>
+    /// <remarks>
+    /// <b>The first record of a relay says the disk priority its client gave it</b>, because it
+    /// is written before this, so without this line the log would name a priority the relay
+    /// has for a moment alone.
+    /// </remarks>
+    /// <param name="logger">Where to log.</param>
+    /// <param name="because">Why now.</param>
+    [LoggerMessage(
+        EventId = 33,
+        Level = LogLevel.Information,
+        Message = "Relay: at low disk priority from here on, because {Because}.")]
+    public static partial void GaveWayOnTheDisk(ILogger logger, string because);
+
+    /// <summary>Windows would not lower the relay's disk priority.</summary>
+    /// <param name="logger">Where to log.</param>
+    /// <param name="status">The <c>NTSTATUS</c>.</param>
+    [LoggerMessage(
+        EventId = 34,
+        Level = LogLevel.Warning,
+        Message = "Relay: Windows refused this relay low disk priority (0x{Status:X8}), so it keeps the one it was started with.")]
+    public static partial void DiskPriorityRefused(ILogger logger, int status);
 }

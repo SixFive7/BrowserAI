@@ -51,6 +51,9 @@ internal sealed partial class RelayEngine
     /// <summary>That write, once started, for the relay's end to wait for.</summary>
     private Task? _recording;
 
+    /// <summary>Whether this relay has given way on the disk, or was refused it (246 b).</summary>
+    private bool _gaveWayOnTheDisk;
+
     /// <summary>The tool list, asked of the provider once.</summary>
     private JsonObject Tools => field ??= _toolList();
 
@@ -275,7 +278,53 @@ internal sealed partial class RelayEngine
     private async Task AnswerToolListAsync(RequestId id)
     {
         await AnswerClientAsync(id, RelayFrame.Read(RelayWire.VerbatimResult(id, ToolsResult))).ConfigureAwait(false);
+        GiveWayOnTheDisk("the client has its tool list");
         RecordTheList();
+    }
+
+    /// <summary>No <c>tools/list</c> came in <see cref="RelayConstants.FirstListBound"/>.</summary>
+    /// <returns>A completed task.</returns>
+    private Task OnFirstListTimer()
+    {
+        GiveWayOnTheDisk("no tool list was asked for in the time a client gives a start");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Puts this process at Low disk priority, once in its life: behind its first answer to
+    /// <c>tools/list</c>, or at the bound when none was asked for (246 b).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The answer has been written when this runs</b>, so no answer waits for it, and what
+    /// it costs the next one is one call into Windows that reads and writes nothing.
+    /// </para>
+    /// <para>
+    /// <b>A refusal is a line in the log and nothing else</b>: a relay at the disk priority it
+    /// was started with serves its client as well as one at Low. It is not asked again.
+    /// </para>
+    /// </remarks>
+    /// <param name="because">Why now, for the log.</param>
+    private void GiveWayOnTheDisk(string because)
+    {
+        if (_gaveWayOnTheDisk)
+        {
+            return;
+        }
+
+        _gaveWayOnTheDisk = true;
+        Disarm(RelayTimer.FirstList);
+
+        var status = _lowerTheDisk();
+
+        if (status is 0)
+        {
+            RelayLog.GaveWayOnTheDisk(_logger, because);
+        }
+        else
+        {
+            RelayLog.DiskPriorityRefused(_logger, status);
+        }
     }
 
     /// <summary>

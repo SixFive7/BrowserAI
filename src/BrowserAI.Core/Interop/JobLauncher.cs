@@ -376,8 +376,9 @@ internal static partial class JobLauncher
 
             // Straight after the start, and before the launch returns: a child in a job of the
             // product's goes to Low disk priority, and what it starts from here on inherits
-            // it. Its own first moment runs at the disk priority it inherited, which harms
-            // nothing. A job of the suite's changes nothing here.
+            // it. Its own first moment runs at the disk priority it inherited, which is Low
+            // too since 2026-12-28, when the BrowserAI that starts it got it. A job of the
+            // suite's changes nothing here.
             job?.LowerTheDiskOf(information.Process, (int)information.ProcessId);
 
             if (packaged)

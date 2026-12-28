@@ -355,7 +355,7 @@ on Chromium to the last reading.
 | Time zone, date and number formats | The zone of the machine's region | The zone Windows' name maps to without a region; formats of the region's locale | **Different where the two mappings differ**, below. *Since 2026-12-26 the zone is the same*, 3 of 3 sessions; the formats are still the region's |
 | User agent, client hints, `webdriver` | `webdriver` `false` | The same | Same, high-entropy hints included |
 | Global names of the page | 1,239 on `window`, 84 on `navigator`, 313 on `document` | 1,243, 83 and 314 | **Different**: a session has WebMCP (`document.modelContext`, `ModelContext`, `Tool`, `ToolActivatedEvent`, `ToolCancelEvent`) and lacks `navigator.globalPrivacyControl`, which reads `false` in the plain browser |
-| `permissions.query`, 22 readings | `prompt` or `granted` | `denied`, but `clipboard-read` `granted` and `storage-access` `prompt` | **Different in 20 of 22**, `Notification.permission` `denied` among them |
+| `permissions.query`, 22 readings | `prompt` or `granted` | `denied`, but `clipboard-read` `granted` and `storage-access` `prompt` | **Different in 20 of 22**, `Notification.permission` `denied` among them. *Since 2026-12-28 in 13 of 22*: the seven a plain Chromium grants without asking read [`granted` in a session too](#what-a-page-of-a-session-may-do-without-being-asked----measured-2026-12-28) |
 | Screen and window | The monitor's real size, 30-bit colour, P3 and HDR | A screen of 1920x1080 with 24-bit colour and neither; the page is exactly as large as the screen and the window, 1936x1214, larger than it | **Different**, and the session's sizes are ones no real window has |
 | Colour scheme | The person's | Always light | **Different** where the person's is dark |
 | Canvas 6, WebGL and WebGPU 15, fonts 4 readings | | The same | Same |
@@ -524,7 +524,9 @@ and `PST8PDT` among them, and no `Area/City` one.
   `background-sync`, `payment-handler` and `screen-wake-lock` read `granted` in the plain browser
   and in the payload's child without the key. So a page's own copy button may be refused in a session.
   That was not tried, because a copy that went through would have replaced what the person at the
-  machine had on the clipboard.
+  machine had on the clipboard. ✅ *Changed 2026-12-28*: BrowserAI
+  [names the seven too](#what-a-page-of-a-session-may-do-without-being-asked----measured-2026-12-28),
+  and each reads `granted` in a session.
 - **Two remarks in `BrowserConfiguration` said what a Chromium does without `locale` and without
   `timezoneId`, and neither holds at 160.** It does not fall back to `en-US` whatever the machine is,
   and an absent zone gives the zone's name and not only its offset; both are corrected there. The
@@ -551,3 +553,50 @@ and `PST8PDT` among them, and no `Area/City` one.
 
 **Re-establish** with the rig's `run.py`, a few arms to a run, and `compare.py --pairs`. Keep two
 rounds of at least one arm: without them a reading that varies by itself counts as a difference.
+
+## What a page of a session may do without being asked -- measured 2026-12-28
+
+**Measured 2026-12-28** at Chrome for Testing 160.0.8195.19 (`chromium-1259`), `@playwright/mcp`
+0.0.88 and `playwright-core` 1.67.0-alpha-2026-12-17, without a window. One page on `127.0.0.1` asked
+`navigator.permissions.query` for 42 permissions: in that Chromium started plainly with a new profile,
+and in a session through the published server, before and after the change of that day. **Only the
+states were read.** Nothing was copied, locked or registered, because the person at the machine was
+working on it. `[FLOATS]`
+
+| Permission | Plain | Session, before | Session, since |
+|---|---|---|---|
+| `clipboard-read`, and `clipboard-write` with `allowWithoutGesture`, which is one permission in Chromium | `prompt` | `granted` | `granted` |
+| **The seven**: `clipboard-write`, `screen-wake-lock`, `accelerometer`, `gyroscope`, `magnetometer`, `background-sync`, `payment-handler` | `granted` | `denied` | **`granted`** |
+| **Three more**: `background-fetch`, `keyboard-lock`, `pointer-lock` | `granted` | `denied` | ⚠️ `denied` |
+| `storage-access`, asked by a page about its own site | `granted` | `prompt` | `prompt` |
+| `camera` and `midi`, each also in the form that asks for more, `captured-surface-control`, `display-capture`, `geolocation`, `idle-detection`, `local-fonts`, `local-network`, `local-network-access`, `loopback-network`, `microphone`, `notifications`, `persistent-storage`, `push`, `web-app-installation`, `window-management` | `prompt` | `denied` | `denied` |
+| `periodic-background-sync`, and `fullscreen` with `allowWithoutGesture` | `denied` | `denied` | `denied` |
+| `ambient-light-sensor`, `bluetooth`, `hand-tracking`, `nfc`, `smart-card`, `speaker-selection`, `system-wake-lock`, `top-level-storage-access`, `web-printing` | `TypeError`: this build has no such name | The same | The same |
+
+**Why BrowserAI has to name them.** Playwright turns `contextOptions.permissions` into the protocol's
+`Browser.grantPermissions`, which refuses whatever it does not name. So the list is all a page gets
+without asking, and not an addition to what Chromium gives.
+
+⚠️ **Playwright has no name for the three.** Its table for Chromium has 18 names, read in
+`playwright-core/lib/coreBundle.js` (`doGrantPermissions`), and any other ends the launch with
+`Unknown permission`. So a page that holds the mouse pointer, as a 3D viewer or a game does, catches
+the keyboard in full screen or downloads in the background is refused in a session where a plain
+Chromium lets it. That each call fails is what the state says and was not tried.
+
+**`storage-access` is not named, although Playwright could.** It is the permission of a frame of
+another site to reach its own cookies, for which a plain Chromium asks, and a grant would hold for
+those frames too. Whether a session treats a page's own site any differently was not tried.
+
+**The three sensors are one permission underneath.** Playwright maps each of their names, and
+`ambient-light-sensor`, to the protocol's `sensors`.
+
+**Firefox takes one of the eight.** Playwright's table for it has six names, `geolocation`,
+`persistent-storage`, `push`, `notifications`, `screen-wake-lock` and `local-network-access`, and any
+other name ends the launch, [measured with `clipboard-read`](../playwright/configuration.md#silent-config-failures).
+A Firefox session is given no list, and its pages have what Firefox gives them.
+
+**Re-establish** with `PagePermissionTests.APageOfAChromiumSessionMayDoWhatAPlainChromiumAllowsWithoutAsking`,
+which starts the plain browser beside the session on every run and prints both columns. A plain Chrome for
+Testing loaded nothing at its first start in a new profile and loaded at the second, and at the first
+with `--disable-field-trial-config`, which a session has too and the arm uses. All 42 states were the
+same with it and without it.

@@ -3206,7 +3206,9 @@ Firefox 162.0 (Playwright's build 1588) open at the same time, headless, each on
 a relay of its own and one background, every one of the three started by a process at Normal in
 both. Each process was read at once, 5 s later, and 5 s after both sessions were resumed under a
 new background. *Before* is the tree at `79f23a48`, *after* the change of that day, in which
-BrowserAI's own processes keep the disk priority they were started with. `[FLOATS]` for both
+BrowserAI's own processes keep the disk priority they were started with. *Since 2026-12-28 they have
+Low too*: read the same way at the same three moments with the change of that day, the background and
+each client's server, which had answered a tool list, were at Below Normal / Low, and every other row as it stands here. `[FLOATS]` for both
 browsers.
 
 | Process | Before, all three times | After, all three times |
@@ -3299,9 +3301,78 @@ and in the fourth run, the first of set B, 0.157 like any at Normal. A reading o
 priority therefore does not show this limit. BrowserAI does not use it: no browser raises its disk
 priority today, and nothing Microsoft writes promises that it stays.
 
+### What Low disk priority does to the start of a client's server -- measured 2026-12-28
+
+**Measured 2026-12-28 on Windows 11 Pro 10.0.26300 and an NVMe disk**, a machine in ordinary use with
+its processors 53 to 100 % busy, with
+[the rig](../../docs/probes/2026-12-28-low-disk-start/README.md): `BrowserAI.exe --mcp` started from a
+copy of its own that was written past the cache, so that Windows had to read it from the disk, 916 to 954
+pages of 29.6 MB in each start. The time is from its first instruction to its answer to `tools/list`,
+with no background. Twelve starts of each kind in turns, half of them beside a build of the suite.
+Milliseconds. `[FLOATS]`
+
+| | Median | Slowest | Over 1 s | Over 2 s |
+|---|---|---|---|---|
+| Normal disk priority until the second answer | 226 | 264 | 0 of 12 | 0 of 12 |
+| Low from the first instruction | 348 | **2,987** | 2 of 12 | 1 of 12 |
+| Low once its first code ran, as BrowserAI did for some hours of that day | 306 | **1,597** | 2 of 12 | 0 of 12 |
+
+From memory, the same copies answered after 70 to 110 ms at Normal, and at Low after 78 to 255 ms.
+
+**The slow starts are those in which other programs used the drive.** A start reads some 850 times by
+itself. In the four that took over a second the drive served 1,534, 2,178, 5,083 and 10,214 reads, the
+last in the start of 2,987 ms; with up to 900 reads and few writes a start at Low took 219 to 393 ms. That is the
+idle queue of the entry above: a page is read once nobody at Normal has asked for anything for a
+moment. Asynchronous code does not change it, because it is Windows that reads the program's own pages
+while the program waits for them.
+
+**What it means for a client.** Claude Code and Codex give a server 30 s to start, which no start came
+near. Before a first turn goes to the model without a server's tools, Codex waits 1 s and Claude Code
+2 s ([the numbers index](../numbers.md)), and four of the 24 starts at Low passed the first and one the
+second. By the rule above, a drive that never rests serves one such read in 500 ms, and a start needs
+hundreds.
+
+**So a client's server keeps the disk priority it was given until it has answered its first tool list**,
+since the same day, which makes its start one of the first row: read in twelve starts as it answered the
+handshake, it was at Normal in all twelve, and at Low behind the list in 48 of 48. The measurement was
+made again with that build an hour later, 24 starts of each kind, when other work kept all 32 processors
+busy from beginning to end:
+
+| Processors 100 % busy | Median | Slowest | Over 1 s | Over 2 s |
+|---|---|---|---|---|
+| Normal disk priority until the second answer | 505 | 3,907 | 9 of 24 | 4 of 24 |
+| Low from the first instruction | 841 | **10,900** | 11 of 24 | 4 of 24 |
+| As BrowserAI does it: Low behind its first tool list | 795 | 5,609 | 9 of 24 | 2 of 24 |
+
+⚠️ **On such a machine the wait is for a processor, whatever the disk priority**: a start left at Normal
+was over a second as often as BrowserAI's own, and starts from memory were as well, 5 of 24 at Normal
+and 1 of 24 as BrowserAI does it. So these runs do not show what the later lowering gains, and the first
+table does: 264 ms at the slowest, on a machine with processors to spare.
+
+**What takes the wait away on a full machine is the processor priority.** Every kind above goes to Below
+Normal with its first code. A build that lowers neither priority until it has answered its first tool
+list was measured the same night in turns with two of them, twelve starts of each kind, the processors
+92 to 100 % busy:
+
+| Processors 92 to 100 % busy | Median | Slowest | Over 1 s | Over 2 s | From memory: median | Slowest |
+|---|---|---|---|---|---|---|
+| Both lowered behind the first tool list, a build made for the measurement | 272 | 426 | 0 of 12 | 0 of 12 | 117 | 200 |
+| As BrowserAI does it: the processor's at once, the disk's behind the list | 495 | 2,832 | 4 of 12 | 2 of 12 | 220 | 654 |
+| Low disk priority from the first instruction, the processor's with its first code | 740 | 4,217 | 3 of 12 | 2 of 12 | 230 | 379 |
+
+The first was faster than the second in 11 of the 12 rounds, from the disk and from memory alike. ⚠️ **Most
+of the load was itself at Below Normal**, by a reading of the busiest programs a quarter of an hour before
+the run, so a server at Normal went in front of it. Against programs at Normal it would share the
+processors with them, where one at Below Normal waits for them; that was not measured. Which of the ways
+BrowserAI keeps is the maintainer's to choose, and
+[the decision](../../DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)
+is open. **Not measured**: BrowserAI's own way on a machine with processors to spare; the first minute after a sign-in, when many
+programs read at once and part of Windows itself is not in memory either; a spinning disk; and a
+client's own first turn.
+
 ### How to re-establish it
 
-The five rigs are in
+`start_rig.py` for the start of a client's server. The other five rigs are in
 [`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md), and
 what they answered that day in
 [the evidence batch](../../docs/evidence/2026-12-26-low-priority/README.md). The parts BrowserAI

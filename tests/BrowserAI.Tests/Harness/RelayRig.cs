@@ -47,7 +47,7 @@ internal sealed class RelayRig : IAsyncDisposable
     private int _barriers;
     private int _lists;
 
-    private RelayRig(Func<string?, ClientReading>? readClient, bool gated, RelayFacts? facts, Func<JsonObject>? toolList, FakeToolListRecord? record)
+    private RelayRig(Func<string?, ClientReading>? readClient, bool gated, RelayFacts? facts, Func<JsonObject>? toolList, FakeToolListRecord? record, Func<int>? lowerTheDisk)
     {
         Client = new FrameChannel(_clientHop.ClientReads, _clientHop.ClientWrites);
         Gate = gated ? new GatedStream(_clientHop.ServerWrites) : null;
@@ -62,6 +62,7 @@ internal sealed class RelayRig : IAsyncDisposable
             readClient ?? Classify,
             facts ?? Facts,
             Record,
+            lowerTheDisk ?? (static () => 0),
             Clock,
             _logs.CreateLogger(nameof(RelayEngine)));
 
@@ -207,13 +208,15 @@ internal sealed class RelayRig : IAsyncDisposable
     /// The record of the tool list the client was last answered, when an arm stands two
     /// rigs for one client's relays one after another; otherwise an empty one of the rig's own.
     /// </param>
+    /// <param name="lowerTheDisk">What stands for the lowering of the relay's disk priority, or <see langword="null"/> for one that succeeds and touches nothing.</param>
     /// <returns>The rig, running.</returns>
     public static RelayRig Start(
         Func<string?, ClientReading>? readClient = null,
         bool gated = false,
         RelayFacts? facts = null,
         Func<JsonObject>? toolList = null,
-        FakeToolListRecord? record = null) => new(readClient, gated, facts, toolList, record);
+        FakeToolListRecord? record = null,
+        Func<int>? lowerTheDisk = null) => new(readClient, gated, facts, toolList, record, lowerTheDisk);
 
     /// <summary>Writes one frame as the client.</summary>
     /// <param name="json">The frame.</param>

@@ -28,10 +28,12 @@ namespace BrowserAI;
 /// too. Until 2026-10-09 each was a literal 150 s with that reasoning in its remarks.
 /// </para>
 /// <para>
-/// <b>The four start limits are read by no code.</b> The relay answers the handshake
-/// and the tool list from the binary, so nothing BrowserAI waits on is derived from
-/// them; they are here so that the index can hold them, and what a client does with a
-/// server that misses one is in the rows.
+/// <b>The two limits on a first turn are read by no code.</b> The relay answers the
+/// handshake and the tool list from the binary, so nothing BrowserAI waits on is derived
+/// from them; they are here so that the index can hold them, and what a client does with a
+/// server that misses one is in the rows. <i>Corrected 2026-12-28 (previously "The four
+/// start limits are read by no code")</i>: <c>RelayConstants.FirstListBound</c> is the
+/// longer of the two limits on a start.
 /// </para>
 /// </remarks>
 internal static class ClientLimits

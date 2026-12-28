@@ -179,7 +179,8 @@ internal static partial class PriorityProbe
     /// </summary>
     /// <remarks>
     /// <b>From Normal</b>, so that a child at Low disk priority has it from the launcher. What
-    /// a test host that runs low itself starts would inherit it.
+    /// a test host that runs low itself starts would inherit it, and so would what a BrowserAI
+    /// starts, which has Low itself since 2026-12-28.
     /// </remarks>
     /// <param name="inTheProductsJob">Whether the job is the product's, or one without the limit.</param>
     /// <param name="reportPath">Where it goes.</param>
@@ -230,23 +231,49 @@ internal static partial class PriorityProbe
 
     /// <summary>
     /// Lowers itself with the product's own call, from Normal and then from the lowest
-    /// level there is, and writes what it had after each.
+    /// level there is, and writes what it had after each, inside a hand-over of the
+    /// product's and after that.
     /// </summary>
     /// <param name="reportPath">Where it goes.</param>
     /// <returns>Zero.</returns>
     public static Task<int> LowerAsync(string reportPath)
     {
         BecomeNormal();
-        ProcessPriority.Lower();
+        ProcessPriority.Lower(theDiskToo: true);
 
-        var fromNormal = $"from Normal {Own()} with a job at {ClassOfTheProductsJob()}";
+        var fromNormal = $"from Normal {Own()} with a job at {ClassOfTheProductsJob()}, {InAHandOver()}";
 
         _ = AskForClass(Idle);
         SetOwnIo(0);
-        ProcessPriority.Lower();
+        ProcessPriority.Lower(theDiskToo: true);
 
-        return ReportAsync(reportPath, $"{fromNormal}, from Idle {Own()} with a job at {ClassOfTheProductsJob()}");
+        return ReportAsync(reportPath, $"{fromNormal}; from Idle {Own()} with a job at {ClassOfTheProductsJob()}, {InAHandOver()}");
     }
+
+    /// <summary>
+    /// Lowers itself in the two steps a client's server takes, from Normal: its class, a
+    /// hand-over, and then its disk priority in the middle of another; and then takes the second
+    /// step once more from the lowest disk priority there is. Writes what it had at each point.
+    /// </summary>
+    /// <param name="reportPath">Where it goes.</param>
+    /// <returns>Zero.</returns>
+    public static Task<int> LowerInTwoStepsAsync(string reportPath)
+    {
+        BecomeNormal();
+        ProcessPriority.Lower(theDiskToo: false);
+
+        var first = $"after the first step {Own()}, {InAHandOver()}";
+        var inTheMiddle = ProcessPriority.AtNormal(static () => $"{ProcessPriority.LowerTheDisk()} {Own()}");
+        var second = $"the second step in a hand-over {inTheMiddle} and {Own()} after it";
+
+        SetOwnIo(0);
+
+        return ReportAsync(reportPath, $"{first}; {second}; again from VeryLow {ProcessPriority.LowerTheDisk()} {Own()}");
+    }
+
+    /// <summary>What this process has while the product hands something on, and after it.</summary>
+    /// <returns>The levels, in words.</returns>
+    private static string InAHandOver() => $"{ProcessPriority.AtNormal(Own)} in a hand-over and {Own()} after it";
 
     /// <summary>The class a job the product makes in this process holds its members at.</summary>
     /// <returns>The class, in words.</returns>
@@ -273,7 +300,7 @@ internal static partial class PriorityProbe
     {
         // From Normal in both, as a person's start is, whatever this rig was started at.
         BecomeNormal();
-        ProcessPriority.Lower();
+        ProcessPriority.Lower(theDiskToo: true);
 
         var before = Own();
 
@@ -299,7 +326,7 @@ internal static partial class PriorityProbe
     public static Task<int> HandOverAnUpdateAsync(string updater, string reportPath)
     {
         BecomeNormal();
-        ProcessPriority.Lower();
+        ProcessPriority.Lower(theDiskToo: true);
 
         var before = Own();
         var folder = Path.GetDirectoryName(updater)!;

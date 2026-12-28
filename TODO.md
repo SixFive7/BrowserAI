@@ -211,6 +211,17 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       without the limit, with a warning, where a Windows refuses it. **Not measured**: how much
       longer a start takes on a machine that is full, which only a machine under load can show, and
       a browser's whole first start at Low.
+      ✅ *Added 2026-12-28 by addition:* the level is his now, 246 b, in his words verbatim: *"246 b -
+      the risks is not there right? As it is already async not?"* BrowserAI's own processes have Low
+      disk priority as well, and what it opens for the person has Normal in both. The risk he asked
+      about was there while other programs use the disk
+      ([kb](kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)),
+      so a client's server goes to Low once it has answered its first tool list, or 30 s after its
+      start. **He is asked again** with the measurement: that, the server's processor priority behind
+      the list as well, everything at Low from its first moment, or the browsers and the downloads
+      alone. On a machine whose processors are all taken a server passes a client's first wait at
+      either disk priority, 4 of 12 starts as it is built, and none of 12 did with its processor
+      priority left alone until the list.
 
 ### Still open, and the maintainer's to choose
 

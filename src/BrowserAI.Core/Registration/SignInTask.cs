@@ -134,7 +134,9 @@ internal static partial class SignInTask
     /// background opens nothing for a person, and since that day BrowserAI puts itself at
     /// Below Normal. The build keeps 5, for the maintainer's review, because 7 also gives the
     /// process Low disk priority, and memory priority 2 where 5 gives 4, which every browser
-    /// would inherit and which is more than the level chosen, measured that day.
+    /// would inherit and which is more than the level chosen, measured that day. <i>Since
+    /// 2026-12-28 BrowserAI gives itself Low disk priority, so the memory priority is what is
+    /// left of that reason.</i>
     /// </para>
     /// <para>
     /// <b>The user is named by SID</b> in the trigger and the principal, the SID of

@@ -161,9 +161,10 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
         // apply, and after a failed one too, which is the only way a failure is
         // ever told. waitPid is this process, supplied by Velopack itself.
         //
-        // At Normal processor priority since 2026-12-26: the updater runs the hooks of the old
-        // and the new version, which Velopack ends after 15 s each and gives no priority of
-        // their own, and they take the updater's. The start it makes afterwards lowers itself.
+        // At Normal processor priority since 2026-12-26, and at Normal disk priority as this
+        // process's own is Low since 2026-12-28: the updater runs the hooks of the old and the
+        // new version, which Velopack ends after 15 s each and gives no priority of their own,
+        // and they take the updater's. The start it makes afterwards lowers itself.
         _ = ProcessPriority.AtNormal(() =>
         {
             _manager.WaitExitThenApplyUpdates(asset, silent: true, restart: true, restartArgs: [.. restartArguments]);

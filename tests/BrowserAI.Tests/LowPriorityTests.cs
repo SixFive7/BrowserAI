@@ -14,17 +14,21 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// BrowserAI and everything it starts run at Below Normal processor priority, and what a
-/// session's browser is made of at Low disk (I/O) priority as well, whatever level the
-/// program that started BrowserAI has.
+/// BrowserAI and everything it starts run at Below Normal processor priority and at Low disk
+/// (I/O) priority, whatever level the program that started BrowserAI has.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>The maintainer's requirement of 2026-12-25, in his words verbatim:</b> <i>"its
 /// product should be build such that all ai driven browsers (the entire goal of the
 /// project) and everything around them should run under low prio as part of the
-/// product."</i> The level is the build's choice, for his review, and so is that BrowserAI's
-/// own processes keep the disk priority they were started with.
+/// product."</i> <i>Corrected 2026-12-28 (previously "The level is the build's choice, for his
+/// review, and so is that BrowserAI's own processes keep the disk priority they were started
+/// with.")</i>: he was asked, and chose the disk at Low for every part, in his words verbatim:
+/// <i>"246 b - the risks is not there right? As it is already async not?"</i> The one process
+/// that goes to Low later is a client's server, once it has answered its first tool list
+/// (<see cref="AClientsServerLowersItsDiskPriorityOnceItHasAnsweredItsFirstToolList"/>), so every
+/// arm that reads one has it list its tools first (<see cref="RelayAsync"/>).
 /// </para>
 /// <para>
 /// <b>Every arm starts the product from a process at Normal in both</b>
@@ -45,9 +49,9 @@ internal sealed class LowPriorityTests
 
     /// <summary>
     /// With a Chromium and a Firefox open, each through a relay of its own, every process
-    /// of the background's tree and of both relays' is at Below Normal or lower, BrowserAI's
-    /// own at Normal disk priority and Node and the browsers at Low: at once, some seconds
-    /// later, and again after the background was ended and started anew.
+    /// of the background's tree and of both relays' is at Below Normal and at Low disk
+    /// priority or lower, BrowserAI's own as well as Node and the browsers: at once, some
+    /// seconds later, and again after the background was ended and started anew.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -135,9 +139,46 @@ internal sealed class LowPriorityTests
     }
 
     /// <summary>
-    /// A BrowserAI process puts itself at Below Normal from Normal and leaves its disk
-    /// priority alone, and one that was started lower stays where it is and holds what it
-    /// starts there as well.
+    /// A client's server has its processor priority lowered at once, and keeps the disk priority
+    /// it was started with until it has answered its first <c>tools/list</c>; then it is at Low.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Because a client's first turn waits a second or two for the tools</b>, and a start at
+    /// Low whose program is not in memory took up to three while other programs used the disk
+    /// ([kb](../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
+    /// </para>
+    /// <para>
+    /// <b>The handshake is answered before the first reading</b>, so the server is past the
+    /// moment in which every other start lowers its disk priority. The server that is never
+    /// asked for its list is <c>RelayTests.ARelayThatIsNeverAskedForItsToolsLowersItsDiskPriorityAtTheBound</c>,
+    /// on a clock the arm moves.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientsServerLowersItsDiskPriorityOnceItHasAnsweredItsFirstToolList()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+        PublishedSlice.EnsureFresh();
+
+        using var scratch = await ScratchDirectory.CreateAsync("priority-first-list");
+
+        await using var relay = await RelayAsync(scratch.Path, PublishedBackground.NewPipeName(), "relay", listsTools: false);
+        var server = relay.ServerId();
+
+        await Assert.That(PriorityProbe.Read(server)?.ToString()).IsEqualTo("BelowNormal/Normal")
+            .Because("it has answered the handshake and no tool list yet");
+
+        _ = await relay.Client.RoundTripAsync("tools/list", new JsonObject());
+
+        await Assert.That(await OnceItsDiskIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
+    }
+
+    /// <summary>
+    /// A BrowserAI process puts itself at Below Normal and at Low disk priority from Normal,
+    /// and one that was started lower stays where it is and holds what it starts there as
+    /// well; and each is back where it was after a hand-over, which it makes at Normal in both.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -147,7 +188,28 @@ internal sealed class LowPriorityTests
         using var job = JobObject.CreateKillOnClose();
 
         await Assert.That(await ProbeSaysAsync(job, scratch.Path, "lower-priority"))
-            .IsEqualTo("from Normal BelowNormal/Normal with a job at BelowNormal, from Idle Idle/VeryLow with a job at Idle");
+            .IsEqualTo(
+                "from Normal BelowNormal/Low with a job at BelowNormal, Normal/Normal in a hand-over and BelowNormal/Low after it; "
+                + "from Idle Idle/VeryLow with a job at Idle, Normal/Normal in a hand-over and Idle/VeryLow after it");
+    }
+
+    /// <summary>
+    /// A client's server that hands something on before its disk priority was lowered has it back
+    /// afterwards, one that is told to lower it in the middle of a hand-over does so when that is
+    /// over, and the second step raises nothing.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheTwoStepsOfAClientsServerLeaveAHandOverAtNormalAndRaiseNothing()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("priority-two-steps");
+        using var job = JobObject.CreateKillOnClose();
+
+        await Assert.That(await ProbeSaysAsync(job, scratch.Path, "lower-in-two-steps"))
+            .IsEqualTo(
+                "after the first step BelowNormal/Normal, Normal/Normal in a hand-over and BelowNormal/Normal after it; "
+                + "the second step in a hand-over 0 Normal/Normal and BelowNormal/Low after it; "
+                + "again from VeryLow 0 BelowNormal/VeryLow");
     }
 
     /// <summary>
@@ -246,7 +308,7 @@ internal sealed class LowPriorityTests
         using var desktop = PrivateDesktop.Create("priority-hand-over");
         using var caller = await desktop.LaunchAsync(job, Probe, ["hand-over", program, report], scratch.Path, environment);
 
-        await Assert.That(await SaidAsync(caller, report)).IsEqualTo("before BelowNormal/Normal, accepted True, after BelowNormal/Normal");
+        await Assert.That(await SaidAsync(caller, report)).IsEqualTo("before BelowNormal/Low, accepted True, after BelowNormal/Low");
         await Assert.That(await SaidAsync(null, opened)).IsEqualTo("Normal/Normal")
             .Because("what the shell starts for the person takes both levels from the process that asked it");
     }
@@ -277,14 +339,14 @@ internal sealed class LowPriorityTests
         using var job = JobObject.CreateKillOnClose();
         using var background = await JobLauncher.Start(job, Probe, ["hand-over-update", updater, report], scratch.Path, environment);
 
-        await Assert.That(await SaidAsync(background, report)).IsEqualTo("before BelowNormal/Normal, after BelowNormal/Normal");
+        await Assert.That(await SaidAsync(background, report)).IsEqualTo("before BelowNormal/Low, after BelowNormal/Low");
         await Assert.That(await SaidAsync(null, started)).IsEqualTo("Normal/Normal")
             .Because("the updater hands its own class to the hooks of the old and the new version");
     }
 
     /// <summary>
     /// The installer's hooks run before a start lowers itself, and everything else it can turn
-    /// out to be comes behind it.
+    /// out to be comes behind it, with its disk priority unless it is a client's server.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -303,7 +365,7 @@ internal sealed class LowPriorityTests
     public async Task TheHooksKeepTheirPriorityAndEveryOtherStartLowersItself()
     {
         const string Hooks = "await VelopackStartup.RunAndServeLifecycleHooksAsync(";
-        const string Lowering = "ProcessPriority.Lower();";
+        const string Lowering = "ProcessPriority.Lower(theDiskToo: !IsAClientsServer(args));";
 
         var program = RepositoryLayout.ProductSourceFiles.Single(file => file.FullName.EndsWith(Path.Combine("src", "BrowserAI", "Program.cs"), StringComparison.OrdinalIgnoreCase));
         var code = await RepositoryLayout.ReadCodeAsync(program);
@@ -318,6 +380,18 @@ internal sealed class LowPriorityTests
         await Assert.That(outOfOrder(main.Replace(Lowering, "if (ServesStdio(args)) { return 0; } " + Lowering, StringComparison.Ordinal)))
             .IsEqualTo("a start can end or choose its mode before the lowering");
         await Assert.That(outOfOrder(main.Replace(Lowering, string.Empty, StringComparison.Ordinal))).IsEqualTo("nothing lowers the start");
+
+        // A client's server and no other start: a background or a sweep that was handed the
+        // server's argument as well would otherwise never have its disk priority lowered.
+        await Assert.That(Program.IsAClientsServer([Program.McpArgument])).IsTrue();
+        await Assert.That(Program.IsAClientsServer([Program.DataRootArgument, "x", Program.McpArgument])).IsTrue();
+
+        string[][] others = [[], [Program.BackgroundArgument], [Program.SweepArgument], [Program.LegacySignInArgument], [Program.McpArgument, Program.BackgroundArgument], [Program.McpArgument, Program.SweepArgument]];
+
+        foreach (var other in others)
+        {
+            await Assert.That(Program.IsAClientsServer(other)).IsFalse().Because(string.Join(' ', other));
+        }
 
         static string outOfOrder(string body)
         {
@@ -410,18 +484,18 @@ internal sealed class LowPriorityTests
     private sealed record Reading(string Moment, string Tree, int ProcessId, string What, PriorityProbe.Level Level, bool IsAStarter)
     {
         /// <summary>
-        /// Whether it is at the level decided for what it is: BrowserAI's own processes at
-        /// Below Normal and Normal disk priority, and everything it started at Below Normal
-        /// and Low or lower.
+        /// Whether it is at the level decided for it: Below Normal and Low, which is what a
+        /// BrowserAI has that a process at Normal started, and that or lower for everything it
+        /// started.
         /// </summary>
         /// <remarks>
-        /// <b>A console host is asked for its class alone</b>: Windows makes Node's in Node's
-        /// first moment, which can be before BrowserAI has set Node's disk priority, and it
-        /// does no work on the disk.
+        /// <i>Corrected 2026-12-28 (previously "A console host is asked for its class alone:
+        /// Windows makes Node's in Node's first moment, which can be before BrowserAI has set
+        /// Node's disk priority")</i>: Node inherits Low from the background, so its console
+        /// host has it whenever Windows makes it.
         /// </remarks>
         public bool IsAsDecided =>
-            What.StartsWith("BrowserAI", StringComparison.OrdinalIgnoreCase) ? Level is { PriorityClass: PriorityProbe.BelowNormal, Io: PriorityProbe.IoNormal }
-            : What.StartsWith("conhost", StringComparison.OrdinalIgnoreCase) ? Level.PriorityClass is PriorityProbe.BelowNormal or PriorityProbe.Idle
+            What.StartsWith("BrowserAI", StringComparison.OrdinalIgnoreCase) ? Level is { PriorityClass: PriorityProbe.BelowNormal, Io: PriorityProbe.IoLow }
             : Level.IsLow;
 
         /// <inheritdoc />
@@ -484,16 +558,24 @@ internal sealed class LowPriorityTests
     /// <param name="Client">The client that speaks to it, whose process is the starter.</param>
     private sealed record RelayStart(RawStdioClient Client) : IAsyncDisposable
     {
+        /// <summary>The pid of the server under that starter.</summary>
+        /// <returns>The pid.</returns>
+        public int ServerId() => Client.JobProcessIds().Single(static processId => RoleOf(processId) == " " + Program.McpArgument && ProcessCommandLine.ImagePathOf(processId) is { } image && string.Equals(image, PublishedSlice.Executable, StringComparison.OrdinalIgnoreCase));
+
         /// <inheritdoc />
         public ValueTask DisposeAsync() => Client.DisposeAsync();
     }
 
-    /// <summary>Starts a relay from a process at Normal and shakes hands with it.</summary>
+    /// <summary>
+    /// Starts a relay from a process at Normal, shakes hands with it, and has it list its tools
+    /// and lower its disk priority behind that, unless the arm is about the moment before.
+    /// </summary>
     /// <param name="directory">Its working directory.</param>
     /// <param name="pipe">The background's pipe.</param>
     /// <param name="label">A word for the starter's report.</param>
+    /// <param name="listsTools">Whether the client asks for the tool list, as a real one does.</param>
     /// <returns>The relay.</returns>
-    private static async Task<RelayStart> RelayAsync(string directory, string pipe, string label)
+    private static async Task<RelayStart> RelayAsync(string directory, string pipe, string label, bool listsTools = true)
     {
         var client = await RawStdioClient.StartAsync(
             Probe,
@@ -501,9 +583,45 @@ internal sealed class LowPriorityTests
             directory,
             PublishedSlice.InheritedEnvironment());
 
-        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion, listsTools);
 
-        return new RelayStart(client);
+        var relay = new RelayStart(client);
+
+        if (listsTools)
+        {
+            _ = await OnceItsDiskIsLowAsync(relay.ServerId());
+        }
+
+        return relay;
+    }
+
+    /// <summary>
+    /// Reads a process until it is at Low disk priority or lower: a server lowers its own just
+    /// behind an answer, so whoever has read the answer can be there first.
+    /// </summary>
+    /// <param name="processId">The process.</param>
+    /// <returns>Its levels.</returns>
+    /// <exception cref="TimeoutException">It never was.</exception>
+    private static async Task<string> OnceItsDiskIsLowAsync(int processId)
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (true)
+        {
+            var level = PriorityProbe.Read(processId) ?? throw new InvalidOperationException($"Process {processId.ToString(CultureInfo.InvariantCulture)} has gone.");
+
+            if (level.Io <= PriorityProbe.IoLow)
+            {
+                return level.ToString();
+            }
+
+            if (waited.Elapsed > TestDefaults.InProcessHang)
+            {
+                throw new TimeoutException($"Process {processId.ToString(CultureInfo.InvariantCulture)} is still at {level} after {waited.Elapsed}.");
+            }
+
+            await Task.Delay(25);
+        }
     }
 
     /// <summary>Opens or resumes a session and brings its browser up on a page.</summary>

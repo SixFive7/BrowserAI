@@ -284,14 +284,16 @@ internal sealed partial class RunOptionTests
         // 2026-08-20: Firefox fails at `initializeServer` with `Unknown
         // permission: clipboard-read` and the browser exits, so writing it for
         // both families makes every Firefox session unusable and not
-        // degraded. Family-scoped exactly as `channel` is.
+        // degraded. Family-scoped exactly as `channel` is. Its Playwright knows none of the
+        // seven that joined it on 2026-12-28 (247 a) but screen-wake-lock either.
         if (BrowserConfiguration.IsFirefox(browser))
         {
             await Assert.That(opinions.ContainsKey("browser.contextOptions.permissions")).IsFalse();
         }
         else
         {
-            await Assert.That(opinions["browser.contextOptions.permissions"]).IsEqualTo("""["clipboard-read"]""");
+            await Assert.That(opinions["browser.contextOptions.permissions"])
+                .IsEqualTo("""["clipboard-read","clipboard-write","screen-wake-lock","accelerometer","gyroscope","magnetometer","background-sync","payment-handler"]""");
         }
     }
 

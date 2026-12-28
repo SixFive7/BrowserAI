@@ -140,9 +140,10 @@ internal sealed partial class JobObject : IDisposable
     /// </para>
     /// <para>
     /// <b>The disk priority is not a limit of the job</b>, because Windows documents none for
-    /// it. <see cref="JobLauncher"/> sets a child it starts in this job to Low right after the
-    /// start (<see cref="LowerTheDiskOf"/>), and what the child starts inherits it from there
-    /// on.
+    /// it. A child inherits Low from the BrowserAI that starts it since 2026-12-28, and
+    /// <see cref="JobLauncher"/> sets a child it starts in this job to Low right after the
+    /// start as well (<see cref="LowerTheDiskOf"/>), for a BrowserAI that Windows did not let
+    /// lower itself. What the child starts inherits it.
     /// </para>
     /// </remarks>
     /// <param name="logger">Where a priority Windows refused is said.</param>
