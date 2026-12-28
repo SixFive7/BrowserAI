@@ -260,11 +260,13 @@ internal static class ServerInstructions
     /// ⚠️ <i>Corrected 2026-10-10, the texts polish (previously "A session is a folder
     /// holding", "the session's folder path" and "beside what the folder holds now")</i>:
     /// a session is a directory in every text a model reads, as every tool description
-    /// says it.
+    /// says it. ⚠️ <i>Corrected 2026-12-28, on the maintainer's "261*" (previously "which you
+    /// pass as 'session' to every other tool")</i>: <c>browserai_resume</c>,
+    /// <c>browserai_destroy</c> and <c>browserai_list</c> take a <c>directory</c>.
     /// </remarks>
     public static string Text { get; } =
         $"""
-        BrowserAI drives a real browser through sessions. A session is a directory holding the browser profile (logins, cookies), downloads, screenshots and a log of every call. Start with {SessionToolSurface.Init} for a new session or {SessionToolSurface.Resume} for an existing one; both answer with the session's directory path, which you pass as 'session' to every other tool.
+        BrowserAI drives a real browser through sessions. A session is a directory holding the browser profile (logins, cookies), downloads, screenshots and a log of every call. Start with {SessionToolSurface.Init} for a new session or {SessionToolSurface.Resume} for an existing one; both answer with the session's directory path, which you pass as 'session' to the browser tools.
 
         Every call takes a 'why': write why you are making it, not what it does. It goes in the session's record, and {SessionToolSurface.CatchUp} reads it back beside what the directory holds now: call it when you arrive at a session you did not create, and before you destroy one.
 

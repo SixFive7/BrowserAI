@@ -616,11 +616,12 @@ internal static partial class IdleLog
     /// <param name="logger">Where it goes.</param>
     /// <param name="session">The session directory.</param>
     /// <param name="budget">How long it was given.</param>
+    /// <param name="capture">What it cost a run that captures the network, with a space before it, or nothing.</param>
     [LoggerMessage(
         EventId = 64,
         Level = LogLevel.Warning,
-        Message = "The browser on the session at {Session} did not answer its close within {Budget} at shutdown; its child is ended through its stdin and its job anyway.")]
-    public static partial void ShutdownCloseUnanswered(ILogger logger, string session, TimeSpan budget);
+        Message = "The browser on the session at {Session} did not answer its close within {Budget} at shutdown; its child is ended through its stdin and its job anyway.{Capture}")]
+    public static partial void ShutdownCloseUnanswered(ILogger logger, string session, TimeSpan budget, string capture);
 
     /// <summary>The idle close's own <c>browser_close</c> did not answer within its cap.</summary>
     /// <remarks>
@@ -631,11 +632,12 @@ internal static partial class IdleLog
     /// <param name="logger">Where it goes.</param>
     /// <param name="session">The session directory.</param>
     /// <param name="budget">How long it was given.</param>
+    /// <param name="capture">What it cost a run that captures the network, with a space before it, or nothing.</param>
     [LoggerMessage(
         EventId = 65,
         Level = LogLevel.Warning,
-        Message = "The browser on the session at {Session} did not answer its idle close within {Budget}; its child is ended through its stdin and its job anyway.")]
-    public static partial void IdleCloseUnanswered(ILogger logger, string session, TimeSpan budget);
+        Message = "The browser on the session at {Session} did not answer its idle close within {Budget}; its child is ended through its stdin and its job anyway.{Capture}")]
+    public static partial void IdleCloseUnanswered(ILogger logger, string session, TimeSpan budget, string capture);
 
     /// <summary>A resume met a close in flight and waits for it before it opens the session again.</summary>
     /// <remarks>
@@ -693,11 +695,12 @@ internal static partial class IdleLog
     /// <param name="logger">Where it goes.</param>
     /// <param name="session">The session directory.</param>
     /// <param name="cap">How long it was given.</param>
+    /// <param name="capture">What it cost a run that captures the network, with a space before it, or nothing.</param>
     [LoggerMessage(
         EventId = 69,
         Level = LogLevel.Warning,
-        Message = "The browser on the session at {Session} did not answer the agent's close within {Cap}; whatever waits for that close goes ahead, and the child is ended through its stdin.")]
-    public static partial void CallersCloseUnanswered(ILogger logger, string session, TimeSpan cap);
+        Message = "The browser on the session at {Session} did not answer the agent's close within {Cap}; whatever waits for that close goes ahead, and the child is ended through its stdin.{Capture}")]
+    public static partial void CallersCloseUnanswered(ILogger logger, string session, TimeSpan cap, string capture);
 
     /// <summary>The visible-input read a countdown makes just before it decides failed.</summary>
     /// <param name="logger">Where it goes.</param>

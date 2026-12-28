@@ -9,9 +9,10 @@ namespace BrowserAI.Runtime;
 
 /// <summary>
 /// The machine-wide reader/writer claim on a browsers root: every session holds
-/// it <b>shared</b> for its whole life, and
+/// it <b>shared</b> for as long as a browser of it can run, and
 /// <c>browserai_reinstall_browser</c> holds it <b>exclusively</b> for the whole
-/// of a call.
+/// of a call. ⚠️ <i>Corrected 2026-12-28 (previously "for its whole life")</i>: a session
+/// gives it up when its browser is closed, and takes it again at the resume that opens it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -407,6 +408,9 @@ internal sealed class MaintenanceLock : IDisposable
             return null;
         }
     }
+
+    /// <summary>Whether this claim has not been given up yet, which is what a refused reinstall names a session for.</summary>
+    public bool IsHeld => Volatile.Read(ref _disposed) is 0;
 
     /// <inheritdoc />
     public void Dispose()

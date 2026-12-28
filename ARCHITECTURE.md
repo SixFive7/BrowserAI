@@ -846,7 +846,13 @@ directory weighs; deletion is `browserai_destroy` and nothing else. *(Q100=e,
 entries a page, numbered **oldest-first** so a page number keeps meaning the same
 entries as the log grows, each page stating its number, the total and the call
 that fetches the next. The volatile material -- the inventory, the in-use line,
-the ages -- appears on page 1 only.
+the ages -- appears on page 1 only. ⚠️ *Added 2026-12-28 by addition*: page 1 is
+bounded as a whole, `SessionManager.PageOneLength`, because Codex cuts the middle
+out of an answer of 12,000 characters. It holds the first entries that fit in
+`SessionManager.LogOnPageOne`, counted from the entries alone, so where page 2
+starts does not move with what is in the directory, and the pages after it hold a
+hundred. The parts beside the log shorten long names and texts only when the page
+has no room for them, and say so.
 
 **`purpose` is durable and `why` is disposable, and the schemas have to make that
 unmistakable.** A `purpose` is the session's standing description -- what
@@ -923,8 +929,11 @@ recording runs, so *nothing is using it* and *nothing is about to* are different
 statements there and the same statement for a browser.
 
 **The browsers root carries a machine-wide READER/WRITER claim: every session
-holds it shared for its whole life, and a reinstall holds it exclusively for the
-whole call.** *Added 2026-08-19; became reader/writer 2026-08-20, at the
+holds it shared until its browser is closed, and a reinstall holds it exclusively
+for the whole call.** *Corrected 2026-12-28 (previously "shared for its whole
+life"): `LiveSession.EndTheChildAndLetTheBrowsersGoAsync` gives it up once the
+child has ended, for every close, and the resume that opens the session again
+takes a new one.* *Added 2026-08-19; became reader/writer 2026-08-20, at the
 maintainer's decision -- "any init or resume should take a system level lock. No
 matter the browser type. These locks are cumulative. And reinstalling the browser
 should be an exclusive lock."* The running-process census could never close this:

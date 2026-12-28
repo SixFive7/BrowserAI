@@ -703,6 +703,19 @@ internal static class SessionToolSurface
         + "It goes in a new folder per run, output\\session-<time in milliseconds>, inside the session directory. "
         + "Text typed into the page, passwords included, is stored in it as plain text. True or false, required on every call.";
 
+    /// <summary>Who asks for <c>debug</c> and what it does, said once and given to both tools that take it.</summary>
+    /// <remarks>
+    /// ⚠️ <b>Corrected 2026-12-28, the maintainer's words verbatim: <i>"Is debug off by default? I do not
+    /// want many ai's think that debug on is a good idea by default. how is it presented?"</i></b>
+    /// It was off, and its description said what it does and nothing that keeps an agent from it.
+    /// <i>Previously: "Write everything this session logs in this run to BrowserAI's log, a file per day
+    /// in %LOCALAPPDATA%\BrowserAI\logs, which the person can open. Its warnings are always written
+    /// there. Defaults to false."</i>
+    /// </remarks>
+    private const string DebugDescription =
+        "Leave this out unless the person asks for it: it is for finding a fault in BrowserAI itself. "
+        + "Writes everything this session logs in this run to BrowserAI's log, a file per day in %LOCALAPPDATA%\\BrowserAI\\logs, which the person can open; warnings are always written there. Defaults to false.";
+
     /// <summary>What <c>device</c> does and what it does not, said once and given to both tools that take it.</summary>
     /// <remarks>
     /// <b>The maintainer's 241 a, 2026-12-28</b> (<see cref="DeviceCatalogue"/>). The three names in
@@ -1046,7 +1059,7 @@ internal static class SessionToolSurface
                 ["locale"] = Property("string", $"The BCP-47 locale the browser reports and formats dates and numbers with -- 'en-GB', 'de-DE'. Defaults to this machine's, which is '{BrowserConfiguration.HostLocale}'. Set it only when you are deliberately testing another market: left alone, the page sees what a person at this keyboard would see, and changing it changes what a site serves."),
                 ["timezone"] = Property("string", $"The IANA time zone the browser reports -- 'Europe/Amsterdam', 'America/New_York'. Defaults to this machine's{(BrowserConfiguration.HostTimeZone is { } zone ? $", which is '{zone}'" : ", which could not be determined on this machine, so the browser's own default applies")}. Set it only when a page's behaviour depends on the clock and you are testing another region."),
                 ["ignoreHTTPSErrors"] = Property("boolean", "Continue past TLS certificate errors instead of failing the navigation. Defaults to false. Turn it on for a staging site with a self-signed certificate; leave it off for anything else, because the error it suppresses is the one that tells you the connection is not what it claims to be."),
-                ["debug"] = Property("boolean", "Write everything this session logs in this run to BrowserAI's log, a file per day in %LOCALAPPDATA%\\BrowserAI\\logs, which the person can open. Its warnings are always written there. Defaults to false."),
+                ["debug"] = Property("boolean", DebugDescription),
 
                 // ⚠️ ADDED 2026-10-08, E2. See IdleDescription.
                 [IdleSetting.ParameterName] = IdleProperty(IdleDescription),
@@ -1114,7 +1127,7 @@ internal static class SessionToolSurface
                 // ⚠️ F1 a, 2026-10-08: previously "... Defaults to false. Like every
                 // per-run argument it takes effect when a browser starts, so on a session
                 // whose browser is up it needs browserai_close first."
-                ["debug"] = Property("boolean", "Write everything this session logs in this run to BrowserAI's log, a file per day in %LOCALAPPDATA%\\BrowserAI\\logs, which the person can open. Its warnings are always written there. Defaults to false."),
+                ["debug"] = Property("boolean", DebugDescription),
                 // ⚠️ Q371 c, 2026-10-04, as on init.
                 ["transcript"] = Property("boolean", TranscriptDescription),
                 ["captureNetwork"] = Property("boolean", CaptureNetworkDescription),
@@ -1190,10 +1203,12 @@ internal static class SessionToolSurface
             // works on a session another BrowserAI is driving; its 'why' is written to the
             // session's log when this BrowserAI holds the session."): every look leaves a row
             // in the session's own record, and the files are named by kind and folder.
+            // ⚠️ 2026-12-28 (previously "page 1 also carries what is there now."): page 1
+            // stays within what Codex passes on whole, so it holds as many entries as fit.
             $"Reads back what was done in a session and what is in its directory now. What was done comes from the session's own ordered log: every call, with what the caller said it was for and whether it worked. What is there now comes from walking the directory: its age, its size, the size of its output, and a breakdown by kind. "
             + $"Call it when you arrive at a session you did not create or another agent was driving, and after {Resume}: the recorded 'purpose' says what the session was for, and this says what was done. Call it before {Destroy} too, for the sizes of what you are about to delete. "
             + "The two routinely disagree: cookies arrive by navigation, not by a tool, so a session whose log shows no cookie call can hold a signed-in profile. This names the profile and its cookie store, and every kind of file in the session that can hold something sensitive: where, how many, and what can be in them, the browser's temporary files and BrowserAI's own record included. "
-            + $"The log is paged and nothing is left out: {SessionManager.PageSize.ToString(CultureInfo.InvariantCulture)} entries a page, numbered from the oldest, each page saying which it is, how many there are and the call that fetches the next; page 1 also carries what is there now. "
+            + $"The log is paged and nothing is left out: {SessionManager.PageSize.ToString(CultureInfo.InvariantCulture)} entries a page, numbered from the oldest, each page saying which it is, how many there are and the call that fetches the next; page 1 can hold fewer, because it also carries what is there now. "
             + "It takes no lock it can be refused by, so it works on a session somebody else is driving. Every look is recorded in the session it read: who looked, when, why, and who had it open.",
             new JsonObject
             {
@@ -1267,11 +1282,13 @@ internal static class SessionToolSurface
             // of the three, by the maintainer's "No matter the browser type.", and a session is
             // open until its teardown and not until its browser is closed. Left out with it:
             // why there is no default, the marker, and what could not be repaired before
-            // 'shared' existed.
+            // 'shared' existed. ⚠️ Later that day (previously "until browserai_destroy deletes
+            // it, or until its browser is closed and the conversation that has it open has
+            // ended; browserai_close alone is not enough"): a closed session gives its claim up.
             "Deletes what BrowserAI downloaded for the thing you name and downloads the exact revision this build pins again, into BrowserAI's own directory. "
             + $"'browser' is REQUIRED and has no default: {string.Join(" and ", ProvisionedBrowsers.Families)} are separate installs, so name the one that is broken. "
             + $"'{ProvisionedBrowsers.Shared}' is not a browser: it is {string.Join(" and ", ProvisionedBrowsers.SharedComponents)}, which both browsers use and neither browser's reinstall touches. Name it when a video recording fails in Firefox or as a .webm file, which ffmpeg encodes where Chromium records an .mp4 itself, or when a browser reports a missing dependency. "
-            + $"It REFUSES while any session is open, of either browser, and names them: a session holds these installs until {Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {Close} alone is not enough. "
+            + $"It REFUSES while any session is open, of either browser, and names them: a session holds these installs until its browser is closed, by {Close}, by its idle time or by the person. A closed session is kept, and {Resume} opens it again. "
             + "There is no force option, because it would end browsers other agents are driving. "
             + "Use it for something that is installed and broken, which BrowserAI does not find out by itself. "
             + $"A browser that was never downloaded needs no reinstall: {Init}, {Resume} or the next browser call starts that download. The download can take minutes: this call then answers still_running, and {WaitForResult} gets its result.",

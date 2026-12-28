@@ -658,6 +658,23 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         _provisioningLog.Dispose();
     }
 
+    /// <summary>
+    /// Whether a reinstall could take this rig's browsers now, asked with the open a reinstall
+    /// makes.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, when a session began to give the browsers up as its browser is
+    /// closed. It holds them itself for the instant of the question, so an arm asks it while no
+    /// call is running.
+    /// </remarks>
+    /// <returns>Whether no session holds them.</returns>
+    public async Task<bool> BrowsersAreFreeAsync()
+    {
+        using var taken = (await MaintenanceLock.TryTakeExclusiveAsync(Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
+
+        return taken is not null;
+    }
+
     /// <summary>Anything this rig's session hops left live, which must be nothing.</summary>
     /// <returns>One line per defect.</returns>
     public IReadOnlyList<string> WhatIsStillLive() =>

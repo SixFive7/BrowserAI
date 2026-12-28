@@ -1053,15 +1053,24 @@ internal static class SessionErrors
     /// <param name="directory">Where it is going.</param>
     /// <param name="megabytes">How large the download is, as measured from the CDN.</param>
     /// <param name="progress">What has been written so far, or <see langword="null"/> before the first poll.</param>
+    /// <param name="onlyMissing">
+    /// The one program a complete browser still needs to start, or <see langword="null"/> when
+    /// the browser itself is on its way. <b>Added 2026-12-28</b>: a Firefox beside which only
+    /// <c>winldd</c> was missing was told as a first download of the whole browser, with a
+    /// progress measured against that.
+    /// </param>
     /// <returns>The refusal.</returns>
     public static string ProvisioningInProgress(
         string tool,
         string browser,
         string directory,
         string megabytes,
-        ProvisioningProgress? progress = null) =>
-        $"'{tool}' needs {browser}, and this version of BrowserAI has to download its own copy first ({megabytes}, into '{directory}'). The download has started. Nothing was changed and no browser was launched. "
-        + $"{Progress(progress, megabytes)} "
+        ProvisioningProgress? progress = null,
+        string? onlyMissing = null) =>
+        (onlyMissing is null
+            ? $"'{tool}' needs {browser}, and this version of BrowserAI has to download its own copy first ({megabytes}, into '{directory}'). The download has started. Nothing was changed and no browser was launched. "
+                + $"{Progress(progress, megabytes)} "
+            : $"'{tool}' needs {browser}, which is at '{directory}' and is not downloaded again. What it still needs to start is {onlyMissing}, a small program beside it, and BrowserAI is downloading that now. Nothing was changed and no browser was launched. ")
         + "When it is done, call the same tool again on the same session: the session stays as it is. "
         + $"Every browser tool is refused until then, 'browser_get_config' too; {SessionToolSurface.List}, {SessionToolSurface.Resume} and {SessionToolSurface.ChangePurpose} work meanwhile.";
 
@@ -1304,7 +1313,7 @@ internal static class SessionErrors
     public static string TheBrowsersRootCouldNotBeClaimed(string tool, string browsersDirectory, string detail) =>
         $"'{tool}' was not run and nothing was changed: BrowserAI could not open this machine's browsers claim at '{Path.Combine(browsersDirectory, MaintenanceLock.FileName)}', and the kernel's refusal was not a sharing violation -- so this is NOT a reinstall in progress, and waiting will not clear it. "
         + $"Windows said: {detail} "
-        + "Every session holds that file open for its whole life, so it has to be openable before any session can start. "
+        + "Every session holds that file open until its browser is closed, so it has to be openable before any session can start. "
         + "The usual causes are an ACL that denies this account, a full or failing volume, a profile directory that is not writable, and a filter driver holding the file open; BrowserAI cannot tell which of those it is from here and has deliberately not guessed. "
         + $"Check that '{browsersDirectory}' exists and is writable by this account and that its volume has space, then call '{tool}' again. Nothing was terminated and nothing was changed.";
 

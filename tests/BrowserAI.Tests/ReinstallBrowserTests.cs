@@ -358,8 +358,10 @@ internal sealed class ReinstallBrowserTests
         // "published no intent"): what a caller needs is what holds the browsers and what
         // frees them, and TheStepsARefusedReinstallNamesFreeTheBrowsers follows it.
         await Assert.That(text).Contains("Nothing was changed and nothing was terminated.");
-        await Assert.That(text).Contains($"A session of either browser holds these installs until {SessionToolSurface.Destroy} deletes it");
-        await Assert.That(text).Contains($"{SessionToolSurface.Close} alone is not enough");
+        // ⚠️ Corrected 2026-12-28 a second time (previously "until browserai_destroy deletes it"
+        // and "browserai_close alone is not enough"), when a close began to free them.
+        await Assert.That(text).Contains("A session of either browser holds these installs until its browser is closed.");
+        await Assert.That(text).Contains($"Call {SessionToolSurface.Close} on each of them");
     }
 
     /// <summary>
@@ -896,22 +898,38 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// The refusal's own advice, followed: a session whose browser was closed still refuses
-    /// the reinstall, in words that say so, and the step the refusal names lets it through.
+    /// The refusal's own advice, followed: closing the sessions it names lets the reinstall
+    /// through, whether or not a browser had started in them, and a resume holds the browsers
+    /// again.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>Added 2026-12-28.</b> The refusal said <i>"Close them, or wait for them to end"</i>,
     /// and a caller that did close them was refused in the same words for as long as it kept
-    /// its session: a session lets its claim go in its teardown, which a close is not. Every
-    /// arm before this one held the refusal's words and none did what they say. The other step
-    /// it names, a closed browser and a conversation that has ended, is
-    /// <c>SessionHostTests.ASessionTheCallerClosedIsLetGoWhenItsClientGoes</c>.
+    /// its session. Every arm before this one held the refusal's words and none did what they say.
+    /// ⚠️ <i>Corrected the same day (previously this arm held that a closed session still refused
+    /// the reinstall and that a destroy let it through)</i>: a session gives the browsers up as
+    /// its browser is closed since then.
+    /// </para>
+    /// <para>
+    /// <b>The other ways a browser is closed are held where they are driven</b>: the idle time's
+    /// by <c>BrowserIdleTimerTests.AnIdleCloseAsksTheBrowserToCloseItselfAndEndsTheChildOnceItHasAnswered</c>,
+    /// which also holds that the browsers are not free while the browser still closes, the
+    /// person's by <c>CloseReasonTests.APersonClosingAHeadedWindowClosesTheSessionAndEveryAnswerSaysSo</c>,
+    /// and a close after the browser server ended by
+    /// <c>SessionCloseTests.BrowserAiCloseWithNothingToCloseSaysSoAndChangesNothing</c>.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStepsARefusedReinstallNamesFreeTheBrowsers()
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour();
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+            },
             opensDefaultSession: false,
             installer: (_, root) => FakeInstaller.Succeeding(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), TimeSpan.Zero),
             timers: new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) });
@@ -920,42 +938,122 @@ internal sealed class ReinstallBrowserTests
         _ = await sessions.Environment.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
         await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
 
-        var session = Path.Combine(sessions.Root, "closed-and-still-in-the-way");
+        var used = Path.Combine(sessions.Root, "closed-with-its-browser-up");
+        var unused = Path.Combine(sessions.Root, "closed-before-its-browser-started");
 
-        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        foreach (var session in new[] { used, unused })
         {
-            ["directory"] = session,
-            ["purpose"] = "the session a caller closes because a reinstall was refused",
+            var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+            {
+                ["directory"] = session,
+                ["purpose"] = "the session a caller closes because a reinstall was refused",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            });
+
+            await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+        }
+
+        var navigated = await CallAsync(rig, "browser_navigate", new JsonObject { ["session"] = used, ["why"] = "the call that starts the browser", ["url"] = "data:text/html,ok" });
+
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+
+        var refused = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
+        var text = TextOf(refused);
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(text);
+        await Assert.That(text).Contains(used);
+        await Assert.That(text).Contains(unused);
+        await Assert.That(text).Contains($"Call {SessionToolSurface.Close} on each of them");
+
+        // The step it names, and the reinstall it lets through.
+        foreach (var session in new[] { used, unused })
+        {
+            var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = session, ["why"] = "a reinstall was refused while it was open" });
+
+            await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+        }
+
+        var reinstalled = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
+
+        await Assert.That((bool?)reinstalled["isError"]).IsNotEqualTo(true).Because(TextOf(reinstalled));
+        await Assert.That(TextOf(reinstalled)).Contains("Re-provisioned");
+
+        // And the resume that opens a closed session again holds the browsers again, so a
+        // reinstall names that one and not the one that stayed closed.
+        await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = used,
+            ["why"] = "the reinstall is done",
             ["headed"] = false,
             ["transcript"] = false,
             ["captureNetwork"] = false,
             ["idleMinutes"] = 10,
         });
 
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+
+        var again = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
+
+        await Assert.That((bool?)again["isError"]).IsTrue().Because(TextOf(again));
+        await Assert.That(TextOf(again)).Contains(used);
+        await Assert.That(TextOf(again)).DoesNotContain(unused);
+    }
+
+    /// <summary>
+    /// A resume of a closed session is refused while a reinstall runs, as one of a session that
+    /// nobody has open is, and goes through once it has ended.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, for the other half of a close that frees the browsers: what
+    /// starts a browser in that session again has to hold them first.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AResumeOfAClosedSessionIsRefusedWhileAReinstallRuns()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var session = Path.Combine(sessions.Root, "closed-before-the-reinstall");
+
+        JsonObject settings(string what) => new()
+        {
+            ["directory"] = session,
+            [what] = "the suite opening a session around a reinstall",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        };
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, settings("purpose"));
+
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
-        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = session, ["why"] = "a reinstall was refused while it was open" });
+        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = session, ["why"] = "making room for the reinstall" });
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
 
-        // Closed, and in the way as before: the refusal has to say that, and to name what helps.
-        var refused = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
-        var text = TextOf(refused);
+        using (var reinstalling = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock)
+        {
+            await Assert.That(reinstalling).IsNotNull();
 
-        await Assert.That((bool?)refused["isError"]).IsTrue().Because(text);
-        await Assert.That(text).Contains(session);
-        await Assert.That(text).Contains($"until {SessionToolSurface.Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {SessionToolSurface.Close} alone is not enough");
-        await Assert.That(text).DoesNotContain("Close them, or wait");
+            var refused = await CallAsync(rig, SessionToolSurface.Resume, settings("why"));
 
-        // And the step it names is the one that lets the reinstall through.
-        var destroyed = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject { ["directory"] = session, ["why"] = "the refused reinstall named this" });
+            await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+            await Assert.That(TextOf(refused)).Contains("BrowserAI is replacing the browsers under");
+            await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
+        }
 
-        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, settings("why"));
 
-        var reinstalled = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
-
-        await Assert.That((bool?)reinstalled["isError"]).IsNotEqualTo(true).Because(TextOf(reinstalled));
-        await Assert.That(TextOf(reinstalled)).Contains("Re-provisioned");
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(await sessions.BrowsersAreFreeAsync()).IsFalse();
     }
 
     /// <summary>

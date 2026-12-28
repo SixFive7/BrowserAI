@@ -243,6 +243,11 @@ BrowserAI open.
   so nothing has to be installed beside BrowserAI. RegisterAI, the small program in it that writes
   the entries in your AI apps, is at 1.0.1, up from 0.3.0.
 
+- 🔧 **An AI leaves `debug` off unless you ask for it.**
+  The setting was off by default already, but its description did not say what it is for. It now
+  tells an AI that it is for finding a fault in BrowserAI itself, because it writes everything a
+  session logs to a file.
+
 ### Removed
 
 - 🗑️ **The setup page no longer sets BrowserAI up in one project: it is set up for all your projects.**
@@ -325,6 +330,29 @@ BrowserAI open.
   had crashed and that only you could start it. That call is held now until BrowserAI is up, as
   after any sign-in. If Windows sets the clock back an hour meanwhile, the call no longer waits an
   hour too long.
+
+- 🐛 **A damaged browser can be downloaded again once the sessions have closed theirs.**
+  `browserai_reinstall_browser` was refused while any session was open, and one whose browser had
+  been closed still counted. To repair a browser you had to end conversations, or delete a session
+  that held a login. A close is enough now, by the AI, by you or after the idle time. The sessions
+  keep everything, and `browserai_resume` opens them again.
+
+- 🐛 **What is left of a session whose deletion was cut off is told as that.**
+  When BrowserAI or the PC stopped during a `browserai_destroy`, the rest could be opened again
+  without a word, and its logins were gone. An AI now reads when that destroy began, why, and that
+  a second one finishes it. A look at a session that is being destroyed at that moment says so,
+  where it could say that the session was in use, or that nothing had ever signed in there.
+
+- 🐛 **An AI is told when the recording of a session's network traffic was lost.**
+  With `captureNetwork` on, the file is written as the browser closes. A browser that does not
+  answer within a minute is ended, and then there is no file. The answer now says so, and so does
+  the log for a browser that BrowserAI closed by itself.
+
+- 🐛 **The first page of what was done in a session reaches Codex whole.**
+  `browserai_catch_up` gave a hundred calls there beside everything in the folder. Codex takes the
+  middle out of an answer that long, and the middle is where the files that can hold a login are
+  named. That page now holds as many calls as fit, and the pages after it a hundred. A long folder
+  name is shortened where there is no room for it, and the answer says that it was.
 
 - 🐛 **Destroying a session no longer leaves files behind, and it works on a disk that is full.**
   Windows does not delete a file that something has open: the session's own browser that was still
@@ -422,7 +450,8 @@ BrowserAI open.
   did not arrive, and a download that had stood still while a laptop slept. Neither happens now.
   Unpacking may take an hour, where it was stopped after ten minutes, because it gives way to your
   own programs; one that writes nothing for ten minutes is still stopped. A browser whose folder was
-  removed, by a cleaning program for example, is downloaded again by the next call.
+  removed, by a cleaning program for example, is downloaded again by the next call. And a Firefox
+  that waits for one of the two small programs alone is no longer said to be downloaded whole.
 
   A video recording that cannot find ffmpeg is now answered with the reinstall that repairs it,
   `browserai_reinstall_browser` with `shared`. The answer was Playwright's own advice, a command

@@ -471,7 +471,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       end, and whoever takes the lock waits for a RegisterAI that a pass before it left
       running.*
 
-- [ ] **A session whose browser is closed still stops a browser from being reinstalled.** Every
+- [x] **A session whose browser is closed still stops a browser from being reinstalled.** Every
       open session holds a claim on the installed browsers, `LiveSession.BrowsersClaim`, and lets it
       go in its teardown alone: when `browserai_destroy` deletes it, or when its browser is closed
       and the conversation that has it open has ended. `browserai_close` ends the browser and keeps
@@ -483,6 +483,14 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       the way it refuses one today. The refusal, the descriptions of `browserai_reinstall_browser` and
       the text for a damaged browser (`ProvisioningRemediation`) then go back to *close them*, and
       `ReinstallBrowserTests.TheStepsARefusedReinstallNamesFreeTheBrowsers` holds the new step.
+      *Done 2026-12-28:* every close ends the browser server first and then gives the claim up, in
+      `LiveSession.EndTheChildAndLetTheBrowsersGoAsync`, and the resume that opens the session again
+      takes one of its own before it does anything else. The refusal names only the sessions of this
+      BrowserAI that still hold a claim, and it, the tool's description, the text for a damaged browser
+      and README say that a close is enough. `ReinstallBrowserTests` follows the steps, and holds that a
+      resume is refused while a reinstall runs; `BrowserIdleTimerTests` and `CloseReasonTests` hold the
+      idle close and the person's. **What stays:** a session that another BrowserAI process holds is
+      named whether or not its browser is closed, because its record alone says that somebody has it.
 
 ### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
 

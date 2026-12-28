@@ -380,6 +380,21 @@ internal sealed class SessionManager : IAsyncDisposable
         "Closed, but the session's browser server ended before the browser had finished closing: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first. "
         + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
 
+    /// <summary>What an answer or a log line about a browser that did not close properly says of the run's network capture.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, for a run with <c>captureNetwork</c> alone: the browser writes
+    /// the HTTP Archive as it closes, so one that was ended leaves none, and until that day
+    /// no answer said so.
+    /// </remarks>
+    public const string TheCaptureIsLost =
+        "This run's network capture is written only when the browser closes properly, so it is lost.";
+
+    /// <summary>The same as a clause behind an answer, or nothing for a run that captures nothing.</summary>
+    /// <param name="live">The session whose browser was ended.</param>
+    /// <returns>The sentence with a space before it, or an empty string.</returns>
+    private static string AboutTheCapture(LiveSession live) =>
+        live.Settings.Run.CaptureNetwork ? $" {TheCaptureIsLost}" : string.Empty;
+
     /// <summary>
     /// What <c>browserai_close</c> answers when the session was closed already.
     /// </summary>
@@ -626,6 +641,9 @@ internal sealed class SessionManager : IAsyncDisposable
         + $"{(total - SurvivorsNamed).ToString(CultureInfo.InvariantCulture)} more are not named here.";
 
     private readonly ConcurrentDictionary<string, LiveSession> _live = new(StringComparer.Ordinal);
+
+    /// <summary>The sessions a <c>browserai_destroy</c> of this process is deleting right now, by their key.</summary>
+    private readonly ConcurrentDictionary<string, DestroyMark> _destroying = new(StringComparer.Ordinal);
     private readonly SessionEnvironment _environment;
     private readonly SessionIndex _index;
     private readonly ILogger _logger;
@@ -943,7 +961,7 @@ internal sealed class SessionManager : IAsyncDisposable
         SessionToolLog.CallRefusedWhileProvisioning(_logger, tool, browser, status.State);
 
         return status.State is ProvisioningState.Provisioning
-            ? SessionErrors.ProvisioningInProgress(tool, browser, status.Directory, BrowserProvisioner.DownloadSizeFor(browser), status.Progress)
+            ? SessionErrors.ProvisioningInProgress(tool, browser, status.Directory, BrowserProvisioner.DownloadSizeFor(browser), status.Progress, status.OnlyMissing)
             : SessionErrors.BrowserNotInstalled(tool, session.Location.FullPath, status.Detail, status.NextAttemptIn);
     }
 
@@ -1429,7 +1447,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
     private async Task<ToolOutcome> InitAsync(CallerConnection connection, JsonObject? arguments, CancellationToken cancellationToken)
     {
-        // ⚠️ FIRST, AND HELD FROM HERE TO THE END OF THE SESSION. This is the
+        // ⚠️ FIRST, AND HELD FROM HERE UNTIL THE SESSION'S BROWSER IS CLOSED. This is the
         // reader half of the machine-wide reader/writer claim on the browsers
         // root -- see MaintenanceLock. Nothing below may run while a reinstall
         // holds it exclusively, and once this handle exists no reinstall can
@@ -1784,9 +1802,9 @@ internal sealed class SessionManager : IAsyncDisposable
                     // was recorded" without having to know which tool wrote it.
                     var row = await already.Lock.AppendAsync(SessionToolSurface.Resume, why).ConfigureAwait(false);
 
-                    if (appended is not null)
+                    if (appended is not null && await PurposeRefusedAsync(already, row, RecordText.Sanitise(appended)).ConfigureAwait(false) is { } unchanged)
                     {
-                        await already.Lock.AppendPurposeAsync(RecordText.Sanitise(appended)).ConfigureAwait(false);
+                        return new ToolOutcome(unchanged, IsError: true);
                     }
 
                     await already.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
@@ -1808,7 +1826,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
                     if (switched is AgentClose.CapRanOut or AgentClose.ServerEnded)
                     {
-                        notes.Add(switched is AgentClose.CapRanOut ? SwitchedWhenTheCapRanOut : SwitchedWhenTheServerEnded);
+                        notes.Add((switched is AgentClose.CapRanOut ? SwitchedWhenTheCapRanOut : SwitchedWhenTheServerEnded) + AboutTheCapture(already));
                     }
                 }
 
@@ -1996,6 +2014,13 @@ internal sealed class SessionManager : IAsyncDisposable
             // followed is a close nobody recorded, which the open below writes down.
             Statement<RecordedClose>? unrecorded = null;
 
+            // The first thing to know of a session whose destroy was cut off, since 2026-12-28:
+            // its profile can be empty while its log speaks of a login.
+            if (record.DestroyLeftUnfinished is { } unfinished)
+            {
+                notes.Add(ADestroyHasNotFinished(unfinished, PageRoom.Widest));
+            }
+
             if (already is null && record.LastClose is { } lastClose)
             {
                 notes.Add(LastClosed(lastClose));
@@ -2153,8 +2178,10 @@ internal sealed class SessionManager : IAsyncDisposable
             }
             else if (live.Child.ChildHasGone)
             {
-                // 8 b: a browser server that ended on its own is recorded as the close.
+                // 8 b: a browser server that ended on its own is recorded as the close. What is
+                // left of its job goes with it, so this session stops no reinstall either.
                 await live.RecordTheServerEndedAsync().ConfigureAwait(false);
+                await live.EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
                 answer = ServerHadAlreadyEnded;
             }
             else
@@ -2163,8 +2190,8 @@ internal sealed class SessionManager : IAsyncDisposable
                 {
                     AgentClose.Closed => ClosedByTheAgent,
                     AgentClose.NothingWasOpen => ClosedWithNoBrowserUp,
-                    AgentClose.CapRanOut => ClosedWhenTheCapRanOut,
-                    AgentClose.ServerEnded => ClosedWhenTheServerEnded,
+                    AgentClose.CapRanOut => ClosedWhenTheCapRanOut + AboutTheCapture(live),
+                    AgentClose.ServerEnded => ClosedWhenTheServerEnded + AboutTheCapture(live),
 
                     // Another close got there first, and its closure is the one recorded:
                     // AgentClose.AlreadyClosed is returned only when the session's close
@@ -2505,8 +2532,17 @@ internal sealed class SessionManager : IAsyncDisposable
     {
         var asked = Number(arguments, SessionToolSurface.PageParameter);
 
-        var total = record.LogLength;
-        var pages = total is 0 ? 1 : (total + PageSize - 1) / PageSize;
+        // ⚠️ WHERE PAGE 2 STARTS COMES FROM THE ENTRIES ALONE, since 2026-12-28 (previously
+        // every page held a hundred). Page 1 carries the directory as well, so it holds the
+        // first entries that fit in a room of their own, and the rest is on the pages after it.
+        // Counted from what is in the log and never from what is in the directory, so the same
+        // entries are on the same page at every look.
+        var first = await PageOfAsync(location, skip: 0, page: 1).ConfigureAwait(false);
+        var onPageOne = FitsOnPageOne(first);
+
+        // An entry can have arrived since the record was read.
+        var total = Math.Max(record.LogLength, first.Count);
+        var pages = 1 + ((total - onPageOne + PageSize - 1) / PageSize);
 
         // ⚠️ COMPARED AS A `long` AND NARROWED ONLY AFTER THE BOUND HOLDS, and
         // it was `(int)(asked ?? 1)` in an unchecked context until 2026-08-26 --
@@ -2521,47 +2557,132 @@ internal sealed class SessionManager : IAsyncDisposable
         {
             throw new SessionToolException(
                 $"'{SessionToolSurface.PageParameter}' = {wanted.ToString(CultureInfo.InvariantCulture)} is outside this session's log, which is "
-                + $"{total.ToString(CultureInfo.InvariantCulture)} entr(ies) over {pages.ToString(CultureInfo.InvariantCulture)} page(s) of {PageSize.ToString(CultureInfo.InvariantCulture)}. "
+                + $"{total.ToString(CultureInfo.InvariantCulture)} entr(ies) over {pages.ToString(CultureInfo.InvariantCulture)} page(s) of at most {PageSize.ToString(CultureInfo.InvariantCulture)}. "
                 + $"Pages are numbered from the OLDEST end, so page 1 is where the session started and page {pages.ToString(CultureInfo.InvariantCulture)} is what happened most recently. Nothing was changed.");
         }
 
         // Safe now, and only now: the bound above is what makes this narrowing
         // lossless and not a second answer.
         var page = (int)wanted;
-        var skip = (long)(page - 1) * PageSize;
+        var skip = page is 1 ? 0 : onPageOne + ((long)(page - 2) * PageSize);
 
-        var rows = await PageOfAsync(location, skip, page).ConfigureAwait(false);
+        var rows = page is 1 ? [.. first.Take(onPageOne)] : await PageOfAsync(location, skip, page).ConfigureAwait(false);
 
-        var now = DateTimeOffset.Now;
         var text = new StringBuilder();
 
-        // ⚠️ THE VOLATILE HALF IS ON PAGE 1 AND NOWHERE ELSE, and that is not
-        // tidiness. The inventory is a fresh directory walk and the in-use line
-        // is a fresh probe, so repeating them would let two pages of one answer
-        // disagree about one session in one minute -- about information that has
-        // nothing to do with the page being fetched. The log half is stable by
-        // construction: rows are only ever appended, and numbering from the
-        // OLDEST end means an append can change the last page and no other.
+        AppendTheLog(text, location, rows, page, pages, skip, total);
+
         if (page is 1)
         {
-            _ = text
+            text = await AroundTheLogAsync(text.ToString(), location, record).ConfigureAwait(false);
+        }
+
+        return (new ToolOutcome(text.ToString(), IsError: false), page, skip + 1, skip + rows.Count);
+    }
+
+    /// <summary>
+    /// How many of a session's first entries page 1 of <c>browserai_catch_up</c> holds: those
+    /// that fit in <see cref="LogOnPageOne"/>, and one at least.
+    /// </summary>
+    /// <remarks>
+    /// <b>How an entry ended is counted at its longest</b>, so a call that is answered after a
+    /// look does not move where page 2 starts. The text of a failure is counted as it is, and
+    /// only a call that fails after a look, among the session's first, can move an entry to
+    /// page 2 that a look had on page 1.
+    /// </remarks>
+    /// <param name="first">The first <see cref="PageSize"/> entries, or all there are.</param>
+    /// <returns>How many.</returns>
+    private static int FitsOnPageOne(IReadOnlyList<SessionLogRow> first)
+    {
+        var used = 0;
+
+        for (var index = 0; index < first.Count; index++)
+        {
+            used += LengthOf(index + 1, first[index]);
+
+            if (used > LogOnPageOne)
+            {
+                return Math.Max(1, index);
+            }
+        }
+
+        return first.Count;
+    }
+
+    /// <summary>What an entry takes of a page, with how it ended at its longest.</summary>
+    /// <param name="number">Its position in the log.</param>
+    /// <param name="row">The entry.</param>
+    /// <returns>The length, in characters.</returns>
+    private static int LengthOf(long number, SessionLogRow row)
+    {
+        var alone = new StringBuilder();
+
+        Render(alone, number, row with { Outcome = SessionStore.Successful, SettledAt = null });
+
+        return alone.Length + OutcomeAtItsLongest;
+    }
+
+    /// <summary>
+    /// Page 1 whole: what the session is, the log, what is in its directory now and how it got
+    /// here, within <see cref="PageOneLength"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Bounded since 2026-12-28.</b> A hundred entries with ordinary reasons were more than
+    /// the whole of it, and so were a few dozen folders with long names. The parts beside the
+    /// log are written with the room they have always had, and only when the page is too long
+    /// for that, again with less: fewer folders by name, and long names and texts shortened.
+    /// Whatever is left out is counted where it would have stood.
+    /// </para>
+    /// <para>
+    /// <b>The directory is walked and the guard asked once</b>, so the attempts speak of one
+    /// moment.
+    /// </para>
+    /// </remarks>
+    /// <param name="log">The log half.</param>
+    /// <param name="location">The session directory.</param>
+    /// <param name="record">Its record.</param>
+    /// <returns>The page.</returns>
+    private async Task<StringBuilder> AroundTheLogAsync(string log, SessionPath location, SessionRecord record)
+    {
+        var now = DateTimeOffset.Now;
+        var destroy = DestroyOf(location, record);
+        var inUse = InUse(location, record);
+
+        // ⚠️ 8 b, 2026-10-04, the maintainer's words verbatim: "8 b - log in our
+        // catchup resume that it was the user who closed it." The last close the
+        // record knows of; while somebody holds the session it is open, so the
+        // newest recorded close is named as that and nothing is inferred.
+        var held = _live.ContainsKey(location.Key) || SessionLock.ProbeLiveness(location).State is not SessionLiveness.NotHeld;
+        var lastClose = held ? (record.ClosedHistory.Count is 0 ? null : record.ClosedHistory[^1]) : record.LastClose;
+
+        var contents = await SessionInventory.OfAsync(location).ConfigureAwait(false);
+        var output = await OutputSizeAsync(location).ConfigureAwait(false);
+        var page = string.Empty;
+
+        foreach (var room in PageRoom.FromTheWidest)
+        {
+            var rest = new StringBuilder();
+
+            WhatIsHereNowInto(rest, location, contents, output, now, destroy, room);
+            _ = rest.Append(HowItGotHere(record, room));
+
+            var head = new StringBuilder()
                 .Append("Session: ").Append(location.FullPath).Append('\n')
                 .Append("  browser: ").Append(record.Browser).Append('\n')
                 .Append("  created: ").Append(Stamp(record.Created)).Append("   (").Append(Age(now - record.Created)).Append(" ago)\n")
                 .Append("  last touched: ").Append(Stamp(record.LastUsed)).Append("   (").Append(Age(now - record.LastUsed)).Append(" ago)\n")
-                .Append("  ").Append(InUse(location)).Append('\n')
+                .Append("  ").Append(inUse).Append('\n')
                 .Append("  ").Append(SessionErrors.Recorded(record.Purpose)).Append('\n');
-
-            // ⚠️ 8 b, 2026-10-04, the maintainer's words verbatim: "8 b - log in our
-            // catchup resume that it was the user who closed it." The last close the
-            // record knows of; while somebody holds the session it is open, so the
-            // newest recorded close is named as that and nothing is inferred.
-            var held = _live.ContainsKey(location.Key) || SessionLock.ProbeLiveness(location).State is not SessionLiveness.NotHeld;
-            var lastClose = held ? (record.ClosedHistory.Count is 0 ? null : record.ClosedHistory[^1]) : record.LastClose;
 
             if (lastClose is { } close)
             {
-                _ = text.Append("  ").Append(held ? "last recorded close" : "last close").Append(": ").Append(CloseReasons.Of(close)).Append('\n');
+                _ = head.Append("  ").Append(held ? "last recorded close" : "last close").Append(": ").Append(room.Cut(CloseReasons.Of(close))).Append('\n');
+            }
+
+            if (destroy is DestroyStands.CutOff && record.DestroyBegun is { } begun)
+            {
+                _ = head.Append("  NOTE: ").Append(ADestroyHasNotFinished(begun, room)).Append('\n');
             }
 
             // Q261 (b). On page 1 only, with the rest of the header: it is a fact
@@ -2572,10 +2693,69 @@ internal sealed class SessionManager : IAsyncDisposable
             if (record.BrowserAiVersion is { Length: > 0 } stamped
                 && !string.Equals(stamped, BuildVersion.Current, StringComparison.Ordinal))
             {
-                _ = text.Append("  NOTE: ").Append(ServedByADifferentVersion(stamped)).Append('\n');
+                _ = head.Append("  NOTE: ").Append(ServedByADifferentVersion(stamped)).Append('\n');
+            }
+
+            if (room != PageRoom.Widest)
+            {
+                _ = head.Append("  ").Append(PageRoom.Marker).Append(" stands where a long name or text was shortened, so that this page is not cut on its way to you.\n");
+            }
+
+            page = $"{head}{log}{rest}";
+
+            if (page.Length <= PageOneLength)
+            {
+                break;
             }
         }
 
+        return new StringBuilder(WholeLinesWithin(page));
+    }
+
+    /// <summary>A page as far as <see cref="PageOneLength"/> goes, with a last line that counts what is left out.</summary>
+    /// <remarks>What stands last is how the session got here, and before it the kinds of files that can hold something sensitive.</remarks>
+    /// <param name="page">The page.</param>
+    /// <returns>The page, or its first lines.</returns>
+    private static string WholeLinesWithin(string page)
+    {
+        if (page.Length <= PageOneLength)
+        {
+            return page;
+        }
+
+        const string Left = " more line(s) about this session did not fit on this page and are left out here.\n";
+
+        var lines = page.TrimEnd('\n').Split('\n');
+        var kept = new StringBuilder();
+        var shown = 0;
+
+        // The room of the last line, whose count is a few digits.
+        while (shown < lines.Length && kept.Length + lines[shown].Length + 1 <= PageOneLength - Left.Length - PageRoom.Marker.Length - 10)
+        {
+            _ = kept.Append(lines[shown]).Append('\n');
+            shown++;
+        }
+
+        return kept.Append("  ").Append(PageRoom.Marker).Append(' ').Append((lines.Length - shown).ToString(CultureInfo.InvariantCulture)).Append(Left).ToString();
+    }
+
+    /// <summary>The log half of a page: which page it is, its entries, and the call that fetches the next.</summary>
+    /// <param name="text">Where it goes.</param>
+    /// <param name="location">The session directory.</param>
+    /// <param name="rows">The page's entries.</param>
+    /// <param name="page">The page's number.</param>
+    /// <param name="pages">How many there are.</param>
+    /// <param name="skip">How many entries come before it.</param>
+    /// <param name="total">How many entries there are.</param>
+    private static void AppendTheLog(StringBuilder text, SessionPath location, IReadOnlyList<SessionLogRow> rows, int page, long pages, long skip, long total)
+    {
+        // ⚠️ THE VOLATILE HALF IS ON PAGE 1 AND NOWHERE ELSE, and that is not
+        // tidiness. The inventory is a fresh directory walk and the in-use line
+        // is a fresh probe, so repeating them would let two pages of one answer
+        // disagree about one session in one minute -- about information that has
+        // nothing to do with the page being fetched. The log half is stable by
+        // construction: rows are only ever appended, and numbering from the
+        // OLDEST end means an append can change the last page and no other.
         _ = text.Append('\n')
             .Append("WHAT WAS DONE HERE -- the session's own log, oldest first. This is what BrowserAI did; it says nothing about what a page wrote to disk.\n")
             .Append("  page ").Append(page.ToString(CultureInfo.InvariantCulture))
@@ -2592,6 +2772,13 @@ internal sealed class SessionManager : IAsyncDisposable
                 .Append(": no work was done in it, and what it is for did not change.\n");
         }
 
+        // Once as well, since 2026-12-28 (previously behind every such entry, which made a
+        // page of them three times as long).
+        if (rows.Any(HasNoAnswer))
+        {
+            _ = text.Append("  'no answer was recorded' says that the call is still running, or that it hung, or that the browser server or BrowserAI ended before it answered.\n");
+        }
+
         if (rows.Count is 0)
         {
             _ = text.Append("  (nothing: this session's record carries no entries at all, which means no browser call was ever forwarded through it)\n");
@@ -2603,7 +2790,10 @@ internal sealed class SessionManager : IAsyncDisposable
             foreach (var row in rows)
             {
                 number++;
-                Render(text, number, row);
+
+                // An entry that is longer by itself than page 1 has room for stands on it
+                // alone, with its texts cut, and says by how much.
+                Render(text, number, row, page is 1 && LengthOf(number, row) > LogOnPageOne ? (LogOnPageOne - LengthOf(number, row with { Why = string.Empty, Failure = null })) / 3 : int.MaxValue);
             }
         }
 
@@ -2618,18 +2808,75 @@ internal sealed class SessionManager : IAsyncDisposable
         {
             _ = text.Append("  → this is the last page; it is the only one that can change while the session is live.\n");
         }
-
-        if (page is 1)
-        {
-            await AppendWhatIsHereNowAsync(text, location, now).ConfigureAwait(false);
-            _ = text.Append(HowItGotHere(record));
-        }
-
-        return (new ToolOutcome(text.ToString(), IsError: false), page, skip + 1, skip + rows.Count);
     }
 
     /// <summary>
-    /// How many log entries one <c>browserai_catch_up</c> page carries.
+    /// How much of page 1 of <c>browserai_catch_up</c> a client hands its model whole, in
+    /// characters: what the page stays within.
+    /// </summary>
+    /// <remarks>
+    /// <b>Codex cuts any tool result from 12,000 characters up</b>, with some thirty of its own
+    /// in front, measured 2026-10-03 (<c>kb/mcp/protocol.md</c>); it takes the middle out, which
+    /// on page 1 is where the files with credentials are named. Claude Code hands an ordinary
+    /// result over whole up to 50,000.
+    /// </remarks>
+    internal const int PageOneLength = 11_900;
+
+    /// <summary>How much of <see cref="PageOneLength"/> the entries of the log take, in characters.</summary>
+    /// <remarks>
+    /// <b>4,500, chosen 2026-12-28</b>: between twenty-five and thirty entries with a reason of
+    /// one short sentence. The rest is for what the session is and what its directory holds,
+    /// which is a line of its own for each of thirteen kinds of files when a session has them all.
+    /// </remarks>
+    internal const int LogOnPageOne = 4_500;
+
+    /// <summary>The longest an entry says how it ended, in characters: "   -- no answer was recorded", or a failure that took hours.</summary>
+    private const int OutcomeAtItsLongest = 28;
+
+    /// <summary>How much room the parts of page 1 beside the log have.</summary>
+    /// <param name="Folders">How many folders a call or a page named get a line in the breakdown.</param>
+    /// <param name="FoldersPerKind">How many folders, and how many endings, a line about one kind of file names.</param>
+    /// <param name="Name">How long a name may be.</param>
+    /// <param name="Logins">How many characters the names of saved logins take together.</param>
+    /// <param name="Text">How long a quoted text may be.</param>
+    /// <param name="Statements">How many values of one field of the record are printed.</param>
+    private sealed record PageRoom(int Folders, int FoldersPerKind, int Name, int Logins, int Text, int Statements)
+    {
+        /// <summary>What stands where something was shortened.</summary>
+        public const string Marker = "[...]";
+
+        /// <summary>The room every part has as long as the page fits.</summary>
+        public static PageRoom Widest { get; } = new(FoldersInTheBreakdown, FoldersNamedPerKind, int.MaxValue, SavedLoginNamesLength, int.MaxValue, int.MaxValue);
+
+        /// <summary>The rooms that are tried, one after the other, until the page fits.</summary>
+        public static IReadOnlyList<PageRoom> FromTheWidest { get; } =
+        [
+            Widest,
+            new(FoldersInTheBreakdown, FoldersNamedPerKind, Name: 60, SavedLoginNamesLength, Text: 300, Statements: 6),
+            new(Folders: 3, FoldersPerKind: 1, Name: 40, Logins: 100, Text: 120, Statements: 3),
+        ];
+
+        /// <summary>A path or a name, with its middle taken out when it is too long: its start says where it is and its end what it is.</summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The name, or its start and its end.</returns>
+        public string Shown(string name) =>
+            name.Length <= Name ? name : $"{name[..Whole(name, Name / 3)]}{Marker}{name[Whole(name, name.Length - (Name - (Name / 3) - Marker.Length))..]}";
+
+        /// <summary>A text, ended early when it is too long.</summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The text, or its start.</returns>
+        public string Cut(string text) => text.Length <= Text ? text : $"{text[..Whole(text, Text)]} {Marker}";
+
+        /// <summary>A place to cut at that is not inside one character.</summary>
+        /// <param name="text">What is cut.</param>
+        /// <param name="at">Where.</param>
+        /// <returns>There, or one before it.</returns>
+        internal static int Whole(string text, int at) => at > 0 && at < text.Length && char.IsLowSurrogate(text[at]) ? at - 1 : at;
+    }
+
+    /// <summary>
+    /// How many log entries one <c>browserai_catch_up</c> page carries, page 1 excepted, which
+    /// holds as many of the first as <see cref="LogOnPageOne"/> has room for.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2700,7 +2947,8 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="text">Where it goes.</param>
     /// <param name="number">Its position in the whole log, counting from the oldest.</param>
     /// <param name="row">The row.</param>
-    private static void Render(StringBuilder text, long number, SessionLogRow row)
+    /// <param name="most">How long the reason may be, and how long the failure.</param>
+    private static void Render(StringBuilder text, long number, SessionLogRow row, int most = int.MaxValue)
     {
         _ = text.Append("  ").Append(number.ToString(CultureInfo.InvariantCulture)).Append(". ")
             .Append(Stamp(row.At)).Append("  ").Append(IsALook(row) ? "LOOKED AT" : row.Tool);
@@ -2716,16 +2964,16 @@ internal sealed class SessionManager : IAsyncDisposable
             // 23.2 c, 2026-10-10: a call the hold-back held is a valid call held once, not a
             // failure.
             SessionStore.HeldBack => text.Append("   HELD BACK").Append(Took(row)),
-            _ => text.Append("   -- no answer was recorded: the call is still running, or it hung, or the browser server or BrowserAI ended before it answered"),
+            _ => text.Append("   -- no answer was recorded"),
         };
 
         _ = text.Append('\n');
 
-        Indented(text, "      why: ", row.Why);
+        Indented(text, "      why: ", row.Why, most);
 
         if (row.Failure is { Length: > 0 } failure)
         {
-            Indented(text, row.Outcome is SessionStore.HeldBack ? "      it was held back with: " : "      it failed with: ", failure);
+            Indented(text, row.Outcome is SessionStore.HeldBack ? "      it was held back with: " : "      it failed with: ", failure, most);
         }
     }
 
@@ -2733,6 +2981,12 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="row">The row.</param>
     /// <returns>Whether it is a look.</returns>
     private static bool IsALook(SessionLogRow row) => string.Equals(row.Tool, SessionToolSurface.CatchUp, StringComparison.Ordinal);
+
+    /// <summary>Whether a row is a call nothing has settled.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>Whether its answer was never recorded.</returns>
+    private static bool HasNoAnswer(SessionLogRow row) =>
+        !IsALook(row) && row.Outcome is not (SessionStore.Successful or SessionStore.Failed or SessionStore.HeldBack);
 
     /// <summary>How long a settled call took, as a clause, or nothing.</summary>
     /// <param name="row">The row.</param>
@@ -2756,10 +3010,25 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="text">Where it goes.</param>
     /// <param name="label">The label, which sets the indent.</param>
     /// <param name="value">The text.</param>
-    private static void Indented(StringBuilder text, string label, string value)
+    /// <param name="most">How long it may be, each line's indent included; what is left out is counted behind it.</param>
+    private static void Indented(StringBuilder text, string label, string value, int most)
     {
         var indent = new string(' ', label.Length);
         var first = true;
+        var used = 0;
+
+        for (var at = 0; at < value.Length; at++)
+        {
+            used += value[at] is '\n' ? label.Length + 1 : 1;
+
+            if (used > most)
+            {
+                var kept = PageRoom.Whole(value, at);
+
+                value = $"{value[..kept]} {PageRoom.Marker} {(value.Length - kept).ToString(CultureInfo.InvariantCulture)} more characters, which '{SessionLayout.DataFileName}' holds";
+                break;
+            }
+        }
 
         foreach (var line in value.Split('\n'))
         {
@@ -2772,10 +3041,26 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="text">Where it goes.</param>
     /// <param name="location">The session directory.</param>
     /// <param name="now">The instant the ages are against.</param>
-    internal static async Task AppendWhatIsHereNowAsync(StringBuilder text, SessionPath location, DateTimeOffset now)
-    {
-        var contents = await SessionInventory.OfAsync(location).ConfigureAwait(false);
+    internal static async Task AppendWhatIsHereNowAsync(StringBuilder text, SessionPath location, DateTimeOffset now) =>
+        WhatIsHereNowInto(
+            text,
+            location,
+            await SessionInventory.OfAsync(location).ConfigureAwait(false),
+            await OutputSizeAsync(location).ConfigureAwait(false),
+            now,
+            DestroyStands.None,
+            PageRoom.Widest);
 
+    /// <summary>The same from a walk that was made.</summary>
+    /// <param name="text">Where it goes.</param>
+    /// <param name="location">The session directory.</param>
+    /// <param name="contents">What the walk found.</param>
+    /// <param name="output">The line about <c>output\</c>.</param>
+    /// <param name="now">The instant the ages are against.</param>
+    /// <param name="destroy">Whether a destroy is deleting the session, or was cut off.</param>
+    /// <param name="room">How much of it there is room for.</param>
+    private static void WhatIsHereNowInto(StringBuilder text, SessionPath location, SessionContents contents, string output, DateTimeOffset now, DestroyStands destroy, PageRoom room)
+    {
         _ = text.Append('\n').Append("WHAT IS HERE NOW -- the directory, walked just now. This is what is true; it does not know why any of it exists.\n");
 
         // A destroy between the page of the log and this walk, which nothing holds apart
@@ -2798,7 +3083,7 @@ internal sealed class SessionManager : IAsyncDisposable
         _ = text
             .Append("  total: ").Append(Sizes.Describe(contents.Bytes)).Append(" in ")
             .Append(contents.Files.ToString(CultureInfo.InvariantCulture)).Append(" file(s)\n")
-            .Append("  ").Append(await OutputSizeAsync(location).ConfigureAwait(false)).Append('\n');
+            .Append("  ").Append(output).Append('\n');
 
         if (contents.LastWritten is { } written)
         {
@@ -2806,7 +3091,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 .Append("   (").Append(Age(now - written)).Append(" ago -- a browser writes into the profile continuously while a page is open, so this moves when the record does not)\n");
         }
 
-        AppendBreakdown(text, contents.Kinds);
+        AppendBreakdown(text, contents.Kinds, room);
 
         // ⚠️ THE PROFILE IS NAMED WHOLE, with its cookie store, since
         // 2026-10-04 (previously "⚠️ CREDENTIALS: the profile holds a cookie
@@ -2821,11 +3106,22 @@ internal sealed class SessionManager : IAsyncDisposable
         // history, the cache, the sites' storage and the tabs to restore, and none
         // of them is a cookie. Only a profile with no file in it is still answered
         // that way.
+        //
+        // ⚠️ AND NOTHING IS CONCLUDED FROM A COOKIE STORE THAT A DESTROY CAN HAVE
+        // DELETED, since 2026-12-28 (previously "so nothing has signed in through this
+        // session yet" for this as well).
+        var signedIn = destroy switch
+        {
+            DestroyStands.UnderWay => $"which does not say that nothing signed in (a {SessionToolSurface.Destroy} call is deleting the session right now)",
+            DestroyStands.CutOff => $"which does not say that nothing signed in (the {SessionToolSurface.Destroy} that has not finished can have deleted it)",
+            _ => "so nothing has signed in through this session yet",
+        };
+
         _ = text.Append((contents.Profile, contents.CookieStore) switch
         {
             ({ } profile, { } store) => $"  ⚠️ CREDENTIALS: '{profile.RelativePath}' is the browser profile ({Sizes.Describe(profile.Bytes)}). It holds the cookie store at '{store}', so this session may be signed in to something, whether or not any cookie tool appears above -- cookies arrive from navigation -- and the sites' stored data, the history of the pages visited, the cache of what they served, and the tabs that were open with what was typed into their fields, passwords left out. {SessionToolSurface.Destroy} is what removes it.\n",
-            ({ } profile, null) => $"  ⚠️ SENSITIVE: '{profile.RelativePath}' is the browser profile ({Sizes.Describe(profile.Bytes)}). It has no cookie store, so nothing has signed in through this session yet, and it can still hold the sites' stored data, the history of the pages visited, the cache of what they served, and the tabs that were open with what was typed into their fields, passwords left out. {SessionToolSurface.Destroy} is what removes it.\n",
-            _ => "  no cookie store in the profile, so nothing has signed in through this session yet.\n",
+            ({ } profile, null) => $"  ⚠️ SENSITIVE: '{profile.RelativePath}' is the browser profile ({Sizes.Describe(profile.Bytes)}). It has no cookie store, {signedIn}, and it can still hold the sites' stored data, the history of the pages visited, the cache of what they served, and the tabs that were open with what was typed into their fields, passwords left out. {SessionToolSurface.Destroy} is what removes it.\n",
+            _ => $"  no cookie store in the profile, {signedIn}.\n",
         });
 
         // ⚠️ ONE LINE PER KIND, since 2026-10-04, the maintainer's words
@@ -2835,14 +3131,14 @@ internal sealed class SessionManager : IAsyncDisposable
         // and what each was measured to hold.
         foreach (var group in contents.Sensitive)
         {
-            _ = text.Append("  ").Append(Sensitive(group)).Append('\n');
+            _ = text.Append("  ").Append(Sensitive(group, room)).Append('\n');
         }
     }
 
     /// <summary>
     /// What is in each folder of a session, the largest first: a line for each of BrowserAI's
     /// own, a line for each of the first <see cref="FoldersInTheBreakdown"/> a call or a page
-    /// named, and one line for all the others.
+    /// named, or fewer where the page has no room for them, and one line for all the others.
     /// </summary>
     /// <remarks>
     /// <b>Bounded since 2026-12-28</b> (previously a line for every folder), in the way the
@@ -2852,7 +3148,8 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     /// <param name="text">Where it goes.</param>
     /// <param name="kinds">What is there, by folder, the largest first.</param>
-    private static void AppendBreakdown(StringBuilder text, IReadOnlyList<ArtifactKind> kinds)
+    /// <param name="room">How many of them there is room for.</param>
+    private static void AppendBreakdown(StringBuilder text, IReadOnlyList<ArtifactKind> kinds, PageRoom room)
     {
         var named = 0;
         var more = 0;
@@ -2861,7 +3158,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         foreach (var kind in kinds)
         {
-            if (kind.Chosen && ++named > FoldersInTheBreakdown)
+            if (kind.Chosen && ++named > room.Folders)
             {
                 more++;
                 files += kind.Files;
@@ -2869,7 +3166,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 continue;
             }
 
-            _ = text.Append("  ").Append(kind).Append('\n');
+            _ = text.Append("  ").Append(kind with { Name = room.Shown(kind.Name) }).Append('\n');
         }
 
         if (more is not 0)
@@ -2918,8 +3215,9 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </para>
     /// </remarks>
     /// <param name="group">One kind and its files.</param>
+    /// <param name="room">How many names there is room for.</param>
     /// <returns>The line, without its indent or its line break.</returns>
-    private static string Sensitive(SensitiveFiles group)
+    private static string Sensitive(SensitiveFiles group, PageRoom room)
     {
         var size = Sizes.Describe(group.Bytes);
 
@@ -3036,10 +3334,10 @@ internal sealed class SessionManager : IAsyncDisposable
         // named.
         var where = group.Kind switch
         {
-            SensitiveKind.SavedLogin => $" ({Endings(group.Files)}, {size}): {Named(group.Files)}",
-            SensitiveKind.Trace => $" ({size} with all that belongs to {(one ? "it" : "them")}) {InFolders(group.Files, file => FolderOf(file.RelativePath))}, named '{PatternOfTraces(group.Files)}'",
-            SensitiveKind.Transcript => $" ({Endings(group.Files)}, {size}) {InFolders(group.Files, file => FolderOf(FolderOf(file.RelativePath)))}, named '{Path.Combine("session-*", "session.md")}'",
-            _ => $" ({Endings(group.Files)}, {size}) {InFolders(group.Files, file => FolderOf(file.RelativePath))}",
+            SensitiveKind.SavedLogin => $" ({Endings(group.Files, room)}, {size}): {Named(group.Files, room)}",
+            SensitiveKind.Trace => $" ({size} with all that belongs to {(one ? "it" : "them")}) {InFolders(group.Files, file => FolderOf(file.RelativePath), room)}, named '{PatternOfTraces(group.Files)}'",
+            SensitiveKind.Transcript => $" ({Endings(group.Files, room)}, {size}) {InFolders(group.Files, file => FolderOf(FolderOf(file.RelativePath)), room)}, named '{Path.Combine("session-*", "session.md")}'",
+            _ => $" ({Endings(group.Files, room)}, {size}) {InFolders(group.Files, file => FolderOf(file.RelativePath), room)}",
         };
 
         // Anything under output\ and downloads\ can be deleted by the caller; the record
@@ -3085,20 +3383,21 @@ internal sealed class SessionManager : IAsyncDisposable
 
     /// <summary>The saved logins by path, until their names fill <see cref="SavedLoginNamesLength"/>.</summary>
     /// <param name="files">The files.</param>
+    /// <param name="room">How much room their names have.</param>
     /// <returns>"'a'", "'a' and 'b'", or the first of them and "and 12 more".</returns>
-    private static string Named(IReadOnlyList<SessionFile> files)
+    private static string Named(IReadOnlyList<SessionFile> files, PageRoom room)
     {
         var quoted = new List<string>();
         var length = 0;
 
         foreach (var file in files)
         {
-            var name = $"'{file.RelativePath}'";
+            var name = $"'{room.Shown(file.RelativePath)}'";
 
             // The comma and the space after it are part of what a name costs.
             length += name.Length + 2;
 
-            if (quoted.Count > 0 && length > SavedLoginNamesLength)
+            if (quoted.Count > 0 && length > room.Logins)
             {
                 break;
             }
@@ -3112,8 +3411,9 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <summary>The folders the files of one kind are in, the fullest first, each with how many when there is more than one.</summary>
     /// <param name="files">The files.</param>
     /// <param name="folderOf">The folder a file is found by.</param>
+    /// <param name="room">How many of them there is room for.</param>
     /// <returns>"in the folder 'output'", or "in the folders 'output' (200), 'output\shots' (12) and 2 more folders (9)".</returns>
-    private static string InFolders(IReadOnlyList<SessionFile> files, Func<SessionFile, string> folderOf)
+    private static string InFolders(IReadOnlyList<SessionFile> files, Func<SessionFile, string> folderOf, PageRoom room)
     {
         var folders = files
             .CountBy(folderOf, StringComparer.OrdinalIgnoreCase)
@@ -3123,33 +3423,34 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (folders.Count is 1)
         {
-            return $"in the folder '{folders[0].Key}'";
+            return $"in the folder '{room.Shown(folders[0].Key)}'";
         }
 
-        var named = folders.Take(FoldersNamedPerKind).ToList();
+        var named = folders.Take(room.FoldersPerKind).ToList();
         var rest = files.Count - named.Sum(folder => folder.Value);
         var more = folders.Count - named.Count;
 
         return "in the folders " + Listed(
-            [.. named.Select(folder => $"'{folder.Key}' ({folder.Value.ToString(CultureInfo.InvariantCulture)})")],
+            [.. named.Select(folder => $"'{room.Shown(folder.Key)}' ({folder.Value.ToString(CultureInfo.InvariantCulture)})")],
             more,
             $"{(more is 1 ? "more folder" : "more folders")} ({rest.ToString(CultureInfo.InvariantCulture)})");
     }
 
     /// <summary>The endings the files of one kind have, the commonest first.</summary>
     /// <param name="files">The files.</param>
+    /// <param name="room">How many of them there is room for.</param>
     /// <returns>".yml", ".json and .txt", "no ending", or the first three and "2 more endings".</returns>
-    private static string Endings(IReadOnlyList<SessionFile> files)
+    private static string Endings(IReadOnlyList<SessionFile> files, PageRoom room)
     {
         var endings = files
             .CountBy(file => Path.GetExtension(file.RelativePath) is { Length: > 1 } ending ? ending : "no ending", StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(ending => ending.Value)
             .ThenBy(ending => ending.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(ending => ending.Key)
+            .Select(ending => room.Shown(ending.Key))
             .ToList();
-        var more = endings.Count - FoldersNamedPerKind;
+        var more = endings.Count - room.FoldersPerKind;
 
-        return Listed([.. endings.Take(FoldersNamedPerKind)], Math.Max(0, more), more is 1 ? "more ending" : "more endings");
+        return Listed([.. endings.Take(room.FoldersPerKind)], Math.Max(0, more), more is 1 ? "more ending" : "more endings");
     }
 
     /// <summary>The names a session's traces share.</summary>
@@ -3274,7 +3575,10 @@ internal sealed class SessionManager : IAsyncDisposable
                 + $"  browser: {record.Browser}   size on disk: {size}\n"
                 + $"  created: {Stamp(record.Created)}   last used: {Stamp(record.LastUsed)}\n"
                 + $"  {output}\n"
-                + $"  {InUse(session)}\n"
+                + $"  {InUse(session, record)}\n"
+                + (record.DestroyLeftUnfinished is { } unfinished && DestroyOf(session, record) is DestroyStands.CutOff
+                    ? $"  NOTE: {ADestroyHasNotFinished(unfinished, PageRoom.Widest)}\n"
+                    : string.Empty)
                 + $"  {SessionErrors.Recorded(record.Purpose)}");
         }
 
@@ -3291,7 +3595,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 lines.Add(
                     $"{unread.FullPath}\n"
                     + $"  its record could not be read: {entry.Problem}"
-                    + (entry.State is SessionIndexEntryState.VolumeMissing ? string.Empty : $"\n  {InUse(unread)}"));
+                    + (entry.State is SessionIndexEntryState.VolumeMissing ? string.Empty : $"\n  {InUse(unread, record: null)}"));
             }
         }
 
@@ -3428,11 +3732,21 @@ internal sealed class SessionManager : IAsyncDisposable
     /// the prefix. <see cref="SessionIndex.FollowUnderAsync"/> is what moved the
     /// filter above the open.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>A session that is being destroyed is told as that, since 2026-12-28</b> (previously
+    /// "in use: YES -- something holds ..."): what holds it is the destroy.
+    /// </para>
     /// </remarks>
     /// <param name="session">The canonicalised session directory.</param>
+    /// <param name="record">Its record, or <see langword="null"/> when it could not be read.</param>
     /// <returns>The line, framed so a model can act on it.</returns>
-    private string InUse(SessionPath session)
+    private string InUse(SessionPath session, SessionRecord? record)
     {
+        if (DestroyOf(session, record) is DestroyStands.UnderWay)
+        {
+            return $"in use: no, it is being destroyed -- a {SessionToolSurface.Destroy} call is deleting it right now, so its files go while you read this, and what is missing was deleted.";
+        }
+
         if (_live.ContainsKey(session.Key))
         {
             return "in use: YES -- this BrowserAI process is driving it right now.";
@@ -3452,6 +3766,74 @@ internal sealed class SessionManager : IAsyncDisposable
                 $"in use: UNKNOWN -- {answer.Why} Treat it as possibly in use; this is not the same answer as 'no'.",
         };
     }
+
+    /// <summary>Whether a <c>browserai_destroy</c> has touched a session that is still there.</summary>
+    private enum DestroyStands
+    {
+        /// <summary>None has.</summary>
+        None,
+
+        /// <summary>One is deleting it at this moment.</summary>
+        UnderWay,
+
+        /// <summary>One began and did not finish.</summary>
+        CutOff,
+    }
+
+    /// <summary>
+    /// A destroy of this process, in <see cref="_destroying"/> from the moment it takes the
+    /// session apart until the last file it can delete is gone.
+    /// </summary>
+    /// <param name="destroying">Where it is kept.</param>
+    /// <param name="key">The session's key.</param>
+    private sealed class DestroyMark(ConcurrentDictionary<string, DestroyMark> destroying, string key) : IDisposable
+    {
+        /// <summary>Says that the destroy has begun. A second call changes nothing.</summary>
+        public void Begin() => destroying[key] = this;
+
+        /// <summary>Says that it is over, and leaves the mark of a later destroy alone.</summary>
+        public void Dispose() => destroying.TryRemove(new KeyValuePair<string, DestroyMark>(key, this));
+    }
+
+    /// <summary>What a destroy has to do with a session, at this moment.</summary>
+    /// <remarks>
+    /// <b>This process knows its own destroys, and the record tells of the rest.</b> A destroy
+    /// of another BrowserAI is under way while the guard is held and nobody has taken the
+    /// session since it began. Once it has let the guard go for its last pass it reads as cut
+    /// off, whose words, <i>has not finished</i>, are true of both.
+    /// </remarks>
+    /// <param name="session">The canonicalised session directory.</param>
+    /// <param name="record">Its record, or <see langword="null"/> when it could not be read.</param>
+    /// <returns>How a destroy stands.</returns>
+    private DestroyStands DestroyOf(SessionPath session, SessionRecord? record)
+    {
+        if (_destroying.ContainsKey(session.Key))
+        {
+            return DestroyStands.UnderWay;
+        }
+
+        if (record?.DestroyBegun is not { } begun)
+        {
+            return DestroyStands.None;
+        }
+
+        return begun.At >= record.TakenAt && SessionLock.ProbeLiveness(session).State is SessionLiveness.Held
+            ? DestroyStands.UnderWay
+            : DestroyStands.CutOff;
+    }
+
+    /// <summary>What an answer about a session says of a destroy that began and has not finished.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Until then a resume of such a session opened it on an empty
+    /// profile and said nothing of the destroy.
+    /// </remarks>
+    /// <param name="begun">When it began, and why.</param>
+    /// <param name="room">How much of the reason the answer has room for.</param>
+    /// <returns>Three sentences.</returns>
+    private static string ADestroyHasNotFinished(Statement<string> begun, PageRoom room) =>
+        $"A {SessionToolSurface.Destroy} of this session began at {SessionErrors.When(begun.At)}, which gave the reason \"{room.Cut(begun.Value.Replace('\n', ' '))}\", and it has not finished. "
+        + "What it had deleted is gone, which can include the browser profile with its logins, the downloads and the output. "
+        + $"If the session was meant to go, call {SessionToolSurface.Destroy} on it again.";
 
     /// <summary>What a refused <c>browserai_destroy</c> adds when it had already closed the session.</summary>
     internal const string ClosedBeforeTheRefusal =
@@ -3511,7 +3893,8 @@ internal sealed class SessionManager : IAsyncDisposable
             location,
             // No `Entry`: this call takes the record in order to delete it,
             // and an entry appended to a file that is about to be unlinked is a
-            // write nobody reads. The `why` is in the answer instead.
+            // write nobody reads. The `why` is in the answer instead, and since
+            // 2026-12-28 in the `destroyBegun` statement, for a destroy that is cut off.
             new SessionLockRequest { Browser = record.Browser, Purpose = record.Purpose },
             _logger).ConfigureAwait(false);
 
@@ -3534,6 +3917,9 @@ internal sealed class SessionManager : IAsyncDisposable
         // changed nothing, and by the time the session's browser is closed and
         // its tree is walked there is nothing left to refuse into.
         var why = Why(arguments, SessionToolSurface.Destroy);
+
+        // Says nothing until the session is this call's to delete.
+        using var mark = new DestroyMark(_destroying, location.Key);
 
         // ⚠️ NOT A SESSION ANOTHER OPEN CLIENT DRIVES -- Q366 b, 2026-10-03. The
         // session host holds every client's sessions, so a destroy is asked the
@@ -3563,6 +3949,8 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (_live.TryRemove(location.Key, out var live))
         {
+            mark.Begin();
+
             // Torn down first: the browser has to go before the tree it is
             // writing into, and this process's own handles on browserai.lock and
             // browserai.data have to be closed before any of it can be deleted.
@@ -3612,6 +4000,18 @@ internal sealed class SessionManager : IAsyncDisposable
         var record = held.Record;
 
         held.ScopeTheCallersRecords();
+        mark.Begin();
+
+        // Before the first file goes, so that a destroy that is cut off can be told of
+        // (2026-12-28). One that cannot be written stops nothing.
+        try
+        {
+            await held.AppendLifecycleAsync(RecordFields.DestroyBegun, RecordText.Sanitise(why)).ConfigureAwait(false);
+        }
+        catch (SqliteException refused)
+        {
+            SessionLog.DestroyNotRecorded(_logger, location.FullPath, refused);
+        }
 
         // ⚠️ Corrected 2026-08-18 (previously `held.Dispose()` on this line,
         // defended as "Windows will not remove a file this process is holding
@@ -3649,7 +4049,13 @@ internal sealed class SessionManager : IAsyncDisposable
         // a new session's.
         var theRecordStands = false;
 
-        await held.ReleaseAndDeleteAsync(async () => theRecordStands = await RemoveWithItsRecordAsync(location, failures, _environment.HeldRecordPatience).ConfigureAwait(false)).ConfigureAwait(false);
+        await held.ReleaseAndDeleteAsync(async () =>
+        {
+            theRecordStands = await RemoveWithItsRecordAsync(location, failures, _environment.HeldRecordPatience).ConfigureAwait(false);
+
+            // Inside the gate too: past it, a session here can be a new one.
+            mark.Dispose();
+        }).ConfigureAwait(false);
 
         // ⚠️ A RECORD THAT IS STILL THERE IS A SESSION THAT IS STILL THERE, since
         // 2026-12-28 (previously the answer below for this as well, which said that the
@@ -3758,6 +4164,43 @@ internal sealed class SessionManager : IAsyncDisposable
         }
     }
 
+    /// <summary>What to look for when a session's record takes no more writes.</summary>
+    private const string WhatStopsARecord =
+        "The volume is full, the directory has become read-only, or the record has been damaged, and no call on this session will work until that is fixed.";
+
+    /// <summary>
+    /// Writes an open session's new purpose behind the entry of the call that gives it, or says
+    /// why it could not.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The entry is written first, so when the purpose is refused the
+    /// call is in the log. The answer then said that the call's own entry could not be written.
+    /// <b>An answer and not a refusal</b>, because half of what was asked is in the record, so
+    /// it is here and not in <c>SessionErrors</c>.
+    /// </remarks>
+    /// <param name="live">The session.</param>
+    /// <param name="row">The call's entry, which is settled as failed when this is refused.</param>
+    /// <param name="purpose">The new purpose.</param>
+    /// <returns>The answer, or <see langword="null"/> when the purpose was written.</returns>
+    private static async Task<string?> PurposeRefusedAsync(LiveSession live, long row, string purpose)
+    {
+        try
+        {
+            await live.Lock.AppendPurposeAsync(purpose).ConfigureAwait(false);
+
+            return null;
+        }
+        catch (SqliteException refused)
+        {
+            var told = $"The purpose of '{live.Location.FullPath}' was NOT changed. It is still: {live.Lock.Record.Purpose}\n"
+                + $"This call is in the session's log, but the new purpose could not be written to '{live.Location.DataFile}' ({refused.Message}). {WhatStopsARecord}";
+
+            await live.Lock.SettleAsync(row, SessionStore.Failed, Encoding.UTF8.GetBytes(told)).ConfigureAwait(false);
+
+            return told;
+        }
+    }
+
     private async Task<ToolOutcome> ChangePurposeAsync(CallerConnection connection, JsonObject? arguments)
     {
         var location = Resolve(Required(arguments, "session"), "session");
@@ -3795,7 +4238,11 @@ internal sealed class SessionManager : IAsyncDisposable
             // reverse would show a purpose nothing accounts for.
             var row = await live.Lock.AppendAsync(SessionToolSurface.ChangePurpose, why).ConfigureAwait(false);
 
-            await live.Lock.AppendPurposeAsync(purpose).ConfigureAwait(false);
+            if (await PurposeRefusedAsync(live, row, purpose).ConfigureAwait(false) is { } unchanged)
+            {
+                return new ToolOutcome(unchanged, IsError: true);
+            }
+
             await live.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
 
             SessionToolLog.Why(live.Logger, SessionToolSurface.ChangePurpose, why);
@@ -3808,15 +4255,29 @@ internal sealed class SessionManager : IAsyncDisposable
             ?? throw new SessionToolException(
                 $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and has no purpose to set. Nothing was changed.");
 
-        var taken = await SessionLock.TryAcquireAsync(
-            location,
-            new SessionLockRequest
-            {
-                Browser = recorded.Browser,
-                Purpose = purpose,
-                Entry = new SessionCall(SessionToolSurface.ChangePurpose, why),
-            },
-            _logger).ConfigureAwait(false);
+        SessionLockResult taken;
+
+        try
+        {
+            taken = await SessionLock.TryAcquireAsync(
+                location,
+                new SessionLockRequest
+                {
+                    Browser = recorded.Browser,
+                    Purpose = purpose,
+                    Entry = new SessionCall(SessionToolSurface.ChangePurpose, why),
+                },
+                _logger).ConfigureAwait(false);
+        }
+        catch (SqliteException refused)
+        {
+            // The new purpose goes in as the directory is taken and the call's entry after it,
+            // and a take that fails before that is an answer and no exception.
+            return new ToolOutcome(
+                $"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {recorded.Purpose}\n"
+                + $"But this call's entry could not be written to '{location.DataFile}' ({refused.Message}), so the session's log does not show the change or why it was made. {WhatStopsARecord}",
+                IsError: true);
+        }
 
         if (taken.Acquired is not { } held)
         {
@@ -4090,13 +4551,11 @@ internal sealed class SessionManager : IAsyncDisposable
     /// open sessions block."</i>
     /// </para>
     /// <para>
-    /// ⚠️ <b>It names the steps that free the claim, since 2026-12-28 (previously "Close
-    /// them, or wait for them to end, and call browserai_reinstall_browser again.")</b>. A
-    /// session lets its claim go in its teardown and nowhere else
-    /// (<see cref="LiveSession.TearDownAsync"/>), and a <c>browserai_close</c> ends the
-    /// browser and not the session, so a caller that did as it was told was refused in the
-    /// same words every time after it. <c>TODO.md</c> has the repair that would make the
-    /// old advice work.
+    /// ⚠️ <b>A close frees the claim, since 2026-12-28</b>
+    /// (<see cref="LiveSession.EndTheChildAndLetTheBrowsersGoAsync"/>), so the refusal asks
+    /// for that and for nothing more. <i>Corrected that day (previously "A session lets its
+    /// claim go in its teardown and nowhere else", for which the refusal named a destroy, or
+    /// the end of the conversation).</i>
     /// </para>
     /// </remarks>
     /// <returns>The whole refusal.</returns>
@@ -4129,8 +4588,8 @@ internal sealed class SessionManager : IAsyncDisposable
         return $"{SessionToolSurface.ReinstallBrowser} was not run: it needs this machine's browsers root to itself, and {claimants.Count.ToString(CultureInfo.InvariantCulture)} session(s) are holding it:\n"
             + Listing(claimants)
             + "\nNothing was changed and nothing was terminated. "
-            + $"A session of either browser holds these installs until {SessionToolSurface.Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {SessionToolSurface.Close} alone is not enough. "
-            + $"Destroy the sessions you no longer need. For one that has to stay, its browser has to be closed and the person has to end the conversation that has it open, which may be this one. Then call {SessionToolSurface.ReinstallBrowser} again. "
+            + "A session of either browser holds these installs until its browser is closed. "
+            + $"Call {SessionToolSurface.Close} on each of them: it keeps the session, and {SessionToolSurface.Resume} opens it again afterwards. One that another conversation is driving can be closed only there, or by the person. Then call {SessionToolSurface.ReinstallBrowser} again. "
             + "There is no force option, because it would end browsers other agents are driving.";
     }
 
@@ -4352,7 +4811,12 @@ internal sealed class SessionManager : IAsyncDisposable
 
         foreach (var session in _live.Values)
         {
-            lines.Add($"  {session.Location.FullPath} -- open in this BrowserAI (browser '{session.Lock.Record.Browser}')");
+            // A closed session has given its claim up, or gives it up as soon as its browser
+            // has ended, and closing it once more would not help.
+            if (session.BrowsersClaim.IsHeld)
+            {
+                lines.Add($"  {session.Location.FullPath} -- {(session.Closed is null ? "open in this BrowserAI" : "closed, and its browser is still ending: call again in a moment")} (browser '{session.Lock.Record.Browser}')");
+            }
         }
 
         foreach (var entry in await _index.FollowAsync().ConfigureAwait(false))
@@ -5059,7 +5523,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 .Append("Close with ").Append(SessionToolSurface.Close).Append(" before you read it: a browser that is killed loses the recording. Service workers are BLOCKED while it is on, so the site may behave differently from an ordinary run. Delete the file when you are done with it.\n");
         }
 
-        _ = text.Append(HowItGotHere(record));
+        _ = text.Append(HowItGotHere(record, PageRoom.Widest));
 
         // Scoped to the root this session sits under, never machine-wide: an
         // aggregate over everything would pull unrelated projects' sessions into
@@ -5185,7 +5649,8 @@ internal sealed class SessionManager : IAsyncDisposable
                 record.Browser,
                 record.Created,
                 record.LastUsed,
-                record.Purpose);
+                record.Purpose)
+                + (record.DestroyLeftUnfinished is { } unfinished ? $" {ADestroyHasNotFinished(unfinished, PageRoom.Widest)}" : string.Empty);
     }
 
     /// <summary>
@@ -5338,17 +5803,19 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </para>
     /// </remarks>
     /// <param name="record">The record read from <c>browserai.data</c>.</param>
+    /// <param name="room">How many statements of a field there is room for; those between the first and the last are counted.</param>
     /// <returns>The block, or an empty string when nothing has changed.</returns>
-    private static string HowItGotHere(SessionRecord record)
+    private static string HowItGotHere(SessionRecord record, PageRoom room)
     {
         var fields = new List<string>();
 
-        line(fields, RecordFields.Directory, record.DirectoryHistory, static value => $"'{value}'");
-        line(fields, RecordFields.Browser, record.BrowserHistory, static value => value);
-        line(fields, RecordFields.Purpose, record.PurposeHistory, static value => value);
-        line(fields, RecordFields.BrowserAiVersion, record.BrowserAiVersionHistory, static value => value);
+        line(fields, room, RecordFields.Directory, record.DirectoryHistory, static value => $"'{value}'");
+        line(fields, room, RecordFields.Browser, record.BrowserHistory, static value => value);
+        line(fields, room, RecordFields.Purpose, record.PurposeHistory, static value => value);
+        line(fields, room, RecordFields.BrowserAiVersion, record.BrowserAiVersionHistory, static value => value);
         line(
             fields,
+            room,
             RecordFields.Holder,
             record.HolderHistory,
             static holder => $"PID {holder.ProcessId.ToString(CultureInfo.InvariantCulture)}{(holder.ClientProcessName is { } client ? $" started by {client}" : string.Empty)}");
@@ -5358,16 +5825,23 @@ internal sealed class SessionManager : IAsyncDisposable
             : "  how this session got here -- every field of browserai.data is an ordered list of timestamped statements, and these are the ones that have been more than one thing:\n"
                 + string.Join(string.Empty, fields);
 
-        static void line<T>(List<string> into, string name, IReadOnlyList<Statement<T>> statements, Func<T, string> render)
+        static void line<T>(List<string> into, PageRoom room, string name, IReadOnlyList<Statement<T>> statements, Func<T, string> render)
         {
             if (statements.Count < 2)
             {
                 return;
             }
 
-            into.Add($"    {name}: "
-                + string.Join(" → ", statements.Select(statement => $"{Stamp(statement.At)} {render(statement.Value)}"))
-                + "\n");
+            var shown = statements.Select(statement => $"{Stamp(statement.At)} {room.Cut(render(statement.Value))}").ToList();
+            var between = shown.Count - room.Statements;
+
+            // The first says where it began and the last where it stands.
+            if (between > 0)
+            {
+                shown = [shown[0], $"({between.ToString(CultureInfo.InvariantCulture)} more)", .. shown.Skip(between + 1)];
+            }
+
+            into.Add($"    {name}: {string.Join(" → ", shown)}\n");
         }
     }
 

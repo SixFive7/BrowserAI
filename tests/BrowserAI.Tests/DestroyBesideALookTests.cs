@@ -39,6 +39,12 @@ internal sealed class DestroyBesideALookTests
     /// <summary>What a look is told about a session that is no longer there, in every one of its answers.</summary>
     private const string NothingThere = "nothing to catch up on";
 
+    /// <summary>What an answer says of a session that is being deleted while it is read.</summary>
+    private const string BeingDestroyed = "in use: no, it is being destroyed";
+
+    /// <summary>What an answer says of a destroy that was cut off.</summary>
+    private const string NotFinished = "and it has not finished. What it had deleted is gone";
+
     /// <summary>How long a wait of this file pauses between two questions.</summary>
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(5);
 
@@ -168,6 +174,165 @@ internal sealed class DestroyBesideALookTests
         // And the call it asked for does what it says.
         await AssertAllOfItWentAsync(await DestroyAsync(destroyer, directory), directory);
         await Assert.That(HostConnection.TextOf(await ListAsync(destroyer, sessions.Root))).DoesNotContain(Name);
+    }
+
+    /// <summary>
+    /// A look and a listing of a session that is being destroyed say that, and conclude nothing
+    /// from what the destroy has already deleted.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The destroy is kept from ending by a record somebody reads, so by
+    /// the time of the look the profile and the guard are gone. The look answered that nothing
+    /// held the session and that nothing had signed in through it yet.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ALookAtASessionThatIsBeingDestroyedSaysSo()
+    {
+        await using var sessions = await NewSessionsAsync(TestDefaults.InProcessHang);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var directory = await ClosedSessionAsync(rig, sessions, "looked-at-while-destroyed");
+        var path = SessionPath.For(directory);
+        var destroyer = await rig.ConnectAsync(KnownClients.Codex, folder: ChatsFolder);
+        var looker = await rig.ConnectAsync(KnownClients.ClaudeCode, folder: ChatsFolder);
+
+        Task<JsonObject> destroying;
+
+        await using (var held = await SessionStore.OpenForReadingAsync(path.DataFile))
+        {
+            _ = await held.LogRowsAsync(0, -1);
+
+            destroying = DestroyAsync(destroyer, directory);
+
+            await PastTheRecordAsync(path, destroying);
+
+            var looked = HostConnection.TextOf(await LookAsync(looker, directory));
+            var listed = HostConnection.TextOf(await ListAsync(looker, sessions.Root));
+
+            await Assert.That(looked).Contains(BeingDestroyed).Because(looked);
+            await Assert.That(looked).Contains("which does not say that nothing signed in (").Because(looked);
+            await Assert.That(looked).DoesNotContain("so nothing has signed in").Because(looked);
+            await Assert.That(looked).DoesNotContain(NotFinished).Because(looked);
+            await Assert.That(listed).Contains(BeingDestroyed).Because(listed);
+            await Assert.That(listed).DoesNotContain(NotFinished).Because(listed);
+        }
+
+        await AssertAllOfItWentAsync(await destroying, directory);
+    }
+
+    /// <summary>
+    /// The destroy of another BrowserAI, which this one learns of from the record, is told as a
+    /// destroy for as long as it holds the session, and as one that has not finished once
+    /// nothing holds it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A look said <i>"in use: YES"</i> of a session whose only holder
+    /// was deleting it. The record is written here by the calls a destroy makes, and the destroy
+    /// goes no further, as one whose process was ended.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ADestroyOfAnotherBrowserAiIsReadOffTheRecord()
+    {
+        await using var sessions = await NewSessionsAsync(TestDefaults.InProcessHang);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var directory = await ClosedSessionAsync(rig, sessions, "destroyed-by-another");
+        var path = SessionPath.For(directory);
+        var looker = await rig.ConnectAsync(KnownClients.ClaudeCode, folder: ChatsFolder);
+        var record = (await SessionLock.ReadRecordAsync(path))!;
+
+        await using (var taken = (await SessionLock.TryAcquireAsync(
+            path,
+            new SessionLockRequest { Browser = record.Browser, Purpose = record.Purpose },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!)
+        {
+            await taken.AppendLifecycleAsync(RecordFields.DestroyBegun, "the work here is done");
+
+            foreach (var answer in new[] { await LookAsync(looker, directory), await ListAsync(looker, sessions.Root) })
+            {
+                var text = HostConnection.TextOf(answer);
+
+                await Assert.That(text).Contains(BeingDestroyed).Because(text);
+                await Assert.That(text).DoesNotContain("in use: YES").Because(text);
+            }
+        }
+
+        foreach (var answer in new[] { await LookAsync(looker, directory), await ListAsync(looker, sessions.Root) })
+        {
+            var text = HostConnection.TextOf(answer);
+
+            await Assert.That(text).DoesNotContain(BeingDestroyed).Because(text);
+            await Assert.That(text).Contains(NotFinished).Because(text);
+            await Assert.That(text).Contains("which gave the reason \"the work here is done\"").Because(text);
+        }
+    }
+
+    /// <summary>
+    /// A session whose destroy was cut off says so to whoever meets it: in a listing, a look, the
+    /// refusal of an init there and the answer of the resume that opens it again, after which a
+    /// listing has nothing more to say of it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A resume opened such a session on an empty profile, beside a log
+    /// that could speak of a login, and said nothing of the destroy.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionWhoseDestroyWasCutOffSaysSoInEveryAnswerAboutIt()
+    {
+        await using var sessions = await NewSessionsAsync(TimeSpan.FromMilliseconds(300));
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var directory = await ClosedSessionAsync(rig, sessions, "destroy-cut-off");
+        var client = await rig.ConnectAsync(KnownClients.ClaudeCode, folder: ChatsFolder);
+
+        await using (var held = await SessionStore.OpenForReadingAsync(SessionPath.For(directory).DataFile))
+        {
+            _ = await held.LogRowsAsync(0, -1);
+
+            var destroyed = await DestroyAsync(client, directory);
+
+            await Assert.That((bool?)destroyed["isError"]).IsTrue().Because(HostConnection.TextOf(destroyed));
+        }
+
+        JsonObject open(string argument, string text) => new()
+        {
+            ["directory"] = directory,
+            [argument] = text,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        };
+
+        var listed = HostConnection.TextOf(await ListAsync(client, sessions.Root));
+        var looked = HostConnection.TextOf(await LookAsync(client, directory));
+        var made = await client.CallAsync(SessionToolSurface.Init, open("purpose", "a new session in the same place"));
+        var resumed = await client.CallAsync(SessionToolSurface.Resume, open("why", "picking the session up again"));
+
+        await Assert.That((bool?)made["isError"]).IsTrue().Because(HostConnection.TextOf(made));
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
+
+        foreach (var text in new[] { listed, looked, HostConnection.TextOf(made), HostConnection.TextOf(resumed) })
+        {
+            await Assert.That(text).Contains($"A {SessionToolSurface.Destroy} of this session began at ").Because(text);
+            await Assert.That(text).Contains("which gave the reason \"the suite destroying a session somebody looks at\"").Because(text);
+            await Assert.That(text).Contains(NotFinished).Because(text);
+            await Assert.That(text).DoesNotContain(BeingDestroyed).Because(text);
+        }
+
+        await Assert.That(looked).DoesNotContain("so nothing has signed in").Because(looked);
+
+        // Whoever opened it was told, and what the destroy deleted is still gone.
+        listed = HostConnection.TextOf(await ListAsync(client, sessions.Root));
+        looked = HostConnection.TextOf(await LookAsync(client, directory));
+
+        await Assert.That(listed).DoesNotContain(NotFinished).Because(listed);
+        await Assert.That(listed).Contains("in use: YES -- this BrowserAI process is driving it right now.").Because(listed);
+        await Assert.That(looked).Contains(NotFinished).Because(looked);
+        await Assert.That(looked).DoesNotContain(BeingDestroyed).Because(looked);
     }
 
     /// <summary>
@@ -488,6 +653,13 @@ internal sealed class DestroyBesideALookTests
         {
             ["directory"] = directory,
             ["why"] = "the suite destroying a session somebody looks at",
+        });
+
+    private static Task<JsonObject> LookAsync(HostConnection connection, string directory) =>
+        connection.CallAsync(SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite looking at a session around its destroy",
         });
 
     private static Task<JsonObject> ListAsync(HostConnection connection, string root) =>

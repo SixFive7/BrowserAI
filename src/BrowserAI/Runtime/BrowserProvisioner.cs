@@ -72,6 +72,12 @@ internal sealed record ProvisioningStatus(string Browser, ProvisioningState Stat
     public ProvisioningProgress? Progress { get; init; }
 
     /// <summary>
+    /// While a download runs for a browser whose own tree is complete: the shared component it
+    /// cannot start without, which is what is on its way.
+    /// </summary>
+    public string? OnlyMissing { get; init; }
+
+    /// <summary>
     /// How long BrowserAI still waits before a browser call starts the next install, or
     /// <see langword="null"/> when the next one starts it.
     /// </summary>
@@ -1675,7 +1681,15 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 : $"{Coming(browser, revision, directory)}; started {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. Browser tools are refused until it lands and BrowserAI's own tools keep working; wait and call the same tool again on the same session, which does not have to be re-created.")
         {
             Progress = attempt.Phase.Reading(downloadBytes),
+            OnlyMissing = OnlyMissingBeside(browser, directory),
         };
+
+    /// <summary>The shared component a browser that is there cannot start without, or <see langword="null"/> when it needs none or is not there itself.</summary>
+    /// <param name="browser">The family.</param>
+    /// <param name="directory">Where its tree is, or is going.</param>
+    /// <returns>The component's name.</returns>
+    private static string? OnlyMissingBeside(string browser, string directory) =>
+        IsComplete(directory) ? ProvisionedBrowsers.NeededToStart(browser) : null;
 
     /// <summary>What is on its way: the browser, or the helper a complete one still needs to start.</summary>
     /// <param name="browser">The family.</param>
@@ -1683,7 +1697,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <param name="directory">Where its tree is, or is going.</param>
     /// <returns>The opening of the sentence.</returns>
     private static string Coming(string browser, BrowserRevision revision, string directory) =>
-        IsComplete(directory) && ProvisionedBrowsers.NeededToStart(browser) is { } helper
+        OnlyMissingBeside(browser, directory) is { } helper
             ? $"{revision.Description} is at '{directory}', and {helper}, which it needs to start, is being downloaded beside it"
             : $"{revision.Description} is being downloaded into '{directory}'";
 

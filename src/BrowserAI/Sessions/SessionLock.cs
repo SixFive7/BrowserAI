@@ -578,15 +578,15 @@ internal sealed class SessionLock : IAsyncDisposable
     }
 
     /// <summary>
-    /// Adds one <c>opened</c> or <c>closed</c> statement, every time, with no
-    /// dedup: two closes with the same reason are two closes.
+    /// Adds one <c>opened</c>, <c>closed</c> or <c>destroyBegun</c> statement, every time, with
+    /// no dedup: two closes with the same reason are two closes.
     /// </summary>
     /// <remarks>
     /// <b>Added 2026-10-04 for 8 b</b>, beside <see cref="AppendPurposeAsync"/> and under
     /// the same in-process lock, and the record is read again after it so an answer
     /// composed next sees it.
     /// </remarks>
-    /// <param name="field">The field, <see cref="RecordFields.Opened"/> or <see cref="RecordFields.Closed"/>.</param>
+    /// <param name="field">The field, <see cref="RecordFields.Opened"/>, <see cref="RecordFields.Closed"/> or <see cref="RecordFields.DestroyBegun"/>.</param>
     /// <param name="value">What it says.</param>
     /// <returns>The statement, written and read back.</returns>
     /// <exception cref="SqliteException">The statement could not be written.</exception>
@@ -595,7 +595,7 @@ internal sealed class SessionLock : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        if (field is not (RecordFields.Opened or RecordFields.Closed))
+        if (field is not (RecordFields.Opened or RecordFields.Closed or RecordFields.DestroyBegun))
         {
             throw new ArgumentException($"'{field}' is not a lifecycle field.", nameof(field));
         }
@@ -2315,6 +2315,21 @@ internal static partial class SessionLog
         Level = LogLevel.Warning,
         Message = "The idle browser close for {Directory} could not be recorded; the browser was closed anyway, so the log will not show it.")]
     public static partial void IdleCloseNotRecorded(ILogger logger, string directory, Exception failure);
+
+    /// <summary>A destroy could not write into the session's record that it had begun, and went on.</summary>
+    /// <remarks>
+    /// Added 2026-12-28. What it costs is one sentence: should this destroy be cut off, nobody
+    /// who meets the session afterwards is told of it. A full volume does this, and freeing
+    /// the room is what the destroy is for.
+    /// </remarks>
+    /// <param name="logger">Where it goes.</param>
+    /// <param name="directory">The session directory.</param>
+    /// <param name="failure">Why.</param>
+    [LoggerMessage(
+        EventId = 16,
+        Level = LogLevel.Warning,
+        Message = "The start of the destroy of {Directory} could not be recorded; the destroy went on, and if it is cut off the record will not say so.")]
+    public static partial void DestroyNotRecorded(ILogger logger, string directory, Exception failure);
 
     /// <summary>A close's reason could not be written into the session's record.</summary>
     /// <remarks>

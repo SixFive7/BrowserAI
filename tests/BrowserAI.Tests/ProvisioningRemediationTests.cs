@@ -73,8 +73,8 @@ internal sealed class ProvisioningRemediationTests
         await Assert.That(rewritten).Contains(SessionToolSurface.ReinstallBrowser);
         await Assert.That(rewritten).DoesNotContain(SessionToolSurface.Init);
 
-        // And what the caller meets there, its own session being open.
-        await Assert.That(rewritten).Contains("while any session is open, this one included");
+        // And what the caller meets there, its own session being open, with the step that ends it.
+        await Assert.That(rewritten).Contains($"while any session is open, this one included, so call {SessionToolSurface.Close} on this one first");
         await Assert.That(rewritten).Contains(@"C:\browsers");
     }
 

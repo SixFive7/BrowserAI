@@ -760,6 +760,171 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
+    /// Page 1 stays within what Codex hands its model when a session has everything at once, a
+    /// long log, files of every kind and folders with very long names, and what is not on it is
+    /// said: the entries are on the pages after it, the folders counted and the names marked as
+    /// shortened.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The lines about files and the breakdown were bounded that day,
+    /// and the page was still past the limit with a hundred entries of ordinary reasons beside
+    /// them, and with ten folders whose names are long. Codex then takes the middle out, which
+    /// is where the files with credentials are named, and says nothing of what they were.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task PageOneStaysWithinWhatCodexPassesOnWhateverTheSessionHolds()
+    {
+        const int Folders = 12;
+        const int Planted = 230;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "everything-at-once");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "holds everything at once",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var output = SessionLayout.OutputFolderName;
+        var longName = string.Concat(Enumerable.Repeat("what-the-customer-asked-for-", 6));
+
+        for (var index = 0; index < Folders; index++)
+        {
+            var folder = Path.Combine(directory, output, $"{longName}{index:D2}");
+
+            _ = Directory.CreateDirectory(folder);
+
+            foreach (var (name, content) in new (string Name, string Content)[]
+            {
+                ("capture.har", "{}"),
+                ("login.json", "{\"cookies\":[],\"origins\":[]}"),
+                ("page.yml", "- text: x"),
+                ("page.png", "png"),
+                ("page.pdf", "%PDF"),
+                ("page.webm", "webm"),
+                ("page.log", "x"),
+                ("page.x1", "x"),
+            })
+            {
+                await File.WriteAllTextAsync(Path.Combine(folder, name), content);
+            }
+        }
+
+        // A log of ordinary length, written as the calls of a session write it. The last of
+        // them has no answer.
+        await using (var store = await SessionStore.OpenForWritingAsync(SessionPath.For(directory).DataFile))
+        {
+            for (var index = 0; index < Planted; index++)
+            {
+                var row = await store.AppendLogAsync(
+                    SessionRecordReader.Stamp(DateTimeOffset.Now),
+                    "browser_navigate",
+                    $"opening the page of order {index:D3}, to read what the customer was told about its delivery",
+                    SessionStore.InFlight);
+
+                if (index < Planted - 1)
+                {
+                    _ = await store.SettleAsync(row, SessionStore.Successful, SessionRecordReader.Stamp(DateTimeOffset.Now), null);
+                }
+            }
+        }
+
+        async Task<string> read(int page) => TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["why"] = "the suite reading back a session that holds everything at once",
+            ["session"] = directory,
+            [SessionToolSurface.PageParameter] = page,
+        }));
+
+        var first = await read(1);
+
+        await Assert.That(first.Length).IsLessThanOrEqualTo(SessionManager.PageOneLength).Because(first);
+        await Assert.That(first.Length).IsLessThan(CodexPassesOn).Because(first);
+
+        // Ordinary entries stand whole, and the line of each kind of file is there.
+        await Assert.That(first).Contains("opening the page of order 000, to read what the customer was told about its delivery\n");
+        await Assert.That(first.Split('\n').Count(line => line.StartsWith("  ⚠️ ", StringComparison.Ordinal))).IsGreaterThanOrEqualTo(8).Because(first);
+
+        // What was shortened or left out is said, and the names are recognisable.
+        await Assert.That(first).Contains("[...] stands where a long name or text was shortened").Because(first);
+        await Assert.That(first).Contains("more folders: ").Because(first);
+        await Assert.That(first).Contains("[...]").Because(first);
+        await Assert.That(first).DoesNotContain(longName).Because(first);
+        await Assert.That(first).DoesNotContain("did not fit on this page").Because(first);
+
+        // Every entry is on one page, and on one only: the init, the planted ones and this look's own.
+        var pages = 1 + ((1 + Planted + 1 - Entries(first).Count + SessionManager.PageSize - 1) / SessionManager.PageSize);
+        var numbers = new List<string>();
+
+        for (var page = 1; page <= pages; page++)
+        {
+            var text = page is 1 ? first : await read(page);
+
+            await Assert.That(text).Contains($"page {page} of {pages}").Because(text);
+            numbers.AddRange(Entries(text).Select(line => line.Trim().Split('.')[0]));
+        }
+
+        await Assert.That(string.Join(' ', numbers.Take(Planted + 1))).IsEqualTo(string.Join(' ', Enumerable.Range(1, Planted + 1)));
+
+        // The one call with no answer says so, and what that means is said once above it.
+        var last = await read(pages);
+
+        await Assert.That(last).Contains("browser_navigate   -- no answer was recorded\n").Because(last);
+        await Assert.That(last.Split("the call is still running").Length - 1).IsEqualTo(1).Because(last);
+    }
+
+    /// <summary>
+    /// An entry that is longer by itself than page 1 has room for stands on it with its text cut,
+    /// how much was left out and where the whole of it is.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The first entry of a session is its init, whose reason is the
+    /// purpose, and a purpose has no limit.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AFirstEntryLongerThanPageOneSaysHowMuchOfItIsLeftOut()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "a-very-long-purpose");
+        var purpose = string.Concat(Enumerable.Repeat("everything the customer asked for, ", 500));
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = purpose,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        var text = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["why"] = "the suite reading back a very long purpose",
+            ["session"] = directory,
+        }));
+
+        await Assert.That(text.Length).IsLessThanOrEqualTo(SessionManager.PageOneLength).Because(text);
+        await Assert.That(Entries(text).Count).IsEqualTo(1).Because(text);
+        await Assert.That(text).Contains($" more characters, which '{SessionLayout.DataFileName}' holds\n").Because(text);
+        await Assert.That(text).Contains("WHAT IS HERE NOW").Because(text);
+        await Assert.That(text).DoesNotContain("did not fit on this page").Because(text);
+    }
+
+    /// <summary>
     /// What the trace's line says it holds, since 4 a named its action log.
     /// </summary>
     private const string TraceHolds =
@@ -1118,8 +1283,9 @@ internal sealed class CatchUpTests
             ["idleMinutes"] = 10,
         });
 
-        // One past the page size, so there are exactly two pages and the second
-        // holds a known number of entries.
+        // ⚠️ More than page 1 has room for and less than a page more, so there are exactly
+        // two pages (corrected 2026-12-28, previously "One past the page size"): page 1 holds
+        // as many of the first entries as fit beside the directory, and every other a hundred.
         const int Calls = 120;
 
         for (var i = 0; i < Calls; i++)
@@ -1136,8 +1302,12 @@ internal sealed class CatchUpTests
 
         // Page 1 by default, and it says which page it is, how many there are,
         // and the call that fetches the next.
+        var onPageOne = Entries(first).Count;
+
+        await Assert.That(onPageOne).IsGreaterThan(20);
+        await Assert.That(onPageOne).IsLessThan(SessionManager.PageSize);
         await Assert.That(first).Contains("page 1 of 2");
-        await Assert.That(first).Contains("entries 1-100 of 121");
+        await Assert.That(first).Contains($"entries 1-{onPageOne} of 121");
         await Assert.That(first).Contains($"{SessionToolSurface.CatchUp}(session='{directory}', {SessionToolSurface.PageParameter}=2)");
 
         // Numbered from the oldest, so entry 1 is the init.
@@ -1160,7 +1330,7 @@ internal sealed class CatchUpTests
         // ⚠️ 122 and not 121 since 2026-10-04: each catch_up writes its own row
         // AFTER it has read, so the first read above is the 122nd entry by now.
         await Assert.That(second).Contains("page 2 of 2");
-        await Assert.That(second).Contains("entries 101-122 of 122");
+        await Assert.That(second).Contains($"entries {onPageOne + 1}-122 of 122");
         await Assert.That(second).Contains("this is the last page");
         await Assert.That(second).Contains($"call number {(Calls - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
@@ -1183,7 +1353,7 @@ internal sealed class CatchUpTests
         // The one thing on page 1 that MAY move is the total, because there is a
         // new entry; the entries themselves are the same set in the same order.
         await Assert.That(Entries(again)).IsEquivalentTo(Entries(first));
-        await Assert.That(again).Contains("entries 1-100 of 124");
+        await Assert.That(again).Contains($"entries 1-{onPageOne} of 124");
         await Assert.That(again).DoesNotContain("a call that lands after page 1 was read");
 
         // Out of range is a refusal that names the range and says which end the

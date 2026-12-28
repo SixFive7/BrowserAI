@@ -2625,6 +2625,119 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// A new purpose that is refused after the call's own entry was written says that the entry
+    /// is there and the purpose is not changed; and one of a session that is not open, whose
+    /// purpose is written first, says that the purpose is changed and the entry is missing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> Both answered with the sentence of a call whose row could not be
+    /// written, which was wrong about the row in the first case and about the purpose in the
+    /// second: it says that nothing was changed.
+    /// </para>
+    /// <para>
+    /// <b>The seam is a trigger in the record, made by a second connection</b>, that refuses one
+    /// kind of row, where a full volume refuses whichever comes when it is full.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AChangeOfPurposeThatFailsHalfwaySaysWhichHalfIsInTheRecord()
+    {
+        const string Before = "the purpose from before";
+        const string Refusal = "refused by the suite";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        static void refuse(SessionPath location, string table, string when)
+        {
+            using var saboteur = SqliteDatabase.OpenForWriting(location.DataFile);
+
+            saboteur.SetBusyTimeout(TestDefaults.InProcessHang);
+            saboteur.Execute($"CREATE TRIGGER refused BEFORE INSERT ON {table} WHEN {when} BEGIN SELECT RAISE(FAIL, '{Refusal}'); END;");
+        }
+
+        // Open here: the entry first, then the purpose, which is refused.
+        var open = SessionPath.For(Path.Combine(sessions.Root, "purpose-refused"));
+
+        JsonObject run(string argument, string text) => new()
+        {
+            ["directory"] = open.FullPath,
+            [argument] = text,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        };
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, run("purpose", Before));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        refuse(open, "statements", $"NEW.field = '{RecordFields.Purpose}'");
+
+        var resume = run("why", "resuming with another purpose");
+        resume["purpose"] = "a purpose that must not be recorded";
+
+        foreach (var (tool, arguments) in new (string Tool, JsonObject Arguments)[]
+        {
+            (SessionToolSurface.ChangePurpose, new JsonObject
+            {
+                ["session"] = open.FullPath,
+                ["purpose"] = "a purpose that must not be recorded",
+                ["why"] = "the work has changed",
+            }),
+            (SessionToolSurface.Resume, resume),
+        })
+        {
+            var answer = await CallAsync(rig, tool, arguments);
+            var text = TextOf(answer);
+
+            await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
+            await Assert.That(text).StartsWith($"The purpose of '{open.FullPath}' was NOT changed. It is still: {Before}\n");
+            await Assert.That(text).Contains($"This call is in the session's log, but the new purpose could not be written to '{open.DataFile}' (").Because(text);
+            await Assert.That(text).Contains(Refusal).Because(text);
+            await Assert.That(text).DoesNotContain("because its row in").Because(text);
+
+            // Both halves of the answer agree with the record.
+            var row = (await RecordedSession.LogOfAsync(open.FullPath))[^1];
+
+            await Assert.That(row.Tool).IsEqualTo(tool);
+            await Assert.That(row.Outcome).IsEqualTo(SessionStore.Failed);
+            await Assert.That((await SessionLock.ReadRecordAsync(open))!.Purpose).IsEqualTo(Before);
+        }
+
+        // Open nowhere: the purpose goes in as the directory is taken, and the entry is refused.
+        const string After = "the purpose from after";
+
+        var closed = SessionPath.For(Directory.CreateDirectory(Path.Combine(sessions.Root, "entry-refused")).FullName);
+
+        await (await SessionLock.TryAcquireAsync(
+            closed,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = Before },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!.DisposeAsync();
+
+        refuse(closed, "log", "1");
+
+        var changed = await CallAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
+        {
+            ["session"] = closed.FullPath,
+            ["purpose"] = After,
+            ["why"] = "the work has changed",
+        });
+        var said = TextOf(changed);
+
+        await Assert.That((bool?)changed["isError"]).IsTrue().Because(said);
+        await Assert.That(said).StartsWith($"Purpose of '{closed.FullPath}' is now: {After}\nIt was: {Before}\n");
+        await Assert.That(said).Contains($"this call's entry could not be written to '{closed.DataFile}' (").Because(said);
+        await Assert.That(said).Contains(Refusal).Because(said);
+        await Assert.That(said).DoesNotContain("nothing was changed").Because(said);
+        await Assert.That((await SessionLock.ReadRecordAsync(closed))!.Purpose).IsEqualTo(After);
+        await Assert.That(await RecordedSession.LogOfAsync(closed.FullPath)).IsEmpty();
+    }
+
+    /// <summary>
     /// The driven-elsewhere row, provoked by a second client of the session host
     /// naming a session the first one drives.
     /// </summary>

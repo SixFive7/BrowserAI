@@ -52,6 +52,9 @@ internal sealed class CloseOrderingTests
     /// <summary>What the session's log says when the idle close's own close ran out its cap.</summary>
     private const string UnansweredIdleClose = "did not answer its idle close within";
 
+    /// <summary>The same for the close the background's own end makes.</summary>
+    private const string UnansweredCloseAtShutdown = "at shutdown; its child is ended";
+
     /// <summary>The cookie the real-browser arm writes before the close.</summary>
     private const string CookieName = "written-before-the-close";
 
@@ -368,6 +371,77 @@ internal sealed class CloseOrderingTests
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// A close no caller made that is not answered within its cap, by the idle time or at the
+    /// background's end, says in the log that the run's network capture is lost, and says
+    /// nothing of one for a run that captures nothing.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The browser writes the capture as it closes, so a browser that
+    /// is ended leaves none, and nobody is there to be answered: the log is the one place that
+    /// can say it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ACloseNoCallerMadeSaysInTheLogThatTheRunsCaptureIsLost()
+    {
+        foreach (var capture in new[] { false, true })
+        {
+            await UnansweredAsync(atShutdown: false, capture);
+            await UnansweredAsync(atShutdown: true, capture);
+        }
+    }
+
+    /// <summary>One close of <see cref="ACloseNoCallerMadeSaysInTheLogThatTheRunsCaptureIsLost"/>, which its browser never answers.</summary>
+    /// <param name="atShutdown">Whether the background's end closes it, and not the idle time.</param>
+    /// <param name="capture">Whether the run captures the network.</param>
+    /// <returns>The assertion task.</returns>
+    private static async Task UnansweredAsync(bool atShutdown, bool capture)
+    {
+        var clock = new ManualClock();
+        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await HostSessionsAsync(never.Task, clock);
+        await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "never-answers-its-close");
+
+        var opened = await harness.Client.RoundTripAsync("tools/call", Call(SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "a session whose browser never answers its close",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = capture,
+            ["idleMinutes"] = 10,
+        }));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+        await NavigateAsync(harness.Client, directory);
+
+        var child = sessions.SessionChildren.Single();
+        var shuttingDown = Task.CompletedTask;
+
+        if (atShutdown)
+        {
+            shuttingDown = harness.Proxy.DisposeAsync().AsTask();
+
+            await WaitUntilAsync(() => child.ToolCallsReceived.Contains(LiveSession.BrowserCloseTool), "the shutdown never asked the browser to close");
+        }
+        else
+        {
+            await IdleUntilTheCloseIsHeldAsync(clock, child);
+        }
+
+        clock.Advance(SessionTimes.BrowserCloseCap);
+
+        await WaitUntilAsync(() => child.HasStopped, StoppedLate);
+        await shuttingDown.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(harness.Logs.Logged(atShutdown ? UnansweredCloseAtShutdown : UnansweredIdleClose)).IsTrue();
+        await Assert.That(harness.Logs.Logged(SessionManager.TheCaptureIsLost)).IsEqualTo(capture);
     }
 
     /// <summary>

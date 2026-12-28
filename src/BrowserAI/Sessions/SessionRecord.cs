@@ -59,6 +59,18 @@ internal static class RecordFields
     public const string Closed = "closed";
 
     /// <summary>
+    /// Every time a <c>browserai_destroy</c> began to delete the session: the reason it gave.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A destroy that finishes takes the record with it, so a record
+    /// that carries one belongs to a destroy that has not finished: it is still running, or it
+    /// was cut off, and what it had deleted by then is gone. It is written before the first
+    /// file is deleted. A record on a volume with no room for it carries none, and an earlier
+    /// build passes it over, as it does every field it does not know.
+    /// </remarks>
+    public const string DestroyBegun = "destroyBegun";
+
+    /// <summary>
     /// The settings a run of the session used, one row each time they change: what a
     /// resume compares its own with.
     /// </summary>
@@ -166,6 +178,16 @@ internal sealed class SessionRecord
 
     /// <summary>Every close of the session's browser, oldest first.</summary>
     public IReadOnlyList<Statement<RecordedClose>> ClosedHistory { get; init; } = [];
+
+    /// <summary>Every <c>browserai_destroy</c> that began and did not finish, oldest first, each with its reason.</summary>
+    public IReadOnlyList<Statement<string>> DestroyHistory { get; init; } = [];
+
+    /// <summary>The newest destroy that began and has not finished, or <see langword="null"/>.</summary>
+    public Statement<string>? DestroyBegun => DestroyHistory.Count is 0 ? null : DestroyHistory[^1];
+
+    /// <summary>The same, unless the session was opened since: whoever opened it has been told.</summary>
+    public Statement<string>? DestroyLeftUnfinished =>
+        DestroyBegun is { } begun && (OpenedHistory.Count is 0 || OpenedHistory[^1].At < begun.At) ? begun : null;
 
     /// <summary>Every change of the settings a run used, oldest first, as stored.</summary>
     public IReadOnlyList<Statement<string>> SettingsHistory { get; init; } = [];
@@ -618,6 +640,7 @@ internal static class SessionRecordReader
         var opened = new List<Statement<string>>();
         var closed = new List<Statement<RecordedClose>>();
         var settings = new List<Statement<string>>();
+        var destroys = new List<Statement<string>>();
 
         var oldest = DateTimeOffset.MaxValue;
         var newest = DateTimeOffset.MinValue;
@@ -670,6 +693,10 @@ internal static class SessionRecordReader
                     settings.Add(new Statement<string>(at, row.Value));
                     break;
 
+                case RecordFields.DestroyBegun:
+                    destroys.Add(new Statement<string>(at, row.Value));
+                    break;
+
                 default:
                     // Deliberately kept and not refused. A field this build
                     // does not know is a field a LATER build wrote, and the
@@ -697,6 +724,7 @@ internal static class SessionRecordReader
             OpenedHistory = opened,
             ClosedHistory = closed,
             SettingsHistory = settings,
+            DestroyHistory = destroys,
             LogLength = store.LogLength(),
             Created = oldest == DateTimeOffset.MaxValue ? DateTimeOffset.MinValue : oldest,
             LastUsed = newest,

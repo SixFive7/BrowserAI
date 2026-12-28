@@ -1259,13 +1259,66 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Provisioning).Because(status.Detail);
         await Assert.That(status.Detail).Contains(ProvisionedBrowsers.LibraryCheck);
+        await Assert.That(status.OnlyMissing).IsEqualTo(ProvisionedBrowsers.LibraryCheck);
+
+        // ⚠️ And the browser call that meets it, since 2026-12-28: it was told that Firefox had
+        // to be downloaded first, with the size of the whole browser.
+        var told = await RefusalForAsync(status);
+
+        await Assert.That(told).Contains($"which is at '{firefox}' and is not downloaded again").Because(told);
+        await Assert.That(told).Contains($"What it still needs to start is {ProvisionedBrowsers.LibraryCheck}").Because(told);
+        await Assert.That(told).DoesNotContain(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Firefox)).Because(told);
+        await Assert.That(told).DoesNotContain("being unpacked").Because(told);
+        await Assert.That(told).DoesNotContain("its own copy first").Because(told);
+
+        // The other side: a browser that is on its way itself is told with its size.
+        var whole = await RefusalForAsync(new ProvisioningStatus(ProvisionedBrowsers.Firefox, ProvisioningState.Provisioning, firefox, status.Detail));
+
+        await Assert.That(whole).Contains(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Firefox)).Because(whole);
 
         release.SetResult();
 
-        var whole = await provisioner.WaitAsync(ProvisionedBrowsers.Firefox);
+        var installed = await provisioner.WaitAsync(ProvisionedBrowsers.Firefox);
 
-        await Assert.That(whole.State).IsEqualTo(ProvisioningState.Installed).Because(whole.Detail);
+        await Assert.That(installed.State).IsEqualTo(ProvisioningState.Installed).Because(installed.Detail);
         await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
+    }
+
+    /// <summary>What a session's browser call is answered with while its family stands as <paramref name="status"/> says.</summary>
+    /// <param name="status">What the provisioner says of the family.</param>
+    /// <returns>The refusal.</returns>
+    private static async Task<string> RefusalForAsync(ProvisioningStatus status)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, provisioningProbe: _ => status);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "meets-an-install");
+
+        var opened = await rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = directory,
+                ["purpose"] = "meets a browser that is being installed",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            },
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true);
+
+        var refused = await rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = "browser_navigate",
+            ["arguments"] = new JsonObject { ["url"] = "about:blank", ["session"] = directory, ["why"] = "the suite meeting a browser that is being installed" },
+        });
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+
+        return string.Concat((refused["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
     }
 
     [Test]

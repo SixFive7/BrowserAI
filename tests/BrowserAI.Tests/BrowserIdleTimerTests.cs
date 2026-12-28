@@ -665,6 +665,9 @@ internal sealed partial class BrowserIdleTimerTests
 
         await Assert.That(child.HasStopped).IsFalse();
 
+        // Its browser still runs, so no reinstall may have the browsers yet (2026-12-28).
+        await Assert.That(await rig.BrowsersAreFreeAsync()).IsFalse();
+
         // The browser answers, and the clock is not moved again.
         answer.SetResult();
 
@@ -682,6 +685,9 @@ internal sealed partial class BrowserIdleTimerTests
                 row.Tool == CloseReasons.LogRowTool && row.Outcome == SessionStore.Successful),
             TestDefaults.InProcessHang,
             "the idle close never settled its row");
+
+        // And the session that is left stops no reinstall (2026-12-28).
+        await Assert.That(await rig.BrowsersAreFreeAsync()).IsTrue();
     }
 
     /// <summary>

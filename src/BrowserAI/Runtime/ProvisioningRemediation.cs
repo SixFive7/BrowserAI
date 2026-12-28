@@ -109,14 +109,16 @@ internal static partial class ProvisioningRemediation
     /// program is gone: a quarantined file, a half-restored backup. Every check short-
     /// circuits on that marker without validating anything, <c>browserai_init</c>'s too,
     /// and only deleting the directory, which is what <c>browserai_reinstall_browser</c>
-    /// does, gets out of that state. That one is refused while a session is open, the
-    /// caller's own included, and its refusal says what to do.
+    /// does, gets out of that state. That one is refused while a session is open,
+    /// the caller's own included. ⚠️ <i>Corrected 2026-12-28 (previously "refused
+    /// while a session is open, the caller's own included, and its refusal says what to
+    /// do")</i>: a close is enough since that day, so the step stands here.
     /// </remarks>
     /// <param name="browsersDirectory">The browsers root.</param>
     /// <returns>The replacement clause.</returns>
     public static string Replacement(string browsersDirectory) =>
         $"Its files in '{browsersDirectory}' are damaged. Call browserai_reinstall_browser naming the session's own browser family: it deletes that browser and downloads the exact revision this build pins. "
-        + "It refuses while any session is open, this one included, and says what to do. "
+        + "It refuses while any session is open, this one included, so call browserai_close on this one first and browserai_resume afterwards. "
         + "Do NOT run npx or npm: BrowserAI ships neither, and that command would fetch a different revision into a directory BrowserAI never launches from.";
 
     /// <summary>What BrowserAI says instead when the missing executable is ffmpeg.</summary>
@@ -132,7 +134,7 @@ internal static partial class ProvisioningRemediation
     /// <param name="browsersDirectory">The browsers root.</param>
     /// <returns>The replacement clause.</returns>
     public static string SharedReplacement(string browsersDirectory) =>
-        $"Call browserai_reinstall_browser with browser '{ProvisionedBrowsers.Shared}': it deletes {string.Join(" and ", ProvisionedBrowsers.SharedComponents)} in '{browsersDirectory}' and downloads the exact revisions this build pins, and it refuses while any session is open, this one included, naming them. "
+        $"Call browserai_reinstall_browser with browser '{ProvisionedBrowsers.Shared}': it deletes {string.Join(" and ", ProvisionedBrowsers.SharedComponents)} in '{browsersDirectory}' and downloads the exact revisions this build pins. It refuses while any session is open, this one included, so call browserai_close on this one first and browserai_resume afterwards. "
         + "Do NOT run npx or npm: BrowserAI ships neither, and that command would fetch a different revision into a directory BrowserAI never launches from.";
 
     /// <summary>

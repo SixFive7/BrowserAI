@@ -632,7 +632,7 @@ internal static class FirstRunCache
             // ⚠️ THE CLAIM FILE IS NOT PART OF A PROVISIONED TREE, and skipping
             // it is a correctness requirement and not tidiness. Since
             // 2026-08-20 every open session holds `<browsers root>\reinstall.lock`
-            // shared for its whole life -- see `Runtime/MaintenanceLock` -- so a
+            // shared until its browser is closed -- see `Runtime/MaintenanceLock` -- so a
             // seed that copied one over it fails with a sharing violation
             // against the very session the seed exists to unblock. It carries no
             // information either: what it says is which process was last

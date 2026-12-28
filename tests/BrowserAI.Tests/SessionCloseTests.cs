@@ -252,7 +252,9 @@ internal sealed class SessionCloseTests
     /// <remarks>
     /// <b>Found 2026-12-28 by a reading of the code</b>: a child that dies under a call is
     /// handed back as an answer and not as an exception, and nothing read it, so the close
-    /// counted as answered.
+    /// counted as answered. ⚠️ <b>Once for a run that captures the network too, since
+    /// 2026-12-28</b>: the browser writes that file as it closes, so the answer says that it is
+    /// lost, and one about a run that captures nothing does not speak of it.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -268,52 +270,59 @@ internal sealed class SessionCloseTests
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var directory = Path.Combine(sessions.Root, "server-ended-in-the-close");
-        var switched = Path.Combine(sessions.Root, "server-ended-in-the-switch");
-
-        foreach (var opened in new[] { directory, switched })
+        foreach (var capture in new[] { false, true })
         {
-            _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+            var directory = Path.Combine(sessions.Root, $"server-ended-in-the-close-{capture}");
+            var switched = Path.Combine(sessions.Root, $"server-ended-in-the-switch-{capture}");
+
+            // What a run that captures the network has lost as well, and any other has not.
+            var lost = capture ? $" {SessionManager.TheCaptureIsLost}" : string.Empty;
+
+            foreach (var opened in new[] { directory, switched })
             {
-                ["directory"] = opened,
-                ["purpose"] = "the session whose browser server ends while it closes",
-                ["headed"] = false,
-                ["transcript"] = false,
-                ["captureNetwork"] = false,
-                ["idleMinutes"] = 10,
+                _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+                {
+                    ["directory"] = opened,
+                    ["purpose"] = "the session whose browser server ends while it closes",
+                    ["headed"] = false,
+                    ["transcript"] = false,
+                    ["captureNetwork"] = capture,
+                    ["idleMinutes"] = 10,
+                });
+
+                _ = await NavigateAsync(rig, opened, "the call that starts the browser");
+            }
+
+            var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
+            {
+                ["session"] = directory,
+                ["why"] = "the suite closing a browser whose server ends meanwhile",
             });
 
-            _ = await NavigateAsync(rig, opened, "the call that starts the browser");
+            await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+            await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheServerEnded + lost);
+
+            // The switch: held back once, and sent again it closes the browser itself.
+            JsonObject withAWindow() => new()
+            {
+                ["directory"] = switched,
+                ["why"] = "the suite asking for a window",
+                ["headed"] = true,
+                ["transcript"] = false,
+                ["captureNetwork"] = capture,
+                ["idleMinutes"] = 60,
+            };
+
+            var held = await CallAsync(rig, SessionToolSurface.Resume, withAWindow());
+
+            await Assert.That((bool?)held["isError"]).IsTrue().Because(TextOf(held));
+
+            var resumed = await CallAsync(rig, SessionToolSurface.Resume, withAWindow());
+
+            await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+            await Assert.That(TextOf(resumed)).Contains(SessionManager.SwitchedWhenTheServerEnded + lost);
+            await Assert.That(TextOf(resumed).Contains(SessionManager.TheCaptureIsLost, StringComparison.Ordinal)).IsEqualTo(capture);
         }
-
-        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
-        {
-            ["session"] = directory,
-            ["why"] = "the suite closing a browser whose server ends meanwhile",
-        });
-
-        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
-        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheServerEnded);
-
-        // The switch: held back once, and sent again it closes the browser itself.
-        JsonObject withAWindow() => new()
-        {
-            ["directory"] = switched,
-            ["why"] = "the suite asking for a window",
-            ["headed"] = true,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 60,
-        };
-
-        var held = await CallAsync(rig, SessionToolSurface.Resume, withAWindow());
-
-        await Assert.That((bool?)held["isError"]).IsTrue().Because(TextOf(held));
-
-        var resumed = await CallAsync(rig, SessionToolSurface.Resume, withAWindow());
-
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
-        await Assert.That(TextOf(resumed)).Contains(SessionManager.SwitchedWhenTheServerEnded);
     }
 
     /// <summary>
@@ -377,6 +386,9 @@ internal sealed class SessionCloseTests
         await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWithNoBrowserUp);
         await Assert.That(first.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
         await WaitUntilAsync(() => first.HasStopped, "browserai_close left the child of a session with no browser running");
+
+        // And it stops no reinstall (2026-12-28).
+        await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
 
         // The row is written and settled like any call's.
         await Assert.That((await RecordedSession.LogOfAsync(directory)).Any(row =>
@@ -480,6 +492,9 @@ internal sealed class SessionCloseTests
         await Assert.That((bool?)nothingLeft["isError"]).IsNotEqualTo(true).Because(TextOf(nothingLeft));
         await Assert.That(TextOf(nothingLeft)).IsEqualTo(SessionManager.ServerHadAlreadyEnded);
 
+        // Closed as well, so neither session of this arm stops a reinstall (2026-12-28).
+        await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
+
         // A session no BrowserAI holds: its record says it exists, and nothing is open.
         var nobody = Path.Combine(sessions.Root, "held-by-nobody");
 
@@ -561,7 +576,24 @@ internal sealed class SessionCloseTests
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ACloseThatNeverAnswersLeavesASessionTheResumeRecovers()
+    public Task ACloseThatNeverAnswersLeavesASessionTheResumeRecovers() => ACloseThatNeverAnswersAsync(capture: false);
+
+    /// <summary>
+    /// The same for a run that captures the network: the browser writes that file as it closes,
+    /// so the close's answer and the line in the log say that it is lost.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, for a loss no answer spoke of. The arm above holds the other
+    /// side, an answer that says nothing of a capture the run did not make.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public Task ACloseThatNeverAnswersSaysThatTheRunsCaptureIsLost() => ACloseThatNeverAnswersAsync(capture: true);
+
+    /// <summary>The body of the two arms about a close that never answers.</summary>
+    /// <param name="capture">Whether the run captures the network.</param>
+    /// <returns>The assertion task.</returns>
+    private static async Task ACloseThatNeverAnswersAsync(bool capture)
     {
         var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var clock = new ManualClock();
@@ -584,7 +616,7 @@ internal sealed class SessionCloseTests
 
         try
         {
-            await TheResumeRecoversAWedgedSessionAsync(sessions, rig, clock);
+            await TheResumeRecoversAWedgedSessionAsync(sessions, rig, clock, capture);
         }
         finally
         {
@@ -592,12 +624,13 @@ internal sealed class SessionCloseTests
         }
     }
 
-    /// <summary>The body of <see cref="ACloseThatNeverAnswersLeavesASessionTheResumeRecovers"/>, with the first child's close held.</summary>
+    /// <summary>What the two arms about a close that never answers do, with the first child's close held.</summary>
     /// <param name="sessions">The rig's session environment.</param>
     /// <param name="rig">The rig.</param>
     /// <param name="clock">The session clock.</param>
+    /// <param name="capture">Whether the run captures the network.</param>
     /// <returns>The assertion task.</returns>
-    private static async Task TheResumeRecoversAWedgedSessionAsync(RigSessionEnvironment sessions, McpTestHarness rig, ManualClock clock)
+    private static async Task TheResumeRecoversAWedgedSessionAsync(RigSessionEnvironment sessions, McpTestHarness rig, ManualClock clock, bool capture)
     {
         var directory = Path.Combine(sessions.Root, "wedged-close");
 
@@ -607,7 +640,7 @@ internal sealed class SessionCloseTests
             ["purpose"] = "the session whose close never answers",
             ["headed"] = false,
             ["transcript"] = false,
-            ["captureNetwork"] = false,
+            ["captureNetwork"] = capture,
             ["idleMinutes"] = 10,
         });
 
@@ -644,7 +677,7 @@ internal sealed class SessionCloseTests
                 ["why"] = "the suite getting a wedged session back",
                 ["headed"] = false,
                 ["transcript"] = false,
-                ["captureNetwork"] = false,
+                ["captureNetwork"] = capture,
                 ["idleMinutes"] = 10,
             },
         });
@@ -699,7 +732,8 @@ internal sealed class SessionCloseTests
         var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = closeValue });
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true);
-        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheCapRanOut);
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheCapRanOut + (capture ? $" {SessionManager.TheCaptureIsLost}" : string.Empty));
+        await Assert.That(rig.Logs.Logged(SessionManager.TheCaptureIsLost)).IsEqualTo(capture);
 
         var after = await NavigateAsync(rig, directory, "the call the new child answers");
 

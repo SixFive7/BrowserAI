@@ -572,7 +572,9 @@ internal sealed class ModelSurfaceTests
     /// </para>
     /// <para>
     /// <b>Asserted whole, and that is deliberate for a text this short</b>: it is
-    /// his, it was approved as a whole, and a change to it is a change he makes.
+    /// his, it was approved as a whole, and a change to it is a change he makes. ⚠️
+    /// <i>Corrected 2026-12-28, on his "261*" (previously "to every other tool")</i>: the
+    /// tools that take a <c>directory</c> are not given the path as <c>session</c>.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -581,7 +583,7 @@ internal sealed class ModelSurfaceTests
     {
         const string Expected =
             "BrowserAI drives a real browser through sessions. A session is a directory holding the browser profile (logins, cookies), downloads, screenshots and a log of every call. "
-            + "Start with browserai_init for a new session or browserai_resume for an existing one; both answer with the session's directory path, which you pass as 'session' to every other tool.\n\n"
+            + "Start with browserai_init for a new session or browserai_resume for an existing one; both answer with the session's directory path, which you pass as 'session' to the browser tools.\n\n"
             + "Every call takes a 'why': write why you are making it, not what it does. It goes in the session's record, and browserai_catch_up reads it back beside what the directory holds now: "
             + "call it when you arrive at a session you did not create, and before you destroy one.\n\n"
             + "BrowserAI manages its own browsers. If a browser is missing or broken, call browserai_reinstall_browser.\n\n"
@@ -2121,13 +2123,16 @@ internal sealed class ModelSurfaceTests
     }
 
     /// <summary>
-    /// What the two reinstall texts say of who holds the browsers agrees, and neither says
-    /// that a close frees them.
+    /// What the reinstall description says of who holds the browsers, and that closing them is
+    /// enough.
     /// </summary>
     /// <remarks>
     /// <b>Added 2026-12-28.</b> The description said that a reinstall refuses "while a browser of
     /// the family you named is running" and that <c>shared</c> alone refuses for either family,
-    /// where any open session of either family has refused all three since 2026-08-20.
+    /// where any open session of either family has refused all three since 2026-08-20. ⚠️
+    /// <i>Corrected the same day (previously "browserai_close alone is not enough", asserted of
+    /// a session that kept the browsers until it was destroyed or its conversation had
+    /// ended)</i>: a session gives them up as its browser is closed.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -2139,9 +2144,63 @@ internal sealed class ModelSurfaceTests
         var description = (string?)Advertised(rig.ToolsList)[SessionToolSurface.ReinstallBrowser]?["description"] ?? string.Empty;
 
         await Assert.That(description).Contains("REFUSES while any session is open, of either browser");
-        await Assert.That(description).Contains($"until {SessionToolSurface.Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {SessionToolSurface.Close} alone is not enough");
+        await Assert.That(description).Contains($"a session holds these installs until its browser is closed, by {SessionToolSurface.Close}, by its idle time or by the person");
+        await Assert.That(description).DoesNotContain("is not enough");
         await Assert.That(description).DoesNotContain("of the family you named is running");
         await Assert.That(description).DoesNotContain("is stricter");
+    }
+
+    /// <summary>
+    /// <c>debug</c> opens by telling an agent to leave it out unless the person asks for it, on
+    /// both tools that take it, and no other text of BrowserAI's own speaks of it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 on the maintainer's words, verbatim:</b> <i>"Is debug off by default? I
+    /// do not want many ai's think that debug on is a good idea by default. how is it
+    /// presented?"</i> It was off, and its description said what it does and nothing that keeps
+    /// an agent from it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task DebugIsLeftOutUnlessThePersonAsksForIt()
+    {
+        const string Argument = "debug";
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(
+            toolsList: await UpstreamSurface.SnapshotToolsListResultAsync());
+
+        var advertised = Advertised(rig.ToolsList);
+        var takes = new List<string>();
+        var speaks = new List<string>();
+
+        foreach (var tool in SessionToolSurface.Names)
+        {
+            if (((string?)advertised[tool]?["description"])?.Contains(Argument, StringComparison.OrdinalIgnoreCase) is true)
+            {
+                speaks.Add(tool);
+            }
+
+            foreach (var (name, schema) in advertised[tool]?["inputSchema"]?["properties"]?.AsObject() ?? [])
+            {
+                var described = (string?)schema?["description"] ?? string.Empty;
+
+                if (string.Equals(name, Argument, StringComparison.Ordinal))
+                {
+                    takes.Add(tool);
+
+                    await Assert.That(described).StartsWith("Leave this out unless the person asks for it: it is for finding a fault in BrowserAI itself.").Because(tool);
+                    await Assert.That(described).EndsWith("Defaults to false.").Because(tool);
+                }
+                else if (described.Contains(Argument, StringComparison.OrdinalIgnoreCase))
+                {
+                    speaks.Add($"{tool}'s '{name}'");
+                }
+            }
+        }
+
+        await Assert.That(takes).IsEquivalentTo([SessionToolSurface.Init, SessionToolSurface.Resume]);
+        await Assert.That(string.Join(", ", speaks)).IsEmpty();
+        await Assert.That(ServerInstructions.Text.Contains(Argument, StringComparison.OrdinalIgnoreCase)).IsFalse();
     }
 
     private static string InvariantText(int number) => number.ToString(CultureInfo.InvariantCulture);

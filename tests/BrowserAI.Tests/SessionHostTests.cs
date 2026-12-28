@@ -222,22 +222,16 @@ internal sealed class SessionHostTests
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
 
-        // ⚠️ Added 2026-12-28: what a refused reinstall tells its caller of this session. The
-        // close alone leaves the browsers claimed, and the end of the conversation frees them.
-        var browsers = sessions.Environment.Paths.BrowsersDirectory;
-
-        using (var stillClaimed = (await MaintenanceLock.TryTakeExclusiveAsync(browsers, ProvisionedBrowsers.Chromium)).Lock)
-        {
-            await Assert.That(stillClaimed).IsNull();
-        }
+        // ⚠️ Added 2026-12-28 and corrected that day (previously the close alone left the
+        // browsers claimed, and the end of the conversation freed them): a refused reinstall
+        // tells its caller to close, and the close is enough.
+        await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
 
         await client.EndAsync();
 
         await AssertLetGoAsync(rig, directory, sessions.SessionChildren.Single());
 
-        using var free = (await MaintenanceLock.TryTakeExclusiveAsync(browsers, ProvisionedBrowsers.Chromium)).Lock;
-
-        await Assert.That(free).IsNotNull();
+        await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
     }
 
     /// <summary>

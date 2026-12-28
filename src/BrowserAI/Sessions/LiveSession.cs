@@ -39,10 +39,10 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// <param name="sessionLock">The held lock. This object owns it.</param>
     /// <param name="browsersClaim">
     /// The <b>shared</b> claim on the machine's browsers root, taken by <c>init</c>
-    /// or <c>resume</c> before anything else and held for this session's whole life.
-    /// This object owns it. See <see cref="Runtime.MaintenanceLock"/>: it is what
-    /// makes <c>browserai_reinstall_browser</c>'s exclusive open fail while this
-    /// session exists, whatever browser family it uses.
+    /// or <c>resume</c> before anything else and held until this session's browser is
+    /// closed. This object owns it. See <see cref="Runtime.MaintenanceLock"/>: it is what
+    /// makes <c>browserai_reinstall_browser</c>'s exclusive open fail while a browser of
+    /// this session can run, whatever browser family it uses.
     /// </param>
     /// <param name="child">The child driving this session. This object owns it.</param>
     /// <param name="settings">The per-run arguments that child was launched with.</param>
@@ -605,14 +605,16 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     public SessionLock Lock { get; }
 
     /// <summary>
-    /// The shared claim on the machine's browsers root, held for this session's
-    /// whole life.
+    /// The shared claim on the machine's browsers root, held for as long as a browser of
+    /// this session can run.
     /// </summary>
     /// <remarks>
-    /// <b>It is not read for anything and that is the point.</b> Its existence
-    /// as an open handle is the whole mechanism: a reinstall's exclusive open is
-    /// refused by the kernel while it lives, and the kernel releases it however
-    /// this process dies.
+    /// <b>Its existence as an open handle is the whole mechanism</b>: a reinstall's
+    /// exclusive open is refused by the kernel while it lives, and the kernel releases it
+    /// however this process dies. ⚠️ <i>Corrected 2026-12-28 (previously "held for this
+    /// session's whole life")</i>: a closed session gives it up
+    /// (<see cref="EndTheChildAndLetTheBrowsersGoAsync"/>), and the resume that opens it
+    /// again takes one of its own.
     /// </remarks>
     public MaintenanceLock BrowsersClaim { get; }
 
@@ -1383,7 +1385,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         if (!BrowserIsOpen)
         {
-            await Child.DisposeAsync().ConfigureAwait(false);
+            await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
             return AgentClose.NothingWasOpen;
         }
 
@@ -1427,9 +1429,39 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             throw;
         }
 
-        await Child.DisposeAsync().ConfigureAwait(false);
+        await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
 
         return ended;
+    }
+
+    /// <summary>What a log line about a close that was not answered adds when this run captures the network, or nothing.</summary>
+    private string TheCaptureThatIsLost =>
+        Settings.Run.CaptureNetwork ? $" {SessionManager.TheCaptureIsLost}" : string.Empty;
+
+    /// <summary>
+    /// Ends the child, and the browser with it, and then gives up the claim on the installed
+    /// browsers, so that a session whose browser is closed stops no reinstall.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ⚠️ <b>Added 2026-12-28</b> (previously the claim went in <see cref="TearDownAsync"/>
+    /// and nowhere else, so a session closed by its caller, by its idle time or by a person
+    /// refused every reinstall until it was destroyed or its conversation had ended).
+    /// </para>
+    /// <para>
+    /// <b>The order is the guarantee.</b> The claim goes only after the child's end has
+    /// returned, which closes the job its browser runs in, and a child whose end failed keeps
+    /// it until the teardown. Nothing of this session starts a browser after that: its calls
+    /// are refused, and the resume that opens it again makes a session of its own, whose claim
+    /// it takes before it does anything else and which a running reinstall refuses.
+    /// </para>
+    /// </remarks>
+    /// <returns>The end and the release.</returns>
+    public async Task EndTheChildAndLetTheBrowsersGoAsync()
+    {
+        await Child.DisposeAsync().ConfigureAwait(false);
+
+        BrowsersClaim.Dispose();
     }
 
     /// <summary>Ends the child once every close in flight is over, for a caller that did not wait.</summary>
@@ -1439,7 +1471,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         try
         {
             await WaitForTheCloseInFlightAsync().ConfigureAwait(false);
-            await Child.DisposeAsync().ConfigureAwait(false);
+            await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is ObjectDisposedException or InvalidOperationException or IOException)
         {
@@ -1536,7 +1568,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         }
         catch (OperationCanceledException)
         {
-            IdleLog.ShutdownCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap);
+            IdleLog.ShutdownCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
         }
         finally
         {
@@ -1582,7 +1614,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         }
         catch (TimeoutException)
         {
-            IdleLog.CallersCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap);
+            IdleLog.CallersCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
             return AgentClose.CapRanOut;
         }
 #pragma warning disable CA1031 // A close that failed did not finish cleanly, which is what the answer says; this only marks it over.
@@ -2128,7 +2160,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
             await AskTheBrowserToCloseAsync().ConfigureAwait(false);
 
-            await Child.DisposeAsync().ConfigureAwait(false);
+            await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
 
             await SettleAsync(Lock, row, SessionStore.Successful, failure: null).ConfigureAwait(false);
 
@@ -2191,7 +2223,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         }
         catch (OperationCanceledException)
         {
-            IdleLog.IdleCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap);
+            IdleLog.IdleCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
         }
     }
 

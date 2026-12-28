@@ -68,6 +68,9 @@ internal sealed class CloseReasonTests
 
         await WaitUntilAsync(() => child.HasStopped, "the session never ended its browser server after the window closed");
 
+        // Added 2026-12-28: the window is closed, so this session stops no reinstall.
+        await WaitUntilAsync(sessions.BrowsersAreFreeAsync, "the session kept the browsers from a reinstall after the person had closed its window");
+
         var refused = await NavigateAsync(rig, directory, "the call after a person closed the window");
         var text = TextOf(refused);
 
