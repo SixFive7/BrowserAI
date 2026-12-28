@@ -310,8 +310,7 @@ internal static class InstallRootScope
         // itself is unaffected either way: a tail that does not exist cannot be
         // a reparse point, so an ancestor inside the profile puts the whole path
         // inside it.
-        var tail = rootExisting.Length <= root.Length ? root.AsSpan(rootExisting.Length) : [];
-        var resolvedRoot = tail.IsEmpty ? resolvedAncestor : Path.Join(resolvedAncestor, tail);
+        var resolvedRoot = VolumeIdentity.Rejoined(resolvedAncestor, root, rootExisting);
 
         // Upper-cased on both sides and compared ordinally, which is this
         // repository's standing rule for two Windows paths -- expressed as

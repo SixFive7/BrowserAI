@@ -526,9 +526,29 @@ internal static partial class VolumeIdentity
         // Whatever was trimmed off to find an existing ancestor goes back on. The
         // answer is unaffected either way: a tail that does not exist cannot be a
         // reparse point, so an unaliased ancestor makes the whole path unaliased.
-        var tail = existing.Length <= path.Length ? path.AsSpan(existing.Length) : [];
+        return (Rejoined(stripped, path, existing), null);
+    }
 
-        return (tail.IsEmpty ? stripped : Path.Join(stripped, tail), null);
+    /// <summary>
+    /// Puts the part of a path that does not exist yet back behind the filesystem's own name for
+    /// the part that does.
+    /// </summary>
+    /// <remarks>
+    /// <b>One separator between the two, whichever of them brings it.</b> Windows names the root
+    /// of a volume with a separator at its end, and behind a folder a volume is mounted in, or a
+    /// junction to a drive's root, the rest begins with one as well. Until 2026-12-28 both were
+    /// kept, so a session made there was recorded under a path with two separators and not found
+    /// under the path its caller used.
+    /// </remarks>
+    /// <param name="final">The filesystem's name for the ancestor, without <see cref="ExtendedLengthPrefix"/>.</param>
+    /// <param name="path">The path that was asked about.</param>
+    /// <param name="existing">The ancestor <see cref="DeepestExistingFinalName"/> answered for.</param>
+    /// <returns>The whole path in the filesystem's spelling.</returns>
+    public static string Rejoined(string final, string path, string existing)
+    {
+        var tail = existing.Length <= path.Length ? path.AsSpan(existing.Length).TrimStart(@"\/") : [];
+
+        return tail.IsEmpty ? final : Path.Join(final, tail);
     }
 
     /// <summary>

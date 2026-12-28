@@ -322,9 +322,7 @@ internal static class CanonicalPath
         // Whatever was trimmed off to find an existing ancestor goes back on, so
         // the answer is the caller's own directory and not an ancestor of
         // it.
-        var tail = candidate.Length <= full.Length ? full.AsSpan(candidate.Length) : [];
-
-        return new PathVerdict { Canonical = Trim(tail.IsEmpty ? resolved : Path.Join(resolved, tail)) };
+        return new PathVerdict { Canonical = Trim(VolumeIdentity.Rejoined(resolved, full, candidate)) };
     }
 
     /// <summary>

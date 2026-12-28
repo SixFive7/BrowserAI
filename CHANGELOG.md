@@ -493,6 +493,9 @@ BrowserAI open.
   folder keeps. The refusal of a Chromium screenshot past 16,384 px says that the picture can repeat
   itself, where it said that it does.
 
+- 🐛 **A session in the root of a disk that is mounted in a folder is found again.**
+  Its folder was written down with two backslashes, so deleting it said that it was in use.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

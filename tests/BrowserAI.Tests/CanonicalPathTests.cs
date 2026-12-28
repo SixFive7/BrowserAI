@@ -112,6 +112,30 @@ internal sealed class CanonicalPathTests
         await NormalisesTo(Path.Combine(link, "not", "created", "yet"), Path.Combine(canonical, "not", "created", "yet"));
     }
 
+    /// <summary>
+    /// The part of a path that does not exist yet goes back on with one separator, also behind
+    /// the root of a volume, whose name ends with one.
+    /// </summary>
+    /// <remarks>
+    /// <b>Asked of the joining itself</b>: a volume mounted in a folder needs an administrator,
+    /// and a junction to a drive's root is not something to leave in a folder a run deletes. The
+    /// three callers that put a path together this way have no joining of their own.
+    /// </remarks>
+    /// <param name="final">The filesystem's name for the part that exists.</param>
+    /// <param name="path">The path asked about.</param>
+    /// <param name="existing">The part of it that exists.</param>
+    /// <param name="whole">The answer.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(@"D:\", @"C:\mounted\session", @"C:\mounted", @"D:\session")]
+    [Arguments(@"D:\", @"C:\mounted\one\two", @"C:\mounted", @"D:\one\two")]
+    [Arguments(@"D:\", @"C:\mounted", @"C:\mounted", @"D:\")]
+    [Arguments(@"D:\", @"D:\session", @"D:\", @"D:\session")]
+    [Arguments(@"D:\real", @"C:\link\session", @"C:\link", @"D:\real\session")]
+    [Arguments(@"D:\real", @"C:\link", @"C:\link", @"D:\real")]
+    public async Task WhatDoesNotExistYetGoesBackOnWithOneSeparator(string final, string path, string existing, string whole) =>
+        await Assert.That(VolumeIdentity.Rejoined(final, path, existing)).IsEqualTo(whole);
+
     [Test]
     [Arguments(DriveLetterCase.Upper)]
     [Arguments(DriveLetterCase.Lower)]
