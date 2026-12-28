@@ -565,7 +565,7 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// The update page and the home name the program that keeps an update from being installed and
+    /// The update page, the home and BrowserAI's card on the map name the program that keeps an update from being installed and
     /// what it has open, and say when BrowserAI looks again; and say nothing of it once that
     /// moment has come, nor where no program is in the way.
     /// </summary>
@@ -587,6 +587,9 @@ internal sealed class UpdatePageTests
         await Assert.That(Home(blocked)).Contains(Said);
         await Assert.That(Home(blocked)).Contains("1.2.0 is waiting");
         await Assert.That(Home(blocked)).Contains("BrowserAI looks again in ");
+
+        // BrowserAI's own card on the map says it in one line, where it said "waits for what holds it".
+        await Assert.That(ConversationsContent.Render(new PageView(Facts(), SessionsSnapshot.Empty, null, Holds: blocked) { Now = Now })).Contains("cmd.exe is in the way; looks again in " + Countdown(again, "10:00"));
 
         // With a holder that counts on for longer, both are said: until when that one holds it,
         // and which program is in the way.

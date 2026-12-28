@@ -336,7 +336,8 @@ internal sealed class PageBrowserTests
     /// The listener that comes back is a stand-in, because a real one has a token of its own, and
     /// an old tab is let in again only once this browser has been handed that one. It answers the
     /// script's question as the page does, 426, takes the WebSocket that follows, and says one
-    /// thing on it, which the tab then shows.
+    /// thing on it, which the tab then shows. Until it takes one it refuses each, as security
+    /// software does that lets HTTP through and no WebSocket: the tab says that it stands still.
     /// </remarks>
     /// <param name="browser">The provisioned family.</param>
     /// <returns>The assertion task.</returns>
@@ -373,9 +374,17 @@ internal sealed class PageBrowserTests
 
             await using var back = builder.Build();
 
+            var takes = new TaskCompletionSource();
+
             _ = back.UseWebSockets();
             back.Run(async context =>
             {
+                if (context.WebSockets.IsWebSocketRequest && !takes.Task.IsCompleted)
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+
                 if (!context.WebSockets.IsWebSocketRequest)
                 {
                     context.Response.StatusCode = context.Request.Path == "/events" ? StatusCodes.Status426UpgradeRequired : StatusCodes.Status404NotFound;
@@ -389,6 +398,10 @@ internal sealed class PageBrowserTests
             });
 
             await back.StartAsync();
+
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("keeps this page from staying up to date", StringComparison.Ordinal))).IsTrue();
+
+            takes.SetResult();
 
             await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Said, StringComparison.Ordinal))).IsTrue();
         });

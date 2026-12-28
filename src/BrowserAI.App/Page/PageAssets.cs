@@ -991,15 +991,23 @@ internal static class PageAssets
           // The stream is a WebSocket since 2026-12-28: a browser gives every tab one of its own,
           // where it opened six event streams to one address over all its tabs.
           let tried = Date.now();
-          const connect = () => {
+          const connect = (answered) => {
             const address = new URL(stream);
             address.protocol = 'ws:';
             const socket = new WebSocket(address);
+            let opened = false;
+            socket.onopen = () => { opened = true; };
             socket.onmessage = (message) => {
               const { event, data } = JSON.parse(message.data);
               on[event](data);
             };
-            socket.onclose = () => { if (!finished) { setTimeout(again, Math.max(0, tried + {{RETRY}} - Date.now())); } };
+            socket.onclose = () => {
+              if (finished) { return; }
+              // BrowserAI just answered over HTTP and the WebSocket did not open: something between
+              // the two lets the one through and not the other, so the page says that it stands still.
+              if (answered && !opened) { say('Something on this PC, such as security software, keeps this page from staying up to date. Reload it to see how things are now.'); }
+              setTimeout(again, Math.max(0, tried + {{RETRY}} - Date.now()));
+            };
           };
 
           // Asked over HTTP first, because a WebSocket that fails does not say why. No answer means
@@ -1008,12 +1016,12 @@ internal static class PageAssets
           const again = async () => {
             tried = Date.now();
             const answer = await fetch(stream, { cache: 'no-store' }).catch(() => null);
-            if (answer?.status === 426) { connect(); return; }
+            if (answer?.status === 426) { connect(true); return; }
             say(unanswered);
             if (answer === null) { setTimeout(again, {{RETRY}}); }
           };
 
-          connect();
+          connect(false);
           setInterval(tick, 1000);
 
           document.addEventListener('click', async (event) => {

@@ -365,9 +365,12 @@ internal static class ConversationsContent
         _ = view.Holds switch
         {
             { State: UpdateHoldState.Held, Version: { } version } holds => html.Append("<span class=\"upd\"><b>").Append(PageContent.Text($"Update {version} ready")).Append("</b>")
-                .Append(holds.WaitAt(view.Now) is { Wait: UpdateWait.Counting, Ends: { } ends }
-                    ? "installs in " + PageContent.Countdown(ends, view.Now) + " if nothing uses BrowserAI"
-                    : "waits for what holds it")
+                .Append(holds.WaitAt(view.Now) switch
+                {
+                    { Wait: UpdateWait.Counting, Ends: { } ends } => "installs in " + PageContent.Countdown(ends, view.Now) + " if nothing uses BrowserAI",
+                    { Wait: UpdateWait.ProgramInTheWay, Ends: { } again } => PageContent.Text(holds.InTheWay?.By.Program ?? "a program") + " is in the way; looks again in " + PageContent.Countdown(again, view.Now),
+                    _ => "waits for what holds it",
+                })
                 .Append("</span>"),
             { State: UpdateHoldState.Installing, Version: { } installing } => html.Append("<span class=\"upd\"><b>").Append(PageContent.Text($"{installing} is installing")).Append("</b></span>"),
             _ => html.Append("<span class=\"upd ok\"><b>No update is waiting</b>")
