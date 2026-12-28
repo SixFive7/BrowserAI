@@ -43,7 +43,7 @@ This version does a few things on your PC without your doing anything.
 **It sets itself up in your AI apps**, DeepSeek Harness now among them, and those apps may use its
 tools without asking you each time. The setup page, *Your AI apps*, has a switch for each app and
 one that takes that approval back. If you had removed BrowserAI from an app with the button on that
-page, it is set up there again: switch the app off to keep it out.
+page, it is set up there again: turn that app's switch off to keep it out.
 
 **Chromium and Firefox are newer, and each is downloaded again** the first time a session needs it:
 Chromium 331.1 MB, Firefox 136.4 MB. Your sessions keep their logins.
@@ -66,14 +66,15 @@ BrowserAI open.
   has to be restarted after that.
 
   An install, an update and each start of BrowserAI look at its own entry in every app and change it
-  only where it differs from the settings on that page. Switch an app off there and BrowserAI takes
-  its entry out, with the approval of its tools, and no start puts it back. An entry that another
-  install of BrowserAI wrote is never touched. If BrowserAI ever cannot read those settings, the page
-  has a button that puts them back to the defaults, and the old file is kept.
+  only where it differs from the settings on that page. Turn an app's switch off there and
+  BrowserAI takes its entry out, with the approval of its tools, and no start puts it back. An entry
+  that another install of BrowserAI wrote is never touched. If BrowserAI ever cannot read those
+  settings, the page has a button that puts them back to the defaults, and the old file is kept. The
+  defaults set BrowserAI up in every app again, also in one you had switched off.
 
   The switch takes the place of the button that removed BrowserAI from all of an app's projects.
   **If you had used that button, the first start of this version sets the app up again**, with the
-  approval of its tools: switch the app off to keep BrowserAI out.
+  approval of its tools: turn that app's switch off to keep BrowserAI out.
 
 - ✨ **Your AI apps may use every BrowserAI tool without asking, from the first install on.**
   BrowserAI gives that approval where an app's own settings give none. For Claude Code it writes one
@@ -140,8 +141,8 @@ BrowserAI open.
   keyboard or the mouse in it.
 
 - ✨ **A session's log now shows every chat that read it back, when, why, and who had it open.**
-  `browserai_catch_up` leaves a line in the session it read: *LOOKED AT by Codex in OutlookAI while
-  another chat, Claude Code in BrowserAI, had it open (page 1, entries 1 to 40)*, with the reason
+  `browserai_catch_up` leaves a line in the session it read: *LOOKED AT by Codex in invoices while
+  another chat, Claude Code in webshop, had it open (page 1, entries 1 to 40)*, with the reason
   that chat gave under it. A look at a closed session and a refused look are recorded as well. A
   look no longer moves the last use that `browserai_list` and `browserai_catch_up` name. In a
   session that is open it does move *Last used* on BrowserAI's page, and an unused browser then
@@ -228,6 +229,11 @@ BrowserAI open.
   only when its own list is different or none was kept. And the first call after a sign-in, which
   waits until BrowserAI is up, goes on about 0.4 seconds sooner.
 
+- 🔧 **BrowserAI only goes forward: it never installs an older version by itself.**
+  Until now it went back when an older release became the latest one on GitHub, and an older version
+  can cost you the logins of your browser sessions. A release with a fault is followed by a repaired
+  one with a higher number.
+
 - 🔧 **The conversations page now draws its map however many conversations there are.**
   Past eight conversations, or twelve browser sessions, the page used to list them and say there
   were too many to draw. Now it grows longer for them and never wider. On a map taller than the
@@ -241,7 +247,7 @@ BrowserAI open.
   offers tools through a script object of its own, and not through the browser's own WebMCP, is no
   longer seen.
 
-- 🔧 **`mcp-registration.json` and the file of `BrowserAI.exe --report` have a new shape.**
+- 🔧 **A script that reads `mcp-registration.json` or a `BrowserAI.exe --report` file meets a new shape.**
   Both have an entry for every app BrowserAI knows, with what its settings say about the approval,
   and the project fields of the report are gone. Their `schemaVersion` is 4 now.
 
@@ -249,16 +255,6 @@ BrowserAI open.
   They were .NET 10.0.12, ModelContextProtocol 2.2.0 and SQLite 3.54.0. All three are compiled in,
   so nothing has to be installed beside BrowserAI. RegisterAI, the small program in it that writes
   the entries in your AI apps, is at 1.0.1, up from 0.3.0.
-
-- 🔧 **BrowserAI only goes forward: it never installs an older version by itself.**
-  Until now it went back when an older release became the latest one on GitHub, and an older version
-  can cost you the logins of your browser sessions. A release with a fault is followed by a repaired
-  one with a higher number.
-
-- 🔧 **An AI leaves `debug` off unless you ask for it.**
-  The setting was off by default already, but its description did not say what it is for. It now
-  tells an AI that it is for finding a fault in BrowserAI itself, because it writes everything a
-  session logs to a file.
 
 ### Removed
 
@@ -327,8 +323,7 @@ BrowserAI open.
   next one stayed blank and no button worked. "Windows on your screen" fits its tile on the home page.
 
   Times on the page, and on the notice that an update is ready, follow your PC to another time
-  zone, where they went on naming the old hours. A trace you open while BrowserAI is busy with large
-  folders says so and opens by itself when BrowserAI gets to it, where its tab stayed blank.
+  zone, where they went on naming the old hours.
 
 - 🐛 **One bad message, cancelled call or failed connection no longer cuts an app off from BrowserAI.**
   An emoji cut in two leaves half a character behind. In some places of a message that ended the
@@ -343,32 +338,15 @@ BrowserAI open.
 
 - 🐛 **After a power cut, the first call waits for BrowserAI and is not told that it crashed.**
   A call made after the next sign-in, before Windows had started BrowserAI again, was told that it
-  had crashed and that only you could start it. That call is held now until BrowserAI is up, as
-  after any sign-in. If Windows sets the clock back an hour meanwhile, the call no longer waits an
-  hour too long.
+  had crashed and that only you could start it. That call now waits up to 45 seconds for
+  BrowserAI, as after any sign-in. If Windows sets the clock back an hour meanwhile, the call no
+  longer waits an hour too long.
 
 - 🐛 **A damaged browser can be downloaded again once the sessions have closed theirs.**
   `browserai_reinstall_browser` was refused while any session was open, and one whose browser had
   been closed still counted. To repair a browser you had to end conversations, or delete a session
   that held a login. A close is enough now, by the AI, by you or after the idle time. The sessions
   keep everything, and `browserai_resume` opens them again.
-
-- 🐛 **What is left of a session whose deletion was cut off is told as that.**
-  When BrowserAI or the PC stopped during a `browserai_destroy`, the rest could be opened again
-  without a word, and its logins were gone. An AI now reads when that destroy began, why, and that
-  a second one finishes it. A look at a session that is being destroyed at that moment says so,
-  where it could say that the session was in use, or that nothing had ever signed in there.
-
-- 🐛 **An AI is told when the recording of a session's network traffic was lost.**
-  With `captureNetwork` on, the file is written as the browser closes. A browser that does not
-  answer within a minute is ended, and then there is no file. The answer now says so, and so does
-  the log for a browser that BrowserAI closed by itself.
-
-- 🐛 **The first page of what was done in a session reaches Codex whole.**
-  `browserai_catch_up` gave a hundred calls there beside everything in the folder. Codex takes the
-  middle out of an answer that long, and the middle is where the files that can hold a login are
-  named. That page now holds as many calls as fit, and the pages after it a hundred. A long folder
-  name is shortened where there is no room for it, and the answer says that it was.
 
 - 🐛 **Destroying a session no longer leaves files behind, and it works on a disk that is full.**
   Windows does not delete a file that something has open: the session's own browser that was still
@@ -406,13 +384,13 @@ BrowserAI open.
   Bulgaria share. Windows' name for them is one that Firefox does not know. A Firefox session in the
   PC's own time zone is now started without that name.
 
-- 🐛 **A session has the time zone of the country your PC is in, and of where it is after a journey.**
+- 🐛 **A session now has the time zone of your own country, and follows your PC when you travel.**
   Windows has one time zone for many countries, and BrowserAI gave a page the one name that stands
   for them all: `Europe/Berlin` on a PC in the Netherlands, where a browser left alone says
   `Europe/Amsterdam`. It now looks at the country set in Windows, as the browsers do.
 
   BrowserAI also read the time zone and the language only when it started, which can be weeks ago,
-  so after a laptop went from Amsterdam to New York a new Chromium session was still in Amsterdam.
+  so after a laptop went from Amsterdam to New York a new session was still in Amsterdam.
   Both are read each time a session is opened now. **A session whose default changes in one of these
   ways is held back once, at its next resume**: the answer names the old and the new value, and the
   same call sent again goes through.
@@ -427,19 +405,16 @@ BrowserAI open.
   its address. A tab that is only just coming up is waited for, for ten seconds at most. A Chromium
   session is unchanged.
 
-- 🐛 **A slow moment no longer makes every hidden Chromium session name itself HeadlessChrome.**
-  Before the first hidden session BrowserAI asks its Chromium for the name a visible window gives to
-  sites. When a busy PC took longer than 30 seconds, or a virus scanner held the new browser for the
-  second it was asked in, that session and every hidden one after it, until BrowserAI was restarted,
-  told each site that it was a hidden browser. The ask now has two minutes, and one that failed is
-  made again by the next hidden session. After three in a row BrowserAI asks no more until it is
-  restarted.
+- 🐛 **A hidden Chromium session now always gives sites the name that a visible one gives.**
+  Chromium without a window calls itself `HeadlessChrome`. BrowserAI asks it once for the name that a
+  visible window gives and uses that one. Two kinds of session told every site `HeadlessChrome` all
+  the same. One was opened while Chromium was still being downloaded, on a new PC or after an update,
+  so there was no browser to ask yet, and it did so until it was resumed. The other came after an ask
+  that failed, because a busy PC took longer than 30 seconds or a virus scanner held the new browser
+  for a second: that session and every hidden one after it did so until BrowserAI was restarted.
 
-- 🐛 **The first hidden session on a new PC no longer names itself HeadlessChrome either.**
-  A session that was opened while Chromium was still being downloaded had no browser to ask for that
-  name, and told every site that it was a hidden one until it was resumed. The same held for a session
-  opened during the download of a new Chromium after an update. It now has the name of a visible window
-  from its first page on.
+  The ask now has two minutes, and one that failed is made again by the next hidden session, up to
+  three in a row. A session that got no answer uses the name that Playwright gives a visible Chromium.
 
 - 🐛 **When a session's profile folder cannot be used, the answer says so.**
   With no rights on that folder an AI read that the browser was already in use, and was advised an
@@ -458,8 +433,8 @@ BrowserAI open.
 
 - 🐛 **A browser download that fails now says why, and a browser that did arrive is kept.**
   After a failure each browser call started the next download at once and read only that it had
-  started. So on a full disk an AI that kept asking downloaded 331 MB again and again, and never
-  learned why there was no browser. The next call now says what failed, and BrowserAI waits five
+  started. So on a full disk an AI that kept asking downloaded the browser again and again, and never
+  learned why there was none. The next call now says what failed, and BrowserAI waits five
   minutes before a call starts another.
 
   BrowserAI also threw away a complete browser when one of the two small programs that come after it
@@ -500,11 +475,28 @@ BrowserAI open.
   Since 2.0.0 BrowserAI runs in the background, and a session's lines went to a console that is not
   there. Its warnings now always go to the log, each with the session's folder named: a file per day
   in `%LocalAppData%\BrowserAI\logs`. When an AI opens a session with `debug` on, everything that
-  session logs goes there. Of a web address the log keeps the site alone, and typed text, cookies
-  and the headers of a request are left out. A file goes after 30 days, and not when its sessions
-  are destroyed.
+  session logs goes there; an AI is told to leave that off unless you ask for it. Of a web address
+  the log keeps the site alone, and typed text, cookies and the headers of a request are left out. A
+  file goes after 30 days, and not when its sessions are destroyed.
 
-- 🐛 **Two answers to the agent say what they left out.**
+- 🐛 **An AI is told when a session is only what a deletion that was cut off left behind.**
+  When BrowserAI or the PC stopped during a `browserai_destroy`, the rest could be opened again
+  without a word, and its logins were gone. An AI now reads when that destroy began, why, and that
+  a second one finishes it. A look at a session that is being destroyed at that moment says so,
+  where it could say that the session was in use, or that nothing had ever signed in there.
+
+- 🐛 **An AI is told when the recording of a session's network traffic was lost.**
+  With `captureNetwork` on, the file is written as the browser closes. A browser that does not
+  answer within a minute is ended, and then there is no file. The answer now says so, and so does
+  the log for a browser that BrowserAI closed by itself.
+
+- 🐛 **The first page of what was done in a session reaches Codex whole.**
+  `browserai_catch_up` gave a hundred calls there beside everything in the folder. Codex takes the
+  middle out of an answer that long, and the middle is where the files that can hold a login are
+  named. That page now holds as many calls as fit, and the pages after it a hundred. A long folder
+  name is shortened where there is no room for it, and the answer says that it was.
+
+- 🐛 **An AI is told what a saved login leaves out, and that a tall screenshot can repeat itself.**
   `browser_storage_state` says that its file leaves a site's IndexedDB out, which the session's own
   folder keeps. The refusal of a Chromium screenshot past 16,384 px says that the picture can repeat
   itself, where it said that it does.

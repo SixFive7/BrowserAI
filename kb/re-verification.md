@@ -19,12 +19,17 @@ time an upstream version moves.
 ## What it covers, and what it does not
 
 Every `[FLOATS]` fact is *meant* to be re-checked at upstream review, and this
-table is how that happens. **It does not yet cover all of them**: **386**
-`[FLOATS]` markers stand across the articles against the **257** numbered rows
-below (267 lines, counting 2a, 2b, 4a, 4b, 4c, 16a, 26a, 38a, 63a and 116a),
+table is how that happens. **It does not yet cover all of them**: **387**
+`[FLOATS]` markers stand across the articles against the **258** numbered rows
+below (268 lines, counting 2a, 2b, 4a, 4b, 4c, 16a, 26a, 38a, 63a and 116a),
 because one row often stands for a cluster of related entries and because rows
 have simply been missed. Read a missing row as a gap in this table, never as
 permission to skip the fact.
+
+> `Corrected 2026-12-28 a fourth time (previously "**386** ... against the **257** numbered rows
+> below (267 lines")` -- **one new marker and one new row**: what stops Windows from renaming a folder,
+> and how the program that does it is found (258), in
+> [`windows/processes.md`](windows/processes.md). Re-counted through the scan, never adjusted.
 
 > `Corrected 2026-12-28 a third time (previously "**383** ... against the **254** numbered rows
 > below (264 lines")` -- **three new markers and three new rows**: how a browser the person has open
