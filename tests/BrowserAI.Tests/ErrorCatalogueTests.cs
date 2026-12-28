@@ -1262,6 +1262,121 @@ internal sealed partial class ErrorCatalogueTests
     // three arms below provoke the rows that replaced it.
 
     /// <summary>
+    /// The four rows of a session that is to act as a phone or a tablet, the maintainer's 241 a:
+    /// a name Playwright has none of, a device beside a viewport, a resume before the browser that
+    /// has to keep the session's tabs is there, and one whose browser does not keep them.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheDeviceRowsAreEmittedByCallsThatNameOne()
+    {
+        const string Said = "the settings page of the suite's double did not open";
+
+        var installed = false;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_run_code_unsafe"] = new FakeToolBehaviour { RawResult = $$"""{"isError":true,"content":[{"type":"text","text":"{{Said}}"}]}""" },
+            opensDefaultSession: false,
+            provisioningProbe: browser => new ProvisioningStatus(browser, installed ? ProvisioningState.Installed : ProvisioningState.Failed, string.Empty, "the suite's installer would not start"));
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "acts-as-a-phone");
+
+        JsonObject settings(string? device, string? viewport, string own, string says)
+        {
+            var arguments = new JsonObject
+            {
+                ["directory"] = directory,
+                [own] = says,
+                [RunSettingNames.Headed] = false,
+                [RunSettingNames.Transcript] = false,
+                [RunSettingNames.CaptureNetwork] = false,
+                [IdleSetting.ParameterName] = 10,
+            };
+
+            if (device is not null)
+            {
+                arguments[RunSettingNames.Device] = device;
+            }
+
+            if (viewport is not null)
+            {
+                arguments[RunSettingNames.Viewport] = viewport;
+            }
+
+            return arguments;
+        }
+
+        JsonObject init(string? device, string? viewport = null) => settings(device, viewport, "purpose", "a session the suite makes a phone");
+        JsonObject resume(string? device) => settings(device, null, SessionToolSurface.WhyParameter, "the suite resuming it as a phone");
+
+        Match(
+            TextOf(await CallAsync(rig, SessionToolSurface.Init, init("Pixel7"))),
+            nameof(SessionErrors.DeviceUnknown),
+            SessionErrors.DeviceUnknown("Pixel7", DeviceCatalogue.Near("Pixel7")));
+
+        Match(
+            TextOf(await CallAsync(rig, SessionToolSurface.Init, init("Pixel 7", "1280x720"))),
+            nameof(SessionErrors.DeviceAndViewport),
+            SessionErrors.DeviceAndViewport());
+
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+
+        // An ordinary session whose browser has run, by the folder Chromium makes, and which is
+        // closed: the tabs it may hold are what the next two rows are about.
+        _ = await CallAsync(rig, SessionToolSurface.Init, init(null));
+        _ = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.ProfileFolderName, "Default"));
+        _ = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = directory,
+            [SessionToolSurface.WhyParameter] = "the suite closing it before it becomes a phone",
+        });
+
+        // And one this BrowserAI knows from its record alone.
+        var location = SessionPath.For(Path.Combine(sessions.Root, "known-from-its-record"));
+
+        _ = Directory.CreateDirectory(Path.Combine(location.FullPath, SessionLayout.ProfileFolderName, "Default"));
+
+        await using (var made = (await SessionLock.TryAcquireAsync(
+            location,
+            new SessionLockRequest { Browser = "chromium", Purpose = "a session the suite makes a phone" },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!)
+        {
+            await Assert.That(made).IsNotNull();
+        }
+
+        foreach (var named in new[] { directory, location.FullPath })
+        {
+            var asked = resume("Pixel 7");
+
+            asked["directory"] = named;
+
+            var waits = TextOf(await CallAsync(rig, SessionToolSurface.Resume, asked));
+            var row = SessionErrors.DeviceWaitsForTheBrowser(SessionPath.For(named).FullPath, "|").Split('|');
+
+            await Assert.That(waits).StartsWith(row[0]);
+            await Assert.That(waits).EndsWith(row[1].TrimStart('.'));
+        }
+
+        Record(nameof(SessionErrors.DeviceWaitsForTheBrowser));
+
+        // Refused before the setting is held back, so the call it asks for is held back once.
+        installed = true;
+
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, resume("Pixel 7")))).Contains("'Pixel 7'");
+
+        var lost = await CallAsync(rig, SessionToolSurface.Resume, resume("Pixel 7"));
+
+        await Assert.That((bool?)lost["isError"]).IsTrue();
+
+        Match(TextOf(lost), nameof(SessionErrors.TabsOfADeviceNotKept), SessionErrors.TabsOfADeviceNotKept(Said));
+
+        // Nothing was opened in its place, and the directory is free for the same call again.
+        await Assert.That(TextOf(lost)).StartsWith("BrowserAI did not open '");
+        await Assert.That(await SessionLock.ReadRecordAsync(SessionPath.For(directory))).IsNotNull();
+    }
+
+    /// <summary>
     /// F2's row -- an <c>init</c> that leaves out settings every call states.
     /// </summary>
     /// <returns>The assertion task.</returns>
@@ -2371,6 +2486,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(TheFirstRowsNameARecoveryToolAndEveryToolTheyNameIsAdvertised))]
     [DependsOn(nameof(ARefusalEchoesNoControlCharacterAndNamesNoCSharpParameter))]
     [DependsOn(nameof(ADirectoryWithNoRoomLeftForItsOutputFolderIsRefusedAtTheDoorRatherThanAtLaunch))]
+    [DependsOn(nameof(TheDeviceRowsAreEmittedByCallsThatNameOne))]
     public async Task EveryRowInTheCatalogueWasTriggeredBySomethingAbove()
     {
         // The census, and the reason the catalogue is a type and not a set of
@@ -2648,7 +2764,11 @@ internal sealed partial class ErrorCatalogueTests
         // call that holds half a character, or one name twice, was answered as an internal
         // error or as a browser server that had ended, and is told now what it holds and
         // which argument holds it.
-        await Assert.That(rows.Count).IsEqualTo(45);
+        //
+        // ⚠️ **Corrected 2026-12-28, to 49 (previously 45)**, the maintainer's 241 a, in his
+        // words verbatim: "241 *". Four arrived with the setting `device`: `DeviceUnknown`,
+        // `DeviceAndViewport`, `DeviceWaitsForTheBrowser` and `TabsOfADeviceNotKept`.
+        await Assert.That(rows.Count).IsEqualTo(49);
     }
 
     /// <summary>

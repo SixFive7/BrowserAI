@@ -26,9 +26,10 @@ namespace BrowserAI.Tests;
 /// review, and so is that BrowserAI's own processes keep the disk priority they were started
 /// with.")</i>: he was asked, and chose the disk at Low for every part, in his words verbatim:
 /// <i>"246 b - the risks is not there right? As it is already async not?"</i> The one process
-/// that goes to Low later is a client's server, once it has answered its first tool list
-/// (<see cref="AClientsServerLowersItsDiskPriorityOnceItHasAnsweredItsFirstToolList"/>), so every
-/// arm that reads one has it list its tools first (<see cref="RelayAsync"/>).
+/// that gives way later is a client's server, once it has answered its first tool list
+/// (<see cref="AClientsServerGivesWayOnceItHasAnsweredItsFirstToolList"/>), his second answer
+/// to the same question, verbatim <i>"246*"</i>, so every arm that reads one has it list its
+/// tools first (<see cref="RelayAsync"/>).
 /// </para>
 /// <para>
 /// <b>Every arm starts the product from a process at Normal in both</b>
@@ -139,25 +140,25 @@ internal sealed class LowPriorityTests
     }
 
     /// <summary>
-    /// A client's server has its processor priority lowered at once, and keeps the disk priority
-    /// it was started with until it has answered its first <c>tools/list</c>; then it is at Low.
+    /// A client's server keeps the processor and disk priority it was started with until it has
+    /// answered its first <c>tools/list</c>, and is at Below Normal and at Low from then on.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Because a client's first turn waits a second or two for the tools</b>, and a start at
-    /// Low whose program is not in memory took up to three while other programs used the disk
+    /// <b>Because a client's first turn waits a second or two for the tools</b>, and a start
+    /// that has given way already took up to four while other programs kept the machine busy
     /// ([kb](../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
     /// </para>
     /// <para>
     /// <b>The handshake is answered before the first reading</b>, so the server is past the
-    /// moment in which every other start lowers its disk priority. The server that is never
-    /// asked for its list is <c>RelayTests.ARelayThatIsNeverAskedForItsToolsLowersItsDiskPriorityAtTheBound</c>,
-    /// on a clock the arm moves.
+    /// moment in which every other start lowers itself. The server that is never asked for its
+    /// list is <c>RelayTests.ARelayThatIsNeverAskedForItsToolsGivesWayAtTheBound</c>, on a clock
+    /// the arm moves.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AClientsServerLowersItsDiskPriorityOnceItHasAnsweredItsFirstToolList()
+    public async Task AClientsServerGivesWayOnceItHasAnsweredItsFirstToolList()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         PublishedSlice.EnsureFresh();
@@ -167,12 +168,12 @@ internal sealed class LowPriorityTests
         await using var relay = await RelayAsync(scratch.Path, PublishedBackground.NewPipeName(), "relay", listsTools: false);
         var server = relay.ServerId();
 
-        await Assert.That(PriorityProbe.Read(server)?.ToString()).IsEqualTo("BelowNormal/Normal")
+        await Assert.That(PriorityProbe.Read(server)?.ToString()).IsEqualTo("Normal/Normal")
             .Because("it has answered the handshake and no tool list yet");
 
         _ = await relay.Client.RoundTripAsync("tools/list", new JsonObject());
 
-        await Assert.That(await OnceItsDiskIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
+        await Assert.That(await OnceItIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
     }
 
     /// <summary>
@@ -194,22 +195,22 @@ internal sealed class LowPriorityTests
     }
 
     /// <summary>
-    /// A client's server that hands something on before its disk priority was lowered has it back
-    /// afterwards, one that is told to lower it in the middle of a hand-over does so when that is
-    /// over, and the second step raises nothing.
+    /// A client's server that hands something on before it has lowered itself has its own levels
+    /// back afterwards, one that lowers itself in the middle of a hand-over is low when that is
+    /// over, and neither raises anything.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task TheTwoStepsOfAClientsServerLeaveAHandOverAtNormalAndRaiseNothing()
+    public async Task AProcessThatLowersItselfLaterLeavesAHandOverAtNormalAndRaisesNothing()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("priority-two-steps");
+        using var scratch = await ScratchDirectory.CreateAsync("priority-later");
         using var job = JobObject.CreateKillOnClose();
 
-        await Assert.That(await ProbeSaysAsync(job, scratch.Path, "lower-in-two-steps"))
+        await Assert.That(await ProbeSaysAsync(job, scratch.Path, "lower-later"))
             .IsEqualTo(
-                "after the first step BelowNormal/Normal, Normal/Normal in a hand-over and BelowNormal/Normal after it; "
-                + "the second step in a hand-over 0 Normal/Normal and BelowNormal/Low after it; "
-                + "again from VeryLow 0 BelowNormal/VeryLow");
+                "before Normal/Normal, Normal/Normal in a hand-over and Normal/Normal after it; "
+                + "lowered in a hand-over 0 Normal/Normal and BelowNormal/Low after it; "
+                + "again from Idle 0 Normal/Normal and Idle/VeryLow after it");
     }
 
     /// <summary>
@@ -382,7 +383,7 @@ internal sealed class LowPriorityTests
 
     /// <summary>
     /// The installer's hooks run before a start lowers itself, and everything else it can turn
-    /// out to be comes behind it, with its disk priority unless it is a client's server.
+    /// out to be comes behind it; the one start that is not lowered there is a client's server.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -401,7 +402,7 @@ internal sealed class LowPriorityTests
     public async Task TheHooksKeepTheirPriorityAndEveryOtherStartLowersItself()
     {
         const string Hooks = "await VelopackStartup.RunAndServeLifecycleHooksAsync(";
-        const string Lowering = "ProcessPriority.Lower(theDiskToo: !IsAClientsServer(args));";
+        const string Lowering = "if (!IsAClientsServer(args))\n        {\n            _ = ProcessPriority.Lower();\n        }";
 
         var program = RepositoryLayout.ProductSourceFiles.Single(file => file.FullName.EndsWith(Path.Combine("src", "BrowserAI", "Program.cs"), StringComparison.OrdinalIgnoreCase));
         var code = await RepositoryLayout.ReadCodeAsync(program);
@@ -418,7 +419,7 @@ internal sealed class LowPriorityTests
         await Assert.That(outOfOrder(main.Replace(Lowering, string.Empty, StringComparison.Ordinal))).IsEqualTo("nothing lowers the start");
 
         // A client's server and no other start: a background or a sweep that was handed the
-        // server's argument as well would otherwise never have its disk priority lowered.
+        // server's argument as well would otherwise never be lowered.
         await Assert.That(Program.IsAClientsServer([Program.McpArgument])).IsTrue();
         await Assert.That(Program.IsAClientsServer([Program.DataRootArgument, "x", Program.McpArgument])).IsTrue();
 
@@ -625,20 +626,20 @@ internal sealed class LowPriorityTests
 
         if (listsTools)
         {
-            _ = await OnceItsDiskIsLowAsync(relay.ServerId());
+            _ = await OnceItIsLowAsync(relay.ServerId());
         }
 
         return relay;
     }
 
     /// <summary>
-    /// Reads a process until it is at Low disk priority or lower: a server lowers its own just
-    /// behind an answer, so whoever has read the answer can be there first.
+    /// Reads a process until it is low in both: a server lowers itself just behind an answer, so
+    /// whoever has read the answer can be there first.
     /// </summary>
     /// <param name="processId">The process.</param>
     /// <returns>Its levels.</returns>
     /// <exception cref="TimeoutException">It never was.</exception>
-    private static async Task<string> OnceItsDiskIsLowAsync(int processId)
+    private static async Task<string> OnceItIsLowAsync(int processId)
     {
         var waited = Stopwatch.StartNew();
 
@@ -646,7 +647,7 @@ internal sealed class LowPriorityTests
         {
             var level = PriorityProbe.Read(processId) ?? throw new InvalidOperationException($"Process {processId.ToString(CultureInfo.InvariantCulture)} has gone.");
 
-            if (level.Io <= PriorityProbe.IoLow)
+            if (level.IsLow)
             {
                 return level.ToString();
             }

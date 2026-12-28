@@ -66,7 +66,8 @@
     "browser_emulate_media": {
       "verdict": "allow",
       "why": "Emulates CSS media features -- prefers-color-scheme, prefers-reduced-motion, forced-colors, prefers-contrast and the print/screen media type -- on the page the session already owns. It reaches nothing outside that page, it returns immediately, and it is the only way to see a site's dark mode or its print stylesheet without a second session. destructiveHint is true because it changes what the page renders, which is the same sense in which browser_navigate is destructive; nothing leaves the profile. Arrived with playwright-core 1.64.0-alpha-2026-09-17 under capability `core`, so it is in upstream's default surface.",
-      "since": "2026-09-17"
+      "since": "2026-09-17",
+      "note": "Every page starts in the theme Windows has on this PC, so where that is dark, pages and screenshots are dark. For a light one pass 'colorScheme: \"light\"'; it holds for this tab."
     },
     "browser_evaluate": {
       "verdict": "allow"
@@ -182,7 +183,7 @@
     },
     "browser_tabs": {
       "verdict": "allow",
-      "note": "In a session with captureNetwork on, BrowserAI refuses isolatedContext, because Playwright leaves a tab in an isolated context out of the session's HTTP Archive and does not plan to change that. To record what a tab in an isolated context does, call browser_start_tracing in a session with captureNetwork off: each isolated context gets a trace and a network log of its own, and browser_stop_tracing names them. Nothing of an isolated context is kept in the session's profile: its cookies, storage and logins are gone when the browser closes.",
+      "note": "In a session with captureNetwork on, BrowserAI refuses isolatedContext, because Playwright leaves a tab in an isolated context out of the session's HTTP Archive and does not plan to change that. To record what a tab in an isolated context does, call browser_start_tracing in a session with captureNetwork off: each isolated context gets a trace and a network log of its own, and browser_stop_tracing names them. Nothing of an isolated context is kept in the session's profile: its cookies, storage and logins are gone when the browser closes. As in a person's browser, a window that a page opens by itself, or more than about 5 seconds after a click, is stopped, and no answer says so: when you expected a new tab and there is none, open its address with 'action: \"new\"'.",
       "refuse": [
         {
           "argument": "isolatedContext",

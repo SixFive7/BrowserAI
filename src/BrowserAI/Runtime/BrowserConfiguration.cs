@@ -495,6 +495,35 @@ internal static class BrowserConfiguration
     public const string DefaultPageArgument = "about:blank";
 
     /// <summary>
+    /// The switch Playwright starts Chromium with that lets any page open windows, which a
+    /// session's launch tells it to leave out.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The maintainer's 253 a, 2026-12-28</b> (<see cref="WindowsLook"/>): a page that opens a
+    /// window with no click behind it is stopped, as in the browser a person starts. Firefox's
+    /// half is <see cref="FirefoxPopupBlockingPreference"/>.
+    /// </para>
+    /// <para>
+    /// <b>What an AI does still opens one</b>, measured the same day in both browsers, hidden and
+    /// with a window: its click on a button or a link, <c>browser_evaluate</c>, and a function or
+    /// a click in <c>browser_run_code_unsafe</c>, because Playwright marks each of them as the
+    /// person's own act. That mark lasts about five seconds, so a window a page opens seven
+    /// seconds after the click is stopped, and so is the second one from one click. <b>Nothing
+    /// says so</b>, in an answer or in the console, which the note on <c>browser_tabs</c> tells
+    /// ([kb](../../../kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
+    /// </para>
+    /// </remarks>
+    public const string PopupsAllowedSwitch = "--disable-popup-blocking";
+
+    /// <summary>
+    /// The Firefox preference that stops a window a page opens with no click behind it, which
+    /// Playwright switches off and a session's launch switches on again: the half of
+    /// <see cref="PopupsAllowedSwitch"/> for Firefox.
+    /// </summary>
+    public const string FirefoxPopupBlockingPreference = "dom.disable_open_during_load";
+
+    /// <summary>
     /// The Firefox preferences that reopen a profile's last session at launch,
     /// eagerly and all at once.
     /// </summary>
@@ -900,8 +929,9 @@ internal static class BrowserConfiguration
 
     /// <param name="browser">The family, as upstream names it.</param>
     /// <param name="timeZone">The session's time zone, as its run was asked for it.</param>
+    /// <param name="screen">The screen this launch gives a page (<see cref="ScreenFor"/>), or <see langword="null"/> for none.</param>
     /// <returns>The keys that family's config must carry.</returns>
-    public static IReadOnlyList<string> RequiredSessionOpinions(string browser, string? timeZone) =>
+    public static IReadOnlyList<string> RequiredSessionOpinions(string browser, string? timeZone, ViewportSize? screen) =>
     [
         "browser.browserName",
         "browser.userDataDir",
@@ -910,6 +940,7 @@ internal static class BrowserConfiguration
             {
                 $"browser.launchOptions.firefoxUserPrefs.{FirefoxProfile.RestartRegistrationPreference}",
                 $"browser.launchOptions.firefoxUserPrefs.{FirefoxProfile.RememberSignonsPreference}",
+                $"browser.launchOptions.firefoxUserPrefs.{FirefoxPopupBlockingPreference}",
             }
                 .Concat(FirefoxSessionRestorePreferences.Select(preference => $"browser.launchOptions.firefoxUserPrefs.{preference.Key}"))
                 .Concat(FirefoxWebMcpPreferences.Select(preference => $"browser.launchOptions.firefoxUserPrefs.{preference.Key}"))
@@ -925,6 +956,12 @@ internal static class BrowserConfiguration
         "browser.launchOptions.downloadsPath",
         "browser.contextOptions.viewport.width",
         "browser.contextOptions.viewport.height",
+
+        // 253 a, 2026-12-28. The screen only where the launch gives one, which depends on the
+        // machine's monitor; the theme always, because Playwright's own default is light
+        // whatever Windows has.
+        .. screen is null ? [] : new[] { "browser.contextOptions.screen.width", "browser.contextOptions.screen.height" },
+        "browser.contextOptions.colorScheme",
         "browser.contextOptions.locale",
         "browser.contextOptions.ignoreHTTPSErrors",
 
@@ -1009,6 +1046,10 @@ internal static class BrowserConfiguration
     /// The time zone this machine has at this launch, or <see langword="null"/> to read it here;
     /// see <see cref="BrowserConfigurationRequest.MachineTimeZone"/>.
     /// </param>
+    /// <param name="look">
+    /// The person's monitor and theme, or <see langword="null"/> to read them from Windows now.
+    /// Given by a test that is another machine, and by the caller that logs what it read.
+    /// </param>
     /// <returns>The bytes to write, and every opinion they carry.</returns>
     /// <remarks>
     /// <para>
@@ -1040,11 +1081,20 @@ internal static class BrowserConfiguration
         bool transcript,
         RunOptions run,
         string? hiddenUserAgent = null,
-        string? machineTimeZone = null)
+        string? machineTimeZone = null,
+        WindowsLook? look = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentException.ThrowIfNullOrWhiteSpace(browser);
+
+        look ??= WindowsLook.Read();
+
+        // 241 a: a name this Playwright does not have is refused where a call is read, so what
+        // arrives here is one of its own.
+        var device = run.Device is { } named
+            ? DeviceCatalogue.Find(named) ?? throw new ArgumentException($"'{named}' is not a device this Playwright knows.", nameof(run))
+            : null;
 
         var output = Path.Combine(session.FullPath, SessionLayout.OutputFolderName);
 
@@ -1058,6 +1108,10 @@ internal static class BrowserConfiguration
             Capabilities = GrantedCapabilities,
             SaveSession = transcript,
             Viewport = run.Viewport,
+            Device = device,
+            StartsOnAnAppPage = DeviceTabs.Concern(browser, run),
+            Screen = device is null ? ScreenFor(browser, headed, run.Viewport, look.Monitor) : null,
+            ColorScheme = look.ColorScheme,
             Locale = run.Locale,
             TimeZone = run.TimeZone,
             MachineTimeZone = machineTimeZone ?? HostTimeZone,
@@ -1065,7 +1119,11 @@ internal static class BrowserConfiguration
 
             // 6 b: a hidden Chromium sends the headed user agent, and only a hidden
             // one, because a headed one already sends it. See HeadedUserAgent.
-            UserAgent = headed || IsFirefox(browser) ? null : hiddenUserAgent,
+            //
+            // 241 a: a device's own, with a window and without one, so that what Chromium
+            // sends before a page of its own exists says the same as the page. Firefox has no
+            // such switch and needs none: it sends the device's from the first request.
+            UserAgent = IsFirefox(browser) ? null : device is not null ? device.UserAgent : headed ? null : hiddenUserAgent,
 
             // ⚠️ A NEW FILENAME PER LAUNCH, and it is the whole reason the path
             // is computed here and not fixed. `recordHar` empties the path it is
@@ -1095,6 +1153,68 @@ internal static class BrowserConfiguration
                 ? Path.Combine(output, $"network-{DateTimeOffset.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture)}{HarExtension}")
                 : null,
         });
+    }
+
+    /// <summary>
+    /// The config of the run that has Chromium keep a session's tabs for a phone or a tablet:
+    /// the session's own profile and folders, no window, and no page of the session's
+    /// (<see cref="DeviceTabs.KeepAsync"/>).
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <returns>The bytes to write, and every opinion they carry.</returns>
+    public static GeneratedConfig ForTheTabsOfADevice(SessionPath session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        return Generate(new BrowserConfigurationRequest
+        {
+            Headless = true,
+            UserDataDirectory = Path.Combine(session.FullPath, SessionLayout.ProfileFolderName),
+            OutputDirectory = Path.Combine(session.FullPath, SessionLayout.OutputFolderName),
+            DownloadsDirectory = Path.Combine(session.FullPath, SessionLayout.DownloadsFolderName),
+            Capabilities = GrantedCapabilities,
+            StartsOnAnAppPage = true,
+        });
+    }
+
+    /// <summary>
+    /// The screen a page of one launch is told, or <see langword="null"/> where the launch gives
+    /// none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The person's main monitor, where it is larger than the page in both directions</b>
+    /// (253 a). Playwright otherwise tells a Chromium page that the screen is exactly as large as
+    /// the page is, which only a window in full screen has. Where the monitor is not larger, or
+    /// there is none to read, that answer stays, because a page larger than its screen is
+    /// nobody's.
+    /// </para>
+    /// <para>
+    /// <b>A Firefox with a window gets none</b>, because without one it answers the monitor itself,
+    /// with the taskbar's part taken off what a window can use, and those are the readings of the
+    /// person's own Firefox. With one it answers the whole monitor for both.
+    /// </para>
+    /// <para>
+    /// <b>A hidden Firefox always gets one</b>: without it, it answers 1366x768 under a page of
+    /// 1920x1080, whatever the monitor is, so where no larger monitor is to be had it gets the
+    /// page's own size, which is what Chromium answers there. All measured 2026-12-28
+    /// ([kb](../../../kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
+    /// </para>
+    /// </remarks>
+    /// <param name="browser">The family, as upstream names it.</param>
+    /// <param name="headed">Whether this launch has a window.</param>
+    /// <param name="viewport">The page's size.</param>
+    /// <param name="monitor">The main monitor's size, or <see langword="null"/> where there is none to read.</param>
+    /// <returns>The screen, in the page's own pixels, of which every one is a physical one.</returns>
+    public static ViewportSize? ScreenFor(string browser, bool headed, ViewportSize viewport, ViewportSize? monitor)
+    {
+        ArgumentNullException.ThrowIfNull(viewport);
+
+        var larger = monitor is not null && monitor.Width > viewport.Width && monitor.Height > viewport.Height;
+
+        return IsFirefox(browser)
+            ? headed ? null : larger ? monitor : viewport
+            : larger ? monitor : null;
     }
 
     // ⚠️ DELETED 2026-10-08: `ForSurface(string instanceDirectory)`, the config of
@@ -1193,6 +1313,10 @@ internal static class BrowserConfiguration
                 // `user.js` is in force before the first navigation.").
                 writer.WriteBoolean(FirefoxProfile.RememberSignonsPreference, false);
 
+                // 253 a: a window with no click behind it is stopped. Firefox reads it at run
+                // time, so it holds from the first page of a profile's first launch.
+                writer.WriteBoolean(FirefoxPopupBlockingPreference, true);
+
                 // The session restore, delivered the same way, and the
                 // start-up kind: Firefox decides what to restore before
                 // `Browser.enable` arrives, so a profile's first launch restores
@@ -1243,6 +1367,13 @@ internal static class BrowserConfiguration
                 // `locale` reaches it. See AcceptLanguageSwitch.
                 writer.WriteStringValue(AcceptLanguageSwitch + request.Locale);
 
+                // 241 a: the page Playwright closes on a phone's or a tablet's launch is this
+                // one, and not a tab of the session's. See DeviceTabs.
+                if (request.StartsOnAnAppPage)
+                {
+                    writer.WriteStringValue(DeviceTabs.FirstPageArgument);
+                }
+
                 writer.WriteEndArray();
             }
 
@@ -1261,6 +1392,9 @@ internal static class BrowserConfiguration
             if (!IsFirefox(request.Browser))
             {
                 writer.WriteStringValue(DefaultPageArgument);
+
+                // 253 a: without it Chromium stops a window with no click behind it.
+                writer.WriteStringValue(PopupsAllowedSwitch);
             }
 
             writer.WriteEndArray();
@@ -1275,10 +1409,29 @@ internal static class BrowserConfiguration
             // them appears in `config.d.ts` by name.
             writer.WriteStartObject("contextOptions");
 
-            writer.WriteStartObject("viewport");
-            writer.WriteNumber("width", request.Viewport.Width);
-            writer.WriteNumber("height", request.Viewport.Height);
-            writer.WriteEndObject();
+            // 241 a: with a device the page's size is the device's, which the browser server
+            // takes from its name (ChildLaunch), and this file says nothing of it.
+            if (request.Device is null)
+            {
+                writer.WriteStartObject("viewport");
+                writer.WriteNumber("width", request.Viewport.Width);
+                writer.WriteNumber("height", request.Viewport.Height);
+                writer.WriteEndObject();
+            }
+
+            // 253 a: the person's monitor, where this launch gives one. See ScreenFor.
+            if (request.Screen is { } screen)
+            {
+                writer.WriteStartObject("screen");
+                writer.WriteNumber("width", screen.Width);
+                writer.WriteNumber("height", screen.Height);
+                writer.WriteEndObject();
+            }
+
+            // 253 a: the theme Windows shows apps in. Left out, a page is told light and a
+            // Chromium's first request can say dark, which a person's browser never does.
+            // browser_emulate_media still changes it for a page.
+            writer.WriteString("colorScheme", request.ColorScheme);
 
             writer.WriteString("locale", request.Locale);
 
@@ -1472,6 +1625,7 @@ internal static class BrowserConfiguration
         {
             Browser = request.Browser,
             ProfileDirectory = request.UserDataDirectory,
+            Device = request.Device?.Name,
             HarPath = request.HarPath,
             Json = json,
             Opinions = Flatten(json),
@@ -1591,6 +1745,21 @@ internal sealed record BrowserConfigurationRequest
 
     /// <summary>The viewport every page in this context gets.</summary>
     public ViewportSize Viewport { get; init; } = BrowserConfiguration.DefaultViewport;
+
+    /// <summary>
+    /// The screen a page is told, or <see langword="null"/> to leave it to upstream: see
+    /// <see cref="BrowserConfiguration.ScreenFor"/>.
+    /// </summary>
+    public ViewportSize? Screen { get; init; }
+
+    /// <summary>The device the launch acts as, whose size, sharpness and touch the browser server takes from its name, or <see langword="null"/>.</summary>
+    public Device? Device { get; init; }
+
+    /// <summary>Whether a Chromium's first page is an empty app window's and no tab: see <see cref="DeviceTabs"/>.</summary>
+    public bool StartsOnAnAppPage { get; init; }
+
+    /// <summary>The theme a page is told, <c>light</c> or <c>dark</c>: see <see cref="WindowsLook"/>.</summary>
+    public string ColorScheme { get; init; } = WindowsLook.Read().ColorScheme;
 
     /// <summary>The BCP-47 locale the browser reports and formats with.</summary>
     public string Locale { get; init; } = BrowserConfiguration.HostLocale;
@@ -1749,6 +1918,13 @@ internal sealed record RunOptions
     /// <summary>The IANA time zone, defaulting to the host machine's.</summary>
     public string? TimeZone { get; init; } = BrowserConfiguration.HostTimeZone;
 
+    /// <summary>
+    /// The device this run acts as, by Playwright's name for it, or <see langword="null"/> for
+    /// none: 241 a, 2026-12-28 (<see cref="DeviceCatalogue"/>). With one, <see cref="Viewport"/>
+    /// is its default and is not used.
+    /// </summary>
+    public string? Device { get; init; }
+
     /// <summary>Whether TLS errors are ignored.</summary>
     public bool IgnoreHttpsErrors { get; init; }
 
@@ -1766,6 +1942,13 @@ internal sealed record GeneratedConfig
     /// family it is about to start without a JSON read.
     /// </remarks>
     public required string Browser { get; init; }
+
+    /// <summary>The device the browser server is started as, by Playwright's name, or <see langword="null"/>.</summary>
+    /// <remarks>
+    /// Its <c>--device</c> has no key in the file, so it goes on the command line, which
+    /// <see cref="ChildLaunch.CreateAsync"/> writes from this.
+    /// </remarks>
+    public string? Device { get; init; }
 
     /// <summary>The profile directory this config points the browser at.</summary>
     /// <remarks>

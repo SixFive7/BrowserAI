@@ -255,6 +255,15 @@ if (declaredCapabilities.length === 0) {
 // The internal registry, read in-process. This is the only route to the tools
 // that never reach `tools/list` at all, and to which capability each carries.
 const { tools: bundle } = require(coreBundle);
+
+// Playwright's own devices, by the name `--device` takes, with the two things BrowserAI reads of one:
+// whether it is a phone or a tablet, and the user agent of its own browser.
+const { devices: described } = require(join(modules, 'playwright-core'));
+const devices = Object.fromEntries(Object.entries(described)
+  .map(([name, device]) => [name, { isMobile: device.isMobile, userAgent: device.userAgent }]));
+if (Object.keys(devices).length === 0) {
+  throw new Error('playwright-core names no devices at all, which means its list moved and not that upstream dropped every one.');
+}
 const registry = bundle.browserTools.map((tool) => ({
   name: tool.schema.name,
   capability: tool.capability,
@@ -509,6 +518,9 @@ const snapshot = {
   artifactPrefixes: artifactPrefixes(readFileSync(coreBundle, 'utf8')),
   defaultSurface: byDefault,
   tools: everything.tools,
+
+  // After the tools, which every start reads: a start stops reading once it has them.
+  devices,
 };
 
 // JSON.stringify's own line breaks are `\n` and it escapes any control

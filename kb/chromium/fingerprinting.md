@@ -359,10 +359,10 @@ the plain Chromium sends ([below](#against-a-persons-own-firefox-and-chrome----m
 | User agent, client hints, `webdriver` | `webdriver` `false` | The same | Same, high-entropy hints included |
 | Global names of the page | 1,239 on `window`, 84 on `navigator`, 313 on `document` | 1,243, 83 and 314 | **Different**: a session has WebMCP (`document.modelContext`, `ModelContext`, `Tool`, `ToolActivatedEvent`, `ToolCancelEvent`) and lacks `navigator.globalPrivacyControl`, which reads `false` in the plain browser |
 | `permissions.query`, 22 readings | `prompt` or `granted` | `denied`, but `clipboard-read` `granted` and `storage-access` `prompt` | **Different in 20 of 22**, `Notification.permission` `denied` among them. *Since 2026-12-28 in 13 of 22*: the seven a plain Chromium grants without asking read [`granted` in a session too](#what-a-page-of-a-session-may-do-without-being-asked----measured-2026-12-28) |
-| Screen and window | The monitor's real size, 30-bit colour, P3 and HDR | A screen of 1920x1080 with 24-bit colour and neither; the page is exactly as large as the screen and the window, 1936x1214, larger than it | **Different**, and the session's sizes are ones no real window has |
-| Colour scheme | The person's | Always light | **Different** where the person's is dark |
+| Screen and window | The monitor's real size, 30-bit colour, P3 and HDR | A screen of 1920x1080 with 24-bit colour and neither; the page is exactly as large as the screen and the window, 1936x1214, larger than it | **Different**, and the session's sizes are ones no real window has. *Since 2026-12-28 the screen is [the monitor's](#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)*, larger than the page and the window; the colour depth, P3 and HDR are as they were |
+| Colour scheme | The person's | Always light | **Different** where the person's is dark. *Since 2026-12-28 [the same](#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)* |
 | Canvas 6, WebGL and WebGPU 15, fonts 4 readings | | The same | Same |
-| Pop-up without a click | Blocked | Opens | **Different** |
+| Pop-up without a click | Blocked | Opens | **Different**. *Since 2026-12-28 [blocked](#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)*, but for one within some five seconds of a call of Playwright's |
 | 400 address changes in a row | Held at 200 | All 400 | **Different** |
 | Storage of a third-party frame | Its own, empty | The top site's | **Different**; the third party's cookie is sent in both |
 | An audio context without a click | `suspended` | `running` | **Different** |
@@ -420,7 +420,9 @@ Playwright's own Firefox build, started plainly and through a session:
 | Permissions 22, media 41, fonts 4, behaviour 11 readings | | The same | Same |
 | Canvas | | Pixels the same | Same; the digest of the PNG is new in every run of every Firefox, plain ones included |
 
-A hidden session's screen is 1366x768 with a page of 1920x1080 on it, and it has a WebGL context.
+A hidden session's screen is 1366x768 with a page of 1920x1080 on it, and it has a WebGL context. *Since 2026-12-28
+its screen is [the person's monitor](#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28), and a session of either kind has their theme and stops a
+window a page opens by itself*.
 
 **Against an installed Firefox.** A copy of the installed 162.0.2 with a new profile, started
 plainly, beside Playwright's build started plainly. Same: TLS, HTTP/2, header order, fonts, permissions, canvas pixels and storage. Different:
@@ -504,8 +506,9 @@ session, as on the desktop nobody sees.
 
 #### What could still be done about it: candidates, read and not tried
 
-*Written 2026-12-28 from `playwright-core` 1.67.0-alpha-2026-12-17 and `firefox-1588`. None of it is
-decided, and none was tried.*
+*Written 2026-12-28 from `playwright-core` 1.67.0-alpha-2026-12-17 and `firefox-1588`. None of it was
+decided, and none was tried.* ⚠️ *The first three were decided and built later that day, the
+maintainer's 253 a, and [measured](#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28).*
 
 - **The colour scheme.** Playwright emulates `light` where `contextOptions` names none
   (`coreBundle.js`), and its documentation says `colorScheme: null` gives the system's. In
@@ -712,3 +715,79 @@ which starts the plain browser beside the session on every run and prints both c
 Testing loaded nothing at its first start in a new profile and loaded at the second, and at the first
 with `--disable-field-trial-config`, which a session has too and the arm uses. All 42 states were the
 same with it and without it.
+
+## The screen, the theme and the pop-ups of a session -- measured 2026-12-28
+
+**Measured 2026-12-28** at Chrome for Testing 160.0.8195.19 (`chromium-1259`), Firefox 162.0
+(`firefox-1588`), `@playwright/mcp` 0.0.88 and `playwright-core` 1.67.0-alpha-2026-12-17, on a PC with
+three monitors, the main one of 3840x2160 at 100 %, and Windows' apps in the dark theme. Two pages of
+one site on `127.0.0.1`, through the payload's own child with a session's config, without the three
+settings and with them, hidden and with a window on a desktop nobody sees.
+[Rig](../../docs/probes/2026-12-28-page-settings/README.md),
+[evidence](../../docs/evidence/2026-12-28-page-settings/README.md). It is the maintainer's 253 a, in
+[`DECISIONS.md`](../../DECISIONS.md#what-a-site-sees-of-the-persons-windows-decided-2026-12-28). `[FLOATS]`
+
+| What the page reads | The person's own browser | A session, before | A session, since |
+|---|---|---|---|
+| Screen, Chromium | 3840x2160, of which 3840x2112 is free | 1920x1080 and all of it free: exactly the page's size | **3840x2160**, and all of it free |
+| Screen, Firefox with a window | 3840x2160, of which 3840x2112 is free | The same | The same: it is given no screen |
+| Screen, hidden Firefox | | ⚠️ 1366x768, under a page of 1920x1080 | **3840x2160**, and all of it free |
+| Theme, `prefers-color-scheme` | The one Windows has | `light` | **The one Windows has** |
+| Theme in the request header, Chromium | The one Windows has | ⚠️ `dark` in the first page's second request, in an isolated tab and in a reopened one, and `light` in a second tab: Windows' wherever Playwright's had not taken over | **The one Windows has**, in every request |
+| A window the page opens as it loads, or seven seconds after the last click | Stopped | Opened | **Stopped** |
+
+The first column is [the parity measurement](#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)'s
+and the reading of [a person's own two](#against-a-persons-own-firefox-and-chrome----measured-2026-12-28).
+The page's own size, the window's size and its place are the same with the settings as without them. ⚠️ Two later readings of a Firefox
+are not: its window is 40 px taller in a page that a click opened and after a `browser_resize`, once a window has been stopped, for which
+Firefox shows a bar of its own; whether that bar is the cause was not looked at. The settings hold in a second tab, in a tab in an isolated context
+and in the tabs a restart brings back.
+
+**What is written**, by `BrowserConfiguration`: `contextOptions.screen` with the main monitor's physical
+pixels, where it is larger than the page in both directions; `contextOptions.colorScheme`; and for the
+pop-ups `--disable-popup-blocking` in Chromium's `ignoreDefaultArgs` and `dom.disable_open_during_load`
+in Firefox's preferences. Monitor and theme are read each time a session's browser is about to start
+(`WindowsLook`). ⚠️ **Three cases have another screen**: a page as large as the monitor or larger, and a
+PC with no monitor to read or in a remote session, leave Chromium's as it was; a hidden Firefox gets the page's own
+size there, because without the key it names 1366x768 whatever the monitor is; and a Firefox with a
+window never gets the key, because without it it answers what the person's own does, the taskbar's part
+taken off included.
+
+**Nothing else moved.** [The parity rig](../../docs/probes/2026-12-25-browser-parity/README.md) read the published
+build before and with the settings, 266 to 297 readings an arm: apart from what the machine's load decides and
+the picture hash that a Firefox makes anew at every start, the screen, its free part, whether window and page fit
+it, the theme with its header and the pop-up without a click are all that differ. **Of the 45 readings in which a
+session's Chromium differed from the maintainer's own Chrome, seven are gone by that, and of the 55 for Firefox three**, reckoned
+from the two comparisons and not read again beside his.
+
+**What an AI does still opens a window**, 2 of 2 browsers, hidden and with a window: its click on a
+button and on a link with `target=_blank`, a window opened 1.5 s after the click, `browser_evaluate`,
+and `browser_run_code_unsafe` by a function and by a click. **What is stopped now**, as in a person's
+browser: the second window of one click, one opened 7 s after the click, and one from a
+`browser_evaluate` that waits 7 s first. ⚠️ **A page can still open one by itself for about five seconds
+after any call of Playwright's into it**, because Playwright makes its calls with `userGesture: true`: a
+page that opened a window 0.3 s after it had loaded got it, with `navigator.userActivation.isActive`
+`true` that no click had caused. ⚠️ **No answer and no console message says that a window was stopped**:
+the console held 0 messages. The note on `browser_tabs` says so.
+
+**`browser_emulate_media` goes over it for one tab**: `light` and `dark` each took, and `null` gave the
+theme of Windows back in both browsers.
+
+⚠️ **What a site can still tell of these three.**
+
+- **After `browser_resize` the screen is the page's size again**, 1200x800 for both after a resize to
+  that: Playwright sets the two together (`setViewportSize`). A session opened with its own `viewport`
+  keeps the monitor's.
+- **A window a page opens with a size of its own**, `width=240,height=180` in the rig, reads that size as
+  its screen in Chromium, for the same reason. What it read before was not looked at.
+- **The free part of the screen is all of it** in Chromium and in a hidden Firefox, where a person's
+  taskbar takes some: Playwright has no key for it. A person whose taskbar hides itself reads the same.
+- ⚠️ **At a hidden Chromium's restart the first script of a restored tab can read a screen of 800x600**, under a
+  page of 784x505, before Playwright reaches the tab: 3 of the 7 restarts looked at, with the settings and
+  without them. The theme is right from that first script, because Chromium reads it itself.
+- **Colour depth 24 where the person's screen has 30, and no P3 or HDR**, from Playwright's own
+  `--force-color-profile=srgb`, which was left alone.
+
+**Re-establish** with the rig's arms `chromium-hidden-now` and `-dark`, the same with `window` and with
+`firefox`; `WindowsLookTests.APageOfASessionReadsThePersonsScreenAndThemeAndOpensNothingByItself` reads
+the published server without a window on every run.

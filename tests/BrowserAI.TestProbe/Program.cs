@@ -120,7 +120,7 @@ internal static class Program
             "raise-in-a-free-job" when args.Length is 2 => await PriorityProbe.RaiseInAJobAsync(inTheProductsJob: false, args[1]),
             "lower-priority" when args.Length is 2 => await PriorityProbe.LowerAsync(args[1]),
             // The same for a client's server, whose disk priority goes later (2026-12-28).
-            "lower-in-two-steps" when args.Length is 2 => await PriorityProbe.LowerInTwoStepsAsync(args[1]),
+            "lower-later" when args.Length is 2 => await PriorityProbe.LowerLaterAsync(args[1]),
             "hand-over" when args.Length is 3 => await PriorityProbe.HandOverAsync(args[1], args[2]),
             // <updater> <reportPath>. What Velopack's updater gets when the product starts it;
             // and this probe in the updater's place, which Velopack starts with --silent first.

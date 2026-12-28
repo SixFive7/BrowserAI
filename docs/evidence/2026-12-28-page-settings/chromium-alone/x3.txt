@@ -1,0 +1,87 @@
+prep first [ '/prepb', 'about:blank', '/prepa', '/prepc' ]
+prep files []
+prep prepared {"frameId":"CC8452D47FAC9DCC900630B785F2B3DE","loaderId":"C34A3293ABBB563F134FA19BBECD5733","isDownload":false} {"result":{"type":"string","value":"chrome://settings/[true,{\"key\":\"session.restore_on_startup\",\"type\":\"NUMBER\",\"value\":1}]"}} [ 'chrome://settings/' ]
+prep Preferences undefined
+prep Secure Preferences {"restore_on_startup":1}
+prep 1 at start [ 'data:text/html,' ]
+prep 1 after a tab [ '/prepc', 'about:blank', 'data:text/html,', '/prepb' ] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page 27.0.0.1:53645/prepb waiting true',
+  'page 27.0.0.1:53645/prepc waiting true'
+]
+prep 1 files []
+prep 2 at start [ 'data:text/html,' ]
+prep 2 after a tab [ '/prepb', 'about:blank', 'data:text/html,', '/prepc', 'about:blank' ] [ '/favicon.ico Windows NT 10.0; Win64; x64 ?0' ] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 27.0.0.1:53645/prepb waiting true',
+  'page 27.0.0.1:53645/prepc waiting true'
+]
+prep 2 files []
+prepcrash first [ '/prepcrashb', 'about:blank', '/prepcrasha', '/prepcrashc' ]
+prepcrash files []
+prepcrash prepared {"frameId":"FAA012A98E5FD16626F51A89EC6FAAB9","loaderId":"47BA49B11DC04B00BF1FE7D1D2FCE032","isDownload":false} {"result":{"type":"string","value":"chrome://settings/[true,{\"key\":\"session.restore_on_startup\",\"type\":\"NUMBER\",\"value\":1}]"}} [ 'chrome://settings/' ]
+prepcrash Preferences undefined
+prepcrash Secure Preferences {"restore_on_startup":1}
+prepcrash 1 at start [ 'data:text/html,' ]
+prepcrash 1 after a tab [
+  '/prepcrasha',
+  'about:blank',
+  'data:text/html,',
+  '/prepcrashb',
+  '/prepcrashc',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 0.1:53645/prepcrasha waiting true',
+  'page 0.1:53645/prepcrashb waiting true',
+  'page 0.1:53645/prepcrashc waiting true'
+]
+prepcrash 1 files []
+prepcrash 2 at start [ 'data:text/html,' ]
+prepcrash 2 after a tab [
+  'about:blank',
+  'about:blank',
+  'data:text/html,',
+  '/prepcrasha',
+  '/prepcrashb',
+  'about:blank',
+  '/prepcrashc'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 0.1:53645/prepcrasha waiting true',
+  'page 0.1:53645/prepcrashb waiting true',
+  'page 0.1:53645/prepcrashc waiting true'
+]
+prepcrash 2 files []
+seed first [ '/seedb', '/seeda', 'about:blank', '/seedc' ]
+seed files []
+seed 1 at start [ 'data:text/html,' ]
+seed 1 after a tab [ 'data:text/html,', 'about:blank' ] [] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true'
+]
+seed 1 files []
+seed 2 at start [ 'data:text/html,' ]
+seed 2 after a tab [ 'data:text/html,', 'about:blank' ] [] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true'
+]
+seed 2 files []

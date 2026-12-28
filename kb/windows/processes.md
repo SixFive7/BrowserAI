@@ -3478,8 +3478,8 @@ near. Before a first turn goes to the model without a server's tools, Codex wait
 second. By the rule above, a drive that never rests serves one such read in 500 ms, and a start needs
 hundreds.
 
-**So a client's server keeps the disk priority it was given until it has answered its first tool list**,
-since the same day, which makes its start one of the first row: read in twelve starts as it answered the
+**So a client's server kept the disk priority it was given until it had answered its first tool list**,
+for some hours of that day, which made its start one of the first row: read in twelve starts as it answered the
 handshake, it was at Normal in all twelve, and at Low behind the list in 48 of 48. The measurement was
 made again with that build an hour later, 24 starts of each kind, when other work kept all 32 processors
 busy from beginning to end:
@@ -3488,11 +3488,11 @@ busy from beginning to end:
 |---|---|---|---|---|
 | Normal disk priority until the second answer | 505 | 3,907 | 9 of 24 | 4 of 24 |
 | Low from the first instruction | 841 | **10,900** | 11 of 24 | 4 of 24 |
-| As BrowserAI does it: Low behind its first tool list | 795 | 5,609 | 9 of 24 | 2 of 24 |
+| Low behind its first tool list, as BrowserAI did it by then | 795 | 5,609 | 9 of 24 | 2 of 24 |
 
 ⚠️ **On such a machine the wait is for a processor, whatever the disk priority**: a start left at Normal
-was over a second as often as BrowserAI's own, and starts from memory were as well, 5 of 24 at Normal
-and 1 of 24 as BrowserAI does it. So these runs do not show what the later lowering gains, and the first
+was over a second as often as BrowserAI's own of that hour, and starts from memory were as well, 5 of
+24 at Normal and 1 of 24 at BrowserAI's own. So these runs do not show what the later lowering gains, and the first
 table does: 264 ms at the slowest, on a machine with processors to spare.
 
 **What takes the wait away on a full machine is the processor priority.** Every kind above goes to Below
@@ -3502,17 +3502,20 @@ list was measured the same night in turns with two of them, twelve starts of eac
 
 | Processors 92 to 100 % busy | Median | Slowest | Over 1 s | Over 2 s | From memory: median | Slowest |
 |---|---|---|---|---|---|---|
-| Both lowered behind the first tool list, a build made for the measurement | 272 | 426 | 0 of 12 | 0 of 12 | 117 | 200 |
-| As BrowserAI does it: the processor's at once, the disk's behind the list | 495 | 2,832 | 4 of 12 | 2 of 12 | 220 | 654 |
+| Both lowered behind the first tool list, a build made for the measurement, and **BrowserAI's own way since later that day** | 272 | 426 | 0 of 12 | 0 of 12 | 117 | 200 |
+| The processor's at once, the disk's behind the list, as BrowserAI did it by then | 495 | 2,832 | 4 of 12 | 2 of 12 | 220 | 654 |
 | Low disk priority from the first instruction, the processor's with its first code | 740 | 4,217 | 3 of 12 | 2 of 12 | 230 | 379 |
 
 The first was faster than the second in 11 of the 12 rounds, from the disk and from memory alike. ⚠️ **Most
 of the load was itself at Below Normal**, by a reading of the busiest programs a quarter of an hour before
 the run, so a server at Normal went in front of it. Against programs at Normal it would share the
-processors with them, where one at Below Normal waits for them; that was not measured. Which of the ways
-BrowserAI keeps is the maintainer's to choose, and
-[the decision](../../DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)
-is open. **Not measured**: BrowserAI's own way on a machine with processors to spare; the first minute after a sign-in, when many
+processors with them, where one at Below Normal waits for them; that was not measured. **The maintainer
+chose the first of the three that day**
+([the decision](../../DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)),
+and BrowserAI does it since: a client's server lowers its processor and its disk priority together, behind
+its first tool list. *Corrected 2026-12-28 (previously "Which of the ways BrowserAI keeps is the
+maintainer's to choose, and the decision is open").* **Not measured**: the build that ships, which is not
+the one made for the measurement; that way on a machine with processors to spare; the first minute after a sign-in, when many
 programs read at once and part of Windows itself is not in memory either; a spinning disk; and a
 client's own first turn.
 

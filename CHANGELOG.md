@@ -38,6 +38,23 @@ more* link to its detail; nothing else depends on it.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ **A session can act as a phone or a tablet.**
+  `browserai_init` and `browserai_resume` take a new setting, `device`, with the device's name as
+  Playwright has it: 'Pixel 7', 'iPhone 15', 'iPad Mini', and some two hundred more, most of them
+  upright and on their side. Pages then get the device's size, sharpness, touch and user agent, in the
+  session's own Chromium or Firefox. It is not the device's own browser: an iPhone here is a Chromium
+  or a Firefox that says it is an iPhone, and a page that works in it can still fail in Safari. A name
+  Playwright does not have is refused with the nearest ones it has. The device brings its own page
+  size, so `viewport` cannot be given with it. It is recorded with the session's other settings, and a
+  resume that leaves it out or names another is held back once, like every changed setting. A session
+  you have can become a phone and an ordinary one again, and its tabs come back each time. Playwright
+  itself closes the first page a Chromium phone starts with, which at a resume is one of the session's
+  tabs. BrowserAI gives it an empty page to close and has Chromium's own "Continue where you left off"
+  bring the tabs back. The first resume of a session as a phone takes a few seconds longer for it, and
+  such a resume starts the browser itself, as a Firefox session's does.
+
 ### Changed
 
 - 🔧 **While a browser window is visible, every answer reminds the agent to go on without it.**
@@ -521,13 +538,25 @@ more* link to its detail; nothing else depends on it.
   whatever the priority of the program that started them. Until now all of it ran at Normal, with
   Chromium's graphics process one step above it. On a machine whose processors are all taken
   BrowserAI waits for one, and what is not in memory yet takes longer to read, because Windows
-  serves such reads between those of other programs. The server of a conversation gives way on
-  the disk only once it has shown its tools, or half a minute after its start, because an app
+  serves such reads between those of other programs. The server of a conversation starts at Normal
+  and gives way only once it has shown its tools, or half a minute after its start, because an app
   sends its first message without the tools of a server that takes more than a second or two. The
   installer's own steps, an update's included, keep the priority they had, and so does what
   BrowserAI only opens for the person, their own browser at the settings page or a folder. The
   log says which priority the background, each conversation's server and a sweep have, and when a
-  server gave way on the disk.
+  server gave way.
+- 🔧 **A site sees your real screen size and your light or dark theme, and pop-ups are blocked.**
+  A page in a Chromium session used to read a screen exactly as large as itself, and one in a hidden
+  Firefox a smaller one. Every page read the light theme, and any page could open a window nobody had
+  clicked for. In a person's browser none of that is so, and a site could tell the difference. Each time a
+  session's browser starts, BrowserAI now reads the size of your main monitor and whether Windows shows
+  apps light or dark, and blocks pop-ups as a normal browser does. **Screenshots are dark if your
+  Windows is dark**, on every site that has a dark version, unless the AI asks for light with
+  `browser_emulate_media`. A window the AI opens still opens, by a click, a link or a script. One a page
+  opens long after a click, or a second one from the same click, is stopped, and nothing says so in the
+  answer, so the description of `browser_tabs` does. The page itself is still 1920 by 1080 unless the
+  session names another size. Where the monitor is not larger than the page, or there is none, as in a
+  remote session, the screen reads the page's size.
 - 🔧 **A page in a Chromium session may now write to the clipboard and do six things more.**
   The six are keeping the screen on, reading each of three motion sensors, background sync and a
   payment handler of its own.

@@ -1,0 +1,5 @@
+import sys,pathlib,json
+W=pathlib.Path(r'<tree>'); sys.path.insert(0,str(W/'docs/probes/2026-12-25-browser-parity'))
+import desk
+out=pathlib.Path(sys.argv[1]).resolve(); out.mkdir(parents=True); scratch=pathlib.Path(sys.argv[2]); scratch.mkdir(parents=True,exist_ok=True)
+print(json.dumps(desk.run([W/'payload/node/node.exe', pathlib.Path(__file__).with_name('exp.mjs'), r'C:\Users\<user>\Downloads\tmp-browser-parity\data-root\browsers\chromium-1259\chrome-win64\chrome.exe', scratch, sys.argv[3]], scratch, out, purpose='exp', timeout=1500)))

@@ -1335,6 +1335,44 @@ internal static class SessionErrors
         return $"Progress: {written} downloaded in {elapsed}, {rate.ToString("F2", CultureInfo.InvariantCulture)} Mbps observed. The claim above names which browser it is fetching, and that is what the figure is against.";
     }
 
+    /// <summary>A <c>device</c> the browser server has none of: 241 a, 2026-12-28.</summary>
+    /// <param name="asked">The name asked for.</param>
+    /// <param name="near">Names it has that are near.</param>
+    /// <returns>The refusal.</returns>
+    public static string DeviceUnknown(string asked, IReadOnlyList<string> near)
+    {
+        ArgumentNullException.ThrowIfNull(near);
+
+        return $"'device' = '{RecordText.Escape(asked)}' is not a device Playwright knows by that name. Near it are {string.Join(", ", near.Select(static name => $"'{name}'"))}. "
+            + $"A name is taken as Playwright spells it, and nearly all have a second one with '{DeviceCatalogue.OnItsSide}' after it. Nothing was created and nothing was changed.";
+    }
+
+    /// <summary>A <c>device</c> and a <c>viewport</c> in one call: 241 a, 2026-12-28.</summary>
+    /// <returns>The refusal.</returns>
+    public static string DeviceAndViewport() =>
+        "'device' and 'viewport' cannot be given together, because a device brings its own page size. Leave one of them out. Nothing was created and nothing was changed.";
+
+    /// <summary>
+    /// A resume that would lose a tab, because the browser that has to keep the session's tabs
+    /// for a phone or a tablet first is not on this machine yet (<see cref="DeviceTabs"/>).
+    /// </summary>
+    /// <param name="path">The session directory.</param>
+    /// <param name="why">Where the browser's install stands.</param>
+    /// <returns>The refusal.</returns>
+    public static string DeviceWaitsForTheBrowser(string path, string why) =>
+        $"'{path}' was not opened. The browser it needs is not installed on this machine yet: {Sentence(why)} "
+        + "A session that is to act as a phone or a tablet from now on has its tabs prepared by that browser first, and opened without it one of them would be lost. "
+        + $"Nothing was changed. Call {SessionToolSurface.Resume} again, the same way, once the browser is there.";
+
+    /// <summary>
+    /// What stopped a resume whose tabs could not be prepared for a phone or a tablet, for
+    /// <see cref="BrowserRuntimeDidNotStart"/> to quote.
+    /// </summary>
+    /// <param name="said">What the browser server or the browser said, in one line.</param>
+    /// <returns>The sentence.</returns>
+    public static string TabsOfADeviceNotKept(string said) =>
+        $"The session's tabs could not be prepared for a browser that acts as a phone or a tablet ({said}), and opened all the same it would have lost one of them.";
+
     /// <summary>Row 7 -- the directory was locked and the browser runtime did not start.</summary>
     /// <param name="path">The session directory.</param>
     /// <param name="why">What failed.</param>

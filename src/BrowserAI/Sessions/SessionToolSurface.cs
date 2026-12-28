@@ -685,6 +685,17 @@ internal static class SessionToolSurface
         + "It goes in a new folder per run, output\\session-<time in milliseconds>, inside the session directory. "
         + "Text typed into the page, passwords included, is stored in it as plain text. True or false, required on every call.";
 
+    /// <summary>What <c>device</c> does and what it does not, said once and given to both tools that take it.</summary>
+    /// <remarks>
+    /// <b>The maintainer's 241 a, 2026-12-28</b> (<see cref="DeviceCatalogue"/>). The three names in
+    /// it are held to be ones the browser server of this build knows; the rest of the names come in
+    /// the refusal of one it does not.
+    /// </remarks>
+    private const string DeviceDescription =
+        $"A phone or tablet for the session to act as, by Playwright's own name: 'Pixel 7', 'iPhone 15', 'iPad Mini', or one with '{DeviceCatalogue.OnItsSide}' after it. "
+        + "Pages get its size, sharpness, touch and user agent, in the session's own Chromium or Firefox: an iPhone here is not Safari. "
+        + "It brings its own page size, so do not give 'viewport' with it. Left out, the session is an ordinary desktop browser.";
+
     /// <summary>
     /// What <c>captureNetwork</c> writes and costs, said once and given to both tools
     /// that take it.
@@ -993,6 +1004,7 @@ internal static class SessionToolSurface
                 ["transcript"] = Property("boolean", TranscriptDescription),
                 ["captureNetwork"] = Property("boolean", CaptureNetworkDescription),
                 ["viewport"] = Property("string", $"The browser window's size in CSS pixels, written WIDTHxHEIGHT. Defaults to '{BrowserConfiguration.DefaultViewport}', between {ViewportSize.Smallest.ToString(CultureInfo.InvariantCulture)} and {ViewportSize.Largest.ToString(CultureInfo.InvariantCulture)} on each side. IT DECIDES WHAT A SCREENSHOT COSTS YOU, measured through this server: 1920x1080 arrives as 2,691 visual tokens, 1280x720 as 1,196, and 2560x1440 as 4,784 -- which is exactly the per-image cap, with no headroom. What you set is what you get: nothing downscales the image on the way back, so a larger viewport is a larger bill on every screenshot, not a sharper one. Set it smaller when you are taking many screenshots and larger only when the layout genuinely needs it."),
+                [RunSettingNames.Device] = Property("string", DeviceDescription),
                 ["locale"] = Property("string", $"The BCP-47 locale the browser reports and formats dates and numbers with -- 'en-GB', 'de-DE'. Defaults to this machine's, which is '{BrowserConfiguration.HostLocale}'. Set it only when you are deliberately testing another market: left alone, the page sees what a person at this keyboard would see, and changing it changes what a site serves."),
                 ["timezone"] = Property("string", $"The IANA time zone the browser reports -- 'Europe/Amsterdam', 'America/New_York'. Defaults to this machine's{(BrowserConfiguration.HostTimeZone is { } zone ? $", which is '{zone}'" : ", which could not be determined on this machine, so the browser's own default applies")}. Set it only when a page's behaviour depends on the clock and you are testing another region."),
                 ["ignoreHTTPSErrors"] = Property("boolean", "Continue past TLS certificate errors instead of failing the navigation. Defaults to false. Turn it on for a staging site with a self-signed certificate; leave it off for anything else, because the error it suppresses is the one that tells you the connection is not what it claims to be."),
@@ -1068,6 +1080,7 @@ internal static class SessionToolSurface
                 ["transcript"] = Property("boolean", TranscriptDescription),
                 ["captureNetwork"] = Property("boolean", CaptureNetworkDescription),
                 ["viewport"] = Property("string", $"The browser window's size in CSS pixels, written WIDTHxHEIGHT. Defaults to '{BrowserConfiguration.DefaultViewport}', between {ViewportSize.Smallest.ToString(CultureInfo.InvariantCulture)} and {ViewportSize.Largest.ToString(CultureInfo.InvariantCulture)} on each side. IT DECIDES WHAT A SCREENSHOT COSTS YOU, measured through this server: 1920x1080 arrives as 2,691 visual tokens, 1280x720 as 1,196, and 2560x1440 as 4,784 -- which is exactly the per-image cap, with no headroom. What you set is what you get: nothing downscales the image on the way back, so a larger viewport is a larger bill on every screenshot, not a sharper one. Set it smaller when you are taking many screenshots and larger only when the layout genuinely needs it."),
+                [RunSettingNames.Device] = Property("string", DeviceDescription),
                 ["locale"] = Property("string", $"The BCP-47 locale the browser reports and formats dates and numbers with -- 'en-GB', 'de-DE'. Defaults to this machine's, which is '{BrowserConfiguration.HostLocale}'. Set it only when you are deliberately testing another market: left alone, the page sees what a person at this keyboard would see, and changing it changes what a site serves."),
                 ["timezone"] = Property("string", $"The IANA time zone the browser reports -- 'Europe/Amsterdam', 'America/New_York'. Defaults to this machine's{(BrowserConfiguration.HostTimeZone is { } local ? $", which is '{local}'" : ", which could not be determined on this machine, so the browser's own default applies")}. Set it only when a page's behaviour depends on the clock and you are testing another region."),
                 ["ignoreHTTPSErrors"] = Property("boolean", "Continue past TLS certificate errors instead of failing the navigation. Defaults to false. Turn it on for a staging site with a self-signed certificate; leave it off for anything else, because the error it suppresses is the one that tells you the connection is not what it claims to be."),

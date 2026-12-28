@@ -1707,6 +1707,13 @@ internal sealed class SessionManager : IAsyncDisposable
                 // instruction to close first, and with no browser up it was applied.
                 var differences = SettingsHoldBack.Differences(already.Settings, requested, arguments);
 
+                // 241 a: before the hold-back, as below, for a session that is opened again here.
+                if ((!stillLive || differences.Count > 0)
+                    && await TabsWaitForTheBrowserAsync(location, already.Lock.Record.Browser, requested.Run).ConfigureAwait(false) is { } waits)
+                {
+                    return waits;
+                }
+
                 // ⚠️ GOING BACK TO NO WINDOW IS NOT HELD BACK, since 2026-12-28, 255: every
                 // answer of a visible session asks for exactly this call, so refusing its
                 // first try would answer the reminder with a refusal.
@@ -1842,6 +1849,14 @@ internal sealed class SessionManager : IAsyncDisposable
             // refusal.
             createdHere = createdHere || connection.HasCreated(location.Key, record.Created);
 
+            // 241 a: asked before anything is held back, so that the call the refusal asks for
+            // is held back once and not twice. A session this process holds was asked above.
+            if (already is null
+                && await TabsWaitForTheBrowserAsync(location, record.Browser, requested.Run).ConfigureAwait(false) is { } needsItsBrowser)
+            {
+                return needsItsBrowser;
+            }
+
             // ⚠️ F2 d, 2026-10-08, for a session this BrowserAI does not hold: compared
             // with the settings its record says the last run used. A record with none was
             // written before that day, and is treated as an init: only an idle time longer
@@ -1970,7 +1985,11 @@ internal sealed class SessionManager : IAsyncDisposable
             // says what came back in place of this note, which only a Chromium session, or a
             // Firefox one whose browser could not be started yet, still gets. See
             // FirefoxRestore.
-            var startTheBrowser = BrowserConfiguration.IsFirefox(record.Browser);
+            //
+            // ⚠️ AND SO IS THAT OF A CHROMIUM THAT ACTS AS A PHONE OR A TABLET, since 2026-12-28,
+            // the maintainer's 241 a: it starts on a blank page of Playwright's with the
+            // session's tabs beside it, as a Firefox does. See DeviceTabs.
+            var startTheBrowser = BrowserConfiguration.IsFirefox(record.Browser) || DeviceTabs.Concern(record.Browser, requested.Run);
 
             if (!startTheBrowser)
             {
@@ -4380,7 +4399,25 @@ internal sealed class SessionManager : IAsyncDisposable
             // The family comes from the session's own record and not from a
             // constant: `resume` reads it out of the record, and a profile
             // belongs to the browser that made it.
-            var config = BrowserConfiguration.ForSession(location, settings.Headed, request.Browser, settings.Transcript, settings.Run, await HiddenUserAgentAsync(request.Browser, settings.Headed, sessionLogger, cancellationToken).ConfigureAwait(false), _environment.HostRegion().TimeZone);
+            //
+            // 253 a: the person's monitor and theme, read for this launch and kept nowhere.
+            var look = WindowsLook.Read();
+            var config = BrowserConfiguration.ForSession(location, settings.Headed, request.Browser, settings.Transcript, settings.Run, await HiddenUserAgentAsync(request.Browser, settings.Headed, sessionLogger, cancellationToken).ConfigureAwait(false), _environment.HostRegion().TimeZone, look);
+
+            WindowsLookLog.Starting(sessionLogger, look, request.Browser, settings.Headed, settings.Run);
+
+            // ⚠️ 241 a, 2026-12-28: before the browser that acts as a phone or a tablet starts on a
+            // profile that holds tabs, Chromium is told to reopen them where one of them would be
+            // lost. Once per profile, with this session's lock held. See DeviceTabs.
+            var mayReopen = DeviceTabs.Concern(request.Browser, settings.Run) && DeviceTabs.MayHoldTabs(config.ProfileDirectory);
+
+            if (mayReopen
+                && !await DeviceTabs.AreKeptAsync(config.ProfileDirectory).ConfigureAwait(false)
+                && await TheBrowserIsInstalledAsync(request.Browser).ConfigureAwait(false))
+            {
+                await DeviceTabs.KeepAsync(_environment, location, logging, ChildRequestIdPrefix(location), cancellationToken).ConfigureAwait(false);
+            }
+
             var configFile = Path.Combine(
                 _environment.InstanceDirectory,
                 $"playwright-mcp-{location.Hash[..16]}.json");
@@ -4526,7 +4563,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 // recorded as opened by now, and Firefox comes up whoever still waits. The
                 // start watches it and closes the blank page, so it runs to its end, which
                 // Playwright's launch timeout and the restore's own wait bound.
-                var starting = StartTheBrowserAsync(session, request.Browser, browserStart!);
+                var starting = StartTheBrowserAsync(session, request.Browser, mayReopen, browserStart!);
 
                 // The start lets the waiting calls go itself, after this method may have
                 // ended, so the finally below no longer does.
@@ -4662,7 +4699,8 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// Starts a resumed Firefox session's browser, lets every call that waits for the start go
+    /// Starts the browser of a resumed session whose resume does that, a Firefox or a Chromium that
+    /// acts as a phone or a tablet, lets every call that waits for the start go
     /// on once it has ended, however it ended, and says what it found.
     /// </summary>
     /// <remarks>
@@ -4670,19 +4708,22 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     /// <param name="session">The session, published and gated.</param>
     /// <param name="browser">Its browser family.</param>
+    /// <param name="mayReopen">Whether a Chromium's profile may hold tabs to reopen; a Firefox's is asked itself.</param>
     /// <param name="settled">What the waiting calls wait for, from <see cref="LiveSession.BeginTheBrowserStart"/>.</param>
     /// <returns>
     /// The note for the resume's answer, and how the session was closed while the browser
     /// started, or <see langword="null"/> when it was not. The close is read before the waiting
     /// calls go on, so one that such a call makes is not taken for one made during the start.
     /// </returns>
-    private async Task<(string Note, SessionClosure? Closed)> StartTheBrowserAsync(LiveSession session, string browser, TaskCompletionSource settled)
+    private async Task<(string Note, SessionClosure? Closed)> StartTheBrowserAsync(LiveSession session, string browser, bool mayReopen, TaskCompletionSource settled)
     {
         try
         {
-            var note = await TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
-                ? FirefoxRestore.Note(await FirefoxRestore.StartAsync(session, _environment.Clock, CancellationToken.None).ConfigureAwait(false))
-                : WhatTheFirstBrowserCallReopens;
+            var note = !await TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
+                ? WhatTheFirstBrowserCallReopens
+                : BrowserConfiguration.IsFirefox(browser)
+                    ? FirefoxRestore.Note(await FirefoxRestore.StartAsync(session, _environment.Clock, CancellationToken.None).ConfigureAwait(false))
+                    : FirefoxRestore.Note(await FirefoxRestore.ReopenAsync(session, mayReopen, readsErrorPages: false, _environment.Clock, CancellationToken.None).ConfigureAwait(false), "Chromium");
 
             return (note, session.Closed);
         }
@@ -4731,6 +4772,27 @@ internal sealed class SessionManager : IAsyncDisposable
             SessionToolLog.ProvisioningUnreadable(_logger, browser, failure);
             return false;
         }
+    }
+
+    /// <summary>
+    /// The refusal of a resume that would lose a tab: a Chromium session that is to act as a phone
+    /// or a tablet for the first time, whose browser has to keep its tabs first
+    /// (<see cref="DeviceTabs"/>, 241 a, 2026-12-28) and is not installed.
+    /// </summary>
+    /// <param name="location">The session.</param>
+    /// <param name="browser">Its browser's family.</param>
+    /// <param name="run">The settings the resume asks for.</param>
+    /// <returns>The refusal, or <see langword="null"/> when the resume can go on.</returns>
+    private async Task<ToolOutcome?> TabsWaitForTheBrowserAsync(SessionPath location, string browser, RunOptions run)
+    {
+        var profile = Path.Combine(location.FullPath, SessionLayout.ProfileFolderName);
+
+        return DeviceTabs.Concern(browser, run)
+            && DeviceTabs.MayHoldTabs(profile)
+            && !await DeviceTabs.AreKeptAsync(profile).ConfigureAwait(false)
+            && !await TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
+                ? new ToolOutcome(SessionErrors.DeviceWaitsForTheBrowser(location.FullPath, await ProvisioningAsync(browser).ConfigureAwait(false)), IsError: true)
+                : null;
     }
 
     /// <summary>
@@ -4855,6 +4917,14 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <returns>The prefix.</returns>
     private static string ChildRequestIdPrefix(SessionPath location) => $"browserai-{location.Hash[..8]}-";
 
+    /// <summary>The line that says what size the session's pages have.</summary>
+    /// <param name="session">The session.</param>
+    /// <returns>The line: its viewport, or the device that brings one.</returns>
+    private static string Size(LiveSession session) =>
+        session.Settings.Run.Device is { } device
+            ? $"  device: {device} -- its page size, screen, sharpness, touch and user agent, in this session's {session.Lock.Record.Browser} and not in the device's own browser\n"
+            : $"  viewport: {session.Settings.Run.Viewport} -- a screenshot arrives at this size unscaled, so it is what one costs you\n";
+
     private async Task<string> DescribeAsync(LiveSession session, IReadOnlyList<string> notes, string? lead = null, string? closing = null)
     {
         var record = session.Lock.Record;
@@ -4923,9 +4993,7 @@ internal sealed class SessionManager : IAsyncDisposable
             .Append("  downloads: ").Append(Path.Combine(session.Location.FullPath, SessionLayout.DownloadsFolderName)).Append('\n')
             .Append("  purpose: ").Append(record.Purpose).Append('\n')
             .Append("  created: ").Append(Stamp(record.Created)).Append("   last used: ").Append(Stamp(record.LastUsed)).Append('\n')
-            .Append("  viewport: ").Append(session.Config.Opinions.FirstOrDefault(opinion => opinion.Path == "browser.contextOptions.viewport.width")?.Value.ToString() ?? "?")
-            .Append('x').Append(session.Config.Opinions.FirstOrDefault(opinion => opinion.Path == "browser.contextOptions.viewport.height")?.Value.ToString() ?? "?")
-            .Append(" -- a screenshot arrives at this size unscaled, so it is what one costs you\n")
+            .Append(Size(session))
             .Append("  child protocol: ").Append(session.Child.NegotiatedProtocolVersion ?? "<none>").Append('\n')
             .Append("  browserProvisioning: ").Append(await ProvisioningAsync(record.Browser).ConfigureAwait(false)).Append('\n');
 
@@ -5546,6 +5614,7 @@ internal sealed class SessionManager : IAsyncDisposable
         return new()
         {
             Viewport = Viewport(arguments),
+            Device = Device(arguments),
             Locale = Optional(arguments, "locale") ?? machine.Locale,
             TimeZone = Optional(arguments, "timezone") ?? machine.TimeZone,
             IgnoreHttpsErrors = Flag(arguments, "ignoreHTTPSErrors") ?? false,
@@ -5588,6 +5657,25 @@ internal sealed class SessionManager : IAsyncDisposable
             Flag(arguments, RunSettingNames.Debug) ?? false,
             Run(arguments),
             IdleSetting.From(arguments) ?? throw new SessionToolException(SessionErrors.SettingsNotStated(tool, [IdleSetting.ParameterName])));
+    }
+
+    /// <summary>The device a call named, or <see langword="null"/>: 241 a, 2026-12-28.</summary>
+    /// <param name="arguments">The call's arguments.</param>
+    /// <returns>Playwright's name for it.</returns>
+    /// <exception cref="SessionToolException">Playwright has none of that name, or the call names a viewport as well.</exception>
+    private static string? Device(JsonObject? arguments)
+    {
+        if (Optional(arguments, RunSettingNames.Device) is not { } asked)
+        {
+            return null;
+        }
+
+        if (DeviceCatalogue.Find(asked) is not { } device)
+        {
+            throw new SessionToolException(SessionErrors.DeviceUnknown(asked, DeviceCatalogue.Near(asked)));
+        }
+
+        return arguments?[RunSettingNames.Viewport] is null ? device.Name : throw new SessionToolException(SessionErrors.DeviceAndViewport());
     }
 
     /// <summary>The viewport a call named, or the default.</summary>

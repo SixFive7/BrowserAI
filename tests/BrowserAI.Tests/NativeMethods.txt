@@ -59,6 +59,9 @@
 // AND PROCESS_MEMORY_COUNTERS_EX2 AND JOBOBJECT_BASIC_ACCOUNTING_INFORMATION SINCE 2026-10-12,
 // added by addition: what one process uses and what a session's job has used, which the
 // page's CPU and memory read (59 b).
+//
+// AND DEVMODEW SINCE 2026-12-28, added by addition: the mode of the person's main monitor,
+// whose size a page of a session is told (253 a).
 
 STARTUPINFOW
 STARTUPINFOEXW
@@ -71,6 +74,7 @@ JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
 PROCESS_MEMORY_COUNTERS_EX2
 TOKEN_USER
 LASTINPUTINFO
+DEVMODEW
 WNDCLASSEXW
 MSG
 ITaskService

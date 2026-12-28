@@ -357,12 +357,6 @@ flag.** *Added later that day:* `handover.mjs` and `handover.py` joined the seco
 search over both, with the same control, found none: the browser and every start after it are
 children of the script, and the job they are in ends them.
 
-*Added 2026-12-28.* **One more**, when
-[`2026-12-28-desktop-rows`](2026-12-28-desktop-rows/README.md) arrived with the run of rows 114, 115 and
-218. It carries none of the spellings `ProcessSelection` keys on, by a search that found line 152 of
-`observe.ps1`, the positive control: what it ends it ends by pid, with the path of the program read
-first, and it finds the processes above its own by their ids. The scan itself was not run over it.
-
 *Added 2026-12-26.* **Fifty-six**, counted as its subdirectories, when
 [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) arrived with the requirement that
 BrowserAI and its browsers run at low priority. It holds four Python scripts, which the scan does
@@ -380,6 +374,19 @@ itself, by handle. The other two act on the one process they start.
 It holds one Python script, which the scan does not read, and the script carries none of the spellings
 `ProcessSelection` keys on, by a search that found them in `observe.ps1`, the positive control: it
 acts on the one process it started, by handle. **It adds nothing to what the scan would flag.**
+
+*Added 2026-12-28.* **Fifty-eight**, counted as its subdirectories, when
+[`2026-12-28-desktop-rows`](2026-12-28-desktop-rows/README.md) arrived with the run of rows 114, 115 and
+218. It carries none of the spellings `ProcessSelection` keys on, by a search that found line 152 of
+`observe.ps1`, the positive control: what it ends it ends by pid, with the path of the program read
+first, and it finds the processes above its own by their ids. The scan itself was not run over it.
+
+*Added 2026-12-28.* **Fifty-nine**, counted as its subdirectories, when
+[`2026-12-28-page-settings`](2026-12-28-page-settings/README.md) arrived with the maintainer's 253 a and
+241 a. It holds one Python script, which the scan does not read, and one JavaScript module, which it does.
+Neither carries one of the spellings `ProcessSelection` keys on, by a search that found line 152 of
+`observe.ps1`, the positive control: the module ends the child it started, and the job they are in ends
+the rest. The scan itself was not run over it.
 
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
@@ -482,3 +489,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-26-low-priority`](2026-12-26-low-priority/README.md) | What Windows does with a process that lowers itself: which of the processor, disk and memory priorities a child inherits, what `ShellExecuteW` starts a program at, what a job's limit on the class does to a member that raises itself, to one that is there already and in a nested job, and which classes Windows takes as such a limit without a privilege, and what the Task Scheduler gives at task priorities 5 to 8; how long a session's browser takes to end at both levels, and the ask for its user agent to answer; and what Windows says of a process that was told to end ([evidence](../evidence/2026-12-26-low-priority/README.md)) | |
 | [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) | An installed BrowserAI from its sign-in task to the first answered call, with the suite's own pack in scratch: what the server a client starts answers with no background at all, what a client that starts at the same moment as the background waits for its first call, its first session and its first page, and when a Codex thread's first model request goes out and whether BrowserAI's tools are in it. Run 2026-12-26, eight runs of each part: [the evidence](../evidence/2026-12-26-sign-in-to-first-call/README.md) | |
 | [`2026-12-28-low-disk-start`](2026-12-28-low-disk-start/README.md) | How soon the server a client starts answers `initialize` and `tools/list` when its program is not in memory, at Normal and at Low disk priority: a copy of its own for each start, written past the cache, and the same copy once more from memory, with the pages read from the disk, the drive's reads and the processor's load beside each ([evidence](../evidence/2026-12-28-low-disk-start/README.md)) | |
+| [`2026-12-28-page-settings`](2026-12-28-page-settings/README.md) | What a page reads as its screen, its theme and its pop-ups with keys added to the config BrowserAI writes, and which of three tabs come back when the payload's own child is started again as a Pixel 7 or an iPhone 15: every arm in a job on a desktop nobody sees ([evidence](../evidence/2026-12-28-page-settings/README.md)) | |

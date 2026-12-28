@@ -11,7 +11,8 @@ priority, and `--after` the same with a change of 2026-12-28: in the first two r
 the program's first instructions, and in the other four the one that leaves a client's server its disk
 priority until it has answered its first tool list. The sixth run has a third program, `--variant`: the
 last of these with a client's server that lowers neither priority before that answer and both behind it,
-built for the measurement and in no commit. All are 29.6 MB.
+built for the measurement and in no commit; BrowserAI works that way since the maintainer chose it later
+that day, in a build of its own that this rig has not measured. All are 29.6 MB.
 **No load was made for it and no cache was emptied.**
 
 ## Cited by

@@ -2083,8 +2083,9 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
 
     /// <summary>The JSON a <c>settings</c> statement carries: every setting, named as a call names it.</summary>
     /// <returns>The value.</returns>
-    public string Write() =>
-        new JsonObject
+    public string Write()
+    {
+        var settings = new JsonObject
         {
             [RunSettingNames.Headed] = Headed,
             [RunSettingNames.Transcript] = Transcript,
@@ -2095,7 +2096,17 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
             [RunSettingNames.TimeZone] = Run.TimeZone,
             [RunSettingNames.IgnoreHttpsErrors] = Run.IgnoreHttpsErrors,
             [RunSettingNames.Debug] = Debug,
-        }.ToJsonString();
+        };
+
+        // 241 a: only where there is one, so that the record of every other session says what
+        // it said before the setting existed.
+        if (Run.Device is { } device)
+        {
+            settings[RunSettingNames.Device] = device;
+        }
+
+        return settings.ToJsonString();
+    }
 
     /// <summary>A <c>settings</c> statement back out of its value.</summary>
     /// <remarks>
@@ -2120,7 +2131,8 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
                 || text(read, RunSettingNames.Viewport) is not { } viewport
                 || !ViewportSize.TryParse(viewport, out var size)
                 || idle(read) is not { } setting
-                || read[RunSettingNames.TimeZone] is not (null or JsonValue))
+                || read[RunSettingNames.TimeZone] is not (null or JsonValue)
+                || (read[RunSettingNames.Device] is not null && text(read, RunSettingNames.Device) is null))
             {
                 return null;
             }
@@ -2139,6 +2151,9 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
                 new RunOptions
                 {
                     Viewport = size,
+
+                    // A run of before 2026-12-28 names none, and it had none.
+                    Device = text(read, RunSettingNames.Device),
                     Locale = locale,
                     TimeZone = zone,
                     IgnoreHttpsErrors = ignore,

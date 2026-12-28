@@ -1,0 +1,462 @@
+plain1 first [ '/plain1a', 'about:blank', '/plain1b', '/plain1c' ]
+plain1 files []
+plain1 1 at start [ '/plain1b', '/plain1a', 'about:blank', '/plain1c' ]
+plain1 1 after a tab [ '/plain1b', '/plain1a', 'about:blank', '/plain1c', 'about:blank' ] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain1a waiting true',
+  'page .0.0.1:54976/plain1b waiting true',
+  'page .0.0.1:54976/plain1c waiting true',
+  'page about:blank waiting true'
+]
+plain1 1 files []
+plain1 2 at start [ '/plain1b', '/plain1a', 'about:blank', '/plain1c', 'about:blank' ]
+plain1 2 after a tab [
+  '/plain1b',
+  '/plain1a',
+  'about:blank',
+  '/plain1c',
+  'about:blank',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain1a waiting true',
+  'page .0.0.1:54976/plain1b waiting true',
+  'page .0.0.1:54976/plain1c waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true'
+]
+plain1 2 files []
+prep1 first [ '/prep1b', 'about:blank', '/prep1a', '/prep1c' ]
+prep1 files []
+prep1 prepared {"frameId":"B4B23E80B5D5514C7D8E0E8B67119949","loaderId":"47906CE16CD61DF78CDB7FE4636E88F2","isDownload":false} {"result":{"type":"string","value":"chrome://settings/[true,{\"key\":\"session.restore_on_startup\",\"type\":\"NUMBER\",\"value\":1}]"}} [ 'chrome://settings/' ]
+prep1 Preferences undefined
+prep1 Secure Preferences {"restore_on_startup":1}
+prep1 1 at start [ 'data:text/html,' ]
+prep1 1 after a tab [
+  '/prep1a',
+  'about:blank',
+  'data:text/html,',
+  '/prep1b',
+  '/prep1c',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep1a waiting true',
+  'page 7.0.0.1:54976/prep1b waiting true',
+  'page 7.0.0.1:54976/prep1c waiting true'
+]
+prep1 1 files []
+prep1 2 at start [ 'data:text/html,' ]
+prep1 2 after a tab [
+  '/prep1a',
+  'data:text/html,',
+  'about:blank',
+  '/prep1b',
+  'about:blank',
+  'about:blank',
+  '/prep1c'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep1a waiting true',
+  'page 7.0.0.1:54976/prep1b waiting true',
+  'page 7.0.0.1:54976/prep1c waiting true'
+]
+prep1 2 files []
+plain2 first [ '/plain2a', 'about:blank', '/plain2b', '/plain2c' ]
+plain2 files []
+plain2 1 at start [ '/plain2b', '/plain2a', 'about:blank', '/plain2c' ]
+plain2 1 after a tab [ '/plain2b', '/plain2a', 'about:blank', '/plain2c', 'about:blank' ] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain2a waiting true',
+  'page .0.0.1:54976/plain2b waiting true',
+  'page .0.0.1:54976/plain2c waiting true',
+  'page about:blank waiting true'
+]
+plain2 1 files []
+plain2 2 at start [ '/plain2b', '/plain2a', 'about:blank', '/plain2c', 'about:blank' ]
+plain2 2 after a tab [
+  '/plain2b',
+  '/plain2a',
+  'about:blank',
+  '/plain2c',
+  'about:blank',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain2a waiting true',
+  'page .0.0.1:54976/plain2b waiting true',
+  'page .0.0.1:54976/plain2c waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true'
+]
+plain2 2 files []
+prep2 first [ '/prep2a', 'about:blank', '/prep2b', '/prep2c' ]
+prep2 files []
+prep2 prepared {"frameId":"BA9241AEAFBE2CA3CC19FF1CF7475F78","loaderId":"B37A0854BCE1CDB01312632769978596","isDownload":false} {"result":{"type":"string","value":"chrome://settings/[true,{\"key\":\"session.restore_on_startup\",\"type\":\"NUMBER\",\"value\":1}]"}} [ 'chrome://settings/' ]
+prep2 Preferences undefined
+prep2 Secure Preferences {"restore_on_startup":1}
+prep2 1 at start [ 'data:text/html,' ]
+prep2 1 after a tab [
+  '/prep2b',
+  'data:text/html,',
+  'about:blank',
+  '/prep2c',
+  '/prep2a',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep2a waiting true',
+  'page 7.0.0.1:54976/prep2b waiting true',
+  'page 7.0.0.1:54976/prep2c waiting true'
+]
+prep2 1 files []
+prep2 2 at start [ 'data:text/html,' ]
+prep2 2 after a tab [
+  'about:blank',
+  'about:blank',
+  'data:text/html,',
+  '/prep2a',
+  '/prep2b',
+  'about:blank',
+  '/prep2c'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep2a waiting true',
+  'page 7.0.0.1:54976/prep2b waiting true',
+  'page 7.0.0.1:54976/prep2c waiting true'
+]
+prep2 2 files []
+plain3 first [ '/plain3b', 'about:blank', '/plain3a', '/plain3c' ]
+plain3 files []
+plain3 1 at start [ 'about:blank', '/plain3a', '/plain3c', '/plain3b' ]
+plain3 1 after a tab [ 'about:blank', 'about:blank', '/plain3a', '/plain3c', '/plain3b' ] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain3a waiting true',
+  'page .0.0.1:54976/plain3b waiting true',
+  'page .0.0.1:54976/plain3c waiting true',
+  'page about:blank waiting true'
+]
+plain3 1 files []
+plain3 2 at start [ '/plain3b', '/plain3a', 'about:blank', '/plain3c', 'about:blank' ]
+plain3 2 after a tab [
+  '/plain3b',
+  '/plain3a',
+  'about:blank',
+  '/plain3c',
+  'about:blank',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain3a waiting true',
+  'page .0.0.1:54976/plain3b waiting true',
+  'page .0.0.1:54976/plain3c waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true'
+]
+plain3 2 files []
+prep3 first [ '/prep3a', 'about:blank', '/prep3b', '/prep3c' ]
+prep3 files []
+prep3 prepared {"frameId":"605912A057AEE26DFD0B0FD288EE2CEF","loaderId":"1BDAD1269E4389CB6E14F44E7A0983A9","isDownload":false} {"result":{"type":"string","value":"chrome://settings/[true,{\"key\":\"session.restore_on_startup\",\"type\":\"NUMBER\",\"value\":1}]"}} [ 'chrome://settings/' ]
+prep3 Preferences undefined
+prep3 Secure Preferences {"restore_on_startup":1}
+prep3 1 at start [ 'data:text/html,' ]
+prep3 1 after a tab [
+  '/prep3b',
+  'data:text/html,',
+  'about:blank',
+  '/prep3c',
+  '/prep3a',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep3a waiting true',
+  'page 7.0.0.1:54976/prep3b waiting true',
+  'page 7.0.0.1:54976/prep3c waiting true'
+]
+prep3 1 files []
+prep3 2 at start [ 'data:text/html,' ]
+prep3 2 after a tab [
+  'about:blank',
+  'data:text/html,',
+  'about:blank',
+  '/prep3a',
+  '/prep3b',
+  'about:blank',
+  '/prep3c'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep3a waiting true',
+  'page 7.0.0.1:54976/prep3b waiting true',
+  'page 7.0.0.1:54976/prep3c waiting true'
+]
+prep3 2 files []
+plain4 first [ '/plain4a', 'about:blank', '/plain4b', '/plain4c' ]
+plain4 files []
+plain4 1 at start [ 'about:blank', '/plain4a', '/plain4c', '/plain4b' ]
+plain4 1 after a tab [ 'about:blank', 'about:blank', '/plain4a', '/plain4c', '/plain4b' ] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain4a waiting true',
+  'page .0.0.1:54976/plain4b waiting true',
+  'page .0.0.1:54976/plain4c waiting true',
+  'page about:blank waiting true'
+]
+plain4 1 files []
+plain4 2 at start [ 'about:blank', 'about:blank', '/plain4a', '/plain4c', '/plain4b' ]
+plain4 2 after a tab [
+  'about:blank',
+  'about:blank',
+  'about:blank',
+  '/plain4a',
+  '/plain4c',
+  '/plain4b'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain4a waiting true',
+  'page .0.0.1:54976/plain4b waiting true',
+  'page .0.0.1:54976/plain4c waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true'
+]
+plain4 2 files []
+prep4 first [ '/prep4a', 'about:blank', '/prep4b', '/prep4c' ]
+prep4 files []
+prep4 prepared {"frameId":"BE722DD23727C67A66DB9B16B38D4B8E","loaderId":"B0FAF7A9E34D1E62A6894168D6A64D93","isDownload":false} {"result":{"type":"string","value":"chrome://settings/[true,{\"key\":\"session.restore_on_startup\",\"type\":\"NUMBER\",\"value\":1}]"}} [ 'chrome://settings/' ]
+prep4 Preferences undefined
+prep4 Secure Preferences {"restore_on_startup":1}
+prep4 1 at start [ 'data:text/html,' ]
+prep4 1 after a tab [
+  '/prep4a',
+  'about:blank',
+  'data:text/html,',
+  '/prep4b',
+  '/prep4c',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep4a waiting true',
+  'page 7.0.0.1:54976/prep4b waiting true',
+  'page 7.0.0.1:54976/prep4c waiting true'
+]
+prep4 1 files []
+prep4 2 at start [ 'data:text/html,' ]
+prep4 2 after a tab [
+  'about:blank',
+  'about:blank',
+  'data:text/html,',
+  '/prep4a',
+  '/prep4b',
+  'about:blank',
+  '/prep4c'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep4a waiting true',
+  'page 7.0.0.1:54976/prep4b waiting true',
+  'page 7.0.0.1:54976/prep4c waiting true'
+]
+prep4 2 files []
+plain5 first [ '/plain5b', 'about:blank', '/plain5a', '/plain5c' ]
+plain5 files []
+plain5 1 at start [ '/plain5b', 'about:blank', '/plain5a', '/plain5c' ]
+plain5 1 after a tab [ '/plain5b', 'about:blank', '/plain5a', '/plain5c', 'about:blank' ] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain5a waiting true',
+  'page .0.0.1:54976/plain5b waiting true',
+  'page .0.0.1:54976/plain5c waiting true',
+  'page about:blank waiting true'
+]
+plain5 1 files []
+plain5 2 at start [ '/plain5b', '/plain5a', 'about:blank', '/plain5c', 'about:blank' ]
+plain5 2 after a tab [
+  '/plain5b',
+  '/plain5a',
+  'about:blank',
+  '/plain5c',
+  'about:blank',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page .0.0.1:54976/plain5b waiting false',
+  'page about:blank waiting false',
+  'page about:blank waiting false',
+  'page .0.0.1:54976/plain5c waiting false',
+  'page .0.0.1:54976/plain5a waiting false',
+  'page about:blank waiting true'
+]
+plain5 2 files []
+prep5 first [ '/prep5a', 'about:blank', '/prep5b', '/prep5c' ]
+prep5 files []
+prep5 prepared {"frameId":"BDB3687ED23E16651451213A0C65141B","loaderId":"B85E3D07AF4A079D1D4AEDEFEE18A6F9","isDownload":false} {"result":{"type":"string","value":"chrome://settings/[true,{\"key\":\"session.restore_on_startup\",\"type\":\"NUMBER\",\"value\":1}]"}} [ 'chrome://settings/' ]
+prep5 Preferences undefined
+prep5 Secure Preferences {"restore_on_startup":1}
+prep5 1 at start [ 'data:text/html,' ]
+prep5 1 after a tab [
+  '/prep5b',
+  'data:text/html,',
+  'about:blank',
+  '/prep5c',
+  '/prep5a',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep5a waiting true',
+  'page 7.0.0.1:54976/prep5b waiting true',
+  'page 7.0.0.1:54976/prep5c waiting true'
+]
+prep5 1 files []
+prep5 2 at start [ 'data:text/html,' ]
+prep5 2 after a tab [
+  'about:blank',
+  'data:text/html,',
+  'about:blank',
+  '/prep5a',
+  '/prep5b',
+  'about:blank',
+  '/prep5c'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page data:text/html, waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true',
+  'page 7.0.0.1:54976/prep5a waiting true',
+  'page 7.0.0.1:54976/prep5b waiting true',
+  'page 7.0.0.1:54976/prep5c waiting true'
+]
+prep5 2 files []
+plain6 first [ '/plain6b', 'about:blank', '/plain6a', '/plain6c' ]
+plain6 files []
+plain6 1 at start [ 'about:blank', '/plain6a', '/plain6c', '/plain6b' ]
+plain6 1 after a tab [ 'about:blank', 'about:blank', '/plain6a', '/plain6c', '/plain6b' ] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain6a waiting true',
+  'page .0.0.1:54976/plain6b waiting true',
+  'page .0.0.1:54976/plain6c waiting true',
+  'page about:blank waiting true'
+]
+plain6 1 files []
+plain6 2 at start [ '/plain6b', '/plain6a', 'about:blank', '/plain6c', 'about:blank' ]
+plain6 2 after a tab [
+  '/plain6b',
+  '/plain6a',
+  'about:blank',
+  '/plain6c',
+  'about:blank',
+  'about:blank'
+] [
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0',
+  '/favicon.ico Windows NT 10.0; Win64; x64 ?0'
+] attached [
+  'page about:blank waiting true',
+  'page .0.0.1:54976/plain6a waiting true',
+  'page .0.0.1:54976/plain6b waiting true',
+  'page .0.0.1:54976/plain6c waiting true',
+  'page about:blank waiting true',
+  'page about:blank waiting true'
+]
+plain6 2 files []
+prep6 first [ '/prep6b', 'about:blank', '/prep6a', '/prep6c' ]
+prep6 files []

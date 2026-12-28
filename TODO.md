@@ -217,9 +217,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       about was there while other programs use the disk
       ([kb](kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)),
       so a client's server goes to Low once it has answered its first tool list, or 30 s after its
-      start. **He is asked again** with the measurement: that, the server's processor priority behind
-      the list as well, everything at Low from its first moment, or the browsers and the downloads
-      alone. On a machine whose processors are all taken a server passes a client's first wait at
+      start. **He was asked again** with the measurement, and answered the same day, in his words
+      verbatim: *"246\*"*, which takes that with the server's processor priority behind the list as
+      well: a client's server lowers nothing until it has shown its tools, and everything else is low
+      from its first moment ([decided](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)). On a machine whose processors are all taken a server passes a client's first wait at
       either disk priority, 4 of 12 starts as it is built, and none of 12 did with its processor
       priority left alone until the list.
 
@@ -495,8 +496,8 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
   [bringing CI back](#continuous-integration)**, both kept on this list by the
   maintainer on 2026-09-23. ✅ *Narrowed 2026-12-28 to T11:* parity is measured,
   against his own browsers too, and its box is closed.
-- **The [feature-catalogue candidates](#the-next-version)**: picked and declined on 2026-12-28,
-  `--device` still to be built.
+- **The [feature-catalogue candidates](#the-next-version)**: picked and declined on 2026-12-28, and
+  `--device`, the one picked, built that day.
 - **No 1.1.1 was cut: 2.0.0 followed 1.1.0**, published 2026-10-13T05:37:44Z and named
   Latest by `gh release list` on 2026-12-25. Only the maintainer drives a release.
   *Corrected 2026-12-25 (previously "**Release 1.1.1 is not cut.** Only the maintainer
@@ -622,11 +623,12 @@ is named as candidates and says so.
         with it, because they said what a close would end; asked again on
         2026-12-25 and answered the same way.
 
-- [ ] **Candidates from the feature catalogue, and none of them is a commitment.** *Answered
+- [x] **Candidates from the feature catalogue, and none of them is a commitment.** *Answered
       2026-12-28, 241: `--device` is to be built and the others are declined
       ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). **Done when**
       a session can be started as a phone or a tablet; `attach`, one of the 102 commands, was a
-      question of its own and is not built, 254.*
+      question of its own and is not built, 254.* ✅ **Done 2026-12-28**: the setting `device`, on
+      `browserai_init` and `browserai_resume`, held by `DeviceTests`.
       The catalogue is [kb](kb/playwright/tools-and-artifacts.md#the-surface-browserai-does-not-use----read-2026-09-24)
       and the dumps are
       [here](docs/evidence/2026-09-24-playwright-surface/README.md). These five are
@@ -805,6 +807,9 @@ is named as candidates and says so.
       difference. What could be done about each part of it stands beside the measurement
       [as candidates](kb/chromium/fingerprinting.md#what-could-still-be-done-about-it-candidates-read-and-not-tried),
       none of them decided; which of them gets a box here is his choice.
+      ✅ *Added 2026-12-28 by addition:* three of them are, 253 a, in his words verbatim *"253\*"*, and built the
+      same day: the screen, the theme and the pop-ups
+      ([decided](DECISIONS.md#what-a-site-sees-of-the-persons-windows-decided-2026-12-28)).
 
 ## Adversarial review, 2026-08-18 -- what is left of it
 

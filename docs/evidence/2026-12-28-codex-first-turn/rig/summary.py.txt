@@ -1,0 +1,30 @@
+"""summary.py: one line per run from results.jsonl. For each request: seconds after the server's process started and after the message was
+sent, tools carried; and Codex's own wait for servers (app-server only, exec writes no such log)."""
+import datetime, json, os, re, sys
+def waits(run):
+    """(begin, seconds, server, outcome) of every wait, ended by the line that says the server is left out where there is one."""
+    got, open_, cut = [], {}, {}
+    for l in (open(run+'/err.txt', encoding='utf-8', errors='replace') if os.path.exists(run+'/err.txt') else ()):
+        m = re.match(r'(\d{4}-\S+?)Z .*mcp\.binding\.server_startup_wait\{mcp\.server\.name="(\w+)"([^}]*)\}: \S+: (new|close|omitting pending)', l)
+        if not m: continue
+        t = datetime.datetime.fromisoformat(m[1]+'+00:00').timestamp(); s = m[2]
+        if m[4] == 'new': open_[s] = t; cut.pop(s, None)
+        elif m[4] != 'close': cut[s] = t
+        else: got.append((open_[s], round(cut.get(s, t)-open_[s], 3), s, re.findall(r'outcome="(\w+)"', m[3])[-1:]))
+    return got
+rows = [json.loads(l) for l in open('results.jsonl', encoding='utf-8')]
+for r in sorted(rows, key=lambda r: (r['case'], str(r['rep']))):
+    r['waits'] = waits(f"runs/{r['case']}-{r['rep']}")
+    L = r['server_log']; main = 'sv' if 'sv' in L else 'fast' if 'fast' in L else None
+    born = {s: [x['born'] for x in l if x['ev'] == 'start'] for s, l in L.items()}; b0 = born[main][0] if main and born[main] else r['t0']
+    out = []
+    for x in r['requests']:
+        t = next((y for y in r['turns'] if y['text'] == x['said']), None)
+        out.append(f"{x['said'][:5]}{'*' if x['outputs'] else ''}: {x['t']-b0:.2f} after server start" + (f", {x['t']-t['sent']:.2f} after message" if t else f", {x['t']-r['t0']:.2f} after codex start") + f", {x['mine'] or 'NONE'}")
+    print(f"{r['case']}:{r['rep']}" + (f" exit {r['exit']}" if 'exit' in r else '') + (' FAILED '+r['failed'] if 'failed' in r else ''))
+    for o in out: print('    ', o)
+    if r['waits']: print('      waits', [(round(b-b0, 2), d, s, *o) for b, d, s, o in r['waits']])
+    print('      server starts', {s: [round(x-b0, 2) for x in v] for s, v in born.items()}, 'answered tools/list', {s: [round(x['t']-b0, 2) for x in l if x['ev'] == 'tools/list'] for s, l in L.items()}, 'tool called', [round(x['t']-b0, 2) for l in L.values() for x in l if x['ev'] == 'tools/call'])
+    if r.get('ready'): print('      ready', round(r['ready'][0]-b0, 2), r['ready'][1], '| server starts', {s: [round(x-b0, 2) for x in v] for s, v in born.items()})
+    if r['case'] == 'q5': print('      files naming the tool after the restart:', r.get('files_naming_the_tool'), '\n      files', [f for f, _ in r.get('files_first', []) if 'skills' not in f][:40])
+    if r['other_requests']: print('      other requests', r['other_requests'][:3])

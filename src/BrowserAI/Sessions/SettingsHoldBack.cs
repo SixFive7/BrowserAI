@@ -13,8 +13,9 @@ namespace BrowserAI.Sessions;
 /// </summary>
 /// <remarks>
 /// <b>F2, decided 2026-10-08 by the maintainer</b>: four of them are stated on every
-/// call, because a person notices each one, and the other five keep this machine's
-/// defaults when a call leaves them out. <see cref="All"/> is also the order a
+/// call, because a person notices each one, and the others keep their defaults when a
+/// call leaves them out (<i>corrected 2026-12-28, previously "the other five keep this
+/// machine's defaults", when <see cref="Device"/> arrived, whose default is none</i>). <see cref="All"/> is also the order a
 /// held-back call lists its differences in.
 /// </remarks>
 internal static class RunSettingNames
@@ -30,6 +31,9 @@ internal static class RunSettingNames
 
     /// <summary>The window's size.</summary>
     public const string Viewport = "viewport";
+
+    /// <summary>The device the session acts as, which brings a size of its own: 241 a, 2026-12-28.</summary>
+    public const string Device = "device";
 
     /// <summary>The locale the browser reports.</summary>
     public const string Locale = "locale";
@@ -58,7 +62,7 @@ internal static class RunSettingNames
 
     /// <summary>Every per-run setting, in the order a held-back call lists them.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [Headed, Transcript, CaptureNetwork, IdleSetting.ParameterName, Viewport, Locale, TimeZone, IgnoreHttpsErrors, Debug];
+        [Headed, Transcript, CaptureNetwork, IdleSetting.ParameterName, Viewport, Device, Locale, TimeZone, IgnoreHttpsErrors, Debug];
 }
 
 /// <summary>One setting a call asks for that differs from what the session's last run used.</summary>
@@ -163,8 +167,17 @@ internal static class SettingsHoldBack
 
         var differences = new List<SettingDifference>();
 
+        // A device brings its own size, so with one on either side its line says what differs
+        // and a viewport neither run would use is no difference beside it.
+        var sized = lastRun.Run.Device is null && asked.Run.Device is null;
+
         foreach (var name in RunSettingNames.All)
         {
+            if (name is RunSettingNames.Viewport && !sized)
+            {
+                continue;
+            }
+
             var was = Shown(lastRun, name);
             var now = Shown(asked, name);
 
@@ -225,6 +238,7 @@ internal static class SettingsHoldBack
             RunSettingNames.CaptureNetwork => Flag(settings.Run.CaptureNetwork),
             IdleSetting.ParameterName => settings.Idle.IsNever ? $"\"{IdleSetting.NeverWord}\"" : settings.Idle.ToString(),
             RunSettingNames.Viewport => Quoted(settings.Run.Viewport.ToString()),
+            RunSettingNames.Device => settings.Run.Device is { } device ? Quoted(device) : "none",
             RunSettingNames.Locale => Quoted(settings.Run.Locale),
             RunSettingNames.TimeZone => settings.Run.TimeZone is { } zone ? Quoted(zone) : "the browser's own",
             RunSettingNames.IgnoreHttpsErrors => Flag(settings.Run.IgnoreHttpsErrors),

@@ -100,6 +100,8 @@ assumed and nothing on `PATH` is used.
 | Finding the payload at run time | `src/BrowserAI/Runtime/PayloadLayout.cs` |
 | Composing the child's configuration and command line | `src/BrowserAI/Runtime/{BrowserConfiguration, ChildLaunch, HostRegion}.cs` |
 | The user agent a hidden Chromium sends, read off the browser, *added 2026-10-04, 6 b* | `src/BrowserAI/Runtime/HeadedUserAgent.cs`, asked by `SessionManager.HiddenUserAgentAsync` |
+| The person's main monitor and the theme of their apps, read for each launch, *added 2026-12-28, 253 a* | `src/BrowserAI/Runtime/WindowsLook.cs`, `src/BrowserAI/Interop/MainMonitor.cs` |
+| The devices a session can act as, out of the snapshot of the tool list, *added 2026-12-28, 241 a* | `src/BrowserAI/Runtime/DeviceCatalogue.cs` |
 | First-run browser provisioning, and the tool that repairs it | `src/BrowserAI/Runtime/{BrowserProvisioner, BrowsersManifest, InstalledRevisions, MaintenanceLock, ProvisioningRemediation, RevisionPrune}.cs`, `src/BrowserAI.Core/Runtime/TreeDelete.cs`, `src/BrowserAI.Core/Interop/BrowserProcesses.cs` |
 
 **The configuration is generated, never hand-held.** `BrowserConfiguration` writes
@@ -108,7 +110,9 @@ call's own `headed` argument, `userDataDir`, `downloadsPath`, `outputDir`,
 `capabilities`, `saveSession`, `console.level`, `codegen`, `snapshot.boxes` and a
 `contextOptions` block -- `viewport`, `locale`, `timezoneId`,
 `ignoreHTTPSErrors`, `permissions`, and `recordHar` with `serviceWorkers` when a
-run asked for network capture.
+run asked for network capture; and since 2026-12-28 `screen` and `colorScheme`, which are
+the person's Windows and no argument. A run that names a `device` has it on the child's
+command line, `--device`, and neither a `viewport` nor a `screen` in the file.
 
 **Everything in that block is per-run and none of it is recorded.** `RunOptions`
 is what a caller gave one launch; `browserai_init` and `browserai_resume` read it
@@ -1231,6 +1235,14 @@ starts its browser at the first browser call, as before. The whole arrangement w
 missing `load` for its error page, and comes out again once a fix is measured, which the watch
 item in [`TODO.md`](TODO.md) carries.
 
+⚠️ **Added 2026-12-28, the maintainer's 241 a.** A resumed Chromium session that acts as a phone or
+a tablet (`DeviceTabs.Concern`) is started by its resume as well, and its first page is an app
+window's (`DeviceTabs.FirstPageArgument`), which Playwright closes in place of a tab of the
+session's. `SessionManager.OpenAsync` first asks whether the profile says to continue where the
+person left off (`DeviceTabs.AreKeptAsync`), and where it does not has Chromium write that in a run
+of its own without a window (`DeviceTabs.KeepAsync`), with the session's lock held. The tabs are
+then waited for by the same loop as Firefox's, `FirefoxRestore.ReopenAsync`.
+
 ### `browserai_page_tool`, and how a page tool's name is resolved
 
 | Concern | Implemented by |
@@ -1703,7 +1715,7 @@ close, each waiting for the close and never cutting it short.
 | Concern | Implemented by |
 |---|---|
 | The job object, and starting a child inside it | `src/BrowserAI.Core/Interop/{JobObject, JobLauncher, LaunchedProcess}.cs` *(moved 2026-10-03 from `src/BrowserAI/Interop/`, so the coordinator starts the session host with the same launcher the server starts its children with; Q366 b)* |
-| Low priority for BrowserAI and everything it starts -- **added 2026-12-26, [the maintainer's requirement of 2026-12-25](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)** | `src/BrowserAI.Core/Interop/ProcessPriority.cs`, whose `Lower` stands right behind the installer's hooks in `src/BrowserAI/Program.cs`'s `Main` and lowers the process in both, the disk since 2026-12-28 (*[his 246 b](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)*); `RelayEngine.GiveWayOnTheDisk` in `src/BrowserAI/Relay/RelayEngine.Client.cs`, which does the disk's half for a client's server behind its first answer to `tools/list`, or `RelayConstants.FirstListBound` after its start; `JobObject.CreateKillOnCloseAtLowPriority` for every job the product makes, which `src/BrowserAI/BannedSymbols.txt` holds; `JobObject.LowerTheDiskOf`, which `JobLauncher` calls right after a start in such a job, for the Low disk priority of a browser's Node, a download and the user-agent Chromium where the BrowserAI that starts them could not lower its own; and `ProcessPriority.AtNormal`, through which `ShellInterop.HandOver` in `src/BrowserAI.App/Interop/ShellInterop.cs` gives what only opens for the person Normal in both, and `VelopackUpdateClient` in `src/BrowserAI.Core/Updates/` the updater with the hooks it runs |
+| Low priority for BrowserAI and everything it starts -- **added 2026-12-26, [the maintainer's requirement of 2026-12-25](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)** | `src/BrowserAI.Core/Interop/ProcessPriority.cs`, whose `Lower` stands right behind the installer's hooks in `src/BrowserAI/Program.cs`'s `Main` and lowers every start but a client's server in both, the disk since 2026-12-28 (*[his two answers to 246](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)*); `RelayEngine.GiveWay` in `src/BrowserAI/Relay/RelayEngine.Client.cs`, which does the same for a client's server behind its first answer to `tools/list`, or `RelayConstants.FirstListBound` after its start; `JobObject.CreateKillOnCloseAtLowPriority` for every job the product makes, which `src/BrowserAI/BannedSymbols.txt` holds; `JobObject.LowerTheDiskOf`, which `JobLauncher` calls right after a start in such a job, for the Low disk priority of a browser's Node, a download and the user-agent Chromium where the BrowserAI that starts them could not lower its own; and `ProcessPriority.AtNormal`, through which `ShellInterop.HandOver` in `src/BrowserAI.App/Interop/ShellInterop.cs` gives what only opens for the person Normal in both, and `VelopackUpdateClient` in `src/BrowserAI.Core/Updates/` the updater with the hooks it runs |
 | The two custom transports | `src/BrowserAI/Protocol/{DirectStdioClientTransport, ChildProcessSession, DirectStdioServerTransport, JsonLines, JsonLinesTransport, VerbatimPayload, ChildLink, ChildEnvironment}.cs` |
 | stdout ownership | `src/BrowserAI/Protocol/StdioChannel.cs`, `src/BrowserAI/BannedSymbols.txt`; the input's thread and, since 2026-10-12 (78 b), the output's one `src/BrowserAI.Core/Runtime/DedicatedThread.cs` for the channel's life, whose bound is one flush's bytes |
 | A thread of its own for the calls Windows offers only synchronously -- **added 2026-10-12, the maintainer's 78 b, 80 b, 81 c and 82 b** | `src/BrowserAI.Core/Runtime/DedicatedThread.cs`; the process's one file-system thread, `src/BrowserAI.Core/Runtime/FileSystemThread.cs`, whose `Here` makes every listing, creation, deletion and rename the product makes and which `src/BrowserAI/BannedSymbols.txt` bans everywhere else, and whose `ReplaceFileAsync` moves a record into place and waits out a holder of the file it replaces with the rename window's budget (*added 2026-10-13 by addition, the maintainer's 157 a*; the background's record and the session index keep loops of their own); each session store's own, in `src/BrowserAI/Storage/SessionStore.cs`, whose `SessionStoreConnection` makes every statement; and the Codex state database's read, `CodexState.TitleOfAsync` |

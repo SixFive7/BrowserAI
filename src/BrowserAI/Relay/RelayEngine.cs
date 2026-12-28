@@ -63,10 +63,10 @@ namespace BrowserAI.Relay;
 /// and never in front of it.
 /// </para>
 /// <para>
-/// ⚠️ <i>Added 2026-12-28 by addition, the maintainer's 246 b:</i> the relay keeps the disk
-/// priority its client gave it until it has answered its first <c>tools/list</c>, or for
-/// <see cref="RelayConstants.FirstListBound"/> when none is asked for, and is at Low from
-/// then on (<see cref="GiveWayOnTheDisk"/>).
+/// ⚠️ <i>Added 2026-12-28 by addition, the maintainer's 246:</i> the relay keeps the processor
+/// and disk priority its client gave it until it has answered its first <c>tools/list</c>, or
+/// for <see cref="RelayConstants.FirstListBound"/> when none is asked for, and gives way in
+/// both from then on (<see cref="GiveWay"/>).
 /// </para>
 /// </remarks>
 internal sealed partial class RelayEngine
@@ -79,7 +79,7 @@ internal sealed partial class RelayEngine
     private readonly Func<string?, ClientReading> _readClient;
     private readonly RelayFacts _facts;
     private readonly IToolListRecord _toolListRecord;
-    private readonly Func<int> _lowerTheDisk;
+    private readonly Func<int> _giveWay;
     private readonly TimeProvider _clock;
     private readonly long _madeAtTimestamp;
     private readonly ILogger _logger;
@@ -117,9 +117,9 @@ internal sealed partial class RelayEngine
     /// Where the tool list this relay's client was last answered is kept, written when this
     /// relay answers <c>tools/list</c> (127 c, 2026-10-12).
     /// </param>
-    /// <param name="lowerTheDisk">
-    /// Puts this process at Low disk priority: production hands
-    /// <see cref="Interop.ProcessPriority.LowerTheDisk"/>. Zero says it is done, and anything
+    /// <param name="giveWay">
+    /// Puts this process at Below Normal processor and Low disk priority: production hands
+    /// <see cref="Interop.ProcessPriority.Lower"/>. Zero says it is done, and anything
     /// else is Windows' refusal, which the relay logs. Asked once in a relay's life.
     /// </param>
     /// <param name="clock">The clock every countdown runs on.</param>
@@ -133,7 +133,7 @@ internal sealed partial class RelayEngine
         Func<string?, ClientReading> readClient,
         RelayFacts facts,
         IToolListRecord toolListRecord,
-        Func<int> lowerTheDisk,
+        Func<int> giveWay,
         TimeProvider clock,
         ILogger logger)
     {
@@ -145,7 +145,7 @@ internal sealed partial class RelayEngine
         ArgumentNullException.ThrowIfNull(readClient);
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(toolListRecord);
-        ArgumentNullException.ThrowIfNull(lowerTheDisk);
+        ArgumentNullException.ThrowIfNull(giveWay);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -157,7 +157,7 @@ internal sealed partial class RelayEngine
         _readClient = readClient;
         _facts = facts;
         _toolListRecord = toolListRecord;
-        _lowerTheDisk = lowerTheDisk;
+        _giveWay = giveWay;
         _clock = clock;
         MadeAt = clock.GetUtcNow();
         _madeAtTimestamp = clock.GetTimestamp();
@@ -241,7 +241,7 @@ internal sealed partial class RelayEngine
         // first frame is, so a first call before a list rarely waits for the disk.
         _recordedList = ReadTheRecord();
 
-        // 246 b: the disk priority is kept for the first list, and for no longer than this.
+        // 246: what the client gave this process is kept for the first list, and for no longer than this.
         Arm(RelayTimer.FirstList, Now + RelayConstants.FirstListBound);
 
         StartReadingTheClient();

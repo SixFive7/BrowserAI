@@ -2108,7 +2108,7 @@ against committed copies:
 
 | Snapshot | Catches | Why it cannot be caught otherwise |
 |---|---|---|
-| `tools-list.json` | a tool added, removed, renamed, or its schema changed | - |
+| `tools-list.json` | a tool added, removed, renamed, or its schema changed; and since 2026-12-28, in its `devices`, a device of Playwright's added, removed or renamed, or one that became a phone or stopped being one | - |
 | `cli-help.txt` | a flag that vanished | **the `--output-mode` class** -- that flag was a no-op for its entire life and nothing noticed |
 | `config-schema.d.ts` | a renamed or removed config key | **the silent class.** `loadConfig` is a bare `JSON.parse` with no schema validation, so a renamed key is discarded without error |
 | `browsers.json` | a moved browser revision | changes what first-run provisioning downloads |

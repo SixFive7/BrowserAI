@@ -95,6 +95,10 @@ internal sealed class ConfigRoundTripTests
         // the zone's key, and that is the only one that may miss it.
         var elsewhere = RunOptions.Default with { TimeZone = BrowserConfiguration.HostTimeZone is "Asia/Tokyo" ? "Europe/London" : "Asia/Tokyo" };
 
+        // On a machine whose monitor is larger than the page, where the screen's keys are
+        // required as well since 2026-12-28 (253 a). Where they are not, WindowsLookTests says.
+        var look = new WindowsLook(new ViewportSize(3840, 2160), Dark: true);
+
         foreach (var (browser, run) in ProvisionedBrowsers.Families.SelectMany(family => new[] { (family, RunOptions.Default), (family, elsewhere) }))
         {
             var config = BrowserConfiguration.ForSession(
@@ -102,7 +106,8 @@ internal sealed class ConfigRoundTripTests
                 headed: false,
                 browser,
                 transcript: true,
-                run);
+                run,
+                look: look);
 
             var written = config.Opinions
                 .Select(opinion => opinion.Path)
@@ -111,7 +116,7 @@ internal sealed class ConfigRoundTripTests
             // This is the half that turns "delete one key from the generator"
             // red. The list is written down, not derived, because a
             // derived list shrinks in step with the deletion.
-            var dropped = BrowserConfiguration.RequiredSessionOpinions(browser, run.TimeZone)
+            var dropped = BrowserConfiguration.RequiredSessionOpinions(browser, run.TimeZone, look.Monitor)
                 .Where(path => !written.Contains(path))
                 .ToList();
 
@@ -172,8 +177,11 @@ internal sealed class ConfigRoundTripTests
         // both families). A Firefox launch keeps it, so the launch waits for that page and
         // not for a restored tab Firefox's error page holds without a load, and the key is
         // still written, empty.
+        //
+        // Since 2026-12-28 Chromium leaves out the switch that lets every page open windows as
+        // well, the maintainer's 253 a.
         await Assert.That(string.Join(",", chromium["browser"]!["launchOptions"]!["ignoreDefaultArgs"]!.AsArray().Select(node => (string?)node)))
-            .IsEqualTo(BrowserConfiguration.DefaultPageArgument);
+            .IsEqualTo($"{BrowserConfiguration.DefaultPageArgument},{BrowserConfiguration.PopupsAllowedSwitch}");
         await Assert.That(firefox["browser"]!["launchOptions"]!["ignoreDefaultArgs"]!.AsArray().Count).IsEqualTo(0);
 
         var preferences = firefox["browser"]!["launchOptions"]!["firefoxUserPrefs"]!;

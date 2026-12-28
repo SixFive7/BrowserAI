@@ -102,12 +102,12 @@ internal sealed class ModelSurfaceTests
         // `transcript`, `captureNetwork` and `idleMinutes` REQUIRED on both since
         // 2026-10-09, F2 d (previously the required lists were ["directory",
         // "purpose"] and ["directory", "why"]): every call states the four settings a
-        // person notices.
+        // person notices. `device` on both since 2026-12-28, 241 a.
         (SessionToolSurface.Init,
-            ["directory", "purpose", "headed", "browser", "transcript", "captureNetwork", "viewport", "locale", "timezone", "ignoreHTTPSErrors", "debug", "idleMinutes"],
+            ["directory", "purpose", "headed", "browser", "transcript", "captureNetwork", "viewport", "device", "locale", "timezone", "ignoreHTTPSErrors", "debug", "idleMinutes"],
             ["directory", "purpose", "headed", "transcript", "captureNetwork", "idleMinutes"]),
         (SessionToolSurface.Resume,
-            ["directory", "purpose", "why", "headed", "debug", "transcript", "captureNetwork", "viewport", "locale", "timezone", "ignoreHTTPSErrors", "idleMinutes"],
+            ["directory", "purpose", "why", "headed", "debug", "transcript", "captureNetwork", "viewport", "device", "locale", "timezone", "ignoreHTTPSErrors", "idleMinutes"],
             ["directory", "why", "headed", "transcript", "captureNetwork", "idleMinutes"]),
         // ⚠️ ADDED 2026-10-08, F1 a: the ninth authored tool.
         (SessionToolSurface.Close, ["session", "why"], ["session", "why"]),

@@ -72,6 +72,16 @@ internal static class ChildLaunch
     public const string SandboxFlag = "--sandbox";
 
     /// <summary>
+    /// The flag that names the device a session acts as, by Playwright's own name for it.
+    /// </summary>
+    /// <remarks>
+    /// Upstream refuses a name it does not have before it starts anything. A session's name is
+    /// checked against <see cref="DeviceCatalogue"/> before it gets here, so that refusal is
+    /// BrowserAI's, with names that are near.
+    /// </remarks>
+    public const string DeviceFlag = "--device";
+
+    /// <summary>
     /// The environment variable that points the child at the browsers BrowserAI
     /// provisioned and not at Playwright's own per-user cache.
     /// </summary>
@@ -186,6 +196,10 @@ internal static class ChildLaunch
 
                 // On the command line, never in the file above.
                 SandboxFlag,
+
+                // 241 a: nor has this one a key there. It becomes the context options of the
+                // device, which are laid over the file's own.
+                .. config.Device is { } device ? new[] { DeviceFlag, device } : [],
 
                 // --caps is deliberately absent and must stay absent: it
                 // REPLACES the config file's capability list instead of

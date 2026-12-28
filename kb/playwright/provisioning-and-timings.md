@@ -3406,3 +3406,66 @@ families in one sitting.** The two runs behind this section were six hours apart
 and the machine moved 15-20% between them on an unchanged binary, so a ratio
 assembled from two sittings measures the gap between them as much as the gap
 between the browsers.
+
+## A Chromium session that acts as a phone loses a tab at every restart, and how it keeps them -- measured 2026-12-28
+
+**Measured 2026-12-28** at Chrome for Testing 160.0.8195.19 (`chromium-1259`), Firefox 162.0
+(`firefox-1588`), `@playwright/mcp` 0.0.88 and `playwright-core` 1.67.0-alpha-2026-12-17, on Windows 11 Pro
+10.0.26300, hidden and with a window on a desktop nobody sees, with three tabs of a site on `127.0.0.1`.
+[Rig](../../docs/probes/2026-12-28-page-settings/README.md),
+[evidence](../../docs/evidence/2026-12-28-page-settings/README.md). It is the maintainer's 241 a, in
+[`DECISIONS.md`](../../DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28). `[FLOATS]`
+
+**The loss.** Playwright's `loadDefaultContext` opens a page of its own for a device whose `isMobile` is
+true and closes the first one the browser had, because that one existed before it could be told to be a
+phone's. After a restart the first one is a tab of the session's. Of three tabs a Pixel 7 had two after one
+restart and one after the next; an iPhone 15 had two after one and still two after the next. Which tab goes is not fixed.
+Playwright's blank page, put back in front of them, does not help: Chromium's switch that reopens a session
+puts the tabs where the blank page was asked for.
+
+**What keeps them**, as BrowserAI does it (`DeviceTabs`):
+
+1. **The first page is an app window's**, `--app=data:text/html,`. Chromium opens that window in place of the
+   session's, and Playwright closes its page. ⚠️ `--app=about:blank` is not taken as an app, and a tab is
+   lost as before.
+2. **The page Playwright then opens is the first in an ordinary window**, and there Chromium reopens the
+   session by itself when the profile says *Continue where you left off*, `session.restore_on_startup` 1.
+   Each tab waits until Playwright has made it the device's.
+3. **That setting is signed**, in `Default\Secure Preferences`, and a value written by anybody else is
+   dropped: a session whose file was written by hand came back empty, twice. So Chromium writes it itself,
+   in a run of its own without a window, through the call its settings page makes. The run took 3.0 to
+   13.9 s in the rig, once per profile, and opens none of the session's tabs. `--restore-last-session`,
+   which does the same for every other session, is read only at the start and does nothing here.
+
+**17 restarts through Playwright, 12 hidden and 5 with a window, lost no tab**, two of them after a crash of
+the browser and four in a session that had been an ordinary one: each came back with its history and with
+what its page had kept in `sessionStorage`. ⚠️ **One restart of Chromium alone lost a tab, and why was not
+found**: a session's first, in the first of three runs of a script without Playwright. The two later runs lost
+none in 42, 12 of them of a session without this way. After a person closes the last tab and opens a new one, a restart brings back that one and none of the
+old ones, with the setting and without it.
+
+**Firefox needs nothing**: Playwright closes no page there, and all three tabs came back in 8 of 8 restarts.
+
+**What a page reads of a device.**
+
+| | Chromium | Firefox |
+|---|---|---|
+| Pixel 7: screen, page, sharpness | 412x915, 412x839, 2.625 | 412x839, 412x839, 2.625 |
+| iPhone 15: screen, page, sharpness | 393x852, 393x659, 3 | 393x659, 393x659, 3 |
+| Touch | A coarse pointer, `ontouchstart`, `maxTouchPoints` 1 | A coarse pointer, `ontouchstart`, ⚠️ `maxTouchPoints` 0 |
+| User agent | The device's, with the version of this Chromium in a Pixel's | The device's |
+| Client hints | The device's: `?1` and `"Android"` or `"iOS"` | None, as a Firefox sends none |
+
+⚠️ **What gives it away.** `navigator.platform` stays `Win32` in Chromium. An iPhone sends no client hints and
+this one does, because it is Chromium: Playwright changes the name and not the browser. A Firefox that says it
+is a Pixel's Chrome is a Firefox in all else. ⚠️ **A reopened tab's first request in Chromium names the phone
+in its user agent and says `?0` and `"Windows"` in its client hints**, 49 of 49; every later request and the
+page's own script say the phone. A page without a viewport tag is laid out 980 px wide, as on a phone.
+
+**The 7 of the 207 devices whose `isMobile` is false**, the `Desktop` ones, take the way of an ordinary
+session and need nothing. The device's page is what a screenshot shows: a Pixel 7's arrives at 412x839.
+
+**Re-establish** with the rig's arms `chromium-hidden-pixel`, which shows the loss, and `-pixel-kept`,
+`-pixel-crash` and `-pixel-late`, which do not have it;
+`DeviceTests.ASessionResumedAsAPhoneComesBackWithEveryTab` reads the published server without a window, in
+both browsers, on every run.

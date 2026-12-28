@@ -3022,6 +3022,36 @@ after a second start 0.2 to 2.0 s later. A call was given up at 300.002 s, and w
 **Held calls** of 1, 30 and 90 s were waited for and delivered 12 of 12 in each client,
 none cancelled.
 
+### Codex's own setting for the first turn, and what it does -- measured 2026-12-28
+
+`[FLOATS]` Codex has a setting for the second it gives a server before a turn goes out,
+`mcp_optional_startup_grace_ms`, at the top level of `config.toml`. It arrived with 0.151.0: the tag
+before it has none. Tried at codex-cli 0.180.0-alpha.5.1 with a stand-in server and a scripted model
+([the runs](../../docs/evidence/2026-12-28-codex-first-turn/README.md)); three runs of each kind through
+`codex exec` and three through `codex app-server`, six of the second without the setting:
+
+| The server | Left out | `5000` | `0` |
+|---|---|---|---|
+| needs 3 s | its tool in the first request 1 of 9 | 6 of 6 | 6 of 6 |
+| needs 0.3 s | 6 of 6 | 6 of 6 | not run |
+| needs 8 s | not run | 0 of 6 | not run |
+| one that never answers beside a quick one | the first request goes out after the one second, 2.1 to 4.9 s after the start | after 5 s, 6.8 to 8.2 s after the start | after 61 s, when Codex gives the dead one up |
+
+- **It holds for Codex as a whole**, for every server at once: under `[mcp_servers.<name>]` it did
+  nothing, and the source reads it at the top level alone (`config_toml.rs:339`): two of four first requests
+  went out without the tool, one with a wait of 1.006 s in the log, and the other two after the server was
+  ready. `-c` on the command line and a trusted project's own file take it too, by one and three runs.
+- **So a server that is broken costs every conversation the whole of it**, and at `0` the 60 s a start has.
+- **A second conversation in the same process has the tools at once, from memory**, if the server had
+  answered in the first, 6 of 6; a new process asks again, 3 of 3.
+- **A turn that goes out without the tools gets them at its next request**, behind the first tool it calls,
+  3 of 3.
+
+**BrowserAI does not use it**, by the maintainer's answer to 246
+([decided](../../DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)):
+it changes every server a person has, and BrowserAI's own answers in time since it gives way only behind it.
+**Not measured**: the desktop app's own window and the terminal interface.
+
 ## What a stdio server can see of the client that started it -- measured 2026-10-08
 
 `[FLOATS]` on the clients' releases: Claude Code **2.1.294**, the installed CLI, and

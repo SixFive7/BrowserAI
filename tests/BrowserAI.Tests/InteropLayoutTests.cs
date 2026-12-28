@@ -124,6 +124,10 @@ internal sealed class InteropLayoutTests
         // what a session's job has used, its ended processes included.
         (nameof(ProcessUsage), "ProcessMemoryCountersEx2", 96),
         (nameof(JobObject), "JobObjectBasicAccountingInformation", 48),
+
+        // Added 2026-12-28 with the person's monitor (253 a): the DEVMODEW
+        // EnumDisplaySettingsW fills, of which the product declares three fields and the size.
+        (nameof(MainMonitor), "DevMode", 220),
     ];
 
     /// <summary>
@@ -188,7 +192,8 @@ internal sealed class InteropLayoutTests
         // SECURITY_ATTRIBUTES went with CreatePipe, the maintainer's decision 54.
         // Corrected 2026-10-12 to 16 (previously 14): the page's CPU and memory brought
         // PROCESS_MEMORY_COUNTERS_EX2 and JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.
-        await Assert.That(Structs.Length).IsEqualTo(16);
+        // Corrected 2026-12-28 to 17 (previously 16): the person's monitor brought DEVMODEW.
+        await Assert.That(Structs.Length).IsEqualTo(17);
 
         foreach (var (owner, nested, _) in Structs)
         {
@@ -300,6 +305,15 @@ internal sealed class InteropLayoutTests
         await Assert.That(SizeOfMetadata("Msg")).IsEqualTo(48);
         await Assert.That(SizeOfMetadata("ProcessMemoryCountersEx2")).IsEqualTo(96);
         await Assert.That(SizeOfMetadata("JobObjectBasicAccountingInformation")).IsEqualTo(48);
+        await Assert.That(SizeOfMetadata("DevMode")).IsEqualTo(220);
+
+        // DEVMODEW's own size, which Windows refuses the call without, and the two fields read
+        // from it. The metadata nests its first union, so the fields are found by name alone.
+        foreach (var (field, name) in ((string, string)[])[("Size", "dmSize"), ("Width", "dmPelsWidth"), ("Height", "dmPelsHeight")])
+        {
+            await Assert.That((name, (int)Marshal.OffsetOf(Nested(nameof(MainMonitor), "DevMode"), field)))
+                .IsEqualTo((name, (int)Marshal.OffsetOf<W.Graphics.Gdi.DEVMODEW>(name)));
+        }
 
         // The two fields the page reads from PROCESS_MEMORY_COUNTERS_EX2 are its last two, after
         // ten SIZE_Ts, so a field that slid would read the commit charge as the private working
@@ -499,6 +513,7 @@ internal sealed class InteropLayoutTests
         "Msg" => sizeof(W.UI.WindowsAndMessaging.MSG),
         "ProcessMemoryCountersEx2" => sizeof(W.System.ProcessStatus.PROCESS_MEMORY_COUNTERS_EX2),
         "JobObjectBasicAccountingInformation" => sizeof(W.System.JobObjects.JOBOBJECT_BASIC_ACCOUNTING_INFORMATION),
+        "DevMode" => sizeof(W.Graphics.Gdi.DEVMODEW),
         _ => throw new ArgumentOutOfRangeException(nameof(nested), nested, "Not one of the hand-written structs."),
     };
 }

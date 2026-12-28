@@ -2722,7 +2722,9 @@ tool is in the dump for the day somebody asks whether it could.
 ### What is not reached, grouped by what it would take
 
 - **A configuration key and nothing else**: `--device` (207 descriptors live in
-  `playwright.devices`), `--mobile`, `--user-agent`, `--test-id-attribute`,
+  `playwright.devices`; *corrected 2026-12-28 by addition: it is reached since that day, as the
+  setting `device`, and a key was not all it took, because [a restart lost a
+  tab](provisioning-and-timings.md#a-chromium-session-that-acts-as-a-phone-loses-a-tab-at-every-restart-and-how-it-keeps-them----measured-2026-12-28)*), `--mobile`, `--user-agent`, `--test-id-attribute`,
   `--image-responses`, `--snapshot-mode`, and the three timeouts
   `--timeout-action` (5,000 ms), `--timeout-navigation` (60,000 ms) and
   `--timeout-settle` (500 ms).

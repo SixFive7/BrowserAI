@@ -176,10 +176,11 @@ internal static partial class Program
     /// </para>
     /// <para>
     /// ⚠️ <b>Straight behind the hooks this process lowers itself, since 2026-12-26</b>
-    /// (<see cref="ProcessPriority.Lower"/>): a background, a client's relay, a person's start
-    /// and every other mode are at Below Normal processor priority whatever started this
-    /// process, and since 2026-12-28 at Low disk priority as well, a client's relay once it has
-    /// answered its first tool list (<see cref="IsAClientsServer"/>). <b>A hook keeps the
+    /// (<see cref="ProcessPriority.Lower"/>): a background, a person's start and every other
+    /// mode are at Below Normal processor priority whatever started this process, and since
+    /// 2026-12-28 at Low disk priority as well. <b>A client's relay lowers itself once it has
+    /// answered its first tool list</b>, since that day (<see cref="IsAClientsServer"/>;
+    /// <i>previously its processor priority here</i>). <b>A hook keeps the
     /// priorities the installer gave it</b>, an update's as well,
     /// whose updater the background starts at Normal, and so does the RegisterAI it starts: it
     /// lasts seconds, a person waits for it, and Velopack ends one that takes longer than its
@@ -202,8 +203,12 @@ internal static partial class Program
         var velopack = new List<(VelopackLogLevel Level, string Message, Exception? Failure)>();
         await VelopackStartup.RunAndServeLifecycleHooksAsync(args, (level, message, failure) => velopack.Add((level, message, failure))).ConfigureAwait(false);
 
-        // No hook gets here: its process ended in the call above.
-        ProcessPriority.Lower(theDiskToo: !IsAClientsServer(args));
+        // No hook gets here: its process ended in the call above. A client's relay lowers itself
+        // behind its first tool list.
+        if (!IsAClientsServer(args))
+        {
+            _ = ProcessPriority.Lower();
+        }
 
         App.Program.ClearTheInstallersOwnVariables();
 
@@ -235,10 +240,10 @@ internal static partial class Program
 
     /// <summary>Whether this start becomes a client's relay, once it is found to have a pipe to serve.</summary>
     /// <remarks>
-    /// <b>The one start whose disk priority is lowered later</b>, by the relay itself
-    /// (<see cref="Relay.RelayEngine"/>). It asks in the order <see cref="ServeAsync"/> does, where a
-    /// background and a sweep come first, so that no other start is left at the disk priority
-    /// it was given.
+    /// <b>The one start that is lowered later</b>, by the relay itself
+    /// (<see cref="Relay.RelayEngine"/>), the maintainer's second answer to 246. It asks in the
+    /// order <see cref="ServeAsync"/> does, where a background and a sweep come first, so that no
+    /// other start is left at the priorities it was given.
     /// </remarks>
     /// <param name="args">The command line.</param>
     /// <returns>Whether it does.</returns>

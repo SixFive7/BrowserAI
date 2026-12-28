@@ -31,17 +31,25 @@ namespace BrowserAI.Interop;
 /// review.")</i>: every part has Low, the maintainer's choice of that day, in his words
 /// verbatim: <i>"246 b - the risks is not there right? As it is already async not?"</i> What
 /// it does to a start whose program is not in memory yet was measured the same day
-/// ([kb](../../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)),
-/// and so a client's server has its disk priority lowered later than the rest, once it has
-/// answered its first tool list (<see cref="LowerTheDisk"/>).
+/// ([kb](../../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
+/// </para>
+/// <para>
+/// ⚠️ <b>A client's server lowers itself later than the rest, once it has answered its first
+/// tool list</b>, in both. The maintainer's second answer to the same question, 2026-12-28,
+/// verbatim <i>"246*"</i>, for the choice that read: <i>"Everything gives way, and the start
+/// stays fast on a full PC too: the small program gives way right after it has shown its
+/// tools; the rest does so from the start."</i> A client's first turn waits a second or two
+/// for the server's tools, and on a machine others keep busy a start that has given way
+/// already can take longer than that. Until then the server has the levels its client gave
+/// it, and it does no work but answering that client.
 /// </para>
 /// <para>
 /// ⚠️ <b>Three mechanisms, because no single one of them holds everything</b>, measured
 /// 2026-12-26 on Windows 10.0.26300
 /// ([kb](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26)).
-/// Every BrowserAI process but an installer's hook lowers itself before it does any
-/// work (<see cref="Lower"/>), a client's server in its class alone, so it holds whatever started it: a client at Normal,
-/// the Task Scheduler, the installer. What it starts inherits both, which is how the
+/// Every BrowserAI process but an installer's hook lowers itself (<see cref="Lower"/>), a
+/// client's server behind its first tool list and every other before it does any work, so
+/// it holds whatever started it: a client at Normal, the Task Scheduler, the installer. What it starts inherits both, which is how the
 /// background's RegisterAI gets them. A child tree goes into a job of the product's
 /// (<see cref="JobObject.CreateKillOnCloseAtLowPriority"/>), which holds the class of a member
 /// that raises itself, as Chromium's GPU process does, and whose child
@@ -108,68 +116,57 @@ internal static partial class ProcessPriority
     public static uint ClassForAJob => GetPriorityClass(GetCurrentProcess()) is IdlePriorityClass ? IdlePriorityClass : BelowNormalPriorityClass;
 
     /// <summary>
-    /// Puts this process at Below Normal processor priority and, unless it is a client's
-    /// server, at Low disk priority, each unless it is there or lower already.
-    /// </summary>
-    /// <remarks>
-    /// <b>It answers nothing and throws nothing.</b> An ordinary process may lower itself,
-    /// with no privilege, and a start that could not is a BrowserAI that works at the class
-    /// it was given. The first record a background, a relay or a sweep writes says which level
-    /// it has (<see cref="Report"/>).
-    /// </remarks>
-    /// <param name="theDiskToo">Whether the disk priority goes with it now, or later through <see cref="LowerTheDisk"/>.</param>
-    public static void Lower(bool theDiskToo)
-    {
-        var self = GetCurrentProcess();
-
-        lock (Gate)
-        {
-            if (GetPriorityClass(self) is not (BelowNormalPriorityClass or IdlePriorityClass))
-            {
-                _ = SetPriorityClass(self, BelowNormalPriorityClass);
-            }
-        }
-
-        if (theDiskToo)
-        {
-            _ = LowerTheDisk();
-        }
-    }
-
-    /// <summary>
-    /// Puts this process at Low disk priority, unless it is there or lower already: the second
-    /// step of a client's server, once it has answered its first tool list.
+    /// Puts this process at Below Normal processor priority and at Low disk priority, each
+    /// unless it is there or lower already.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Two steps for the server a client starts, since 2026-12-28.</b> A client's first turn
-    /// waits a second or two for the server's tools, and at Low the pages of a program that is
-    /// not in memory wait for every other program's reads: such starts took up to three seconds
-    /// ([kb](../../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
-    /// So until that answer the server reads at the priority its client gave it. The build's
-    /// choice under the maintainer's 246 b, for his review.
+    /// <b>It throws nothing.</b> An ordinary process may lower itself, with no privilege, and a
+    /// process that could not is a BrowserAI that works at the levels it was given. The first
+    /// record a background, a relay or a sweep writes says which levels it has
+    /// (<see cref="Report"/>), and a relay, which lowers itself after that, says so in a line of
+    /// its own.
     /// </para>
     /// <para>
     /// <b>In a hand-over it takes effect when that is over</b>: what is handed on starts at
-    /// Normal in both, and <see cref="AtNormal"/> puts Low back in place of what it had found.
+    /// Normal in both, and <see cref="AtNormal"/> puts these two back in place of what it had
+    /// found.
     /// </para>
     /// </remarks>
-    /// <returns>Zero when it is at Low or less, or will be once a hand-over is done, and otherwise the <c>NTSTATUS</c> of the refusal.</returns>
-    public static int LowerTheDisk()
+    /// <returns>
+    /// Zero when it is there or lower in both, or will be once a hand-over is done, and otherwise
+    /// what Windows refused with: the disk priority's <c>NTSTATUS</c>, or the error code of the class.
+    /// </returns>
+    public static int Lower()
     {
         lock (Gate)
         {
-            if (_handOffs is 0)
+            if (_handOffs is not 0)
             {
-                return LowerTheDiskOf(GetCurrentProcess());
+                if (_before.PriorityClass is not IdlePriorityClass)
+                {
+                    _before.PriorityClass = BelowNormalPriorityClass;
+                }
+
+                if (_before.Io > IoPriorityLow)
+                {
+                    _before.Io = IoPriorityLow;
+                }
+
+                return 0;
             }
 
-            if (_before.Io > IoPriorityLow)
+            var self = GetCurrentProcess();
+            var refused = 0;
+
+            if (GetPriorityClass(self) is not (BelowNormalPriorityClass or IdlePriorityClass) && !SetPriorityClass(self, BelowNormalPriorityClass))
             {
-                _before.Io = IoPriorityLow;
+                refused = Marshal.GetLastPInvokeError();
             }
 
-            return 0;
+            var status = LowerTheDiskOf(self);
+
+            return status is 0 ? refused : status;
         }
     }
 
@@ -226,9 +223,8 @@ internal static partial class ProcessPriority
     /// process at that moment. <i>Corrected 2026-12-28 (previously "This process's disk priority
     /// was never lowered, so there is nothing of it to put right.")</i>: it is Low like the rest
     /// of BrowserAI since that day, so it goes up and back with the class, which Windows lets an
-    /// ordinary process do. A client's server that has not lowered its disk priority yet gets back
-    /// what it had, and one that is told to in the middle of the call gets Low
-    /// (<see cref="LowerTheDisk"/>).
+    /// ordinary process do. A client's server that has not lowered itself yet gets back what it
+    /// had, and one that does so in the middle of the call gets that (<see cref="Lower"/>).
     /// </para>
     /// <para>
     /// <b>It is the whole process that goes up, for as long as the call takes</b>, because

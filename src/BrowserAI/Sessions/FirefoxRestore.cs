@@ -157,7 +157,25 @@ internal static class FirefoxRestore
     /// front.</i>
     /// </param>
     /// <returns>What the start found.</returns>
-    public static async Task<FirefoxStart> StartAsync(LiveSession live, TimeProvider clock, CancellationToken cancellationToken)
+    public static Task<FirefoxStart> StartAsync(LiveSession live, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(live);
+
+        return ReopenAsync(live, HoldsASession(live.Config.ProfileDirectory), readsErrorPages: true, clock, cancellationToken);
+    }
+
+    /// <summary>
+    /// The same start for a session whose browser puts a blank page before the tabs it reopens:
+    /// a Firefox, and since 2026-12-28 a Chromium that acts as a phone or a tablet
+    /// (<see cref="DeviceTabs"/>), whose blank page is the one Playwright opens for itself.
+    /// </summary>
+    /// <param name="live">The session, published and gated, whose child has started no browser yet.</param>
+    /// <param name="mayReopen">Whether the profile may hold tabs to reopen, so that they are waited for.</param>
+    /// <param name="readsErrorPages">Whether to ask which reopened tabs show Firefox's error page.</param>
+    /// <param name="clock">The session's clock, which the waits run on.</param>
+    /// <param name="cancellationToken">Ends the start, as in <see cref="StartAsync"/>.</param>
+    /// <returns>What the start found.</returns>
+    public static async Task<FirefoxStart> ReopenAsync(LiveSession live, bool mayReopen, bool readsErrorPages, TimeProvider clock, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(live);
         ArgumentNullException.ThrowIfNull(clock);
@@ -187,7 +205,7 @@ internal static class FirefoxRestore
 
         var tabs = first.Tabs;
 
-        if (!HoldsASession(live.Config.ProfileDirectory))
+        if (!mayReopen)
         {
             Say(live, clock.GetElapsedTime(began), tabs.Count, closed: false);
 
@@ -261,7 +279,7 @@ internal static class FirefoxRestore
         var outcome = closed || AReopenedTabIsUp(tabs) ? FirefoxStartOutcome.Reopened : FirefoxStartOutcome.NothingCameUp;
 
         // Which reopened tabs show Firefox's error page, read once for all of them.
-        var unreachable = outcome is FirefoxStartOutcome.Reopened && live.Closed is null && !live.CloseIsInFlight
+        var unreachable = readsErrorPages && outcome is FirefoxStartOutcome.Reopened && live.Closed is null && !live.CloseIsInFlight
             ? await ErrorPagesAsync(live, tabs, clock, cancellationToken).ConfigureAwait(false)
             : [];
 
@@ -330,6 +348,7 @@ internal static class FirefoxRestore
     /// its <c>NOTE: </c> prefix.
     /// </summary>
     /// <param name="start">What the start found.</param>
+    /// <param name="browser">The browser whose session restore it was, as a person names it.</param>
     /// <returns>The note.</returns>
     /// <remarks>
     /// <b>The maintainer's question of 2026-10-13, answered here:</b> <i>"inform the model
@@ -337,7 +356,7 @@ internal static class FirefoxRestore
     /// <c>browser_tabs</c> lists it, so a caller can match the two, and a tab on Firefox's error
     /// page says why it is not the page it had.
     /// </remarks>
-    public static string Note(FirefoxStart start)
+    public static string Note(FirefoxStart start, string browser = "Firefox")
     {
         ArgumentNullException.ThrowIfNull(start);
 
@@ -351,20 +370,20 @@ internal static class FirefoxRestore
                         // browser call starts it again."): the call that starts it acts on
                         // Playwright's blank page, and the reopened tabs come up beside it.
                         : "The next browser call starts it again and acts on the blank page it starts on. "
-                            + "A tab Firefox reopens appears in browser_tabs once it is up, with the blank page beside it.");
+                            + $"A tab {browser} reopens appears in browser_tabs once it is up, with the blank page beside it.");
 
             case FirefoxStartOutcome.NothingToReopen:
-                return "this resume started the browser. Firefox had no tabs of this session to reopen, so the browser shows one blank page.";
+                return $"this resume started the browser. {browser} had no tabs of this session to reopen, so the browser shows one blank page.";
 
             case FirefoxStartOutcome.NothingCameUp:
                 return $"this resume started the browser, and no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}, so the browser shows the blank page it starts on. "
-                    + "A tab Firefox reopens later appears in browser_tabs once it is up, with the blank page beside it.";
+                    + $"A tab {browser} reopens later appears in browser_tabs once it is up, with the blank page beside it.";
 
             default:
                 break;
         }
 
-        var text = new StringBuilder("this resume started the browser, and Firefox's session restore reopened ");
+        var text = new StringBuilder($"this resume started the browser, and {browser}'s session restore reopened ");
 
         if (start.ClosedTheBlankPage)
         {
@@ -664,7 +683,7 @@ internal static class FirefoxRestore
     /// <summary>The first line of an error that says something, without upstream's section heading.</summary>
     /// <param name="text">The error text.</param>
     /// <returns>One line.</returns>
-    private static string FirstLine(string text)
+    internal static string FirstLine(string text)
     {
         foreach (var line in text.Split('\n'))
         {
@@ -835,7 +854,7 @@ internal sealed record UpstreamTab(int Index, bool IsCurrent, string Title, stri
             : text;
 }
 
-/// <summary>Source-generated log messages for the start of a resumed Firefox session's browser.</summary>
+/// <summary>Source-generated log messages for the start of a session's browser by its resume.</summary>
 /// <remarks>Event ids start at 7301, after every range in use on 2026-10-13.</remarks>
 internal static partial class FirefoxRestoreLog
 {
@@ -848,7 +867,7 @@ internal static partial class FirefoxRestoreLog
     [LoggerMessage(
         EventId = 7301,
         Level = LogLevel.Information,
-        Message = "The resume of the Firefox session at {Session} started its browser in {Elapsed}: the child listed {Tabs} tab(s) last, and Playwright's blank page was closed: {Closed}.")]
+        Message = "The resume of the session at {Session} started its browser in {Elapsed}: the child listed {Tabs} tab(s) last, and Playwright's blank page was closed: {Closed}.")]
     public static partial void Started(ILogger logger, string session, TimeSpan elapsed, int tabs, bool closed);
 
     /// <summary>The resume's start of the session's browser failed.</summary>
@@ -858,7 +877,7 @@ internal static partial class FirefoxRestoreLog
     [LoggerMessage(
         EventId = 7302,
         Level = LogLevel.Warning,
-        Message = "The resume of the Firefox session at {Session} could not start its browser: {Failure}. The next browser call starts it again if the browser server is still there.")]
+        Message = "The resume of the session at {Session} could not start its browser: {Failure}. The next browser call starts it again if the browser server is still there.")]
     public static partial void DidNotStart(ILogger logger, string session, string failure);
 
     /// <summary>The read of which reopened tabs show Firefox's error page did not answer.</summary>
@@ -877,6 +896,6 @@ internal static partial class FirefoxRestoreLog
     [LoggerMessage(
         EventId = 7304,
         Level = LogLevel.Information,
-        Message = "The caller of browserai_resume on the Firefox session at {Session} stopped waiting while its browser was starting; the start goes on, and the session stays open.")]
+        Message = "The caller of browserai_resume on the session at {Session} stopped waiting while its browser was starting; the start goes on, and the session stays open.")]
     public static partial void CallerLeftTheStart(ILogger logger, string session);
 }

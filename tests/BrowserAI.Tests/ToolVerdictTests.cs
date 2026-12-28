@@ -439,6 +439,7 @@ internal sealed class ToolVerdictTests
         await Assert.That(noted.Select(row => row.Name).Order(StringComparer.Ordinal))
             .IsEquivalentTo((string[])
             [
+                "browser_emulate_media",
                 "browser_mouse_click_xy",
                 "browser_mouse_drag_xy",
                 "browser_mouse_move_xy",
@@ -447,6 +448,11 @@ internal sealed class ToolVerdictTests
                 "browser_tabs",
                 "browser_take_screenshot",
             ]);
+
+        // 253 a, 2026-12-28: what a session answers like a person's browser and an AI would not
+        // expect is told on the tool that changes it, or that gets round it.
+        await Assert.That(RepositoryVerdicts.Committed.Find("browser_emulate_media")!.Note!).Contains("the theme Windows has on this PC").And.Contains("colorScheme: \"light\"");
+        await Assert.That(RepositoryVerdicts.Committed.Find("browser_tabs")!.Note!).Contains("is stopped, and no answer says so").And.Contains("action: \"new\"");
 
         // The shape is the loader's to refuse, so a note on a denied row never
         // loads at all; this is the positive control that the field loads where
