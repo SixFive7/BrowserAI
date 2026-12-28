@@ -586,6 +586,35 @@ more* link to its detail; nothing else depends on it.
   second call finishes it, and `browserai_list` keeps showing the session until then. A chat whose
   `browserai_catch_up` meets the destroy is told that the session was removed. It could be told
   that the record is there and cannot be read.
+- 🐛 **`browserai_destroy` can delete a session on a disk that is full.**
+  It read the session's record and wrote itself into it first, and both need room, so the tool that
+  frees the room deleted nothing. A session that nobody has open and whose record can be read is now
+  deleted without writing to its folder. A destroy that is refused after it had closed the session
+  says so, and a record that cannot be read for want of room names the room.
+
+- 🐛 **`browserai_list` names a session whose record it cannot read, and says why.**
+  Such a session was left out, and a folder with no other session in it was answered with "No
+  BrowserAI sessions", while a profile with logins could be in it.
+
+- 🐛 **A window that a person closes is no longer put down to the agent closing its last tab.**
+  When the agent had closed one tab of several and the person then closed the window, the next call
+  was told that `browser_tabs` had closed the last tab. That is said now only when no tab was left.
+
+- 🐛 **A Firefox session whose resume the client gave up on is now started completely.**
+  Its browser came up all the same, but with an empty page in front, and closing that window did not
+  close the session. BrowserAI now finishes the start whether or not the client still waits.
+
+- 🐛 **A resume says so when the Firefox window is closed while the tabs are still coming back.**
+  It answered that the session was ready and that no tab had come up. It now says that the session
+  was closed again, why, and that another resume opens it.
+
+- 🐛 **`browserai_close` no longer says everything was kept when the browser server ended meanwhile.**
+  Nobody can say then whether the browser had finished writing, so the answer names what may be
+  lost, as it does for a browser that does not finish closing within a minute.
+
+- 🐛 **A resume and a change of purpose say which record could not be written, and why.**
+  On a full disk, for example, both were answered with "An error occurred." and nothing else.
+
 - 🐛 **"Windows on your screen" is no longer cut off on the home page.** In a window of about 1,280
   pixels the words ran out of their tile. They take a second line now.
 - 🐛 **Opening BrowserAI from the Start Menu no longer closes its browsers when it is only slow.**

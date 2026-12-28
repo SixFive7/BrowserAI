@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using BrowserAI.Logging;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using BrowserAI.Storage;
@@ -513,8 +514,8 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// <summary>1 once a forwarded call has left a browser up in this session.</summary>
     private int _browserSeenUp;
 
-    /// <summary>1 while the last forwarded call was a <c>browser_tabs</c> close.</summary>
-    private int _lastCallClosedATab;
+    /// <summary>1 while the last forwarded call was a <c>browser_tabs</c> close whose answer listed no open tab.</summary>
+    private int _lastCallLeftNoTab;
 
     /// <summary>
     /// Every forwarded call running now that started with this session's browser watched
@@ -1257,15 +1258,15 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         // What decides the answer is how the wait ended and not whether the close has
         // ended by the time this reads it: a resume waiting behind the same close can
-        // end the child the moment the cap runs out, and the close then faults, which
-        // would read as answered.
-        var answeredInTime = LetTheAgentsCloseGoAtTheCapAsync(asked, finished);
+        // end the child the moment the cap runs out, and the close then ends without an
+        // answer, which would read as a browser server that ended on its own.
+        var letGo = LetTheAgentsCloseGoAtTheCapAsync(asked, finished);
 
-        bool answered;
+        AgentClose ended;
 
         try
         {
-            answered = await answeredInTime.WaitAsync(cancellationToken).ConfigureAwait(false);
+            ended = await letGo.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1278,7 +1279,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         await Child.DisposeAsync().ConfigureAwait(false);
 
-        return answered ? AgentClose.Closed : AgentClose.CapRanOut;
+        return ended;
     }
 
     /// <summary>Ends the child once every close in flight is over, for a caller that did not wait.</summary>
@@ -1410,24 +1411,33 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// </remarks>
     /// <param name="close">The agent's close, as sent.</param>
     /// <param name="finished">Completed once the close is answered or the cap has run out.</param>
-    /// <returns>Whether the browser answered within the cap; a close that failed did not.</returns>
-    private async Task<bool> LetTheAgentsCloseGoAtTheCapAsync(Task close, TaskCompletionSource finished)
+    /// <returns>
+    /// How the close ended: answered within the cap, not answered within it, or left without
+    /// an answer by a browser server that ended. <b>The browser server's end is read off the
+    /// answer since 2026-12-28</b>, because <see cref="ChildConnection.AskAsync"/> hands a
+    /// dead child back as an answer and never as an exception. <i>Previously nothing read it,
+    /// so a close the browser server died under counted as answered.</i> An answer that is an
+    /// error still counts as answered: upstream marks one for page errors from before a close
+    /// that went well.
+    /// </returns>
+    private async Task<AgentClose> LetTheAgentsCloseGoAtTheCapAsync(Task<ChildAnswer> close, TaskCompletionSource finished)
     {
         try
         {
-            await close.WaitAsync(SessionTimes.BrowserCloseCap, _clock).ConfigureAwait(false);
-            return true;
+            var answer = await close.WaitAsync(SessionTimes.BrowserCloseCap, _clock).ConfigureAwait(false);
+
+            return answer.TransportFailure is null ? AgentClose.Closed : AgentClose.ServerEnded;
         }
         catch (TimeoutException)
         {
             IdleLog.CallersCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap);
-            return false;
+            return AgentClose.CapRanOut;
         }
 #pragma warning disable CA1031 // A close that failed did not finish cleanly, which is what the answer says; this only marks it over.
         catch (Exception)
 #pragma warning restore CA1031
         {
-            return false;
+            return AgentClose.ServerEnded;
         }
         finally
         {
@@ -1546,18 +1556,40 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     public bool BrowserWasSeenUp => Volatile.Read(ref _browserSeenUp) is 1;
 
     /// <summary>
-    /// Notes what a forwarded call is about to do, for the one thing the browser ending
-    /// afterwards depends on: whether it closed a tab.
+    /// Notes that a forwarded call is about to go out, so what an earlier tab close left
+    /// no longer says how a browser that ends from here on ended.
+    /// </summary>
+    public void NoteTheCall() => Volatile.Write(ref _lastCallLeftNoTab, 0);
+
+    /// <summary>
+    /// Notes what a <c>browser_tabs</c> close that was answered left behind, for the one
+    /// thing the browser ending afterwards depends on: whether it closed the last tab.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>Firefox ends when its last tab is closed</b> (measured 2026-10-04 at
     /// <c>firefox-1553</c>, exit code 0, 2 of 2), which is the agent's own doing and
-    /// not a person's, so the reason says so.
+    /// not a person's, so the reason says so. While the close still runs,
+    /// <see cref="_tabClosesRunning"/> says the same, because Firefox can end before its
+    /// browser server has answered.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>The answer decides, since 2026-12-28</b>: upstream answers a tab close with the
+    /// tabs that are left. <i>Previously every tab close counted until the next call,
+    /// however many tabs it left and however long ago it was, so a person closing the window
+    /// later was recorded as the agent having closed the last tab.</i>
+    /// </para>
     /// </remarks>
     /// <param name="tool">The tool, as the caller named it.</param>
     /// <param name="arguments">The caller's arguments.</param>
-    public void NoteTheCall(string tool, JsonObject? arguments) =>
-        Volatile.Write(ref _lastCallClosedATab, ClosesATab(tool, arguments) ? 1 : 0);
+    /// <param name="result">The result of a call that succeeded.</param>
+    public void NoteWhatATabCloseLeft(string tool, JsonObject? arguments, JsonNode? result)
+    {
+        if (ClosesATab(tool, arguments) && result is JsonObject answered && UpstreamTab.ParseList(WireJson.TextOf(answered)).Count is 0)
+        {
+            Volatile.Write(ref _lastCallLeftNoTab, 1);
+        }
+    }
 
     /// <summary>Whether a call is a <c>browser_tabs</c> close.</summary>
     /// <param name="tool">The tool, as the caller named it.</param>
@@ -1645,7 +1677,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         }
 
         var cause = exitCode is { } code && code is not 0 ? SessionCloseCause.BrowserCrashed
-            : Volatile.Read(ref _lastCallClosedATab) is 1 ? SessionCloseCause.LastTabClosed
+            : Volatile.Read(ref _lastCallLeftNoTab) is 1 || Volatile.Read(ref _tabClosesRunning) is not 0 ? SessionCloseCause.LastTabClosed
             : Settings.Headed ? SessionCloseCause.WindowClosed
             : SessionCloseCause.BrowserEnded;
 
@@ -2145,6 +2177,9 @@ internal enum AgentClose
 
     /// <summary>The browser did not answer within the cap, and the child was ended through its stdin.</summary>
     CapRanOut,
+
+    /// <summary>The browser server ended before it had answered the close, so nobody said the browser had finished closing.</summary>
+    ServerEnded,
 
     /// <summary>Another close got there first, and this one did nothing.</summary>
     AlreadyClosed,

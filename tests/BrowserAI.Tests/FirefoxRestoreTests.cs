@@ -489,6 +489,125 @@ internal sealed class FirefoxRestoreTests
     }
 
     /// <summary>
+    /// A caller that stops waiting for a resume while Firefox is starting does not stop the
+    /// start: the child is told nothing, the blank page goes, and the browser is watched, so a
+    /// window a person closes later still closes the session.
+    /// </summary>
+    /// <remarks>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: the start ran on the caller's own
+    /// token, so a cancelled resume left a browser nobody watched with the blank page in front.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AResumeItsCallerStopsWaitingForStillFinishesTheStart()
+    {
+        const string CallerLeft = "stopped waiting while its browser was starting";
+
+        var tabs = new FakeFirefoxTabs([Reopened]);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(held.Task), tabs.DocumentRead());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-caller-left", holdsASession: true);
+        var children = sessions.SessionChildren.Count;
+
+        var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+
+        await WaitUntilAsync(
+            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.TabsTool),
+            "the resume never asked its new child for the tabs");
+
+        var child = sessions.SessionChildren[^1];
+
+        await rig.Client.NotifyAsync("notifications/cancelled", new JsonObject
+        {
+            ["requestId"] = resumeId,
+            ["reason"] = "the suite's caller stopped waiting",
+        });
+
+        await WaitUntilAsync(
+            () => rig.Logs.Logged(CallerLeft) || child.MethodsReceived.Contains("notifications/cancelled"),
+            "the caller's cancellation of its resume changed nothing anybody could see");
+
+        await Assert.That(child.MethodsReceived).DoesNotContain("notifications/cancelled")
+            .Because("the caller's cancellation reached the child, and with it the start of the browser");
+
+        held.SetResult();
+
+        await WaitUntilAsync(() => tabs.Actions.Contains("close 0"), "the start never closed the blank page once its caller had gone");
+
+        // And the browser is watched: its end closes the session and ends the child.
+        child.CloseTheWindow();
+
+        await WaitUntilAsync(() => child.HasStopped, "nobody watched the browser the start left, so its end closed nothing");
+    }
+
+    /// <summary>
+    /// A session whose browser ends while its resume is still waiting for the tabs is answered
+    /// as closed, with the reason, and never as a session that is ready.
+    /// </summary>
+    /// <remarks>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: the start stopped looking, and the
+    /// answer said that no tab had come up and that the session was ready.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionThatClosesWhileItsResumeStartsTheBrowserIsAnsweredAsClosed()
+    {
+        var clock = new ManualClock();
+        var tabs = new FakeFirefoxTabs([Reopened], listsBeforeTheRestore: int.MaxValue);
+
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(), tabs.DocumentRead(), clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-closed-meanwhile", holdsASession: true);
+        var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+        var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
+
+        // A second list says that the first was answered, so the browser is watched by now.
+        // The clock moves only while the start waits between two lists, so a run that gets
+        // little of the processor does not run the whole wait down here.
+        await WaitUntilAsync(
+            () =>
+            {
+                if (tabs.Actions.Count > 1)
+                {
+                    return true;
+                }
+
+                if (tabs.Actions.Count is 1 && clock.UntilTheNewestTimerFires() is { } left && left <= SessionTimes.FirefoxRestorePoll)
+                {
+                    clock.Advance(left);
+                }
+
+                return false;
+            },
+            "the resume never listed the tabs a second time");
+
+        await Assert.That(resumed.IsCompleted).IsFalse();
+
+        sessions.SessionChildren[^1].CloseTheWindow();
+
+        await WaitUntilAsync(
+            () =>
+            {
+                clock.Advance(SessionTimes.FirefoxRestorePoll);
+                return resumed.IsCompleted;
+            },
+            "the resume never answered after its browser had ended");
+
+        var answer = (await resumed).Result;
+        var text = TextOf(answer);
+        var path = SessionPath.For(directory).FullPath;
+
+        await Assert.That((bool?)answer?["isError"]).IsTrue().Because(text);
+        await Assert.That(text).StartsWith($"The session at '{path}' was opened, and it was closed again while this resume was still starting its browser, so no browser is open in it. This session's browser exited on its own at ");
+        await Assert.That(text).Contains($"Call {SessionToolSurface.Resume} with directory='{path}' again to open it.");
+        await Assert.That(text).DoesNotContain("had come up after");
+    }
+
+    /// <summary>
     /// A resumed Firefox session whose blank page is not the first tab the child lists:
     /// nothing is closed, and the answer says so without counting the tabs Firefox reopened.
     /// </summary>

@@ -244,6 +244,78 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
+    /// A browser server that ends during the agent's close leaves nobody to say that the
+    /// browser finished, so the answer says what may be lost and never that all was kept; and
+    /// so does the note of a resume that closed the browser for other settings.
+    /// </summary>
+    /// <remarks>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: a child that dies under a call is
+    /// handed back as an answer and not as an exception, and nothing read it, so the close
+    /// counted as answered.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABrowserServerThatEndsDuringACloseIsNotAnsweredAsACleanClose()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult };
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour { DieWithoutAnswering = true };
+            },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "server-ended-in-the-close");
+        var switched = Path.Combine(sessions.Root, "server-ended-in-the-switch");
+
+        foreach (var opened in new[] { directory, switched })
+        {
+            _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+            {
+                ["directory"] = opened,
+                ["purpose"] = "the session whose browser server ends while it closes",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            });
+
+            _ = await NavigateAsync(rig, opened, "the call that starts the browser");
+        }
+
+        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite closing a browser whose server ends meanwhile",
+        });
+
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheServerEnded);
+
+        // The switch: held back once, and sent again it closes the browser itself.
+        JsonObject withAWindow() => new()
+        {
+            ["directory"] = switched,
+            ["why"] = "the suite asking for a window",
+            ["headed"] = true,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 60,
+        };
+
+        var held = await CallAsync(rig, SessionToolSurface.Resume, withAWindow());
+
+        await Assert.That((bool?)held["isError"]).IsTrue().Because(TextOf(held));
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, withAWindow());
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).Contains(SessionManager.SwitchedWhenTheServerEnded);
+    }
+
+    /// <summary>
     /// <c>browserai_close</c> with no browser up closes the session all the same,
     /// without starting a browser in order to close it.
     /// </summary>

@@ -79,6 +79,12 @@ internal sealed class DirectoryDenial : IDisposable
             return;
         }
 
+        // A directory the test had deleted took its denial with it.
+        if (!Directory.Exists(_directory.FullName))
+        {
+            return;
+        }
+
         var security = _directory.GetAccessControl();
 
         _ = security.RemoveAccessRule(_rule);

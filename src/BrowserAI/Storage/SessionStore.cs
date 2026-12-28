@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using BrowserAI.Clients;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 
@@ -246,6 +247,55 @@ internal sealed class SessionStore : IAsyncDisposable
     public static Task<SessionStore> OpenForReadingAsync(string path) => OpenAsync(path, StoreAccess.Read, first: null);
 
     /// <summary>
+    /// Opens a session's store for reading where nothing may be created beside it: a full
+    /// volume, or a directory that takes no new file.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28 for the destroy that frees a full volume.</b> The ordinary open for
+    /// reading is tried first, and it is the one that sees a write-ahead log. It needs a
+    /// <c>-shm</c> of 32 KB beside the store, so a full volume refuses it. The second open is
+    /// SQLite's <c>immutable=1</c>, as <c>CodexState</c> opens Codex's database: it takes no
+    /// lock and opens no other file.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>Never with a write-ahead log that holds anything.</b> That open does not read the
+    /// log, so it would answer from the last checkpoint and say nothing of what is missing. An
+    /// empty log is no log: a refused open for reading leaves one behind.
+    /// </para>
+    /// <para>
+    /// <b>Only the session's holder may call this</b>, because <c>immutable</c> is a promise to
+    /// SQLite that nobody writes the file meanwhile. A look's row
+    /// (<see cref="RecordLookAsync"/>) is the one write that asks no holder; one that lands
+    /// during the read costs a refused read or one row unseen.
+    /// </para>
+    /// </remarks>
+    /// <param name="path">The store file.</param>
+    /// <returns>The store, its thread started.</returns>
+    /// <exception cref="SqliteException">SQLite refused, or the schema is not this build's.</exception>
+    public static async Task<SessionStore> OpenAsItStandsAsync(string path)
+    {
+        try
+        {
+            return await OpenForReadingAsync(path).ConfigureAwait(false);
+        }
+        catch (SqliteException) when (HasAnEmptyLog(path))
+        {
+            return await OpenAsync(path, StoreAccess.Immutable, first: null).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Whether a store has nothing waiting in a write-ahead log, so that its file is the whole of it.</summary>
+    /// <param name="path">The store file.</param>
+    /// <returns><see langword="true"/> when the log is absent or empty.</returns>
+    private static bool HasAnEmptyLog(string path)
+    {
+        var log = new FileInfo(path + "-wal");
+
+        return !log.Exists || log.Length is 0;
+    }
+
+    /// <summary>
     /// Adds the row of one look to a session's log: opens the store, writes the one row and
     /// closes it again, whoever holds the session and also when nobody does.
     /// </summary>
@@ -385,6 +435,9 @@ internal enum StoreAccess
 
     /// <summary>To add one row to a store that is there, by whoever looked into it.</summary>
     OneRow,
+
+    /// <summary>To read it without a lock and without another file, when it has no write-ahead log.</summary>
+    Immutable,
 }
 
 /// <summary>
@@ -435,6 +488,7 @@ internal sealed class SessionStoreConnection
         {
             StoreAccess.Write => OpenForWriting(path, thread),
             StoreAccess.OneRow => OpenAsItIs(SqliteDatabase.OpenExistingForWriting(path), SessionTimes.LookRecordPatience, writable: true, thread),
+            StoreAccess.Immutable => OpenAsItIs(SqliteDatabase.Open(CodexState.Immutable(path), Sqlite.OpenReadOnly | Sqlite.OpenUri), SessionStore.BusyTimeout, writable: false, thread),
             _ => OpenAsItIs(SqliteDatabase.OpenForReading(path), SessionStore.BusyTimeout, writable: false, thread),
         };
     }
@@ -488,8 +542,9 @@ internal sealed class SessionStoreConnection
     }
 
     /// <summary>
-    /// The two opens that take a store as it is, <see cref="SessionStore.OpenForReadingAsync"/>'s
-    /// and <see cref="SessionStore.RecordLookAsync"/>'s, as those describe them.
+    /// The three opens that take a store as it is, <see cref="SessionStore.OpenForReadingAsync"/>'s,
+    /// <see cref="SessionStore.RecordLookAsync"/>'s and <see cref="SessionStore.OpenAsItStandsAsync"/>'s,
+    /// as those describe them.
     /// </summary>
     /// <param name="database">The database, just opened, which this closes when it cannot be used.</param>
     /// <param name="patience">How long a statement waits for another connection's lock.</param>

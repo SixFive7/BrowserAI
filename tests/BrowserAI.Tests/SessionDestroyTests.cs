@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -461,6 +463,118 @@ internal sealed class SessionDestroyTests
         // constant.
         await Assert.That(SessionManager.Listing(Items(cap + 5))).EndsWith(SessionManager.TruncationNote(cap + 5));
         await Assert.That(SessionManager.TruncationNote(cap + 5)).Contains("5 more are not named here");
+    }
+
+    /// <summary>
+    /// A closed session in a folder where nothing can be created is destroyed all the same:
+    /// neither SQLite's file beside the record nor a new guard is needed to delete it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: destroy read the record, for which
+    /// SQLite makes a file of 32 KB beside it, and then wrote itself into the guard and the
+    /// record as the new holder. On a full volume both are refused, so the tool that frees the
+    /// room deleted nothing.
+    /// </para>
+    /// <para>
+    /// <b>The denial stands in for the full volume</b>, because the suite cannot fill one: both
+    /// refuse the two files the old path had to make. What it cannot show is the full volume's
+    /// own code, SQLite's I/O error, which the first read answers without waiting.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionInAFolderThatTakesNoNewFileIsStillDestroyed()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var location = SessionPath.For(Path.Combine(sessions.Root, "no-room-for-a-file"));
+
+        SessionFolders.Create(location);
+
+        var planted = await SessionLock.TryAcquireAsync(
+            location,
+            new SessionLockRequest { Browser = "chromium", Purpose = "the session that fills its volume" },
+            NullLogger.Instance);
+
+        await planted.Acquired!.DisposeAsync();
+
+        var filling = Path.Combine(location.FullPath, SessionLayout.OutputFolderName, "a-download-that-fills-the-volume.bin");
+
+        await File.WriteAllTextAsync(filling, "what the caller wants the room of");
+
+        // Closed cleanly, so the record is one file and reading it has to make another.
+        await Assert.That(File.Exists(location.DataFile + "-shm")).IsFalse();
+
+        using (DirectoryDenial.Apply(location.FullPath, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None))
+        {
+            var destroyed = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
+            {
+                ["why"] = "the suite making room on a full volume",
+                ["directory"] = location.FullPath,
+            });
+
+            var answer = TextOf(destroyed);
+
+            await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(answer);
+            await Assert.That(answer).Contains("Its purpose was: the session that fills its volume");
+            await Assert.That(Directory.Exists(location.FullPath)).IsFalse();
+        }
+    }
+
+    /// <summary>
+    /// A destroy that is refused after it had closed the session says that it had, and that
+    /// nothing was deleted.
+    /// </summary>
+    /// <remarks>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: the session and its browser are
+    /// closed before the folder is judged, and no refusal after it said so. The refusal here is
+    /// a record of a later build's, written while the session is open.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ADestroyRefusedAfterItClosedTheSessionSaysThatItHad()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var location = SessionPath.For(Path.Combine(sessions.Root, "refused-after-its-teardown"));
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = location.FullPath,
+            ["purpose"] = "the session a refused destroy has closed",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        using (var later = SqliteDatabase.OpenForWriting(location.DataFile))
+        {
+            later.SetBusyTimeout(TestDefaults.InProcessHang);
+            later.Execute("PRAGMA user_version = 9999;");
+        }
+
+        var destroying = new JsonObject
+        {
+            ["why"] = "the suite destroying a session whose record it cannot read",
+            ["directory"] = location.FullPath,
+        };
+
+        var refused = await CallAsync(rig, SessionToolSurface.Destroy, (JsonObject)destroying.DeepClone());
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That(TextOf(refused)).Contains("9999");
+        await Assert.That(TextOf(refused)).EndsWith(SessionManager.ClosedBeforeTheRefusal);
+        await Assert.That(File.Exists(location.DataFile)).IsTrue();
+
+        // The control: sent again, there is nothing open to close, and it says nothing of it.
+        var again = await CallAsync(rig, SessionToolSurface.Destroy, destroying);
+
+        await Assert.That((bool?)again["isError"]).IsTrue();
+        await Assert.That(TextOf(again)).DoesNotContain(SessionManager.ClosedBeforeTheRefusal);
     }
 
     /// <summary>

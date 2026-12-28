@@ -553,6 +553,165 @@ internal sealed class SessionLockTests
         }
     }
 
+    /// <summary>
+    /// The take that writes nothing, which only a destroy uses, hands over a session nobody
+    /// holds and whose record it has read whole, and nothing else: not one that is held, not
+    /// one inside another BrowserAI's create-or-take, not one whose guard or record cannot be
+    /// read, and not one with calls still waiting in a log it cannot open.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28 with <see cref="SessionLock.TryTakeWithoutWritingAsync"/>.</b> What
+    /// it hands over is deleted, so each arm is a folder that must not be.
+    /// </para>
+    /// <para>
+    /// <b>The last arm is the one the second open could get wrong</b>: a store opened
+    /// <c>immutable</c> does not see its write-ahead log, so it would read an older record and
+    /// say nothing.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheTakeThatWritesNothingHandsOverOnlyAFreeSessionItHasReadWhole()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("session-take-unwritten");
+
+        // Free: taken, held against everybody, and both files as they were.
+        var free = await ClosedSessionAsync(scratch, "free");
+        var guardBefore = await File.ReadAllTextAsync(free.LockFile);
+        var recordBefore = await File.ReadAllBytesAsync(free.DataFile);
+
+        var taken = await SessionLock.TryTakeWithoutWritingAsync(free, NullLogger.Instance);
+
+        try
+        {
+            await Assert.That(taken.Taken).IsTrue().Because(taken.Message);
+            await Assert.That(taken.Acquired!.Record.Purpose).IsEqualTo("free");
+
+            // Held: an ordinary holder's session, here this one's own, is refused to it.
+            var second = await SessionLock.TryTakeWithoutWritingAsync(free, NullLogger.Instance);
+
+            await second.Acquired.DisposeIfTakenAsync();
+            await Assert.That(second.Outcome).IsEqualTo(SessionLockOutcome.Held);
+        }
+        finally
+        {
+            await taken.Acquired.DisposeIfTakenAsync();
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(free.LockFile)).IsEqualTo(guardBefore);
+        await Assert.That((await File.ReadAllBytesAsync(free.DataFile)).AsSpan().SequenceEqual(recordBefore)).IsTrue();
+
+        var driven = await SessionLock.TryAcquireAsync(free, Request("driven by another"), NullLogger.Instance);
+
+        try
+        {
+            var refused = await SessionLock.TryTakeWithoutWritingAsync(free, NullLogger.Instance);
+
+            await refused.Acquired.DisposeIfTakenAsync();
+            await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Held);
+        }
+        finally
+        {
+            await driven.Acquired.DisposeIfTakenAsync();
+        }
+
+        // Being opened by another BrowserAI: that one is inside the gate, and the take waits.
+        using (var gate = MachineMutex.Create(free.MutexName))
+        {
+            var inside = await gate.HoldAsync(LockScopes.PerDirectoryGate);
+            Task<SessionLockResult> call;
+            bool waited;
+
+            try
+            {
+                call = SessionLock.TryTakeWithoutWritingAsync(free, NullLogger.Instance);
+                waited = await FirstOfAsync(call) != call;
+            }
+            finally
+            {
+                await inside.DisposeAsync();
+            }
+
+            await (await call.WaitAsync(TestDefaults.InProcessHang)).Acquired.DisposeIfTakenAsync();
+            await Assert.That(waited).IsTrue().Because("the take answered while another BrowserAI was inside create-or-take on the directory");
+        }
+
+        // No guard, a guard BrowserAI did not write, and a record that is no database.
+        var unguarded = await ClosedSessionAsync(scratch, "unguarded");
+        File.Delete(unguarded.LockFile);
+
+        var strange = await ClosedSessionAsync(scratch, "strange-guard");
+        await File.WriteAllTextAsync(strange.LockFile, """{"somebody": "else's file"}""");
+
+        var damaged = await ClosedSessionAsync(scratch, "damaged-record");
+        await File.WriteAllTextAsync(damaged.DataFile, "these bytes are no database");
+
+        foreach (var location in new[] { unguarded, strange, damaged })
+        {
+            var refused = await SessionLock.TryTakeWithoutWritingAsync(location, NullLogger.Instance);
+
+            await refused.Acquired.DisposeIfTakenAsync();
+            await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Unreadable).Because(location.FullPath);
+        }
+
+        // A log a killed holder left, in a folder where it cannot be opened: the store file
+        // alone reads well and is not the whole record.
+        var killed = await ClosedSessionAsync(scratch, "killed");
+        var (_, left) = NewSession(scratch, "left-by-a-killed-holder");
+        var living = await SessionLock.TryAcquireAsync(killed, Request("a purpose that is still only in the log"), NullLogger.Instance);
+
+        try
+        {
+            foreach (var (from, to) in new[] { (killed.LockFile, left.LockFile), (killed.DataFile, left.DataFile), (killed.DataFile + "-wal", left.DataFile + "-wal") })
+            {
+                await using var source = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 65_536, FileOptions.Asynchronous);
+                await using var destination = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65_536, FileOptions.Asynchronous);
+
+                await source.CopyToAsync(destination);
+            }
+        }
+        finally
+        {
+            await living.Acquired.DisposeIfTakenAsync();
+        }
+
+        await Assert.That(new FileInfo(left.DataFile + "-wal").Length).IsGreaterThan(0);
+
+        using (DirectoryDenial.Apply(left.FullPath, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None))
+        {
+            var refused = await SessionLock.TryTakeWithoutWritingAsync(left, NullLogger.Instance);
+
+            await refused.Acquired.DisposeIfTakenAsync();
+            await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Unreadable);
+
+            // And the ordinary read of it names what a full volume lacks.
+            var unread = await Assert.ThrowsAsync<SessionRecordException>(() => SessionLock.ReadRecordAsync(left, TimeSpan.Zero));
+
+            await Assert.That(unread!.Message).Contains("check that the volume has space and that this account may create files in the directory");
+        }
+
+        // The control: with room for the index, the log is read and the session handed over.
+        var recovered = await SessionLock.TryTakeWithoutWritingAsync(left, NullLogger.Instance);
+
+        await recovered.Acquired.DisposeIfTakenAsync();
+        await Assert.That(recovered.Holder?.Purpose).IsEqualTo("a purpose that is still only in the log");
+    }
+
+    /// <summary>A session that was opened and closed, its purpose its own name.</summary>
+    /// <param name="scratch">Where.</param>
+    /// <param name="name">The folder's name.</param>
+    /// <returns>The session.</returns>
+    private static async Task<SessionPath> ClosedSessionAsync(ScratchDirectory scratch, string name)
+    {
+        var (_, path) = NewSession(scratch, name);
+        var opened = await SessionLock.TryAcquireAsync(path, Request(name), NullLogger.Instance);
+
+        await opened.Acquired!.DisposeAsync();
+
+        return path;
+    }
+
     [Test]
     public async Task AKilledHolderIsReclaimedAndTheReasonNamesThePidAndWhen()
     {

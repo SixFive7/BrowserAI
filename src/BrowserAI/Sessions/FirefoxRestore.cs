@@ -149,7 +149,13 @@ internal static class FirefoxRestore
     /// </summary>
     /// <param name="live">The session, published and gated, whose child has started no browser yet.</param>
     /// <param name="clock">The session's clock, which the waits run on.</param>
-    /// <param name="cancellationToken">The resume's own token.</param>
+    /// <param name="cancellationToken">
+    /// Ends the start, and with it the watch on the browser and the close of the blank page.
+    /// Never the resume's caller's: <see cref="SessionManager"/> hands none in since
+    /// 2026-12-28. <i>Previously the resume's own token, so a caller that stopped waiting
+    /// while Firefox started left a browser nobody watched, with the blank page in
+    /// front.</i>
+    /// </param>
     /// <returns>What the start found.</returns>
     public static async Task<FirefoxStart> StartAsync(LiveSession live, TimeProvider clock, CancellationToken cancellationToken)
     {
@@ -864,4 +870,13 @@ internal static partial class FirefoxRestoreLog
         Level = LogLevel.Warning,
         Message = "The resume of the Firefox session at {Session} could not read which reopened tabs show Firefox's error page: {Why}. Its answer lists the tabs without saying so.")]
     public static partial void ErrorPagesUnread(ILogger logger, string session, string why);
+
+    /// <summary>The caller of the resume stopped waiting, and the start of the browser goes on without it.</summary>
+    /// <param name="logger">Where it goes.</param>
+    /// <param name="session">The session directory.</param>
+    [LoggerMessage(
+        EventId = 7304,
+        Level = LogLevel.Information,
+        Message = "The caller of browserai_resume on the Firefox session at {Session} stopped waiting while its browser was starting; the start goes on, and the session stays open.")]
+    public static partial void CallerLeftTheStart(ILogger logger, string session);
 }

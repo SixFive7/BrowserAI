@@ -367,6 +367,20 @@ internal sealed class SessionManager : IAsyncDisposable
         + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
 
     /// <summary>
+    /// What <c>browserai_close</c> answers when the session's browser server ended before it
+    /// had answered the close.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A browser server that dies while its browser closes leaves
+    /// nobody to say that the browser finished, so what may be lost is what
+    /// <see cref="ClosedWhenTheCapRanOut"/> names. Until that day such a close was answered
+    /// with <see cref="ClosedByTheAgent"/>.
+    /// </remarks>
+    public const string ClosedWhenTheServerEnded =
+        "Closed, but the session's browser server ended before the browser had finished closing: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first. "
+        + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
+
+    /// <summary>
     /// What <c>browserai_close</c> answers when the session was closed already.
     /// </summary>
     /// <param name="reason">Why it was closed, from <see cref="CloseReasons"/>.</param>
@@ -420,6 +434,16 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     public const string SwitchedWhenTheCapRanOut =
         "the browser did not finish closing within a minute, so BrowserAI ended it before opening it with the new settings: what it had not yet written to disk may be lost, recent cookie and localStorage writes first.";
+
+    /// <summary>
+    /// What a resume says when the browser server ended during the close it made to change
+    /// the settings.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, the switch's half of <see cref="ClosedWhenTheServerEnded"/>.
+    /// </remarks>
+    public const string SwitchedWhenTheServerEnded =
+        "the session's browser server ended before the browser had finished closing for the new settings: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first.";
 
     /// <summary>
     /// What a resume says when it applied its settings to a session that had no
@@ -483,6 +507,24 @@ internal sealed class SessionManager : IAsyncDisposable
 
         return $"{CloseReasons.Of(closure, asking)} This resume started a new browser server with the per-run settings it asked for. {kept}";
     }
+
+    /// <summary>
+    /// What a resume that starts the browser itself answers when the session was closed again
+    /// while it did: a person closed the window while the tabs were coming back, or the browser
+    /// ended.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> An answer about what happened and no refusal, so it is here and
+    /// not in <c>SessionErrors</c>. What the resume had to say before that stands under it.
+    /// </remarks>
+    /// <param name="path">The session directory.</param>
+    /// <param name="reason">Why it was closed, from <see cref="CloseReasons"/>.</param>
+    /// <param name="notes">The resume's own notes, each without its <c>NOTE: </c> prefix.</param>
+    /// <returns>The answer.</returns>
+    public static string ClosedWhileItsBrowserStarted(string path, string reason, IReadOnlyList<string> notes) =>
+        $"The session at '{path}' was opened, and it was closed again while this resume was still starting its browser, so no browser is open in it. {reason} "
+        + $"Call {SessionToolSurface.Resume} with directory='{path}' again to open it."
+        + string.Concat(notes.Select(static note => $"\nNOTE: {note}"));
 
     /// <summary>
     /// What a resume says about a session this process did not hold: why its browser
@@ -1051,6 +1093,16 @@ internal sealed class SessionManager : IAsyncDisposable
         catch (SessionRecordException failure)
         {
             return new ToolOutcome(failure.Message, IsError: true);
+        }
+        catch (SqliteException failure) when ((Optional(arguments, "session") ?? Optional(arguments, "directory")) is { } named)
+        {
+            // Added 2026-12-28. A resume of an open session and a change of purpose write a row
+            // before they change anything, and a row the record refused reached the MCP library,
+            // which answered "An error occurred." The sentence is the one a browser call and
+            // browserai_close give for the same refusal.
+            return new ToolOutcome(
+                SessionErrors.SessionLogCouldNotBeWritten(tool, Resolve(named, "session").DataFile, failure.Message),
+                IsError: true);
         }
     }
 
@@ -1713,10 +1765,14 @@ internal sealed class SessionManager : IAsyncDisposable
                 // and the path below opens the session again with them. The close a caller
                 // used to be told to make first, made here, so nothing is lost that the
                 // caller's own close would have kept.
-                if (stillLive && browserUp
-                    && await already.CloseForTheAgentAsync(connection, why, cancellationToken, SessionCloseCause.SettingsChanged).ConfigureAwait(false) is AgentClose.CapRanOut)
+                if (stillLive && browserUp)
                 {
-                    notes.Add(SwitchedWhenTheCapRanOut);
+                    var switched = await already.CloseForTheAgentAsync(connection, why, cancellationToken, SessionCloseCause.SettingsChanged).ConfigureAwait(false);
+
+                    if (switched is AgentClose.CapRanOut or AgentClose.ServerEnded)
+                    {
+                        notes.Add(switched is AgentClose.CapRanOut ? SwitchedWhenTheCapRanOut : SwitchedWhenTheServerEnded);
+                    }
                 }
 
                 // Opened again from scratch, and that IS the restart: the whole
@@ -2059,6 +2115,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     AgentClose.Closed => ClosedByTheAgent,
                     AgentClose.NothingWasOpen => ClosedWithNoBrowserUp,
                     AgentClose.CapRanOut => ClosedWhenTheCapRanOut,
+                    AgentClose.ServerEnded => ClosedWhenTheServerEnded,
 
                     // Another close got there first, and its closure is the one recorded:
                     // AgentClose.AlreadyClosed is returned only when the session's close
@@ -3137,7 +3194,8 @@ internal sealed class SessionManager : IAsyncDisposable
         var lines = new List<string>();
         var found = 0;
 
-        var listed = (await _index.FollowUnderAsync(prefix).ConfigureAwait(false))
+        var followed = await _index.FollowUnderAsync(prefix).ConfigureAwait(false);
+        var listed = followed
             .Where(static entry => entry.Session is not null && entry.Record is not null)
             .Select(static entry => (Session: entry.Session!, Record: entry.Record!))
             .ToList();
@@ -3166,6 +3224,23 @@ internal sealed class SessionManager : IAsyncDisposable
                 + $"  {output}\n"
                 + $"  {InUse(session)}\n"
                 + $"  {SessionErrors.Recorded(record.Purpose)}");
+        }
+
+        // ⚠️ A SESSION WHOSE RECORD CANNOT BE READ IS LISTED TOO, since 2026-12-28, with why.
+        // The index knows the folder, and a profile with logins may sit in it. Previously it
+        // was left out, and a folder that held no other session was answered with "No
+        // BrowserAI sessions". A folder that is gone, or holds no record at all, is no
+        // session and stays out.
+        foreach (var entry in followed)
+        {
+            if (entry is { Session: { } unread, Record: null, IsRemovable: false })
+            {
+                found++;
+                lines.Add(
+                    $"{unread.FullPath}\n"
+                    + $"  its record could not be read: {entry.Problem}"
+                    + (entry.State is SessionIndexEntryState.VolumeMissing ? string.Empty : $"\n  {InUse(unread)}"));
+            }
         }
 
         var age = measured is null ? TimeSpan.Zero : _environment.Clock.GetUtcNow() - measured.MeasuredAt;
@@ -3326,6 +3401,78 @@ internal sealed class SessionManager : IAsyncDisposable
         };
     }
 
+    /// <summary>What a refused <c>browserai_destroy</c> adds when it had already closed the session.</summary>
+    internal const string ClosedBeforeTheRefusal =
+        " The session was open, and this call had already closed it and its browser before it met this. Nothing in the directory was deleted.";
+
+    /// <summary>
+    /// Takes a session's directory so that it can be deleted: by writing this process into it
+    /// where that can be done, and as it stands where the volume has no room for the write.
+    /// </summary>
+    /// <remarks>
+    /// <b>The second half was added 2026-12-28.</b> On a full volume the record could not be
+    /// read, because SQLite makes a file of 32 KB beside it, and the holder could not be
+    /// written, so the one tool that frees the room refused.
+    /// <see cref="SessionLock.TryTakeWithoutWritingAsync"/> says why nothing is handed over
+    /// there that the ordinary take would refuse to hand over for any other reason. The first
+    /// read does not wait: a full volume answers with the same code as a holder that is just
+    /// ending, and the read that does wait comes when the take without a write was refused too.
+    /// </remarks>
+    /// <param name="location">The canonicalised session directory.</param>
+    /// <param name="closedFirst">Whether this call has already closed the session, which a refusal then says.</param>
+    /// <returns>Why it could not be taken, or the lock.</returns>
+    private async Task<(string Refusal, SessionLock? Taken)> TakeToDestroyAsync(SessionPath location, bool closedFirst)
+    {
+        var closed = closedFirst ? ClosedBeforeTheRefusal : string.Empty;
+        SessionRecord? record;
+
+        try
+        {
+            record = await SessionLock.ReadRecordAsync(location, TimeSpan.Zero).ConfigureAwait(false);
+        }
+        catch (SessionRecordException)
+        {
+            var asItStands = await SessionLock.TryTakeWithoutWritingAsync(location, _logger).ConfigureAwait(false);
+
+            if (asItStands.Acquired is { } unwritten)
+            {
+                return (string.Empty, unwritten);
+            }
+
+            try
+            {
+                record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false);
+            }
+            catch (SessionRecordException failure)
+            {
+                return (failure.Message + closed, null);
+            }
+        }
+
+        if (record is null)
+        {
+            return ($"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and {SessionToolSurface.Destroy} will not touch it. "
+                + $"This refusal is what makes the tool safe: it deletes session directories and nothing else.{(closedFirst ? closed : " Nothing was changed.")}", null);
+        }
+
+        var taken = await SessionLock.TryAcquireAsync(
+            location,
+            // No `Entry`: this call takes the record in order to delete it,
+            // and an entry appended to a file that is about to be unlinked is a
+            // write nobody reads. The `why` is in the answer instead.
+            new SessionLockRequest { Browser = record.Browser, Purpose = record.Purpose },
+            _logger).ConfigureAwait(false);
+
+        // The one outcome a write that was refused has.
+        if (taken.Outcome is SessionLockOutcome.Unreadable
+            && await SessionLock.TryTakeWithoutWritingAsync(location, _logger).ConfigureAwait(false) is { Acquired: { } held })
+        {
+            return (string.Empty, held);
+        }
+
+        return ($"'{location.FullPath}' was not destroyed. {taken.Message}{closed}", taken.Acquired);
+    }
+
     private async Task<ToolOutcome> DestroyAsync(CallerConnection connection, JsonObject? arguments)
     {
         var location = Resolve(Required(arguments, "directory"), "directory");
@@ -3396,27 +3543,18 @@ internal sealed class SessionManager : IAsyncDisposable
         if (SessionLayout.OldFormatRefusal(location) is { } notThisFormat)
         {
             return new ToolOutcome(
-                $"{notThisFormat}\n\nI cannot clean this up -- remove the entire directory yourself.",
+                $"{notThisFormat}\n\nI cannot clean this up -- remove the entire directory yourself.{(live is null ? string.Empty : ClosedBeforeTheRefusal)}",
                 IsError: true);
         }
 
-        var record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false)
-            ?? throw new SessionToolException(
-                $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and {SessionToolSurface.Destroy} will not touch it. "
-                + "This refusal is what makes the tool safe: it deletes session directories and nothing else. Nothing was changed.");
+        var (refusal, taken) = await TakeToDestroyAsync(location, closedFirst: live is not null).ConfigureAwait(false);
 
-        var taken = await SessionLock.TryAcquireAsync(
-            location,
-            // No `Entry`: this call takes the record in order to delete it,
-            // and an entry appended to a file that is about to be unlinked is a
-            // write nobody reads. The `why` is in the answer instead.
-            new SessionLockRequest { Browser = record.Browser, Purpose = record.Purpose },
-            _logger).ConfigureAwait(false);
-
-        if (taken.Acquired is not { } held)
+        if (taken is not { } held)
         {
-            return new ToolOutcome($"'{location.FullPath}' was not destroyed. {taken.Message}", IsError: true);
+            return new ToolOutcome(refusal, IsError: true);
         }
+
+        var record = held.Record;
 
         held.ScopeTheCallersRecords();
 
@@ -4379,25 +4517,55 @@ internal sealed class SessionManager : IAsyncDisposable
             // answer says what Firefox reopened. A browser that is not installed yet cannot
             // be started, and the session then answers as a Chromium one does, with its
             // browser started by the first browser call. See FirefoxRestore.
+            (string Note, SessionClosure? Closed)? started = null;
+
             if (startTheBrowser)
             {
+                // ⚠️ THE CALLER'S TOKEN ENDS THE CALLER'S WAIT AND NEVER THE START, since
+                // 2026-12-28, as it is with the agent's own close: the session is open and
+                // recorded as opened by now, and Firefox comes up whoever still waits. The
+                // start watches it and closes the blank page, so it runs to its end, which
+                // Playwright's launch timeout and the restore's own wait bound.
+                var starting = StartTheBrowserAsync(session, request.Browser, browserStart!);
+
+                // The start lets the waiting calls go itself, after this method may have
+                // ended, so the finally below no longer does.
+                browserStart = null;
+
+                // Observed, so a start whose caller has gone is not left as an exception
+                // nobody read.
+                _ = starting.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+
                 try
                 {
-                    var started = await TheBrowserIsInstalledAsync(request.Browser).ConfigureAwait(false)
-                        ? FirefoxRestore.Note(await FirefoxRestore.StartAsync(session, _environment.Clock, cancellationToken).ConfigureAwait(false))
-                        : WhatTheFirstBrowserCallReopens;
-
-                    notes = [.. notes, started];
+                    started = await starting.WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
-                finally
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    _ = browserStart?.TrySetResult();
+                    FirefoxRestoreLog.CallerLeftTheStart(session.Logger, location.FullPath);
+                    throw;
                 }
             }
 
+            // ⚠️ A SESSION THAT CLOSED WHILE ITS BROWSER STARTED IS NOT READY, since
+            // 2026-12-28: the start stops looking once the session is closed, so what it
+            // found says nothing, and the reason of the close is the answer. Previously it
+            // was answered as ready, with the note that no tab had come up within the wait.
+            //
             // ⚠️ F5 a, 2026-10-08: every answer that opens a visible window ends with the
             // line that says the window can go again at no loss.
-            var answer = new ToolOutcome(await DescribeAsync(session, notes, closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false), IsError: false);
+            var answer = started?.Closed is { } closure
+                ? new ToolOutcome(ClosedWhileItsBrowserStarted(location.FullPath, CloseReasons.Of(closure, connection), notes), IsError: true)
+                : new ToolOutcome(
+                    await DescribeAsync(
+                        session,
+                        started is { } start ? [.. notes, start.Note] : notes,
+                        closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false),
+                    IsError: false);
 
             // ⚠️ A CONNECTION THAT ENDED WHILE THIS OPEN RAN has already detached
             // whatever it found in the dictionary, and this session was not in it
@@ -4453,7 +4621,7 @@ internal sealed class SessionManager : IAsyncDisposable
         }
         finally
         {
-            // 161: a start that never ran, or ended by a throw, lets every waiting call go on.
+            // 161: a start that never ran lets every waiting call go on.
             _ = browserStart?.TrySetResult();
 
             if (!handedOver)
@@ -4490,6 +4658,37 @@ internal sealed class SessionManager : IAsyncDisposable
                     logging?.Dispose();
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Starts a resumed Firefox session's browser, lets every call that waits for the start go
+    /// on once it has ended, however it ended, and says what it found.
+    /// </summary>
+    /// <remarks>
+    /// <b>It takes no token of the caller's</b>, since 2026-12-28; see where it is called.
+    /// </remarks>
+    /// <param name="session">The session, published and gated.</param>
+    /// <param name="browser">Its browser family.</param>
+    /// <param name="settled">What the waiting calls wait for, from <see cref="LiveSession.BeginTheBrowserStart"/>.</param>
+    /// <returns>
+    /// The note for the resume's answer, and how the session was closed while the browser
+    /// started, or <see langword="null"/> when it was not. The close is read before the waiting
+    /// calls go on, so one that such a call makes is not taken for one made during the start.
+    /// </returns>
+    private async Task<(string Note, SessionClosure? Closed)> StartTheBrowserAsync(LiveSession session, string browser, TaskCompletionSource settled)
+    {
+        try
+        {
+            var note = await TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
+                ? FirefoxRestore.Note(await FirefoxRestore.StartAsync(session, _environment.Clock, CancellationToken.None).ConfigureAwait(false))
+                : WhatTheFirstBrowserCallReopens;
+
+            return (note, session.Closed);
+        }
+        finally
+        {
+            _ = settled.TrySetResult();
         }
     }
 

@@ -2186,6 +2186,95 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// A resume of an open session and a change of its purpose whose row cannot be written
+    /// name the record and the reason, and change nothing.
+    /// </summary>
+    /// <remarks>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: nobody caught the store's refusal on
+    /// either path, so the MCP library answered "An error occurred." The seam is the arm's
+    /// above, a table dropped by a second connection and put back.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AResumeAndAChangeOfPurposeWhoseRowCannotBeWrittenNameTheRecordAndWhy()
+    {
+        const string Purpose = "the purpose that must still stand";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var location = SessionPath.For(Path.Combine(sessions.Root, "row-refused"));
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = location.FullPath,
+            ["purpose"] = Purpose,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        using (var saboteur = SqliteDatabase.OpenForWriting(location.DataFile))
+        {
+            saboteur.SetBusyTimeout(TestDefaults.InProcessHang);
+            saboteur.Execute("DROP TABLE log;");
+        }
+
+        (string Tool, JsonObject Arguments)[] calls =
+        [
+            (SessionToolSurface.Resume, new JsonObject
+            {
+                // The settings the session runs with, so the resume is held back for none.
+                ["directory"] = location.FullPath,
+                ["why"] = "resuming a session that is already open",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            }),
+            (SessionToolSurface.ChangePurpose, new JsonObject
+            {
+                ["session"] = location.FullPath,
+                ["purpose"] = "a purpose that must not be recorded",
+                ["why"] = "changing the purpose while the record takes no row",
+            }),
+        ];
+
+        foreach (var (tool, arguments) in calls)
+        {
+            var refused = await CallAsync(rig, tool, arguments);
+            var text = TextOf(refused);
+
+            await Assert.That((bool?)refused["isError"]).IsTrue().Because(tool);
+            await Assert.That(text).Contains($"'{tool}' was NOT forwarded to the browser, because its row in '{location.DataFile}' could not be written (").Because(tool);
+            await Assert.That(text).Contains("no such table: log").Because(tool);
+        }
+
+        using (var repair = SqliteDatabase.OpenForWriting(location.DataFile))
+        {
+            repair.SetBusyTimeout(TestDefaults.InProcessHang);
+            repair.Execute(
+                """
+                CREATE TABLE IF NOT EXISTS log (
+                    id         INTEGER PRIMARY KEY,
+                    at         TEXT NOT NULL,
+                    tool       TEXT NOT NULL,
+                    why        TEXT NOT NULL,
+                    outcome    TEXT NOT NULL,
+                    settled_at TEXT,
+                    failure    BLOB,
+                    look       TEXT
+                );
+                """);
+        }
+
+        await Assert.That((await SessionLock.ReadRecordAsync(location))!.Purpose).IsEqualTo(Purpose);
+    }
+
+    /// <summary>
     /// The driven-elsewhere row, provoked by a second client of the session host
     /// naming a session the first one drives.
     /// </summary>

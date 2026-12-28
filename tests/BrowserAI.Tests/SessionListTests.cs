@@ -164,6 +164,47 @@ internal sealed class SessionListTests
     }
 
     /// <summary>
+    /// A session whose record cannot be read is listed, with why, and a folder that holds no
+    /// other session is not answered as one without sessions.
+    /// </summary>
+    /// <remarks>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: the listing dropped every entry
+    /// without a record, so a damaged session, with a profile and its logins in it, was
+    /// answered with "No BrowserAI sessions". The folder that is gone is the control: it is no
+    /// session, and stays out.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionWhoseRecordCannotBeReadIsListedWithWhyAndNeverAnsweredAsNone()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var damaged = Path.Combine(sessions.Root, "record-that-is-no-database");
+        var gone = Path.Combine(sessions.Root, "folder-somebody-removed");
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+
+        await PlantAsync(index, damaged, "a session whose record was damaged");
+        await PlantAsync(index, gone, "a session whose folder was removed");
+
+        await File.WriteAllTextAsync(SessionPath.For(damaged).DataFile, "these bytes are no database, and a profile with logins may sit beside them");
+        await Assert.That(ScratchDirectory.RemoveTree(gone)).IsEmpty();
+
+        var text = TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject
+        {
+            ["directory"] = sessions.Root,
+        }));
+
+        await Assert.That(text).DoesNotContain("No BrowserAI sessions");
+        await Assert.That(text).DoesNotContain(gone);
+
+        var block = BlockFor(text, damaged);
+
+        await Assert.That(block).Contains($"  its record could not be read: '{SessionPath.For(damaged).DataFile}' is there and BrowserAI could not read it: ");
+        await Assert.That(block).Contains("in use: no -- nothing held ");
+    }
+
+    /// <summary>
     /// The probe underneath the listing answers three-valued, only a sharing
     /// violation is ever read as <b>held</b>, and an <b>absent</b> guard is now
     /// genuinely free.

@@ -277,6 +277,67 @@ internal sealed class SessionLock : IAsyncDisposable
             return refusal;
         }
 
+        return await InsideTheGateAsync(
+            location,
+            logger,
+            (gate, gateWasAbandoned) => TakeOrReportAsync(location, request, logger, gate, gateWasAbandoned)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes a directory that holds a session, writing nothing into it, so that a session on a
+    /// full volume can still be deleted; or says why it did not.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28 for <c>browserai_destroy</c>, and for nothing else.</b>
+    /// <see cref="TryAcquireAsync"/> writes this process into the guard and the record, and
+    /// both writes need room; so on a full volume the tool that frees room was refused before
+    /// it had deleted a byte. A session opened to be driven has to be recorded and never goes
+    /// through here.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>What it may be handed is what the ordinary take may be handed, and nothing
+    /// more.</b> It runs inside the same per-directory gate, so no other BrowserAI is opening
+    /// the directory meanwhile. It holds the guard with the same open, which Windows refuses
+    /// while anybody holds the session. And it reads the whole record under that hold: a guard
+    /// or a record that cannot be read is a refusal here as well, so a directory that only
+    /// looks like a session is never handed to a delete.
+    /// </para>
+    /// <para>
+    /// <b>Two things differ while it is held.</b> The guard keeps naming the previous holder,
+    /// so a contender is told that one's name; and the store is open for reading only, so no
+    /// row can be added. The caller deletes both files next.
+    /// </para>
+    /// </remarks>
+    /// <param name="location">The canonicalised session directory.</param>
+    /// <param name="logger">Where the take is recorded.</param>
+    /// <returns>The outcome, the lock when there is one, and a sentence for the caller.</returns>
+    public static async Task<SessionLockResult> TryTakeWithoutWritingAsync(SessionPath location, ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        if (SessionLayout.OldFormatRefusal(location) is { } notThisFormat)
+        {
+            return new SessionLockResult(SessionLockOutcome.NotThisFormat, notThisFormat);
+        }
+
+        return await InsideTheGateAsync(
+            location,
+            logger,
+            (gate, gateWasAbandoned) => TakeAsItStandsAsync(location, logger, gate, gateWasAbandoned)).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs one way of taking a directory inside its gate, and hands the gate to the lock that comes of it.</summary>
+    /// <param name="location">The canonicalised session directory.</param>
+    /// <param name="logger">Where the acquisition is recorded.</param>
+    /// <param name="take">
+    /// The take, handed the gate and whether it was found abandoned. A lock it returns owns the
+    /// gate from then on.
+    /// </param>
+    /// <returns>What <paramref name="take"/> answered, or why it was never asked.</returns>
+    private static async Task<SessionLockResult> InsideTheGateAsync(SessionPath location, ILogger logger, Func<MachineMutex, bool, Task<SessionLockResult>> take)
+    {
         // Declared before the try and disposed unconditionally in the finally,
         // set to null the moment ownership moves into the returned lock.
         MachineMutex? gate = null;
@@ -338,7 +399,7 @@ internal sealed class SessionLock : IAsyncDisposable
                     SessionLog.GateWasAbandoned(logger, location.MutexName, location.FullPath);
                 }
 
-                var result = await TakeOrReportAsync(location, request, logger, owned, held.Acquisition is MutexAcquisition.AcquiredAbandoned).ConfigureAwait(false);
+                var result = await take(owned, held.Acquisition is MutexAcquisition.AcquiredAbandoned).ConfigureAwait(false);
 
                 if (result.Taken)
                 {
@@ -1053,8 +1114,13 @@ internal sealed class SessionLock : IAsyncDisposable
                 return null;
             }
 
+            // The two codes a full volume answers with name no space (2026-12-28).
+            var room = refused.Result is Sqlite.IoError or Sqlite.CannotOpen
+                ? " Reading it makes a small file beside it, so check that the volume has space and that this account may create files in the directory."
+                : string.Empty;
+
             throw new SessionRecordException(
-                $"'{location.DataFile}' is there and BrowserAI could not read it: {refused.Message}",
+                $"'{location.DataFile}' is there and BrowserAI could not read it: {refused.Message}{room}",
                 refused);
         }
     }
@@ -1590,6 +1656,72 @@ internal sealed class SessionLock : IAsyncDisposable
     }
 
     /// <summary>
+    /// The body of <see cref="TryTakeWithoutWritingAsync"/>, inside the gate: the guard held as
+    /// it stands and the record read whole under that hold, or a refusal.
+    /// </summary>
+    /// <param name="location">The canonicalised session directory.</param>
+    /// <param name="logger">Where the take is recorded.</param>
+    /// <param name="gate">The gate, which the lock owns when there is one.</param>
+    /// <param name="gateWasAbandoned">Whether the gate was found abandoned.</param>
+    /// <returns>The outcome.</returns>
+    private static async Task<SessionLockResult> TakeAsItStandsAsync(SessionPath location, ILogger logger, MachineMutex gate, bool gateWasAbandoned)
+    {
+        if (LockFile.Probe(location.LockFile).State is LockFileState.Held)
+        {
+            return await ContendedAsync(location, logger).ConfigureAwait(false);
+        }
+
+        LockFileHold? hold = null;
+        SessionStore? store = null;
+
+        try
+        {
+            SessionRecord record;
+
+            try
+            {
+                // The guard has to be one BrowserAI wrote and has to be held by this process
+                // before the record is opened: from here nobody else can be this session's
+                // holder, and a hold that is refused is a refusal and is never waited out.
+                _ = await LockFile.ReadAsync(location.LockFile).ConfigureAwait(false);
+                hold = LockFile.Hold(location.LockFile);
+
+#pragma warning disable CA2000 // The finally below awaits its disposal, which the rule's dataflow does not follow into an await.
+                store = await SessionStore.OpenAsItStandsAsync(location.DataFile).ConfigureAwait(false);
+#pragma warning restore CA2000
+                record = await store.RunAsync(SessionRecordReader.Read).ConfigureAwait(false);
+            }
+            catch (Exception failure) when (failure is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                SessionLog.UnreadableLockFile(logger, location.FullPath, failure);
+
+                return new SessionLockResult(SessionLockOutcome.Unreadable, $"'{location.FullPath}' could not be taken without writing into it ({failure.Message}).");
+            }
+
+            SessionLog.TakenWithoutWriting(logger, location.FullPath);
+
+#pragma warning disable CA2000 // Ownership moves into the returned result, which the rule's dataflow cannot see.
+            var taken = new SessionLock(location, gate, hold, store, record, opening: 0, gateWasAbandoned, logger);
+#pragma warning restore CA2000
+
+            hold = null;
+            store = null;
+
+            return new SessionLockResult(SessionLockOutcome.Reclaimed, $"'{location.FullPath}' is held as it stood, and nothing was written into it.", taken, holder: record);
+        }
+        finally
+        {
+            // The store's close before the hold, as the lock's own release orders them.
+            if (store is not null)
+            {
+                await store.DisposeAsync().ConfigureAwait(false);
+            }
+
+            hold?.Dispose();
+        }
+    }
+
+    /// <summary>
     /// The statements one acquisition makes: a row for every field whose value
     /// has moved, plus a holder row every time.
     /// </summary>
@@ -2116,6 +2248,12 @@ internal static partial class SessionLog
         Level = LogLevel.Error,
         Message = "Could not create the machine-wide lock {Mutex}. No session was created; BrowserAI does not fall back to a logon-session-scoped lock.")]
     public static partial void NoMachineWideLock(ILogger logger, string mutex, Exception? failure);
+
+    /// <summary>A directory was taken without a write, because one could not be made there.</summary>
+    /// <param name="logger">Where it goes.</param>
+    /// <param name="directory">The session directory.</param>
+    [LoggerMessage(EventId = 15, Level = LogLevel.Information, Message = "Session lock taken for {Directory} without writing into it, so that it can be deleted; its guard still names the holder before this one.")]
+    public static partial void TakenWithoutWriting(ILogger logger, string directory);
 
     /// <summary>A guard or a record exists and cannot be acted on.</summary>
     /// <param name="logger">Where it goes.</param>

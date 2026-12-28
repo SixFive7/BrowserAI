@@ -445,6 +445,97 @@ internal sealed class CloseReasonTests
     }
 
     /// <summary>
+    /// A person who closes the window after the agent closed one tab of several is recorded
+    /// as the one who closed it; only a tab close that left no tab open makes the browser's
+    /// end the agent's own doing.
+    /// </summary>
+    /// <remarks>
+    /// <b>Found 2026-12-28 by a reading of the code</b>: every tab close counted as the close
+    /// of the last tab until the next call, so the agent was told that <c>browser_tabs</c>
+    /// had closed the browser when a person had.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AWindowClosedAfterATabCloseThatLeftATabIsThePersonsDoing()
+    {
+        await AfterATabCloseAsync(
+            "one-tab-left",
+            $"### Result\n{new UpstreamTab(0, IsCurrent: true, "ok", "http://127.0.0.1:1/", Crashed: false).Line}",
+            SessionCloseCause.WindowClosed,
+            "A person closed this session's browser window at");
+        await AfterATabCloseAsync(
+            "no-tab-left",
+            "### Result\nNo open tabs. Navigate to a URL to create one.",
+            SessionCloseCause.LastTabClosed,
+            "after browser_tabs closed its last tab");
+    }
+
+    /// <summary>
+    /// Closes a tab in a session with a window, ends the browser once that call is over, and
+    /// reads the reason the session recorded and the next call is given.
+    /// </summary>
+    /// <param name="name">The session's folder name.</param>
+    /// <param name="left">What upstream answers the tab close with, which is the tabs that are left.</param>
+    /// <param name="closedFor">The close the session must record.</param>
+    /// <param name="said">What the next call must be told.</param>
+    /// <returns>The assertion task.</returns>
+    private static async Task AfterATabCloseAsync(string name, string left, SessionCloseCause closedFor, string said)
+    {
+        var answer = new JsonObject
+        {
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = left }),
+        }.ToJsonString();
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult };
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+                child.Tools[TabsTool] = new FakeToolBehaviour { RawResult = answer };
+            },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, name);
+
+        await InitAsync(rig, directory, headed: true);
+        await NavigateAsync(rig, directory, "the call that brings the window up");
+
+        var tabClosed = await CallAsync(rig, TabsTool, new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite closing a tab",
+            ["action"] = "close",
+            ["index"] = 1,
+        });
+
+        await Assert.That((bool?)tabClosed["isError"]).IsNotEqualTo(true).Because(TextOf(tabClosed));
+
+        // Settled, so the tab close no longer runs when the browser ends.
+        await WaitUntilSettledAsync(directory, TabsTool);
+
+        var child = sessions.SessionChildren.Single();
+
+        child.CloseTheWindow();
+
+        await WaitUntilAsync(() => child.HasStopped, "the session never ended its browser server after its browser ended");
+
+        var refused = await NavigateAsync(rig, directory, "the call after the browser ended");
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(name);
+        await Assert.That(TextOf(refused)).Contains(said).Because(name);
+
+        var path = SessionPath.For(directory);
+
+        await WaitUntilAsync(
+            async () => (await SessionLock.ReadRecordAsync(path))?.ClosedHistory.Count > 0,
+            "the session never recorded the close of its browser");
+
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.ClosedHistory.Single().Value.Cause).IsEqualTo(closedFor).Because(name);
+    }
+
+    /// <summary>
     /// The agent's own close is recorded with the client that sent it and the reason
     /// it gave, and the refusal after it says it was this client's.
     /// </summary>

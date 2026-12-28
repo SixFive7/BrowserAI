@@ -1393,9 +1393,9 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // maintainer's 94: see LiveSession.SayIfTheBrowserEndedDuringACall.
             using var driving = live.Driving(tool, arguments);
 
-            // 8 b: whether this call closes a tab decides how a browser that ends
-            // right after it is described.
-            live.NoteTheCall(tool, arguments);
+            // 8 b: what an earlier tab close left no longer decides how a browser that
+            // ends from here on is described.
+            live.NoteTheCall();
 
             // ⚠️ THE ONE CALL WHOSE NAME IS NOT THE NAME THAT GOES OUT, and the
             // rewrite is upstream's own: a page tool's wire name is `webmcp_` and
@@ -1474,6 +1474,13 @@ internal sealed class BrowserProxy : IAsyncDisposable
             }
 
             (outcome, payload) = Judge(answer);
+
+            // 8 b: whether this call closed the last tab decides how a browser that ends
+            // after it is described, and only its answer says so.
+            if (outcome is SessionStore.Successful)
+            {
+                live.NoteWhatATabCloseLeft(tool, arguments, answer.Response?.Result);
+            }
 
             // ⚠️ 8 b: THE WATCH IS ARMED BEFORE THE CALLER HEARS THE ANSWER. Armed
             // only in the `finally`, it raced the caller: a browser that ended
