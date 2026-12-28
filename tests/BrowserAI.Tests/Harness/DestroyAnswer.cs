@@ -32,6 +32,13 @@ namespace BrowserAI.Tests.Harness;
 /// reaches and a developer machine does not stopped being checked at all.
 /// </para>
 /// <para>
+/// ⚠️ <b>Added 2026-12-28 by addition: the second shape has two endings, and which one is a
+/// fact on the disk.</b> When the session's record went, what is left is residue and the
+/// answer says that the session is destroyed. When something kept the record open for as long
+/// as the destroy waited, the session is still there, and the answer says that it is not
+/// destroyed yet and to ask again. Until that day the first ending was said of both.
+/// </para>
+/// <para>
 /// <b>Written 2026-08-19, after <c>FirefoxSessionTests</c> asserted
 /// <c>Directory.Exists(session)</c> was <see langword="false"/> and failed three
 /// consecutive CI runs on a four-core runner while passing nine local ones.</b>
@@ -132,17 +139,21 @@ internal static class DestroyAnswer
             var elsewhere = named.Listed.Where(line => !line.StartsWith(session, StringComparison.OrdinalIgnoreCase));
 
             await Assert.That(string.Join(Environment.NewLine, elsewhere)).IsEmpty().Because(answer);
+
+            // ⚠️ DESTROYED OR NOT YET, BY THE RECORD ITSELF, which is `browserai.data`.
+            // Corrected 2026-12-28 (previously `browserai.lock` below stood for it): a
+            // destroy that left the record under "its record is gone" passed, because the
+            // lock file had gone.
+            await Assert.That(answer.Contains("The session is NOT destroyed yet", StringComparison.Ordinal))
+                .IsEqualTo(File.Exists(Path.Combine(session, SessionLayout.DataFileName)))
+                .Because(answer);
         }
 
-        // Both arms promise this and only one of them says it out loud: the
-        // survivor arm's own sentence is "The session itself IS destroyed: its
-        // record is gone and BrowserAI's index has forgotten it". A browserai.lock
-        // that outlived the answer saying so leaves a directory the next resume
-        // would take -- and since that arm is now an error, it would also leave
-        // a model an error to act on with the session still standing.
+        // And no arm leaves the guard, which says who holds a directory and not whether
+        // there is a session in it: destroyed or not yet, this BrowserAI has let it go.
         await Assert.That(File.Exists(Path.Combine(session, SessionLayout.LockFileName)))
             .IsFalse()
-            .Because($"'{SessionToolSurface.Destroy}' says the record is gone.\n\n{answer}");
+            .Because($"'{SessionToolSurface.Destroy}' has let the directory go for good, or left it for the next call to take.\n\n{answer}");
     }
 
     /// <summary>

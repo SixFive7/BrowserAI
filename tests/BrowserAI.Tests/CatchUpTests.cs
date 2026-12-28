@@ -469,6 +469,98 @@ internal sealed class CatchUpTests
         var here = text[text.IndexOf("WHAT IS HERE NOW", StringComparison.Ordinal)..];
 
         await Assert.That(here.Length).IsLessThan(CodexPassesOn / 2).Because($"what is here takes {here.Length} characters of an answer of {text.Length}");
+
+        // Seven folders of the callers' own fit in the breakdown, so each has its line and none is counted.
+        await Assert.That(Breakdown(text).Count(line => line.StartsWith($"  {Path.Combine(output, "round-")}", StringComparison.Ordinal))).IsEqualTo(5);
+        await Assert.That(string.Join('\n', Breakdown(text))).DoesNotContain("more folder");
+    }
+
+    /// <summary>
+    /// Hundreds of folders under <c>output\</c> are ten lines and a count: the largest are
+    /// named, the rest are one line with their files and their size, and BrowserAI's own
+    /// folders keep their lines however small they are.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The lines about sensitive files were bounded that day by the
+    /// maintainer's 239.3, and the breakdown above them still had a line per folder, so a
+    /// session whose calls named a folder a round answered with more than Codex hands its
+    /// model of one tool result, about 12,000 characters measured 2026-10-03
+    /// (<c>kb/mcp/protocol.md</c>).
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task HundredsOfFoldersAreTheLargestOfThemAndOneLineForTheRest()
+    {
+        const int Folders = 300;
+        const int ImageBytes = 1_000;
+        const string Snapshot = "- text: x";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "hundreds-of-folders");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "holds hundreds of folders",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var output = SessionLayout.OutputFolderName;
+
+        async Task write(string relative, string content)
+        {
+            var path = Path.Combine(directory, relative);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, content);
+        }
+
+        static string named(int index) => $"customer-portal-walkthrough-round-{index:D3}";
+
+        // Every folder a snapshot and an image, and each a byte larger than the one before it,
+        // so which ten are the largest is known.
+        for (var index = 0; index < Folders; index++)
+        {
+            await write(Path.Combine(output, named(index), "page.yml"), Snapshot);
+            await write(Path.Combine(output, named(index), "page.png"), new string('p', ImageBytes + index));
+        }
+
+        // Smaller than any of them, and still each on a line of its own.
+        await write(Path.Combine(output, "loose.txt"), "x");
+        await write(Path.Combine(output, "session-1791122540000", "session.md"), "x");
+        await write(Path.Combine(SessionLayout.DownloadsFolderName, "download.zip"), "x");
+
+        var text = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["why"] = "the suite reading back hundreds of folders",
+            ["session"] = directory,
+        }));
+
+        await Assert.That(text.Length).IsLessThan(CodexPassesOn).Because(text);
+
+        var breakdown = Breakdown(text);
+        var walked = breakdown.Where(line => line.StartsWith($"  {Path.Combine(output, "customer-portal-")}", StringComparison.Ordinal)).ToList();
+        var left = Folders - SessionManager.FoldersInTheBreakdown;
+
+        await Assert.That(string.Join('\n', walked)).IsEqualTo(string.Join('\n', Enumerable
+            .Range(0, SessionManager.FoldersInTheBreakdown)
+            .Select(place => Folders - 1 - place)
+            .Select(index => $"  {Path.Combine(output, named(index))}: 2 file(s), {Sizes.Describe(Snapshot.Length + ImageBytes + index)}")));
+
+        // The rest, with everything that is in them, and after every line that names a folder.
+        var bytes = Enumerable.Range(0, left).Sum(index => (long)(Snapshot.Length + ImageBytes + index));
+
+        await Assert.That(breakdown[^1]).IsEqualTo($"  {left} more folders: {2 * left} file(s), {Sizes.Describe(bytes)}").Because(text);
+
+        // BrowserAI's own, whatever their size.
+        await Assert.That(breakdown).Contains($"  {output} (unfiled): 1 file(s), 1 B");
+        await Assert.That(breakdown).Contains($"  {Path.Combine(output, "session-*")}: 1 file(s), 1 B");
+        await Assert.That(breakdown).Contains($"  {SessionLayout.DownloadsFolderName}: 1 file(s), 1 B");
+        await Assert.That(breakdown.Count(line => line.StartsWith("  session files: ", StringComparison.Ordinal))).IsEqualTo(1).Because(text);
     }
 
     /// <summary>
@@ -1514,6 +1606,12 @@ internal sealed class CatchUpTests
             ["name"] = tool,
             ["arguments"] = arguments,
         });
+
+    /// <summary>The lines of an answer that say what is in each folder, as printed.</summary>
+    private static List<string> Breakdown(string text) =>
+        [.. text[text.IndexOf("WHAT IS HERE NOW", StringComparison.Ordinal)..]
+            .Split('\n')
+            .Where(line => line.Contains(" file(s), ", StringComparison.Ordinal))];
 
     private static string TextOf(JsonObject result) =>
         string.Concat((result["content"]?.AsArray() ?? [])

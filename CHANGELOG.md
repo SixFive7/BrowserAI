@@ -509,7 +509,9 @@ more* link to its detail; nothing else depends on it.
   the text of the pages and what was typed into their fields, passwords included, in clear text.*
   A saved login alone keeps its name, because it looks like any other `.json` file. Traces are
   counted one by one, the folders of transcripts are one line of the breakdown by folder, and a
-  trace saved in `output` itself no longer hides the files beside it.
+  trace saved in `output` itself no longer hides the files beside it. The breakdown names the ten
+  largest folders an agent made and counts the others in one line with their size, so a session
+  with hundreds of folders is told whole in Codex too, which cuts a long answer.
 
 - 🔧 **BrowserAI and every browser it drives now run at low priority, on every machine.**
   Processor priority is Below Normal and disk priority is Low, so a person's own programs go
@@ -575,6 +577,15 @@ more* link to its detail; nothing else depends on it.
 
 ### Fixed
 
+- 🐛 **Destroying a session while another chat reads it no longer leaves its folder behind.**
+  Windows does not delete a file that somebody has open, and `browserai_catch_up` and
+  `browserai_list` each open the record of a session for a moment. A destroy at that moment kept
+  the folder with the record in it, answered that the record was gone, and told the agent not to
+  call again. It waits for the reader now, up to 30 seconds, and removes the rest. If the record
+  is still open after that, the answer says that the session is not destroyed yet and that a
+  second call finishes it, and `browserai_list` keeps showing the session until then. A chat whose
+  `browserai_catch_up` meets the destroy is told that the session was removed. It could be told
+  that the record is there and cannot be read.
 - 🐛 **"Windows on your screen" is no longer cut off on the home page.** In a window of about 1,280
   pixels the words ran out of their tile. They take a second line now.
 - 🐛 **Opening BrowserAI from the Start Menu no longer closes its browsers when it is only slow.**

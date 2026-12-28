@@ -254,18 +254,21 @@ internal static class SessionTimes
 
     /// <summary>
     /// How long a reader waits out a rename that is replacing the file it opens: 30 s.
-    /// The value of <c>RenameWindow.Budget</c>.
+    /// The value of <c>RenameWindow.Budget</c>, and, since 2026-12-28, of
+    /// <c>SessionEnvironment.HeldRecordPatience</c>: how long a destroy waits for whatever has
+    /// the session's record open.
     /// </summary>
     public static TimeSpan RenameBudget { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// The first pause of the loop that waits out a rename, in milliseconds: 5, doubled
-    /// after every refusal. Read by <c>RenameWindow</c>.
+    /// after every refusal. Read by <c>RenameWindow</c>, and by a destroy between two tries at
+    /// a record something has open.
     /// </summary>
     public const int RenameRetryFirstDelayMilliseconds = 5;
 
     /// <summary>
-    /// The longest pause of that loop, in milliseconds: 100.
+    /// The longest pause of those loops, in milliseconds: 100.
     /// </summary>
     public const int RenameRetryLongestDelayMilliseconds = 100;
 
@@ -295,7 +298,7 @@ internal static class SessionTimes
     /// <summary>
     /// The first pause of the loop that waits out a transient refusal to open a
     /// session's record, in milliseconds: 5, doubled after every refusal. Read by
-    /// <c>SessionLock.ReadRecordAsync</c>.
+    /// <c>SessionLock.ReadStoreAsync</c>.
     /// </summary>
     public const int RecordReadRetryFirstDelayMilliseconds = 5;
 
@@ -303,6 +306,21 @@ internal static class SessionTimes
     /// The longest pause of that loop, in milliseconds: 100.
     /// </summary>
     public const int RecordReadRetryLongestDelayMilliseconds = 100;
+
+    /// <summary>
+    /// How long a reader of a session's record asks again for an open SQLite could not make
+    /// while the record is there: 250 ms. Read by <c>SessionLock.ReadStoreAsync</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>CHOSEN 2026-12-28.</b> What passes is a deletion beside the open, which has a file
+    /// open for the instant it takes; with the pauses above, the time holds six tries after the
+    /// first. What does not pass is a directory this process may not write into, whose refusal
+    /// comes this much later. The time counts from the first refusal, so there is always one
+    /// more try. For a <c>browserai.data</c> another program keeps to itself, where SQLite waits
+    /// about 1.5 s of its own on every try, measured that day (<c>kb/windows/processes.md</c>),
+    /// that makes two of them.
+    /// </remarks>
+    public static TimeSpan RecordReopenPatience { get; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
     /// How long BrowserAI waits for a page's own tool to answer: 20 s. The value of

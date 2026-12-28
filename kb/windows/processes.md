@@ -1404,6 +1404,73 @@ and the row; how much of it was a wait for the other writer was not taken apart.
 BrowserAI in one process and in two processes; the probe's `session-rewrite` is the second process
 of the run above.
 
+### A session's record that somebody has open, and its deletion -- measured 2026-12-28
+
+**While any program has a connection to `browserai.data` open, a reader's too, Windows refuses
+to delete the file and its `-wal` and `-shm`; and a deletion refuses SQLite's open of them for
+the instant it takes.** `[MACHINE]`, measured for the destroy of a session somebody looks into.
+SQLite opens its files sharing reading and writing and never deletion (`winOpen` and
+`winHandleOpen` in the vendored source), and a deletion is an open that asks for `DELETE`.
+
+What a connection does to a deletion:
+
+| Open beside it | Deleting the record | What is in the folder |
+|---|---|---|
+| A connection that has asked nothing yet, its holder gone | refused, sharing violation | the record alone |
+| The same, after it wrote a row | refused, all three files | `-wal` and `-shm` made again |
+| The same, closed as the last one | deleted | the record alone: SQLite removed the two |
+| A read-only connection, its holder gone | refused, all three files | the three |
+| The same, closed | deleted | the three: a reader leaves the two behind |
+| A connection opened after the record went | -- | nothing: SQLite says *"unable to open database file"* and makes no file |
+| A reader of another file that shares deletion | deleted | -- |
+| A reader that does not, as `File.ReadAllBytes` | refused, sharing violation | -- |
+| A walk standing in the folder | deleted, the folder with it | -- |
+
+What a deletion does to SQLite, with a handle that asks for `DELETE` and shares everything kept
+on one of the files:
+
+| Handle on | A read | The row of a look | Once the handle closed |
+|---|---|---|---|
+| `browserai.data` | `SQLITE_CANTOPEN` after 1,490 ms | the same, 1,482 ms | both went through |
+| `-wal` | `SQLITE_CANTOPEN` after 1,546 ms | the same, 1,891 ms | both went through |
+| `-shm` | `SQLITE_CANTOPEN` after 131 ms, one try | the same, 152 ms | both went through |
+
+SQLite asks ten times for a file it opens for reading, over about 1.4 s, and once for a `-shm`
+and for a file it wants to write that exists. A record deleted while SQLite was asking for it
+gave the same `SQLITE_CANTOPEN`, 297 ms after the start for a deletion at 200 ms and 624 ms for
+one at 600 ms, so the code alone does not say whether there is still a record.
+
+The two against each other, four processes with six looks each and no pause between them, a look
+being two reads and a row, beside a delete tried again after 5 ms, doubled to 100 ms:
+
+| Rounds | First try left the record | Until all of it went, median and longest | Not within 30 s |
+|---:|---:|---|---:|
+| 150 | 150 | 3.4 s, 30.1 s | 1 |
+| 40 | 40 | 2.2 s, 9.7 s | 0 |
+| 150 | 150 | 3.1 s, 30.1 s | 1 |
+| 150 | 150 | 2.3 s, 23.9 s | 0 |
+| 200 | 200 | not used: the rig stood still while it asked who had the file open | -- |
+
+In both rounds that ran out `browserai.data` was what was left. What had it open for that long was
+not found: the run that asked Windows for the programs with the file open met no such round.
+
+Of some 33,000 reads in the five runs, 17 were refused with `SQLITE_CANTOPEN` while the record was
+still there, 13 of them in the first run. A look of BrowserAI's was then told that the record could
+not be read, which a moment later was not so. Eight rows of some 16,000 were refused at such a
+moment too, three with `SQLITE_CANTOPEN` and five with `SQLITE_READONLY`, where SQLite had opened a
+file beside the record for reading only because the deletion had refused the other open.
+
+Taken with Python's `sqlite3` at SQLite 3.53.4 and with .NET 11.0.1, on Windows 10.0.26300 and
+NTFS, on a machine busy with other builds, so the times are long and the shares are a loaded
+machine's. The binary carries SQLite 3.55.0, whose opens were read in the source and not
+measured apart.
+
+**How to re-establish it:** open a store with `mode=ro` or `mode=rw`, try to delete its files,
+close it and try again; then keep a `CreateFileW` handle with `DELETE` and all sharing on each of
+the three files and open the store beside it. For the product's own code `DestroyBesideALookTests`
+holds it on every run: a reader and a writer standing in the record while a destroy deletes it, a
+deletion's handle on the `-shm`, and looks of two BrowserAIs beside whole destroys.
+
 ## Saturation: the 100-process design point
 
 **80 concurrent headless Chromium instances start cleanly on this machine, and

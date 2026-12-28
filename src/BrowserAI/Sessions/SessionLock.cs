@@ -1038,8 +1038,64 @@ internal sealed class SessionLock : IAsyncDisposable
             return null;
         }
 
-        var budget = patience ?? RenameWindow.Budget;
-        var clock = Stopwatch.StartNew();
+        try
+        {
+            return await ReadStoreAsync(location, SessionRecordReader.Read, patience ?? RenameWindow.Budget).ConfigureAwait(false);
+        }
+        catch (SqliteException refused)
+        {
+            // ⚠️ A RECORD THAT WENT IN BETWEEN IS NO RECORD, since 2026-12-28
+            // (previously the sentence below for this as well). A destroy deletes it
+            // between the question above and this open, and the caller was told that the
+            // record "is there" and could not be read, about a session that was gone.
+            if (!File.Exists(location.DataFile))
+            {
+                return null;
+            }
+
+            throw new SessionRecordException(
+                $"'{location.DataFile}' is there and BrowserAI could not read it: {refused.Message}",
+                refused);
+        }
+    }
+
+    /// <summary>
+    /// Reads something out of a session's store without taking the session, and asks again
+    /// while the refusal is one that passes and the store is there.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The one way the product reads a store it does not hold</b>, since 2026-12-28: the
+    /// record, and the page of the log <c>browserai_catch_up</c> prints. <i>Previously the
+    /// record alone was asked for again, and a page met by the same moment was a refusal.</i>
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>Which refusals pass is <see cref="PatienceWith"/>, and everything else is an
+    /// answer</b>, <c>SQLITE_NOTADB</c> among them: a file that is not ours. Waiting one of
+    /// those out would spend the time and then say the same thing.
+    /// </para>
+    /// <para>
+    /// <b>The time counts from the first refusal and not from the call</b> (<i>corrected
+    /// 2026-12-28, previously from the call</i>), so on a machine too busy to open a store
+    /// within that time a refusal that passes is still asked about once more.
+    /// </para>
+    /// </remarks>
+    /// <typeparam name="T">What is read.</typeparam>
+    /// <param name="location">The canonicalised session directory.</param>
+    /// <param name="read">The statements, made through the connection it is handed.</param>
+    /// <param name="patience">
+    /// How long a refusal that passes is waited out. <see cref="TimeSpan.Zero"/> asks once.
+    /// </param>
+    /// <returns>What <paramref name="read"/> returned.</returns>
+    /// <exception cref="SqliteException">
+    /// SQLite refused it. The store may have gone, which the caller asks the disk about.
+    /// </exception>
+    internal static async Task<T> ReadStoreAsync<T>(SessionPath location, Func<SessionStoreConnection, T> read, TimeSpan patience)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        ArgumentNullException.ThrowIfNull(read);
+
+        Stopwatch? sinceRefused = null;
         var delay = SessionTimes.RecordReadRetryFirstDelayMilliseconds;
 
         while (true)
@@ -1050,38 +1106,58 @@ internal sealed class SessionLock : IAsyncDisposable
 
                 await using (store.ConfigureAwait(false))
                 {
-                    return await store.RunAsync(SessionRecordReader.Read).ConfigureAwait(false);
+                    return await store.RunAsync(read).ConfigureAwait(false);
                 }
             }
             catch (SqliteException refused)
             {
-                // ⚠️ TWO CODES ARE WAITED OUT AND NOTHING ELSE IS, AND THE LINE
-                // BETWEEN THEM IS WHAT MAKES THIS A WAIT , NOT A RETRY
-                // LOOP. `SQLITE_BUSY` and `SQLITE_IOERR`'s shared-memory arms are
-                // what a reader meets while a holder is DYING: its handles on the
-                // `-wal` and the `-shm` are closing while this open is mapping
-                // them, and the condition ends by itself in milliseconds.
-                // Everything else is an answer: `SQLITE_NOTADB` is a file that is
-                // not ours, and `SQLITE_CANTOPEN` is a directory this process may
-                // not create the wal-index in -- which P1 pinned as a refusal on
-                // purpose, because answering from a stale checkpoint instead
-                // would be the confident-wrong-answer class this repository keeps
-                // closing. Waiting either of those out would spend the budget and
-                // then say the same thing.
-                var transient = refused.Result is Sqlite.Busy or Sqlite.IoError;
+                var allowed = PatienceWith(refused, patience);
 
-                if (!transient || clock.Elapsed >= budget)
+                if (allowed == TimeSpan.Zero || sinceRefused?.Elapsed >= allowed || !File.Exists(location.DataFile))
                 {
-                    throw new SessionRecordException(
-                        $"'{location.DataFile}' is there and BrowserAI could not read it: {refused.Message}",
-                        refused);
+                    throw;
                 }
 
+                sinceRefused ??= Stopwatch.StartNew();
                 await Task.Delay(delay).ConfigureAwait(false);
                 delay = Math.Min(delay * 2, SessionTimes.RecordReadRetryLongestDelayMilliseconds);
             }
         }
     }
+
+    /// <summary>How long a reader of a store waits out one refusal of SQLite's.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b><c>SQLITE_BUSY</c> and <c>SQLITE_IOERR</c>'s shared-memory arms get all of the
+    /// reader's patience.</b> They are what a reader meets while a holder is dying: its
+    /// handles on the <c>-wal</c> and the <c>-shm</c> are closing while this open is mapping
+    /// them, and the condition ends by itself in milliseconds.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b><c>SQLITE_CANTOPEN</c> and <c>SQLITE_READONLY</c> get
+    /// <see cref="SessionTimes.RecordReopenPatience"/>, since 2026-12-28 (previously none).</b>
+    /// Two things give them. One lasts: a directory this process may not create the wal-index
+    /// in, which P1 pinned as a refusal on purpose, because answering from a stale checkpoint
+    /// instead would be the confident-wrong-answer class this repository keeps closing. The
+    /// other is gone at once: a destroy beside the reader, whose delete has a file of the
+    /// record open for the instant it takes. SQLite asks for a <c>-shm</c> once and gives up,
+    /// and a look was then told that BrowserAI could not read a record it could have read a
+    /// moment later (measured 2026-12-28, <c>kb/windows/processes.md</c>). So the open is asked
+    /// for again for a moment, and the refusal P1 wants comes that much later.
+    /// <c>SQLITE_READONLY</c> is what the same moment gave a look writing its row, whose files
+    /// SQLite had then opened for reading only; no read was seen to get it, and SQLite's source
+    /// gives it to one.
+    /// </para>
+    /// </remarks>
+    /// <param name="refused">The refusal.</param>
+    /// <param name="patience">The reader's own patience, which nothing here exceeds.</param>
+    /// <returns>How long, counted from the first refusal. Zero for a refusal that is an answer.</returns>
+    private static TimeSpan PatienceWith(SqliteException refused, TimeSpan patience) => refused.Result switch
+    {
+        Sqlite.Busy or Sqlite.IoError => patience,
+        Sqlite.CannotOpen or Sqlite.ReadOnly => patience < SessionTimes.RecordReopenPatience ? patience : SessionTimes.RecordReopenPatience,
+        _ => TimeSpan.Zero,
+    };
 
     /// <summary>
     /// Whether anything holds a session directory at the instant of the look --

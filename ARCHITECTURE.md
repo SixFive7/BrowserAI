@@ -736,7 +736,10 @@ credentials**: cookies arrive from *navigation*, not from tools, so a
 log-only answer would report *"no credential tools were used"* about a directory
 holding a live signed-in profile. It is **read-only and takes no lock it can be
 refused by**: the store is opened read-only, and the walk opens no file inside the
-directory, so a session another BrowserAI is driving answers normally.
+directory but a `.json` under `output\`, whose contents alone tell a saved login, and shares
+that file's deletion, so a session another BrowserAI is driving answers normally.
+⚠️ *Corrected 2026-12-28 (previously "the walk opens no file inside the directory", untrue
+since the saved logins of 2026-10-04, and that read refused a destroy the file).*
 Nothing here reads a cookie database -- the answer a caller acts on is *this may
 hold credentials*, which the file's existence settles. ⚠️ *Added 2026-10-10 by
 addition, 4.1 a:* the browser's temporary folder is one of the kinds the answer
@@ -745,6 +748,10 @@ picture a page served was found in it (`SessionInventory`, `SensitiveKind.Tempor
 ⚠️ *Corrected 2026-12-28 (previously "each of them named by path, ten of a kind and then a
 count"), the maintainer's 239.3:* a kind is one line with its folder, how many files and
 what can be in them, and a saved login alone is named (`SessionManager.Sensitive`).
+*Corrected the same day (previously a line for every folder)*: the breakdown by folder is
+BrowserAI's own six, the ten largest of the folders a call or a page named
+(`SessionManager.FoldersInTheBreakdown`), and one line for all the others, so that a session
+with hundreds of folders stays under what Codex hands its model of one answer.
 
 **Every look leaves one row in the record of the session it read**, the maintainer's
 239.2 of 2026-12-28. `SessionManager.CatchUpAsync` asks who has the session open before it
@@ -758,6 +765,21 @@ stays 1, because 2.0.0 names every column it uses and refuses any other version.
 when the session was last used. A row that cannot be written costs the caller nothing:
 `SessionToolLog.LookNotRecorded` puts who, why and the reason in the process log.
 `SessionLookTests` drives each case.
+
+**A destroy waits for whoever has the record open**, since 2026-12-28 (*previously it made one
+pass and took a refusal for the end of it, so a look at that moment left the folder with the
+record in it, under an answer that said the record was gone*). A look and a listing take no
+lock, and SQLite opens the record without sharing its deletion, so Windows refuses the delete
+for as long as they read ([kb](kb/windows/processes.md)). `SessionManager.RemoveWithItsRecordAsync`
+makes the last pass again until none of BrowserAI's own files is left, for up to
+`SessionEnvironment.HeldRecordPatience`, inside the directory's gate, so nobody can take the
+directory in between. A look that had the record open can still write its row there, and SQLite
+makes its two files again for it; they go with the record. No look can make a record or a
+folder again. A record that outlasts the wait leaves a session: the index keeps it, and the
+answer says that it is not destroyed yet and to ask again. The look reads what is true as well:
+a record or a folder that goes while it reads is told as a session that was removed, and an
+open that a deletion refuses for its own instant is asked for again (`SessionLock.ReadStoreAsync`).
+`DestroyBesideALookTests` makes the two meet.
 
 ⚠️ ***Corrected 2026-08-26 (previously "the record is read the way
 `browserai_list` reads one -- which since 2026-08-24 means under that directory's

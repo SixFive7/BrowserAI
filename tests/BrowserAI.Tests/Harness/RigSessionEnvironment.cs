@@ -77,7 +77,8 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         string? holdBrowserCloseUntil = null,
         string? toolsList = null,
         BrowserAI.Updates.IInstallHealth? installHealth = null,
-        Func<string, ProvisioningStatus>? provisioningProbe = null)
+        Func<string, ProvisioningStatus>? provisioningProbe = null,
+        TimeSpan? heldRecordPatience = null)
     {
         Root = root;
         Clock = clock;
@@ -210,6 +211,11 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         if (clock is not null)
         {
             Environment = Environment with { Clock = clock };
+        }
+
+        if (heldRecordPatience is { } patience)
+        {
+            Environment = Environment with { HeldRecordPatience = patience };
         }
 
         if (realSessionChildren)
@@ -514,6 +520,11 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// What a live session's browser call is told about its family's install, or
     /// <see langword="null"/> for the rig's own provisioner.
     /// </param>
+    /// <param name="heldRecordPatience">
+    /// How long a destroy goes on trying to delete a record that something has open, for the
+    /// arms that hold one open; or <see langword="null"/> for the product's own
+    /// (2026-12-28).
+    /// </param>
     public static async Task<RigSessionEnvironment> CreateAsync(
         Action<FakePlaywrightChild>? configure = null,
         Func<string, string, IInstallerRun>? installer = null,
@@ -526,8 +537,9 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         string? holdBrowserCloseUntil = null,
         string? toolsList = null,
         BrowserAI.Updates.IInstallHealth? installHealth = null,
-        Func<string, ProvisioningStatus>? provisioningProbe = null) =>
-        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe)
+        Func<string, ProvisioningStatus>? provisioningProbe = null,
+        TimeSpan? heldRecordPatience = null) =>
+        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe, heldRecordPatience)
         {
             OpensDefaultSession = opensDefaultSession,
         });

@@ -113,6 +113,12 @@ internal static partial class Sqlite
     /// <summary><c>SQLITE_BUSY</c> -- another writer holds the database.</summary>
     public const int Busy = 5;
 
+    /// <summary>
+    /// <c>SQLITE_READONLY</c> -- a write into a database opened for reading, or a file beside
+    /// the database that could be opened for reading only.
+    /// </summary>
+    public const int ReadOnly = 8;
+
     /// <summary><c>SQLITE_CANTOPEN</c> -- the file could not be opened or created.</summary>
     public const int CannotOpen = 14;
 
@@ -127,7 +133,7 @@ internal static partial class Sqlite
     /// a reader mapping or locking the wal-index of a database whose holder is
     /// in the middle of dying, so its handles are closing while the reader is
     /// opening. That one ends on its own, which is why
-    /// <see cref="Sessions.SessionLock.ReadRecordAsync"/> waits it out instead of
+    /// <see cref="Sessions.SessionLock.ReadStoreAsync"/> waits it out instead of
     /// reporting a session unreadable.
     /// </remarks>
     public const int IoError = 10;

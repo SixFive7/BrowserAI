@@ -1218,6 +1218,13 @@ warning arm is untouched.
 > written. Nothing else in this section moved -- the survivor arm, its `isError`
 > and the three sentences it names are exactly as decided here.
 
+> ⚠️ *Added 2026-12-28 by addition.* **The three sentences are said when the session's record
+> is gone, which is what they are about.** A record that something kept open for the whole of
+> the destroy's wait is still on the disk, and with it the session. That answer is `isError:
+> true` as well, with the same tally and listing, and it says that the session is not destroyed
+> yet and to call `browserai_destroy` again, because here the retry is what finishes it. Until
+> that day the three sentences were said of this too. The build's choice, for his review.
+
 **What implements it.** `SessionManager.DestroyAsync`'s survivor arm. Held by
 `SessionDestroyTests.ADestroyThatCannotRemoveEverythingNamesWhatSurvivedAndSaysHowMany`,
 which asserts the flag and each of the three sentences, and by

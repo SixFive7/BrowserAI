@@ -114,6 +114,17 @@ internal sealed record SessionEnvironment
     public TimeSpan BrowserIdlePeriod { get; init; } = BrowserIdleTimer.DefaultIdlePeriod;
 
     /// <summary>
+    /// How long a destroy goes on trying to delete a record that something has open.
+    /// </summary>
+    /// <remarks>
+    /// <b>A seam of the kind <see cref="BrowserIdlePeriod"/> is, added 2026-12-28.</b> The
+    /// default is what the product waits, <see cref="SessionTimes.RenameBudget"/>, and nothing
+    /// in <c>src/</c> sets another. An arm that keeps a record open to the end hands in a
+    /// short one, and an arm that lets it go hands in one no slow machine reaches.
+    /// </remarks>
+    public TimeSpan HeldRecordPatience { get; init; } = SessionTimes.RenameBudget;
+
+    /// <summary>
     /// How long one idle setting lasts in this environment: its minutes, at the scale
     /// <see cref="BrowserIdlePeriod"/> sets, or <see langword="null"/> for never.
     /// </summary>

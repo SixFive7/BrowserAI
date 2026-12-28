@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -2343,6 +2344,33 @@ internal sealed class SessionManager : IAsyncDisposable
         }
     }
 
+    /// <summary>One page of a session's log, read for <c>browserai_catch_up</c>.</summary>
+    /// <remarks>
+    /// <b>A record that has gone since the call found it is told as that, since 2026-12-28</b>
+    /// (previously the sentence about a page that could not be read for this as well): a
+    /// destroy can come between the two, and there is then nothing to read again. And a
+    /// refusal that passes is waited out here as it is for the record itself
+    /// (<see cref="SessionLock.ReadStoreAsync"/>).
+    /// </remarks>
+    /// <param name="location">The session directory.</param>
+    /// <param name="skip">How many entries come before the page.</param>
+    /// <param name="page">The page's number, for the refusal.</param>
+    /// <returns>The entries on it, the oldest first.</returns>
+    /// <exception cref="SessionToolException">The record has gone, or could not be read.</exception>
+    internal static async Task<IReadOnlyList<SessionLogRow>> PageOfAsync(SessionPath location, long skip, int page)
+    {
+        try
+        {
+            return await SessionLock.ReadStoreAsync(location, opened => SessionRecordReader.Log(opened, skip, PageSize), RenameWindow.Budget).ConfigureAwait(false);
+        }
+        catch (SqliteException refused)
+        {
+            throw new SessionToolException(File.Exists(location.DataFile)
+                ? $"'{location.DataFile}' could not be read for page {page.ToString(CultureInfo.InvariantCulture)}: {refused.Message}"
+                : $"The session at '{location.FullPath}' was removed while this call was reading it: its '{SessionLayout.DataFileName}' is gone, so there is nothing to catch up on.");
+        }
+    }
+
     /// <summary>
     /// What <c>browserai_catch_up</c> answers: the log page asked for, and on
     /// page 1 the directory as it is now.
@@ -2380,22 +2408,7 @@ internal sealed class SessionManager : IAsyncDisposable
         var page = (int)wanted;
         var skip = (long)(page - 1) * PageSize;
 
-        IReadOnlyList<SessionLogRow> rows;
-
-        try
-        {
-            var store = await SessionStore.OpenForReadingAsync(location.DataFile).ConfigureAwait(false);
-
-            await using (store.ConfigureAwait(false))
-            {
-                rows = await store.RunAsync(opened => SessionRecordReader.Log(opened, skip, PageSize)).ConfigureAwait(false);
-            }
-        }
-        catch (SqliteException refused)
-        {
-            throw new SessionToolException(
-                $"'{location.DataFile}' could not be read for page {page.ToString(CultureInfo.InvariantCulture)}: {refused.Message}");
-        }
+        var rows = await PageOfAsync(location, skip, page).ConfigureAwait(false);
 
         var now = DateTimeOffset.Now;
         var text = new StringBuilder();
@@ -2634,11 +2647,20 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="text">Where it goes.</param>
     /// <param name="location">The session directory.</param>
     /// <param name="now">The instant the ages are against.</param>
-    private static async Task AppendWhatIsHereNowAsync(StringBuilder text, SessionPath location, DateTimeOffset now)
+    internal static async Task AppendWhatIsHereNowAsync(StringBuilder text, SessionPath location, DateTimeOffset now)
     {
         var contents = await SessionInventory.OfAsync(location).ConfigureAwait(false);
 
         _ = text.Append('\n').Append("WHAT IS HERE NOW -- the directory, walked just now. This is what is true; it does not know why any of it exists.\n");
+
+        // A destroy between the page of the log and this walk, which nothing holds apart
+        // (2026-12-28, previously told as a directory that could not be read).
+        if (contents.Failure is not null && !Directory.Exists(location.FullPath))
+        {
+            _ = text.Append("  the directory is gone: the session was removed while this call was reading it. What is above is what its record said just before, and nothing of the session is on disk any more.\n");
+
+            return;
+        }
 
         if (contents.Failure is { } failure)
         {
@@ -2659,10 +2681,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 .Append("   (").Append(Age(now - written)).Append(" ago -- a browser writes into the profile continuously while a page is open, so this moves when the record does not)\n");
         }
 
-        foreach (var kind in contents.Kinds)
-        {
-            _ = text.Append("  ").Append(kind).Append('\n');
-        }
+        AppendBreakdown(text, contents.Kinds);
 
         // ⚠️ THE PROFILE IS NAMED WHOLE, with its cookie store, since
         // 2026-10-04 (previously "⚠️ CREDENTIALS: the profile holds a cookie
@@ -2692,6 +2711,47 @@ internal sealed class SessionManager : IAsyncDisposable
         foreach (var group in contents.Sensitive)
         {
             _ = text.Append("  ").Append(Sensitive(group)).Append('\n');
+        }
+    }
+
+    /// <summary>
+    /// What is in each folder of a session, the largest first: a line for each of BrowserAI's
+    /// own, a line for each of the first <see cref="FoldersInTheBreakdown"/> a call or a page
+    /// named, and one line for all the others.
+    /// </summary>
+    /// <remarks>
+    /// <b>Bounded since 2026-12-28</b> (previously a line for every folder), in the way the
+    /// lines about sensitive files were bounded that day with the maintainer's 239.3: a session
+    /// whose calls named a folder a round got hundreds of lines here, more than Codex hands its
+    /// model of one tool result, and the lines about credentials after them were what it cut.
+    /// </remarks>
+    /// <param name="text">Where it goes.</param>
+    /// <param name="kinds">What is there, by folder, the largest first.</param>
+    private static void AppendBreakdown(StringBuilder text, IReadOnlyList<ArtifactKind> kinds)
+    {
+        var named = 0;
+        var more = 0;
+        var files = 0;
+        long bytes = 0;
+
+        foreach (var kind in kinds)
+        {
+            if (kind.Chosen && ++named > FoldersInTheBreakdown)
+            {
+                more++;
+                files += kind.Files;
+                bytes += kind.Bytes;
+                continue;
+            }
+
+            _ = text.Append("  ").Append(kind).Append('\n');
+        }
+
+        if (more is not 0)
+        {
+            _ = text
+                .Append("  ").Append(more.ToString(CultureInfo.InvariantCulture)).Append(more is 1 ? " more folder: " : " more folders: ")
+                .Append(files.ToString(CultureInfo.InvariantCulture)).Append(" file(s), ").Append(Sizes.Describe(bytes)).Append('\n');
         }
     }
 
@@ -2876,6 +2936,19 @@ internal sealed class SessionManager : IAsyncDisposable
     /// whose calls named dozens still gets one line somebody reads.
     /// </remarks>
     internal const int FoldersNamedPerKind = 3;
+
+    /// <summary>
+    /// How many folders a call or a page named get a line of their own in the breakdown of a
+    /// session, before it counts the rest.
+    /// </summary>
+    /// <remarks>
+    /// <b>Ten, chosen 2026-12-28</b>: the breakdown says where the room went, and the largest
+    /// folders say that, while the lines about sensitive files name the fullest folders of each
+    /// kind beside it. Ten lines of some 70 characters are a seventeenth of what Codex hands its
+    /// model of one tool result, about 12,000 characters measured 2026-10-03, where 300 of them
+    /// were more than all of it. BrowserAI's own folders are six and are always named.
+    /// </remarks>
+    internal const int FoldersInTheBreakdown = 10;
 
     /// <summary>How many characters one answer spends on naming saved logins before it counts the rest.</summary>
     /// <remarks>
@@ -3362,8 +3435,30 @@ internal sealed class SessionManager : IAsyncDisposable
 
         // Release and finish inside one hold of the per-directory gate, so the
         // instant in which browserai.lock is unheld and still on disk is an
-        // instant no peer's create-or-take can be inside.
-        await held.ReleaseAndDeleteAsync(() => TreeDelete.RemoveAsync(location.FullPath, failures)).ConfigureAwait(false);
+        // instant no peer's create-or-take can be inside. Whether the record still
+        // stands is asked inside it too: once the gate is free, a record there can be
+        // a new session's.
+        var theRecordStands = false;
+
+        await held.ReleaseAndDeleteAsync(async () => theRecordStands = await RemoveWithItsRecordAsync(location, failures, _environment.HeldRecordPatience).ConfigureAwait(false)).ConfigureAwait(false);
+
+        // ⚠️ A RECORD THAT IS STILL THERE IS A SESSION THAT IS STILL THERE, since
+        // 2026-12-28 (previously the answer below for this as well, which said that the
+        // record was gone and that a second call would be refused, and forgot the session
+        // in the index). Something had it open for the whole wait, so the session keeps its
+        // entry, and asking again is what finishes it.
+        if (theRecordStands)
+        {
+            SessionToolLog.NotYetDestroyed(_logger, location.FullPath, _environment.HeldRecordPatience, failures.Count);
+
+            return new ToolOutcome(
+                $"Destroying the session at '{location.FullPath}' ({Megabytes(size)}) removed what it could. Its purpose was: {record.Purpose}\nYou said it was being destroyed because: {why}"
+                + $"\n\nBUT {failures.Count.ToString(CultureInfo.InvariantCulture)} {SurvivorsHeading}\n"
+                + Listing(failures)
+                + $"\n\nThe session is NOT destroyed yet: its record, '{SessionLayout.DataFileName}', is still there, because something kept it open for the {_environment.HeldRecordPatience.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited. A program that reads the record does that. Its browser is closed, and everything that is not listed above is gone."
+                + $"\nCall {SessionToolSurface.Destroy} on '{location.FullPath}' again in a moment: once nothing has the record open, that call removes the rest. Until then {SessionToolSurface.List} still shows the session.",
+                IsError: true);
+        }
 
         await _index.ForgetAsync(location).ConfigureAwait(false);
         SessionToolLog.Destroyed(_logger, location.FullPath, failures.Count);
@@ -3402,6 +3497,55 @@ internal sealed class SessionManager : IAsyncDisposable
                 + $"\nDo NOT call {SessionToolSurface.Destroy} on '{location.FullPath}' again -- there is no session there for it to destroy, and it will refuse."
                 + "\nWhat is left is outside BrowserAI: wait for whatever still holds those files to exit and then delete them yourself, or leave them. Nothing in BrowserAI reads them again.",
                 IsError: true);
+    }
+
+    /// <summary>
+    /// The last pass of a destroy, made again for as long as something has one of BrowserAI's
+    /// own files in the session open.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28, for a look at the same moment</b> (previously one pass, whose
+    /// refusals were the answer). A look takes no lock, and SQLite opens the record and the two
+    /// files beside it without sharing their deletion, so while a <c>browserai_catch_up</c>, a
+    /// listing or another BrowserAI reads the record, or a look writes its row, Windows refuses
+    /// to delete the three. Each of them has the record open for milliseconds, and the destroy
+    /// that met one left the folder with the record in it. A look that writes while the record
+    /// is being deleted also makes the two files beside it again, and SQLite removes them when
+    /// that look closes (<c>kb/windows/processes.md</c>, measured 2026-12-28).
+    /// </para>
+    /// <para>
+    /// <b>Only BrowserAI's own files are waited for.</b> A file of the browser's that will not
+    /// go is named in the answer after one pass, as it was: nothing says when a browser lets go
+    /// of its profile, and without the record what is left is no session. The wait is the one
+    /// <c>FileSystemThread.ReplaceFileAsync</c> makes for a holder of a file it replaces, the
+    /// maintainer's 157 a, with the same budget and pauses.
+    /// </para>
+    /// </remarks>
+    /// <param name="location">The session directory, which the caller has let go of inside its gate.</param>
+    /// <param name="failures">What the last of the passes could not remove.</param>
+    /// <param name="patience">How long to go on.</param>
+    /// <returns>Whether the session's record is still there.</returns>
+    private static async Task<bool> RemoveWithItsRecordAsync(SessionPath location, List<string> failures, TimeSpan patience)
+    {
+        string[] ours = [SessionLayout.LockFileName, SessionLayout.DataFileName, .. SessionLayout.DataCompanionFileNames];
+
+        var clock = Stopwatch.StartNew();
+        var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
+
+        while (true)
+        {
+            failures.Clear();
+            await TreeDelete.RemoveAsync(location.FullPath, failures).ConfigureAwait(false);
+
+            if (!ours.Any(name => File.Exists(Path.Combine(location.FullPath, name))) || clock.Elapsed >= patience)
+            {
+                return File.Exists(location.DataFile);
+            }
+
+            await Task.Delay(delay).ConfigureAwait(false);
+            delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
+        }
     }
 
     private async Task<ToolOutcome> ChangePurposeAsync(CallerConnection connection, JsonObject? arguments)
@@ -5444,6 +5588,17 @@ internal static partial class SessionToolLog
         Level = LogLevel.Warning,
         Message = "{By} looked at the session at {Directory}, and the look could not be written into the session's record. Their why: {Why} The reason: {Reason}")]
     public static partial void LookNotRecorded(ILogger logger, string by, string directory, string why, string reason);
+
+    /// <summary>A destroy ended with the session's record still there, because something kept it open.</summary>
+    /// <param name="logger">The process log.</param>
+    /// <param name="directory">The session directory.</param>
+    /// <param name="patience">How long the destroy waited for it.</param>
+    /// <param name="couldNotRemove">How many items are left.</param>
+    [LoggerMessage(
+        EventId = 56,
+        Level = LogLevel.Warning,
+        Message = "The session at {Directory} is not destroyed yet: something kept its record open for the {Patience} the destroy waited. {CouldNotRemove} item(s) could not be removed, and the session stays in the index.")]
+    public static partial void NotYetDestroyed(ILogger logger, string directory, TimeSpan patience, int couldNotRemove);
 
     // Ids 49 and 50 were `ChildRelaunched` and `ChildNotRelaunched`, written by
     // the in-place relaunch a resume made from 2026-09-17 when it met a dead

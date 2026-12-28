@@ -241,6 +241,12 @@ internal static class LockScopes
     /// stood one above the waits the path took.
     /// </para>
     /// <para>
+    /// <b>Added 2026-12-28 by addition:</b> a destroy takes this gate a second time to let the
+    /// directory go and delete it (<c>SessionLock.ReleaseAndDeleteAsync</c>), and waits in it
+    /// once, with the same budget, for whatever has the record open. That is a hold of its own
+    /// with one wait in it, so the three above stay the most that one hold contains.
+    /// </para>
+    /// <para>
     /// <b>It is a constant so that adding a fourth is a red build and not a
     /// silent 30 s.</b> A new wait inside the critical section has to be counted
     /// here, and counting it fails

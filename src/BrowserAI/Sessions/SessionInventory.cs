@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -132,11 +133,11 @@ internal static partial class SessionInventory
                     touched = written;
                 }
 
-                var kind = KindOf(session.FullPath, file);
+                var (kind, chosen) = KindOf(session.FullPath, file);
 
                 if (!kinds.TryGetValue(kind, out var tally))
                 {
-                    tally = new ArtifactKind(kind);
+                    tally = new ArtifactKind(kind, chosen);
                     kinds[kind] = tally;
                 }
 
@@ -195,7 +196,13 @@ internal static partial class SessionInventory
                 Bytes = bytes,
                 Files = files.Count,
                 LastWritten = touched == DateTimeOffset.MinValue ? null : touched,
-                Kinds = [.. kinds.Values.OrderByDescending(kind => kind.Bytes)],
+                Kinds =
+                [
+                    .. kinds.Values
+                        .OrderByDescending(kind => kind.Bytes)
+                        .ThenByDescending(kind => kind.Files)
+                        .ThenBy(kind => kind.Name, StringComparer.OrdinalIgnoreCase),
+                ],
                 Sensitive =
                 [
                     .. sensitive
@@ -409,6 +416,12 @@ internal static partial class SessionInventory
     /// read or parsed is not one, and a file a browser is writing is not this kind
     /// of file: upstream writes the whole state in one call.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>The read shares the file's deletion since 2026-12-28</b> (previously
+    /// <c>File.ReadAllBytesAsync</c>, which shares reading alone): this runs without the
+    /// session's lock, so a destroy can be deleting the file at the same moment, and Windows
+    /// refuses to delete a file that somebody reads without sharing that.
+    /// </para>
     /// </remarks>
     /// <param name="file">A file under the output folder.</param>
     /// <returns>Whether it holds a storage state.</returns>
@@ -421,13 +434,18 @@ internal static partial class SessionInventory
 
         try
         {
-            using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(file.FullName).ConfigureAwait(false));
+            var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
 
-            return document.RootElement.ValueKind is JsonValueKind.Object
-                && document.RootElement.TryGetProperty("cookies", out var cookies)
-                && cookies.ValueKind is JsonValueKind.Array
-                && document.RootElement.TryGetProperty("origins", out var origins)
-                && origins.ValueKind is JsonValueKind.Array;
+            await using (stream.ConfigureAwait(false))
+            {
+                using var document = await JsonDocument.ParseAsync(stream).ConfigureAwait(false);
+
+                return document.RootElement.ValueKind is JsonValueKind.Object
+                    && document.RootElement.TryGetProperty("cookies", out var cookies)
+                    && cookies.ValueKind is JsonValueKind.Array
+                    && document.RootElement.TryGetProperty("origins", out var origins)
+                    && origins.ValueKind is JsonValueKind.Array;
+            }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -454,31 +472,48 @@ internal static partial class SessionInventory
     /// </remarks>
     /// <param name="root">The session directory.</param>
     /// <param name="file">One file inside it.</param>
-    /// <returns>The bucket's name, as it is printed.</returns>
-    private static string KindOf(string root, FileInfo file)
+    /// <returns>
+    /// The bucket's name, as it is printed, and whether that name was a call's or a page's
+    /// choice, so that there can be any number of such buckets.
+    /// </returns>
+    private static (string Name, bool Chosen) KindOf(string root, FileInfo file)
     {
         var relative = Path.GetRelativePath(root, file.FullName);
         var separator = relative.IndexOf(Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
         if (separator < 0)
         {
-            return "session files";
+            return ("session files", false);
         }
 
         var top = relative[..separator];
 
         if (!string.Equals(top, SessionLayout.OutputFolderName, StringComparison.OrdinalIgnoreCase))
         {
-            return top;
+            return (top, !BrowserAisFolders.Contains(top));
         }
 
         var rest = relative[(separator + 1)..];
         var nested = rest.IndexOf(Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-        return nested < 0
-            ? $"{SessionLayout.OutputFolderName} (unfiled)"
-            : $"{SessionLayout.OutputFolderName}\\{(IsATranscriptsFolder(rest[..nested]) ? "session-*" : rest[..nested])}";
+        if (nested < 0)
+        {
+            return ($"{SessionLayout.OutputFolderName} (unfiled)", false);
+        }
+
+        var folder = rest[..nested];
+
+        return IsATranscriptsFolder(folder)
+            ? ($"{SessionLayout.OutputFolderName}\\session-*", false)
+            : ($"{SessionLayout.OutputFolderName}\\{folder}", true);
     }
+
+    /// <summary>The folders BrowserAI itself makes in a session, <c>output\</c> apart.</summary>
+    private static FrozenSet<string> BrowserAisFolders { get; } = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase,
+        SessionLayout.ProfileFolderName,
+        SessionLayout.DownloadsFolderName,
+        SessionLayout.TemporaryFolderName);
 
     /// <summary>
     /// Whether the profile holds a cookie store, and which browser's.
@@ -661,7 +696,11 @@ internal sealed record SensitiveFiles(SensitiveKind Kind, IReadOnlyList<SessionF
 
 /// <summary>One bucket of a session's contents.</summary>
 /// <param name="Name">The bucket, as it is printed.</param>
-internal sealed record ArtifactKind(string Name)
+/// <param name="Chosen">
+/// Whether a call or a page chose the folder's name. Those are the buckets a session can have
+/// hundreds of; the others are BrowserAI's own and there are six.
+/// </param>
+internal sealed record ArtifactKind(string Name, bool Chosen)
 {
     /// <summary>How many files are in it.</summary>
     public int Files { get; private set; }
