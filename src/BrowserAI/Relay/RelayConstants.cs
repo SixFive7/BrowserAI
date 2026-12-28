@@ -18,29 +18,65 @@ namespace BrowserAI.Relay;
 /// Code 30 minutes, read in its binary, both for the one-binary plan of 2026-10-04;
 /// the maintainer accepted one set on 2026-10-08 ("r ok") on the ground that a
 /// number inside Codex's limit is inside Claude Code's too. Since 2026-10-09 the
-/// code says so as well: <see cref="HoldBound"/> and <see cref="HangBound"/> are
+/// code says so as well: <see cref="HangBound"/> is
 /// <see cref="ClientLimits.StricterToolCall"/> halved, and
-/// <see cref="ClientLimits"/> holds both clients' limits as rows of the numbers
+/// <see cref="ClientLimits"/> holds the clients' limits as rows of the numbers
 /// index.
+/// </para>
+/// <para>
+/// ⚠️ <b>How long a call waits comes from a third client since 2026-12-28</b>, 250: DeepSeek
+/// Harness gives up on a call after 60 s, and the maintainer wants no limit written into any
+/// client. <see cref="AnswerWithin"/> is that less <see cref="AnswerMargin"/>, for every
+/// client alike, and <see cref="HoldBound"/> is the same number. <i>Previously the paragraph
+/// above said "<see cref="HoldBound"/> and <see cref="HangBound"/> are
+/// <see cref="ClientLimits.StricterToolCall"/> halved".</i>
 /// </para>
 /// </remarks>
 internal static class RelayConstants
 {
-    /// <summary>How long a call is held while there is no background: 150 s.</summary>
+    /// <summary>What an answer keeps free of the shortest limit a client puts on one call: 15 s.</summary>
     /// <remarks>
-    /// <b>Half of Codex's 300 s per tool call</b> (D8 a, then R and S, 2026-10-08), so
-    /// the sentence that says why reaches the model before the client gives up on the
-    /// call. The background appears in that time at sign-in and after an update; a
-    /// relay never starts one itself.
+    /// Shared word for word with the maintainer's OutlookAI since 2026-12-28, 250: 60 minus
+    /// 15. It is for what is between a client's own clock and the relay's, and for an answer
+    /// on its way back.
     /// </remarks>
-    public static TimeSpan HoldBound { get; } = ClientLimits.StricterToolCall / 2;
+    public static TimeSpan AnswerMargin { get; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>How long after it reached the relay every call has an answer: 45 s.</summary>
+    /// <remarks>
+    /// <b>250, 2026-12-28.</b> The call's own result, or <c>still_running</c> with the value
+    /// under which <c>browserai_wait_for_result</c> gets it. It is
+    /// <see cref="ClientLimits.DeepSeekHarnessToolCall"/>, the shortest limit of the three
+    /// clients, less <see cref="AnswerMargin"/>, and no limit is written into any client.
+    /// </remarks>
+    public static TimeSpan AnswerWithin { get; } = ClientLimits.DeepSeekHarnessToolCall - AnswerMargin;
+
+    /// <summary>How long past <see cref="AnswerWithin"/> the relay leaves a background that is alive to answer a call itself: 5 s.</summary>
+    /// <remarks>
+    /// <c>still_running</c> comes from the background, because only the background knows the
+    /// value, so it has to win from the relay's own answer. A background that answered no
+    /// probe for <see cref="SilentAfter"/> is not waited for.
+    /// </remarks>
+    public static TimeSpan AnswerGrace { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long a call is held while there is no background: 45 s.</summary>
+    /// <remarks>
+    /// <see cref="AnswerWithin"/>, because a held call is a call. The background appears in
+    /// that time at sign-in and after an update; a relay never starts one itself.
+    /// <i>Corrected 2026-12-28 (previously 150 s, "Half of Codex's 300 s per tool call (D8 a,
+    /// then R and S, 2026-10-08), so the sentence that says why reaches the model before the
+    /// client gives up on the call"):</i> DeepSeek Harness gives up after 60 s.
+    /// </remarks>
+    public static TimeSpan HoldBound { get; } = AnswerWithin;
 
     /// <summary>How long the background may leave every liveness probe unanswered before it is reported hung: 150 s.</summary>
     /// <remarks>
-    /// <b>The same half of Codex's limit</b> (D10, R, 2026-10-08), which the maintainer
+    /// <b>Half of Codex's 300 s per tool call</b> (D10, R, 2026-10-08), which the maintainer
     /// asked to be forgiving: <i>"on a forgiving timeout"</i>. Nothing is killed and
     /// nothing restarts when it runs out; the calls are answered with a sentence that
-    /// sends the person to the log.
+    /// sends the person to the log. <i>Added 2026-12-28 by addition, 250</i>: a call no longer
+    /// waits this long. One that is <see cref="AnswerWithin"/> old has the relay's own answer,
+    /// which sends nobody anywhere, and the relay goes on probing, so this still runs out.
     /// </remarks>
     public static TimeSpan HangBound { get; } = ClientLimits.StricterToolCall / 2;
 
@@ -51,6 +87,10 @@ internal static class RelayConstants
     /// answer never decides anything.
     /// </remarks>
     public static TimeSpan ProbeInterval { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long the background may leave its probes unanswered before the relay answers a call at <see cref="AnswerWithin"/> itself: 20 s.</summary>
+    /// <remarks>Two probes. Nothing is ended and no person is asked for anything: that is <see cref="HangBound"/>'s.</remarks>
+    public static TimeSpan SilentAfter { get; } = ProbeInterval * 2;
 
     /// <summary>How often the relay looks for the background while it holds a call: 100 ms.</summary>
     /// <remarks>

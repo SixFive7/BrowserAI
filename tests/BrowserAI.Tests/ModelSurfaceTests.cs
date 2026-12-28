@@ -119,6 +119,8 @@ internal sealed class ModelSurfaceTests
         (SessionToolSurface.PageTool,
             ["session", "name", "arguments", "page", "why"],
             ["session", "name", "arguments", "why"]),
+        // ⚠️ ADDED 2026-12-28, 250 and 269: the tenth, which takes no session and no why.
+        (SessionToolSurface.WaitForResult, ["call"], ["call"]),
     ];
 
     /// <summary>
@@ -2040,7 +2042,7 @@ internal sealed class ModelSurfaceTests
 
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
 
-        // And the table above covers all eight, so a ninth authored tool cannot
+        // And the table above covers every one, so another authored tool cannot
         // arrive unasserted.
         await Assert.That(TheAuthoredSignatures.Select(signature => signature.Tool).Order(StringComparer.Ordinal))
             .IsEquivalentTo(SessionToolSurface.Names.Order(StringComparer.Ordinal).ToArray());

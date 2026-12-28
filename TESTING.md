@@ -700,7 +700,8 @@ pack with its real `Setup.exe` into scratch roots and drive the one background t
 an installed BrowserAI is driven: a person's start runs the task and the background is
 the Task Scheduler's process, serving the dashboard and keeping a session across a
 killed relay; a relay started while the install's `Update.exe` runs answers at once; a
-deleted task and a disabled one are each named once a relay's 150 s hold has run out,
+deleted task and a disabled one are each named once a relay's 45 s hold has run out
+(*corrected 2026-12-28, previously 150 s*),
 and a person's start registers the deleted one again and starts a background the same
 relay then reaches; and a data root BrowserAI refuses is a crash every call is told at
 once. **The two holds are waited out**: the hold is
@@ -1186,7 +1187,8 @@ something serves the pipe and does not end or does not answer.
 | What | How the suite reaches it |
 |---|---|
 | A connection accepted while the background stops | `BackgroundServerTests.AConnectionAcceptedWhileTheBackgroundStopsIsWaitedFor` holds the listener with the product's seam `BackgroundServer.Accepted`, starts the stop on a thread of its own and lets the listener go once the stop is waiting for it |
-| The bound on a connection's first message, and its refusal (*added 2026-10-11, 34 d*) | `BackgroundServerTests.AFirstMessageIsWaitedForAsLongAsARelayHoldsACall` and `.AConnectionWhoseFirstMessageHasNotComeWhenTheBoundRunsOutIsRefusedAndClosed` run the bound on the rig's `ManualClock` through the product's seam `BackgroundServer.Clock`: each reads the moment the background armed for a connection and moves the clock to it, so no arm waits out 150 s |
+| The bound on a connection's first message, and its refusal (*added 2026-10-11, 34 d*) | `BackgroundServerTests.AFirstMessageIsWaitedForAsLongAsABackgroundMayBeSilent` and `.AConnectionWhoseFirstMessageHasNotComeWhenTheBoundRunsOutIsRefusedAndClosed` run the bound on the rig's `ManualClock` through the product's seam `BackgroundServer.Clock`: each reads the moment the background armed for a connection and moves the clock to it, so no arm waits out 150 s. *Corrected 2026-12-28:* the bound is `RelayConstants.HangBound` since a relay holds a call for 45 s |
+| A call that takes longer than 45 s, and the hour its result is kept (*added 2026-12-28, [250](DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28)*) | `SlowCallTests` for the background and `RelayTests` for the relay, on a `ManualClock` each moves to the moment it waits for, so no arm waits out the 45 s or the hour |
 | One relay whose connection fails | `BackgroundServerTests.ARelayWhoseLinkFailsKeepsNoOtherFromBeingToldToEnd` puts a double of `IRelayLink` that throws what a disposed link throws ahead of a real relay |
 | A background that is a process of its own | the probe's `background-standin` mode takes the background's pipe and writes its record through the product's code, answers nothing, and exits with the code it was given when its standard input closes; `BackgroundFinderTests.TheExitCodeOfTheBackgroundARelayHeldIsWrittenIntoItsRecord` reads its exit code through the finder |
 | A hung background ended by a person's start | `PersonStartTests.AHungBackgroundTheRecordNamesIsEndedItsRecordClearedAndANewOneStarted` copies the probe under a scratch install's `current\` with everything its manifest names (`ProbeImage`), so the image the start verifies lies under the install root |

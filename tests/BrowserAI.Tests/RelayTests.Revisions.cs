@@ -358,7 +358,8 @@ internal sealed partial class RelayTests
 
     /// <summary>
     /// Every answer the relay gives in the background's place carries the new revision's
-    /// result type: held to its deadline, crashed under, hung on, cut off by an update.
+    /// result type: held to its deadline, crashed under, unanswered, hung on, cut off by an
+    /// update.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -370,7 +371,7 @@ internal sealed partial class RelayTests
         // Held, and answered at its deadline.
         await using (var rig = RelayRig.Start())
         {
-            rig.Finder.Absence = new BackgroundAbsence.Starting(4321);
+            rig.Finder.Absence = new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound);
             await rig.SendAsync(NewFrame("0", "tools/list"));
             _ = await rig.NextAsync();
             await rig.SettledAsync();
@@ -379,7 +380,67 @@ internal sealed partial class RelayTests
             await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
             await rig.StepAsync(RelayConstants.HoldBound);
 
-            await answersAsync(rig, "1", RelayErrors.NoPipe("browser_navigate", 4321, RelayRig.Facts.LogPath));
+            await answersAsync(rig, "1", RelayErrors.NoPipe("browser_navigate", 4321, RelayRig.Facts.LogPath, RelayConstants.HoldBound));
+
+            // The same, for a process that is still young.
+            rig.Finder.Absence = new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch);
+            await rig.SendAsync(NewCall("2"));
+            await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
+            await rig.StepAsync(RelayConstants.HoldBound);
+
+            await answersAsync(rig, "2", RelayErrors.StillStarting("browser_navigate", 4321, RelayConstants.HoldBound));
+
+            // With no reason found out in time.
+            await rig.SendAsync(NewCall("3"));
+            await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
+            await rig.SettledAsync();
+            rig.Finder.HoldExplanations();
+            rig.Clock.Advance(RelayConstants.HoldBound);
+            await rig.Finder.ExplanationWaiting.WaitAsync(TestDefaults.InProcessHang);
+            await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
+            rig.Clock.Advance(RelayConstants.AnswerGrace);
+
+            await answersAsync(rig, "3", RelayErrors.NoReasonYet("browser_navigate", WithTheGrace));
+            rig.Finder.ReleaseExplanations();
+        }
+
+        // Held while the background it found did not finish its greeting; and one held long
+        // enough to be passed on behind how long it had waited, with its own metadata.
+        await using (var rig = RelayRig.Start())
+        {
+            var background = rig.Finder.Offer();
+            await rig.SendAsync(NewFrame("0", "tools/list"));
+            _ = await rig.NextAsync();
+            var hello = await background.NextAsync();
+
+            await rig.SendAsync(NewCall("1"));
+            await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
+            await rig.StepAsync(RelayConstants.HoldBound);
+            await answersAsync(rig, "1", RelayErrors.SlowToAnswer("browser_navigate", RelayConstants.HoldBound));
+
+            // The probes it left unanswered were asked with no greeting done: read past them.
+            var call = NewCall("2");
+            await rig.SendAsync(call);
+            await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
+            await rig.StepAsync(TimeSpan.FromSeconds(1));
+            await background.SendAsync(Frames.HelloAnswer(hello.IdText!, FakeBackground.Pid));
+            var replay = await NextAboutCallsAsync(background);
+            await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
+            await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
+            await PassedOnAfterWaitingAsync(background, call, TimeSpan.FromSeconds(1));
+        }
+
+        // Held by an update agreement nobody went through with.
+        await using (var rig = RelayRig.Start())
+        {
+            var background = await ConnectedAtTheNewRevisionAsync(rig);
+            await rig.StepAsync(RelayConstants.IdleCountdown);
+            await Assert.That((bool?)(await AskAsync(background, "r1")).Result!["ready"]).IsTrue();
+
+            await rig.SendAsync(NewCall("1"));
+            await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
+            await rig.StepAsync(RelayConstants.AnswerWithin);
+            await answersAsync(rig, "1", RelayErrors.UpdateBeingAgreed("browser_navigate", RelayConstants.AnswerWithin));
         }
 
         // Passed on when the pipe closed under it, and the next one refused at once.
@@ -397,15 +458,25 @@ internal sealed partial class RelayTests
             await answersAsync(rig, "2", RelayErrors.Crashed(at, 3, Log));
         }
 
-        // A background that stopped answering.
+        // A background that stopped answering: at the bound every call has, a wait for a result
+        // beside an ordinary call, and at the hang bound.
         await using (var rig = RelayRig.Start())
         {
             var background = await ConnectedAtTheNewRevisionAsync(rig);
             await rig.SendAsync(NewCall("1"));
+            await rig.SendAsync(NewFrame("2", "tools/call", $"\"name\":\"{Wait}\",\"arguments\":{{\"call\":\"c\"}},"));
             await Assert.That((await background.NextAsync()).IdText).IsEqualTo("1");
+            await Assert.That((await background.NextAsync()).IdText).IsEqualTo("2");
 
-            await rig.StepAsync(RelayConstants.HangBound);
-            await answersAsync(rig, "1", RelayErrors.Hung("browser_navigate", wasPassedOn: true, RelayRig.Facts.LogPath));
+            await rig.StepAsync(RelayConstants.AnswerWithin);
+            await answersAsync(rig, "1", RelayErrors.Unanswered("browser_navigate", RelayConstants.AnswerWithin));
+            await answersAsync(rig, "2", RelayErrors.Unanswered(Wait, RelayConstants.AnswerWithin));
+
+            await rig.StepAsync(RelayConstants.HangBound - RelayConstants.AnswerWithin - OneTick);
+            await rig.SendAsync(NewCall("3"));
+            await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
+            await rig.StepAsync(OneTick);
+            await answersAsync(rig, "3", RelayErrors.Hung("browser_navigate", wasPassedOn: true, RelayRig.Facts.LogPath));
         }
 
         // Cut off by an update a person chose to install now.

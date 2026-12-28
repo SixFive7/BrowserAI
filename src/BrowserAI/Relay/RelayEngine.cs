@@ -22,6 +22,12 @@ namespace BrowserAI.Relay;
 /// is never left with a call that simply never returns.
 /// </para>
 /// <para>
+/// ⚠️ <i>Added 2026-12-28 by addition, 250:</i> and whatever the background does, a call has
+/// its answer <see cref="RelayConstants.AnswerWithin"/> after it reached the relay, or
+/// <see cref="RelayConstants.AnswerGrace"/> later when the background is alive and may still
+/// give it (<see cref="OnAnswerTimerAsync"/>, <see cref="OnHoldTimerAsync"/>).
+/// </para>
+/// <para>
 /// <b>One loop owns every piece of state.</b> The client's input, the background's
 /// pipe, the timers and the finder's answers are all turned into events on one
 /// channel, and <see cref="RunAsync"/> handles them one at a time, so no state is
@@ -172,6 +178,9 @@ internal sealed partial class RelayEngine
 
         /// <summary>The earliest deadline of a held call.</summary>
         Hold,
+
+        /// <summary>The next moment an open call that is not held has to be judged.</summary>
+        Answer,
 
         /// <summary>The next liveness probe.</summary>
         Probe,
@@ -333,6 +342,7 @@ internal sealed partial class RelayEngine
     {
         RelayTimer.Look => OnLookTimer(),
         RelayTimer.Hold => OnHoldTimerAsync(),
+        RelayTimer.Answer => OnAnswerTimerAsync(),
         RelayTimer.Probe => OnProbeTimer(),
         RelayTimer.Hang => OnHangTimerAsync(),
         RelayTimer.Report => OnReportTimer(),

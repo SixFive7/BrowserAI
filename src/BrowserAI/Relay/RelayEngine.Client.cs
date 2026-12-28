@@ -121,7 +121,7 @@ internal sealed partial class RelayEngine
         switch (frame.Kind)
         {
             case FrameKind.Request:
-                await OnClientRequestAsync(frame, at).ConfigureAwait(false);
+                await OnClientRequestAsync(frame, at, hadWaited: arrivedAt is not null).ConfigureAwait(false);
                 break;
 
             case FrameKind.Notification:
@@ -139,7 +139,7 @@ internal sealed partial class RelayEngine
         }
     }
 
-    private async Task OnClientRequestAsync(RelayFrame frame, DateTimeOffset at)
+    private async Task OnClientRequestAsync(RelayFrame frame, DateTimeOffset at, bool hadWaited)
     {
         if (frame.Id is not { } id)
         {
@@ -160,7 +160,7 @@ internal sealed partial class RelayEngine
                 break;
 
             case RequestMethods.ToolsCall:
-                await OnToolsCallAsync(frame, id, at).ConfigureAwait(false);
+                await OnToolsCallAsync(frame, id, at, hadWaited).ConfigureAwait(false);
                 break;
 
             case RequestMethods.SubscriptionsListen when _modern.ContainsKey(id):
@@ -396,8 +396,9 @@ internal sealed partial class RelayEngine
     /// <param name="frame">The call, as the client wrote it.</param>
     /// <param name="id">Its id.</param>
     /// <param name="at">When it arrived.</param>
+    /// <param name="hadWaited">Whether an update agreement held it until now.</param>
     /// <returns>A task that completes once it is handled.</returns>
-    private async Task OnToolsCallAsync(RelayFrame frame, RequestId id, DateTimeOffset at)
+    private async Task OnToolsCallAsync(RelayFrame frame, RequestId id, DateTimeOffset at, bool hadWaited)
     {
         // Read leniently: a name that is not a string is the background's to refuse
         // by name, and here it only labels a sentence.
@@ -408,22 +409,25 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        if (_agreed)
-        {
-            _deferred.Add(new Deferred(frame, at));
-            return;
-        }
-
+        // Before the agreement, since 2026-12-28 (previously after it): a background that hung
+        // in one settles nothing, and holding the call would only make it wait.
         if (_hung)
         {
             await AnswerInPlaceAsync(id, RelayErrors.Hung(tool, wasPassedOn: false, _facts.LogPath, _facts.DeveloperStart), "the background is not answering").ConfigureAwait(false);
             return;
         }
 
+        if (_agreed)
+        {
+            _deferred.Add(new Deferred(frame, at));
+            ArmAnswerTimer();
+            return;
+        }
+
         switch (_phase)
         {
             case LinkPhase.Ready:
-                PassOn(frame, id, tool);
+                PassOn(frame, id, tool, at, hadWaited);
                 break;
 
             case LinkPhase.Greeting or LinkPhase.Replaying:

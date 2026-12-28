@@ -42,6 +42,7 @@ internal sealed class SessionHost : IAsyncDisposable
         Verdicts = environment.Verdicts;
         UpstreamTools = environment.UpstreamTools;
         LoggerFactory = loggerFactory;
+        SlowCalls = new SlowCalls(sessions, environment.Clock, loggerFactory.CreateLogger<SlowCalls>());
     }
 
     /// <summary>Where the host and every proxy over it log.</summary>
@@ -49,6 +50,13 @@ internal sealed class SessionHost : IAsyncDisposable
 
     /// <summary>Every session this process holds.</summary>
     public SessionManager Sessions { get; }
+
+    /// <summary>
+    /// Every call that is running, and the results of those that took longer than their
+    /// caller could wait: one store for every connection, the maintainer's 250 and 269 of
+    /// 2026-12-28.
+    /// </summary>
+    public SlowCalls SlowCalls { get; }
 
     /// <summary>What this build does with a call naming each tool.</summary>
     public ToolVerdicts Verdicts { get; }
@@ -94,6 +102,12 @@ internal sealed class SessionHost : IAsyncDisposable
         {
             return;
         }
+
+        // ⚠️ THE CALLS FIRST, since 2026-12-28: a call goes on when the client that made it
+        // has gone, so the connections' end is not the end of every call any more. A call
+        // that was opening a session would open it behind the sessions' close, and each
+        // call's row is settled while its session's record is open.
+        await SlowCalls.DisposeAsync().ConfigureAwait(false);
 
         // Each session owns a child whose job holds a browser, and each holds a
         // directory lock that should be released while the process is still able

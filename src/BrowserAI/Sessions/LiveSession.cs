@@ -272,6 +272,16 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
                 return SessionClaim.HeldElsewhere;
             }
 
+            // ⚠️ A CLIENT THAT HAS GONE DRIVES NOTHING, since 2026-12-28, when its calls began
+            // to go on without it: the detach at its end may be past already, and the session
+            // would count as driven by a connection nothing ends any more, so no idle close
+            // would ever let it go. The connection ends before that detach asks for this lock,
+            // so one of the two always sees the other. The call itself goes on.
+            if (!connection.IsOpen)
+            {
+                return SessionClaim.Attached;
+            }
+
             _attachedTo = connection;
             watch = _windowWatch;
             _windowWatch = null;
@@ -364,7 +374,9 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         var timer = _clock.CreateTimer(
             _ =>
             {
-                if (!IsDetached || BrowserIsOpen)
+                // A call that is still starting the browser, whose client went meanwhile, has
+                // no window yet for anybody to have closed (2026-12-28).
+                if (!IsDetached || BrowserIsOpen || (HasACallRunning && !BrowserWasSeenUp))
                 {
                     return;
                 }
@@ -522,6 +534,15 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// and up, by its scope, with the tool it named.
     /// </summary>
     private readonly ConcurrentDictionary<DrivingScope, string> _callsOverTheBrowser = new();
+
+    /// <summary>Guards the two below.</summary>
+    private readonly Lock _runningGate = new();
+
+    /// <summary>How many calls run on this session now, each from its row to that row's outcome.</summary>
+    private int _callsRunning;
+
+    /// <summary>Completes once none runs; there only while a teardown waits for it.</summary>
+    private TaskCompletionSource? _noCallRuns;
 
     /// <summary>1 once the line saying the browser ended during a call has been written, or decided against.</summary>
     private int _endDuringACallSaid;
@@ -885,11 +906,78 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// <param name="tool">The tool, as the caller named it.</param>
     /// <param name="arguments">The caller's arguments, which say whether the call closes a tab.</param>
     /// <returns>A scope to dispose when the call is answered.</returns>
-    public IDisposable Driving(string tool, JsonObject? arguments)
+    public DrivingScope Driving(string tool, JsonObject? arguments)
     {
         Volatile.Write(ref _lastActivity, _clock.GetUtcNow().UtcTicks);
 
         return new DrivingScope(this, tool, ClosesATab(tool, arguments));
+    }
+
+    /// <summary>Counts one call as running on this session, from the row it wrote until that row says how it ended.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>: a call goes on when its client has gone, so a session is judged,
+    /// let go and torn down while one runs. A session with a call running is not let go for
+    /// having no browser up yet, and its teardown waits until each call that its child's end
+    /// has ended has written so in the record, which is closed next.
+    /// </remarks>
+    /// <returns>A scope to dispose once the call's row is settled.</returns>
+    public IDisposable Running()
+    {
+        lock (_runningGate)
+        {
+            _callsRunning++;
+        }
+
+        return new RunningScope(this);
+    }
+
+    /// <summary>Whether a forwarded call runs on this session now.</summary>
+    public bool HasACallRunning
+    {
+        get
+        {
+            lock (_runningGate)
+            {
+                return _callsRunning > 0;
+            }
+        }
+    }
+
+    /// <summary>Waits until no call runs on this session any more, for as long as its child was given to end.</summary>
+    private async Task WaitForTheCallsToEndAsync()
+    {
+        Task ended;
+
+        lock (_runningGate)
+        {
+            if (_callsRunning is 0)
+            {
+                return;
+            }
+
+            ended = (_noCallRuns ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+        }
+
+        try
+        {
+            await ended.WaitAsync(SessionTimes.ChildShutdown).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // Its row stays open, which browserai_catch_up reads as a call with no answer.
+        }
+    }
+
+    private void OneCallEnded()
+    {
+        lock (_runningGate)
+        {
+            if (--_callsRunning is 0)
+            {
+                _ = _noCallRuns?.TrySetResult();
+                _noCallRuns = null;
+            }
+        }
     }
 
     /// <summary>
@@ -1038,12 +1126,17 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// The forwarded call's scope: the countdown held, the activity noted when it ends,
     /// and the browser's end said when it came under the call.
     /// </summary>
-    private sealed class DrivingScope : IDisposable
+    internal sealed class DrivingScope : IDisposable
     {
         private readonly LiveSession _session;
 
-        /// <summary>The countdown's own scope, or <see langword="null"/> for a session set to never.</summary>
-        private readonly IDisposable? _call;
+        private readonly Lock _hold = new();
+
+        /// <summary>
+        /// The countdown's own scope while this call holds it; <see langword="null"/> while it
+        /// does not, and for a session set to never.
+        /// </summary>
+        private IDisposable? _call;
 
         /// <summary>
         /// Whether the call started with the session's browser watched and up, so a
@@ -1083,6 +1176,37 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             _overTheBrowser = !closesATab && session.TheWatchedBrowserIsUp() && session._callsOverTheBrowser.TryAdd(this, tool);
         }
 
+        /// <summary>
+        /// Says whether this call holds the session's countdown from now on, which starts again
+        /// from the whole period when the call lets it go.
+        /// </summary>
+        /// <remarks>
+        /// <b>Added 2026-12-28</b>, for a call that goes on when the client that made it has
+        /// gone: it holds the countdown only while somebody can still want its result, which is
+        /// <see cref="Proxy.CallInHand"/>'s to know. Everything else about the call stands as
+        /// long as it runs.
+        /// </remarks>
+        /// <param name="holds">Whether it does.</param>
+        public void HoldsTheCountdown(bool holds)
+        {
+            lock (_hold)
+            {
+                if (Volatile.Read(ref _disposed) is not 0 || holds == (_call is not null))
+                {
+                    return;
+                }
+
+                if (holds)
+                {
+                    _call = _session.Idle?.Call();
+                    return;
+                }
+
+                _call?.Dispose();
+                _call = null;
+            }
+        }
+
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) is not 0)
@@ -1108,7 +1232,27 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             }
 
             Volatile.Write(ref _session._lastActivity, _session._clock.GetUtcNow().UtcTicks);
-            _call?.Dispose();
+
+            lock (_hold)
+            {
+                _call?.Dispose();
+                _call = null;
+            }
+        }
+    }
+
+    /// <summary>One running call's place in the count.</summary>
+    /// <param name="session">The session.</param>
+    private sealed class RunningScope(LiveSession session) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) is 0)
+            {
+                session.OneCallEnded();
+            }
         }
     }
 
@@ -1521,6 +1665,9 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         // upstream's own graceful teardown path, and then closes the job handle,
         // which is what guarantees no browser is left behind.
         await Child.DisposeAsync().ConfigureAwait(false);
+
+        // The child's end is the end of every call it had, and each writes how it ended.
+        await WaitForTheCallsToEndAsync().ConfigureAwait(false);
 
         await Lock.DisposeAsync().ConfigureAwait(false);
 
@@ -2203,7 +2350,10 @@ internal enum AgentClose
 /// <summary>Whether a connection may drive a session the host holds.</summary>
 internal enum SessionClaim
 {
-    /// <summary>The session is already attached to this connection.</summary>
+    /// <summary>
+    /// The session is already attached to this connection; or that connection's client has
+    /// gone and nobody else drives it, so the call goes on and the session stays nobody's.
+    /// </summary>
     Attached,
 
     /// <summary>Its client had gone, and this connection has taken it over.</summary>

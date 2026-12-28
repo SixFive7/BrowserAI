@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -550,6 +551,13 @@ internal sealed class SessionCloseTests
     /// a wedged browser. Planted red against the tree with the tool listed and not
     /// answered.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>Both calls say that they are still running before the cap comes, since
+    /// 2026-12-28, 250</b> (previously each was answered at the cap): every call has an
+    /// answer after <see cref="RelayConstants.AnswerWithin"/>, 45 s, and the cap is a
+    /// minute. Neither is cut short by that, and the result of each is fetched with
+    /// <c>browserai_wait_for_result</c>.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -650,41 +658,48 @@ internal sealed class SessionCloseTests
         await Assert.That(resuming.IsCompleted).IsFalse()
             .Because("the resume ended the close before the cap had moved at all");
 
-        // The cap is the newest timer on the session's clock, armed when the close was
-        // sent, and the clock has not moved since: one tick short of it, nothing fires.
-        var left = clock.UntilTheNewestTimerFires();
-
-        await Assert.That(left).IsEqualTo(SessionTimes.BrowserCloseCap);
-
-        clock.AdvanceTicks(left!.Value.Ticks - ManualClock.OneTick);
+        // Nothing is answered one tick short of the bound every call has.
+        clock.AdvanceTicks(RelayConstants.AnswerWithin.Ticks - ManualClock.OneTick);
 
         await Assert.That(resuming.IsCompleted).IsFalse();
-        await Assert.That(first.HasStopped).IsFalse();
         await Assert.That(AnswerTo(rig, parked)).IsNull()
-            .Because("browserai_close answered before its cap had run out, while the browser was still closing");
+            .Because("browserai_close answered while the browser was still closing, before a call has to be answered");
+
+        // At the bound both say that they are still running, and nothing else has changed.
+        clock.AdvanceTicks(ManualClock.OneTick);
+
+        var resumeValue = StillRunningValueOf((await resuming).Result!, SessionToolSurface.Resume);
+
+        // Read off every frame the client has had: the resume's own round trip may already
+        // have read it past, because a round trip skips answers to anything else.
+        await rig.Client.ReadUntilAsync(() => AnswerTo(rig, parked) is not null);
+
+        var closeValue = StillRunningValueOf(AnswerTo(rig, parked)!["result"]!.AsObject(), SessionToolSurface.Close);
+
+        // The clock had not moved between the close and the resume, so the cap is this much
+        // away: one tick short of it, the child still has its time.
+        clock.AdvanceTicks((SessionTimes.BrowserCloseCap - RelayConstants.AnswerWithin).Ticks - ManualClock.OneTick);
+
+        await Assert.That(first.HasStopped).IsFalse();
+        await Assert.That(rig.Logs.Logged("did not answer the agent's close within")).IsFalse();
 
         // The cap runs out, and the resume goes ahead.
         clock.AdvanceTicks(ManualClock.OneTick);
 
-        var resumed = (await resuming).Result!;
+        var resumed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = resumeValue });
 
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true);
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).Contains(directory);
         await WaitUntilAsync(() => first.HasStopped, "the resume did not end the child whose close never answered");
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
         await Assert.That(rig.Logs.Logged("did not answer the agent's close within")).IsTrue();
 
-        // The parked close is answered at the cap by BrowserAI itself, saying the
-        // browser did not finish closing, and not left outstanding for ever. Read off
-        // every frame the client has had: the resume's own round trip may already have
-        // read it past, because a round trip skips answers to anything else.
-        await rig.Client.ReadUntilAsync(() => AnswerTo(rig, parked) is not null);
+        // The parked close has its result from the cap on, from BrowserAI itself, saying the
+        // browser did not finish closing, and is not left outstanding for ever.
+        var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = closeValue });
 
-        var answer = AnswerTo(rig, parked)!;
-
-        await Assert.That(answer["error"]).IsNull();
-        await Assert.That((bool?)answer["result"]?["isError"]).IsNotEqualTo(true);
-        await Assert.That(string.Concat((answer["result"]?["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty)))
-            .IsEqualTo(SessionManager.ClosedWhenTheCapRanOut);
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true);
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheCapRanOut);
 
         var after = await NavigateAsync(rig, directory, "the call the new child answers");
 
@@ -1791,6 +1806,19 @@ internal sealed class SessionCloseTests
             ["name"] = tool,
             ["arguments"] = arguments,
         });
+
+    /// <summary>The value under which the result of a call that says it is still running is fetched.</summary>
+    /// <param name="result">The call's answer.</param>
+    /// <param name="tool">The tool it was.</param>
+    /// <returns>The value.</returns>
+    private static string StillRunningValueOf(JsonObject result, string tool)
+    {
+        var said = TextOf(result);
+
+        return said.StartsWith('{', StringComparison.Ordinal) && JsonNode.Parse(said) is JsonObject still && (string?)still["status"] is "still_running" && (string?)still["tool"] == tool
+            ? (string)still["call"]!
+            : throw new InvalidOperationException($"{tool} did not say that it is still running: {said}");
+    }
 
     private static string TextOf(JsonObject result) =>
         string.Concat((result["content"]?.AsArray() ?? [])

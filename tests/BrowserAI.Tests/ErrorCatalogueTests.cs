@@ -149,6 +149,13 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That((bool?)missing["isError"]).IsTrue();
         Match(TextOf(missing), nameof(SessionErrors.SessionMissing), SessionErrors.SessionMissing("browser_navigate"));
 
+        // A value under which there is no result, which is the one refusal that is about
+        // another call and not about a session (2026-12-28, 250 and 269).
+        var nothing = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = "0123456789abcdef0123456789abcdef" });
+
+        await Assert.That((bool?)nothing["isError"]).IsTrue();
+        Match(TextOf(nothing), nameof(SessionErrors.NoResultUnderThatCall), SessionErrors.NoResultUnderThatCall());
+
         // Row 2 -- a path that is not a session.
         var absent = Path.Combine(sessions.Root, "never-a-session");
         var unknown = await CallAsync(rig, "browser_navigate", new JsonObject { ["session"] = absent, ["why"] = "the suite exercising this call" });
@@ -2784,7 +2791,11 @@ internal sealed partial class ErrorCatalogueTests
         // ⚠️ **Corrected 2026-12-28, to 49 (previously 45)**, the maintainer's 241 a, in his
         // words verbatim: "241 *". Four arrived with the setting `device`: `DeviceUnknown`,
         // `DeviceAndViewport`, `DeviceWaitsForTheBrowser` and `TabsOfADeviceNotKept`.
-        await Assert.That(rows.Count).IsEqualTo(49);
+        //
+        // ⚠️ **And to 50 the same day**, his 250 and 269. `NoResultUnderThatCall` arrived: a
+        // request for the result of a call, under a value BrowserAI does not know or no longer
+        // knows.
+        await Assert.That(rows.Count).IsEqualTo(50);
     }
 
     /// <summary>
@@ -3082,6 +3093,7 @@ internal sealed partial class ErrorCatalogueTests
             (nameof(SessionErrors.SessionMissing), SessionErrors.SessionMissing("browser_navigate")),
             (nameof(SessionErrors.SessionNamesNoSession), SessionErrors.SessionNamesNoSession("browser_navigate", @"C:\work\x")),
             (nameof(SessionErrors.SessionNotOpen), SessionErrors.SessionNotOpen("browser_navigate", @"C:\work\x")),
+            (nameof(SessionErrors.NoResultUnderThatCall), SessionErrors.NoResultUnderThatCall()),
         };
 
         var advertised = SessionToolSurface.Names.ToHashSet(StringComparer.Ordinal);

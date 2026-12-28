@@ -8,6 +8,7 @@ using BrowserAI.Background;
 using BrowserAI.Clients;
 using BrowserAI.Coordination;
 using BrowserAI.Interop;
+using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -489,16 +490,18 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// The background waits for a connection's first message as long as a relay holds a
-    /// call while no background answers, and a first message that comes one tick before
-    /// that runs out is served as any other.
+    /// The background waits for a connection's first message as long as a relay waits before
+    /// it calls a background hung, and a first message that comes one tick before that runs
+    /// out is served as any other.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>34 d, the maintainer's decision, in his words verbatim <i>"24 d"</i>, which he
     /// meant as 34 d</b>: a connection whose first message is slow is answered with a
-    /// refusal and not with silence, and the background waits for that message as long as
-    /// the relay holds a call, <see cref="RelayConstants.HoldBound"/>. This arm holds the
+    /// refusal and not with silence, and the background waits for that message for
+    /// <see cref="RelayConstants.HangBound"/>. ⚠️ <i>Corrected 2026-12-28 (previously "as long
+    /// as the relay holds a call, <c>RelayConstants.HoldBound</c>")</i>: a relay holds a call
+    /// for 45 s since the maintainer's 250, and the 150 s he decided stay. This arm holds the
     /// wait. Until 2026-10-11 the bound was a number of its own, 10 s, and a connection that
     /// missed it was closed without a word, which the row of <c>HAZARDS.md</c> that names
     /// <see cref="EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted"/>
@@ -517,7 +520,7 @@ internal sealed class BackgroundServerTests
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AFirstMessageIsWaitedForAsLongAsARelayHoldsACall()
+    public async Task AFirstMessageIsWaitedForAsLongAsABackgroundMayBeSilent()
     {
         await using var rig = await BackgroundServerRig.StartAsync(boundOnTheClock: true);
 
@@ -525,12 +528,12 @@ internal sealed class BackgroundServerTests
 
         await rig.FirstMessageBoundsArmedAsync(1);
 
-        // The bound is the relay's hold, to the tick.
-        await Assert.That(rig.Clock.UntilTheNewestTimerFires()).IsEqualTo(RelayConstants.HoldBound);
+        // The bound is the relay's for a silent background, to the tick.
+        await Assert.That(rig.Clock.UntilTheNewestTimerFires()).IsEqualTo(RelayConstants.HangBound);
 
         // One tick short of it the connection is still open, and its first message is
         // served.
-        rig.Clock.Advance(RelayConstants.HoldBound - TimeSpan.FromTicks(ManualClock.OneTick));
+        rig.Clock.Advance(RelayConstants.HangBound - TimeSpan.FromTicks(ManualClock.OneTick));
 
         await late.SendAsync(new JsonObject
         {
@@ -1457,10 +1460,12 @@ internal sealed class BackgroundServerTests
 
             await BackgroundServerRig.WaitUntilAsync(() => !left.IsOpen, "a client that left with every call answered still counts as driving its session while its last call's outcome waits for the store");
 
-            // The outcome still waits, so the connection's whole end, which lets the session
-            // go, has not come.
-            await Assert.That(session.AttachedTo).IsSameReferenceAs(left)
-                .Because("the connection's whole end had come before it counted as ended, so a client that left goes on driving its session until its last outcome is written");
+            // ⚠️ Corrected 2026-12-28 (previously the session stayed attached to the client that
+            // left until the outcome was written, "so the connection's whole end, which lets the
+            // session go, has not come"): the connection ends when its client goes, whatever
+            // still runs, so the session is nobody's while the outcome waits.
+            await BackgroundServerRig.WaitUntilAsync(() => session.AttachedTo is null, "a client that left goes on driving its session until its last outcome is written");
+            await Assert.That((await RecordedSession.LogOfAsync(directory))[^1].Outcome).IsEqualTo(SessionStore.InFlight).Because("the outcome was written, so the arm showed nothing");
 
             await next.SendAsync(Call("taken-over", directory, "browser_snapshot"));
             store.Execute("COMMIT;");
@@ -1473,6 +1478,206 @@ internal sealed class BackgroundServerTests
         {
             _ = navigate.TrySetResult();
         }
+    }
+
+    /// <summary>
+    /// A client that goes while a call of its is running leaves the roster at once and its
+    /// session to the next client, whose call on it is served; and with nobody there the
+    /// session's own countdown runs, closes the browser under the call, and lets the session
+    /// go.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28, finding 1 of the reading of 2.1.0 that day.</b> The MCP server's end
+    /// waits for every handler, and a page's script has no limit of its own, so a client that
+    /// went while one ran kept its session, its browser and its connection for as long as the
+    /// script lasted: the next conversation was told that another one was driving the session,
+    /// which was false, and no automatic update installed any more.
+    /// </para>
+    /// <para>
+    /// <b>The call here is never answered</b>, so what the arm sees is what comes of the client
+    /// alone.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientThatGoesWhileItsCallRunsLeavesItsSessionToTheNextAndToItsCountdown()
+    {
+        var clock = new ManualClock();
+        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour { HoldUntil = never.Task };
+                child.Tools["browser_snapshot"] = new FakeToolBehaviour();
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+            },
+            opensDefaultSession: false,
+            clock: clock);
+
+        await using var rig = await BackgroundServerRig.StartAsync(sessions: sessions);
+
+        using var next = await rig.ConnectARelayAsync();
+        using var leaving = await rig.ConnectARelayAsync();
+
+        var directory = Path.Combine(sessions.Root, "left-with-a-call-running");
+        var opened = await leaving.RequestAsync("tools/call", Init(directory));
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        await leaving.SendAsync(Call("endless", directory, "browser_navigate"));
+        await BackgroundServerRig.WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the call never reached the session's child");
+
+        var session = rig.Host.Sessions.Find(directory)!;
+
+        await Assert.That(session.Idle!.ClosesAt).IsNull().Because("a call that runs holds the countdown while its client is there");
+
+        leaving.Dispose();
+
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 1, "a client that went is on the roster for as long as its call runs");
+        await BackgroundServerRig.WaitUntilAsync(() => session.IsDetached, "the session counts as driven by a client that went");
+        await Assert.That(session.Idle!.ClosesAt).IsNotNull().Because("nobody is there and the call holds the countdown");
+
+        // An update reads the countdown and no relay but the one that is there.
+        await Assert.That(new BackgroundSessions(rig.Host).Countdowns().Single().ClosesAt).IsEqualTo(clock.GetUtcNow() + session.Idle!.Period);
+        await Assert.That(rig.OnlyRelay().CallInFlight).IsFalse();
+
+        await next.SendAsync(Call("taken-over", directory, "browser_snapshot"));
+
+        var (served, _) = await next.AnswerToAsync("taken-over");
+
+        await Assert.That(served.IsToolError).IsFalse().Because(served.ToolText);
+
+        // And the next goes as well, so the countdown runs out with the call still running.
+        next.Dispose();
+        await BackgroundServerRig.WaitUntilAsync(() => session.IsDetached, "the session counts as driven by a client that went");
+        clock.Advance(session.Idle!.Period);
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "the countdown ran out under a call nobody can want any more, and the session is held");
+
+        // The browser's close ended the call, and its row says that it failed.
+        var row = (await RecordedSession.LogOfAsync(directory)).Single(entry => entry.Tool is "browser_navigate");
+
+        await Assert.That(row.Outcome).IsEqualTo(SessionStore.Failed);
+    }
+
+    /// <summary>
+    /// A client that goes while its call is still starting the browser leaves a session with no
+    /// browser up, which is not let go under the call; and once the call is done with no
+    /// browser there after all, it is.
+    /// </summary>
+    /// <param name="headed">Whether the session's window is visible, which is looked at as well as counted down.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASessionWhoseCallIsStartingTheBrowserIsNotLetGoUnderTheCall(bool headed)
+    {
+        var clock = new ManualClock();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.CallsOpenABrowser = false;
+                child.Tools["browser_navigate"] = new FakeToolBehaviour { HoldUntil = started.Task };
+            },
+            opensDefaultSession: false,
+            clock: clock);
+
+        await using var rig = await BackgroundServerRig.StartAsync(sessions: sessions);
+
+        using var next = await rig.ConnectARelayAsync();
+        using var leaving = await rig.ConnectARelayAsync();
+
+        var directory = Path.Combine(sessions.Root, "left-while-the-browser-starts");
+        var init = Init(directory);
+
+        init["arguments"]!["headed"] = headed;
+
+        var opened = await leaving.RequestAsync("tools/call", init);
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        await leaving.SendAsync(Call("starting", directory, "browser_navigate"));
+        await BackgroundServerRig.WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the call never reached the session's child");
+
+        var session = rig.Host.Sessions.Find(directory)!;
+
+        await Assert.That(session.BrowserIsOpen).IsFalse();
+        leaving.Dispose();
+
+        // Written once everything the client drove has been judged.
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Logs.Records.Any(static record => record.Message.Contains(" disconnected; ", StringComparison.Ordinal)), "the client's end was never judged");
+        await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1).Because("the session was let go under the call that starts its browser");
+
+        clock.Advance(LiveSession.DetachedWindowLook);
+        await Assert.That((await next.RequestAsync("tools/list", [])).Result).IsNotNull();
+        await Assert.That(session.IsDetached).IsTrue();
+        await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1).Because("the look at its window let the session go under the call");
+
+        started.SetResult();
+        await BackgroundServerRig.WaitUntilAsync(() => !session.HasACallRunning, "the call was let go and still runs");
+
+        var row = (await RecordedSession.LogOfAsync(directory)).Single(static entry => entry.Tool is "browser_navigate");
+
+        await Assert.That(row.Outcome).IsEqualTo(SessionStore.Successful);
+
+        // No browser after all, so the next look, or the countdown of a hidden one, ends it.
+        clock.Advance(headed ? LiveSession.DetachedWindowLook : session.Idle!.Period);
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "a session with no browser, no call and no client is held");
+    }
+
+    /// <summary>
+    /// A call that reaches its session only after its client has gone goes on, and leaves the
+    /// session nobody's: the detach at that client's end is past, so a session attached here
+    /// would count as driven for ever.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ACallWhoseClientHasGoneClaimsNoSession()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await BackgroundServerRig.StartAsync(sessions: sessions);
+        using var relay = await rig.ConnectARelayAsync();
+
+        var directory = SessionPath.For(Path.Combine(sessions.Root, "claimed-too-late")).FullPath;
+        var opened = await relay.RequestAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = directory,
+                ["purpose"] = "a session its client leaves",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            },
+        });
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        var session = rig.Host.Sessions.Find(directory)!;
+        var gone = new CallerConnection(clientProcessId: 4242);
+
+        _ = gone.End();
+
+        // While somebody drives it, that is what the call is told, as ever.
+        await Assert.That(session.Claim(gone, out var holder)).IsEqualTo(SessionClaim.HeldElsewhere);
+        await Assert.That(holder).IsEqualTo(session.AttachedTo);
+
+        // And once nobody does, the call goes ahead and the session stays nobody's.
+        _ = session.DetachFrom(session.AttachedTo!);
+
+        await Assert.That(session.Claim(gone, out _)).IsEqualTo(SessionClaim.Attached);
+        await Assert.That(session.IsDetached).IsTrue();
+
+        // The control: a client that is there takes it over.
+        var next = new CallerConnection(clientProcessId: 4243);
+
+        await Assert.That(session.Claim(next, out _)).IsEqualTo(SessionClaim.TakenOver);
+        await Assert.That(session.AttachedTo).IsEqualTo(next);
     }
 
     /// <summary>

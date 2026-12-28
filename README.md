@@ -169,6 +169,16 @@ BrowserAI presents **upstream's `browser_*` tools under upstream's own names, by
 | `browserai_change_purpose` | Rewrites what a session is for. The previous purpose is kept in the session's history and not lost. *Renamed 2026-10-04 (previously `browserai_set_purpose`), with no alias: the old name is answered as a tool BrowserAI does not have* |
 | `browserai_page_tool` | Calls a tool the **page** offers, if it offers any -- see [Tools a page offers](#tools-a-page-offers-and-how-to-call-one). `name` is the page's own name for it, `arguments` is an object that reaches the page's code unchanged, and the optional `page` refuses the call if the tab has navigated since you read the tool. *Added 2026-09-21.* |
 | `browserai_reinstall_browser` | Deletes and re-provisions **one** browser tree. `browser` is required and has no default -- with two families on disk, a defaulted one would re-download a healthy tree and report success while the broken one stayed broken. It **refuses** -- naming them -- while any session is open, of either family, whether or not a browser is currently running out of the tree. *Corrected 2026-12-28 (previously "while any session of *that* family is open"): every session claims the browsers' folder, whichever family it runs.* *Changed 2026-08-19 (previously the session check ran only when a process was already running from the tree, so a session that was open with its browser closed let the delete through).* There is deliberately no force option. A third value, **`shared`**, rebuilds `ffmpeg` and `winldd`: both families download them into one root and neither family's reinstall touches them, so a corrupted `ffmpeg` -- which recording video needs -- was otherwise unrepairable from here. `shared` refuses while any session is open as well, because a browser starts the codec only at the moment it records |
+| `browserai_wait_for_result` | Gets the result of a call that answered `still_running`. `call` is the value from that answer and the only argument. It returns the call's own result, unchanged, as soon as it is ready, or `still_running` again after 45 seconds. A result can be fetched once, within an hour after it is ready. *Added 2026-12-28* |
+
+**A call that takes longer than 45 seconds says that it is still running.** An AI app gives a call up after a time of its
+own, and the shortest is DeepSeek Harness's 60 seconds
+([measured](kb/mcp/protocol.md#how-long-each-app-waits-for-one-call----measured-2026-12-28)).
+A call that needs longer, in practice a long script or a browser being installed again,
+answers `still_running` with a value and goes on, and `browserai_wait_for_result` gets its
+result. Until then the result is kept in memory and nowhere else: it goes when it is fetched,
+an hour after it is ready, when its session is destroyed, and when BrowserAI closes. No time
+limit has to be set in any app. *Added 2026-12-28 ([decided](DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28)).*
 
 **A session is yours to end, and nothing else ever ends one.** BrowserAI deletes
 nothing on a schedule and nothing at a size, so the agent that created a session

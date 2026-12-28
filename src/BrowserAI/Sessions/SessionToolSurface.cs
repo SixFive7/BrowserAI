@@ -206,6 +206,15 @@ internal static class SessionToolSurface
     /// </remarks>
     public const string PageTool = "browserai_page_tool";
 
+    /// <summary>The authored tool that gets the result of a call that answered <c>still_running</c>.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with the maintainer's 250 and 269</b>: see
+    /// <see cref="Proxy.SlowCalls"/>. The one authored tool that is not run by
+    /// <see cref="SessionManager.InvokeAsync"/>, because what it waits for is another call
+    /// and not a session.
+    /// </remarks>
+    public const string WaitForResult = "browserai_wait_for_result";
+
     /// <summary>
     /// The second parameter every session-scoped call gains: <b>why</b> the
     /// caller is making it.
@@ -292,6 +301,9 @@ internal static class SessionToolSurface
     /// argument object would have BrowserAI inventing that.
     /// </remarks>
     public const string ArgumentsParameter = "arguments";
+
+    /// <summary><see cref="WaitForResult"/>'s one argument: the value a <c>still_running</c> answer carried.</summary>
+    public const string CallParameter = "call";
 
     /// <summary>The prefix that marks a tool as one of ours.</summary>
     public const string Prefix = "browserai_";
@@ -456,21 +468,26 @@ internal static class SessionToolSurface
         "browser_verify_value",
     ];
 
-    /// <summary>The nine authored tools, in the order they are offered.</summary>
+    /// <summary>The ten authored tools, in the order they are offered.</summary>
     /// <remarks>
     /// <para>
-    /// <b><see cref="PageTool"/> is last, and it is the only one that is not
-    /// about a session's own life.</b> The order is what a model reads first:
-    /// creating, reopening and reading a session come before deleting one, and
-    /// reaching into a page comes after all of them.
+    /// <b><see cref="PageTool"/> and <see cref="WaitForResult"/> come last, and they are the
+    /// only two that are not about a session's own life</b> <i>(corrected 2026-12-28,
+    /// previously "<c>PageTool</c> is last, and it is the only one that is not")</i>. The order
+    /// is what a model reads first: creating, reopening and reading a session come before
+    /// deleting one, reaching into a page comes after those, and the result of a call that took
+    /// long comes behind every tool that may take long.
     /// </para>
     /// <para>
     /// ⚠️ <b>Nine since 2026-10-08</b> (previously eight): <see cref="Close"/> sits beside
     /// <see cref="Resume"/>, because the two are a pair -- one ends a session's browser
     /// and the other opens it again.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>Ten since 2026-12-28</b> (previously nine), with the maintainer's 250 and 269.
+    /// </para>
     /// </remarks>
-    public static IReadOnlyList<string> Names { get; } = [Init, Resume, Close, CatchUp, List, Destroy, ChangePurpose, ReinstallBrowser, PageTool];
+    public static IReadOnlyList<string> Names { get; } = [Init, Resume, Close, CatchUp, List, Destroy, ChangePurpose, ReinstallBrowser, PageTool, WaitForResult];
 
     /// <summary>Whether a tool name is one BrowserAI answers itself.</summary>
     /// <remarks>
@@ -559,7 +576,8 @@ internal static class SessionToolSurface
     /// ⚠️ <b>A guard, which nothing in the product reaches</b>, said 2026-10-10 for round 2
     /// of the texts review's #50: <c>BrowserProxy</c> answers a name it does not have at
     /// its door, and routes to <c>SessionManager.InvokeAsync</c> only the exact authored
-    /// names other than <see cref="PageTool"/>, each of which has an arm there. It stays
+    /// names other than <see cref="PageTool"/> and, since 2026-12-28,
+    /// <see cref="WaitForResult"/>, each of which has an arm there. It stays
     /// because a switch over a string needs a default, and because
     /// <c>ReinstallBrowserTests.EveryAuthoredToolIsAnsweredAndAnUnknownOneIsRefused</c>
     /// looks for this sentence to catch a tool that is declared here and routed nowhere.
@@ -1254,7 +1272,7 @@ internal static class SessionToolSurface
             + $"It REFUSES while any session is open, of either browser, and names them: a session holds these installs until {Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {Close} alone is not enough. "
             + "There is no force option, because it would end browsers other agents are driving. "
             + "Use it for something that is installed and broken, which BrowserAI does not find out by itself. "
-            + $"A browser that was never downloaded needs no reinstall: {Init}, {Resume} or the next browser call starts that download. This call waits for the download to finish.",
+            + $"A browser that was never downloaded needs no reinstall: {Init}, {Resume} or the next browser call starts that download. The download can take minutes: this call then answers still_running, and {WaitForResult} gets its result.",
             new JsonObject
             {
                 ["browser"] = Enumerated(
@@ -1282,6 +1300,19 @@ internal static class SessionToolSurface
                 [WhyParameter] = Property("string", "Why you are calling this page's tool -- not what it does. One short clause: \"asking the page's own search for the order number, not driving its form\". It goes in this session's log beside the browser calls around it."),
             },
             [SessionParameter, NameParameter, ArgumentsParameter, WhyParameter]);
+
+        // Word for word what the maintainer's OutlookAI says of its own (250, 269): not a word
+        // of it changes in one of the two alone. No `session` and no `why`: it does nothing to
+        // a session, and the call it waits for has a row of its own.
+        yield return Tool(
+            WaitForResult,
+            "Get the result of a call that is still running.",
+            "Gets the result of a call that answered still_running. Give the 'call' value from that answer. It returns the call's own result as soon as it is ready, or still_running again after 45 seconds. A result can be fetched once, within an hour after it is ready.",
+            new JsonObject
+            {
+                [CallParameter] = Property("string", "The 'call' value from the answer that said still_running."),
+            },
+            [CallParameter]);
     }
 
     private static JsonObject Tool(string name, string title, string description, JsonObject properties, string[] required)

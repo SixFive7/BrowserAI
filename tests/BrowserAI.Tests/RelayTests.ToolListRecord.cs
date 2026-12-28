@@ -133,7 +133,7 @@ internal sealed partial class RelayTests
         await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(call);
+        await PassedOnAfterWaitingAsync(background, call, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>

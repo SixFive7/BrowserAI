@@ -125,7 +125,10 @@ internal sealed class BackgroundFinderTests
         // Alive: this process's own record.
         _ = await BackgroundRecord.StartedAsync(settings.RecordPath, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
 
-        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.Starting>();
+        // Since 2026-12-28 with the moment the process was created, which decides whether a
+        // person is asked to end it (250); red that day against a finder that gave none.
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
+            .IsEqualTo(new BackgroundAbsence.Starting(Environment.ProcessId, DateTimeOffset.FromFileTime(ProcessLiveness.CreationTimeOfThisProcess())));
 
         // Gone, with what a relay that held it saw.
         var exitedAt = HandWrittenRecord.StartedAt.AddMinutes(17);

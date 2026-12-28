@@ -55,7 +55,7 @@ answered by number.")*
 | D5 | 2026-10-07, "3 a" | One Playwright per open session, no standby | stands |
 | D6 | 2026-10-08, "d6 a" | The relay answers the handshake, the tool list and `ping` from the binary | stands |
 | D7 | 2026-10-08, "d7 a" | One file, `BrowserAI.exe`; registrations rewritten; project files break once | stands |
-| D8 | 2026-10-08, "d8 a" | Calls held up to 150 s while there is no background | stands in part: R and S removed the starts and the retry pauses |
+| D8 | 2026-10-08, "d8 a" | Calls held up to 150 s while there is no background | stands in part: R and S removed the starts and the retry pauses, and since 2026-12-28 a call is held for [45 s](../../../DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28) |
 | D9 | 2026-10-08, his own | Only the background checks for updates, on a timer, at most every 10 minutes, the time kept on disk | stands |
 | D10 | 2026-10-08, his own | A hung background is reported, nothing is restarted | stands; 150 s per R |
 | D11 | 2026-10-08, "d11 a" | A build that is not installed never starts a background | stands |
@@ -210,6 +210,7 @@ hang error, and "having trouble starting the background process" became S's
    registers the scheduled task again if it is missing, and before the client gives
    up it answers with an error that names the failure and says somebody has to read
    the log.").*
+   *Changed 2026-12-28 by addition:* the call is held for 45 s ([the decision](../../../DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28)).
 4. **One process holds every session**, as the maintainer chose: a fault in the
    background ends every browser on the machine at once. **Nothing restarts it
    automatically** (R). The crash is recorded, every call is answered at once with
@@ -666,6 +667,11 @@ call is held, in arrival order, and released when the background has answered th
 relay's first message." and "4. **The start keeps failing:** each held call is
 answered with the named error, before the client's own limit (D8).").*
 
+*Changed 2026-12-28 by [250](../../../DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28), by addition:* every call has an answer after 45 s, because DeepSeek
+Harness, an app this page did not know, gives one up after 60 s. A call held for a background is answered then
+(previously after up to 150 s), and a call the background still works on answers `still_running`, with a value
+under which its result can be fetched. A hung background is still called hung after 150 s, and nothing is killed.
+
 Measured with a stand-in: Claude Code 2.1.288 and Codex 0.155 and 0.160 waited 1 to
 90 s for a held call and delivered it, 78 of 78; no client cancelled one; Claude Code
 sends a `tool_progress` heartbeat every 30 s while it waits; and a failure sentence
@@ -689,7 +695,8 @@ settings. Each of these numbers is a row of the numbers index (F3). *Corrected
 2026-10-09 by addition:* Codex's start limit is 30 s by default, measured on
 2026-10-03 ([kb](../../../kb/mcp/protocol.md#registering-with-codex-and-what-its-startup-timeout-costs----measured-2026-09-24)),
 and the table's 10 s is the figure the kb carried before that measurement; the table
-is left as the root's of 2026-10-08 had it.
+is left as the root's of 2026-10-08 had it. *Changed 2026-12-28 by addition:* the stricter
+client is DeepSeek Harness now, at 60 s for a call, and every wait of a call ends at [45 s](../../../DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28).
 
 ### The tool list
 

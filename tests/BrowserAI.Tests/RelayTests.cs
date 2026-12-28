@@ -367,10 +367,12 @@ internal sealed partial class RelayTests
 
     /// <summary>The relay's numbers are the decided ones, each from its source.</summary>
     /// <remarks>
-    /// D8 a, D10 and R (2026-10-08): the hold and the hang are half of Codex's 300 s per
+    /// D8 a, D10 and R (2026-10-08): the hang is half of Codex's 300 s per
     /// tool call; U1: the countdown is ten minutes, fixed; item 6 of the build brief:
     /// looks every 2 s, and faster while a call is held, at 100 ms since 2026-12-26
-    /// (previously 500 ms).
+    /// (previously 500 ms). 250 (2026-12-28): every call has an answer 45 s after it reached
+    /// the relay, DeepSeek Harness's 60 s less 15 s, and a held call is a call, so the hold
+    /// is that too (previously half of Codex's 300 s, as the hang).
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -378,7 +380,11 @@ internal sealed partial class RelayTests
     {
         var codexToolCallLimit = TimeSpan.FromSeconds(300);
 
-        await Assert.That(RelayConstants.HoldBound).IsEqualTo(codexToolCallLimit / 2);
+        await Assert.That(RelayConstants.AnswerWithin).IsEqualTo(TimeSpan.FromSeconds(45));
+        await Assert.That(RelayConstants.AnswerWithin + RelayConstants.AnswerMargin).IsEqualTo(ClientLimits.DeepSeekHarnessToolCall);
+        await Assert.That(RelayConstants.AnswerGrace).IsEqualTo(TimeSpan.FromSeconds(5));
+        await Assert.That(RelayConstants.SilentAfter).IsEqualTo(TimeSpan.FromSeconds(20));
+        await Assert.That(RelayConstants.HoldBound).IsEqualTo(RelayConstants.AnswerWithin);
         await Assert.That(RelayConstants.HangBound).IsEqualTo(codexToolCallLimit / 2);
         await Assert.That(RelayConstants.ProbeInterval).IsEqualTo(TimeSpan.FromSeconds(10));
         await Assert.That(RelayConstants.LookWhileHolding).IsEqualTo(TimeSpan.FromMilliseconds(100));
@@ -467,6 +473,11 @@ internal sealed partial class RelayTests
     [DependsOn(nameof(AHungBackgroundIsReportedAfterTheHangBoundAndAnsweringAProbeClearsIt))]
     [DependsOn(nameof(TheCommitAnswersWhatTheRelayHeldWithTheUpdateSentenceAndEndsIt))]
     [DependsOn(nameof(ACommitWithNowCutsOffACallInFlight))]
+    [DependsOn(nameof(ACallASilentBackgroundNeverAnswersIsAnsweredAtTheBound))]
+    [DependsOn(nameof(ACallAnUpdateAgreementHoldsIsAnsweredAtTheBoundAsNotRun))]
+    [DependsOn(nameof(AHeldCallWhoseReasonIsNotThereInTimeIsAnsweredWithoutIt))]
+    [DependsOn(nameof(AProcessWithNoPipeIsAPersonsToEndOnlyOnceItIsOldEnough))]
+    [DependsOn(nameof(AHeldCallWhoseDeadlineComesDuringTheGreetingIsAnsweredAsNotRunAndNotAsAHang))]
     public async Task EveryRelayErrorsRowWasProvokedByAnArmAbove()
     {
         var rows = typeof(RelayErrors)
@@ -488,8 +499,10 @@ internal sealed partial class RelayTests
         // refused root got its own row, RootRefused; twelve the same day, when a
         // background that never opened its pipe got NoPipe (the texts review's #115);
         // fifteen later that day, when an end this build cannot read got three rows,
-        // UnreadableEnd, UnreadableEndDuringTheCall and EndedByAnotherVersion (23.3 b).
-        await Assert.That(rows.Count).IsEqualTo(15);
+        // UnreadableEnd, UnreadableEndDuringTheCall and EndedByAnotherVersion (23.3 b);
+        // twenty since 2026-12-28, when every call came to be answered inside 45 s (250)
+        // and StillStarting, SlowToAnswer, NoReasonYet, UpdateBeingAgreed and Unanswered came.
+        await Assert.That(rows.Count).IsEqualTo(20);
     }
 
     /// <summary>Holds that a row came out as the catalogue writes it, and counts it for the census.</summary>

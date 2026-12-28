@@ -21,11 +21,15 @@ namespace BrowserAI;
 /// members against each other in both directions.
 /// </para>
 /// <para>
-/// <b>The relay's two bounds are half of the stricter tool-call limit</b>:
-/// <c>RelayConstants.HoldBound</c> and <c>RelayConstants.HangBound</c> are
-/// <see cref="StricterToolCall"/> halved, which the maintainer accepted on 2026-10-08
-/// ("r ok") on the ground that a number inside Codex's limit is inside Claude Code's
-/// too. Until 2026-10-09 each was a literal 150 s with that reasoning in its remarks.
+/// <b>Two of the relay's bounds are derived from the tool-call limits.</b>
+/// <c>RelayConstants.HangBound</c> is <see cref="StricterToolCall"/> halved, which the
+/// maintainer accepted on 2026-10-08 ("r ok") on the ground that a number inside Codex's
+/// limit is inside Claude Code's too. <c>RelayConstants.AnswerWithin</c>, how long any call
+/// waits for an answer, is <see cref="DeepSeekHarnessToolCall"/> less a margin.
+/// <i>Corrected 2026-12-28 (previously "The relay's two bounds are half of the stricter
+/// tool-call limit", of <c>RelayConstants.HoldBound</c> and
+/// <c>RelayConstants.HangBound</c>)</i>: the hold is <c>RelayConstants.AnswerWithin</c> since
+/// that day, 250.
 /// </para>
 /// <para>
 /// <b>The two limits on a first turn are read by no code.</b> The relay answers the
@@ -53,6 +57,19 @@ internal static class ClientLimits
     /// to the end.
     /// </summary>
     public static TimeSpan ClaudeCodeToolCall { get; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// DeepSeek Harness's default limit on one tool call: 60 s, read in its source and
+    /// measured on 2026-12-28, where a call that took 67 s was given up at 60.0 s. The work
+    /// may go on, and nobody hears how it ends.
+    /// </summary>
+    /// <remarks>
+    /// The shortest of the three clients', and the one <c>RelayConstants.AnswerWithin</c> is
+    /// derived from. <see cref="StricterToolCall"/> does not read it: the hang bound of the
+    /// relay is about when a background is called hung, and no call waits that long for an
+    /// answer any more.
+    /// </remarks>
+    public static TimeSpan DeepSeekHarnessToolCall { get; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// The shorter of the two tool-call limits, which one set of relay bounds for both

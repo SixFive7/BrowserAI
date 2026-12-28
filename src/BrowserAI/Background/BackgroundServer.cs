@@ -104,8 +104,8 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
     public const string RefusedForNoFirstMessage = Relay.RelayProtocol.RefusedForNoFirstMessage;
 
     /// <summary>
-    /// How long a connection may take to send its first message: as long as a relay holds
-    /// a call while no background answers.
+    /// How long a connection may take to send its first message: as long as a relay leaves a
+    /// silent background before it calls it hung.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -125,8 +125,15 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
     /// a test host too busy to read its greeting, and nothing said which side had waited
     /// (<c>HAZARDS.md</c>).
     /// </para>
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-28 (previously <see cref="RelayConstants.HoldBound"/>)</i>:
+    /// still 150 s, and <see cref="RelayConstants.HangBound"/> since that day, when a held
+    /// call got 45 s because every call has to be answered inside the shortest client's
+    /// limit. A connection that says nothing is no call, and its reason above is a busy
+    /// machine. The build's choice, for his review.
+    /// </para>
     /// </remarks>
-    public static TimeSpan FirstFrameBound { get; } = RelayConstants.HoldBound;
+    public static TimeSpan FirstFrameBound { get; } = RelayConstants.HangBound;
 
     private readonly SessionHost _host;
     private readonly BackgroundIdentity _identity;
@@ -643,7 +650,13 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
         // outcome to the session's store, which a busy disk holds up. A conversation that
         // began in that moment was told that the one that had gone was driving the session
         // right now, seen in a full run of the suite that day.
-        var link = new RelayLink(transport, $"BrowserAI relay link {greeting.Id}", (_, notice) => _roster.Heard(greeting.Id, notice), () => connection.End(), _loggerFactory);
+        //
+        // ⚠️ AND SO HAS ONE THAT LEFT WITH A CALL RUNNING, 2026-12-28, finding 1 of the reading
+        // of 2.1.0 that day (previously only a client with every call answered). A page's
+        // script has no limit of its own, so a client that went while one ran kept its session,
+        // its browser and its connection for as long as the script lasted. The call goes on
+        // without the client, and what it still holds is `CallInHand`'s to judge.
+        var link = new RelayLink(transport, $"BrowserAI relay link {greeting.Id}", (_, notice) => _roster.Heard(greeting.Id, notice), connection, () => TheClientWent(greeting.Id, connection), _loggerFactory);
 
         await using var linkScope = link.ConfigureAwait(false);
 
@@ -675,13 +688,8 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
         }
         finally
         {
-            // ⚠️ AN UPDATE THAT TOLD THE RELAY TO END IS WHY ITS CONNECTION ENDED, and
-            // what it drove records that and not a client that went away: the texts
-            // review's #24, 2026-10-10.
-            if (_roster.WasToldToEnd(greeting.Id))
-            {
-                connection.EndsFor(SessionCloseCause.Updating);
-            }
+            // A connection the background itself ended, by stopping, closed no pipe first.
+            TheClientWent(greeting.Id, connection);
 
             _roster.Remove(greeting.Id);
 
@@ -691,6 +699,25 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
             BackgroundServerLog.RelayDisconnected(_logger, greeting.Id, _roster.Count, _host.Sessions.HeldCount);
         }
+    }
+
+    /// <summary>Records that a relay's conversation is over, and why when the background ended it.</summary>
+    /// <remarks>
+    /// ⚠️ <b>An update that told the relay to end is why its connection ended</b>, and what it
+    /// drove records that and not a client that went away: the texts review's #24, 2026-10-10.
+    /// Said before the end itself, because a session that one of the client's calls opens in
+    /// this moment is judged as soon as the connection counts as ended.
+    /// </remarks>
+    /// <param name="relay">The relay's id in the roster.</param>
+    /// <param name="connection">Its conversation.</param>
+    private void TheClientWent(string relay, CallerConnection connection)
+    {
+        if (_roster.WasToldToEnd(relay))
+        {
+            connection.EndsFor(SessionCloseCause.Updating);
+        }
+
+        _ = connection.End();
     }
 
     /// <summary>A refusal's kind as the log line says it.</summary>

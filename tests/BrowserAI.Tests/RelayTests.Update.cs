@@ -51,7 +51,12 @@ internal sealed partial class RelayTests
     /// The relay says yes to ending for an update only with its countdown run out and
     /// nothing in flight, and says which held it back otherwise.
     /// </summary>
-    /// <remarks>H1 and RESOLUTIONS 13, 2026-10-08.</remarks>
+    /// <remarks>
+    /// H1 and RESOLUTIONS 13, 2026-10-08. ⚠️ <i>Corrected 2026-12-28, 250 (previously the
+    /// countdown ran out under a call the background had not answered):</i> a call restarts
+    /// the countdown and has its answer within 50 s, so no call is open any more when the
+    /// countdown runs out, and what is said of one is said while it still runs.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task ReadyToEndIsYesOnlyWithTheCountdownRunOutAndNothingInFlight()
@@ -67,21 +72,29 @@ internal sealed partial class RelayTests
         await Assert.That((bool?)running.Result!["callInFlight"]).IsFalse();
         await Assert.That(Json.Text(running.Result, "idleAt")).IsEqualTo(RelayRig.At(RelayConstants.IdleCountdown));
 
-        // The countdown has run out, and a call is in flight.
+        // A call is in flight.
         await rig.SendAsync(RelayRig.CallFrame("1"));
         await Assert.That((await background.NextAsync()).IdText).IsEqualTo("1");
-        await KeepAnsweringAsync(rig, background, RelayConstants.IdleCountdown);
 
         var busy = await AskAsync(background, "r2");
 
         await Assert.That((bool?)busy.Result!["ready"]).IsFalse();
         await Assert.That((bool?)busy.Result!["callInFlight"]).IsTrue();
 
-        // The call answered: yes, and nothing else said.
+        // The call answered, and the countdown a tick from its end: not yet, and no call
+        // held it back.
         await background.SendAsync("""{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""");
         await Assert.That((await rig.NextAsync()).IdText).IsEqualTo("1");
+        await rig.StepAsync(RelayConstants.IdleCountdown - OneTick);
 
-        var ready = await AskAsync(background, "r3");
+        var almost = await AskAsync(background, "r3");
+
+        await Assert.That((bool?)almost.Result!["ready"]).IsFalse();
+        await Assert.That((bool?)almost.Result!["callInFlight"]).IsFalse();
+
+        // The countdown has run out: yes, and nothing else said.
+        await rig.StepAsync(OneTick);
+        var ready = await AskAsync(background, "r4");
 
         await Assert.That((bool?)ready.Result!["ready"]).IsTrue();
         await Assert.That(Json.Text(ready.Result, "idleAt")).IsEqualTo(RelayRig.At(RelayConstants.IdleCountdown));
@@ -134,8 +147,8 @@ internal sealed partial class RelayTests
 
         await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/called-off"}""");
 
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(first);
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(second);
+        await PassedOnAfterWaitingAsync(background, first, TimeSpan.Zero);
+        await PassedOnAfterWaitingAsync(background, second, TimeSpan.Zero);
         await Assert.That((await background.NextAsync()).Text).IsEqualTo(Roots);
 
         await background.SendAsync("""{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""");

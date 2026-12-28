@@ -35,7 +35,8 @@ namespace BrowserAI.Tests;
 /// <b>Four arms, each over an install of its own</b>, so that each case goes red on
 /// its own and a defect planted for one cannot hide the next: the ordinary path, the
 /// two cases a relay can answer only once its hold has run out (a missing task and a
-/// disabled one, 150 s each), and the crash every call is told at once. Inside an arm
+/// disabled one, 45 s each since 2026-12-28, previously 150 s), and the crash every call is
+/// told at once. Inside an arm
 /// the cases answered at once come first, so a hold is waited out only where nothing
 /// else can answer the case.
 /// </para>
@@ -56,6 +57,26 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed partial class RealInstallerTests
 {
+    /// <summary>
+    /// How long a held call's answer says it was held, which has to be the hold and at most the
+    /// grace after it: the relay asks the Task Scheduler once the hold has run out, and the
+    /// answer names the seconds that had passed when it was written (250, 2026-12-28).
+    /// </summary>
+    /// <param name="text">The answer.</param>
+    /// <returns>The time it names.</returns>
+    private static async Task<TimeSpan> NamedHoldAsync(string text)
+    {
+        var named = System.Text.RegularExpressions.Regex.Match(text, "in the ([0-9]+) seconds this call was held", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        await Assert.That(named.Success).IsTrue().Because(text);
+
+        var held = TimeSpan.FromSeconds(int.Parse(named.Groups[1].Value, CultureInfo.InvariantCulture));
+
+        await Assert.That(held).IsGreaterThanOrEqualTo(RelayConstants.HoldBound).Because(text);
+        await Assert.That(held).IsLessThanOrEqualTo(RelayConstants.HoldBound + RelayConstants.AnswerGrace).Because(text);
+        return held;
+    }
+
     /// <summary>What the task's <c>$(Arg0)</c> carries when an arm runs the task itself, the way its sign-in trigger does.</summary>
     private const string StartedByTheSuite = "suite";
 
@@ -278,7 +299,7 @@ internal sealed partial class RealInstallerTests
     /// </para>
     /// <para>
     /// <b>The update case comes first because it is answered at once (U2)</b>; the missing
-    /// task is answered only when the 150 s hold runs out, because the background appears
+    /// task is answered only when the hold runs out, because the background appears
     /// by itself at sign-in and after an update, and that wait is the arm's one.
     /// </para>
     /// <para>
@@ -337,7 +358,7 @@ internal sealed partial class RealInstallerTests
         var (missing, held) = await CallAsync(relay, SessionToolSurface.List, list);
 
         await Assert.That(TextOf(missing))
-            .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Missing, install.TaskName, detail: null))
+            .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Missing, install.TaskName, detail: null, await NamedHoldAsync(TextOf(missing))))
             .Because(await install.EvidenceAsync());
         await Assert.That(held).IsGreaterThanOrEqualTo(RelayConstants.HoldBound)
             .Because("a missing task is said when the hold runs out, since a background appears by itself at sign-in and after an update");
@@ -432,7 +453,7 @@ internal sealed partial class RealInstallerTests
         var (answer, held) = await CallAsync(relay, SessionToolSurface.List, new JsonObject { ["directory"] = listedDirectory.Path });
 
         await Assert.That(TextOf(answer))
-            .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Disabled, install.TaskName, detail: null))
+            .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Disabled, install.TaskName, detail: null, await NamedHoldAsync(TextOf(answer))))
             .Because(await install.EvidenceAsync());
         await Assert.That(TextOf(answer)).Contains($"schtasks /Change /TN \"{install.TaskName}\" /ENABLE");
         await Assert.That(held).IsGreaterThanOrEqualTo(RelayConstants.HoldBound)

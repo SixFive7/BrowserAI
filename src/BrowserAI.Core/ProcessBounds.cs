@@ -45,7 +45,8 @@ internal static class ProcessBounds
     // 10 s, the value of BackgroundServer.FirstFrameBound, how long a connection to the
     // background could take to send its first message. That bound is
     // RelayConstants.HoldBound since that day, and its row left kb/numbers.md the same
-    // day.
+    // day. Corrected 2026-12-28 by addition: it is RelayConstants.HangBound now, still
+    // 150 s, because a relay holds a call for 45 s since then.
 
     /// <summary>
     /// How long one look for the background waits while every instance of its pipe is

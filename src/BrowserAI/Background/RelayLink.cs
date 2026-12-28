@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Coordination;
 using BrowserAI.Protocol;
+using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
@@ -32,7 +33,9 @@ namespace BrowserAI.Background;
 /// <b>It counts the calls in flight</b>, because a relay with a call in flight holds an
 /// update (H1): a <c>tools/call</c> request is counted when it arrives and uncounted
 /// when its answer goes out, or when the client cancels it, since MCP has a cancelled
-/// request go unanswered.
+/// request go unanswered. ⚠️ <i>Added 2026-12-28 by addition, the maintainer's 250:</i> and a
+/// call that was answered with <c>still_running</c> goes on being counted until its work is
+/// done, by the connection it came on (<see cref="CallerConnection.HasACallStillRunning"/>).
 /// </para>
 /// <para>
 /// <b>And it reads the thread a Codex call names</b>, added 2026-10-10 (1.4 a): the first
@@ -49,7 +52,8 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     private readonly ConcurrentDictionary<RequestId, byte> _calls = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonRpcMessage>> _asked = new(StringComparer.Ordinal);
     private readonly Action<RelayLink, RelayNotice> _notice;
-    private readonly Action _leftIdle;
+    private readonly CallerConnection _connection;
+    private readonly Action _left;
     private long _nextId;
     private int _disposed;
 
@@ -60,27 +64,33 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     /// <param name="inner">The pipe's transport. Owned from here.</param>
     /// <param name="name">The connection's name, for the log.</param>
     /// <param name="notice">What to do when the relay reports activity or withdraws a yes, or a call starts or ends; called on the pump's thread.</param>
-    /// <param name="leftIdle">
-    /// What to do once the relay has closed its connection with every call of its client
-    /// answered or cancelled; called on the pump's thread, before <see cref="Closed"/> completes.
+    /// <param name="connection">The conversation this link carries.</param>
+    /// <param name="left">
+    /// What to do once the relay has closed its connection; called on the pump's thread, before
+    /// <see cref="Closed"/> completes. <i>Corrected 2026-12-28 (previously only once "every call
+    /// of its client" was "answered or cancelled")</i>: a client that has gone has gone,
+    /// whatever of its calls still runs, finding 1 of the reading of 2.1.0.
     /// </param>
     /// <param name="loggerFactory">Where the transport logs.</param>
-    public RelayLink(PipeServerTransport inner, string name, Action<RelayLink, RelayNotice> notice, Action leftIdle, ILoggerFactory loggerFactory)
+    public RelayLink(PipeServerTransport inner, string name, Action<RelayLink, RelayNotice> notice, CallerConnection connection, Action left, ILoggerFactory loggerFactory)
         : base(name, loggerFactory)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(notice);
-        ArgumentNullException.ThrowIfNull(leftIdle);
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(left);
 
         _inner = inner;
         _notice = notice;
-        _leftIdle = leftIdle;
+        _connection = connection;
+        _connection.CallsChanged = () => _notice(this, RelayNotice.CallsChanged);
+        _left = left;
         SetConnected();
         Closed = Task.Run(PumpAsync, CancellationToken.None);
     }
 
-    /// <summary>Whether a call of the client's is in flight.</summary>
-    public bool CallInFlight => !_calls.IsEmpty;
+    /// <summary>Whether a call of the client's is in flight, or was answered with <c>still_running</c> and still runs.</summary>
+    public bool CallInFlight => !_calls.IsEmpty || (_connection.IsOpen && _connection.HasACallStillRunning);
 
     /// <summary>The pump's end: the relay's connection closed.</summary>
     public Task Closed { get; }
@@ -97,6 +107,15 @@ internal sealed class RelayLink : TransportBase, IRelayLink
         }
 
         await _inner.SendMessageAsync(message, cancellationToken).ConfigureAwait(false);
+
+        // ⚠️ A FRAME FOR A PIPE THAT HAS CLOSED IS DROPPED WITHOUT A WORD by the transport, and
+        // a result that can be fetched once must not count as handed over then. The pump says
+        // that the client has gone a moment later; whoever sent this asks the connection at
+        // once.
+        if (!_inner.IsConnected)
+        {
+            _left();
+        }
     }
 
     /// <summary>Asks the relay something of BrowserAI's own and waits for its answer.</summary>
@@ -184,15 +203,9 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                 _ = waiting.TrySetCanceled();
             }
 
-            if (_calls.IsEmpty)
-            {
-                _leftIdle();
-            }
-            else
-            {
-                _calls.Clear();
-                _notice(this, RelayNotice.CallsChanged);
-            }
+            _calls.Clear();
+            _left();
+            _notice(this, RelayNotice.CallsChanged);
 
             // Ends the MCP server's read loop: the relay has gone.
             SetDisconnected();
@@ -221,6 +234,19 @@ internal sealed class RelayLink : TransportBase, IRelayLink
 
             case JsonRpcNotification { Method: RelayProtocol.Withdraw } withdraw:
                 Report(RelayNotice.Withdrew(IdleAtIn(withdraw.Params)));
+                return true;
+
+            case JsonRpcNotification { Method: RelayProtocol.Waited } waited:
+                // How long the relay had held the call that comes next: the 45 s its caller
+                // waits began there, the maintainer's 250.
+                if (RequestIdIn(waited.Params) is { } held
+                    && WireJson.Member(waited.Params, "milliseconds") is JsonValue length
+                    && length.TryGetValue<long>(out var milliseconds)
+                    && milliseconds > 0)
+                {
+                    _connection.WaitedInTheRelay(held, TimeSpan.FromMilliseconds(Math.Min(milliseconds, int.MaxValue)));
+                }
+
                 return true;
 
             case JsonRpcNotification { Method: var method } when BackgroundPipe.IsOurs(method):

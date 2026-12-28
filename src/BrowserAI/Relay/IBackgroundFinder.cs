@@ -79,7 +79,7 @@ internal enum TaskState
 /// <remarks>
 /// <b>Closed: the eight cases below are every case</b>, and the engine decides from
 /// each whether waiting can help. Four answer a call at once, because nothing that
-/// happens in the next 150 s changes them (D8 a, R, U2, 9 a): a recorded crash, a root
+/// happens while a call is held changes them (D8 a, R, U2, 9 a): a recorded crash, a root
 /// the background refused, a build that is not installed, and an update that is
 /// installing; and so does an end the background's own version wrote and cannot read,
 /// which is a bug (23.3 b). The others hold it. <i>Corrected 2026-10-10 (previously "the six
@@ -112,7 +112,8 @@ internal abstract record BackgroundAbsence
 
     /// <summary>A background process exists but its pipe is not up yet: hold.</summary>
     /// <param name="ProcessId">The process the record names, for the answer at a held call's deadline (2026-10-10, the texts review's #115).</param>
-    internal sealed record Starting(int? ProcessId = null) : BackgroundAbsence;
+    /// <param name="StartedAt">When that process was created, by the record, which decides whether a person is asked to end it (2026-12-28, 250).</param>
+    internal sealed record Starting(int? ProcessId = null, DateTimeOffset? StartedAt = null) : BackgroundAbsence;
 
     /// <summary>No background process runs: hold, and if none appears say what the task says.</summary>
     /// <param name="Task">Where the task stands.</param>

@@ -55,8 +55,8 @@ internal sealed partial class RelayTests
         await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(first);
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(second);
+        await PassedOnAfterWaitingAsync(background, first, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(background, second, RelayConstants.LookWhileHolding);
 
         await background.SendAsync("""{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""");
         await background.SendAsync("""{"jsonrpc":"2.0","id":"two","result":{"content":[]}}""");
@@ -126,7 +126,7 @@ internal sealed partial class RelayTests
         await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(second);
+        await PassedOnAfterWaitingAsync(background, second, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>A held call the client cancels is dropped, and is never answered or passed on.</summary>
@@ -152,7 +152,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await background.GreetAsync();
 
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(kept);
+        await PassedOnAfterWaitingAsync(background, kept, RelayConstants.LookWhileHolding);
 
         await background.SendAsync("""{"jsonrpc":"2.0","id":2,"result":{"content":[]}}""");
         await Assert.That((await rig.NextAsync()).IdText).IsEqualTo("2");
@@ -169,9 +169,9 @@ internal sealed partial class RelayTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// RESOLUTIONS 9: relays hold up to 150 s and then answer, naming a disabled task
-    /// with how to enable it and leaving it disabled (D12 b), or a missing task, and
-    /// telling the person to start BrowserAI from the Start Menu.
+    /// RESOLUTIONS 9: relays hold up to 150 s, 45 s since 250, 2026-12-28, and then answer,
+    /// naming a disabled task with how to enable it and leaving it disabled (D12 b), or a
+    /// missing task, and telling the person to start BrowserAI from the Start Menu.
     /// </para>
     /// <para>
     /// ⚠️ <b>A process that never opened its pipe is answered with
@@ -188,15 +188,16 @@ internal sealed partial class RelayTests
         const string Tool = "browser_navigate";
         const string TaskName = FakeBackgroundFinder.TaskName;
         const string Detail = "The task last ran at sign-in and exited 0.";
+        var held = RelayConstants.HoldBound;
 
         (BackgroundAbsence Absence, string Row, string Expected)[] cases =
         [
-            (new BackgroundAbsence.NotRunning(TaskState.Disabled, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Disabled, TaskName, null)),
-            (new BackgroundAbsence.NotRunning(TaskState.Missing, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Missing, TaskName, null)),
-            (new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, Detail), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Ready, TaskName, Detail)),
-            (new BackgroundAbsence.NotRunning(TaskState.Unknown, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, TaskName, null)),
-            (new BackgroundAbsence.CleanEnd(), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, string.Empty, null)),
-            (new BackgroundAbsence.Starting(4321), nameof(RelayErrors.NoPipe), RelayErrors.NoPipe(Tool, 4321, RelayRig.Facts.LogPath)),
+            (new BackgroundAbsence.NotRunning(TaskState.Disabled, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Disabled, TaskName, null, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.Missing, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Missing, TaskName, null, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, Detail), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Ready, TaskName, Detail, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.Unknown, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, TaskName, null, held)),
+            (new BackgroundAbsence.CleanEnd(), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, string.Empty, null, held)),
+            (new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound), nameof(RelayErrors.NoPipe), RelayErrors.NoPipe(Tool, 4321, RelayRig.Facts.LogPath, held)),
         ];
 
         foreach (var (absence, row, expected) in cases)
@@ -268,13 +269,13 @@ internal sealed partial class RelayTests
 
         await Assert.That(answered.IdText).IsEqualTo("1");
         await Assert.That(answered.ToolText).IsEqualTo(
-            "BrowserAI's background process is not running, and none started in the 150 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser. "
+            "BrowserAI's background process is not running, and none started in the 45 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser. "
             + $"Its scheduled task, '{FakeBackgroundFinder.TaskName}', is missing, so nothing starts BrowserAI at sign-in. "
             + "The person at this computer needs to start BrowserAI from the Start Menu, which registers the task again from the copy the install saved and starts BrowserAI. "
             + "If that copy cannot be read or the Task Scheduler refuses it, the start registers nothing and says why in BrowserAI's log, and the person needs to reinstall BrowserAI. "
             + "Only that person can do this: do not start BrowserAI or change its task yourself, and do not retry this call until they have.");
 
-        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Missing, FakeBackgroundFinder.TaskName, null));
+        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Missing, FakeBackgroundFinder.TaskName, null, RelayConstants.HoldBound));
     }
 
     /// <summary>
@@ -307,7 +308,7 @@ internal sealed partial class RelayTests
         await Assert.That(answered.IdText).IsEqualTo("1");
         await Assert.That(answered.ToolText).DoesNotContain("Start Menu");
         await Assert.That(answered.ToolText).Contains("needs to reinstall BrowserAI");
-        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Unnamed, string.Empty, null));
+        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Unnamed, string.Empty, null, RelayConstants.HoldBound));
     }
 
     /// <summary>
@@ -510,10 +511,10 @@ internal sealed partial class RelayTests
         await Assert.That(answered.ToolText).IsEqualTo(
             "BrowserAI's background was ended by version 9.9.10-a-later-build, which this version cannot read. "
             + @"If it does not come back, check its log at C:\Data\BrowserAI-relay-tests\logs\browserai-20261010.log. "
-            + "No background process answered in the 150 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser.");
+            + "No background process answered in the 45 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser.");
         await Assert.That(answered.ToolText).DoesNotContain(RelayErrors.IssuesUrl);
 
-        Match(answered.ToolText, nameof(RelayErrors.EndedByAnotherVersion), RelayErrors.EndedByAnotherVersion("browser_navigate", "9.9.10-a-later-build", Log));
+        Match(answered.ToolText, nameof(RelayErrors.EndedByAnotherVersion), RelayErrors.EndedByAnotherVersion("browser_navigate", "9.9.10-a-later-build", Log, RelayConstants.HoldBound));
     }
 
     /// <summary>
@@ -574,7 +575,7 @@ internal sealed partial class RelayTests
 
         await Assert.That(answered.Count).IsEqualTo(1).Because($"nothing answered the held call at its deadline. The engine held: {rig.EngineState()}");
         await Assert.That(answered[0].IdText).IsEqualTo("1");
-        Match(answered[0].ToolText, nameof(RelayErrors.EndedByAnotherVersion), RelayErrors.EndedByAnotherVersion("browser_navigate", "9.9.10-a-later-build", Log));
+        Match(answered[0].ToolText, nameof(RelayErrors.EndedByAnotherVersion), RelayErrors.EndedByAnotherVersion("browser_navigate", "9.9.10-a-later-build", Log, RelayConstants.HoldBound));
     }
 
     /// <summary>
@@ -721,7 +722,7 @@ internal sealed partial class RelayTests
         // A background that never opened its pipe, at the deadline.
         await using (var rig = RelayRig.Start(facts: facts))
         {
-            rig.Finder.Absence = new BackgroundAbsence.Starting(4321);
+            rig.Finder.Absence = new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound);
 
             _ = await rig.InitializeAsync();
             _ = await rig.ListAsync();
@@ -747,18 +748,17 @@ internal sealed partial class RelayTests
             await rig.SendAsync(RelayRig.CallFrame("1"));
             await Assert.That((await background.NextAsync()).IdText).IsEqualTo("1");
 
-            var probes = (int)(RelayConstants.HangBound / RelayConstants.ProbeInterval);
-
-            for (var probe = 1; probe < probes; probe++)
-            {
-                await rig.StepAsync(RelayConstants.ProbeInterval);
-                _ = await background.NextAsync();
-            }
-
-            await rig.StepAsync(RelayConstants.ProbeInterval);
-            said.Add(("a hang during the call", (await rig.NextAsync()).ToolText));
+            // The call the silence began under has the relay's own answer at 45 s, which sends
+            // nobody anywhere (250, 2026-12-28); the hang's is the one sent just before it.
+            await rig.StepAsync(RelayConstants.HangBound - RelayConstants.ProbeInterval);
+            await Assert.That((await OnlyAnswerAsync(rig, "1")).ToolText).DoesNotContain("The person at this computer");
 
             await rig.SendAsync(RelayRig.CallFrame("2"));
+            await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo("2");
+            await rig.StepAsync(RelayConstants.ProbeInterval);
+            said.Add(("a hang during the call", (await OnlyAnswerAsync(rig, "2")).ToolText));
+
+            await rig.SendAsync(RelayRig.CallFrame("3"));
             said.Add(("a hang before the call", (await rig.NextAsync()).ToolText));
         }
 
@@ -1078,7 +1078,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await accepting.GreetAsync();
 
-        await Assert.That((await accepting.NextAsync()).Text).IsEqualTo(third);
+        await PassedOnAfterWaitingAsync(accepting, third, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>
@@ -1091,7 +1091,8 @@ internal sealed partial class RelayTests
     /// <para>
     /// <b>47 b, the maintainer's choice of 2026-10-11</b>, out of 34 d: since that decision
     /// the background answers a connection whose first message has not come within
-    /// <see cref="RelayConstants.HoldBound"/> with a refusal of the kind
+    /// <see cref="RelayConstants.HangBound"/>, <i>corrected 2026-12-28 (previously
+    /// <see cref="RelayConstants.HoldBound"/>, which was the same 150 s)</i>, with a refusal of the kind
     /// <c>firstMessage</c>, a null id and a sentence, and then closes it. A reading of the
     /// relay's code the same day found that a relay logged that frame as one it could not
     /// read, so the reason never reached its log.
@@ -1147,7 +1148,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await next.GreetAsync();
 
-        await Assert.That((await next.NextAsync()).Text).IsEqualTo(call);
+        await PassedOnAfterWaitingAsync(next, call, RelayConstants.LookWhileHolding * 2);
 
         var logged = string.Join(Environment.NewLine, rig.Logs.Select(record => record.Message));
 

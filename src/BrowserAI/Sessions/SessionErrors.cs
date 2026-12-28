@@ -236,6 +236,22 @@ internal static class SessionErrors
     // install's updater runs or the background refuses a relay for an update, and
     // `RelayErrors.UpdateInstallingDuringTheCall` for a call an update ends.
 
+    /// <summary>
+    /// The answer of <see cref="SessionToolSurface.WaitForResult"/> to a value under which
+    /// there is no result, or none any more.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with the maintainer's 269.</b> It names no value, because the
+    /// value is a secret that stands nowhere but in the answer to the caller that got it,
+    /// and it says the same whether the value was never given, was fetched already, was
+    /// released by the hour or went with its session: a caller learns nothing about
+    /// another conversation's calls from it.
+    /// </remarks>
+    /// <returns>The refusal.</returns>
+    public static string NoResultUnderThatCall() =>
+        $"There is no result under that '{SessionToolSurface.CallParameter}'. A result can be fetched once, within an hour after it is ready, and BrowserAI forgets all of them when it closes. "
+        + $"{SessionToolSurface.CatchUp} shows which calls were made in a session and how each of them ended.";
+
     /// <summary>Row 1 -- the call named no session.</summary>
     /// <param name="tool">The tool that was called.</param>
     /// <returns>The refusal.</returns>

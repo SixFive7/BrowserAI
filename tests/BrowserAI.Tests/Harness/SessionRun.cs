@@ -362,6 +362,13 @@ internal sealed record SessionRun
                 ["why"] = "the suite closing a session before it is moved",
             }).ConfigureAwait(false);
 
+            // The tenth, added 2026-12-28 with 250 and 269: no call of this capture is slow,
+            // so what it is asked for is a value nobody was given.
+            answers["waitForNothing"] = await CallAsync(client, SessionToolSurface.WaitForResult, new JsonObject
+            {
+                ["call"] = "0123456789abcdef0123456789abcdef",
+            }).ConfigureAwait(false);
+
             bool lockGone;
             bool heldSurvived;
 

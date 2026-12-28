@@ -49,11 +49,16 @@ internal sealed partial class RelayTests
 
     /// <summary>
     /// A held call whose deadline comes while the background it found has not answered
-    /// its greeting is answered with the hang sentence, and never passed on.
+    /// its greeting is answered as not run, to be called again, and never passed on.
     /// </summary>
+    /// <remarks>
+    /// ⚠️ <b>Not with the hang's sentence since 250, 2026-12-28</b> (previously with it, when
+    /// the deadline was the hang bound's own 150 s): a background that is slow for 45 s is not
+    /// hung, and no person is sent anywhere for it.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AHeldCallWhoseDeadlineComesDuringTheGreetingIsAnsweredWithTheHangSentence()
+    public async Task AHeldCallWhoseDeadlineComesDuringTheGreetingIsAnsweredAsNotRunAndNotAsAHang()
     {
         await using var rig = RelayRig.Start();
         rig.Finder.Absence = new BackgroundAbsence.Starting();
@@ -88,7 +93,11 @@ internal sealed partial class RelayTests
         var answered = await rig.NextAsync();
 
         await Assert.That(answered.IdText).IsEqualTo("1");
-        Match(answered.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.Facts.LogPath));
+        await Assert.That(answered.IsToolError).IsTrue();
+        await Assert.That(answered.ToolText).IsEqualTo(
+            "BrowserAI's background process is running, but it was not ready to take calls within the 45 seconds this one was held, so 'browser_navigate' was NOT run: nothing reached a browser. "
+            + "Call it again: BrowserAI holds that call for up to 45 seconds too, and passes it on as soon as its background process takes it.");
+        Match(answered.ToolText, nameof(RelayErrors.SlowToAnswer), RelayErrors.SlowToAnswer("browser_navigate", RelayConstants.HoldBound));
 
         // Greeted late, the background is never handed the answered call: the next
         // frame after the handshake answers its own question.
@@ -98,7 +107,8 @@ internal sealed partial class RelayTests
 
     /// <summary>
     /// A background that never answers its greeting is reported hung after the hang
-    /// bound, and a call held for it is answered then, before its own deadline.
+    /// bound, and a call held for it is answered then, before its own deadline; one whose
+    /// own deadline came first was answered at that, with nothing said of a hang.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -113,27 +123,23 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileIdle);
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("browserai/hello");
 
-        // Held, since the greeting has not been answered: its own deadline is a
-        // second after the hang bound runs out.
-        await rig.StepAsync(TimeSpan.FromSeconds(1));
+        // Held, since the greeting has not been answered, and answered at its own deadline,
+        // which is long before the hang bound since 250, 2026-12-28.
         await rig.SendAsync(RelayRig.CallFrame("1"));
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
-        await rig.StepAsync(RelayConstants.ProbeInterval - TimeSpan.FromSeconds(1));
+        await rig.StepAsync(RelayConstants.HoldBound);
+        Match((await OnlyAnswerAsync(rig, "1")).ToolText, nameof(RelayErrors.SlowToAnswer), RelayErrors.SlowToAnswer("browser_navigate", RelayConstants.HoldBound));
 
-        var probes = (int)(RelayConstants.HangBound / RelayConstants.ProbeInterval);
-
-        for (var probe = 2; probe < probes; probe++)
-        {
-            await rig.StepAsync(RelayConstants.ProbeInterval);
-        }
-
+        // A second one, a second before the hang bound runs out.
+        await rig.StepAsync(RelayConstants.HangBound - RelayConstants.HoldBound - TimeSpan.FromSeconds(1));
+        await rig.SendAsync(RelayRig.CallFrame("2"));
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
-        await rig.StepAsync(RelayConstants.ProbeInterval);
-        var answered = await rig.NextAsync();
+        await rig.StepAsync(TimeSpan.FromSeconds(1) - OneTick);
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
-        await Assert.That(answered.IdText).IsEqualTo("1");
-        Match(answered.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.Facts.LogPath));
+        await rig.StepAsync(OneTick);
+        Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.Facts.LogPath));
     }
 
     /// <summary>
@@ -168,7 +174,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await next.GreetAsync();
 
-        await Assert.That((await next.NextAsync()).Text).IsEqualTo(call);
+        await PassedOnAfterWaitingAsync(next, call, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>A client whose output cannot be written has gone, and the relay ends.</summary>
@@ -213,7 +219,7 @@ internal sealed partial class RelayTests
         var answered = await rig.NextAsync();
 
         await Assert.That(answered.IdText).IsEqualTo("1");
-        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Unknown, string.Empty, null));
+        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Unknown, string.Empty, null, RelayConstants.HoldBound));
     }
 
     /// <summary>
@@ -347,7 +353,7 @@ internal sealed partial class RelayTests
         var answered = await rig.NextAsync();
 
         await Assert.That(answered.IdText).IsEqualTo("1");
-        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Disabled, TaskName, null));
+        Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Disabled, TaskName, null, RelayConstants.HoldBound));
 
         // The second call's own deadline is still a hold bound away.
         await rig.SettledAsync();

@@ -57,6 +57,20 @@ internal static class RelayProtocol
     /// <summary>The relay's client sent something after the relay agreed to end: the update is off, a notification.</summary>
     public const string Withdraw = MethodPrefix + "withdraw";
 
+    /// <summary>
+    /// How long a call had already waited in the relay when it was passed on, a notification
+    /// sent just before that call.
+    /// </summary>
+    /// <remarks>
+    /// <c>{"requestId":&lt;the call's id, as the client wrote it&gt;,"milliseconds":&lt;whole number&gt;}</c>,
+    /// added 2026-12-28. The clock of <see cref="RelayConstants.AnswerWithin"/> starts when the
+    /// request reaches the relay, and only the relay knows when that was. It is sent for a call
+    /// that was held or waited for an update's agreement, and for no other. A background that
+    /// does not know it drops it, as it drops every notification under the prefix that it does
+    /// not know, and counts from the call's own arrival.
+    /// </remarks>
+    public const string Waited = MethodPrefix + "waited";
+
     /// <summary>The background's question whether the relay may end for an update, a request.</summary>
     public const string ReadyToEnd = MethodPrefix + "ready-to-end";
 
@@ -80,7 +94,7 @@ internal static class RelayProtocol
 
     /// <summary>
     /// The background's refusal of a connection whose first message did not come within
-    /// <see cref="RelayConstants.HoldBound"/>: an error with a null id, since nothing was
+    /// <see cref="RelayConstants.HangBound"/>: an error with a null id, since nothing was
     /// asked, after which the background closes the connection.
     /// </summary>
     /// <remarks>

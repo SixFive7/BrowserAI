@@ -58,7 +58,7 @@ internal sealed partial class RelayEngine
     /// (D10, R).
     /// </remarks>
     private bool WantsProbes =>
-        _link is not null && (_hung || _forwarded.Count > 0 || _phase is LinkPhase.Greeting or LinkPhase.Replaying);
+        _link is not null && (_hung || _doubted || _forwarded.Count > 0 || _phase is LinkPhase.Greeting or LinkPhase.Replaying);
 
     /// <summary>Asks the finder for the pipe, on the thread pool.</summary>
     private void Look()
@@ -375,7 +375,7 @@ internal sealed partial class RelayEngine
 
         foreach (var call in held)
         {
-            PassOn(call.Frame, call.Id, call.Tool);
+            PassOn(call.Frame, call.Id, call.Tool, call.ArrivedAt, hadWaited: true);
         }
 
         UpdateProbing();
@@ -419,15 +419,34 @@ internal sealed partial class RelayEngine
         ScheduleLook();
     }
 
-    /// <summary>Passes a call to the background as the client wrote it, and remembers it until it is answered.</summary>
+    /// <summary>
+    /// Passes a call to the background as the client wrote it, and remembers it until it is
+    /// answered; for one that had waited in the relay, right behind a message that says how
+    /// long.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="RelayProtocol.Waited"/>, since 2026-12-28, 250: the background answers a
+    /// slow call <see cref="RelayConstants.AnswerWithin"/> after it reached the relay, and a
+    /// call that went on at once needs no word about it.
+    /// </remarks>
     /// <param name="frame">The call.</param>
     /// <param name="id">Its id.</param>
     /// <param name="tool">The tool it named.</param>
-    private void PassOn(RelayFrame frame, RequestId id, string tool)
+    /// <param name="arrivedAt">When it reached the relay.</param>
+    /// <param name="hadWaited">Whether the relay held it, for a background or for an update agreement.</param>
+    private void PassOn(RelayFrame frame, RequestId id, string tool, DateTimeOffset arrivedAt, bool hadWaited)
     {
-        _forwarded[id] = new Forwarded(id, tool);
+        if (hadWaited)
+        {
+            _link?.Send(RelayWire.Notification(
+                RelayProtocol.Waited,
+                new JsonObject { ["requestId"] = Value(id), ["milliseconds"] = (long)(Now - arrivedAt).TotalMilliseconds }));
+        }
+
+        _forwarded[id] = new Forwarded(id, tool, arrivedAt);
         _link?.Send(frame.Bytes);
         UpdateProbing();
+        ArmAnswerTimer();
     }
 
     private void OnBackgroundOwnRequest(RelayFrame frame)
@@ -493,6 +512,7 @@ internal sealed partial class RelayEngine
 
         await DropTheLinkAsync().ConfigureAwait(false);
         ScheduleLook();
+        ArmAnswerTimer();
 
         if (interrupted.Count > 0 || _held.Count > 0 || deferred.Count > 0)
         {
@@ -519,6 +539,7 @@ internal sealed partial class RelayEngine
         _explaining = false;
         _explainAgain = false;
         _hung = false;
+        _doubted = false;
         _probes.Clear();
         _answeredByRelay.Clear();
         ForgetTheCancelled();
@@ -594,15 +615,13 @@ internal sealed partial class RelayEngine
 
         _hung = true;
 
+        // Since 250, 2026-12-28, these are the calls of the last AnswerWithin alone: an older
+        // one has had the relay's own answer (OnAnswerTimerAsync).
         var calls = _forwarded.Values.ToList();
-        _forwarded.Clear();
 
         foreach (var call in calls)
         {
-            // Kept, so the answer that may still come is dropped and the call keeps
-            // the one answer it has had.
-            _ = _answeredByRelay.Add(call.Id);
-            await AnswerInPlaceAsync(call.Id, RelayErrors.Hung(call.Tool, wasPassedOn: true, _facts.LogPath, _facts.DeveloperStart), "the background stopped answering").ConfigureAwait(false);
+            await AnswerForTheBackgroundAsync(call, RelayErrors.Hung(call.Tool, wasPassedOn: true, _facts.LogPath, _facts.DeveloperStart), "the background stopped answering").ConfigureAwait(false);
         }
 
         var held = _phase is LinkPhase.Greeting or LinkPhase.Replaying ? _held.ToList() : [];
@@ -622,6 +641,7 @@ internal sealed partial class RelayEngine
     private void SignOfLife()
     {
         _lastLife = Now;
+        _doubted = false;
 
         if (_hung)
         {
@@ -640,7 +660,8 @@ internal sealed partial class RelayEngine
     /// <summary>A call passed on to the background and not yet answered.</summary>
     /// <param name="Id">Its id.</param>
     /// <param name="Tool">The tool it named.</param>
-    private sealed record Forwarded(RequestId Id, string Tool);
+    /// <param name="ArrivedAt">When it reached the relay, which is where its bound counts from.</param>
+    private sealed record Forwarded(RequestId Id, string Tool, DateTimeOffset ArrivedAt);
 
     /// <summary>
     /// One connection to the background: a task that reads its frames into the loop,

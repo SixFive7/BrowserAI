@@ -156,10 +156,11 @@ internal static class RelayErrors
     /// <param name="tool">The tool the call named.</param>
     /// <param name="version">The version that wrote the record.</param>
     /// <param name="logPath">The log the person reads.</param>
+    /// <param name="held">How long the call was held.</param>
     /// <returns>The sentence.</returns>
-    public static string EndedByAnotherVersion(string tool, string version, string logPath) =>
+    public static string EndedByAnotherVersion(string tool, string version, string logPath, TimeSpan held) =>
         $"BrowserAI's background was ended by version {version}, which this version cannot read. If it does not come back, check its log at {logPath}. "
-        + $"No background process answered in the {Seconds(RelayConstants.HoldBound)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser.";
+        + $"No background process answered in the {Seconds(held)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser.";
 
     /// <summary>
     /// The background will not serve out of its data root or its install root: what it
@@ -182,7 +183,7 @@ internal static class RelayErrors
     /// it with a record written that way.
     /// </para>
     /// <para>
-    /// <b>Said at once</b> (D8 a): nothing that happens in the next 150 s changes a
+    /// <b>Said at once</b> (D8 a): nothing that happens while a call is held changes a
     /// setting, and every start of BrowserAI meets the same refusal until it is changed.
     /// </para>
     /// </remarks>
@@ -220,8 +221,13 @@ internal static class RelayErrors
     /// <para>
     /// <b>Two forms.</b> A call that was passed on and then met the silence may have run
     /// in part. A call that arrived while the background was already silent, or that was
-    /// held while the background failed to finish its greeting or to open its pipe, was
-    /// not passed on at all.
+    /// held while the background failed to finish its greeting, was not passed on at all.
+    /// </para>
+    /// <para>
+    /// <b>And only after <see cref="RelayConstants.HangBound"/> of silence</b>, since 250,
+    /// 2026-12-28: a call that has waited <see cref="RelayConstants.AnswerWithin"/> before
+    /// that is answered with <see cref="Unanswered"/> or <see cref="SlowToAnswer"/>, which
+    /// send nobody anywhere.
     /// </para>
     /// </remarks>
     /// <param name="tool">The tool the call named.</param>
@@ -235,7 +241,8 @@ internal static class RelayErrors
     /// <returns>The sentence.</returns>
     public static string Hung(string tool, bool wasPassedOn, string logPath, string? developerStart = null) =>
         (wasPassedOn
-            ? $"BrowserAI's background process stopped answering while '{tool}' was running: for {Seconds(RelayConstants.HangBound)} seconds it answered none of BrowserAI's checks that it is still working. " + PassedOn
+            ? $"BrowserAI's background process stopped answering while '{tool}' was running: for {Seconds(RelayConstants.HangBound)} seconds it answered none of BrowserAI's checks that it is still working. "
+                + (IsTheWait(tool) ? $"Once it answers again, call {WaitForResult} again with the same 'call'. " : PassedOn)
             : $"BrowserAI's background process is running but is not answering, so '{tool}' was NOT run: nothing reached a browser. ")
         + "Nothing was stopped and nothing was restarted. "
         + (developerStart is { Length: > 0 } command
@@ -246,27 +253,37 @@ internal static class RelayErrors
         + "If the background process answers again first, the next call goes through.";
 
     /// <summary>
-    /// The recorded background process is alive and never opened its pipe in the whole
-    /// of the call's hold.
+    /// The recorded background process is alive, is at least
+    /// <see cref="RelayConstants.HangBound"/> old, and never opened its pipe in the whole of
+    /// the call's hold.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// ⚠️ <b>Only about a process of that age, since 2026-12-28</b> (previously about any,
+    /// once the call had been held 150 s). A call is held 45 s since that day, and a process
+    /// that slow to start is not one a person ends: before that age the answer is
+    /// <see cref="StillStarting"/>.
+    /// </para>
+    /// <para>
     /// <b>Added 2026-10-10 for the texts review's #115</b>: this case was answered with
     /// <see cref="Hung"/>, whose Start Menu start ends a background that takes the page's
     /// connection and does not answer. A background with no pipe takes no connection, and
     /// the task starts no second one while it runs, so a Start Menu start ends nothing
     /// here; the person ends the process, and the sentence names its pid when the record
     /// does.
+    /// </para>
     /// </remarks>
     /// <param name="tool">The tool the call named.</param>
     /// <param name="processId">The process the record names, or <see langword="null"/>.</param>
     /// <param name="logPath">The log the person reads.</param>
+    /// <param name="held">How long the call was held.</param>
     /// <param name="developerStart">As for <see cref="Crashed"/>: the command a build that is not installed is started with, or <see langword="null"/> (#139).</param>
     /// <returns>The sentence.</returns>
-    public static string NoPipe(string tool, int? processId, string logPath, string? developerStart = null)
+    public static string NoPipe(string tool, int? processId, string logPath, TimeSpan held, string? developerStart = null)
     {
-        var process = processId is { } pid ? $" (pid {pid.ToString(CultureInfo.InvariantCulture)})" : string.Empty;
+        var process = Process(processId);
 
-        return $"BrowserAI's background process{process} is running but never opened its pipe in the {Seconds(RelayConstants.HoldBound)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
+        return $"BrowserAI's background process{process} has been running for more than {Seconds(RelayConstants.HangBound)} seconds and never opened its pipe in the {Seconds(held)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
             + (developerStart is { Length: > 0 } command
                 ? "Nothing was stopped and nothing was restarted. "
                     + $"The person at this computer needs to read {logPath} and report the bug at {IssuesUrl}. "
@@ -276,6 +293,104 @@ internal static class RelayErrors
                     + "Only that person can do that: do not start BrowserAI yourself. ")
             + "If the background process opens its pipe first, the next call goes through.";
     }
+
+    /// <summary>
+    /// The recorded background process is alive, younger than
+    /// <see cref="RelayConstants.HangBound"/>, and did not open its pipe while the call was
+    /// held.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with 250</b>, when a held call came to be answered after 45 s:
+    /// the reader is told to call again, and no person is asked for anything until the
+    /// process is old enough for <see cref="NoPipe"/>.
+    /// </remarks>
+    /// <param name="tool">The tool the call named.</param>
+    /// <param name="processId">The process the record names, or <see langword="null"/>.</param>
+    /// <param name="held">How long the call was held.</param>
+    /// <returns>The sentence.</returns>
+    public static string StillStarting(string tool, int? processId, TimeSpan held) =>
+        $"BrowserAI's background process{Process(processId)} is still starting and did not open its pipe in the {Seconds(held)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
+        + CallAgain;
+
+    /// <summary>
+    /// The background took the relay's connection and did not finish the greeting while the
+    /// call was held.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with 250</b> (previously <see cref="Hung"/>, at the same moment,
+    /// which was then 150 s): a background that is slow for 45 s is not hung, and the hang's
+    /// own sentence still comes once it has been silent for
+    /// <see cref="RelayConstants.HangBound"/>.
+    /// </remarks>
+    /// <param name="tool">The tool the call named.</param>
+    /// <param name="held">How long the call was held.</param>
+    /// <returns>The sentence.</returns>
+    public static string SlowToAnswer(string tool, TimeSpan held) =>
+        $"BrowserAI's background process is running, but it was not ready to take calls within the {Seconds(held)} seconds this one was held, so '{tool}' was NOT run: nothing reached a browser. "
+        + CallAgain;
+
+    /// <summary>
+    /// No background answered while the call was held, and the relay had not found out why
+    /// when the call had to be answered.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with 250.</b> The question is asked at the call's deadline and
+    /// can take about 7 s: a background that is ending, the record, the Task Scheduler.
+    /// <see cref="RelayConstants.AnswerGrace"/> after the deadline the call is answered
+    /// without it. <see cref="NotRunning"/> would claim that no process runs, which nobody
+    /// has established then.
+    /// </remarks>
+    /// <param name="tool">The tool the call named.</param>
+    /// <param name="held">How long the call was held.</param>
+    /// <returns>The sentence.</returns>
+    public static string NoReasonYet(string tool, TimeSpan held) =>
+        $"No background process of BrowserAI answered in the {Seconds(held)} seconds this call was held, and why is not known yet, so '{tool}' was NOT run: nothing reached a browser. "
+        + CallAgain;
+
+    /// <summary>
+    /// The call was held because the relay had agreed to end for an update, and the
+    /// background neither called the update off nor went through with it in time.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with 250</b>: until then such a call waited for as long as the
+    /// background said nothing. The call itself calls the update off, so an answer
+    /// ordinarily comes in milliseconds.
+    /// </remarks>
+    /// <param name="tool">The tool the call named.</param>
+    /// <param name="held">How long the call was held.</param>
+    /// <returns>The sentence.</returns>
+    public static string UpdateBeingAgreed(string tool, TimeSpan held) =>
+        $"BrowserAI was about to install an update when this call came, and whether that goes ahead was not decided in the {Seconds(held)} seconds the call was held, so '{tool}' was NOT run: nothing reached a browser. "
+        + CallAgain;
+
+    /// <summary>
+    /// The background was passed the call and has answered neither it nor, for a while,
+    /// anything else.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>250, 2026-12-28, the maintainer's wish that every call has an answer inside the
+    /// shortest limit a client puts on one.</b> A background that works answers a slow call
+    /// itself, with <c>still_running</c>; this is for one that does not, after
+    /// <see cref="RelayConstants.AnswerWithin"/> when it has been silent and
+    /// <see cref="RelayConstants.AnswerGrace"/> later when it has not. Nothing is ended, and
+    /// no person is sent anywhere: that is <see cref="Hung"/>'s, after
+    /// <see cref="RelayConstants.HangBound"/> of silence.
+    /// </para>
+    /// <para>
+    /// <b>Two forms.</b> A call may have run, so its reader is sent to the session's record
+    /// before it repeats anything. A wait for a result runs nothing, and is called again.
+    /// </para>
+    /// </remarks>
+    /// <param name="tool">The tool the call named.</param>
+    /// <param name="since">How long ago the call reached the relay.</param>
+    /// <returns>The sentence.</returns>
+    public static string Unanswered(string tool, TimeSpan since) =>
+        $"BrowserAI's background process has not answered '{tool}' in the {Seconds(since)} seconds since that call came in, "
+        + (IsTheWait(tool)
+            ? $"so whether the result is ready is not known. Nothing was stopped. Call {WaitForResult} again with the same 'call'."
+            : "so what became of it is not known. Nothing was stopped, and its answer will not reach you any more. "
+                + $"The call had already been passed on, so it may have run, in part or in full, and may still be running: read {SessionToolSurface.CatchUp} for its session before you repeat it.");
 
     /// <summary>
     /// No background process appeared while the call was held, and the task says
@@ -307,9 +422,10 @@ internal static class RelayErrors
     /// <param name="task">Where the task stands.</param>
     /// <param name="taskName">The task's name in the Task Scheduler.</param>
     /// <param name="detail">What the Task Scheduler said, or <see langword="null"/>.</param>
+    /// <param name="held">How long the call was held.</param>
     /// <returns>The sentence.</returns>
-    public static string NotRunning(string tool, TaskState task, string taskName, string? detail) =>
-        $"BrowserAI's background process is not running, and none started in the {Seconds(RelayConstants.HoldBound)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
+    public static string NotRunning(string tool, TaskState task, string taskName, string? detail, TimeSpan held) =>
+        $"BrowserAI's background process is not running, and none started in the {Seconds(held)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
         + task switch
         {
             TaskState.Disabled =>
@@ -376,7 +492,9 @@ internal static class RelayErrors
     /// <remarks>
     /// The in-flight shape the plan gave it on 2026-10-04 ("The background dies"):
     /// the call may have happened in part. What follows is the relay's own behaviour,
-    /// said so the model knows the next call is held and not lost.
+    /// said so the model knows the next call is held and not lost. <i>Added 2026-12-28 by
+    /// addition, 250</i>: said as well when why it stopped has not been found out by the time
+    /// the call has to be answered; a crash is then the next call's answer.
     /// </remarks>
     /// <param name="tool">The tool the call named.</param>
     /// <param name="developerStart">
@@ -480,6 +598,13 @@ internal static class RelayErrors
     public static string UnreadableFrame() =>
         "BrowserAI could not read that frame as one JSON-RPC message, so nothing was passed on: send the request again.";
 
+    /// <summary>The tool that waits for the result of a call that answered <c>still_running</c>.</summary>
+    internal const string WaitForResult = SessionToolSurface.WaitForResult;
+
+    /// <summary>What a reader does about a held call that a slow background, and nothing a person can put right, kept from running.</summary>
+    private static readonly string CallAgain =
+        $"Call it again: BrowserAI holds that call for up to {Seconds(RelayConstants.HoldBound)} seconds too, and passes it on as soon as its background process takes it.";
+
     /// <summary>The middle of every row about a call that had been passed on.</summary>
     private const string PassedOn =
         "The call had already been passed on to it, so part of it may have happened: check what it was doing before you repeat it. ";
@@ -523,6 +648,14 @@ internal static class RelayErrors
                 : passedOn
                     ? "If your client starts BrowserAI again by itself, BrowserAI answers again once the update is installed; if it shows BrowserAI as disconnected, reconnect the BrowserAI server, or start a new conversation."
                     : "If your client starts BrowserAI again by itself, call again in a few seconds; if it shows BrowserAI as disconnected, reconnect the BrowserAI server, or start a new conversation.";
+
+    /// <summary>Whether a call only waits for another call's result, so that repeating it repeats nothing.</summary>
+    /// <param name="tool">The tool the call named.</param>
+    /// <returns><see langword="true"/> for <see cref="WaitForResult"/>.</returns>
+    internal static bool IsTheWait(string tool) => string.Equals(tool, WaitForResult, StringComparison.Ordinal);
+
+    private static string Process(int? processId) =>
+        processId is { } pid ? $" (pid {pid.ToString(CultureInfo.InvariantCulture)})" : string.Empty;
 
     private static string When(DateTimeOffset at) => SessionErrors.When(at);
 

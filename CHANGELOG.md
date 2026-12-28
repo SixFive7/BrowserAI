@@ -103,7 +103,15 @@ BrowserAI open.
   ordinary one again, and its tabs come back each time. The first resume as a phone takes a few
   seconds longer.
 
-<!-- GAP, to be filled before this is merged: the entry about calls that take longer than about 45 seconds and the tool browserai_wait_for_result, one entry of its own under Added. -->
+- ✨ **A call that takes longer than 45 seconds goes on, and the agent gets its result later.**
+  An app gives a call up after a time of its own, DeepSeek Harness after 60 seconds, and the agent
+  then never heard how it ended. A call that is not done after 45 seconds now answers
+  `still_running` with a value and goes on. The new tool `browserai_wait_for_result` returns its
+  result for that value, once, and for an hour after it is ready. Such a call is mostly a long script
+  or a browser that is being installed again. No time limit has to be set in any app.
+
+  An agent also hears within 50 seconds that BrowserAI is not running or does not answer, and
+  whether its call was run. That took two and a half minutes.
 
 - ✨ **An AI gets more from Playwright's tools, such as a tab that does not share the session's logins.**
   That tab is `isolatedContext` of `browser_tabs`. It has cookies and storage of its own, and
@@ -326,11 +334,14 @@ BrowserAI open.
   said only "An error occurred."
 
 - 🐛 **A session is free as soon as its conversation ends, and a chat keeps the sessions it made.**
-  The ended conversation counted as there until the outcome of its last call was in the session's
-  record, which a busy disk holds up. One that began in that moment and used the same session was
-  refused, in words that said the ended one *is driving it right now*. And when a resume could not
-  open a session, the next one told the very chat that had made it *"you are driving a session this
-  connection did not create"*. A chat that did not make the session is still told.
+  The ended conversation counted as there until its last call was done and in the session's record,
+  and a script in a page can run for ever. A next one that used the same session was refused, in
+  words that said the ended one *is driving it right now*, the browser was never closed for being
+  idle, and no update was installed by itself. Now the call goes on without holding the session.
+
+  And when a resume could not open a session, the next one told the very chat that had made it *"you
+  are driving a session this connection did not create"*. A chat that did not make the session is
+  still told.
 
 - 🐛 **A Firefox session with default settings now opens its pages on a PC in India or Finland.**
   Every browser call in such a session failed with *"Invalid timezone ID"* on a PC in one of seven

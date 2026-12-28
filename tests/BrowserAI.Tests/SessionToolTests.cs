@@ -91,7 +91,14 @@ internal sealed class SessionToolTests
         // ⚠️ Corrected 2026-10-08 (previously 8): the ninth is `browserai_close`,
         // F1 a, whose round trip in this capture closes a session whose browser
         // never started, which closes the session and starts no browser.
-        await Assert.That(SessionToolSurface.Names.Count).IsEqualTo(9);
+        //
+        // ⚠️ Corrected 2026-12-28 (previously 9): the tenth is
+        // `browserai_wait_for_result`, whose round trip in this capture asks for a value
+        // nobody was given. What it does with one that was given is `SlowCallTests`.
+        await Assert.That(SessionToolSurface.Names.Count).IsEqualTo(10);
+
+        await Assert.That(run.IsError("waitForNothing")).IsTrue();
+        await Assert.That(run.Text("waitForNothing")).IsEqualTo(SessionErrors.NoResultUnderThatCall());
 
         await Assert.That(run.IsError("closeGamma")).IsFalse();
         await Assert.That(run.Text("closeGamma")).IsEqualTo(SessionManager.ClosedWithNoBrowserUp);

@@ -411,7 +411,10 @@ internal sealed class RelayRoster : IUpdateRelays
                 : entry.IdleAt;
         var callInFlight = result["callInFlight"] is JsonValue busy && busy.TryGetValue<bool>(out var inFlight) && inFlight;
 
-        return new RelayReadiness(ready, idleAt, callInFlight);
+        // ⚠️ AND WHAT THE BACKGROUND STILL RUNS FOR IT, since 2026-12-28: a relay holds no call
+        // once it was answered with `still_running`, or once the relay answered it itself
+        // because the background was silent, and either call may still be running here.
+        return new RelayReadiness(ready, idleAt, callInFlight || entry.Link.CallInFlight);
     }
 
     /// <inheritdoc />

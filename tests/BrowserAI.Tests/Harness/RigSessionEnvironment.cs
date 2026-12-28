@@ -286,6 +286,11 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
                     throw new IOException(refusal);
                 }
 
+                if (HoldEveryChildUntil is { } held)
+                {
+                    await held.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 var hop = new PipeDuplex("session hop (BrowserAI ↔ fake session child)");
 
                 var child = new FakePlaywrightChild(hop)
@@ -434,6 +439,12 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// What every double waits for before it starts, so an <c>init</c> takes as long as an arm
+    /// wants it to, or <see langword="null"/>.
+    /// </summary>
+    public Task? HoldEveryChildUntil { get; set; }
 
     /// <summary>Every double this rig stood up, one per session.</summary>
     public IReadOnlyList<FakePlaywrightChild> SessionChildren

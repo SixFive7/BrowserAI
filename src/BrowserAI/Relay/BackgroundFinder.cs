@@ -119,7 +119,8 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         {
             if (ProcessLiveness.IsAlive(record.ProcessId, record.CreatedFileTime))
             {
-                return new BackgroundAbsence.Starting(record.ProcessId);
+                // Its age decides whether a person is asked to end it (250, 2026-12-28).
+                return new BackgroundAbsence.Starting(record.ProcessId, DateTimeOffset.FromFileTime(record.CreatedFileTime));
             }
 
             // ⚠️ A background from before Windows last started ended with the PC at the latest,

@@ -290,6 +290,7 @@ deleted, by the maintainer's decision *"9 a"*, and
 |---|---|
 | The proxy itself: filters, forwarding, the two methods it serves | `src/BrowserAI/Proxy/{BrowserProxy, ChildConnection, ServerInstructions}.cs` |
 | The one successful answer BrowserAI reads: a Chromium screenshot's size, *added 2026-10-04, 9 d* | `src/BrowserAI/Proxy/ScreenshotLimit.cs`, called from `BrowserProxy.AnswerToolsCallAsync` |
+| A call that is not done after 45 s, and the result it leaves for later, *added 2026-12-28, 250* | `src/BrowserAI/Proxy/SlowCalls.cs`; see [the section on it](#a-call-that-takes-longer-than-45-seconds) |
 | Entry point, wiring, `--sweep` | `src/BrowserAI/Program.cs` |
 | The configuration app: modes, state and status report | `src/BrowserAI.App/{Program, AppState, ClientState, StatusReport}.cs` -- *`ClientState` added 2026-09-24: one client's state and every predicate the page asks of it, one per client, so no button acts on both; `ConfigurationDialog` deleted 2026-10-03 with the window* -- *and `Coordinator.cs` added 2026-09-25: the three start modes, the sign-in step and the apply loop, under [Updates](#updates)* -- *corrected 2026-10-10 by addition: since 2026-10-08 `Coordinator.cs` holds `StartModes.ArgumentsFor` alone, the arguments a toast's click opens a page with; its start modes, sign-in step and apply loop went to [the background and its relays](#the-background-and-its-relays-s-a), and a person's start is `PersonStart.cs`* |
 | Explorer, opened at a folder | `src/BrowserAI.App/Interop/ShellInterop.cs`, called from `src/BrowserAI.App/Page/DesktopPageHost.cs` and `src/BrowserAI.App/LinkStart.cs` -- *corrected 2026-12-25 (previously "The folder picker and Explorer"), when the picker went, [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25)* -- *the task dialog, `TaskDialogInterop` and `Ui/TaskDialogPage.cs` deleted 2026-10-03 with the window* |
@@ -423,7 +424,10 @@ visible. Resume with headed: false unless the user must act in it or asked to ke
 that closes `content`, so what the child wrote is still byte-identical, and an answer
 of a session with no window up is untouched. BrowserAI's own answers and refusals
 about such a session end with it as well; the answer that opens the window, a JSON-RPC
-error and the session's record do not carry it.
+error and the session's record do not carry it. ⚠️ *Added 2026-12-28 by addition, 250:*
+**a result fetched later is the same bytes as well.** [A call that took longer than 45 s](#a-call-that-takes-longer-than-45-seconds)
+keeps the child's answer as it came, and the window's line is added when it is handed over,
+if the window is up at that moment. `still_running` itself carries no such line.
 
 ⚠️ **THE ONE EXCEPTION, and it is named here so that it stays one: the
 provisioning remediation rewrite.** When a child answers a call by telling the
@@ -695,6 +699,9 @@ names a recovery and says that repeating the call will fail identically.
 **Eight authored tools, and `session` and `why` are both mandatory.**
 ⚠️ *Nine since 2026-10-08 (previously eight): `browserai_close`, F1 a, ends a
 session's browser and keeps the session.*
+⚠️ *Ten since 2026-12-28 (previously nine): `browserai_wait_for_result`, 250, gets the result of
+[a call that took longer than 45 s](#a-call-that-takes-longer-than-45-seconds). It takes `call` alone, neither `session`
+nor `why`.*
 `browserai_init`, `browserai_resume`, `browserai_catch_up`, `browserai_list`,
 `browserai_destroy`, `browserai_change_purpose` (*`browserai_set_purpose` until
 2026-10-04, renamed with no alias*), `browserai_reinstall_browser` and
@@ -715,7 +722,8 @@ browser tool, plus `browserai_resume`, `browserai_destroy`,
 `browserai_reinstall_browser`, which is machine-scoped: neither has a session
 record to write into. Not `browserai_init`, which asks for `purpose` instead --
 two mandatory free-text fields on one call gets one thoughtful answer and one
-restatement. ⚠️ *The rest of this paragraph is history: since 2026-10-04
+restatement. *Added 2026-12-28:* nor `browserai_wait_for_result`, which asks after a call that has said
+why already and is no row in any record. ⚠️ *The rest of this paragraph is history: since 2026-10-04
 `browserai_catch_up` takes a `why`, and since 2026-12-28 every look is a row in the
 session's own record, below.* **And not `browserai_catch_up`, which names a session and is the one
 exception**: a tool whose whole purpose is to tell you what happened must not
@@ -1088,7 +1096,7 @@ switches is on, with the words the caller reads, why, since and until. The first
 isolated context's traffic from the session's HTTP Archive at the close; it goes when a
 Playwright release keeps it. A refusal on any other row stops the server at startup naming
 the file, as a misplaced note does.
-`answer` is one of BrowserAI's own eight. ⚠️ *Corrected 2026-09-21
+`answer` is one of BrowserAI's own, eight when this was written and ten since 2026-12-28. ⚠️ *Corrected 2026-09-21
 (previously "`answer` is one of BrowserAI's own seven, which never had a child to
 reach").* Seven of the eight never had one and
 [`browserai_page_tool`](#browserai_page_tool-and-how-a-page-tools-name-is-resolved)
@@ -1598,13 +1606,13 @@ MCP client ──stdio──> BrowserAI.exe --mcp ──pipe──> BrowserAI.ex
 | The background: its pipe taken first, its record, its hidden window, the one stray sweep, the sessions, the tab, the update core, and a single-threaded apartment that runs the tab's shell calls | `src/BrowserAI/Program.Background.cs` (`RunTheBackground`, `Serve`) |
 | The stop: the listener joined before the list of connections is taken, so one accepted while the stop runs is waited for, and how many it waits for recorded; the suite's seam that holds the listener between accepting and serving -- *added 2026-10-10, 9 a* | `BackgroundServer.DisposeAsync`, `BackgroundServer.Accepted` |
 | One background per pipe name: `FILE_FLAG_FIRST_PIPE_INSTANCE`, a second start exits; the name keyed to the install root and the data root | `src/BrowserAI/Background/BackgroundServer.cs`, `src/BrowserAI.Core/Coordination/BackgroundPipe.cs` (`NameFor`), `src/BrowserAI.Core/Hosting/RootKey.cs` |
-| What a connection is: a relay's greeting judged against the build, the data root and whether an update is installing; a person's `browserai/show`; the uninstall hook's `browserai/stop`. ⚠️ *Added 2026-10-11 by addition, 34 d:* a first message that has not come within a relay's hold bound is answered with a refusal of the kind `firstMessage` and a null id, and the connection closed, the bound running on the suite's seam `BackgroundServer.Clock`. ⚠️ *Added 2026-12-26 by addition:* a stop is answered and then done, and done as well when its asker has closed the pipe before the answer was written | `BackgroundServer.ConverseAsync`, `ReadOrRefuseAsync`, `FirstFrameBound`, `Judge`, `AnswerShowAsync`, `AnswerStopAsync`; `src/BrowserAI/Background/BackgroundVerbs.cs` |
-| A relay's MCP traffic passed to the session host, and BrowserAI's own messages taken out of it: activity, a withdrawn yes, answers to the background's questions; the calls in flight counted | `src/BrowserAI/Background/RelayLink.cs` |
+| What a connection is: a relay's greeting judged against the build, the data root and whether an update is installing; a person's `browserai/show`; the uninstall hook's `browserai/stop`. ⚠️ *Added 2026-10-11 by addition, 34 d:* a first message that has not come within 150 s is answered with a refusal of the kind `firstMessage` and a null id, and the connection closed, the bound running on the suite's seam `BackgroundServer.Clock` (*corrected 2026-12-28, previously "within a relay's hold bound": the bound is `RelayConstants.HangBound` since a relay holds a call for 45 s*). ⚠️ *Added 2026-12-26 by addition:* a stop is answered and then done, and done as well when its asker has closed the pipe before the answer was written | `BackgroundServer.ConverseAsync`, `ReadOrRefuseAsync`, `FirstFrameBound`, `Judge`, `AnswerShowAsync`, `AnswerStopAsync`; `src/BrowserAI/Background/BackgroundVerbs.cs` |
+| A relay's MCP traffic passed to the session host, and BrowserAI's own messages taken out of it: activity, a withdrawn yes, answers to the background's questions; the calls in flight counted. ⚠️ *Added 2026-12-28 by addition, 250:* and how long the relay had held a call, `browserai/waited`; and a call that answered `still_running` counts until its work ends (`RelayLink.CallInFlight`) | `src/BrowserAI/Background/RelayLink.cs` |
 | Every relay, as the update core reads it: countdown, call in flight, the reconnect the relay judged, and the agreement's question, call-off and end. ⚠️ *Added 2026-10-10 by addition, 9 a:* each relay told through one step that records a failure of any kind and goes on, over its connection as `IRelayLink` | `src/BrowserAI/Background/RelayRoster.cs` (`IUpdateRelays`, `IRelayLink`) |
 | The sessions as the update core reads them, and the page's sessions from memory | `src/BrowserAI/Background/BackgroundSessions.cs`, `BackgroundPageSessions.cs` |
 | The crash record: written at start, marked at a clean end (stop, update, sign-out, the Task Scheduler's End), the exit a relay saw written into it. ⚠️ *Added 2026-10-10 by addition, 9 a:* a refused root written as the refusal with its parts (`BackgroundRecord.RefusedAsync`, `RootRefusal`), and an end this build does not know read as a clean end (`BackgroundEnd.Unrecognised`). ⚠️ *Corrected later that day by addition, 23.3 b:* such an end is judged by the version the record names, a bug when it is the relay's own and an update or a downgrade when it is another (`BackgroundAbsence.UnreadableEnd`, `RelayErrors.UnreadableEnd`, `.UnreadableEndDuringTheCall` and `.EndedByAnotherVersion`) | `src/BrowserAI.Core/Coordination/BackgroundRecord.cs`, `RootRefusal` in `src/BrowserAI.Core/Hosting/InstallRootScope.cs` |
 | `WM_QUERYENDSESSION`, `WM_ENDSESSION` and the End command's `WM_CLOSE`, heard on a hidden top-level window of its own thread | `src/BrowserAI/Interop/SessionEndWindow.cs` |
-| The relay: the handshake, the tool list and `ping` from the binary; calls held for a background, passed byte for byte, and answered in its place; the hang probe; the activity countdown; the update agreement's relay half | `src/BrowserAI/Program.Relay.cs`, `src/BrowserAI/Relay/RelayEngine*.cs`, `RelayErrors.cs`, `RelayProtocol.cs`, `SdkHandshake.cs` -- *added 2026-10-10 by addition, round 2 of the texts review: a build that is not installed carries the command that starts its own background in `RelayFacts.DeveloperStart`, and every answer that would send an installed build's person to the Start Menu names that command instead; `BackgroundFinder.ExplainAsync` names an installed build with no task name as `TaskState.Unnamed`, whose answer is a reinstall* |
+| The relay: the handshake, the tool list and `ping` from the binary; calls held for a background, passed byte for byte, and answered in its place; the hang probe; the activity countdown; the update agreement's relay half | `src/BrowserAI/Program.Relay.cs`, `src/BrowserAI/Relay/RelayEngine*.cs`, `RelayErrors.cs`, `RelayProtocol.cs`, `SdkHandshake.cs` -- *added 2026-10-10 by addition, round 2 of the texts review: a build that is not installed carries the command that starts its own background in `RelayFacts.DeveloperStart`, and every answer that would send an installed build's person to the Start Menu names that command instead; `BackgroundFinder.ExplainAsync` names an installed build with no task name as `TaskState.Unnamed`, whose answer is a reinstall* -- *added 2026-12-28 by addition, 250: no call waits in the relay for longer than 45 s, or 50 s when the background had just answered a probe; [which answer it gets then](#a-call-that-takes-longer-than-45-seconds)* |
 | A client at MCP revision `2026-07-28`, which sends no `initialize`: which revision a request is at, settled when it arrives and kept by its id; who the client is, from the first request, and the `initialize` the relay writes for the background from it; `resultType` and the server's name added to a result; subscriptions, which are the relay's own; and nothing more of a call its client cancelled -- *added 2026-12-25* | `src/BrowserAI/Relay/RelayEngine.Revisions.cs`, `RequestEnvelope.cs`, `ModernResult.cs`, `SdkHandshake.cs`; `BrowserProxy.WithoutTheCallersEnvelope` for what a child is not told |
 | JSON somebody else wrote that .NET hands over to nobody, half of a surrogate pair or one key twice: read as what is not there, by the relay's loop, the background's pump and the two answers of a child whose text is read -- *added 2026-12-26* | `src/BrowserAI/Protocol/WireJson.cs` |
 | Why there is no background, read and never repaired: the updater running, the record, the build not installed, the task's state | `src/BrowserAI/Relay/BackgroundFinder.cs`, `ScheduledTasks.StateOfAsync` in `src/BrowserAI.Core/Registration/LogonTasks.cs` |
@@ -1666,6 +1674,73 @@ it and leaves every relay answering with the crash at once. The harness starts a
 background beside every published relay it starts, in the relay's own job and on a
 pipe of its own (`tests/BrowserAI.Tests/Harness/PublishedBackground.cs`), the way D11 a
 says a developer does.
+
+### A call that takes longer than 45 seconds
+
+**Decided 2026-12-28 by the maintainer, 250 and 269**, with
+[his words, what the two programs share and the build's choices](DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28).
+DeepSeek Harness gives a call up after 60 s, the shortest limit of the three apps
+([kb](kb/mcp/protocol.md#how-long-each-app-waits-for-one-call----measured-2026-12-28)), so every `tools/call`
+has an answer 45 s after it reached the relay: the call's own, or `still_running` with a value
+under which `browserai_wait_for_result` gets the call's own once it is there.
+
+**One object stands for each call, and it decides which of the two goes out.** A call is open
+until something is written for it. When its answer comes first, that is written. When the 45 s
+come first, `still_running` is written, the work goes on, and its answer is kept under the value
+when it comes. Both are decided under one lock, so a call never gets both answers and never
+neither. Because the object stands round the whole call, it does not matter what the call waits
+for: the page, the session's lock, a browser that is starting or closing, a record another
+program holds, or a download. None of those needed a limit of its own, and none was given one.
+
+| Concern | Implemented by |
+|---|---|
+| The store of slow calls, one for the background and every connection to it, and the object that stands for one call | `src/BrowserAI/Proxy/SlowCalls.cs` (`SlowCalls`, owned by `SessionHost`; `CallInHand`), round every `tools/call` in `BrowserProxy.OnIncomingAsync` |
+| An answer apart from the request it answers, so that it goes out now or is handed to a later request, a browser's own as the bytes it came in; and the text of `still_running` | `src/BrowserAI/Proxy/CallAnswer.cs` (`CallAnswer`, `StillRunningText`) |
+| The value: 128 bits from the system's generator as 32 lowercase hexadecimal characters, made when a call becomes slow, and written nowhere but in the answer | `SlowCalls`; the names of the tool and of its one argument are `SessionToolSurface.WaitForResult` and `.CallParameter` |
+| Handing a result over once: to every request waiting for it at that moment, released when one of them was still open as it was written, and otherwise an hour after it was ready, on a timer of its own | `SlowCalls`, `SessionTimes.ResultKeptFor` |
+| Whether anybody can still want a call, and so whether it holds the session's countdown | `CallInHand`, through `LiveSession.DrivingScope`; asked again when its client goes, when somebody asks for the result and an hour after that |
+| A value nobody knows, or no longer | `SessionErrors.NoResultUnderThatCall`, which names no value |
+| The times: 60 s less 15, the 5 s more a live background gets, and the 20 s after which it counts as silent | `RelayConstants.AnswerWithin`, `.AnswerMargin`, `.AnswerGrace`, `.SilentAfter` and `.HoldBound`, from `ClientLimits.DeepSeekHarnessToolCall` |
+| The time a call had waited in the relay before it was passed on, said to the background just before that call and for no other | `browserai/waited`, `RelayProtocol.Waited`, read by `RelayLink` |
+| The answers the relay gives in the background's place | `src/BrowserAI/Relay/RelayEngine*.cs`, with the sentences in `RelayErrors.cs` |
+| The tests | `SlowCallTests` for the background's half, `RelayTests` for the relay's |
+
+**What a slow call holds, and for how long.** While the client that made it is there, the
+session's countdown does not run out and an update waits, as for any call. A client that goes
+leaves at once, whatever still runs: its connection is off the roster and its session is
+nobody's, so the next conversation takes it over (`BackgroundServer.TheClientWent`,
+`CallerConnection.End`). The call goes on, and one that reaches its session only after that
+leaves it nobody's (`LiveSession.Claim`). From then on it holds the countdown for one hour
+after somebody last asked for its result, and with nobody asking it holds nothing: the session's
+ordinary countdown runs, and the browser's close at the end of it ends the call. An update
+reads the same two things, the client's relay while it is there and the session's countdown.
+A result that is ready and that nobody has fetched holds nothing.
+
+**How it ends.** A slow call's row in the session's record settles when the work ends, and a
+session's teardown waits for that before it closes the record (`LiveSession.Running`). A session
+that is destroyed takes its results with it, but for the answer of the destroy. When the
+background ends, it ends the calls that still run before it closes the sessions, and forgets
+every result.
+
+**What the relay answers when the background cannot:**
+
+| The call | Answered | Told |
+|---|---|---|
+| is held, because there is no background or it has not finished its greeting | 45 s after it arrived, or up to 5 s later when the reason is still being looked up | it was not run, and why there is no background or that it is slow to start; a person is sent to end a program that has not opened its pipe only once it is 150 s old |
+| came while an update was being agreed | 45 s after it arrived | it was not run |
+| was running when the background ended | at once, or as above when the reason is still being looked up | BrowserAI ended during the call |
+| was passed on to a background that says nothing any more | after 45 s when no probe was answered for 20 s, otherwise after 50 s | no answer came, the call may have run, and `browserai_catch_up` shows it |
+| meets a recorded crash, a refused data root, a build that is not installed or an update being installed | at once, as before | as before |
+
+The hang report stays what it was: probes every 10 s, a background called hung after 150 s of
+silence, and nothing ended. What is not a call keeps its own time: the handshake and the tool
+list are answered from the program itself, and a connection that sends no first message is
+closed after 150 s.
+
+**It never crosses versions.** Since 2.0.0 the background refuses a relay of any other build
+(`BackgroundServer.Judge`), so the two always know the same messages. A message under
+`browserai/` that a build does not know is dropped, and a call then counts from its arrival at
+the background.
 
 ## The session host (Q366 b)
 

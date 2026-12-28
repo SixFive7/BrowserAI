@@ -228,6 +228,7 @@ internal sealed partial class NumbersIndexTests
         [
             ("RelayConstants.HoldBound", RelayConstants.HoldBound),
             ("RelayConstants.HangBound", RelayConstants.HangBound),
+            ("RelayConstants.AnswerWithin and AnswerGrace", RelayConstants.AnswerWithin + RelayConstants.AnswerGrace),
             ("SessionTimes.BrowserCloseCap", SessionTimes.BrowserCloseCap),
             ("SessionTimes.PageToolBudget", SessionTimes.PageToolBudget),
             ("SessionTimes.FirefoxRestoreWait", SessionTimes.FirefoxRestoreWait),
@@ -242,6 +243,36 @@ internal sealed partial class NumbersIndexTests
 
         // The control: a wait as long as the limit is outside it.
         await Assert.That(Outside([("a wait of the limit itself", ClientLimits.StricterToolCall)], ClientLimits.StricterToolCall).Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// The longest a call goes without an answer ends inside the shortest limit any of the
+    /// three clients puts on one, with room for the answer to travel.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>250, 2026-12-28</b>: DeepSeek Harness gives up after 60 s and loses the result. The
+    /// waits of the arm above may each take longer, because since that day none of them keeps
+    /// a call waiting: the background answers a call that is slow at
+    /// <see cref="RelayConstants.AnswerWithin"/>, and the relay answers at that or
+    /// <see cref="RelayConstants.AnswerGrace"/> later where the background does not.
+    /// </para>
+    /// <para>
+    /// <b>Green from the start</b>, the numbers being decided before it. Planted red on
+    /// 2026-12-28 with a grace of the whole margin, which puts the last answer on the limit.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryCallHasItsAnswerInsideTheShortestClientsLimit()
+    {
+        var last = RelayConstants.AnswerWithin + RelayConstants.AnswerGrace;
+
+        await Assert.That(string.Join(Environment.NewLine, Outside([("RelayConstants.AnswerWithin and AnswerGrace", last)], ClientLimits.DeepSeekHarnessToolCall))).IsEmpty();
+        await Assert.That(ClientLimits.DeepSeekHarnessToolCall).IsLessThanOrEqualTo(ClientLimits.StricterToolCall);
+
+        // A background two probes silent is known to be by the first of the two moments.
+        await Assert.That(RelayConstants.SilentAfter).IsLessThan(RelayConstants.AnswerWithin);
     }
 
     /// <summary>

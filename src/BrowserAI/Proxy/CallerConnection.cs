@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -35,8 +36,11 @@ internal sealed class CallerConnection(int? clientProcessId = null)
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, DateTimeOffset> _created = [with(StringComparer.Ordinal)];
+    private readonly ConcurrentDictionary<CallInHand, byte> _calls = new();
+    private readonly ConcurrentDictionary<RequestId, TimeSpan> _waited = new();
     private McpServer? _server;
     private int _ended;
+    private int _late;
 
     /// <summary>This process's own number for the connection, in the order it was accepted.</summary>
     public long Number { get; } = Interlocked.Increment(ref _numbers);
@@ -121,9 +125,80 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <param name="name">Its <c>clientInfo.name</c>.</param>
     public void Introduced(string? name) => ClientName = name;
 
-    /// <summary>Records that the conversation has ended.</summary>
+    /// <summary>Records that the conversation has ended, and tells every call of it that is running.</summary>
+    /// <remarks>
+    /// ⚠️ <b>The calls are told since 2026-12-28</b>: each goes on without the client, and what
+    /// it holds is judged again, because a client that has gone wants nothing any more; see
+    /// <see cref="CallInHand"/>.
+    /// </remarks>
     /// <returns>Whether this call ended it.</returns>
-    public bool End() => Interlocked.Exchange(ref _ended, 1) is 0;
+    public bool End()
+    {
+        if (Interlocked.Exchange(ref _ended, 1) is not 0)
+        {
+            return false;
+        }
+
+        foreach (var call in _calls.Keys)
+        {
+            call.TheClientWent();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a call of this client's is running whose request already has its answer,
+    /// <c>still_running</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>: the relay reads the answer of every request it passed on and
+    /// holds no call any more, so this is what says that an update would still cut one off
+    /// (<see cref="Background.RelayLink.CallInFlight"/>).
+    /// </remarks>
+    public bool HasACallStillRunning => Volatile.Read(ref _late) > 0;
+
+    /// <summary>What to do when <see cref="HasACallStillRunning"/> may have changed. Set once, by the link this connection came on.</summary>
+    public Action? CallsChanged { get; set; }
+
+    /// <summary>Counts a call in, so it hears when this conversation ends.</summary>
+    /// <param name="call">The call.</param>
+    public void Began(CallInHand call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        _ = _calls.TryAdd(call, 0);
+
+        // The conversation may have ended while the call was on its way here.
+        if (!IsOpen)
+        {
+            call.TheClientWent();
+        }
+    }
+
+    /// <summary>Counts a call out: its work is done.</summary>
+    /// <param name="call">The call.</param>
+    public void Ended(CallInHand call) => _ = _calls.TryRemove(call, out _);
+
+    /// <summary>A call's request is about to be answered with <c>still_running</c>.</summary>
+    public void TurnedLate() => Interlocked.Increment(ref _late);
+
+    /// <summary>The work of a call that had answered <c>still_running</c> is done.</summary>
+    public void LateCallEnded()
+    {
+        _ = Interlocked.Decrement(ref _late);
+        CallsChanged?.Invoke();
+    }
+
+    /// <summary>Records how long the relay had held a request before it passed it on, which it says just before that request.</summary>
+    /// <param name="request">The request's id.</param>
+    /// <param name="waited">How long.</param>
+    public void WaitedInTheRelay(RequestId request, TimeSpan waited) => _waited[request] = waited;
+
+    /// <summary>How long the relay had held a request, read once; nothing for one it passed on at once.</summary>
+    /// <param name="request">The request's id.</param>
+    /// <returns>The time.</returns>
+    public TimeSpan TakeWaited(RequestId request) => _waited.TryRemove(request, out var waited) ? waited : TimeSpan.Zero;
 
     /// <summary>
     /// Why the background ended this connection itself, or <see langword="null"/> when its

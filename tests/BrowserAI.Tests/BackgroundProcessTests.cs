@@ -468,7 +468,7 @@ internal sealed class BackgroundProcessTests
     /// </summary>
     /// <remarks>
     /// <b>The crash text is R's</b>, the maintainer's words of 2026-10-08 accepting it:
-    /// <i>"r ok"</i>. It is answered at once and never after the 150 s hold, because
+    /// <i>"r ok"</i>. It is answered at once and never after the hold, because
     /// waiting cannot change a recorded crash. <b>Planted red 2026-10-08</b> with the
     /// record no longer written at the background's start: the relay answered that no
     /// background runs for this build, where the crash was expected.

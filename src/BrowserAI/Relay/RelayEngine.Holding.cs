@@ -28,8 +28,9 @@ internal sealed partial class RelayEngine
     private bool _explainAgain;
 
     /// <summary>
-    /// Holds a call, with a deadline of its arrival plus the hold bound: half of
-    /// Codex's 300 s per tool call (D8 a).
+    /// Holds a call, with a deadline of its arrival plus the hold bound, which is the bound
+    /// every call has. <i>Corrected 2026-12-28 (previously "half of Codex's 300 s per tool
+    /// call (D8 a)")</i>, 250.
     /// </summary>
     /// <param name="frame">The call.</param>
     /// <param name="id">Its id.</param>
@@ -42,16 +43,21 @@ internal sealed partial class RelayEngine
         LookSooner();
     }
 
-    /// <summary>Arms the hold timer for the earliest deadline nobody has asked about yet.</summary>
+    /// <summary>
+    /// Arms the hold timer for the earliest deadline nobody has asked about yet, or the
+    /// earliest end of the grace of one that was asked about.
+    /// </summary>
     private void ArmHoldTimer()
     {
         var next = DateTimeOffset.MaxValue;
 
         foreach (var call in _held)
         {
-            if (!call.DeadlineAsked && call.Deadline < next)
+            var moment = call.DeadlineAsked ? call.LastMoment : call.Deadline;
+
+            if (moment < next)
             {
-                next = call.Deadline;
+                next = moment;
             }
         }
 
@@ -68,33 +74,48 @@ internal sealed partial class RelayEngine
     /// <summary>
     /// Some held call has reached its deadline: the finder is asked again, and the
     /// answer decides its sentence; or, for a background that was found and has not
-    /// finished its greeting, the call is answered with the hang sentence.
+    /// finished its greeting, the call is answered as not run, to be called again. A call
+    /// whose question has not been answered when the grace runs out is answered without it.
     /// </summary>
+    /// <remarks>
+    /// ⚠️ <i>Corrected 2026-12-28, 250 (previously a call that waited on the greeting was
+    /// answered with the hang sentence, at a deadline of 150 s, and one whose question was not
+    /// answered waited for the finder):</i> a background slow for 45 s is not hung, and the
+    /// finder can take about 7 s, for a process that is ending and the Task Scheduler.
+    /// </remarks>
     /// <returns>A task that completes once the due calls are answered or asked about.</returns>
     private async Task OnHoldTimerAsync()
     {
         var now = Now;
-        var due = _held.Where(call => !call.DeadlineAsked && call.Deadline <= now).ToList();
+        var ask = false;
 
-        if (due.Count > 0)
+        foreach (var call in _held.ToList())
         {
+            if (now < (call.DeadlineAsked ? call.LastMoment : call.Deadline))
+            {
+                continue;
+            }
+
             if (_phase is LinkPhase.Greeting or LinkPhase.Replaying)
             {
-                foreach (var call in due)
-                {
-                    _ = _held.Remove(call);
-                    await AnswerInPlaceAsync(call.Id, RelayErrors.Hung(call.Tool, wasPassedOn: false, _facts.LogPath, _facts.DeveloperStart), "the background did not finish its greeting in time").ConfigureAwait(false);
-                }
+                _ = _held.Remove(call);
+                await AnswerInPlaceAsync(call.Id, RelayErrors.SlowToAnswer(call.Tool, now - call.ArrivedAt), "the background did not finish its greeting in time").ConfigureAwait(false);
+            }
+            else if (call.DeadlineAsked)
+            {
+                _ = _held.Remove(call);
+                await AnswerInPlaceAsync(call.Id, RelayErrors.NoReasonYet(call.Tool, now - call.ArrivedAt), "no background appeared while it was held, and why was not found out in time").ConfigureAwait(false);
             }
             else
             {
-                foreach (var call in due)
-                {
-                    call.DeadlineAsked = true;
-                }
-
-                ExplainUnlessAsked();
+                call.DeadlineAsked = true;
+                ask = true;
             }
+        }
+
+        if (ask)
+        {
+            ExplainUnlessAsked();
         }
 
         ArmHoldTimer();
@@ -176,7 +197,8 @@ internal sealed partial class RelayEngine
         {
             if (!_awaitingExplanation.Remove(call.Id))
             {
-                // Cancelled by the client meanwhile: no answer, as MCP has it.
+                // Cancelled by the client meanwhile, or answered at the bound without this
+                // answer: no answer from here, as MCP has it.
                 continue;
             }
 
@@ -223,7 +245,7 @@ internal sealed partial class RelayEngine
 
             await AnswerInPlaceAsync(
                 call.Id,
-                atOnce ? AtOnce(absence, call.Tool) : AtTheDeadline(absence, call.Tool),
+                atOnce ? AtOnce(absence, call.Tool) : AtTheDeadline(absence, call.Tool, Now - call.ArrivedAt),
                 atOnce ? "waiting cannot help" : "no background appeared while it was held").ConfigureAwait(false);
         }
 
@@ -271,19 +293,25 @@ internal sealed partial class RelayEngine
     /// <i>Corrected 2026-10-10 (previously "answered as a hang, since it is running and
     /// not answering"), the texts review's #115: the hang's Start Menu start ends nothing
     /// for a process with no pipe.</i> A clean end with nothing started since reads as
-    /// not running, with nothing said about the task.
+    /// not running, with nothing said about the task. ⚠️ <i>Added 2026-12-28 by addition,
+    /// 250:</i> that process is a person's to end only once it is
+    /// <see cref="RelayConstants.HangBound"/> old, which is how long it always had; a younger
+    /// one, or one whose age the finder did not say, is still starting.
     /// </remarks>
     /// <param name="absence">The reason.</param>
     /// <param name="tool">The tool the call named.</param>
+    /// <param name="held">How long the call was held.</param>
     /// <returns>The sentence.</returns>
-    private string AtTheDeadline(BackgroundAbsence absence, string tool) => absence switch
+    private string AtTheDeadline(BackgroundAbsence absence, string tool, TimeSpan held) => absence switch
     {
-        BackgroundAbsence.NotRunning notRunning => RelayErrors.NotRunning(tool, notRunning.Task, notRunning.TaskName, notRunning.Detail),
-        BackgroundAbsence.Starting starting => RelayErrors.NoPipe(tool, starting.ProcessId, _facts.LogPath, _facts.DeveloperStart),
+        BackgroundAbsence.NotRunning notRunning => RelayErrors.NotRunning(tool, notRunning.Task, notRunning.TaskName, notRunning.Detail, held),
+        BackgroundAbsence.Starting { StartedAt: { } startedAt } old when WallNow - startedAt >= RelayConstants.HangBound =>
+            RelayErrors.NoPipe(tool, old.ProcessId, _facts.LogPath, held, _facts.DeveloperStart),
+        BackgroundAbsence.Starting starting => RelayErrors.StillStarting(tool, starting.ProcessId, held),
 
         // 23.3 b: another version's end, met across an update or a downgrade, named by that version.
-        BackgroundAbsence.UnreadableEnd { ThisBuild: false } other => RelayErrors.EndedByAnotherVersion(tool, other.Build, other.LogPath),
-        _ => RelayErrors.NotRunning(tool, TaskState.Unknown, string.Empty, null),
+        BackgroundAbsence.UnreadableEnd { ThisBuild: false } other => RelayErrors.EndedByAnotherVersion(tool, other.Build, other.LogPath, held),
+        _ => RelayErrors.NotRunning(tool, TaskState.Unknown, string.Empty, null, held),
     };
 
     /// <summary>One held call.</summary>
@@ -299,8 +327,13 @@ internal sealed partial class RelayEngine
 
         public string Tool { get; } = tool;
 
-        /// <summary>When it is answered if no background has appeared.</summary>
+        public DateTimeOffset ArrivedAt { get; } = arrivedAt;
+
+        /// <summary>When the finder is asked for the last time why no background has appeared.</summary>
         public DateTimeOffset Deadline { get; } = arrivedAt + RelayConstants.HoldBound;
+
+        /// <summary>When it is answered whether or not the finder has said why.</summary>
+        public DateTimeOffset LastMoment { get; } = arrivedAt + RelayConstants.HoldBound + RelayConstants.AnswerGrace;
 
         /// <summary>Whether its deadline has come and the finder has been asked about it.</summary>
         public bool DeadlineAsked { get; set; }

@@ -400,7 +400,8 @@ internal sealed class RelayRig : IAsyncDisposable
 
     /// <summary>
     /// What the engine holds, read through reflection for a failure message: its phase, every
-    /// held call's deadline and whether that deadline was asked about, whether a question to the
+    /// held call's deadline and whether that deadline was asked about, when each call it passed on
+    /// had arrived and whether it doubts the background, whether a question to the
     /// finder is out and another is owed, its pending work, its epoch, and each timer's due time
     /// against the clock's.
     /// </summary>
@@ -422,6 +423,8 @@ internal sealed class RelayRig : IAsyncDisposable
             .Append(", explain again ").Append(field("_explainAgain"))
             .Append(", pending ").Append(field("_pending"))
             .Append(", epoch ").Append(field("_epoch"))
+            .Append(", hung ").Append(field("_hung"))
+            .Append(", doubted ").Append(field("_doubted"))
             .Append(", clock at tick ").Append(Clock.GetTimestamp());
 
         if (type.GetField("_held", Fields)?.GetValue(Engine) is System.Collections.IEnumerable held)
@@ -431,6 +434,14 @@ internal sealed class RelayRig : IAsyncDisposable
                 var kind = call.GetType();
                 _ = text.Append("; held, deadline ").Append(kind.GetProperty("Deadline")?.GetValue(call))
                     .Append(", asked ").Append(kind.GetProperty("DeadlineAsked")?.GetValue(call));
+            }
+        }
+
+        if (type.GetField("_forwarded", Fields)?.GetValue(Engine) is System.Collections.IDictionary passedOn)
+        {
+            foreach (System.Collections.DictionaryEntry entry in passedOn)
+            {
+                _ = text.Append("; passed on, arrived ").Append(entry.Value?.GetType().GetProperty("ArrivedAt")?.GetValue(entry.Value));
             }
         }
 

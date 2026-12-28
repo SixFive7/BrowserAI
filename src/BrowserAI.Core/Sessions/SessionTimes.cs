@@ -478,6 +478,17 @@ internal static class SessionTimes
     /// </remarks>
     public static TimeSpan LookRecordPatience { get; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How long the result of a call that answered <c>still_running</c> can be fetched once
+    /// it is ready: one hour.
+    /// </summary>
+    /// <remarks>
+    /// The maintainer's 269, 2026-12-28, in his words verbatim: <i>"269 the result stay in mem
+    /// for max 1 hour. And can only be fetched once. Once fetched the mem is released."</i>
+    /// A timer of its own ends it, so nothing waits for the next call.
+    /// </remarks>
+    public static TimeSpan ResultKeptFor { get; } = TimeSpan.FromHours(1);
+
     // ⚠️ DELETED 2026-10-10, by the maintainer's decision "9 a": LiveInstanceGate,
     // 5 s, the value of LockScopes.LiveInstanceGate, the bounded wait on the
     // live-instance set's own gate. LiveInstances.Join and LiveInstances.Census took

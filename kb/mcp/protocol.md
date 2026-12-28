@@ -697,8 +697,11 @@ a 330 s call, and 5 s and 4 s cut a call and a start short.
 BrowserAI with Codex through `codex mcp add`
 ([below](#how-long-browserais-registration-with-codex-takes----measured-2026-11-17)),
 which took no flag for either at 0.155.0-alpha.9.2, above. So BrowserAI's server has
-Codex's defaults: 30 s for each start and 300 s for a call, which the relay's two 150 s
-bounds are half of ([the numbers index](../numbers.md#the-clients-limits----clientlimits)).
+Codex's defaults: 30 s for each start and 300 s for a call, which the 150 s after which the
+relay calls a background hung is half of ([the numbers index](../numbers.md#the-clients-limits----clientlimits)).
+*Corrected 2026-12-28 (previously "which the relay's two 150 s bounds are half of"):* the other
+one, how long the relay holds a call, is 45 s since that day, inside the shortest limit of the
+three apps, [DeepSeek Harness's 60 s](#how-long-each-app-waits-for-one-call----measured-2026-12-28).
 Its longest first call is the first-run browser download, which
 [the provisioning entry](../playwright/provisioning-and-timings.md#first-run-provisioning)
 measures.
@@ -3051,6 +3054,65 @@ before it has none. Tried at codex-cli 0.180.0-alpha.5.1 with a stand-in server 
 ([decided](../../DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)):
 it changes every server a person has, and BrowserAI's own answers in time since it gives way only behind it.
 **Not measured**: the desktop app's own window and the terminal interface.
+### How long each app waits for one call -- measured 2026-12-28
+
+DeepSeek Harness **0.4.0-rc.1**, Claude Code **2.1.358** and codex-cli **0.180.0-alpha.5.1**, Windows 11
+Pro 10.0.26300, from 23:51Z to 23:55Z on 2026-12-27. Each app's own program ran without a window in a
+home of its own and called the one tool of a stand-in stdio server, which takes a set time to answer. In
+DeepSeek Harness and Claude Code a script played the model; Codex was asked through `codex app-server`
+and `mcpServer/tool/call`. No login, no real model and no BrowserAI, and one run for each value. `[FLOATS]`
+
+| App | The limit in its settings | The tool took | What came back |
+|---|---|---|---|
+| DeepSeek Harness | none | 67 s | *"Error: MCP tool "ping" failed: REQUEST_TIMEOUT: Request timed out"* at **60.06 s**; the server was sent `notifications/cancelled` at 60.01 s |
+| | `toolCallTimeoutMs` 1,800,000 | 67 s | the answer, at 67.07 s |
+| | 86,400,000 and 2,147,483,647 | 3 s | the answer |
+| | 2,147,483,648 | 3 s | the time-out, 0.08 s after the call |
+| | 1800000 written as text | 3 s | *"unknown tool"*: none of the server's tools are there |
+| Claude Code | none | 8 s | the answer |
+| | `timeout` 1,800,000 | 67 s | the answer, at 67.07 s |
+| | 5,000 | 8 s | *"MCP server "sv" tool "ping" timed out after 5s"* at 5.04 s; the server was sent `notifications/cancelled` |
+| | 500 | 3 s | the answer, at 3.06 s, so a limit this small did nothing |
+| | 2,147,483,647, 2,147,483,648 and 3,000,000,000 | 3 s | the answer |
+| Codex | `tool_timeout_sec` 1800, 86400 and 1e18 | 3 s | the answer |
+| | 0 | 3 s | *"timed out awaiting tools/call after 0ns"*, at once |
+| | -1 and 1e20 | | no thread: *"cannot convert float seconds to Duration"* |
+
+**DeepSeek Harness has the shortest limit of the three, 60 s**, beside Codex's 300 s and Claude Code's 30
+minutes, both run to their end [on 2026-12-25](#the-first-turn-and-a-held-call-at-claude-code-21358-and-codex-cli-01800-alpha51----measured-2026-12-25).
+It is `DEFAULT_TOOL_CALL_TIMEOUT_MS` in its `dsh-mcp-client`, and a server's entry can carry a
+`toolCallTimeoutMs` of its own. BrowserAI's 45 s for every call is made of it
+([the decision](../../DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28)).
+
+**An open Codex thread keeps the limit it started with.** One that started with 1 s still failed at 1.01 s
+after the file said 10 s, while a new thread in the same Codex was given a 3 s call's answer. After
+`config/mcpServer/reload` the old thread was given it as well.
+
+**RegisterAI 1.0.1 writes a limit when it is asked to, 1 to 86,400 s, and in two of the three apps.**
+`register --tool-timeout 1800` wrote `tool_timeout_sec = 1800` for Codex and `toolCallTimeoutMs` 1,800,000
+for DeepSeek Harness, and answered `settings-not-set` for Claude Code: *"RegisterAI sets no time limit in
+Claude Code for one call of a tool."* Without the option it wrote none and left one that was there, and
+`--tool-timeout unset` took it out.
+
+**How long real calls take**, counted that day in the records of 39 sessions of BrowserAI's: 13 of 2,837
+took longer than 50 s and six longer than 60 s, the longest 165 s, and all six were scripts an AI had
+written.
+
+**Read in DeepSeek Harness's client, and not run:** it refuses a tool that says it needs MCP's task
+execution (`MCP_UNSUPPORTED_TASK_EXECUTION`), and a text search of its files found nothing that handles
+`notifications/progress`. Codex's limit does not move with progress, measured
+[on 2026-12-21](#a-start-made-twice-and-a-call-given-up-at-300-s----measured-2026-12-21).
+
+**Not established:** DeepSeek Harness's own window, since its program was started from a command line; a
+second run of any value; and what lies between Claude Code's 500 ms, which it did not apply, and 5 s,
+which it did.
+
+**Re-establish** with a stand-in stdio server whose tool waits a given number of seconds, such as the one
+of [the Codex rig](../../docs/probes/2026-12-21-codex-time-limits/README.md), which these runs used for
+Codex; a fresh home for each app and each value, with the limit in its settings; and, for DeepSeek Harness
+and Claude Code, a local model endpoint that asks for that one tool. Read when the model gets its answer
+and when the server is sent `notifications/cancelled`. The runs take four minutes. Their scripts and output
+are not in the repository.
 
 ## What a stdio server can see of the client that started it -- measured 2026-10-08
 

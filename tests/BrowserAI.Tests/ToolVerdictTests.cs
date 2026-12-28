@@ -152,7 +152,9 @@ internal sealed class ToolVerdictTests
         // `browserai_page_tool`.
         // ⚠️ *Corrected 2026-10-08 to 9 (previously 8)*, with `browserai_close`,
         // the maintainer's F1 a.
-        await Assert.That(authored.Count).IsEqualTo(9);
+        // *Corrected 2026-12-28 to 10 (previously 9)*, with
+        // `browserai_wait_for_result`, the maintainer's 250 and 269.
+        await Assert.That(authored.Count).IsEqualTo(10);
     }
 
     /// <summary>

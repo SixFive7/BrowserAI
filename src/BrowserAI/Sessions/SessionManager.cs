@@ -636,6 +636,9 @@ internal sealed class SessionManager : IAsyncDisposable
 
     private int _shutdownCause = Undeclared;
 
+    /// <summary>What <see cref="WhenDestroyed"/> was given.</summary>
+    private Action<SessionPath>? _destroyed;
+
     /// <summary>Whether this manager made the input check, and disposes it.</summary>
     private readonly bool _ownsTheInputWatch;
 
@@ -700,26 +703,35 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     /// <param name="directory">The <c>session</c> argument, as it arrived.</param>
     /// <returns>The live session, or <see langword="null"/>.</returns>
-    public LiveSession? Find(string? directory)
+    public LiveSession? Find(string? directory) =>
+        Located(directory) is { } location && _live.TryGetValue(location.Key, out var session) ? session : null;
+
+    /// <summary>The session directory a call named, or <see langword="null"/> when what it named is no path of one.</summary>
+    /// <param name="directory">The path, as the call gave it.</param>
+    /// <returns>Where it is.</returns>
+    public static SessionPath? Located(string? directory)
     {
         if (CanonicalPath.Of(directory, PathOrigin.Read, SessionToolSurface.SessionParameter).Canonical is not { } canonical)
         {
             return null;
         }
 
-        SessionPath location;
-
         try
         {
-            location = SessionPath.For(canonical);
+            return SessionPath.For(canonical);
         }
         catch (ArgumentException)
         {
             return null;
         }
-
-        return _live.TryGetValue(location.Key, out var session) ? session : null;
     }
+
+    /// <summary>
+    /// What to do when a session has been deleted: the results of its calls go with it. Set
+    /// once, by the store that keeps them (<see cref="Proxy.SlowCalls"/>).
+    /// </summary>
+    /// <param name="destroyed">The callback.</param>
+    public void WhenDestroyed(Action<SessionPath> destroyed) => Volatile.Write(ref _destroyed, destroyed);
 
     /// <summary>
     /// Every session this process holds right now: its directory, what its
@@ -1300,7 +1312,10 @@ internal sealed class SessionManager : IAsyncDisposable
     {
         var nothingToKeep = live.Closed is not null ? "its browser had already been closed, so there was nothing to keep"
             : live.Child.ChildHasGone ? "its browser server had ended, so there was nothing to keep"
-            : !live.BrowserIsOpen ? "no browser was up, so there was nothing to keep"
+            // ⚠️ But for one whose call still runs, since 2026-12-28: that call may be starting
+            // the browser, and it goes on without its client. The idle timer lets the session
+            // go once the call has ended or nobody can want it any more.
+            : !live.BrowserIsOpen && !live.HasACallRunning ? "no browser was up, so there was nothing to keep"
             : null;
 
         if (nothingToKeep is not null)
@@ -3641,6 +3656,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         await _index.ForgetAsync(location).ConfigureAwait(false);
         SessionToolLog.Destroyed(_logger, location.FullPath, failures.Count);
+        Volatile.Read(ref _destroyed)?.Invoke(location);
 
         var summary =
             $"Destroyed the session at '{location.FullPath}' ({Megabytes(size)}). Its purpose was: {record.Purpose}\nYou said it was being destroyed because: {why}";
@@ -5480,7 +5496,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 $"'{SessionToolSurface.ArgumentsParameter}' must be an object, and it arrived as {ArgumentKind.Of(value)}. Nothing was done.");
     }
 
-    private static string Required(JsonObject? arguments, string name) =>
+    internal static string Required(JsonObject? arguments, string name) =>
         Optional(arguments, name)
         ?? throw new SessionToolException(
             $"'{name}' is required and was not given. BrowserAI has no default for it, because a default is a decision made on the caller's behalf that the caller never notices making.");

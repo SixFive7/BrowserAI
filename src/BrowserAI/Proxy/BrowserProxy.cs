@@ -579,7 +579,16 @@ internal sealed class BrowserProxy : IAsyncDisposable
                         return;
                     }
 
-                    await AnswerToolsCallAsync(context.Server, request, cancellationToken).ConfigureAwait(false);
+                    // ⚠️ EVERY CALL GOES THROUGH ONE PLACE THAT ANSWERS IT IN TIME, since
+                    // 2026-12-28, the maintainer's 250: its own answer, or `still_running`
+                    // 45 s after it reached the relay. It stands round the whole call, so
+                    // none of what a call may wait for below needs a limit of its own.
+                    await _host.SlowCalls.ServeAsync(
+                        Connection,
+                        context.Server,
+                        request,
+                        (call, work) => AnswerToolsCallAsync(call, request, work),
+                        cancellationToken).ConfigureAwait(false);
                     return;
 
                 default:
@@ -705,10 +714,13 @@ internal sealed class BrowserProxy : IAsyncDisposable
             new JsonRpcNotification { Method = NotificationMethods.ToolListChangedNotification },
             cancellationToken).ConfigureAwait(false);
 
-        await RefuseAsync(
-            caller,
-            request.Id,
-            SessionErrors.ToolListPredatesThisServer(name, BuildVersion.Current, client, signatures),
+        // Sent at once and past the place that answers every other call: nothing runs for it.
+        await caller.SendMessageAsync(
+            new JsonRpcResponse
+            {
+                Id = request.Id,
+                Result = TextResult(SessionErrors.ToolListPredatesThisServer(name, BuildVersion.Current, client, signatures), isError: true),
+            },
             cancellationToken).ConfigureAwait(false);
 
         return true;
@@ -846,12 +858,11 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// What can be read of the call is used as every other refusal uses it: a session it names
     /// restarts its countdown and has the refusal in its record.
     /// </remarks>
-    /// <param name="caller">The connection to answer.</param>
-    /// <param name="request">The call.</param>
+    /// <param name="call">The call to answer.</param>
+    /// <param name="request">Its request.</param>
     /// <param name="fault">What it holds.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>The send task.</returns>
-    private async Task RefuseACallThatCannotBeReadAsync(McpServer caller, JsonRpcRequest request, JsonFault fault, CancellationToken cancellationToken)
+    private async Task RefuseACallThatCannotBeReadAsync(CallInHand call, JsonRpcRequest request, JsonFault fault)
     {
         var tool = WireJson.Text(WireJson.Member(request.Params, "name"));
         var arguments = WireJson.Member(request.Params, "arguments");
@@ -867,10 +878,10 @@ internal sealed class BrowserProxy : IAsyncDisposable
         var logger = await RecordOnTheNamedSessionAsync(session, named, why, refusal).ConfigureAwait(false);
 
         ProxyLog.CallCannotBeRead(logger, named);
-        await RefuseAsync(caller, request.Id, refusal, cancellationToken).ConfigureAwait(false);
+        await RefuseAsync(call, refusal).ConfigureAwait(false);
     }
 
-    private async Task AnswerToolsCallAsync(McpServer caller, JsonRpcRequest request, CancellationToken cancellationToken)
+    private async Task AnswerToolsCallAsync(CallInHand call, JsonRpcRequest request, CancellationToken cancellationToken)
     {
         // ⚠️ FIRST, BECAUSE NOTHING BELOW CAN READ SUCH A CALL OR SEND IT ON, since
         // 2026-12-26: half a character throws wherever it is read or written, and one name
@@ -879,7 +890,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // during the call when it had not, where the call broke on its way to the child.
         if ((WireJson.Fault(request.Params) ?? WireJson.Fault(WireJson.Member(request.Params, "arguments"))) is { } fault)
         {
-            await RefuseACallThatCannotBeReadAsync(caller, request, fault, cancellationToken).ConfigureAwait(false);
+            await RefuseACallThatCannotBeReadAsync(call, request, fault).ConfigureAwait(false);
             return;
         }
 
@@ -907,7 +918,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         catch (SessionToolException wrongKind)
         {
             ProxyLog.SessionMissing(_logger, "<unreadable>");
-            await RefuseAsync(caller, request.Id, wrongKind.Message, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(call, wrongKind.Message).ConfigureAwait(false);
             return;
         }
 
@@ -922,7 +933,12 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // the three tools that take a session's own directory there; `browserai_list`
         // takes a tree and names no session. Until that day only a forwarded call
         // reset the countdown, below.
-        _sessions.NoteActivity(session ?? SessionDirectoryNamedBy(name, arguments));
+        var about = session ?? SessionDirectoryNamedBy(name, arguments);
+
+        _sessions.NoteActivity(about);
+
+        // What `still_running` says of the session, and whose results go when it is deleted.
+        call.Names(about);
 
         var signatures = Signatures();
         var signature = signatures.Find(name);
@@ -954,7 +970,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
             var recordedIn = await RecordOnTheNamedSessionAsync(session, named, why, absent).ConfigureAwait(false);
 
             ProxyLog.ToolDoesNotExist(recordedIn, named);
-            await RefuseAsync(caller, request.Id, absent, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(call, absent).ConfigureAwait(false);
             return;
         }
 
@@ -980,11 +996,19 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 : await RecordOnTheNamedSessionAsync(session, signature.Name, why, refusal).ConfigureAwait(false);
 
             ProxyLog.UnrecognisedArguments(logger, signature.Name, string.Join(", ", unrecognised));
-            await RefuseAsync(caller, request.Id, refusal, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(call, refusal).ConfigureAwait(false);
             return;
         }
 
-        // ⚠️ EVERY AUTHORED TOOL BUT ONE. `browserai_page_tool` is ours by name
+        // The one authored tool that is about another call and not about a session, since
+        // 2026-12-28, so it is answered by the store of calls and not by the sessions.
+        if (string.Equals(name, SessionToolSurface.WaitForResult, StringComparison.Ordinal))
+        {
+            await WaitForResultAsync(call, arguments, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // ⚠️ EVERY OTHER AUTHORED TOOL BUT ONE. `browserai_page_tool` is ours by name
         // and a forward by behaviour -- it resolves a name against the session
         // child's live tool list and hands the call to that child -- so it takes
         // the routing path below and not this one, and gets the session
@@ -996,19 +1020,14 @@ internal sealed class BrowserProxy : IAsyncDisposable
         {
             var authored = await _sessions.InvokeAsync(Connection, name!, arguments, cancellationToken).ConfigureAwait(false);
 
-            var written = TextResult(authored.Text, authored.IsError);
-
             // 255, 2026-12-28: an answer about a session whose window is up carries the line
             // as well, but the one that opened the window, which ends with the longer hint.
-            if (_sessions.HasAVisibleWindow(session ?? SessionDirectoryNamedBy(name, arguments), Connection)
-                && !authored.Text.Contains(SettingsHoldBack.HeadedHint, StringComparison.Ordinal))
-            {
-                VisibleWindowReminder.AddTo(written);
-            }
-
-            await caller.SendMessageAsync(
-                new JsonRpcResponse { Id = request.Id, Result = written },
-                cancellationToken).ConfigureAwait(false);
+            await call.AnswerAsync(CallAnswer.Text(
+                authored.Text,
+                authored.IsError,
+                authored.Text.Contains(SettingsHoldBack.HeadedHint, StringComparison.Ordinal)
+                    ? null
+                    : reader => _sessions.HasAVisibleWindow(about, reader))).ConfigureAwait(false);
 
             return;
         }
@@ -1038,14 +1057,14 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // instead of "this needs a session". Such a name is told it does not
             // exist above, with or without a session, so what reaches here is a
             // tool this BrowserAI has.
-            await RefuseAsync(caller, request.Id, SessionErrors.SessionMissing(tool), cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(call, SessionErrors.SessionMissing(tool)).ConfigureAwait(false);
             return;
         }
 
         if (_sessions.Find(session) is not { } live)
         {
             ProxyLog.UnknownSession(_logger, tool, session);
-            await RefuseAsync(caller, request.Id, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(call, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false)).ConfigureAwait(false);
             return;
         }
 
@@ -1065,13 +1084,13 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
                 ProxyLog.SessionDrivenElsewhere(live.Logger, tool, live.Location.FullPath);
                 await RefusedAsync(live, tool, why, elsewhere).ConfigureAwait(false);
-                await RefuseAsync(caller, request.Id, elsewhere, cancellationToken).ConfigureAwait(false);
+                await RefuseAsync(call, elsewhere).ConfigureAwait(false);
                 return;
             }
 
             case SessionClaim.Releasing:
                 ProxyLog.UnknownSession(_logger, tool, session);
-                await RefuseAsync(caller, request.Id, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+                await RefuseAsync(call, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false)).ConfigureAwait(false);
                 return;
 
             case SessionClaim.TakenOver:
@@ -1137,7 +1156,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
             ProxyLog.ToolRefused(live.Logger, tool, live.Location.FullPath);
             await RefusedAsync(live, tool, why, refusal).ConfigureAwait(false);
-            await RefuseAsync(live, caller, request.Id, refusal, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(live, call, refusal).ConfigureAwait(false);
             return;
         }
 
@@ -1157,7 +1176,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
             ProxyLog.ArgumentRefused(live.Logger, tool, narrowed.Argument, narrowed.Setting, live.Location.FullPath);
             await RefusedAsync(live, tool, why, refusedHere).ConfigureAwait(false);
-            await RefuseAsync(live, caller, request.Id, refusedHere, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(live, call, refusedHere).ConfigureAwait(false);
             return;
         }
 
@@ -1206,7 +1225,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
             ProxyLog.SessionWasClosed(live.Logger, tool, live.Location.FullPath);
             await RefusedAsync(live, tool, why, closed).ConfigureAwait(false);
-            await RefuseAsync(live, caller, request.Id, closed, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(live, call, closed).ConfigureAwait(false);
             return;
         }
 
@@ -1217,7 +1236,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         if (await _sessions.ProvisioningRefusalAsync(tool, live).ConfigureAwait(false) is { } notYet)
         {
             await RefusedAsync(live, tool, why, notYet).ConfigureAwait(false);
-            await RefuseAsync(live, caller, request.Id, notYet, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(live, call, notYet).ConfigureAwait(false);
             return;
         }
 
@@ -1253,7 +1272,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
             ProxyLog.ChildHasGone(live.Logger, tool, live.Location.FullPath);
             await RefusedAsync(live, tool, why, gone).ConfigureAwait(false);
-            await RefuseAsync(live, caller, request.Id, gone, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(live, call, gone).ConfigureAwait(false);
             return;
         }
 
@@ -1270,7 +1289,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         {
             ProxyLog.WhyMissing(live.Logger, tool, live.Location.FullPath);
             await RefusedAsync(live, tool, why, SessionErrors.WhyMissing(tool)).ConfigureAwait(false);
-            await RefuseAsync(live, caller, request.Id, SessionErrors.WhyMissing(tool), cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(live, call, SessionErrors.WhyMissing(tool)).ConfigureAwait(false);
             return;
         }
 
@@ -1297,6 +1316,11 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // landed").* Nothing rewrites `filename` and there is no index: the
         // arguments reach the child as the caller spelled them, so there is no
         // second version of them for a record to have to choose between.
+        //
+        // ⚠️ AND THE CALL COUNTS AS RUNNING ON THE SESSION FROM HERE UNTIL ITS ROW IS SETTLED,
+        // since 2026-12-28: it goes on when its client has gone, so the session may be judged
+        // or let go meanwhile. See LiveSession.Running.
+        using var running = live.Running();
         long row;
 
         try
@@ -1307,13 +1331,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         {
             ProxyLog.LogEntryRefused(live.Logger, tool, live.Location.FullPath, failure);
 
-            await RefuseAsync(
-                live,
-                caller,
-                request.Id,
-                SessionErrors.SessionLogCouldNotBeWritten(tool, live.Lock.Location.DataFile, failure.Message),
-                cancellationToken).ConfigureAwait(false);
-
+            await RefuseAsync(live, call, SessionErrors.SessionLogCouldNotBeWritten(tool, live.Lock.Location.DataFile, failure.Message)).ConfigureAwait(false);
             return;
         }
 
@@ -1393,6 +1411,10 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // maintainer's 94: see LiveSession.SayIfTheBrowserEndedDuringACall.
             using var driving = live.Driving(tool, arguments);
 
+            // Held while somebody can still want the call, and not a moment longer: its client
+            // may go while it runs, 2026-12-28.
+            call.Drives(driving);
+
             // 8 b: what an earlier tab close left no longer decides how a browser that
             // ends from here on is described.
             live.NoteTheCall();
@@ -1416,7 +1438,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
                     outcome = SessionStore.Failed;
                     payload = Encoding.UTF8.GetBytes(unresolved);
 
-                    await RefuseAsync(live, caller, request.Id, unresolved, cancellationToken).ConfigureAwait(false);
+                    await RefuseAsync(live, call, unresolved).ConfigureAwait(false);
                     return;
                 }
 
@@ -1469,7 +1491,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 outcome = SessionStore.Failed;
                 payload = Encoding.UTF8.GetBytes(abandoned);
 
-                await RefuseAsync(live, caller, request.Id, abandoned, cancellationToken).ConfigureAwait(false);
+                await RefuseAsync(live, call, abandoned).ConfigureAwait(false);
                 return;
             }
 
@@ -1509,7 +1531,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 outcome = SessionStore.Failed;
                 payload = Encoding.UTF8.GetBytes(repeated);
 
-                await RefuseAsync(live, caller, request.Id, repeated, cancellationToken).ConfigureAwait(false);
+                await RefuseAsync(live, call, repeated).ConfigureAwait(false);
                 return;
             }
 
@@ -1527,10 +1549,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 {
                     ProxyLog.RemediationRewritten(live.Logger, tool, live.Location.FullPath);
 
-                    await caller.SendMessageAsync(
-                        new JsonRpcResponse { Id = request.Id, Result = corrected },
-                        cancellationToken).ConfigureAwait(false);
-
+                    await call.AnswerAsync(new CallAnswer { Result = corrected }).ConfigureAwait(false);
                     return;
                 }
 
@@ -1538,7 +1557,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 // while the session's window is on the person's screen, one line of
                 // BrowserAI's stands behind it, in a text block of its own. The child's
                 // bytes stay the child's. See `VisibleWindowReminder`.
-                await AnswerChildResultAsync(live.Logger, caller, request.Id, response, answer.Payload, live.WindowIsVisible, cancellationToken).ConfigureAwait(false);
+                await AnswerChildResultAsync(live, call, request.Id, response, answer.Payload).ConfigureAwait(false);
                 return;
             }
 
@@ -1554,7 +1573,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 payload = Encoding.UTF8.GetBytes(ended);
             }
 
-            await AnswerFailureAsync(live.Logger, caller, request, answer, ended, cancellationToken).ConfigureAwait(false);
+            await AnswerFailureAsync(live.Logger, call, request, answer, ended).ConfigureAwait(false);
         }
         finally
         {
@@ -1821,61 +1840,59 @@ internal sealed class BrowserProxy : IAsyncDisposable
         return rewritten ? copy : null;
     }
 
-    private static async Task RefuseAsync(
-        McpServer caller,
-        RequestId callerId,
-        string text,
-        CancellationToken cancellationToken) =>
-        await caller.SendMessageAsync(
-            new JsonRpcResponse { Id = callerId, Result = TextResult(text, isError: true) },
-            cancellationToken).ConfigureAwait(false);
-
-    // The same, about a session this caller drives: with the line while its window is up.
-    private static async Task RefuseAsync(
-        LiveSession live,
-        McpServer caller,
-        RequestId callerId,
-        string text,
-        CancellationToken cancellationToken)
+    /// <summary>Answers a request for the result of a call that answered <c>still_running</c>.</summary>
+    /// <remarks>
+    /// <b>The value is a secret and is repeated nowhere</b>, the maintainer's 269 of
+    /// 2026-12-28: not in a refusal here, and there is no line in a log. It takes no
+    /// <c>session</c> and no <c>why</c> and writes no row, because it does nothing to a
+    /// session: the call it asks about has a row of its own.
+    /// </remarks>
+    /// <param name="call">The request.</param>
+    /// <param name="arguments">What it was given.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>The answer task.</returns>
+    private async Task WaitForResultAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken)
     {
-        var refusal = TextResult(text, isError: true);
+        string value;
 
-        if (live.WindowIsVisible)
+        try
         {
-            VisibleWindowReminder.AddTo(refusal);
+            value = SessionManager.Required(arguments, SessionToolSurface.CallParameter);
         }
-
-        await caller.SendMessageAsync(
-            new JsonRpcResponse { Id = callerId, Result = refusal },
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task AnswerFailureAsync(
-        ILogger log,
-        McpServer caller,
-        JsonRpcRequest request,
-        ChildAnswer answer,
-        string ended,
-        CancellationToken cancellationToken)
-    {
-        if (answer.ProtocolFailure is { } protocolFailure)
+        catch (SessionToolException refusal)
         {
-            await AnswerChildErrorAsync(log, caller, request.Id, protocolFailure, answer.Payload, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(call, refusal.Message).ConfigureAwait(false);
             return;
         }
 
-        await AnswerTransportFailureAsync(
-            log,
-            caller,
-            request.Id,
-            request.Method,
-            answer.TransportFailure ?? new InvalidOperationException("The child answered with neither a result nor an error."),
-            ended,
-            cancellationToken).ConfigureAwait(false);
+        await _host.SlowCalls.WaitAsync(call, value, cancellationToken).ConfigureAwait(false);
     }
 
+    private static Task RefuseAsync(CallInHand call, string text) =>
+        call.AnswerAsync(CallAnswer.Text(text, isError: true));
+
+    // The same, about a session this caller drives: with the line while its window is up.
+    private Task RefuseAsync(LiveSession live, CallInHand call, string text) =>
+        call.AnswerAsync(CallAnswer.Text(text, isError: true, WindowOf(live)));
+
+    /// <summary>Whether a session's window is up, asked when an answer about it goes out, which may be long after the call.</summary>
+    /// <param name="live">The session the call was about.</param>
+    /// <returns>The question: is there a session open at that directory, and is its window up.</returns>
+    private Func<CallerConnection, bool> WindowOf(LiveSession live) =>
+        _ => _sessions.Find(live.Location.FullPath) is { WindowIsVisible: true };
+
+    private static Task AnswerFailureAsync(ILogger log, CallInHand call, JsonRpcRequest request, ChildAnswer answer, string ended) =>
+        answer.ProtocolFailure is { } protocolFailure
+            ? AnswerChildErrorAsync(log, call, request.Id, protocolFailure, answer.Payload)
+            : AnswerTransportFailureAsync(
+                log,
+                call,
+                request.Id,
+                request.Method,
+                answer.TransportFailure ?? new InvalidOperationException("The child answered with neither a result nor an error."),
+                ended);
+
     /// <summary>Answers a caller with the child's result, exactly as it arrived.</summary>
-    /// <param name="log">The session's own logger: every record below names a call that session made.</param>
     /// <remarks>
     /// <para>
     /// <b>Byte-identity is a property of forwarding, and this is where it is
@@ -1899,48 +1916,23 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// child's own <see cref="JsonNode"/>, but its escaping is then ours.
     /// </para>
     /// </remarks>
-    /// <param name="caller">The connection to answer.</param>
+    /// <param name="live">The session the call was made in.</param>
+    /// <param name="call">The call to answer.</param>
     /// <param name="callerId">The caller's own request id.</param>
     /// <param name="response">The child's response.</param>
     /// <param name="payload">The child's frame as captured bytes, when the transport kept it.</param>
-    /// <param name="windowIsVisible">Whether the session's window is up, and the reminder goes behind the answer.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>The send task.</returns>
-    private static async Task AnswerChildResultAsync(
-        ILogger log,
-        McpServer caller,
-        RequestId callerId,
-        JsonRpcResponse response,
-        VerbatimPayload? payload,
-        bool windowIsVisible,
-        CancellationToken cancellationToken)
+    private Task AnswerChildResultAsync(LiveSession live, CallInHand call, RequestId callerId, JsonRpcResponse response, VerbatimPayload? payload)
     {
-        // A fresh envelope and not the child's own: JsonRpcMessage.Context
-        // carries RelatedTransport, and the SDK's send path routes to it in
-        // preference to the session's transport -- so a forwarded object would
-        // be sent back to the child it came from.
-        var answer = new JsonRpcResponse { Id = callerId, Result = response.Result };
-
-        if (payload is { } untouched)
+        if (payload is null)
         {
-            Verbatim.Attach(answer, (windowIsVisible ? VisibleWindowReminder.After(untouched.Json) : null) ?? untouched.Json);
-        }
-        else
-        {
-            ProxyLog.VerbatimPayloadMissing(log, callerId.ToString());
-
-            if (windowIsVisible && response.Result?.DeepClone() is JsonObject copy)
-            {
-                VisibleWindowReminder.AddTo(copy);
-                answer.Result = copy;
-            }
+            ProxyLog.VerbatimPayloadMissing(live.Logger, callerId.ToString());
         }
 
-        await caller.SendMessageAsync(answer, cancellationToken).ConfigureAwait(false);
+        return call.AnswerAsync(new CallAnswer { Result = response.Result, Bytes = payload?.Json, WindowIsUp = WindowOf(live) });
     }
 
     /// <summary>Answers a caller with the child's own JSON-RPC error.</summary>
-    /// <param name="log">Where to record: the session's own logger, or the run's when no session owns the call.</param>
     /// <remarks>
     /// <b>The <c>"Request failed (remote): "</c> prefix is never met on this
     /// path; it is not met and stripped.</b> The SDK does add it -- it is real,
@@ -1948,45 +1940,31 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// written here come from the child's frame, so the message that reaches the
     /// caller is the message the child sent.
     /// </remarks>
-    /// <param name="caller">The connection to answer.</param>
+    /// <param name="log">Where to record: the session's own logger, or the run's when no session owns the call.</param>
+    /// <param name="call">The call to answer.</param>
     /// <param name="callerId">The caller's own request id.</param>
     /// <param name="exception">The child's protocol failure.</param>
     /// <param name="payload">The child's error frame as captured bytes, when the transport kept it.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>The send task.</returns>
-    private static async Task AnswerChildErrorAsync(
-        ILogger log,
-        McpServer caller,
-        RequestId callerId,
-        McpProtocolException exception,
-        VerbatimPayload? payload,
-        CancellationToken cancellationToken)
+    private static Task AnswerChildErrorAsync(ILogger log, CallInHand call, RequestId callerId, McpProtocolException exception, VerbatimPayload? payload)
     {
-        JsonRpcError answer;
-
         if (payload is { } captured)
         {
-            answer = new JsonRpcError { Id = callerId, Error = DetailFrom(captured) };
-            Verbatim.Attach(answer, captured.Json);
+            return call.AnswerAsync(new CallAnswer { Error = DetailFrom(captured), Bytes = captured.Json });
         }
-        else
+
+        ProxyLog.VerbatimPayloadMissing(log, callerId.ToString());
+
+        return call.AnswerAsync(new CallAnswer
         {
-            ProxyLog.VerbatimPayloadMissing(log, callerId.ToString());
-
-            answer = new JsonRpcError
+            Error = new JsonRpcErrorDetail
             {
-                Id = callerId,
-                Error = new JsonRpcErrorDetail
-                {
-                    Code = (int)exception.ErrorCode,
-                    Message = exception.Message.StartsWith(RemoteErrorPrefix, StringComparison.Ordinal)
-                        ? exception.Message[RemoteErrorPrefix.Length..]
-                        : exception.Message,
-                },
-            };
-        }
-
-        await caller.SendMessageAsync(answer, cancellationToken).ConfigureAwait(false);
+                Code = (int)exception.ErrorCode,
+                Message = exception.Message.StartsWith(RemoteErrorPrefix, StringComparison.Ordinal)
+                    ? exception.Message[RemoteErrorPrefix.Length..]
+                    : exception.Message,
+            },
+        });
     }
 
     /// <summary>
@@ -2007,28 +1985,18 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// happened and the call that brings the session back, and the exception is the
     /// log's, below.
     /// </remarks>
-    private static async Task AnswerTransportFailureAsync(
-        ILogger log,
-        McpServer caller,
-        RequestId callerId,
-        string method,
-        Exception cause,
-        string ended,
-        CancellationToken cancellationToken)
+    private static Task AnswerTransportFailureAsync(ILogger log, CallInHand call, RequestId callerId, string method, Exception cause, string ended)
     {
         ProxyLog.ChildDidNotAnswer(log, method, callerId.ToString(), cause);
 
-        var answer = new JsonRpcError
+        return call.AnswerAsync(new CallAnswer
         {
-            Id = callerId,
             Error = new JsonRpcErrorDetail
             {
                 Code = (int)McpErrorCode.InternalError,
                 Message = ended,
             },
-        };
-
-        await caller.SendMessageAsync(answer, cancellationToken).ConfigureAwait(false);
+        });
     }
 }
 
