@@ -1308,7 +1308,7 @@ internal sealed class CatchUpTests
         await Assert.That(onPageOne).IsLessThan(SessionManager.PageSize);
         await Assert.That(first).Contains("page 1 of 2");
         await Assert.That(first).Contains($"entries 1-{onPageOne} of 121");
-        await Assert.That(first).Contains($"{SessionToolSurface.CatchUp}(session='{directory}', {SessionToolSurface.PageParameter}=2)");
+        await Assert.That(first).Contains($"{SessionToolSurface.CatchUp}(session='{directory}', {SessionToolSurface.PageParameter}=2, {SessionToolSurface.WhyParameter}='...')");
 
         // Numbered from the oldest, so entry 1 is the init.
         await Assert.That(first).Contains($"1. ");

@@ -661,6 +661,9 @@ internal sealed class RegistrationTests
         await Assert.That(questions[0]).Contains("Delete it as well?");
         await Assert.That(questions[0]).Contains("Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it.");
 
+        // Until 2026-12-28 it said that sessions are never touched, also of one inside this folder.
+        await Assert.That(questions[0]).Contains("A session you made inside this folder is deleted with it, its logins included.");
+
         await Assert.That(outcome.Disposal!.Choice).IsEqualTo(DataRootChoice.Keep);
         await Assert.That(outcome.Disposal.Asked).IsTrue();
         await Assert.That(outcome.Disposal.Bytes).IsGreaterThan(0);

@@ -2802,7 +2802,7 @@ internal sealed class SessionManager : IAsyncDisposable
             _ = text.Append("  → ").Append(pages - page).Append(" more page(s). The next is ")
                 .Append(SessionToolSurface.CatchUp).Append("(session='").Append(location.FullPath)
                 .Append("', ").Append(SessionToolSurface.PageParameter).Append('=').Append(page + 1)
-                .Append("). Page numbers count from the OLDEST entry, so a page you have already read never changes when the session goes on working.\n");
+                .Append(", ").Append(SessionToolSurface.WhyParameter).Append("='...'). Page numbers count from the OLDEST entry, so a page you have already read never changes when the session goes on working.\n");
         }
         else if (pages > 1)
         {

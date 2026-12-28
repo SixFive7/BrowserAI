@@ -506,6 +506,10 @@ BrowserAI open.
 - 🐛 **A session in the root of a disk that is mounted in a folder is found again.**
   Its folder was written down with two backslashes, so deleting it said that it was in use.
 
+- 🐛 **The question when you remove BrowserAI says what happens to sessions inside its own folder.**
+  It said that your sessions are never touched. One that was made inside that folder is deleted with
+  it when you answer yes, and the question says so now.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

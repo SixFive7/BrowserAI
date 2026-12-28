@@ -147,7 +147,7 @@ internal static class DataRootDisposal
         $"BrowserAI's data is kept separately from the program and has not been removed:\n\n"
         + $"{dataRoot}\n{Describe(bytes)} -- downloaded browsers, the index of your session directories, and the log.\n\n"
         + "Delete it as well?\n\n"
-        + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it. Your session directories are wherever you created them and are never touched either way.";
+        + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it. A session you made inside this folder is deleted with it, its logins included. Sessions anywhere else stay as they are.";
 
     /// <summary>Keep or remove, as a function of the two inputs and nothing else.</summary>
     /// <remarks>
