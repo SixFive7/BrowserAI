@@ -364,9 +364,16 @@ internal sealed class RegistrationBudgetTests
     /// Red against the drain as it was, a fixed <see cref="ProcessBounds.RegisterAiOutputDrain"/>
     /// after the run: the probe's run took the whole drain.
     /// </para>
+    /// <para>
+    /// <b>It runs beside nothing</b>, since 2026-12-28: a run of this process waits for the start of
+    /// another before its own begins, and that wait is none of its budget and all of the time read
+    /// here. In the first full run with that wait, on a PC with other work, it was read as 10.2 s;
+    /// by itself the arm passed again.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
+    [NotInParallel]
     public async Task TheDrainTakesWhatIsLeftOfTheRunsBudget()
     {
         var drain = ProcessBounds.RegisterAiOutputDrain;

@@ -1436,7 +1436,7 @@ internal static class SessionErrors
     /// </remarks>
     /// <param name="wait">How long until then, or <see langword="null"/> when the next browser call does it.</param>
     /// <returns>One or two sentences.</returns>
-    public static string NextDownload(TimeSpan? wait) =>
+    internal static string NextDownload(TimeSpan? wait) =>
         wait is { } left
             ? $"BrowserAI waits before it downloads again: a browser call {Elapsed(TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)))} from now starts the download, and one before that gets this answer. Tell the person what failed."
             : "The next browser call starts the download again; if it fails the same way, tell the person.";
