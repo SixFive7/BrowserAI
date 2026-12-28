@@ -60,7 +60,7 @@ namespace BrowserAI.Protocol;
 /// 1.64.0-alpha-2026-09-14 (previously "<b>43</b> ... variables, two of them
 /// outside its own config mapping").</b> <b>Reconciled, not
 /// re-measured, and the difference matters.</b> The figure above is now
-/// [re-verification row 17](../../../kb/re-verification.md)'s, taken on
+/// [re-verification row 17](../../../internals/kb/re-verification.md)'s, taken on
 /// 2026-09-15 against the bundle that actually ships, with
 /// the previous bundle as the positive control -- it returned 41 + 2 = 43
 /// exactly as this sentence carried, which is what says the old number was
@@ -105,7 +105,7 @@ namespace BrowserAI.Protocol;
 /// alpha carrying it "is not what any released <c>@playwright/mcp</c> pins".
 /// That is still true of the wrapper and is no longer true of this build: the
 /// alpha is reached through the
-/// [dated override](../../../DECISIONS.md#the-two-exceptions-to-the-versioning-policy),
+/// [dated override](../../../internals/DECISIONS.md#the-two-exceptions-to-the-versioning-policy),
 /// so the number is now about the version that ships and belongs here.
 /// <b>Re-measured, not taken from that paragraph</b>, with
 /// 1.64.0-alpha-2026-09-14 as the positive control -- it returned 42 + 3 = 45,
@@ -193,7 +193,7 @@ internal static class ChildEnvironment
     /// <see cref="Runtime.BrowserProvisioner.FirstRunDownloadSizes"/> and not
     /// this sentence</i> -- and SOCKS is unsupported on that path
     /// regardless
-    /// ([kb](../../../kb/playwright/provisioning-and-timings.md#first-run-provisioning)).
+    /// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#first-run-provisioning)).
     /// </para>
     /// <para>
     /// ⚠️ <b>No upstream test hook is on this list since 2026-12-21.</b>

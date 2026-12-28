@@ -48,7 +48,7 @@ namespace BrowserAI.Logging;
 /// the machine's log and not one process's own.</b>
 /// <see cref="NativeFile.OpenForLockedAppend"/> is asked for no delete sharing
 /// here, which closes
-/// [finding 10](../../../docs/reviews/2026-08-18-adversarial-processes.md) -- with
+/// [finding 10](../../../internals/reviews/2026-08-18-adversarial-processes.md) -- with
 /// it granted, anything could unlink the live log and every subsequent write
 /// succeeded into an unlinked file object while <see cref="CurrentFile"/> went
 /// on naming a path that no longer existed, and nothing failed. The cost is
@@ -141,7 +141,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// reserves the word for: <c>NativeFile.OpenForLockedAppend</c> opens without
     /// <c>FileOptions.WriteThrough</c> and nothing here calls
     /// <c>Flush(flushToDisk: true)</c>, so a power cut can still take the tail
-    /// ([kb](../../../kb/windows/processes.md#files-durable-writes-and-deletes)).
+    /// ([kb](../../../internals/kb/windows/processes.md#files-durable-writes-and-deletes)).
     /// *Corrected 2026-09-23 (previously "so a record that has been written is
     /// already durable".)*
     /// </remarks>
@@ -213,7 +213,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     // avoided." That last clause was reasoning, not a measurement, and it was
     // wrong: GetDriveTypeW answered DRIVE_REMOTE in 0.9 ms against a letter
     // mapped to a dead hostname, measured immediately after a File.Exists on
-    // that same letter had taken 22 s (kb/windows/detection.md). The whole
+    // that same letter had taken 22 s (internals/kb/windows/detection.md). The whole
     // question now lives in Interop/VolumeIdentity, where the two halves --
     // characters, then the object manager -- sit together.
     //

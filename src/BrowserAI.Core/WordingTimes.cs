@@ -14,7 +14,7 @@ namespace BrowserAI;
 /// them. Each is the point at which a phrase such as <i>a minute ago</i> stops being
 /// true and the next one starts, so it moves only when the wording does. They are here
 /// because a literal duration anywhere else in the product is a red build, and each
-/// has a row in <see href="../../kb/numbers.md">the numbers index</see> like every
+/// has a row in <see href="../../internals/kb/numbers.md">the numbers index</see> like every
 /// other.
 /// </para>
 /// </remarks>

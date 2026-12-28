@@ -277,7 +277,7 @@ internal abstract class JsonLinesTransport : TransportBase
     /// a notification handler runs, two notifications written by the child in
     /// order can already be racing. Two <c>notifications/progress</c> written in
     /// order were observed reaching the caller as <b>2 then 1</b>
-    /// (<see href="../../../kb/mcp/sdk.md">kb</see>). The <c>progressToken</c> and
+    /// (<see href="../../../internals/kb/mcp/sdk.md">kb</see>). The <c>progressToken</c> and
     /// the params survive; only the order does not.
     /// </para>
     /// <para>
@@ -285,7 +285,7 @@ internal abstract class JsonLinesTransport : TransportBase
     /// <see cref="DispatchAsync"/> is one sequential loop over framed bytes, so a
     /// ticket handed out there IS wire order, by construction and not by timing.
     /// This is the seam
-    /// <see href="../../../STACK.md#nine-places-where-the-sdk-must-be-deviated-from">deviation
+    /// <see href="../../../internals/STACK.md#nine-places-where-the-sdk-must-be-deviated-from">deviation
     /// 7</see> predicted an <c>ITransport</c> decorator would be needed for, and
     /// it is reached the way that deviation's correction describes: <c>ChildLink</c>
     /// keeps the live transport, and <c>ChildConnection</c> wraps the caller's

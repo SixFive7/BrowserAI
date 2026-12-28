@@ -6,13 +6,13 @@
     Writes the resolved-set manifest beside a release's archived package.
 
 .DESCRIPTION
-    RELEASING.md item 11: an artifact that cannot state exactly what went
+    internals/RELEASING.md item 11: an artifact that cannot state exactly what went
     into it is not releasable, because that is what makes a regression
     bisectable.
 
     NOTHING EMITTED THIS UNTIL NOW. The first run of the checklist, 2026-08-16,
     satisfied item 11 by copying six files BY HAND into what is now
-    docs/evidence/2026-08-16-step20-manifest/ --
+    internals/evidence/2026-08-16-step20-manifest/ --
     and a hand-assembled manifest is one nobody assembles twice, which is why
     this script exists and not a paragraph of instructions.
 
@@ -35,7 +35,7 @@
     why build/payload/package.json is copied as the eighth file instead of read
     and discarded: it is the only record that an override was in force at all.
 
-    AND WHETHER IT WAS A CRUNCH OVERRIDE, SINCE 2026-08-26. DECISIONS.md said in
+    AND WHETHER IT WAS A CRUNCH OVERRIDE, SINCE 2026-08-26. internals/DECISIONS.md said in
     bold that "a release whose manifest does not say it was overridden is a
     release claiming it was not" while no manifest could express one -- so by
     that sentence's own logic every release claimed it was not overridden,
@@ -75,7 +75,7 @@
     exact artifact and not a version.
 
 .PARAMETER OverriddenPackage
-    Which upstream a HUMAN held back for this release. See DECISIONS.md, "Every
+    Which upstream a HUMAN held back for this release. See internals/DECISIONS.md, "Every
     release builds against the latest Playwright, and only a human may say
     otherwise". All five Override* parameters go together or none does.
 
@@ -115,7 +115,7 @@ $PSStyle.OutputRendering = 'PlainText'
 
 if (-not $Root) { $Root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) }
 
-# The exact eight of RELEASING.md item 11, with the flattened names the first
+# The exact eight of internals/RELEASING.md item 11, with the flattened names the first
 # hand-assembled manifest used, so the two are comparable.
 #
 # SEVEN SINCE 2026-08-26, previously six. tool-verdicts.json is part of the
@@ -141,7 +141,7 @@ $wanted = [ordered]@{
 }
 
 # --- The crunch override, all five parts or none -----------------------------
-# DECISIONS.md says in bold that "a release whose manifest does not say it was
+# internals/DECISIONS.md says in bold that "a release whose manifest does not say it was
 # overridden is a release claiming it was not". That sentence was false for as
 # long as this script had no field for one: no manifest COULD say it, so every
 # release claimed it was not overridden, including one that was.
@@ -167,7 +167,7 @@ $statedParts = @($overrideParts.GetEnumerator() | Where-Object { $_.Value })
 $blankParts = @($overrideParts.GetEnumerator() | Where-Object { -not $_.Value } | ForEach-Object { "-$($_.Key)" })
 
 if ($statedParts.Count -gt 0 -and $blankParts.Count -gt 0) {
-    Write-Error ("A crunch override is stated in full or not at all, and " + ($blankParts -join ', ') + " " + $(if ($blankParts.Count -eq 1) { 'is' } else { 'are' }) + " missing. DECISIONS.md requires the manifest to say what was held, at what version, against what newest version, why, and the name of the human who took the decision -- an agent may never take it. A block carrying some of those reads like a complete account of the decision to whoever opens it a year from now, so this refuses instead of writing one.")
+    Write-Error ("A crunch override is stated in full or not at all, and " + ($blankParts -join ', ') + " " + $(if ($blankParts.Count -eq 1) { 'is' } else { 'are' }) + " missing. internals/DECISIONS.md requires the manifest to say what was held, at what version, against what newest version, why, and the name of the human who took the decision -- an agent may never take it. A block carrying some of those reads like a complete account of the decision to whoever opens it a year from now, so this refuses instead of writing one.")
     exit 1
 }
 
@@ -318,8 +318,8 @@ if ($statedParts.Count -eq 5) {
 }
 
 $manifest = [ordered]@{
-    '_what_this_is' = 'The resolved set this release was cut from. RELEASING.md item 11. Copied, never transcribed: every version below was read back out of the file beside it.'
-    '_override'     = 'null means this release took the newest resolve. A block means a HUMAN held an upstream back -- DECISIONS.md, "Every release builds against the latest Playwright, and only a human may say otherwise". The key is always present, because an absent key is not a statement.'
+    '_what_this_is' = 'The resolved set this release was cut from. internals/RELEASING.md item 11. Copied, never transcribed: every version below was read back out of the file beside it.'
+    '_override'     = 'null means this release took the newest resolve. A block means a HUMAN held an upstream back -- internals/DECISIONS.md, "Every release builds against the latest Playwright, and only a human may say otherwise". The key is always present, because an absent key is not a statement.'
     '_pulledForward' = 'THE OPPOSITE OF `override`, and the two are never the same thing. `override` is a dependency HELD BACK from what a resolve returned; this is a dependency the payload ships PULLED FORWARD of what the packages in it declare for themselves, which is what an npm `overrides` entry in build/payload/package.json does. null means no override was in force. A block names, per overridden package, the version that SHIPPED (read from payload.package-lock.json), the version the override PINNED TO (read from payload.package.json) and what each package in the lock DECLARES for itself -- and a declared version at or above the pin is the exit condition, the day the override is deleted. The key is always present, for the same reason `override` is. npm writes no `overrides` block into the lock it produces, so the copied payload.package.json beside this file is the only record that one was in force.'
     writtenUtc      = (Get-Date).ToUniversalTime().ToString('o')
     version         = $Version

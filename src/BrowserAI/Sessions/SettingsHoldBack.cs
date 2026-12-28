@@ -107,7 +107,7 @@ internal enum ResumeFinds
 /// ⚠️ <b>The form is shared with OutlookAI since 2026-12-28</b>, the maintainer's 267: how a
 /// hold-back opens, what it says in which order and the sentence it ends with
 /// (<see cref="SendItAgain"/>) are point 5 of the contract, which stands whole in
-/// <c>DECISIONS.md</c>. Not a word of it changes in one of the two alone.
+/// <c>internals/DECISIONS.md</c>. Not a word of it changes in one of the two alone.
 /// </para>
 /// <para>
 /// <b>What the text has to make plain is that nothing is wrong</b>, his words of

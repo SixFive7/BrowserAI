@@ -8,7 +8,7 @@
     declaring it.
 
 .DESCRIPTION
-    RELEASING.md item 8 owns when this is run; TESTING.md owns how. It is
+    internals/RELEASING.md item 8 owns when this is run; internals/TESTING.md owns how. It is
     `Invoke-OrdinaryGate.ps1` three times with the release variable set, and the
     two differences are the whole point:
 

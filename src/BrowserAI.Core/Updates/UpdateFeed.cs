@@ -13,7 +13,7 @@ namespace BrowserAI.Updates;
 /// <para>
 /// ⚠️ <b>The channel must never appear in the feed URL. This is the worst of the
 /// Velopack hazards</b>
-/// ([kb](../../../kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url)),
+/// ([kb](../../../internals/kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url)),
 /// because it is close to unrecoverable in
 /// the field: a client that cannot reach the feed cannot be told to roll back
 /// either, so every install already shipped needs a manual reinstall.
@@ -25,7 +25,7 @@ namespace BrowserAI.Updates;
 /// </para>
 /// <para>
 /// <b>Three refusals, each from a measured failure</b>
-/// ([kb](../../../kb/packaging/velopack.md#channel----the-charters-reason-was-wrong)):
+/// ([kb](../../../internals/kb/packaging/velopack.md#channel----the-charters-reason-was-wrong)):
 /// a base URL whose last segment is the channel is the bug above and is refused;
 /// an empty channel is refused because <c>ExplicitChannel = ""</c> is
 /// <b>not</b> the same as unset -- the code null-coalesces, so it yields
@@ -160,7 +160,7 @@ internal sealed class UpdateFeed
 
         // A local directory source composes paths differently and passes where
         // production 404s, which is why the release gate requires the REAL feed
-        // URL to be resolved over HTTP (TESTING.md, and `UpdateTests`). Both are
+        // URL to be resolved over HTTP (internals/TESTING.md, and `UpdateTests`). Both are
         // accepted here -- the local one is how the update lane is exercised at
         // all -- but which is which must be visible.
         if (!parsed.IsFile && parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)

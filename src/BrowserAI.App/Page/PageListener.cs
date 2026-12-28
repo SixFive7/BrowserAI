@@ -70,7 +70,7 @@ internal interface IPageRoutes
 /// over the limit, bytes that are not HTTP -- is answered by Kestrel with its own
 /// empty <c>400</c> or <c>431</c>. Those answers carry nothing and run no route; the
 /// prototype's raw socket answered the same shapes with <c>404</c>
-/// ([kb](../../../kb/windows/loopback-page.md)).
+/// ([kb](../../../internals/kb/windows/loopback-page.md)).
 /// </para>
 /// </remarks>
 internal sealed partial class PageListener : IAsyncDisposable

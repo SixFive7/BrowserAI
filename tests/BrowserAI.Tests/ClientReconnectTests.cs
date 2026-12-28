@@ -31,8 +31,8 @@ namespace BrowserAI.Tests;
 /// <b>The maintainer's own ask, 2026-09-24, verbatim:</b> <i>"MAke sure to test
 /// Q261 from a subagent once implemented and make sure to have test coverage."</i>
 /// The measurement he asked for was taken by hand through
-/// <c>docs/probes/2026-09-24-q261</c> and is in
-/// <c>docs/evidence/2026-09-24-q261</c>; these two arms are the part of it a run
+/// <c>internals/probes/2026-09-24-q261</c> and is in
+/// <c>internals/evidence/2026-09-24-q261</c>; these two arms are the part of it a run
 /// can repeat.
 /// </para>
 /// <para>
@@ -79,7 +79,7 @@ internal sealed class ClientReconnectTests
 {
     /// <summary>Where the rig this file drives lives.</summary>
     private static string Rig { get; } =
-        Path.Combine(RepositoryLayout.Root.FullName, "docs", "probes", "2026-09-24-q261");
+        Path.Combine(RepositoryLayout.Root.FullName, "internals", "probes", "2026-09-24-q261");
 
     /// <summary>
     /// The <c>--timeout</c> the Codex registration arm hands RegisterAI for its own
@@ -142,7 +142,7 @@ internal sealed class ClientReconnectTests
     /// first <c>tools/call</c>, which is the condition the refusal exists for, and allows
     /// any number after it, so nothing it holds depends on how long the connection stays
     /// open: the build's choice, for his review. The runs are in
-    /// <c>kb/mcp/protocol.md</c>, beside the 2.1.281 ones.
+    /// <c>internals/kb/mcp/protocol.md</c>, beside the 2.1.281 ones.
     /// </para>
     /// <para>
     /// ⚠️ <i>Added 2026-10-13 by addition, the maintainer's 127 c:</i> <b>the shim is each
@@ -183,7 +183,7 @@ internal sealed class ClientReconnectTests
     /// 2026-12-28 (previously its own 30 s): <c>MCP_TIMEOUT</c>, as the real installer's arm
     /// gives it. After its 30 s a headless client goes on with none of the server's tools, so
     /// the model's calls reach nothing and the wire stays empty, which is the red of 2026-11-18
-    /// (HAZARDS.md): no dial at all, on a machine near the end of its memory. How fast the
+    /// (internals/HAZARDS.md): no dial at all, on a machine near the end of its memory. How fast the
     /// server comes up is not what the arm asks. A red keeps the run's folder, with the wire,
     /// the stub's requests and the client's streams in it.
     /// </para>

@@ -24,7 +24,7 @@ namespace BrowserAI.Sessions;
 /// resume, and it is not always the same one: Chromium lists them in no order. Read in
 /// <c>loadDefaultContext</c> of <c>playwright-core</c> 1.67.0-alpha-2026-12-17 and seen the same
 /// day in every restart of three
-/// ([kb](../../../kb/playwright/provisioning-and-timings.md#a-chromium-session-that-acts-as-a-phone-loses-a-tab-at-every-restart-and-how-it-keeps-them----measured-2026-12-28)).
+/// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#a-chromium-session-that-acts-as-a-phone-loses-a-tab-at-every-restart-and-how-it-keeps-them----measured-2026-12-28)).
 /// </para>
 /// <para>
 /// <b>So the first page is one of BrowserAI's</b>, an empty app window

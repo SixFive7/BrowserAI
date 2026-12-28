@@ -22,7 +22,7 @@ namespace BrowserAI.Tests;
 /// <b>This is the half a job-object test without a browser cannot reach.</b> The
 /// contract is stated as <i>16 runs, 106 processes, 0 escapees, 0 survivors</i>
 /// against real Chromium and Firefox trees
-/// ([kb](../../kb/windows/job-objects.md));
+/// ([kb](../../internals/kb/windows/job-objects.md));
 /// <see cref="JobContainmentTests"/> proves the flags, the ownership and
 /// containment through the bundled runtime, and this proves it through the thing
 /// the guarantee is actually about.
@@ -237,7 +237,7 @@ internal sealed class BrowserContainmentTests
         // ⚠️ The cost of the alternative, stated and not hidden: on a machine
         // where this family has never been provisioned, the arm proves nothing
         // and the guarantee for it would rest on the recorded measurement in
-        // kb/windows/processes.md alone. So it reports as SKIPPED and not as
+        // internals/kb/windows/processes.md alone. So it reports as SKIPPED and not as
         // a pass, and a release run refuses -- an unprovisioned family is the
         // batteries-included premise being dead code with the suite green.
         if (browser is "firefox")
@@ -364,7 +364,7 @@ internal sealed class BrowserContainmentTests
             // Chromium retires helpers while the walk runs, and a helper born after the first
             // membership list and gone before the second is in neither, because the job's list
             // leaves an exited member out even while a handle holds it (20 of 20, measured
-            // 2026-10-12, kb/windows/job-objects.md). The launcher asks whether a process is
+            // 2026-10-12, internals/kb/windows/job-objects.md). The launcher asks whether a process is
             // still there before it asks the job, so such a row reads Exited, and the
             // teardown below holds it to the only claim left: that it is not alive.
             // JobContainmentTests keeps the stricter row, a static tree's.
@@ -426,7 +426,7 @@ internal sealed class BrowserContainmentTests
         // from a length -- and the two browsers do NOT answer the same way.
         // Windows resurrects a registered process after a reboot or an update,
         // and [the maintainer's own browsers came back that
-        // way](../../kb/chromium/resurrection.md): no session, no lock, nothing
+        // way](../../internals/kb/chromium/resurrection.md): no session, no lock, nothing
         // to attribute them to.
         var registered = fromOurRoot
             .Select(process => (process.ProcessId, process.ImagePath, Result: RestartRegistration.Of(process.ProcessId)))
@@ -457,7 +457,7 @@ internal sealed class BrowserContainmentTests
             // was written under: **Firefox registers itself for restart** --
             // exactly one process in the tree answers S_OK -- which is
             // `toolkit.winRegisterApplicationRestart` doing what
-            // [kb](../../kb/chromium/resurrection.md) says it does, on a build
+            // [kb](../../internals/kb/chromium/resurrection.md) says it does, on a build
             // BrowserAI provisioned. Containment is unaffected, because
             // KILL_ON_JOB_CLOSE happens now and Windows' restart happens after a
             // reboot or an update -- but it means Firefox sessions cannot be
@@ -497,7 +497,7 @@ internal sealed class BrowserContainmentTests
         await Assert.That(Directory.Exists(profile)).IsFalse();
 
         // The run's own numbers, written where a person re-establishing
-        // [row 2a](../../kb/re-verification.md) can read them. The
+        // [row 2a](../../internals/kb/re-verification.md) can read them. The
         // assertions above are the gate; this is the evidence, and a measurement
         // recorded in a document with no reproducible source is the tally this
         // project keeps having to correct.

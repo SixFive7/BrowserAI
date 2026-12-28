@@ -139,13 +139,13 @@ internal sealed class ForbiddenDependencyTests
     /// enforced.</b> <i>Previously
     /// <c>NoProjectUnderSrcReferencesTheCodeGenerator</c>, which refused any
     /// <c>Include="Microsoft.Windows.CsWin32"</c> under <c>src/</c> because "no
-    /// generated code ships: DECISIONS.md, decided 2026-08-20, and a reference
+    /// generated code ships: internals/DECISIONS.md, decided 2026-08-20, and a reference
     /// under src/ is what reverses it".</i> Q274, his words verbatim: <i>"q274 c be
     /// liberal with the license interpretation. I really believe it is ok."</i>
     /// Generated code may ship now, CsWin32 output from Microsoft's Windows
     /// metadata and C#/WinRT projections included, and the licence contradiction
-    /// <c>QUESTIONS.md</c> section 12 documents is resolved by his reading. The
-    /// decision of record is the <c>Generated code</c> row of <c>DECISIONS.md</c>.
+    /// <c>internals/QUESTIONS.md</c> section 12 documents is resolved by his reading. The
+    /// decision of record is the <c>Generated code</c> row of <c>internals/DECISIONS.md</c>.
     /// </para>
     /// <para>
     /// <b>What the decision kept is what this asserts: the first commit that
@@ -188,7 +188,7 @@ internal sealed class ForbiddenDependencyTests
         // sentence naming the project and the package.
         await Assert.That(string.Join(Environment.NewLine, MissingNotices(references, metadata, notices)))
             .IsEmpty()
-            .Because("generated output from third-party metadata ships with that metadata's notice: DECISIONS.md, Generated code, decided 2026-09-24");
+            .Because("generated output from third-party metadata ships with that metadata's notice: internals/DECISIONS.md, Generated code, decided 2026-09-24");
 
         // ⚠️ THE LIST IS READ, SO IT HAS TO BE THERE. An empty read would make
         // every shipping reference pass, which is the vacuity this arm exists to

@@ -5,7 +5,7 @@
 # The Git Bash half of the RELEASE gate: three full runs under
 # BROWSERAI_RELEASE_RUN, each forcing a LOWER-case drive letter and declaring it.
 #
-# RELEASING.md item 8 owns when this is run; TESTING.md owns how. It is
+# internals/RELEASING.md item 8 owns when this is run; internals/TESTING.md owns how. It is
 # invoke-ordinary-gate.sh three times with the release variable set, and the two
 # differences are the whole point:
 #

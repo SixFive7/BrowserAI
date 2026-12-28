@@ -20,7 +20,7 @@ namespace BrowserAI.Tests;
 /// <b>Q334 a and Q335 a, the maintainer's words verbatim: <i>"Q334 a"</i> and
 /// <i>"Q335 a"</i>.</b> The page proves itself by its address, and the token in it
 /// is the only secret. The request shapes are the 2026-10-01 prototype's 24
-/// ([kb](../../kb/windows/loopback-page.md#a-listener-with-one-gate-against-two-browsers----measured-2026-10-01)),
+/// ([kb](../../internals/kb/windows/loopback-page.md#a-listener-with-one-gate-against-two-browsers----measured-2026-10-01)),
 /// sent here from a raw socket at the product's own listener, Kestrel from the
 /// empty builder (Q340 b).
 /// </para>
@@ -335,7 +335,7 @@ internal sealed class PageListenerTests
     /// not, whether or not the first had asked for exclusive use, and a wildcard bind
     /// of the same port succeeded beside both and received no connection made to
     /// <c>127.0.0.1</c>
-    /// ([kb](../../kb/windows/loopback-page.md#the-products-listener-under-attack----measured-2026-10-03)).
+    /// ([kb](../../internals/kb/windows/loopback-page.md#the-products-listener-under-attack----measured-2026-10-03)).
     /// What is asserted is the property a person relies on: while the listener holds
     /// the port, a request to its address reaches the listener.
     /// </para>

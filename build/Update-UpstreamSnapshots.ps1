@@ -18,7 +18,7 @@
 
     A difference exits non-zero and prints the diff itself. Not "someone should
     look" -- "here is precisely what moved, adjudicate it". The adjudication is
-    UPSTREAM-REVIEW.md, and accepting a diff here IS adopting an upstream
+    internals/UPSTREAM-REVIEW.md, and accepting a diff here IS adopting an upstream
     version.
 
     Generation and comparison are deliberately in different files. The node
@@ -27,7 +27,7 @@
 
 .PARAMETER Accept
     Overwrite the committed snapshots with what upstream now says, after the
-    review in UPSTREAM-REVIEW.md has been done. Prints what it replaced.
+    review in internals/UPSTREAM-REVIEW.md has been done. Prints what it replaced.
 
 .PARAMETER PayloadRoot
     The assembled payload. Built by build/Build-Payload.ps1; gitignored.
@@ -172,7 +172,7 @@ if ($Accept) {
     }
     else {
         Write-Host "Accepted $($differences.Count) changed snapshot(s): $($differences.Name -join ', ')"
-        Write-Host 'This is an adoption. UPSTREAM-REVIEW.md governs what has to be recorded in upstream-review.json.'
+        Write-Host 'This is an adoption. internals/UPSTREAM-REVIEW.md governs what has to be recorded in upstream-review.json.'
     }
     exit 0
 }
@@ -185,7 +185,7 @@ if ($differences.Count -eq 0 -and $unexpected.Count -eq 0) {
 $report = [System.Text.StringBuilder]::new()
 [void]$report.AppendLine('UPSTREAM SNAPSHOT MISMATCH. What the resolved payload produces is not what is committed.')
 [void]$report.AppendLine('')
-[void]$report.AppendLine('This is an upstream change, not a stale file to overwrite. Read UPSTREAM-REVIEW.md,')
+[void]$report.AppendLine('This is an upstream change, not a stale file to overwrite. Read internals/UPSTREAM-REVIEW.md,')
 [void]$report.AppendLine('adjudicate what moved, then: pwsh -File build/Update-UpstreamSnapshots.ps1 -Accept')
 [void]$report.AppendLine('')
 

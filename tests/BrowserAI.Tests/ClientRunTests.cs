@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 /// start a real Claude Code or Codex start it through <see cref="ClientRun"/>, and what the
 /// client starts is the client's business: on 2026-10-11 a real Claude Code's git launcher
 /// left a suspended git behind, pid 102292, which held the test host's standard output until
-/// it was ended by hand (HAZARDS.md, the frozen-child wedge).
+/// it was ended by hand (internals/HAZARDS.md, the frozen-child wedge).
 /// </para>
 /// <para>
 /// <b>The client here is the test probe</b>, which starts a process that inherits its
@@ -87,7 +87,7 @@ internal sealed class ClientRunTests
     /// <b>Added 2026-12-21, the build's choice, for his review.</b> The real Claude Code
     /// arm's message looked for its client's streams in the arm's folder, one above the
     /// folder the client ran in, and so said <c>&lt;no file&gt;</c> for both whatever the
-    /// client had said (HAZARDS.md, the row on that arm). The stand-in client here runs in a
+    /// client had said (internals/HAZARDS.md, the row on that arm). The stand-in client here runs in a
     /// folder below the arm's, as that client does, and says one line on standard output and
     /// nothing on standard error.
     /// </remarks>

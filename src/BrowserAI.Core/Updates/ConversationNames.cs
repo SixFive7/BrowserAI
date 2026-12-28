@@ -12,7 +12,7 @@ namespace BrowserAI.Updates;
 /// background cannot name gets BrowserAI's own words, <i>unnamed conversation in
 /// &lt;folder&gt;</i> (<i>new conversation in &lt;folder&gt;</i> until the on-screen check
 /// of 2026-10-10), <i>Claude Code in &lt;folder&gt;</i> or <i>Codex in &lt;folder&gt;</i>. The measurement behind it, of 2026-10-08, is in
-/// <see href="../../../kb/mcp/protocol.md">kb/mcp/protocol.md</see>.
+/// <see href="../../../internals/kb/mcp/protocol.md">internals/kb/mcp/protocol.md</see>.
 /// </para>
 /// <para>
 /// <b>It appears on the dashboard and in the update toast and nowhere else</b>: a title

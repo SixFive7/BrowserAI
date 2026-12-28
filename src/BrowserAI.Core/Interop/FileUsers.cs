@@ -20,7 +20,7 @@ namespace BrowserAI.Interop;
 /// <b>Two questions, because the exact one is slow.</b> <see cref="Of"/> names the processes and
 /// took about 0.25 s for one path on a computer with 600,000 open handles;
 /// <see cref="IsOpenElsewhere"/> says only whether somebody has it open, and took 0.2 ms
-/// ([kb](../../../kb/windows/processes.md#what-keeps-a-folder-from-being-renamed-and-who-holds-it----measured-2026-12-28)).
+/// ([kb](../../../internals/kb/windows/processes.md#what-keeps-a-folder-from-being-renamed-and-who-holds-it----measured-2026-12-28)).
 /// </para>
 /// </remarks>
 internal static partial class FileUsers

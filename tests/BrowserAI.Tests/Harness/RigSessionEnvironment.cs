@@ -102,7 +102,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         // forgotten by whoever adds the second one.
         //
         // Measured 2026-08-17, a full 410-test run watched by SetWinEventHook
-        // and a 40 ms EnumWindows poll (kb/windows/detection.md): the suite put
+        // and a 40 ms EnumWindows poll (internals/kb/windows/detection.md): the suite put
         // exactly TWO windows on the developer's screen, both full-size
         // `Chrome_WidgetWin_1` at 10,10,1905x2092, and both TOOK THE FOREGROUND
         // out of the window the developer was typing in. Both came from this

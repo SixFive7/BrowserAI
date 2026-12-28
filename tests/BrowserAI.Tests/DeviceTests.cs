@@ -26,7 +26,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>A session with a window is measured and not run here</b>, because it would put a page on
 /// the person's screen
-/// ([kb](../../kb/playwright/provisioning-and-timings.md#a-chromium-session-that-acts-as-a-phone-loses-a-tab-at-every-restart-and-how-it-keeps-them----measured-2026-12-28)).
+/// ([kb](../../internals/kb/playwright/provisioning-and-timings.md#a-chromium-session-that-acts-as-a-phone-loses-a-tab-at-every-restart-and-how-it-keeps-them----measured-2026-12-28)).
 /// </para>
 /// </remarks>
 internal sealed partial class DeviceTests

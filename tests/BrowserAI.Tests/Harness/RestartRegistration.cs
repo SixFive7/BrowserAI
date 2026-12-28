@@ -26,7 +26,7 @@ namespace BrowserAI.Tests.Harness;
 /// <c>HRESULT_FROM_WIN32(ERROR_NOT_FOUND)</c>: the process has no registration at
 /// all. Anything else means Windows has been told to bring this browser back, and
 /// [the maintainer's own browsers were resurrected by exactly that
-/// mechanism](../../../kb/chromium/resurrection.md).
+/// mechanism](../../../internals/kb/chromium/resurrection.md).
 /// </para>
 /// </remarks>
 internal static partial class RestartRegistration
@@ -74,7 +74,7 @@ internal static partial class RestartRegistration
 
             // An exited process nothing holds is no process at all: its pid opens nothing,
             // and OpenProcess answers ERROR_INVALID_PARAMETER, measured 2026-10-14
-            // (kb/chromium/resurrection.md). Any other refusal comes from a process that is
+            // (internals/kb/chromium/resurrection.md). Any other refusal comes from a process that is
             // there, and it is still no answer.
             if (error is InvalidParameter)
             {

@@ -83,7 +83,7 @@ internal sealed record PageToolResolution(string Name, string WireName, JsonObje
 /// <para>
 /// <b>Re-resolved on every call, never cached.</b> The child's list covers the
 /// CURRENT TAB only and the same wire name resolves to a different page's code
-/// after a navigation -- see the late-binding row in <c>HAZARDS.md</c>. A
+/// after a navigation -- see the late-binding row in <c>internals/HAZARDS.md</c>. A
 /// resolution kept between calls would be a name pointing at whatever the tab
 /// happens to be showing now.
 /// </para>

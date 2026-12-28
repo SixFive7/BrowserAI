@@ -23,7 +23,7 @@ namespace BrowserAI.Interop;
 /// ⚠️ <b>Low disk priority is the disk's idle queue, and not one step below Normal</b>:
 /// Windows' disk class driver serves a request at Low only once no Normal one has been
 /// outstanding for 12 ms, or once in 500 ms while the disk stays busy
-/// ([kb](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26)).
+/// ([kb](../../../internals/kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26)).
 /// ⚠️ <i>Corrected 2026-12-28 (previously "So BrowserAI's own processes, which a client or a
 /// person waits for, keep the disk priority they were started with, and only what reads and
 /// writes the most has Low: a session's Node with every process it starts, the Chromium
@@ -31,7 +31,7 @@ namespace BrowserAI.Interop;
 /// review.")</i>: every part has Low, the maintainer's choice of that day, in his words
 /// verbatim: <i>"246 b - the risks is not there right? As it is already async not?"</i> What
 /// it does to a start whose program is not in memory yet was measured the same day
-/// ([kb](../../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
+/// ([kb](../../../internals/kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
 /// </para>
 /// <para>
 /// ⚠️ <b>A client's server lowers itself later than the rest, once it has answered its first
@@ -46,7 +46,7 @@ namespace BrowserAI.Interop;
 /// <para>
 /// ⚠️ <b>Three mechanisms, because no single one of them holds everything</b>, measured
 /// 2026-12-26 on Windows 10.0.26300
-/// ([kb](../../../kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26)).
+/// ([kb](../../../internals/kb/windows/processes.md#a-process-can-lower-itself-in-both-priorities-and-what-it-starts-inherits-them----measured-2026-12-26)).
 /// Every BrowserAI process but an installer's hook lowers itself (<see cref="Lower"/>), a
 /// client's server behind its first tool list and every other before it does any work, so
 /// it holds whatever started it: a client at Normal, the Task Scheduler, the installer. What it starts inherits both, which is how the
@@ -179,7 +179,7 @@ internal static partial class ProcessPriority
     /// <b>It takes for every thread the child has, and what the child starts from there on
     /// inherits it</b>, measured 2026-12-26: a thread that was reading before the call had its
     /// next reads served at Low
-    /// ([kb](../../../kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26)).
+    /// ([kb](../../../internals/kb/windows/processes.md#low-disk-priority-is-the-disks-idle-queue-and-costs-time-with-nothing-queued----measured-2026-12-26)).
     /// </para>
     /// <para>
     /// <b>A child has Low from the BrowserAI that starts it</b>, since that has it itself

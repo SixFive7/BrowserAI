@@ -21,7 +21,7 @@ This page takes a developer from a fresh clone to a running program, an installe
 
 1. **Put together what ships beside the program**: the newest long-term release of Node, npm's `latest` of `@playwright/mcp` with the exact `playwright-core` it names, and the latest release of RegisterAI. Run this once after cloning, and again when an upstream moved. It fills the folder `payload`, which Git ignores. It also downloads one Chromium to `%LocalAppData%\BrowserAI\browsers` for the tests; `-SkipBrowser` leaves that out.
 
-   When it finds a newer Playwright than the files in `upstream-snapshots` describe, the build in step 2 stops and shows the difference. That is a review that has not been done yet: follow [`UPSTREAM-REVIEW.md`](../UPSTREAM-REVIEW.md) before you build on it.
+   When it finds a newer Playwright than the files in `upstream-snapshots` describe, the build in step 2 stops and shows the difference. That is a review that has not been done yet: follow [`UPSTREAM-REVIEW.md`](UPSTREAM-REVIEW.md) before you build on it.
 
    ```powershell
    pwsh -File build/Build-Payload.ps1
@@ -39,13 +39,13 @@ This page takes a developer from a fresh clone to a running program, an installe
    dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64 --self-contained
    ```
 
-A warning is an error in every project. The versions of the packages float to the newest, and the lock files record what a build took and keep it until `dotnet restore --force-evaluate`: [the build's settings](../STACK.md#the-build-configuration) and [the policy behind it](../DECISIONS.md#versioning-policy-everything-floats-the-build-freezes-it).
+A warning is an error in every project. The versions of the packages float to the newest, and the lock files record what a build took and keep it until `dotnet restore --force-evaluate`: [the build's settings](STACK.md#the-build-configuration) and [the policy behind it](DECISIONS.md#versioning-policy-everything-floats-the-build-freezes-it).
 
 A build without a tag of its own has a version like `2.0.1-alpha.0.5`. Such a build does not take updates from GitHub. Installed, it can take them from a folder that was named when it was installed.
 
 ## Run the tests
 
-The suite starts real browsers, installs a test copy of BrowserAI under a name of its own, and uses the browsers in your own `%LocalAppData%\BrowserAI`. **Two runs at the same time on one PC disturb each other.** Read [how the suite is run](../TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled) before the first one.
+The suite starts real browsers, installs a test copy of BrowserAI under a name of its own, and uses the browsers in your own `%LocalAppData%\BrowserAI`. **Two runs at the same time on one PC disturb each other.** Read [how the suite is run](TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled) before the first one.
 
 Publish first, as above, after every change under `src/`, after a new payload, and after a change to `CHANGELOG.md`, `tool-verdicts.json` or `upstream-snapshots/tools-list.json`. The tests refuse a program older than the code.
 
@@ -61,11 +61,11 @@ bash build/invoke-ordinary-gate.sh
 
 Start each in the background with its output in a file, as the page above describes. A run of a part of the tests is fine while you work and proves nothing: only a full run counts.
 
-There is no build server. The whole gate is this suite on a developer's own PC, and [a release](../RELEASING.md#the-release-gate) takes three runs from each shell. No test may be skipped.
+There is no build server. The whole gate is this suite on a developer's own PC, and [a release](RELEASING.md#the-release-gate) takes three runs from each shell. No test may be skipped.
 
 ## Make an installer
 
-`build/New-Release.ps1` publishes and packs, with `vpk`. A release has a checklist of its own, [`RELEASING.md`](../RELEASING.md). `-TestPackOnly` packs the test copy that the suite installs.
+`build/New-Release.ps1` publishes and packs, with `vpk`. A release has a checklist of its own, [`RELEASING.md`](RELEASING.md). `-TestPackOnly` packs the test copy that the suite installs.
 
 ## Environment variables of the installer
 

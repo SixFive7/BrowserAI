@@ -16,7 +16,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>The maintainer's 103 e, in his words of 2026-10-12 verbatim: <i>"103 your
 /// recommendation"</i></b>, which was b for 2.0.0 and e afterwards: the release checklist's
-/// [running order](../../RELEASING.md#the-order-the-last-six-steps-are-executed-in----and-it-is-not-the-numbering)
+/// [running order](../../internals/RELEASING.md#the-order-the-last-six-steps-are-executed-in----and-it-is-not-the-numbering)
 /// changed so that the six release runs follow the stamp, and the gate tests the program that
 /// ships, the What is new page with the stamped heading included. Since 2026-10-08 the
 /// changelog is compiled into the binary, so in the order before 2026-10-13 the gated binary
@@ -44,7 +44,7 @@ namespace BrowserAI.Tests;
 /// assembly, which carries the changelog as a resource, with a copy one byte different as the
 /// control that the search can come back empty. That the search finds the changelog in a
 /// published binary was measured on 2026-10-13
-/// ([kb](../../kb/toolchain.md#a-resource-the-build-compiles-in-is-one-run-of-its-bytes-in-the-published-binary----measured-2026-10-13)).
+/// ([kb](../../internals/kb/toolchain.md#a-resource-the-build-compiles-in-is-one-run-of-its-bytes-in-the-published-binary----measured-2026-10-13)).
 /// </para>
 /// <para>
 /// <b>What it cannot see</b>: whether the tag is pushed, which comes after the go; whether
@@ -161,7 +161,7 @@ internal sealed class ReleaseCutTests
 
         await Assert.That(string.Join(Environment.NewLine, ReleaseCut.Problems(live)))
             .IsEmpty()
-            .Because("a release run gates the cut it ships, which RELEASING.md's running order stamps, seals and tags before the publishes and the six runs");
+            .Because("a release run gates the cut it ships, which internals/RELEASING.md's running order stamps, seals and tags before the publishes and the six runs");
     }
 
     /// <summary>One reading per way a run can miss the cut, each with that one fault and no other.</summary>

@@ -341,7 +341,7 @@ internal sealed partial class FirefoxSessionTests
     /// screenshot timed out takes its next one whole. A fault injected into the arm's own
     /// browser, which loads nothing, the way the investigation of that day provoked the
     /// timeout, 2 of 2
-    /// (<see href="../../kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
+    /// (<see href="../../internals/kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
     /// </para>
     /// <para>
     /// <b>Planted red 2026-10-14</b> in a filtered run, with the browser let go before the
@@ -520,7 +520,7 @@ internal sealed partial class FirefoxSessionTests
 
         await Assert.That(string.Join(", ", unmeasured))
             .IsEmpty()
-            .Because("a family with no measured download size quotes another browser's number in the refusal a caller reads. Measure it -- kb/playwright/provisioning-and-timings.md says how -- and never estimate it.");
+            .Because("a family with no measured download size quotes another browser's number in the refusal a caller reads. Measure it -- internals/kb/playwright/provisioning-and-timings.md says how -- and never estimate it.");
 
         // The other direction: a figure for a family this build does not
         // provision is a measurement of nothing, and it is how a stale entry

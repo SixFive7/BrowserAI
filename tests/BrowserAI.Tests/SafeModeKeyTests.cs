@@ -20,7 +20,7 @@ namespace BrowserAI.Tests;
 /// the effect to be read the way <c>StackProfilerTests</c> reads the profiler's. On Windows a
 /// Firefox browser process that starts while Shift is held enters safe mode unless the
 /// variable is in its environment, and a safe-mode Firefox never answers Playwright's launch
-/// (<see href="../../kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25">kb</see>).
+/// (<see href="../../internals/kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25">kb</see>).
 /// <c>playwright-core</c> 1.66.0-alpha-2026-11-09 sets it itself in both Firefox launchers'
 /// <c>amendEnvironment</c> (microsoft/playwright#43178), and 1.64 did not, so BrowserAI's copy,
 /// forced from Q312 b of 2026-10-03, went.

@@ -19,11 +19,11 @@ namespace BrowserAI.Tests.Harness;
 /// <c>GetTextExtentPoint32W</c>, and every text it moved on to another line, or cut,
 /// measures 337 px or more. <see cref="ShownWhole"/>, <see cref="DidNotFit"/> and
 /// <see cref="Wrapped"/> are those lines, so a test that uses this measures them
-/// first (<c>kb/windows/notifications.md</c>). <i>Added 2026-10-10 by addition</i>: the
+/// first (<c>internals/kb/windows/notifications.md</c>). <i>Added 2026-10-10 by addition</i>: the
 /// crops of that day's on-screen check, seven toasts db50964e composed, agree, the widest
 /// line shown whole 321 px and the narrowest text moved on 338 px, and
 /// <see cref="WrappedExactly"/> holds five of their texts to the lines the banner gave
-/// each, line by line (<c>docs/evidence/2026-10-10-toast-screen</c>).
+/// each, line by line (<c>internals/evidence/2026-10-10-toast-screen</c>).
 /// </para>
 /// <para>
 /// <b>It breaks a line where the banner breaks one</b>: at a space, which goes, and after

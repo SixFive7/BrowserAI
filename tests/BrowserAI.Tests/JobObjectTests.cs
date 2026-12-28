@@ -187,7 +187,7 @@ internal sealed partial class JobObjectTests
         // works." Windows refuses the job list for an app execution alias, so
         // JobLauncher.JoinAndResume assigns a suspended alias after CreateProcessW
         // returns, and only there
-        // (DECISIONS.md, "The Store's PowerShell under the gate drivers' arms").
+        // (internals/DECISIONS.md, "The Store's PowerShell under the gate drivers' arms").
         // Every other file still names neither, and JobLauncher.cs itself holds one
         // call, inside JoinAndResume, reached only for an alias, and one suspended
         // flag, set only for one.

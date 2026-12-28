@@ -153,7 +153,7 @@ internal enum SuiteCapability
 /// <b>An ordinary run skips, loudly.</b> <see cref="Skip.Test(string)"/> makes
 /// the test report as <i>skipped</i> and not as <i>passed</i>, so the run's
 /// own summary carries a skipped count that a healthy run does not -- and
-/// [release checklist item 8](../../../RELEASING.md) already requires that count
+/// [release checklist item 8](../../../internals/RELEASING.md) already requires that count
 /// to be zero. A clean clone can still run the suite, which is the property the
 /// early returns existed to preserve.
 /// </description>
@@ -415,7 +415,7 @@ internal static class SuiteEnvironment
     /// still names every client it found. It also leaves about a whole product
     /// <c>--timeout</c>, less RegisterAI's own start, between the last moment RegisterAI
     /// may start a client and the end of this wait, which is where a wait that ends
-    /// RegisterAI leaves a client suspended (HAZARDS.md, the row on a RegisterAI ended at
+    /// RegisterAI leaves a client suspended (internals/HAZARDS.md, the row on a RegisterAI ended at
     /// BrowserAI's wait).
     /// </para>
     /// <para>
@@ -747,7 +747,7 @@ internal static class SuiteEnvironment
         // types makes a machine's commit charge healthy. Two readings and
         // not one, because the difference between them is what separates "the
         // machine was already loaded" from "this suite loaded it". See
-        // CommitCharge, and HAZARDS.md for what asked for it.
+        // CommitCharge, and internals/HAZARDS.md for what asked for it.
         _ = report.Append(CommitCharge.CoverageRow).Append('\n');
 
         // ⚠️ WHETHER THIS RUN PUT A WINDOW ON THE SCREEN OR TOOK THE FOREGROUND,

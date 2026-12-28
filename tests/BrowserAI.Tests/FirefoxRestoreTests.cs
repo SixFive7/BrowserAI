@@ -37,7 +37,7 @@ namespace BrowserAI.Tests;
 /// page's codes against the tree
 /// with each wait taken out and the texts and codes of the reading of that day not yet in.
 /// The arm of a slow launch was red against the wait as it counted from the start of the
-/// browser. The runs and their counts are in <c>DECISIONS.md</c>, under 161.
+/// browser. The runs and their counts are in <c>internals/DECISIONS.md</c>, under 161.
 /// </para>
 /// </remarks>
 internal sealed class FirefoxRestoreTests

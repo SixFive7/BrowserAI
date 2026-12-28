@@ -13,7 +13,7 @@ namespace BrowserAI.Updates;
 /// <b><see cref="ProductionBaseUrl"/> is the public GitHub repository's newest release.</b>
 /// An address that answers 404 would have every build check it and report *"no update
 /// available"*, which is
-/// [precisely the failure that bricked a shipped fleet](../../../kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url),
+/// [precisely the failure that bricked a shipped fleet](../../../internals/kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url),
 /// so the suite asks the real address on every run,
 /// <c>UpdateTests.TheProductionFeedUrlResolvesOverHttpAndReturnsAManifest</c>: a local HTTP
 /// server would compose the paths the same way and prove nothing about it. <i>Corrected
@@ -40,7 +40,7 @@ internal static class UpdateConfiguration
     /// <para>
     /// <b>The channel is NOT in this URL, and must never be.</b> It is the worst
     /// of the Velopack hazards
-    /// ([kb](../../../kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url))
+    /// ([kb](../../../internals/kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url))
     /// because it is
     /// unrecoverable in the field: a client that cannot reach its feed cannot be
     /// given a repaired version either. The channel goes in

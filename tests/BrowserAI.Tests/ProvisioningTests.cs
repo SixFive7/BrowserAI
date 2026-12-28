@@ -48,7 +48,7 @@ internal sealed partial class ProvisioningTests
     /// <remarks>
     /// ⚠️ <b>The word became <c>provisioning</c> on 2026-08-18 (previously
     /// <c>downloading</c>).</b> The umbrella covers five phases and only one of
-    /// them is a download; <c>QUESTIONS.md</c> §9 carries the decision. This test
+    /// them is a download; <c>internals/QUESTIONS.md</c> §9 carries the decision. This test
     /// keeps its name because what it is about is that <c>init</c> did not wait,
     /// and it now also asserts the recovery, because <c>downloading</c> implied
     /// one by itself and <c>provisioning</c> does not.
@@ -182,7 +182,7 @@ internal sealed partial class ProvisioningTests
     /// wrote. The stack after the error carried two long paths per frame, so the
     /// record began inside the first frame and the line that named the error,
     /// <i>ENOENT</i> on the install's own <c>__dirlock</c>, was cut. It took a
-    /// planted reproduction to read it (<c>docs/evidence/2026-10-08-pw-lock</c>).
+    /// planted reproduction to read it (<c>internals/evidence/2026-10-08-pw-lock</c>).
     /// </para>
     /// <para>
     /// <b>The fixture is that run's output, line for line</b>, with the payload in
@@ -1420,7 +1420,7 @@ internal sealed partial class ProvisioningTests
     /// bucketing did not move -- every consumer still branches on
     /// <i>installed</i> / <i>not yet</i> / <i>failed</i>, and this loser still
     /// belongs in the middle -- so what changed is only that the word no longer
-    /// names one of the five phases it covers. <c>QUESTIONS.md</c> §9 carries the
+    /// names one of the five phases it covers. <c>internals/QUESTIONS.md</c> §9 carries the
     /// decision. The sentence remains the discriminator, which is why this test
     /// still reads it and not the word.
     /// </para>
@@ -1630,7 +1630,7 @@ internal sealed partial class ProvisioningTests
     /// is closed by construction. What <i>is</i> assertable is the rule itself --
     /// and it is the rule that was wrong: an abandoned mutex was taken as
     /// sufficient, and the marker was consulted one line after the tree had gone
-    /// ([the adversarial review](../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// A2).
     /// </para>
     /// <para>
@@ -1845,7 +1845,7 @@ internal sealed partial class ProvisioningTests
     /// <see cref="BrowserProvisioner.FirstRunDownloadBytes"/> reaches a caller
     /// inside <see cref="SessionErrors.WaitsForTheDownload"/>, a sentence
     /// that reads as a measurement whatever is in it;
-    /// <c>kb/playwright/provisioning-and-timings.md</c> is where the measurement
+    /// <c>internals/kb/playwright/provisioning-and-timings.md</c> is where the measurement
     /// actually lives. <c>FirefoxSessionTests.EveryFamilyThisBuildProvisionsHasAMeasuredDownloadSize</c>
     /// proves a figure EXISTS per family and can say nothing about whether it is
     /// the one somebody measured; this says it is.
@@ -1870,7 +1870,7 @@ internal sealed partial class ProvisioningTests
     public async Task TheQuotedFirstRunDownloadSizeIsTheFigureTheKnowledgeBasePublishes()
     {
         var article = await File.ReadAllTextAsync(Path.Combine(
-            RepositoryLayout.Root.FullName, "kb", "playwright", "provisioning-and-timings.md"));
+            RepositoryLayout.Root.FullName, "internals", "kb", "playwright", "provisioning-and-timings.md"));
 
         var chromium = ChromiumDownloadTotal().Match(article);
         var firefox = FirefoxDownloadTotal().Match(article);
@@ -1878,13 +1878,13 @@ internal sealed partial class ProvisioningTests
         await Assert.That(chromium.Success)
             .IsTrue()
             .Because(
-                "kb/playwright/provisioning-and-timings.md no longer carries the Chromium measurement clause this "
+                "internals/kb/playwright/provisioning-and-timings.md no longer carries the Chromium measurement clause this "
                 + "test reads as its anchor. Rewording it is what would unhook the check, so the reword fails here.");
 
         await Assert.That(firefox.Success)
             .IsTrue()
             .Because(
-                "kb/playwright/provisioning-and-timings.md no longer carries the Firefox total row this test reads "
+                "internals/kb/playwright/provisioning-and-timings.md no longer carries the Firefox total row this test reads "
                 + "as its anchor. Rewording it is what would unhook the check, so the reword fails here.");
 
         await Assert.That(BrowserProvisioner.FirstRunDownloadBytes[ProvisionedBrowsers.Chromium])
@@ -1892,14 +1892,14 @@ internal sealed partial class ProvisioningTests
             .Because(
                 "BrowserProvisioner.FirstRunDownloadBytes quotes a Chromium first-run download at every caller who "
                 + "is refused while provisioning runs, and the kb article is where that figure is measured. "
-                + "Re-measure -- docs/probes/2026-09-16-provisioning is the rig -- and move BOTH.");
+                + "Re-measure -- internals/probes/2026-09-16-provisioning is the rig -- and move BOTH.");
 
         await Assert.That(BrowserProvisioner.FirstRunDownloadBytes[ProvisionedBrowsers.Firefox])
             .IsEqualTo(Bytes(firefox))
             .Because(
                 "BrowserProvisioner.FirstRunDownloadBytes quotes a Firefox first-run download at every caller who "
                 + "is refused while provisioning runs, and the kb article is where that figure is measured. "
-                + "Re-measure -- docs/probes/2026-09-16-provisioning is the rig -- and move BOTH.");
+                + "Re-measure -- internals/probes/2026-09-16-provisioning is the rig -- and move BOTH.");
 
         // The rendered sentence fragment a caller actually reads, against the MB
         // the same anchor publishes. A constant correct to the byte can still

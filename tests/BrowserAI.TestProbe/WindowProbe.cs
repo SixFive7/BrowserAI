@@ -75,7 +75,7 @@ internal static partial class WindowProbe
     /// proved <c>EnumWindows</c> had really enumerated by requiring it to return
     /// more than fifty windows -- true of a desktop somebody is using, and
     /// <b>false on a CI agent with no interactive desktop</b>, where a service
-    /// window station holds a handful. <c>kb/windows/detection.md</c> already
+    /// window station holds a handful. <c>internals/kb/windows/detection.md</c> already
     /// carried that floor as a <c>[MACHINE]</c> property.
     /// </para>
     /// <para>

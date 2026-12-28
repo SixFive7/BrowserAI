@@ -136,7 +136,7 @@ internal sealed partial class SaturationTests
     /// their children are one background's (S a): the contention moved from a
     /// hundred processes' starts into one process's pipe, session table and log.</i>
     /// Measured 2026-08-17 on a 32-core / 128 GB machine
-    /// ([kb](../../kb/windows/processes.md#saturation-the-100-process-design-point)).
+    /// ([kb](../../internals/kb/windows/processes.md#saturation-the-100-process-design-point)).
     /// </remarks>
     private const int Processes = 100;
 

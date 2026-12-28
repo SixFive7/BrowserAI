@@ -56,7 +56,7 @@ namespace BrowserAI.Tests;
 /// discovery that <c>MoveFileEx</c> leaves the destination name transiently
 /// unbound, so an owned session can read as unowned; and a two-second retry
 /// budget in shipped code that a starved process exhausted in three attempts
-/// ([kb](../../kb/windows/processes.md#files-durable-writes-and-deletes)).
+/// ([kb](../../internals/kb/windows/processes.md#files-durable-writes-and-deletes)).
 /// </para>
 /// <para>
 /// <b>Unbounded was tried and measured before that work, and it was not quiet.</b>
@@ -84,7 +84,7 @@ namespace BrowserAI.Tests;
 /// </description></item>
 /// <item><description>
 /// <b>Two publish-by-rename commits refused by a scanner's handle</b>
-/// ([kb](../../kb/windows/processes.md#saturation-the-100-process-design-point)).
+/// ([kb](../../internals/kb/windows/processes.md#saturation-the-100-process-design-point)).
 /// </description></item>
 /// </list>
 /// <para>

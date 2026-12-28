@@ -68,7 +68,7 @@ internal sealed class VerticalSliceTests
         // the binary, which no page can reach at all. Driven end to end on 2026-09-21 against a page
         // registering two WebMCP tools, BrowserAI's tools/list was 78 before and
         // 78 after while the child's went 72 -> 74
-        // (docs/probes/2026-09-21-webmcp, re-verification row 133). So
+        // (internals/probes/2026-09-21-webmcp, re-verification row 133). So
         // forwarding listChanged would be advertising a capability this server
         // does not have, which is the same defect as the logging one this arm
         // was written for, in the opposite direction.

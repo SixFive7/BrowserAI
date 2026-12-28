@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>A red test here is never fixed by editing that file.</b> It means the
 /// build resolved a version nobody has reviewed, and the fix is
-/// <c>UPSTREAM-REVIEW.md</c>: diff upstream's tests, diff <c>config.d.ts</c>,
+/// <c>internals/UPSTREAM-REVIEW.md</c>: diff upstream's tests, diff <c>config.d.ts</c>,
 /// check <c>browsers.json</c> and the CLI surface, then record what changed,
 /// what was adopted, and what was declined and why. Bumping the number to make
 /// this green defeats the only mechanism that catches a behaviour change
@@ -98,7 +98,7 @@ internal sealed partial class UpstreamReviewTests
     public async Task EveryEntryCarriesNotesAndAnIsoDate()
     {
         // "An empty note is a review that did not happen, and it is visible as
-        // such in the diff" (UPSTREAM-REVIEW.md). Visible is not enough on its
+        // such in the diff" (internals/UPSTREAM-REVIEW.md). Visible is not enough on its
         // own, so it is also a failing test.
         var defective = new List<string>();
 
@@ -144,7 +144,7 @@ internal sealed partial class UpstreamReviewTests
     /// <remarks>
     /// <para>
     /// <b>This is the <c>snapshots</c> half of what
-    /// <see href="TESTING.md">the marker gate</see> specifies, and it is the half
+    /// <see href="../../internals/TESTING.md">the marker gate</see> specifies, and it is the half
     /// that could be built.</b> The other half, <c>reverification</c>, is built
     /// since 2026-12-26 and held by
     /// <see cref="EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions"/>.
@@ -227,7 +227,7 @@ internal sealed partial class UpstreamReviewTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>This is the <c>reverification</c> half of what <c>TESTING.md</c>
+    /// <b>This is the <c>reverification</c> half of what <c>internals/TESTING.md</c>
     /// specifies, built on 2026-12-26</b>, once every manual row had been run or named
     /// as not reached. The rows are asked of
     /// <see cref="ReVerificationIndexTests.IsManual"/>, so this gate and the index's
@@ -256,7 +256,7 @@ internal sealed partial class UpstreamReviewTests
     /// ⚠️ <b>What this cannot see.</b> Whether an outcome is true. And nothing here
     /// goes red when Windows, Claude Code, Codex or the .NET SDK moves, because no
     /// entry of this file reviews them: the version stands in the row's <c>at</c>, and
-    /// <c>UPSTREAM-REVIEW.md</c> says when a person looks at it. Nor does it see an
+    /// <c>internals/UPSTREAM-REVIEW.md</c> says when a person looks at it. Nor does it see an
     /// upstream a row rests on and its <c>at</c> leaves out.
     /// </para>
     /// </remarks>
@@ -280,7 +280,7 @@ internal sealed partial class UpstreamReviewTests
 
         await Assert.That(review.RootElement.TryGetProperty("reverification", out var block))
             .IsTrue()
-            .Because($"{manual.Count.ToString(CultureInfo.InvariantCulture)} rows of kb/re-verification.md are manual and upstream-review.json has no 'reverification' to answer them in");
+            .Because($"{manual.Count.ToString(CultureInfo.InvariantCulture)} rows of internals/kb/re-verification.md are manual and upstream-review.json has no 'reverification' to answer them in");
 
         await Assert.That(string.Join(Environment.NewLine, ReverificationFaults(manual, reviewed, block))).IsEmpty();
     }
@@ -291,7 +291,7 @@ internal sealed partial class UpstreamReviewTests
     /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":MISSED},"carried_over":[]}""", "")]
-    [Arguments("""{"rows":{"1":RUN,"2":RUN},"carried_over":[]}""", "row 3: manual in kb/re-verification.md and not answered")]
+    [Arguments("""{"rows":{"1":RUN,"2":RUN},"carried_over":[]}""", "row 3: manual in internals/kb/re-verification.md and not answered")]
     [Arguments("""{"rows":{"1":RUN,"2":RUN,"3":MISSED,"4":RUN},"carried_over":[]}""", "row 4: answered, and not a manual row")]
     [Arguments("""{"rows":{"1":RUN,"1":RUN,"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: answered twice")]
     [Arguments("""{"rows":{"1":{"outcome":"fine","at":{"a":"2"},"says":"SAYS"},"2":RUN,"3":MISSED},"carried_over":[]}""", "row 1: 'fine' is not an outcome")]
@@ -345,9 +345,9 @@ internal sealed partial class UpstreamReviewTests
         var numbers = rows.Select(row => row.Name).ToList();
 
         faults.AddRange(manual.Except(numbers, StringComparer.Ordinal)
-            .Select(number => $"row {number}: manual in kb/re-verification.md and not answered -- run it or say why it was not reached"));
+            .Select(number => $"row {number}: manual in internals/kb/re-verification.md and not answered -- run it or say why it was not reached"));
         faults.AddRange(numbers.Except(manual, StringComparer.Ordinal)
-            .Select(number => $"row {number}: answered, and not a manual row of kb/re-verification.md"));
+            .Select(number => $"row {number}: answered, and not a manual row of internals/kb/re-verification.md"));
         faults.AddRange(numbers.CountBy(number => number, StringComparer.Ordinal)
             .Where(counted => counted.Value > 1)
             .Select(counted => $"row {counted.Key}: answered twice"));

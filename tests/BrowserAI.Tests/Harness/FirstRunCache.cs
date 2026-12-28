@@ -63,7 +63,7 @@ internal sealed record FirstRunPlan(FirstRunSource Source, FirstRunCacheEntry? E
 /// <b>The problem it solves is bandwidth, not time.</b>
 /// <see cref="FirstRunProvisioningTests"/> provisions a browser from an empty
 /// root on every run, which is 207.3 MB down at chromium 1244
-/// ([kb](../../../kb/playwright/provisioning-and-timings.md#first-run-provisioning)) --
+/// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#first-run-provisioning)) --
 /// <i>corrected 2026-09-17, previously "203.8 MB down" with no revision beside
 /// it, which is how a figure goes stale in a comment nobody re-reads</i>.
 /// That was one run a day; it is about to be dozens, and pointing that at a

@@ -119,7 +119,7 @@ internal sealed class ScheduledTasks : ILogonTasks
     /// </summary>
     /// <remarks>
     /// <b>A hang detector, not a promptness claim.</b> What each call took is measured in
-    /// [kb](../../../kb/windows/processes.md#the-task-scheduler-from-a-nativeaot-process-through-com----measured-2026-09-24),
+    /// [kb](../../../internals/kb/windows/processes.md#the-task-scheduler-from-a-nativeaot-process-through-com----measured-2026-09-24),
     /// and the bound is more than 200 times the slowest of them; it sits inside the 15 s
     /// Velopack gives the update hook, which also registers with every client.
     /// <i>Corrected 2026-10-10 (previously "Registering took 19.8 to 21.9 ms, a run 1.0
@@ -270,7 +270,7 @@ internal sealed class ScheduledTasks : ILogonTasks
     /// <b>Measured in step 0, 2026-10-08</b>: a missing task is
     /// <c>0x80070002</c> from <c>GetTask</c>, and a disabled one read state 1,
     /// <c>TASK_STATE_DISABLED</c>, and <c>Enabled</c> false
-    /// ([kb](../../../kb/windows/processes.md#what-the-task-scheduler-does-with-a-second-run-a-missing-or-disabled-task-end-and-a-child-left-behind----measured-2026-10-08)).
+    /// ([kb](../../../internals/kb/windows/processes.md#what-the-task-scheduler-does-with-a-second-run-a-missing-or-disabled-task-end-and-a-child-left-behind----measured-2026-10-08)).
     /// Both are read here, so a task that says either one is disabled.
     /// </para>
     /// </remarks>

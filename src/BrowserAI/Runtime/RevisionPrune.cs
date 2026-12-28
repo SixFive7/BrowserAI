@@ -30,7 +30,7 @@ internal sealed record PruneReport(IReadOnlyList<string> Removed, long Reclaimed
 /// <para>
 /// <b>This exists because of one environment variable.</b> The child is launched
 /// with <c>PLAYWRIGHT_SKIP_BROWSER_GC=1</c>
-/// ([kb](../../../kb/playwright/provisioning-and-timings.md#first-run-provisioning)),
+/// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#first-run-provisioning)),
 /// because upstream's stale-browser sweep
 /// deletes any registry directory not referenced from <c>.links</c> and the blast
 /// radius of that is <i>our own Chromium</i>. Turning it off is right and it hands
@@ -133,7 +133,7 @@ internal sealed record PruneReport(IReadOnlyList<string> Removed, long Reclaimed
 /// second-best thing is available and is done: when a delete leaves survivors,
 /// the census is re-asked and the report says whether those survivors are a stuck
 /// file or a live browser whose tree has just been gutted. See
-/// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+/// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
 /// finding 3, and the hazard row it opened.
 /// </para>
 /// </remarks>

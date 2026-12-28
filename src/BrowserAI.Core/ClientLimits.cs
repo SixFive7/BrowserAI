@@ -16,7 +16,7 @@ namespace BrowserAI;
 /// differ? Add them to our numbers list we discussed earlier."</i>
 /// None of these numbers is BrowserAI's. Each was read or measured in the client, and
 /// the client may change it in any release, so each has a row in
-/// <see href="../../kb/numbers.md">the numbers index</see> that says where it came from
+/// <see href="../../internals/kb/numbers.md">the numbers index</see> that says where it came from
 /// and how to establish it again. <c>NumbersIndexTests</c> holds the rows and the
 /// members against each other in both directions.
 /// </para>

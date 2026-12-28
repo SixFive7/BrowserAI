@@ -23,7 +23,7 @@ namespace BrowserAI.Tests;
 /// <b>The preflight prevents a hang and not a wrong answer, so the test
 /// asserts on the clock.</b> Playwright's <c>isProfileLocked</c> checks only
 /// Chromium's <c>lockfile</c> and never Firefox's <c>parent.lock</c>
-/// ([kb](../../kb/chromium/profiles.md#the-dialog-hazard----worse-than-a-dialog-appears)),
+/// ([kb](../../internals/kb/chromium/profiles.md#the-dialog-hazard----worse-than-a-dialog-appears)),
 /// so a collision is answered by Firefox itself -- with a native modal on the
 /// Windows desktop, against a three-minute launch timeout, on a machine with
 /// nobody at the keyboard. A refusal that took three minutes would satisfy every
@@ -469,7 +469,7 @@ internal sealed class FirefoxTests
         // ⚠️ The cost of the alternative, stated and not hidden: with no
         // payload or no provisioned Firefox this arm proves nothing, and the
         // guarantee would rest on the recorded measurement in
-        // kb/chromium/resurrection.md alone. So it reports as SKIPPED and
+        // internals/kb/chromium/resurrection.md alone. So it reports as SKIPPED and
         // not as a pass, and a release run refuses outright.
         await SuiteEnvironment.RequireProvisionedFirefoxAsync();
 
@@ -644,7 +644,7 @@ internal sealed class FirefoxTests
 
         // ⚠️ What the lock file does when its holder dies, re-measured here
         // and not carried over, because the whole preflight rests on it.
-        // [kb](../../kb/windows/detection.md) records that Firefox never deletes
+        // [kb](../../internals/kb/windows/detection.md) records that Firefox never deletes
         // parent.lock -- unlike Chromium's lockfile, which the kernel removes on
         // FILE_FLAG_DELETE_ON_CLOSE -- so its existence proves nothing and only a
         // sharing violation does. That is what this asserts: the file is still
@@ -854,7 +854,7 @@ internal sealed class FirefoxTests
 
     /// <summary>
     /// The run's own numbers, written where a person re-establishing
-    /// [rows 1 and 9](../../kb/re-verification.md) can read them.
+    /// [rows 1 and 9](../../internals/kb/re-verification.md) can read them.
     /// </summary>
     private static async Task RecordAsync(string label, JsonObject summary)
     {

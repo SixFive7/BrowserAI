@@ -29,7 +29,7 @@ namespace BrowserAI.Interop;
 /// the per-process open, and the ~150 processes this token cannot open are
 /// protected and SYSTEM-owned ones -- nothing BrowserAI launched can be in that
 /// set, because it runs as the user and non-elevated
-/// ([kb](../../../kb/windows/detection.md#process-image-path----the-fully-documented-detection-path)).
+/// ([kb](../../../internals/kb/windows/detection.md#process-image-path----the-fully-documented-detection-path)).
 /// </para>
 /// <para>
 /// <b>Terminating is <see cref="StrayCandidate"/>'s, and only after a second
@@ -140,7 +140,7 @@ internal static partial class BrowserProcesses
     /// names the same process when the sweep gets round to acting on it. Measured
     /// 2026-08-18 against a control that repeated a pid after 2,010 spawns with
     /// no handle held, and did not repeat once in 6,030 with one
-    /// (<see href="../../../kb/windows/processes.md">kb</see>). The
+    /// (<see href="../../../internals/kb/windows/processes.md">kb</see>). The
     /// creation time is re-verified regardless, immediately before terminating,
     /// because belt-and-braces is the only acceptable posture for a call that
     /// cannot be undone.
@@ -718,7 +718,7 @@ internal sealed record PathSpelling(string Composed, string? Reported, string? W
 /// <see cref="BrowserProcesses.ScanFor"/> returned <c>candidates=0</c> for good
 /// and <see cref="BrowserProcesses.RunningFrom"/> returned an empty live set for
 /// good. Casing was handled; link resolution was not. Found by
-/// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+/// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
 /// finding 4, and fixed 2026-08-24.
 /// </para>
 /// <para>

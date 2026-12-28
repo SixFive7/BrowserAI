@@ -6,15 +6,15 @@
 Everything notable that has happened to BrowserAI. The format is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions are
 [semantic](https://semver.org/spec/v2.0.0.html) -- three parts, because that is
-[the shape `vpk` accepts](kb/packaging/velopack.md#nativeaot-hooks-and-vpk-output).
+[the shape `vpk` accepts](internals/kb/packaging/velopack.md#nativeaot-hooks-and-vpk-output).
 
 **A version here is a git tag, and nothing else.** The build derives its version
-from the nearest `v*` tag ([`STACK.md`](STACK.md)); no number is typed
+from the nearest `v*` tag ([`STACK.md`](internals/STACK.md)); no number is typed
 in a project file, in this file, or anywhere else. A section heading carries the
 bare version and the tag carries the `v`.
 
 **Entries are written as the work lands, never reconstructed at release time.**
-[The release checklist](RELEASING.md) refuses a release whose
+[The release checklist](internals/RELEASING.md) refuses a release whose
 `[Unreleased]` section is empty, and `build/Get-ReleaseNotes.ps1` is what
 enforces it -- a checklist satisfied by fifteen minutes of `git log` archaeology
 has been satisfied in form only.
@@ -558,10 +558,10 @@ not have is refused.
   your own machine that keeps its port while BrowserAI runs and, when the port is free, after a
   restart. The key that admits your browser is made for each run and handed to nobody else: after
   the first visit your browser keeps it in a cookie, and the address bar shows the address without
-  it. [`DECISIONS.md`](DECISIONS.md#the-management-interface-is-a-tab-in-the-system-browser) has
-  [the decision and its redesign](DECISIONS.md#the-dashboard-decided-2026-10-11), and the
+  it. [`DECISIONS.md`](internals/DECISIONS.md#the-management-interface-is-a-tab-in-the-system-browser) has
+  [the decision and its redesign](internals/DECISIONS.md#the-dashboard-decided-2026-10-11), and the
   decisions on
-  [the map and What is new](DECISIONS.md#the-maps-lines-the-session-page-and-what-is-new-decided-2026-10-11-and-2026-10-12).
+  [the map and What is new](internals/DECISIONS.md#the-maps-lines-the-session-page-and-what-is-new-decided-2026-10-11-and-2026-10-12).
 
 - ✨ **The dashboard's folder buttons open the folder in front of your browser.**
   Each is a link your browser hands to BrowserAI, which opens the folder, or Windows' folder
@@ -570,7 +570,7 @@ not have is refused.
   open at once from then on. A link opens only a folder the dashboard shows, and only with the key
   of the dashboard open now. While BrowserAI is not running, a click opens nothing, and the page
   says to start BrowserAI from the Start Menu.
-  [`DECISIONS.md`](DECISIONS.md#the-folder-links-decided-2026-10-11) has the decision.
+  [`DECISIONS.md`](internals/DECISIONS.md#the-folder-links-decided-2026-10-11) has the decision.
 
 - ✨ **The dashboard's home shows the CPU and memory BrowserAI's own processes use, as they change.**
   Every two seconds while the home or the conversations page is open, BrowserAI reads its
@@ -579,7 +579,7 @@ not have is refused.
   holds, each with a two-minute chart, beside an estimate of the memory its processes share with
   other programs. The conversations page gives each session's CPU and own memory. Nothing is read
   while neither page is open.
-  [`DECISIONS.md`](DECISIONS.md#the-home-its-cpu-and-memory-and-the-after-update-notice-decided-2026-10-11)
+  [`DECISIONS.md`](internals/DECISIONS.md#the-home-its-cpu-and-memory-and-the-after-update-notice-decided-2026-10-11)
   has the decision.
 
 - ✨ **After an update, the dashboard's home says so until you have seen what is new.**
@@ -669,7 +669,7 @@ not have is refused.
   or its first message, and the tabs of one VS Code window are listed together. The names are read
   from the clients' own files when a page or a toast is drawn, and nothing writes a title, a
   prompt or a session id to a log.
-  [`DECISIONS.md`](DECISIONS.md#telling-the-clients-conversations-apart-decided-2026-10-10)
+  [`DECISIONS.md`](internals/DECISIONS.md#telling-the-clients-conversations-apart-decided-2026-10-10)
   has the decision.
 
 - 📝 **The README says what to do when an update leaves no BrowserAI.**
@@ -681,7 +681,7 @@ not have is refused.
 - 📝 **Why BrowserAI does not expose Playwright's own dashboard is written down.**
   Opening that dashboard connects to every browser it lists and runs script in its pages before
   anybody clicks. The risks that decided it are in
-  [`DECISIONS.md`](DECISIONS.md#processes-browsers-and-session-modes).
+  [`DECISIONS.md`](internals/DECISIONS.md#processes-browsers-and-session-modes).
 
 ### Changed
 
@@ -690,7 +690,7 @@ not have is refused.
   update registers the new command with Claude Code and Codex for all your projects, but a
   project's `.mcp.json` that names `BrowserAI.Server.exe` stops working and has to be set up
   again from the dashboard. A client session that kept the old command across the update stops
-  working as well. [`HAZARDS.md`](HAZARDS.md#hazard-index) has the rest.
+  working as well. [`HAZARDS.md`](internals/HAZARDS.md#hazard-index) has the rest.
 
 - 💥 **One BrowserAI runs in the background from sign-in, and each client hands its calls to it.**
   The Task Scheduler starts it when you sign in. It holds every session and runs the dashboard and
@@ -700,7 +700,7 @@ not have is refused.
   the client needs to reconnect, which in a Claude Code terminal is `/mcp`. If the background
   crashed, every call says when and which log to read until it is started again, and if it refuses
   its data root, every call says what is wrong and how to fix it.
-  [`ARCHITECTURE.md`](ARCHITECTURE.md#the-background-and-its-relays-s-a) says how it fits together.
+  [`ARCHITECTURE.md`](internals/ARCHITECTURE.md#the-background-and-its-relays-s-a) says how it fits together.
 
 - 💥 **BrowserAI works only when it is installed in `%LocalAppData%\BrowserAI.app`.**
   A copy installed into another folder with `--installto` sets nothing up and says so at every
@@ -771,7 +771,7 @@ not have is refused.
 - 🔧 **A hidden Chromium sends the user agent a visible one sends.**
   It sent `HeadlessChrome` where a window sends `Chrome`. With its user agent set on the command
   line, Chromium answers the high-entropy client hints with empty values, as
-  [`HAZARDS.md`](HAZARDS.md#hazard-index) records.
+  [`HAZARDS.md`](internals/HAZARDS.md#hazard-index) records.
 
 - 🔧 **The browser no longer offers to save a password, because nobody can answer the offer.**
   Chromium's offer is a window over the page that the snapshot an agent reads does not show, so
@@ -912,7 +912,7 @@ and the note says that now.
   `webmcp_*` name arriving straight from a client still has no row and is still refused;
   this tool is not a new door, it is the only door. The maintainer's framing, the
   alternative not taken and why are in
-  [`DECISIONS.md`](DECISIONS.md#a-web-pages-own-tools-are-reached-through-one-tool-of-ours).
+  [`DECISIONS.md`](internals/DECISIONS.md#a-web-pages-own-tools-are-reached-through-one-tool-of-ours).
 
   **Resolution is by wire name and `annotations.title` is the cross-check, which is the
   opposite way round from how it reads.** Upstream builds the entry with
@@ -957,7 +957,7 @@ and the note says that now.
   refuses a site that skips the seam, and was planted red against all three.
 
   **The guard is asserted, never measured against the flow**, and its
-  [hazard row](HAZARDS.md#hazard-index) is `open` saying so: proving it works means running
+  [hazard row](internals/HAZARDS.md#hazard-index) is `open` saying so: proving it works means running
   the sign-in flow to watch it suppressed, which is the event being guarded against. There
   is no non-interactive signal to set instead -- `claude mcp add` has no such flag, the one
   onboarding-named variable in the bundle turns onboarding **on**, and the published
@@ -1188,14 +1188,14 @@ and the note says that now.
   behind it now, and the block is the only catalogue there is: with the key `false` there is
   no block, no tab-header count and no dynamic tools, so a caller would have the tool and no
   way to know what to name. What it costs is unchanged and is still
-  [a hazard row](HAZARDS.md#hazard-index) -- the page's own words still reach the model,
+  [a hazard row](internals/HAZARDS.md#hazard-index) -- the page's own words still reach the model,
   exactly as before.
 
 - 📝 **Dash style for the whole repository is recorded as an open question and not settled.**
   A wording reader found 26 detail lines in this section carrying an em or en dash beside
   three entries written today that use a double hyphen, so the changelog is split between
   two styles by accident, not by anybody's decision.
-  [`DECISIONS.md`](DECISIONS.md#still-open) now carries it as an open design question with
+  [`DECISIONS.md`](internals/DECISIONS.md#still-open) now carries it as an open design question with
   the direction the maintainer chose: decide it later, as its own item, applied to new
   entries and unsealed documents only.
 
@@ -1214,7 +1214,7 @@ and the note says that now.
   convention into a red build.
 
 - 📝 **Three decisions about page-provided tools, with the directions not taken beside them.**
-  [`DECISIONS.md`](DECISIONS.md#a-web-pages-own-tools-are-reached-through-one-tool-of-ours)
+  [`DECISIONS.md`](internals/DECISIONS.md#a-web-pages-own-tools-are-reached-through-one-tool-of-ours)
   carries the maintainer's framing verbatim, why a fourth verdict class is not a thing that
   can exist, and **direction A recorded as the follow-on not taken** -- a marker rule at
   the door, strictly more capable, costing *every advertised name has a row* the word
@@ -1226,14 +1226,14 @@ and the note says that now.
   page tools into the advertised list, forward the notifications. `VerticalSliceTests`'
   literal `{"tools":{}}` assertion is the mechanism that keeps the first half true.
 
-  [`HAZARDS.md`](HAZARDS.md#hazard-index) gains two rows and amends one. The untrusted-text
+  [`HAZARDS.md`](internals/HAZARDS.md#hazard-index) gains two rows and amends one. The untrusted-text
   row is amended **by addition**: the block is now the discovery channel, and it reaches the
   model exactly as it did before. The new rows are late binding -- the same wire name is
   a different page's code after a navigation, mitigated by `page` and by re-resolving every
   call, closed by neither -- and the unbounded upstream call, mitigated by our timeout,
   with the measured fact that the abandoned evaluate stays on the tab until something
   navigates it. Two `[FLOATS]` facts gain
-  [re-verification rows](kb/re-verification.md): the name rule and the no-block measurement.
+  [re-verification rows](internals/kb/re-verification.md): the name rule and the no-block measurement.
 
 - 🔧 **A session's deletion, what a destroy takes, its upload root and its move are all said now.**
   Four things were already true of the product and said in no string a model reads.
@@ -1945,7 +1945,7 @@ Read [`README.md`](README.md) first.
   to fail), then green with the same plant in place.
 
 - 📝 **The `--treenode-filter` trap, in
-  [`kb/toolchain.md`](kb/toolchain.md).** The
+  [`kb/toolchain.md`](internals/kb/toolchain.md).** The
   alternation character is an OR **inside one path segment** and never between
   path patterns: six class patterns joined with it select the **whole assembly**
   in one arrangement and the **first class only** in another, both reporting a
@@ -2049,7 +2049,7 @@ Read [`README.md`](README.md) first.
   not a record of anything until a release stamps it. A typo fix in a review
   stays legitimate: it means changing the seal in the same commit, which is a
   line in the diff, not a silent rewrite. [Release checklist item
-  10](RELEASING.md#10-the-changelogs-unreleased-section-is-not-empty) now
+  10](internals/RELEASING.md#10-the-changelogs-unreleased-section-is-not-empty) now
   registers the section a release stamps.
 
 - ✨ **Six per-run arguments, and four opinions that stopped being arguments.** `viewport`,
@@ -2099,7 +2099,7 @@ Read [`README.md`](README.md) first.
   every Firefox session **unusable**, not degraded. Measured 2026-08-20
   against the provisioned `firefox-1539` -- by writing it for both families and
   watching a real front-door navigation go red -- [recorded in
-  kb](kb/playwright/configuration.md#silent-config-failures) with a
+  kb](internals/kb/playwright/configuration.md#silent-config-failures) with a
   re-verification row. It is family-scoped exactly as `channel` is.
 
   **`codegen: "none"` and `snapshot.boxes: true` are hard-coded with no
@@ -2166,7 +2166,7 @@ Read [`README.md`](README.md) first.
   cost is a whole-record durable write -- `WriteThrough`, flush, atomic rename,
   re-open -- on **every forwarded browser call**, where an append to a sibling
   would have been `O(entry)`. [QUESTIONS.md
-  §14](QUESTIONS.md#14-the-one-time-ordered-log-lives-inside-browseraijson----decided-by-the-maintainer-over-my-recommendation)
+  §14](internals/QUESTIONS.md#14-the-one-time-ordered-log-lives-inside-browseraijson----decided-by-the-maintainer-over-my-recommendation)
   records both sides and what reversing it would cost.
 
   ⚠️ **A call whose entry cannot be written is refused, and never reaches the
@@ -2258,7 +2258,7 @@ Read [`README.md`](README.md) first.
   hand-written expectation that fails whichever side moves. The decision went
   against a recommendation to weigh the three new capabilities separately;
   [QUESTIONS.md
-  §13](QUESTIONS.md#13-the-ten-newly-granted-tools----decided-by-the-maintainer-over-my-recommendation)
+  §13](internals/QUESTIONS.md#13-the-ten-newly-granted-tools----decided-by-the-maintainer-over-my-recommendation)
   records what that recommendation was and why it was wrong about the framing.
 
   ⚠️ **`browser_run_code_unsafe` is not among them and never was.** It is
@@ -2292,7 +2292,7 @@ Read [`README.md`](README.md) first.
   `CreateFile`/`CloseHandle` per entry** -- measured at 0.035 ms free and 0.049
   ms held, against 0.6-2.3 ms for the `SizeOnDisk` walk the same loop already
   performs per entry
-  ([kb](kb/windows/detection.md#the-pre-gate-probe-as-a-liveness-report----measured-2026-08-20))
+  ([kb](internals/kb/windows/detection.md#the-pre-gate-probe-as-a-liveness-report----measured-2026-08-20))
   -- and the loop is over the session *index*, which the `directory` argument
   filters, not walks, so a drive-root listing adds one open per known
   session and never one per file on the volume.
@@ -2426,7 +2426,7 @@ Read [`README.md`](README.md) first.
   Playwright drives it over the juggler pipe -- so the Firefox arm proves
   liveness by content-process tree where Chromium's uses DevTools, which is a
   weaker signal and is written down as one
-  ([kb](kb/windows/processes.md#the-same-measurement-for-firefox-and-for-what-both-families-share----2026-08-19),
+  ([kb](internals/kb/windows/processes.md#the-same-measurement-for-firefox-and-for-what-both-families-share----2026-08-19),
   re-verification row 103).
 
 - 📝 **The CsWin32 metadata licence terms are in the repository, quoted verbatim.** The
@@ -2435,7 +2435,7 @@ Read [`README.md`](README.md) first.
   obligation for shipped generated code is not assessed and must not be asserted
   either way"* -- with nobody having read the terms. They are now in
   [QUESTIONS.md
-  §12](QUESTIONS.md#12-the-cswin32-metadata-licence----moot-2026-08-20-and-the-entry-stays):
+  §12](internals/QUESTIONS.md#12-the-cswin32-metadata-licence----moot-2026-08-20-and-the-entry-stays):
   the four packages and their resolved versions, how each declares its licence,
   the operative clauses quoted with URLs and the date fetched, what the text
   does and does not say about generated code, and five ordered questions for a
@@ -2456,7 +2456,7 @@ Read [`README.md`](README.md) first.
   product's own surface**. `shared` deletes both trees and runs one
   `install-browser ffmpeg`, measured 2026-08-19 to rebuild whichever of the two
   is missing because each carries its own marker
-  ([kb](kb/playwright/provisioning-and-timings.md#one-install-browser-ffmpeg-rebuilds-both-shared-components----2026-08-19),
+  ([kb](internals/kb/playwright/provisioning-and-timings.md#one-install-browser-ffmpeg-rebuilds-both-shared-components----2026-08-19),
   re-verification row 100). The completeness check stays **per component**: a
   run that exits 0 having left one unmarked is reported here and not met
   later as `spawn EFTYPE`.
@@ -2496,7 +2496,7 @@ Read [`README.md`](README.md) first.
   125,706,704 + `ffmpeg-win64.zip` 1,411,741 + `winldd-win64.zip` 128,684) and
   356,674,059 B across 71 files, from two clean provisioning runs into an empty
   root that were byte-identical, in 7.30 s and 6.60 s
-  ([kb](kb/playwright/provisioning-and-timings.md#firefox-measured-the-same-way----2026-08-19)).
+  ([kb](internals/kb/playwright/provisioning-and-timings.md#firefox-measured-the-same-way----2026-08-19)).
   The refusal a caller reads while a browser is still downloading quotes this
   figure; before today it would have quoted Chromium's 203.8 MB for a Firefox
   install, which is a measured-looking number measured of something else.
@@ -2512,7 +2512,7 @@ Read [`README.md`](README.md) first.
   against real children of the resolved payload: 42 tools at BrowserAI's base
   capability set and 59 with `storage`, identical names, identical order,
   byte-identical schemas under `chromium` and `firefox`
-  ([kb](kb/playwright/tools-and-artifacts.md#does-the-surface-differ-by-browser-family----measured-2026-08-19)).
+  ([kb](internals/kb/playwright/tools-and-artifacts.md#does-the-surface-differ-by-browser-family----measured-2026-08-19)).
   It matters because BrowserAI builds its one static tool list from a single
   Chromium-configured surface child and the MCP spec forbids the set varying per
   connection -- so every tool-surface number in this repository is now a measured
@@ -2654,7 +2654,7 @@ Read [`README.md`](README.md) first.
   not start writes to a log file and not to stderr, and puts that log and the
   machine's process, handle and commit figures into the failure.
 
-- ✅ **CI's four skipped tests are settled and not rediscovered.** [`TESTING.md`](TESTING.md#continuous-integration)
+- ✅ **CI's four skipped tests are settled and not rediscovered.** [`TESTING.md`](internals/TESTING.md#continuous-integration)
   records why a green CI run reports skips, which four they are, that the
   no-skip rule is about `[Skip]` in the tree and is enforced by
   `HouseRuleTests`, and that zero skipped is a release requirement met by
@@ -2828,7 +2828,7 @@ Read [`README.md`](README.md) first.
   cannot fail against the file it replaced is not evidence -- so the controls take
   the real bytes and break one property each. The arm was also watched red
   against the real file with its entry count doctored from four to three.
-  [`RELEASING.md`](RELEASING.md) item 7 now names candidate 3 and the two files
+  [`RELEASING.md`](internals/RELEASING.md) item 7 now names candidate 3 and the two files
   that must agree, and says plainly that **nothing holds the drawing in the
   `.ico` to be the drawing in the SVG** -- that is a render comparison on every
   build to answer a question a person answers by looking.
@@ -2839,7 +2839,7 @@ Read [`README.md`](README.md) first.
   published `v1.0.0` body: *"the intro text of the release post is very much
   reading like AI."*
   `ChangelogTests.NothingThatReachesAReleaseBodyCarriesACharacterAPersonWouldNotType`
-  is the **character half**, and [`RELEASING.md`](RELEASING.md) says plainly
+  is the **character half**, and [`RELEASING.md`](internals/RELEASING.md) says plainly
   that the wording half needs a reader and always will. Eight code points are
   refused: the em dash `U+2014`, the en dash `U+2013`, the four curly quotes,
   the ellipsis `U+2026` and the non-breaking space `U+00A0`. It is a **deny
@@ -2857,7 +2857,7 @@ Read [`README.md`](README.md) first.
 - 📝 **Setup asks before installing over an existing install, and says
   `Repair` on a re-ship.** Measured 2026-09-16
   against the published `v1.0.0` installer and filed in
-  [`kb/packaging/velopack.md`](kb/packaging/velopack.md) with re-verification row
+  [`kb/packaging/velopack.md`](internals/kb/packaging/velopack.md) with re-verification row
   130. The trigger is `!is_dir_empty(&root_path)` -- **the directory, not the
   version** -- so every existing user meets a `#32770` titled *"BrowserAI is
   already installed"* that waits indefinitely; only the affirmative button's
@@ -2980,7 +2980,7 @@ Read [`README.md`](README.md) first.
   the script says which shape it produced. The limit itself is a number this
   project carries and nobody here has established -- GitHub's own documentation
   for *Create a release* states no maximum -- which
-  [kb](kb/toolchain.md#gh-for-a-release-body-the-size-limit-is-carried-not-measured-and-the-rendering-is-checkable----2026-09-15)
+  [kb](internals/kb/toolchain.md#gh-for-a-release-body-the-size-limit-is-carried-not-measured-and-the-rendering-is-checkable----2026-09-15)
   says in as many words, with a re-verification row naming the experiment that
   was deliberately not run. The rendering is checked against GitHub's own
   renderer before publishing -- `gh api -X POST markdown -f mode=gfm` -- which
@@ -3029,7 +3029,7 @@ Read [`README.md`](README.md) first.
   body that really was served: the August manifest, pack id `BrowserAI` at
   1.0.0, recovered verbatim from the archived release evidence -- it parses,
   carries `Assets` and meets the version floor, and fails on the id alone.
-  [`RELEASING.md`](RELEASING.md#the-release-gate) now says the post-publish
+  [`RELEASING.md`](internals/RELEASING.md#the-release-gate) now says the post-publish
   check is to poll the body until it names the version just published, and that
   no other post-publish check counts until it does.
 
@@ -3173,7 +3173,7 @@ Read [`README.md`](README.md) first.
   placeholder.** Ten candidates were drawn on 2026-09-15 and candidate 1 is in
   the tree so that the packaging is complete and exercised; the chosen one
   replaces **that one file** and nothing else changes.
-  [`RELEASING.md`](RELEASING.md) carries a pre-cut check that says so.
+  [`RELEASING.md`](internals/RELEASING.md) carries a pre-cut check that says so.
 
 - ✅ **`ChangelogTests` was red on every release commit, and the check was what was wrong.** `ChangelogTests.TheChangelogHasAnUnreleasedSectionWithEntriesInIt`
   was red on every release commit, by construction, and it was the check,
@@ -3198,7 +3198,7 @@ Read [`README.md`](README.md) first.
   synthetic controls run unconditionally instead of inside the branch they
   describe, which would have made them unfailable on every day but one.
 
-- 📝 **[`RELEASING.md`](RELEASING.md#the-release-gate) states the order of the last six steps.** Running them in the
+- 📝 **[`RELEASING.md`](internals/RELEASING.md#the-release-gate) states the order of the last six steps.** Running them in the
   checklist's numeric order is not the same as running them in an order that can
   be green. Corrected by addition after a release attempt in which items 9 and
   10 preceded item 8 and **both of the resulting reds were artifacts of that
@@ -3220,7 +3220,7 @@ Read [`README.md`](README.md) first.
 
 - 📝 **Three documents said this product had never been distributed, and it had been.** It was publicly downloadable for a month. `CLAUDE.md`,
   [`README.md`](README.md#status) and [`RELEASING.md` item
-  13](RELEASING.md#13-third-party-notices-ship) each carried a dated 2026-08-24
+  13](internals/RELEASING.md#13-third-party-notices-ship) each carried a dated 2026-08-24
   correction reading *"nothing has been distributed"* / *"that handoff has not
   happened yet"*. A **non-draft** GitHub release has stood at `v1.0.0` since
   2026-08-17T01:54Z carrying `BrowserAI-win-Setup.exe`,
@@ -3601,7 +3601,7 @@ Read [`README.md`](README.md) first.
   code is the one thing that did not come out: the wild figure was `1` and the
   rig produced `0x80000003` and Chromium's own out-of-memory code `0xE0000008`,
   never a `1`, which is said as an unexplained gap and not smoothed over.
-  The measurement is in [kb](kb/windows/processes.md) with a re-establishment
+  The measurement is in [kb](internals/kb/windows/processes.md) with a re-establishment
   procedure that stands without the scratch rig, the failure mode is a hazard
   row, and the entry stays open on a narrower question than it was opened for --
   **not what kills the browser, but why the wild exit code was 1.** Nothing in
@@ -3746,7 +3746,7 @@ Read [`README.md`](README.md) first.
   each one only to print the few under a prefix, and `init` and `resume` no
   longer do it either.
   [Adversarial review
-  F9](docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md). The subtree
+  F9](internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md). The subtree
   filter ran on the wrong side of the parse: `SessionIndex.Follow` opened each
   entry's `browserai.json` and parsed it strictly -- up to 250 log entries and
   all their arguments -- and `IsUnder` was applied to what came back. Each of
@@ -3855,7 +3855,7 @@ Read [`README.md`](README.md) first.
   `C:/...`, `c:\...` alike -- hands it `C:\...`, because MSYS resolves the real path
   and the mount manager answers upper. So `cd` cannot be the lever. Both
   invocations in
-  [Testing](TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)
+  [Testing](internals/TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)
   now hand `dotnet test` an **absolute, explicitly-spelled** path to the
   solution, which carries the spelling through `MSBuildProjectDirectory` and
   `TargetPath` into the test host's own `AppContext.BaseDirectory` whatever the
@@ -3907,7 +3907,7 @@ Read [`README.md`](README.md) first.
 
 - 🔒 **BrowserAI refuses to serve out of an app root that is not inside the current
   user's Windows profile.** The
-  maintainer's decision of 2026-08-20, answering [`QUESTIONS.md`](QUESTIONS.md)
+  maintainer's decision of 2026-08-20, answering [`QUESTIONS.md`](internals/QUESTIONS.md)
   §12 with *"L1 a"* -- direction (a), refuse at startup. `%LocalAppData%` gives
   every user their own browsers directory, session index, log and `live\`
   markers; `BROWSERAI_ROOT` and the installer's install-to flag both defeat
@@ -4252,7 +4252,7 @@ Read [`README.md`](README.md) first.
   knows nothing about the recursive **delete** performed first, which takes no
   `__dirlock` and never could.
 
-- 📝 **Every row of the [hazard index](HAZARDS.md) is now adjudicated.** The count of the
+- 📝 **Every row of the [hazard index](internals/HAZARDS.md) is now adjudicated.** The count of the
   ones that are not is asserted on every build at zero. 55 rows read `open` with
   `-` for evidence -- rows nobody had decided either way, carried since before
   `v1.0.0`. Adjudicating is not closing: **29 gained a named mechanism and
@@ -4335,7 +4335,7 @@ Read [`README.md`](README.md) first.
   redirector and costs the same twenty-two seconds -- measured 2026-08-19 through
   a real redirector alias, which is the first time this repository has had that
   number for a drive letter, not for a UNC path
-  ([kb](kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
+  ([kb](internals/kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
   A check on the string shape looks closed and leaves the hole open.
 
   **The guard cannot pay the cost it prevents.** The network question is
@@ -4357,7 +4357,7 @@ Read [`README.md`](README.md) first.
   resolves neither `\?\`, junctions, `subst` nor mapped drives, so two spellings
   of one directory produced **two mutex names and one `lock.json`** -- the
   per-directory gate stopped serialising while every signal still read healthy,
-  which [the adversarial review](docs/reviews/2026-08-18-adversarial-locking.md)
+  which [the adversarial review](internals/reviews/2026-08-18-adversarial-locking.md)
   traced to two processes driving one browser profile in one interleaving and a
   destroyed session history in the other.
 
@@ -4367,7 +4367,7 @@ Read [`README.md`](README.md) first.
   session directory in existence a new identity on the day it ships. The refusal
   names the accepted form, so the next call is the same call with one argument
   replaced. Reasoning, and what it knowingly leaves open, in
-  [`DECISIONS.md`](DECISIONS.md#refusing-network-paths-and-aliased-spellings-at-the-door).
+  [`DECISIONS.md`](internals/DECISIONS.md#refusing-network-paths-and-aliased-spellings-at-the-door).
 
   ⚠️ **And 8.3 generation turned out to be per-volume, which CI found,
   not a document.** The developer machine shortens on its system volume and not
@@ -4377,7 +4377,7 @@ Read [`README.md`](README.md) first.
   with no short names is a volume on which the hazard does not exist, and the
   test asserts that instead, plus the backstop that would catch a short spelling
   if one ever arrived unexpanded. Which branch ran is printed, and the
-  [re-verification row](kb/re-verification.md) says plainly that a green CI run
+  [re-verification row](internals/kb/re-verification.md) says plainly that a green CI run
   does not re-verify the .NET behaviour.
 
   **Both tools now say so to the model, and one sentence had to be corrected
@@ -4421,7 +4421,7 @@ Read [`README.md`](README.md) first.
   control that makes the two refusals Chromium's, not the tree's. So the
   2026-08-18 retraction was right that Windows has no such general rule and
   **too broad in the other direction**. Nothing is relaxed; the position is now
-  evidence. ([kb](kb/windows/processes.md#the-win32-interop-surface),
+  evidence. ([kb](internals/kb/windows/processes.md#the-win32-interop-surface),
   re-verification row 103.) The mechanism is `[UNVERIFIED]` -- the two refusals
   carry different Win32 errors, so they are not the same cause -- and Firefox was
   not tested.
@@ -4538,7 +4538,7 @@ Read [`README.md`](README.md) first.
   `TakeOrReport`. With the gate skipped there instead, both contenders probe
   free, the loser's rename retry loop becomes the serialiser, and it takes the
   name off a live holder's still-open handle; [the adversarial
-  review](docs/reviews/2026-08-18-adversarial-locking.md) found that before it
+  review](internals/reviews/2026-08-18-adversarial-locking.md) found that before it
   was built, and
   `SessionLockTests.AProbeThatFindsTheDirectoryFreeStillProvesItAtTheGate` is
   what stops it being built later. **The cold race is deliberately not
@@ -4554,7 +4554,7 @@ Read [`README.md`](README.md) first.
   deleting an abandoned tree, downloading, extracting, and pruning superseded
   revisions -- and **only one of them is a download**. The entry below fixed the
   *sentence* on 2026-08-18 and left the word, recording it in
-  [`QUESTIONS.md`](QUESTIONS.md) §9 as the maintainer's call; the call is taken,
+  [`QUESTIONS.md`](internals/QUESTIONS.md) §9 as the maintainer's call; the call is taken,
   and §9 is answered. Nothing about the bucketing moved: every consumer still
   branches on *installed* / *not yet* / *failed*, and the mutex-loser still
   belongs in the middle -- which is why **no fourth word was added** for it,
@@ -4581,7 +4581,7 @@ Read [`README.md`](README.md) first.
   scrolled past four years of argument to find out how to install anything. What
   it is, what it does, how to install it, how to use it, the scope boundary and
   the licence stay; every settled decision with an argument attached moves to a
-  new [`DECISIONS.md`](DECISIONS.md), whose four date-titled tables are now
+  new [`DECISIONS.md`](internals/DECISIONS.md), whose four date-titled tables are now
   titled by topic. No reasoning was dropped in the move and every inbound link
   was repointed.
 
@@ -4634,9 +4634,9 @@ Read [`README.md`](README.md) first.
   checklist's own re-pack restores with the RID and leaves the tree clean before
   the release commit is written. The way that would end the oscillation outright,
   declaring the RID on `BrowserAI.Core` so every restore resolves the same set,
-  is written down in [`TESTING.md`](TESTING.md) and belongs to whoever owns the
+  is written down in [`TESTING.md`](internals/TESTING.md) and belongs to whoever owns the
   build.
-  [`RELEASING.md`](RELEASING.md) item 7 and [`TESTING.md`](TESTING.md) are
+  [`RELEASING.md`](internals/RELEASING.md) item 7 and [`TESTING.md`](internals/TESTING.md) are
   corrected by addition, each quoting in full what it said before.
 
 - 📝 **First-run provisioning is measured again at the new browser revisions.**
@@ -4757,9 +4757,9 @@ Read [`README.md`](README.md) first.
   client cannot recover it either**, which is the half the first run left open:
   its `browserai_resume` is refused in 15.3 ms by the ordinary in-use refusal
   naming the wedged pid. **No product change is taken**; four directions are in
-  [`QUESTIONS.md`](QUESTIONS.md) and the decision is the maintainer's. The
+  [`QUESTIONS.md`](internals/QUESTIONS.md) and the decision is the maintainer's. The
   transcript is persisted this time, at
-  [`docs/evidence/2026-09-17-resume-wedge`](docs/evidence/2026-09-17-resume-wedge/README.md),
+  [`docs/evidence/2026-09-17-resume-wedge`](internals/evidence/2026-09-17-resume-wedge/README.md),
   and the rig that produced it is `wedge-probe.js`, beside the probe it extends.
 
 - 📝 **The wild exit 1 has a name at last, and it is this product's own stray sweep.**
@@ -4826,7 +4826,7 @@ Read [`README.md`](README.md) first.
   `\"\"`"*). Rendered once through GitHub's own renderer: one `<table>`, six
   `<tbody>` rows, 24 `<td>` cells.
 - 📝 **Two records catch up: where the probe rigs live, and what upstream did with the first ask.**
-  [`docs/probes/`](docs/probes/README.md) keeps all fourteen rigs, decided by the
+  [`docs/probes/`](internals/probes/README.md) keeps all fourteen rigs, decided by the
   architect on 2026-09-17 after the scan that used to flag seven of them was
   narrowed to read the filter, not the API. The blind spot is **one file
   wide instead of seven rigs wide**, and `2026-09-14-firstrun/observe.ps1` is the
@@ -4847,16 +4847,16 @@ Read [`README.md`](README.md) first.
   measurement**, which is the point of writing it down this way. What it
   replaces is the only ground that was on offer anywhere: the four
   Firefox-against-Chromium cost ratios, which
-  [`kb/playwright/provisioning-and-timings.md`](kb/playwright/provisioning-and-timings.md)
+  [`kb/playwright/provisioning-and-timings.md`](internals/kb/playwright/provisioning-and-timings.md)
   described as *"the whole of the evidence behind Chromium being the default
   family"*. Re-measured on 2026-09-16 with a preserved rig
-  ([re-verification row 34](kb/re-verification.md)), **three of the four
+  ([re-verification row 34](internals/kb/re-verification.md)), **three of the four
   collapsed by between 1.7x and 7x and the fourth reversed sign** -- RAM 2x to
   1.19x, first navigate 10x to 4.62x, profile disk 20x to 2.76x, and idle CPU
   ~24x to **0.77x**, which says Firefox burns *less*. **Nothing about the
   default changes.** The claim that those ratios justified it is retired in the
   kb, in the re-verification row, in
-  [`DECISIONS.md`](DECISIONS.md), in `SessionManager.DefaultBrowser`'s own
+  [`DECISIONS.md`](internals/DECISIONS.md), in `SessionManager.DefaultBrowser`'s own
   remarks and in [`README.md`](README.md), each corrected by addition with the
   previous text quoted. No market-share figure is cited: one would be external
   and would float, and the decision does not need it.
@@ -4913,7 +4913,7 @@ Read [`README.md`](README.md) first.
   file-scoped gate that keeps `$_.Name -eq` over a **directory** listing out of it.
   **Measured on the corpus it was built for**, the predicate being *a file among
   the extensions the scan reads whose code text selects a process by its image
-  name*: over the rigs in [`docs/probes/`](docs/probes/README.md) the old scan
+  name*: over the rigs in [`docs/probes/`](internals/probes/README.md) the old scan
   flagged **15 of 36 files in 7 of 14 rigs** and the new one flags **1 of 36 in 1
   of 14**.
   ⚠️ **That one is real and the move to `build/probes/` is therefore not
@@ -4946,7 +4946,7 @@ Read [`README.md`](README.md) first.
   either side of the walk -- is still asserted for every row including an exited
   one, and `escapees`, `jobMembersTheWalkMissed` and the survivor check are
   untouched. **Q202**, decided 2026-09-17. Planted red three ways and watched, with
-  the error numbers *measured* and not quoted. [`HAZARDS.md`](HAZARDS.md)
+  the error numbers *measured* and not quoted. [`HAZARDS.md`](internals/HAZARDS.md)
   carries the row.
 
 
@@ -4966,8 +4966,8 @@ Read [`README.md`](README.md) first.
   other state, `7f30ec57...`, is no longer reachable. Solution build after the
   change: 0 warnings, 0 errors; the only cost is one directory level in the
   library's own build output, which nothing in this tree reads by path. **Q201**,
-  decided 2026-09-17. [`RELEASING.md`](RELEASING.md) item 5 and
-  [`TESTING.md`](TESTING.md) are corrected by addition -- both said the file would
+  decided 2026-09-17. [`RELEASING.md`](internals/RELEASING.md) item 5 and
+  [`TESTING.md`](internals/TESTING.md) are corrected by addition -- both said the file would
   show modified after a run, and neither is true now.
 
 - ⬆️ **TUnit moved 1.67.0 → 1.68.4 and Microsoft.Testing.Platform deliberately
@@ -4997,7 +4997,7 @@ Read [`README.md`](README.md) first.
   *parent* of the session directory it was given, so a session at
   `C:\repo\.browserai` put it at `C:\repo\browserai-sessions.json`, unignored,
   in somebody's repository root, against the promise in
-  [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) and the
+  [`README.md`](README.md), [`ARCHITECTURE.md`](internals/ARCHITECTURE.md) and the
   installer's own registration message that BrowserAI writes no per-repository
   files. **Nothing read it**: not the product, not a script, not a hook -- only a
   test helper that parsed it back to assert what the code had just written. Its
@@ -5014,7 +5014,7 @@ Read [`README.md`](README.md) first.
   without being edited. *The feature was extracted from artifact routing on
   2026-08-26, the day the rest of that machinery was deleted, and was never
   chartered; the rule it broke is written down now in
-  [`DECISIONS.md`](DECISIONS.md#shape-and-packaging) so its absence is a
+  [`DECISIONS.md`](internals/DECISIONS.md#shape-and-packaging) so its absence is a
   decision, not an omission.*
 
 - 🗑️ **`consoleLevel`, and the four-level choice behind it.** The console level
@@ -5043,7 +5043,7 @@ Read [`README.md`](README.md) first.
   never a boundary against the *caller*. The calling agent chooses the session
   directory, the profile and its cookie database are created inside it, and the
   agent runs as the same Windows user -- [measured
-  2026-08-18](kb/chromium/profiles.md#chromiums-cookie-store-and-what-it-takes-to-read-one----measured-2026-08-18)
+  2026-08-18](internals/kb/chromium/profiles.md#chromiums-cookie-store-and-what-it-takes-to-read-one----measured-2026-08-18)
   -- and could in any case reach whatever a missing capability withheld by
   resuming the same directory as a different mode. What it *cost* was real: a
   `headless` session that needed to read one cookie had to be destroyed and
@@ -5078,7 +5078,7 @@ Read [`README.md`](README.md) first.
   that we will add CI back in later. But that requires me adding infrastructure
   for self-hosted runners and I am considering leaving github before we do so."*
   `.github/` is gone entirely and not left as an empty husk. **The whole
-  gate is now [the release checklist](RELEASING.md#the-release-gate)**, which
+  gate is now [the release checklist](internals/RELEASING.md#the-release-gate)**, which
   gained a requirement in item 8: the suite is run from **PowerShell and from
   Git Bash**, and both totals recorded, because the drive letter's case is
   inherited from the shell and a single-shell run bakes in whichever spelling
@@ -5142,7 +5142,7 @@ Read [`README.md`](README.md) first.
   record the deletion and what it costs, and the upstream-refresh procedure ends
   in **run `git check-ignore -v` by hand** where it used to end in *run the
   suite*. Reasoning and reversal in [QUESTIONS.md judgement call
-  E](QUESTIONS.md#e-nosourcefileisinvisibletogit-was-deleted-and-this-is-not-the-entry-you-think-it-is).
+  E](internals/QUESTIONS.md#e-nosourcefileisinvisibletogit-was-deleted-and-this-is-not-the-entry-you-think-it-is).
 
 - 🗑️ **`browser_annotate` is gone from the model-facing surface.** Not refused --
   **absent**: filtered out of `tools/list` in every mode, so it costs a model no
@@ -5168,7 +5168,7 @@ Read [`README.md`](README.md) first.
   exists not to do.
 
   **What it would take to bring it back** is recorded in
-  [DECISIONS](DECISIONS.md#licence-release-policy-and-the-tool-surface) and
+  [DECISIONS](internals/DECISIONS.md#licence-release-policy-and-the-tool-surface) and
   beside the code: a bounded call, a dashboard inside the session's own
   containment, and a headless path that does not turn on a `PWTEST_*` variable.
   No two of the three are enough.
@@ -5222,7 +5222,7 @@ Read [`README.md`](README.md) first.
   from the operator's own install, and the provisioned build still produced a
   DPAPI-only key.
 
-  Both are stamped in [`kb/`](kb/README.md) with how to re-establish them, cited
+  Both are stamped in [`kb/`](internals/kb/README.md) with how to re-establish them, cited
   from the code and from all six documents that used to cite each other, and
   covered by re-verification rows 94 and 95 -- each naming what a bump would
   silently invalidate, because both are facts about upstream that today's suite
@@ -5236,7 +5236,7 @@ Read [`README.md`](README.md) first.
   below could ever have gone red.
 
   **The one where the reason was wrong and so was the rule's ground.**
-  [`DECISIONS.md`](DECISIONS.md) closed *download alongside and swap* for
+  [`DECISIONS.md`](internals/DECISIONS.md) closed *download alongside and swap* for
   `browserai_reinstall_browser` with *"Windows will not rename a directory
   holding open executables"*, cited to an article about mutex naming that does
   not discuss renames. Measured against a live process whose working directory
@@ -5313,9 +5313,9 @@ Read [`README.md`](README.md) first.
   What changed as a result: `ClientTruncationBudget.Bytes` is now `.Characters`
   and the gate counts characters -- a byte gate can only fail strings the client
   delivers whole -- the parameter cap is relabelled a **house limit**, not
-  a client limit, and questions 1 and 10 in [`QUESTIONS.md`](QUESTIONS.md) are
+  a client limit, and questions 1 and 10 in [`QUESTIONS.md`](internals/QUESTIONS.md) are
   answered. Recorded with the method in
-  [kb](kb/mcp/protocol.md#what-2kb-each-means----measured-2026-08-18--claude-code-21234)
+  [kb](internals/kb/mcp/protocol.md#what-2kb-each-means----measured-2026-08-18--claude-code-21234)
   and re-verification row 92, because every figure in it floats with a client
   version this project does not control.
 
@@ -5396,7 +5396,7 @@ Read [`README.md`](README.md) first.
   download instead of in a sentence at `init`, which is exactly how any volume
   that could not answer the question in one call already behaved. The ~635 MiB
   arithmetic peak stays in
-  [`kb/playwright/provisioning-and-timings.md`](kb/playwright/provisioning-and-timings.md)
+  [`kb/playwright/provisioning-and-timings.md`](internals/kb/playwright/provisioning-and-timings.md)
   as a budget for a reader, gating nothing, and the open ask to sample free
   space across a run is withdrawn as moot.
 
@@ -5455,7 +5455,7 @@ Read [`README.md`](README.md) first.
   `Console.OpenStandardInput()`: once a read has parked, **neither cancelling
   the token nor disposing the stream completes it** -- 3 s each, both still
   `WaitingForActivation`, with a console stdin and with a pipe stdin alike
-  ([kb](kb/windows/processes.md#a-read-parked-on-standard-input-is-woken-by-neither-cancelling-it-nor-disposing-the-stream----measured-2026-09-15)).
+  ([kb](internals/kb/windows/processes.md#a-read-parked-on-standard-input-is-woken-by-neither-cancelling-it-nor-disposing-the-stream----measured-2026-09-15)).
   `ShutdownPeerAsync` now **answers** whether closing the peer ends the read,
   and a loop the peer will never end is **abandoned** and not awaited: safe,
   because the parked read is on a thread-pool thread and does not hold the
@@ -5595,7 +5595,7 @@ Read [`README.md`](README.md) first.
   **both ways** -- suppressed, and firing on a pass that ended nothing. The
   machine-wide interlock was considered and **not** taken, so two concurrent
   suite runs remain undefined in every other respect;
-  [`QUESTIONS.md`](QUESTIONS.md) §8a records what that leaves.
+  [`QUESTIONS.md`](internals/QUESTIONS.md) §8a records what that leaves.
 
 - ✅ **The guard on the `[STALE]` marker forbade the one resolution its own failure
   message prescribed.** `RecordedCountTests`
@@ -5615,7 +5615,7 @@ Read [`README.md`](README.md) first.
   this was narrowed; and the count is held against `kb/README.md`'s published
   clause, not against zero, so **stamping an entry and moving that
   sentence are one edit and pass as a pair**. Neither half passes alone. This is
-  the trap [the re-verification index](kb/re-verification.md) already met for
+  the trap [the re-verification index](internals/kb/re-verification.md) already met for
   the floats marker and answered by narrowing the counter's **scope** -- an
   answer not available here, because the article that has to discuss this marker
   is a real article full of real measurements, so the narrowing is by **shape**
@@ -5736,7 +5736,7 @@ Read [`README.md`](README.md) first.
 
 - 🐛 **`browserai_list` said `in use: no` about a session another agent was driving
   right now.** [Adversarial
-  review F1](docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md). Since
+  review F1](internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md). Since
   2026-08-20 every forwarded browser call runs `SessionLock.Append`, which is
   `Rewrite`: the ownership handle is dropped at the top of the replacement and
   taken back at the bottom, with the per-directory gate held throughout. So a
@@ -5757,7 +5757,7 @@ Read [`README.md`](README.md) first.
   "takes no lock" in four places including its model-facing description, and
   `README.md`'s "`no` when nothing held it at the instant of the look".* ⚠️
   **The per-entry cost figures in `ARCHITECTURE.md`, `SessionManager` and
-  [kb](kb/windows/detection.md) are now incomplete and have NOT been adjusted**
+  [kb](internals/kb/windows/detection.md) are now incomplete and have NOT been adjusted**
   -- a mutex create, acquire, release and close are in the per-entry cost and the
   create/close pair is **unmeasured**.
   `SessionListTests.ASessionWhoseGateIsHeldByAPeerIsReportedUnknownRatherThanFree`,
@@ -5767,7 +5767,7 @@ Read [`README.md`](README.md) first.
   source-level guard and says in its own remarks that it is the weaker thing.
 
 - 🔒 **Page content could switch the artifact-pointer protection off.** [Adversarial
-  review F2](docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md). The
+  review F2](internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md). The
   provisioning answer-rewrite returned before `live.Artifacts.Complete`, so a
   call whose answer tripped it **pinned no name, recorded no artifact and
   carried no note** -- and upstream builds the `Error`, `Page`, `Snapshot` and
@@ -5780,7 +5780,7 @@ Read [`README.md`](README.md) first.
   scan is also gated on `isError`**, which upstream sets from the presence of an
   `Error` section and from nothing else -- `sections.some(s => s.isError) ? {
   isError: true } : {}` beside `isError: title === "Error"`, read out of the
-  resolved bundle and recorded in [kb](kb/playwright/configuration.md) -- so the
+  resolved bundle and recorded in [kb](internals/kb/playwright/configuration.md) -- so the
   gate is lossless on the path the rewrite exists for and takes every ordinary
   answer out of reach of page text. *Corrected: `BrowserProxy.Remediate`'s claim
   that "on the paths where it appears at all the answer is already a failure
@@ -5795,7 +5795,7 @@ Read [`README.md`](README.md) first.
 
 - 🐛 **Every failure to open `reinstall.lock` was reported as a reinstall in
   progress.** [Adversarial
-  review F5](docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md).
+  review F5](internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md).
   `MaintenanceLock.TakeShared` caught `IOException` and
   `UnauthorizedAccessException` together and returned one bit, so an ACL denial,
   a full volume and a path that is too long all told the caller *"BrowserAI is
@@ -5821,7 +5821,7 @@ Read [`README.md`](README.md) first.
   planted red against a real ACL denial.
 
 - 🐛 **A pinned artifact name was matched undelimited and never given back.** [Adversarial
-  review F7](docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md).
+  review F7](internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md).
   `NoteWhatTheAnswerPublished` asked whether the answer *contained* each loose
   file's name, so `report.pdf` was pinned by an answer that only ever said
   `quarterly-report.pdf`, and a one-character name was pinned by any answer at
@@ -5834,7 +5834,7 @@ Read [`README.md`](README.md) first.
   download too, `- Downloaded file <name> to "./<name>"` with the *site's*
   unprefixed name, so a prefix rule would move every real download out from
   under upstream's own pointer. That is verified in the resolved bundle and
-  recorded in [kb](kb/playwright/tools-and-artifacts.md). *Corrected: the
+  recorded in [kb](internals/kb/playwright/tools-and-artifacts.md). *Corrected: the
   "substring rather than a parse" defence, which covered generated names and
   said nothing about the one artifact class this same file records upstream as
   not naming; and "Monotone on purpose ... never removed".* ⚠️ **The residue is
@@ -5848,7 +5848,7 @@ Read [`README.md`](README.md) first.
 
 - 🐛 **A cancelled `tools/call` leaked its filename reservation for the life of the
   session.** [Adversarial
-  review F8](docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md).
+  review F8](internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md).
   `_reserved` loses an entry only through `Release`, and every release site was
   on a path that **returns** -- so a caller that cancelled a screenshot left
   `login.png` reserved forever, and the retry came back as `login-2.png` **with
@@ -5874,7 +5874,7 @@ Read [`README.md`](README.md) first.
 
 - 🐛 **A torn log record is no longer possible.** The machinery that made it possible is deleted and not
   repaired. [Adversarial review finding
-  9](docs/reviews/2026-08-18-adversarial-processes.md). `NativeFile.Append`
+  9](internals/reviews/2026-08-18-adversarial-processes.md). `NativeFile.Append`
   looped on a short write, and `FILE_APPEND_DATA` atomicity is **per `WriteFile`
   call** -- so the second call landed after whatever another of the ~100
   processes had written in between, the record was torn and interleaved, and
@@ -5887,7 +5887,7 @@ Read [`README.md`](README.md) first.
   needed**, which is what every recorded direction cost.
 
 - 🐛 **Nothing can unlink the live machine-wide log out from under its writers.** [Adversarial
-  review finding 10](docs/reviews/2026-08-18-adversarial-processes.md).
+  review finding 10](internals/reviews/2026-08-18-adversarial-processes.md).
   `FILE_SHARE_DELETE` let anything on the machine delete or rename it while a
   hundred BrowserAIs held it open, after which every write **succeeded** into an
   unlinked file object, `RollingFileWriter.CurrentFile` went on naming a path
@@ -5911,7 +5911,7 @@ Read [`README.md`](README.md) first.
   directory answered `Held`, naming a pid with no session -- while the destroy
   reported a partial failure blaming *"something still has them open"*. It is
   the one finding of [the 2026-08-18 adversarial locking
-  review](docs/reviews/2026-08-18-adversarial-locking.md) whose failure does not
+  review](internals/reviews/2026-08-18-adversarial-locking.md) whose failure does not
   heal: nothing releases that handle short of ending the process.
 
   **The fix is a per-session lock that every mutating path and both disposal
@@ -5949,7 +5949,7 @@ Read [`README.md`](README.md) first.
   Measured, not reasoned about, on 2026-08-24 and for the first time: a
   process launched through a real `mklink /J` junction is reported under the
   **target** spelling, having never named it
-  ([kb](kb/windows/detection.md#a-process-reports-the-junctions-target-not-the-spelling-it-was-launched-by----measured-2026-08-24)).
+  ([kb](internals/kb/windows/detection.md#a-process-reports-the-junctions-target-not-the-spelling-it-was-launched-by----measured-2026-08-24)).
 
   **What the sweep may match widened; what it may terminate did not**, and the
   two were kept apart deliberately because this code decides what may be killed.
@@ -6189,7 +6189,7 @@ Read [`README.md`](README.md) first.
   owner, so it may not wait, and a peer's probe there still reads as
   `Contended`. That is narrower -- a wrong sentence, not a wrong owner,
   correct again on the next call -- and it is now a row of its own in the [hazard
-  index](HAZARDS.md#hazard-index), not an unstated residue.
+  index](internals/HAZARDS.md#hazard-index), not an unstated residue.
 
 - ✅ **The suite was red from Git Bash and green from PowerShell on the same commit.** Now the wrong comparison is red in both. Two assertions in
   `SessionDirectoryGuardTests` compared a path composed in the test host against
@@ -6260,7 +6260,7 @@ Read [`README.md`](README.md) first.
   nothing changed. ⚠️ *Corrected 2026-08-19 (previously "A second, separable and
   cheaper defect **is** visible ..." with no fix): that half **is now fixed** --
   see the entry below -- and only the window itself is still open.* Both halves
-  have a [hazard row](HAZARDS.md#hazard-index).
+  have a [hazard row](internals/HAZARDS.md#hazard-index).
   `SessionLockTests.UnderConcurrentProcessesExactlyOneAcquiresAndEveryOtherIsToldWho`
   caught it, and it was diagnosable only because a whole-set dossier was added
   to that test on 2026-08-18 for exactly this occasion.
@@ -6309,7 +6309,7 @@ Read [`README.md`](README.md) first.
   cost is `⌈w/28⌉ × ⌈h/28⌉` = **1,196 visual tokens either way**. A gate on
   bytes would fire on the page that costs nothing extra and stay silent on the
   one that does
-  ([kb](kb/playwright/tools-and-artifacts.md#the-inline-screenshot-and-what-it-costs----measured-2026-08-18)).
+  ([kb](internals/kb/playwright/tools-and-artifacts.md#the-inline-screenshot-and-what-it-costs----measured-2026-08-18)).
 
   One divergence is recorded and not fixed: upstream shrinks anything over
   1,568 px on a side or ~1.15 MP first, and BrowserAI sends what is on disk.
@@ -6403,8 +6403,8 @@ Read [`README.md`](README.md) first.
   the assembly version really is `0.0.0.0`.
 
 - 📝 **Six stale sentences are corrected and one new hazard is written down.** The
-  `--shortcuts None` claim in [`HAZARDS.md`](HAZARDS.md) had been false since the
-  Start Menu entry landed; [`RELEASING.md`](RELEASING.md) still told a maintainer
+  `--shortcuts None` claim in [`HAZARDS.md`](internals/HAZARDS.md) had been false since the
+  Start Menu entry landed; [`RELEASING.md`](internals/RELEASING.md) still told a maintainer
   to **uninstall their working BrowserAI** before cutting a release, which stopped
   being necessary the day the suite's pack got its own id; `kb/mcp/protocol.md`
   named the registered path as `current\BrowserAI.exe` and said there was
@@ -6491,7 +6491,7 @@ Read [`README.md`](README.md) first.
   `AppendOnlyRecordTests` seals -- and setting the real date at the cut breaks
   the seal. The failure said *REWRITTEN ... a dated record says what was true when
   it was written*, which is the right sentence for a sweep and exactly the wrong
-  one for the one edit [the checklist](RELEASING.md) requires: it reads as
+  one for the one edit [the checklist](internals/RELEASING.md) requires: it reads as
   *revert this*. Each seal now carries a second digest, of the same prefix
   **without its first line**, so the test can tell the two apart and say **the
   HEADING LINE changed and nothing else did** with the seal line to paste. A body
@@ -6511,7 +6511,7 @@ Read [`README.md`](README.md) first.
   **pre-release** newer than it, and the refusal names the four files to delete
   -- `*.nupkg`, `releases.win.json`, `RELEASES`, `assets.win.json` -- and the two
   directories that must survive, `archive/` and `test-pack/`.
-  [`RELEASING.md`](RELEASING.md) step 5 says the same. The rule is narrow by
+  [`RELEASING.md`](internals/RELEASING.md) step 5 says the same. The rule is narrow by
   construction: a genuine rollback over published releases still reads as one, a
   pre-release gate pack over the same directory is still monotonic, and so is a
   release over only older pre-releases.
@@ -6572,7 +6572,7 @@ Read [`README.md`](README.md) first.
   BrowserAI *"neither adopts, overwrites nor deletes"* an entry belonging to
   another install -- `RegistrationOwnership`'s own summary,
   `AppState.MayRemove`'s remark, and the registration row in
-  [`DECISIONS.md`](DECISIONS.md) -- and **one intent out of three was keeping
+  [`DECISIONS.md`](internals/DECISIONS.md) -- and **one intent out of three was keeping
   them.** `Repair`, the update hook's path, read the client's configuration and
   refused what it did not own; `Reassert`, the **install** hook's, ran
   `mcp remove` and then `mcp add` with no check at all, and `Remove`, the
@@ -6616,7 +6616,7 @@ Read [`README.md`](README.md) first.
   re-pointed and carries a positive control it is asserted against before the
   emptiness is believed; over the product tree it still finds nothing, which is
   now a measurement, not an artefact. The other two were prose: a comment
-  in `SessionToolTests` and the browsers root in [`HAZARDS.md`](HAZARDS.md), both
+  in `SessionToolTests` and the browsers root in [`HAZARDS.md`](internals/HAZARDS.md), both
   reading `BrowserAI` followed by `rowsers` where `BrowserAI\browsers\` was
   meant. The hazard row is a dated record maintained by addition and the path was
   repaired in place, because restoring a character a tool ate is a typo-class
@@ -6686,7 +6686,7 @@ Read [`README.md`](README.md) first.
   only the first 1,000 lines of a 3,682-line file. At
   `?plain=1#L3496-L3532`, **exactly 37 elements carried a highlighted class**,
   which is 3532 − 3496 + 1. The measurement is filed in
-  [`kb/toolchain.md`](kb/toolchain.md) beside the release-body section it belongs
+  [`kb/toolchain.md`](internals/kb/toolchain.md) beside the release-body section it belongs
   to, with what `curl` can and cannot establish and how to re-run it, and it
   shares re-verification row 128 instead of taking one of its own.
 
@@ -6699,14 +6699,14 @@ Read [`README.md`](README.md) first.
   routing publishes through the release script does not avoid it -- and publishes
   should go through it anyway, because it is what stages each publish, reads both
   ILC logs and refuses a missing executable by name.
-  [`RELEASING.md`](RELEASING.md) and [`TESTING.md`](TESTING.md) now say to revert
+  [`RELEASING.md`](internals/RELEASING.md) and [`TESTING.md`](internals/TESTING.md) now say to revert
   the diff and not commit it, and say plainly that **nothing enforces it**: an
   arm holding the file free of that section would be red for the whole window
   between item 7's publish and item 8's run, which is a gate that cannot pass
   after doing what the checklist just told it to do. The two ways it could be
   closed -- accept the section as the resolution, or restore `--locked-mode` so a
   rewrite fails instead of happening quietly -- are recorded as open. The
-  measurement is filed in [`kb/toolchain.md`](kb/toolchain.md) under the NuGet
+  measurement is filed in [`kb/toolchain.md`](internals/kb/toolchain.md) under the NuGet
   section, with both publishes named and the times they were watched at.
 
 - 🐛 **A read-only file no longer defeats the delete every tree delete goes through.**
@@ -6775,7 +6775,7 @@ Read [`README.md`](README.md) first.
   directory wipe -- a file under `test-pack/` that no pack regenerates survives --
   and an absent or empty directory is reported and not refused, because the
   first cut on a fresh clone meets both. **Q200**, decided 2026-09-17.
-  [`RELEASING.md`](RELEASING.md) item 5's manual step is corrected by addition and
+  [`RELEASING.md`](internals/RELEASING.md) item 5's manual step is corrected by addition and
   kept as a description of the failure mode; the shipping feed is still cleared by
   hand and `Test-ReleaseVersion.ps1`'s refusal still covers it.
 
@@ -6788,7 +6788,7 @@ Read [`README.md`](README.md) first.
   1.0.0"*. Because the running order packs for the gate first, **this refused
   every release cut, and it refused this one**: it fired *after* the real pack
   had succeeded, so the non-zero exit named the suite's installer while the
-  release itself was already on disk. [`RELEASING.md`](RELEASING.md) item 5 is
+  release itself was already on disk. [`RELEASING.md`](internals/RELEASING.md) item 5 is
   corrected by addition with the file names to clear, and the better fix --
   `New-Release.ps1` clearing its own regenerated, never-published test output --
   is written down there as the script owner's to take and not taken by a

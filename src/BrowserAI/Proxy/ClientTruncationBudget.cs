@@ -82,8 +82,8 @@ namespace BrowserAI.Proxy;
 /// </para>
 /// <para>
 /// <b>It floats.</b> Every figure above is a client-version fact this project
-/// does not control. It is recorded in <c>kb/mcp/protocol.md</c> with a row in
-/// <c>kb/re-verification.md</c>, and the probe that establishes it is described
+/// does not control. It is recorded in <c>internals/kb/mcp/protocol.md</c> with a row in
+/// <c>internals/kb/re-verification.md</c>, and the probe that establishes it is described
 /// there well enough to re-run.
 /// </para>
 /// </remarks>
@@ -141,7 +141,7 @@ internal static class ClientTruncationBudget
     /// anything from 12,000 up to about 12,000 characters, first and last, with a
     /// marker that named the wrong number. An ordinary result passed Claude Code
     /// whole up to 50,000 characters and was replaced by a file and a 2 KB preview
-    /// at 60,000. The rig is described in <c>kb/mcp/protocol.md</c>.
+    /// at 60,000. The rig is described in <c>internals/kb/mcp/protocol.md</c>.
     /// </para>
     /// <para>
     /// <b>So a refusal BrowserAI writes stays under this</b>, and the largest

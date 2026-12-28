@@ -259,7 +259,7 @@ internal sealed class SessionIndex
     /// </para>
     /// <para>
     /// ⚠️ ***Corrected 2026-08-24, same day (previously the paragraph above ended
-    /// there, and <c>ARCHITECTURE.md</c> said the same).*** <b>What this removed
+    /// there, and <c>internals/ARCHITECTURE.md</c> said the same).*** <b>What this removed
     /// is the RECORD open, and the ENTRY-FILE open is still one per index entry
     /// on the machine, still through <c>RenameWindow.WaitOutAsync</c>, still carrying
     /// the whole 30-second budget.</b> <c>FollowOne</c> opens the entry file
@@ -749,12 +749,12 @@ internal sealed class SessionIndex
     /// ⚠️ <b>This is the ungated reader that ACTED on an absence, and it is the
     /// only one in the product that reached a destructive act.</b> Added
     /// 2026-08-19, from
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-locking.md).
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-locking.md).
     /// <c>SessionLock.ReadRecordAsync</c> takes no gate -- it cannot, because the whole
     /// point of the index is to describe sessions nobody is holding -- so it can
     /// land in the instant in which the guard's <b>name is unbound</b>
     /// while another process is acquiring the directory
-    /// ([hazard index](../../../HAZARDS.md#hazard-index): a rename over a file
+    /// ([hazard index](../../../internals/HAZARDS.md#hazard-index): a rename over a file
     /// with an open handle is refused, the writer retries, and the name is free
     /// between the pending delete completing and the next attempt landing).
     /// Read as <c>NotASession</c> that is <b>removable</b>, so a sweep dropped

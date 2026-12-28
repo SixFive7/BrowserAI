@@ -70,7 +70,7 @@ internal static class FirefoxProfile
     /// <c>ERROR_NOT_FOUND</c> with nothing set. Firefox's registration does not
     /// go through that call site at all: measured 2026-08-16 against a Firefox
     /// BrowserAI provisioned, exactly one process in the tree answered
-    /// <c>S_OK</c>. See [kb](../../../kb/chromium/resurrection.md).
+    /// <c>S_OK</c>. See [kb](../../../internals/kb/chromium/resurrection.md).
     /// </para>
     /// </remarks>
     public const string RestartRegistrationPreference = "toolkit.winRegisterApplicationRestart";
@@ -96,7 +96,7 @@ internal static class FirefoxProfile
     /// is: upstream writes these into the profile's <c>user.js</c> before the browser
     /// starts, so it is in force on the first navigation and not one page late")</i>.
     /// No <c>user.js</c> is written on Playwright's juggler path: a driven profile held
-    /// none, measured 2026-08-16 (kb/chromium/resurrection.md), and the protocol logs of
+    /// none, measured 2026-08-16 (internals/kb/chromium/resurrection.md), and the protocol logs of
     /// 2026-10-13 show the preferences arriving in <c>Browser.enable</c>. A preference
     /// Firefox reads only as it starts therefore takes effect from a profile's second
     /// launch, on what the first left in <c>prefs.js</c>.
@@ -109,7 +109,7 @@ internal static class FirefoxProfile
     /// the preference absent. So what is established is that the switch is set,
     /// not that setting it is what suppresses anything. The kb entry says the
     /// same
-    /// ([kb](../../../kb/playwright/configuration.md#the-password-save-prompt-and-what-actually-suppresses-it----measured-2026-09-23)).
+    /// ([kb](../../../internals/kb/playwright/configuration.md#the-password-save-prompt-and-what-actually-suppresses-it----measured-2026-09-23)).
     /// It is written anyway, because a default this product does not control is
     /// not a decision, and the cost of the pref is one line.
     /// </para>

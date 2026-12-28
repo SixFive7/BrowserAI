@@ -774,7 +774,7 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     /// BrowserAI's own list does not change and it advertises
     /// <c>{"tools":{}}</c> to its caller. Measured end to end 2026-09-21: 78
     /// tools before a page registered two WebMCP tools and 78 after. See
-    /// <c>kb/playwright/tools-and-artifacts.md</c>, <i>A page can add tools to
+    /// <c>internals/kb/playwright/tools-and-artifacts.md</c>, <i>A page can add tools to
     /// the child's tools/list</i>.
     /// </para>
     /// <para>

@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 /// <remarks>
 /// <para>
 /// <b>The pattern is <c>ReVerificationIndexTests</c>', generalised.</b> That
-/// class reads one sentence in <c>kb/re-verification.md</c> and asserts the
+/// class reads one sentence in <c>internals/kb/re-verification.md</c> and asserts the
 /// three numbers in it against a re-count. It caught nothing on 2026-08-18
 /// because it was the only place the pattern had been applied -- and four counts
 /// in prose were wrong at the same moment, one of them because a "correction"
@@ -69,12 +69,12 @@ namespace BrowserAI.Tests;
 /// construction, because <c>HouseRuleTests</c> holds it at 100%.
 /// </item>
 /// <item>
-/// <c>TESTING.md</c>'s <i>"tools/list → 24 tools"</i> is a reproduction of the
+/// <c>internals/TESTING.md</c>'s <i>"tools/list → 24 tools"</i> is a reproduction of the
 /// founding bug against upstream's default surface, not a claim about this
 /// build's surface.
 /// </item>
 /// <item>
-/// <c>RELEASING.md</c>'s publish-directory table and <c>DECISIONS.md</c>'s
+/// <c>internals/RELEASING.md</c>'s publish-directory table and <c>internals/DECISIONS.md</c>'s
 /// installer size need a <c>vpk pack</c> artifact, and <c>Releases/</c> is
 /// gitignored -- a test would be red on every clean clone and on CI.
 /// </item>
@@ -160,11 +160,11 @@ internal sealed partial class RecordedCountTests
         {
             if (!published.TryGetValue(area, out var stated))
             {
-                disagreements.Add($"HAZARDS.md's breakdown does not mention '{area}', which the index holds {count} of");
+                disagreements.Add($"internals/HAZARDS.md's breakdown does not mention '{area}', which the index holds {count} of");
             }
             else if (stated != count)
             {
-                disagreements.Add($"HAZARDS.md says '{area} {stated}'; the index holds {count}");
+                disagreements.Add($"internals/HAZARDS.md says '{area} {stated}'; the index holds {count}");
             }
         }
 
@@ -172,7 +172,7 @@ internal sealed partial class RecordedCountTests
         {
             if (!byArea.ContainsKey(area))
             {
-                disagreements.Add($"HAZARDS.md says '{area} {stated}', and the index has no unadjudicated row in an area of that name");
+                disagreements.Add($"internals/HAZARDS.md says '{area} {stated}', and the index has no unadjudicated row in an area of that name");
             }
         }
 
@@ -182,7 +182,7 @@ internal sealed partial class RecordedCountTests
         if (published.Values.Sum() != unadjudicated.Count)
         {
             disagreements.Add(
-                $"HAZARDS.md's categories sum to {published.Values.Sum()} and its total says {unadjudicated.Count}; the index holds {unadjudicated.Count}");
+                $"internals/HAZARDS.md's categories sum to {published.Values.Sum()} and its total says {unadjudicated.Count}; the index holds {unadjudicated.Count}");
         }
 
         await Assert.That(string.Join(Environment.NewLine, disagreements)).IsEmpty();
@@ -259,7 +259,7 @@ internal sealed partial class RecordedCountTests
             Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "Protocol", "ChildEnvironment.cs"));
 
         var rows = await File.ReadAllTextAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "kb", "re-verification.md"));
+            Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb", "re-verification.md"));
 
         // The `///` markers go first: the sentence is a doc comment split over
         // two lines, so collapsing whitespace alone leaves a `///` in the middle
@@ -287,28 +287,28 @@ internal sealed partial class RecordedCountTests
     }
 
     /// <summary>
-    /// The count <c>kb/README.md</c> publishes about how many articles carry a
+    /// The count <c>internals/kb/README.md</c> publishes about how many articles carry a
     /// <c>[STALE]</c> stamp is what the articles hold.
     /// </summary>
     /// <remarks>
     /// <para>
     /// ⚠️ <b>Corrected 2026-08-27 (previously
     /// <c>NoKnowledgeBaseArticleCarriesAStaleMarker</c>, which matched the bare
-    /// token anywhere under <c>kb/</c> and asserted that nothing carried it).</b>
+    /// token anywhere under <c>internals/kb/</c> and asserted that nothing carried it).</b>
     /// It had two defects and the name carried the second one.
     /// </para>
     /// <list type="number">
     /// <item>
     /// <b>It could not tell a stamp from a mention.</b> An article that merely
     /// <i>discussed</i> the marker turned the suite red, so the entry in
-    /// <c>kb/packaging/velopack.md</c> recording an owed re-check had to avoid
+    /// <c>internals/kb/packaging/velopack.md</c> recording an owed re-check had to avoid
     /// spelling the token at all, and a writer who spelled it in prose reddened a
     /// run for a tree that was correct.
     /// </item>
     /// <item>
     /// <b>It was unconditional</b>, so the kb rule's own escape hatch -- re-run the
     /// measurement, or mark the entry -- would itself fail the build. Its failure
-    /// message said the sentence in <c>kb/README.md</c> is what has to change, and
+    /// message said the sentence in <c>internals/kb/README.md</c> is what has to change, and
     /// changing that sentence could not have satisfied the assertion: <b>the
     /// message described a resolution the mechanism did not permit.</b>
     /// </item>
@@ -316,7 +316,7 @@ internal sealed partial class RecordedCountTests
     /// <para>
     /// <b>The fix is the one the re-verification index already took for the floats
     /// marker, applied on the axis this claim actually needs.</b> That gate met the
-    /// same trap and answered it by <i>scope</i> -- the two pages under <c>kb/</c>
+    /// same trap and answered it by <i>scope</i> -- the two pages under <c>internals/kb/</c>
     /// whose job is to discuss the convention are excluded, and every other file
     /// there stamps facts. <b>Scope cannot answer it here</b>, because the article
     /// that has to discuss this marker is a real article carrying real
@@ -326,9 +326,9 @@ internal sealed partial class RecordedCountTests
     /// </para>
     /// <para>
     /// <b>The stamp is the marker in backticks, and that is measured, not
-    /// asserted.</b> It is how <c>kb/README.md</c>'s conventions table spells
+    /// asserted.</b> It is how <c>internals/kb/README.md</c>'s conventions table spells
     /// every one of the five markers, and on 2026-08-27 all 487 marker
-    /// occurrences under <c>kb/</c> -- 240 <c>[FLOATS]</c>, 106 <c>[STABLE]</c>,
+    /// occurrences under <c>internals/kb/</c> -- 240 <c>[FLOATS]</c>, 106 <c>[STABLE]</c>,
     /// 108 <c>[MACHINE]</c>, 33 <c>[UNVERIFIED]</c> -- were written that way,
     /// without exception. The bracketed token written any other way is prose
     /// <i>about</i> the convention and stamps nothing.
@@ -352,18 +352,18 @@ internal sealed partial class RecordedCountTests
     [Test]
     public async Task TheStaleMarkerCountInTheArticleIndexIsWhatTheArticlesHold()
     {
-        // kb/README.md's own claim, in the conventions table: "That no article
+        // internals/kb/README.md's own claim, in the conventions table: "That no article
         // carries one today is the healthy state, not evidence the marker is
         // dead." Read as the anchor, not assumed, so the number it
         // publishes is what the articles are held against -- and so a stamp is
         // resolvable by moving it.
-        var definition = Path.Combine(RepositoryLayout.Root.FullName, "kb", "README.md");
+        var definition = Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb", "README.md");
         var recorded = StaleClaim().Match(Whitespace().Replace(await File.ReadAllTextAsync(definition), " "));
 
         await Assert.That(recorded.Success)
             .IsTrue()
             .Because(
-                "kb/README.md's [STALE] row is this check's anchor and no longer carries the clause it is read by. "
+                "internals/kb/README.md's [STALE] row is this check's anchor and no longer carries the clause it is read by. "
                 + "The forms it takes are 'That no article carries one today' and 'That N articles carry one today'. "
                 + "Rewording it is what would unhook the check, so the reword fails the build instead of silencing it.");
 
@@ -379,7 +379,7 @@ internal sealed partial class RecordedCountTests
         await Assert.That(carriers.Count)
             .IsEqualTo(published)
             .Because(
-                $"kb/README.md says {published} articles under kb/ carry a backticked [STALE] stamp; "
+                $"internals/kb/README.md says {published} articles under internals/kb/ carry a backticked [STALE] stamp; "
                 + $"{carriers.Count} do{(carriers.Count is 0 ? string.Empty : ": " + string.Join(", ", carriers))}. "
                 + "The marker is sanctioned and the article is not the defect -- stamp the entry AND move that "
                 + "sentence to the number, and the pair passes. Neither half passes alone: a stamp with the "
@@ -396,7 +396,7 @@ internal sealed partial class RecordedCountTests
         // ⚠️ THE POSITIVE CONTROL, because a search that returns zero is
         // indistinguishable from a search that cannot match. AGENTS.md states the
         // rule in as many words: prove the search can find something before
-        // believing that it found nothing. kb/README.md is outside the article
+        // believing that it found nothing. internals/kb/README.md is outside the article
         // corpus and spells the marker the way an article stamps it, twice, so it
         // must match -- and it is the file the anchor was just read out of.
         await Assert.That(StaleStamp().Count(await File.ReadAllTextAsync(definition))).IsGreaterThan(0);
@@ -442,8 +442,8 @@ internal sealed partial class RecordedCountTests
     [Test]
     public async Task TheHolesTableIsWhatTheArticlesAndTheRowsHold()
     {
-        var index = Path.Combine(RepositoryLayout.Root.FullName, "kb", "re-verification.md");
-        var articles = Path.Combine(RepositoryLayout.Root.FullName, "kb");
+        var index = Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb", "re-verification.md");
+        var articles = Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb");
         var published = new List<(string Article, int Markers, int Rows)>();
 
         foreach (var line in await File.ReadAllLinesAsync(index))
@@ -474,7 +474,7 @@ internal sealed partial class RecordedCountTests
 
             if (!File.Exists(file))
             {
-                disagreements.Add($"the holes table names '{article}', which is not a file under kb/");
+                disagreements.Add($"the holes table names '{article}', which is not a file under internals/kb/");
                 continue;
             }
 
@@ -494,7 +494,7 @@ internal sealed partial class RecordedCountTests
         }
 
         // The corpus, against the map. Reading the article set off the same
-        // helper the counts come from, so an article added under kb/ is a red
+        // helper the counts come from, so an article added under internals/kb/ is a red
         // build and not a row nobody wrote.
         var corpus = ReVerificationIndexTests.ArticleFiles()
             .Select(file => Path.GetRelativePath(articles, file).Replace(Path.DirectorySeparatorChar, '/'))
@@ -531,7 +531,7 @@ internal sealed partial class RecordedCountTests
     [Test]
     public async Task TheToolSurfaceNumbersInDecisionsAreWhatTheSnapshotHolds()
     {
-        var decisions = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "DECISIONS.md"));
+        var decisions = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "internals", "DECISIONS.md"));
         var normalised = Whitespace().Replace(decisions, " ");
 
         var whole = SnapshotToolCount().Match(normalised);
@@ -550,7 +550,7 @@ internal sealed partial class RecordedCountTests
 
         await Assert.That(int.Parse(whole.Groups["tools"].Value, CultureInfo.InvariantCulture))
             .IsEqualTo(everything)
-            .Because("DECISIONS.md states how many tools the tools-list.json snapshot carries.");
+            .Because("internals/DECISIONS.md states how many tools the tools-list.json snapshot carries.");
 
         // ⚠️ Corrected 2026-08-20 (previously StorageToolCount, over "those 17
         // tools do not exist in that process" -- how many tools vanished from a
@@ -562,7 +562,7 @@ internal sealed partial class RecordedCountTests
         // how many tools BrowserAI's own tools/list carries.
         await Assert.That(int.Parse(advertised.Groups["tools"].Value, CultureInfo.InvariantCulture))
             .IsEqualTo(granted.Count - withheld)
-            .Because("DECISIONS.md states how many tools BrowserAI advertises, which is what a fully-capable child exposes minus what BrowserAI withholds.");
+            .Because("internals/DECISIONS.md states how many tools BrowserAI advertises, which is what a fully-capable child exposes minus what BrowserAI withholds.");
 
         // Not vacuous, and the relationship is asserted and not the numbers:
         // a snapshot that had lost its capability map would make the granted
@@ -576,7 +576,7 @@ internal sealed partial class RecordedCountTests
         // left the exposed surface and its row was deleted as a judgement about
         // nothing. The reasoning behind the deny is preserved in
         // tool-verdicts.json and upstream-review.json, because the tool can come
-        // back. The number is spelled here because the sentence in DECISIONS.md
+        // back. The number is spelled here because the sentence in internals/DECISIONS.md
         // publishes the DIFFERENCE and a difference is satisfied by both halves
         // moving together.
         //
@@ -603,14 +603,14 @@ internal sealed partial class RecordedCountTests
     /// Whether one numbered row of the index links to one article.
     /// </summary>
     /// <remarks>
-    /// The links are relative to <c>kb/</c>, so the article's own relative path
+    /// The links are relative to <c>internals/kb/</c>, so the article's own relative path
     /// is what appears inside the brackets, optionally followed by a
     /// <c>#anchor</c>. Matched as <c>(path)</c> or <c>(path#...)</c> and not by
     /// containment, because <c>mcp/sdk.md</c> is a substring of nothing here
     /// today and would be the day somebody adds <c>mcp/sdk.md.old</c>.
     /// </remarks>
     /// <param name="row">Everything the row says.</param>
-    /// <param name="article">The article's path relative to <c>kb/</c>.</param>
+    /// <param name="article">The article's path relative to <c>internals/kb/</c>.</param>
     /// <returns>Whether the row cites it.</returns>
 
 
@@ -652,7 +652,7 @@ internal sealed partial class RecordedCountTests
 
         if (stated != live)
         {
-            disagreements.Add($"HAZARDS.md says {stated} {predicate}; the index holds {live}");
+            disagreements.Add($"internals/HAZARDS.md says {stated} {predicate}; the index holds {live}");
         }
     }
 
@@ -715,12 +715,12 @@ internal sealed partial class RecordedCountTests
         RegexOptions.CultureInvariant)]
     private static partial Regex VariableCountInRow();
 
-    /// <summary>The snapshot's tool count, as <c>DECISIONS.md</c> states it.</summary>
+    /// <summary>The snapshot's tool count, as <c>internals/DECISIONS.md</c> states it.</summary>
     [GeneratedRegex(@"`tools-list\.json` carrying all (?<tools>\d+) tools")]
     private static partial Regex SnapshotToolCount();
 
     /// <summary>
-    /// The advertised tool count, as <c>DECISIONS.md</c> states it.
+    /// The advertised tool count, as <c>internals/DECISIONS.md</c> states it.
     /// </summary>
     /// <remarks>
     /// ⚠️ <b>Corrected 2026-08-20 (previously <c>StorageToolCount</c>, matching
@@ -740,8 +740,8 @@ internal sealed partial class RecordedCountTests
 
     /// <summary>
     /// The <c>[STALE]</c> marker as the kb convention stamps an entry with it:
-    /// in backticks, the way <c>kb/README.md</c>'s conventions table spells every
-    /// marker and the way all 487 marker occurrences under <c>kb/</c> were
+    /// in backticks, the way <c>internals/kb/README.md</c>'s conventions table spells every
+    /// marker and the way all 487 marker occurrences under <c>internals/kb/</c> were
     /// written when this was narrowed on 2026-08-27.
     /// </summary>
     /// <remarks>
@@ -749,7 +749,7 @@ internal sealed partial class RecordedCountTests
     /// <c>ReVerificationIndexTests.Floats</c></b>, which is still the bare token.
     /// That counter is kept honest by its scope -- it excludes the two pages whose
     /// job is to discuss the convention -- and every remaining file under
-    /// <c>kb/</c> only ever stamps with it. This one cannot take that answer: the
+    /// <c>internals/kb/</c> only ever stamps with it. This one cannot take that answer: the
     /// article that has to discuss <i>this</i> marker is an article full of real
     /// measurements, so the narrowing had to be on shape instead.
     /// </remarks>
@@ -757,7 +757,7 @@ internal sealed partial class RecordedCountTests
     private static partial Regex StaleStamp();
 
     /// <summary>
-    /// The count <c>kb/README.md</c>'s conventions table publishes about how many
+    /// The count <c>internals/kb/README.md</c>'s conventions table publishes about how many
     /// articles carry the marker, which is the anchor a real stamp moves.
     /// </summary>
     /// <remarks>
@@ -807,7 +807,7 @@ internal sealed partial class RecordedCountTests
     /// <b>What a marker means is in the marker.</b> Each one names what is assumed,
     /// why it is load-bearing, and what would settle it -- so the work is
     /// enumerable from the tree and not only from a list. The shape is
-    /// <c>kb/</c>'s <c>[STALE]</c>: a stamp beside the claim, never a separate
+    /// <c>internals/kb/</c>'s <c>[STALE]</c>: a stamp beside the claim, never a separate
     /// file, because a claim and its status kept in two places is how one of them
     /// goes stale.
     /// </para>
@@ -863,7 +863,7 @@ internal sealed partial class RecordedCountTests
     {
         var names = RepositoryLayout.AllFiles
             .Select(file => Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/'))
-            .Where(name => !name.StartsWith("docs/evidence/", StringComparison.Ordinal)
+            .Where(name => !name.StartsWith("internals/evidence/", StringComparison.Ordinal)
                 && !name.StartsWith("third-party/", StringComparison.Ordinal)
                 && !name.Contains("/TestResults/", StringComparison.Ordinal)
                 && !NotText.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)

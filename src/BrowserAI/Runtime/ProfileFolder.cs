@@ -19,8 +19,8 @@ namespace BrowserAI.Runtime;
 /// with exit code 21, which Playwright reads as <i>Browser is already in use</i> and answers with
 /// an option BrowserAI does not have. And a Windows policy named <c>UserDataDir</c> takes the
 /// place of the folder on the command line without a word. All of it is measured or read in
-/// <see href="../../../kb/chromium/profiles.md">the kb</see> and in
-/// <see href="../../../kb/playwright/configuration.md#policy">its entry on policy</see>.
+/// <see href="../../../internals/kb/chromium/profiles.md">the kb</see> and in
+/// <see href="../../../internals/kb/playwright/configuration.md#policy">its entry on policy</see>.
 /// </para>
 /// </remarks>
 internal static class ProfileFolder

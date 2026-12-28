@@ -87,7 +87,7 @@ internal sealed record UpdateBudgets
     /// all</b> -- Velopack's only bound is a 30-minute <c>HttpClient.Timeout</c>
     /// that stops at the response headers, measured 2026-09-23 @ Velopack
     /// 1.2.158
-    /// ([kb](../../../kb/packaging/velopack.md#what-bounds-a-stalled-download-and-a-stalled-check----measured-2026-09-23)).
+    /// ([kb](../../../internals/kb/packaging/velopack.md#what-bounds-a-stalled-download-and-a-stalled-check----measured-2026-09-23)).
     /// So 60 s is a number this product
     /// <i>chooses</i>: long enough that a link which is coming back has come
     /// back, short enough that <see cref="AbsoluteBudget"/> is not the first
@@ -122,7 +122,7 @@ internal sealed record UpdateBudgets
     /// <c>IUpdateClient.CheckAsync</c> was read once on entry and never again: a
     /// stalled manifest fetch ended only on Velopack's own
     /// <c>HttpClient.Timeout</c>, <b>30 minutes</b>, taken as the default
-    /// ([kb](../../../kb/packaging/velopack.md#what-bounds-a-stalled-download-and-a-stalled-check----measured-2026-09-23)).
+    /// ([kb](../../../internals/kb/packaging/velopack.md#what-bounds-a-stalled-download-and-a-stalled-check----measured-2026-09-23)).
     /// <i>Corrected 2026-12-25 @ Velopack 1.2.161 by addition:</i> it makes a failed
     /// request a second time, so that stalled check ends at 60 minutes and not 30.
     /// 30 minutes of check plus a download inside its own 30-minute

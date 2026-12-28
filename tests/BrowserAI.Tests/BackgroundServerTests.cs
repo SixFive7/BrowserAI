@@ -504,7 +504,7 @@ internal sealed class BackgroundServerTests
     /// as the relay holds a call, <c>RelayConstants.HoldBound</c>")</i>: a relay holds a call
     /// for 45 s since the maintainer's 250, and the 150 s he decided stay. This arm holds the
     /// wait. Until 2026-10-11 the bound was a number of its own, 10 s, and a connection that
-    /// missed it was closed without a word, which the row of <c>HAZARDS.md</c> that names
+    /// missed it was closed without a word, which the row of <c>internals/HAZARDS.md</c> that names
     /// <see cref="EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted"/>
     /// reads as the cause of that arm's two reds, not reproduced alone.
     /// </para>

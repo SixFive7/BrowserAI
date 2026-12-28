@@ -440,7 +440,7 @@ internal static class SessionToolSurface
     /// meeting the grant below should not be able to come away thinking it
     /// arrived with it. The measurement that made it interesting is in
     /// <see cref="Runtime.BrowserConfiguration"/>'s history and in
-    /// <c>DECISIONS.md</c>.
+    /// <c>internals/DECISIONS.md</c>.
     /// </para>
     /// <para>
     /// <b>The one that changes what a human sees is
@@ -752,7 +752,7 @@ internal static class SessionToolSurface
     // ⚠️ 2026-12-21, by addition, the build's choice, for his review: one sentence on when the
     // archive is written. Playwright writes it when the browser's context closes and at no
     // other moment, so a browser that is killed leaves none, which a child ended by its pid
-    // showed on 2026-11-18 (kb/playwright/tools-and-artifacts.md).
+    // showed on 2026-11-18 (internals/kb/playwright/tools-and-artifacts.md).
     private const string CaptureNetworkDescription =
         "Record every request and response this run makes into an HTTP Archive in the session's 'output' folder, one file per run with the time it started in its name. "
         + "The file is written only when the browser closes properly, so a browser that is killed loses what it recorded. True or false, required on every call. "

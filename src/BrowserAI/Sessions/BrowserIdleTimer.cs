@@ -33,7 +33,7 @@ namespace BrowserAI.Sessions;
 /// CacheStorage, losing only <c>sessionStorage</c>, in less than half a second: 375 and
 /// 379 ms on Chromium and 389 ms on Firefox, measured 2026-09-17 <i>(corrected 2026-12-28,
 /// previously "in ~515 ms", the figure of 2026-08-14)</i>
-/// ([kb](../../../kb/playwright/provisioning-and-timings.md#timings-spawn-resume-idle-close-proxy-overhead)).
+/// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#timings-spawn-resume-idle-close-proxy-overhead)).
 /// Every expiry timer that was considered was a cliff that deleted work in
 /// exchange for nothing: an agent thinking for 61 minutes came back to a dead
 /// handle, and the recovery was a <c>resume</c> it could have done anyway. The
@@ -114,7 +114,7 @@ internal sealed class BrowserIdleTimer : IAsyncDisposable
     /// <para>
     /// It ends the browser server, node child included. Re-measured 2026-08-16,
     /// the browser alone was ~496 MB → ~118 MB
-    /// ([kb](../../../kb/playwright/provisioning-and-timings.md#timings-spawn-resume-idle-close-proxy-overhead)),
+    /// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#timings-spawn-resume-idle-close-proxy-overhead)),
     /// and on 2026-10-03 the node child was another ~124 MB of working set
     /// (176 MB private) that the close now frees as well. The period is long
     /// enough that ordinary think-time between calls never closes a browser.

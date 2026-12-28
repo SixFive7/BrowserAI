@@ -147,7 +147,7 @@ internal sealed class LowPriorityTests
     /// <para>
     /// <b>Because a client's first turn waits a second or two for the tools</b>, and a start
     /// that has given way already took up to four while other programs kept the machine busy
-    /// ([kb](../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
+    /// ([kb](../../internals/kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
     /// </para>
     /// <para>
     /// <b>The handshake is answered before the first reading</b>, so the server is past the

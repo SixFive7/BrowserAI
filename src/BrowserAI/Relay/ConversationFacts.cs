@@ -15,7 +15,7 @@ namespace BrowserAI.Relay;
 /// <para>
 /// <b>The maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all your
 /// recommendations"</i></b>, of the measurement of 2026-10-08
-/// (<see href="../../../kb/mcp/protocol.md">kb/mcp/protocol.md</see>). <b>Every fact
+/// (<see href="../../../internals/kb/mcp/protocol.md">internals/kb/mcp/protocol.md</see>). <b>Every fact
 /// here is one only the relay can read</b>: the client's environment reaches the relay
 /// and never the background, which the Task Scheduler starts, and the relay knows its
 /// parent. So the relay says where to look and the background looks, when somebody

@@ -15,7 +15,7 @@ namespace BrowserAI.Interop;
 /// <c>WM_SETTINGCHANGE</c> with the string <c>Environment</c>, which lets the shell
 /// pick the change up; a program that does not act on it keeps the environment it
 /// started with, and so does everything it starts. Cited and measured in
-/// kb/windows/processes.md. Added 2026-09-24 with Q294 b, whose install hook puts
+/// internals/kb/windows/processes.md. Added 2026-09-24 with Q294 b, whose install hook puts
 /// BrowserAI's folder on the user's PATH.
 /// </para>
 /// <para>

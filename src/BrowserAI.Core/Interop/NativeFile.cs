@@ -30,7 +30,7 @@ namespace BrowserAI.Interop;
 /// <b>per <c>WriteFile</c> call</b>, so the loop's second call landed after
 /// whatever another of the ~100 processes had written in between: the record was
 /// torn and interleaved and every call returned success
-/// ([review](../../../docs/reviews/2026-08-18-adversarial-processes.md), finding
+/// ([review](../../../internals/reviews/2026-08-18-adversarial-processes.md), finding
 /// 9). The machinery is deleted, not repaired. Under the lock below there
 /// is no size bound to exceed and nothing can interleave, so a short write is
 /// resumed at the right offset by construction and
@@ -83,7 +83,7 @@ internal static partial class NativeFile
     /// states, not a default.</b> Granting it lets anything unlink the file out
     /// from under every writer, after which each write succeeds into an unlinked
     /// file object and nothing fails
-    /// ([review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+    /// ([review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
     /// finding 10); withholding it makes the file undeletable while any handle
     /// is open. Neither is free, and which cost is the right one depends on what
     /// the file is -- see the two call sites, which each say.

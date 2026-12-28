@@ -19,7 +19,7 @@ namespace BrowserAI.Tests.Harness;
 /// it had started itself, and opened the same sessions in a new background. Some 24 s later files of
 /// the first browser's could still not be deleted, and a destroy named them. Closing a kill-on-close job
 /// returns before its processes are gone, and a process that is going can have its files open
-/// (<see href="../../../kb/windows/processes.md">kb</see>), so an arm that uses a profile again, or
+/// (<see href="../../../internals/kb/windows/processes.md">kb</see>), so an arm that uses a profile again, or
 /// renames a folder, waits for every process here.
 /// </para>
 /// <para>

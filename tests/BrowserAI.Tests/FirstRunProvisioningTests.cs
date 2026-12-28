@@ -318,7 +318,7 @@ internal sealed class FirstRunProvisioningTests
         // own phase boundaries, timestamped from the installer's output on a
         // ~300 Mbps link, are the measurement: chromium 0.3 s → 11.7 s, then
         // ffmpeg a further 0.5 s, then winldd 0.4 s
-        // ([kb](../../kb/playwright/provisioning-and-timings.md#first-run-provisioning)).
+        // ([kb](../../internals/kb/playwright/provisioning-and-timings.md#first-run-provisioning)).
         // So the marker waited on above lands at the exact instant ffmpeg's
         // download BEGINS, and the only slack this assertion ever had was
         // however long the navigation took. It held on a fast link and lost on a

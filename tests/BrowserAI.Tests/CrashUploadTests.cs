@@ -19,7 +19,7 @@ namespace BrowserAI.Tests;
 /// Chromium that crashes writes a minidump of the crashed process into the profile although
 /// Playwright passes <c>--disable-breakpad</c>, and the memory in it may hold a login's
 /// state. Measured 2026-12-25 at Chrome for Testing 160.0.8195.19
-/// (<see href="../../kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25">kb</see>):
+/// (<see href="../../internals/kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25">kb</see>):
 /// Crashpad kept each dump as <c>pending</c>, tried no upload, and opened no connection.
 /// </para>
 /// <para>

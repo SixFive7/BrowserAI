@@ -30,7 +30,7 @@ internal sealed record LinkDesktop(Func<string, Task<bool>> OpenFolder)
 /// <see cref="LinkScheme.LinkArgument"/> and the link. A process started that way may bring a
 /// window to the front, which the background the Task Scheduler started may not:
 /// measured on 2026-10-11 in his Firefox 157.0.1 with a scratch profile, a folder came to the
-/// front when the link's own process opened it (<c>kb/windows/loopback-page.md</c>). <i>Until
+/// front when the link's own process opened it (<c>internals/kb/windows/loopback-page.md</c>). <i>Until
 /// 2026-12-25 a link could also ask for Windows' folder picker (75 a), for the setup in one
 /// project, which the maintainer's 235 removed.</i>
 /// </para>

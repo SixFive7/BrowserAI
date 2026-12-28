@@ -7,7 +7,7 @@
     UPPER-case drive letter and declaring it.
 
 .DESCRIPTION
-    TESTING.md owns the invocation; this is that invocation, kept in the tree
+    internals/TESTING.md owns the invocation; this is that invocation, kept in the tree
     instead of retyped from it. The two halves of a gate are TWO INSTRUMENTS
     and not redundancy: this one hands the test host `C:\...` and declares
     `upper`, the Git Bash half hands it `c:\...` and declares `lower`, and
@@ -29,7 +29,7 @@
     inherits the caller's stdout handle keeps the pipe open after the command
     itself has exited, so the caller never sees EOF and its timeout does not
     fire. Start this with `Start-Process ... -RedirectStandardOutput` and poll
-    the file; TESTING.md's "How the suite is run" owns that half.
+    the file; internals/TESTING.md's "How the suite is run" owns that half.
 
     ⚠️ AND READ THE DRIVER'S OWN LOG FOR ITS `starting` LINE BEFORE WAITING ON
     IT. On 2026-09-22 at 19:26 a driver whose script did not exist died in

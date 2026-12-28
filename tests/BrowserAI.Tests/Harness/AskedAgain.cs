@@ -17,7 +17,7 @@ namespace BrowserAI.Tests.Harness;
 /// <b>The maintainer's 171 of 2026-10-14</b>: a screenshot waits the 5,000 ms upstream gives an
 /// action, which BrowserAI does not set, and a full run's load can spend them. The answer is then
 /// upstream's <c>TimeoutError</c>, which is true, and the session's next screenshot is whole
-/// (<see href="../../../kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
+/// (<see href="../../../internals/kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
 /// </para>
 /// <para>
 /// <b>Here since 2026-12-26 (previously in <see cref="FirefoxSessionTests"/>, for its front-door arm

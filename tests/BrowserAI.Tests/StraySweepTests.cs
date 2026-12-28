@@ -403,10 +403,10 @@ internal sealed partial class StraySweepTests
     /// <b>Corrected 2026-08-16 (previously
     /// <c>TheSweepMutexIsNamedOnceInTheProductAndTheTaskRunsThatSameProduct</c>,
     /// which also asserted on the logon task's generated XML).</b>
-    /// [The logon task is dropped](../../kb/windows/detection.md#the-logon-sweep-task),
+    /// [The logon task is dropped](../../internals/kb/windows/detection.md#the-logon-sweep-task),
     /// so the second sweeper is no longer a task -- it is
     /// <c>BrowserAI.exe --sweep</c>, the measurement entry point
-    /// [row 78](../../kb/re-verification.md) names. The half that
+    /// [row 78](../../internals/kb/re-verification.md) names. The half that
     /// mattered is unchanged and is the half kept: the name is <c>Global\</c>
     /// prefixed and is spelled in exactly one product file, because a second
     /// spelling is how two sweepers come to serialise against nothing while both
@@ -764,8 +764,8 @@ internal sealed partial class StraySweepTests
     /// <c>TerminateProcess(handle, 1)</c>, which is the exit <c>1</c> this arm
     /// reported on 2026-09-17 with nothing on either stream. <b>It was read as a
     /// wild browser death for nineteen days</b>; the attribution is in
-    /// <see href="../../HAZARDS.md">the hazard index</see> and the run is in
-    /// <see href="../../docs/evidence/2026-09-17-reverify/README.md">the
+    /// <see href="../../internals/HAZARDS.md">the hazard index</see> and the run is in
+    /// <see href="../../internals/evidence/2026-09-17-reverify/README.md">the
     /// evidence</see>. It is deterministic and not rare: <i>any</i> product
     /// server starting while this browser is alive kills it.
     /// </para>
@@ -873,7 +873,7 @@ internal sealed partial class StraySweepTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>This is direction (b) of [question 8](../../QUESTIONS.md), built
+    /// <b>This is direction (b) of [question 8](../../internals/QUESTIONS.md), built
     /// 2026-08-27 after the maintainer chose (e).</b> A desktop heap spent to the
     /// byte kills a Chromium before it creates a single window -- measured over
     /// eighty launches on a rig built to exhaust one -- and every instrument this
@@ -1303,14 +1303,14 @@ internal sealed partial class StraySweepTests
     /// path that satisfies every test in the arm above -- an ASCII letter, a
     /// colon, a separator -- and <c>File.Exists</c> on it was measured at
     /// <b>22,210 ms</b>
-    /// ([kb](../../kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
+    /// ([kb](../../internals/kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
     /// The loop evaluates <b>every</b> title on the machine and not only a
     /// candidate's, and the class it walks is forgeable, so one process
     /// registering <c>Chrome_MessageWindow</c> with a <c>Z:\...</c> title stalls
     /// the whole pass -- while holding the machine-wide sweep mutex.
     /// </para>
     /// <para>
-    /// <b>Found by <a href="../../docs/reviews/2026-08-18-adversarial-processes.md">the
+    /// <b>Found by <a href="../../internals/reviews/2026-08-18-adversarial-processes.md">the
     /// adversarial review</a>, finding 8, and triaged 2026-08-23.</b> It was
     /// declined as expensive when it was written; what changed is that
     /// <c>VolumeIdentity</c> arrived on 2026-08-19 for
@@ -1524,7 +1524,7 @@ internal sealed partial class StraySweepTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Found by <a href="../../docs/reviews/2026-08-18-adversarial-processes.md">the
+    /// <b>Found by <a href="../../internals/reviews/2026-08-18-adversarial-processes.md">the
     /// adversarial review</a>, finding 4, and fixed 2026-08-24.</b>
     /// <c>Hosting.LocalAppDataPaths</c> composes every path with
     /// <c>Path.Combine</c>, which never resolves a link, while
@@ -1833,7 +1833,7 @@ internal sealed partial class StraySweepTests
                 // carrying at that instant is the measurement.
                 //
                 // ⚠️ Extended again 2026-08-29 with `DesktopHeapProbe`, which is
-                // direction (b) of QUESTIONS.md's question 8 and the wild-side
+                // direction (b) of internals/QUESTIONS.md's question 8 and the wild-side
                 // instrument for direction (e) the maintainer chose on
                 // 2026-08-27. The 2026-08-18 extension above named a ceiling and
                 // then could not read it: desktop heap is the one resource

@@ -35,7 +35,7 @@ internal enum ProvisioningState
     /// abandoned tree, downloading, extracting, and pruning superseded revisions
     /// -- and only the middle one is a download. The waiting case is the one that
     /// bit: that process has started nothing, cannot see what the holder is
-    /// doing, and the holder may already be finished. <c>QUESTIONS.md</c> §9
+    /// doing, and the holder may already be finished. <c>internals/QUESTIONS.md</c> §9
     /// carries the four directions considered and why a fourth state word for
     /// the mutex-loser was not one of them: no caller acts differently on it, so
     /// it would add surface without adding an action. The sentence beside the
@@ -102,7 +102,7 @@ internal sealed record ProvisioningStatus(string Browser, ProvisioningState Stat
 /// <b>There is no upstream progress to relay, and that is measured.</b>
 /// <c>@playwright/mcp</c> emits no <c>notifications/progress</c> at all -- every
 /// occurrence in the shipped payload is the MCP SDK's own schema or capability
-/// arm ([kb](../../../kb/mcp/sdk.md#lossless-passthrough-cancellation-notifications-and-error-frames),
+/// arm ([kb](../../../internals/kb/mcp/sdk.md#lossless-passthrough-cancellation-notifications-and-error-frames),
 /// re-verification row 104). And the installer's own percentage lines are
 /// switched off by the <c>--no-progress</c> flag BrowserAI passes, which sets
 /// <c>PLAYWRIGHT_DOWNLOAD_NO_PROGRESS</c> and makes
@@ -171,7 +171,7 @@ internal sealed record ProvisioningTimers
     /// number only because the download target was moved under it</b> -- see
     /// <see cref="BrowserProvisioner.DownloadDirectoryName"/>. Measured
     /// 2026-08-19 against the assembled payload, sampling every 250 ms
-    /// ([kb](../../../kb/playwright/provisioning-and-timings.md#what-grows-on-disk-while-an-install-runs-and-when----2026-08-19)):
+    /// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#what-grows-on-disk-while-an-install-runs-and-when----2026-08-19)):
     /// the archive grows in the download directory from 47,892 B to
     /// 202,283,919 B, then the revision directory grows from 15,971,824 B to
     /// 447,613,878 B, then the archive is unlinked. <b>Every one of the 41
@@ -339,7 +339,7 @@ internal sealed record ProvisioningTimers
 /// <c>isError: true</c> from <c>throwIfExecutableMissing</c> -- it never
 /// <i>launches</i> a browser, which is why the round trip is cheap on a
 /// provisioned machine, but the executable has to exist
-/// ([kb](../../../kb/playwright/configuration.md#browser-provisioning)). So
+/// ([kb](../../../internals/kb/playwright/configuration.md#browser-provisioning)). So
 /// <b>every</b> upstream tool waits meanwhile, that one included, and
 /// letting it through would have bought a worse answer and not a working
 /// one. What keeps a downloading session inspectable is BrowserAI's <b>own</b>
@@ -528,7 +528,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// </para>
     /// <para>
     /// <b>Keyed on <see cref="ProvisionedBrowsers.Families"/>.</b>
-    /// [kb](../../../kb/playwright/provisioning-and-timings.md#first-run-provisioning)
+    /// [kb](../../../internals/kb/playwright/provisioning-and-timings.md#first-run-provisioning)
     /// carries both figures and how to re-establish them.
     /// </para>
     /// </remarks>
@@ -605,7 +605,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
             // measured at chromium 1237 and firefox 1539). Re-measured
             // 2026-09-16 at chromium 1244 / 154.0.8037.0 and firefox 1544 /
             // 155.0 under playwright-core 1.64.0-alpha-2026-09-14 --
-            // docs/probes/2026-09-16-provisioning is the rig, and
+            // internals/probes/2026-09-16-provisioning is the rig, and
             // ProvisioningTests.TheQuotedFirstRunDownloadSizeIsTheFigureTheKnowledgeBasePublishes
             // is what stops these drifting from the kb article again.
             [ProvisionedBrowsers.Chromium] = 331_064_119,
@@ -649,7 +649,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// Node's <c>os.tmpdir()</c> reads on Windows. Proven, not assumed: the 2026-08-19 measurement ran the
     /// real installer with both set and produced a byte-identical tree --
     /// 451,389,780 B for chromium, matching
-    /// [the figure taken with the default temp](../../../kb/playwright/provisioning-and-timings.md#first-run-provisioning)
+    /// [the figure taken with the default temp](../../../internals/kb/playwright/provisioning-and-timings.md#first-run-provisioning)
     /// exactly.
     /// </para>
     /// <para>
@@ -1195,7 +1195,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// own <c>LongRunning</c> thread and is finished before anything is awaited").</i>
     /// The mutex is <b>released before</b> <see cref="WaitAsync"/>, or the install
     /// this method exists to trigger would queue behind it. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// A3.
     /// </para>
     /// </remarks>
@@ -1327,7 +1327,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <c>&lt;PLAYWRIGHT_BROWSERS_PATH&gt;\__dirlock</c> <i>before</i> it touches
     /// any executable and holds it for the whole install, so every install on
     /// this machine against this root queues -- measured 2026-08-19 four ways
-    /// ([kb](../../../kb/playwright/provisioning-and-timings.md), re-verification
+    /// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md), re-verification
     /// row 101), including both families started 8 ms apart into one empty root
     /// and finishing with four complete trees.
     /// </para>
@@ -1959,7 +1959,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 // An abandoned mutex over a MARKED tree means the holder died
                 // during Prune. The correct recovery is to re-run Prune, which is
                 // what the success path below already does.
-                // (docs/reviews/2026-08-18-adversarial-locking.md, A2.)
+                // (internals/reviews/2026-08-18-adversarial-locking.md, A2.)
                 if (AbandonedTreeIsUnusable(acquisition, directory))
                 {
                     // The previous holder died mid-install and left something
@@ -2616,7 +2616,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <c>downloading</c>, described here as "unchanged and deliberate").</b> The
     /// word being narrower than the state it names was the defect; the honest
     /// replacement is <c>provisioning</c>, and the maintainer took that decision
-    /// in <c>QUESTIONS.md</c> §9. Nothing about the bucketing moved: every
+    /// in <c>internals/QUESTIONS.md</c> §9. Nothing about the bucketing moved: every
     /// consumer still branches on <i>installed</i> / <i>not yet, work is in
     /// progress</i> / <i>failed</i>, and this loser still belongs in the middle
     /// one. <b>This class is still the discriminator</b> -- the word says only

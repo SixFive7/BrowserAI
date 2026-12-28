@@ -15,7 +15,7 @@ namespace BrowserAI.Clients;
 /// <remarks>
 /// <para>
 /// <b>Measured 2026-10-08 at Claude Code 2.1.292 to 2.1.295, the file seen from 2.1.288</b>
-/// (<see href="../../../kb/mcp/protocol.md">kb/mcp/protocol.md</see>), and read again in
+/// (<see href="../../../internals/kb/mcp/protocol.md">internals/kb/mcp/protocol.md</see>), and read again in
 /// a live 2.1.296 on 2026-10-10. <c>&lt;config&gt;\sessions\&lt;pid&gt;.json</c> is written
 /// by every mode of Claude Code, deleted when it exits, and its <c>sessionId</c> follows
 /// the live conversation, through <c>/clear</c> within a second (6 of 6) and through a

@@ -10,19 +10,19 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The dated records -- released <c>CHANGELOG.md</c> sections and the bodies
-/// under <c>docs/reviews/</c> -- still begin with what they said when they were
+/// under <c>internals/reviews/</c> -- still begin with what they said when they were
 /// sealed.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>The failure this exists for happened.</b> The <c>lock.json</c> →
 /// <c>browserai.json</c> rename of 2026-08-20 swept the whole tree, reached
-/// <c>docs/reviews/</c> and <c>CHANGELOG.md</c>'s released sections, and rewrote
+/// <c>internals/reviews/</c> and <c>CHANGELOG.md</c>'s released sections, and rewrote
 /// history: a 2026-08-18 review came out claiming a filename that did not exist
 /// for another two days. Nothing failed. It was caught by a human reading the
 /// diff, and the only thing standing between the next sweep and the same outcome
 /// was the sentence in
-/// [the reviews' own README](../../docs/reviews/README.md) -- <i>"they are dated
+/// [the reviews' own README](../../internals/reviews/README.md) -- <i>"they are dated
 /// records of what was true when they were written, and rewriting one would
 /// destroy the only account of the reasoning"</i>. Prose does not stop a
 /// find-and-replace.
@@ -30,7 +30,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>Append-only, deliberately, and not frozen.</b> A blanket no-edit rule
 /// would be the wrong mechanism: a typo fix in a review is legitimate, and the
-/// review index's status table in <c>docs/reviews/README.md</c> is explicitly
+/// review index's status table in <c>internals/reviews/README.md</c> is explicitly
 /// meant to be updated as findings are acted on -- so <c>README.md</c> is not a
 /// dated record and is not sealed. What is sealed is the <b>prefix</b>: the
 /// characters a record already had. Appending an addendum passes; rewriting a
@@ -140,7 +140,7 @@ internal sealed partial class AppendOnlyRecordTests
     /// written in <c>.work/</c> with one upstream pointer shape spelled as a
     /// Markdown link inside a code span; <c>DocumentationLinkTests</c> reads raw
     /// text and does not skip code spans, so registering it verbatim would have
-    /// added a relative link into <c>docs/reviews/</c> that resolves to nothing.
+    /// added a relative link into <c>internals/reviews/</c> that resolves to nothing.
     /// The span was rewritten, the change is named in the record's own opening
     /// note, and the seal was taken afterwards -- which is the only order that
     /// does not mean re-sealing a record to make a test pass.
@@ -232,6 +232,19 @@ internal sealed partial class AppendOnlyRecordTests
     /// digests moved.
     /// </para>
     /// <para>
+    /// ⚠️ <b>AND ON 2026-12-28, FOR LINK PATHS AND NOTHING ELSE, IN 4 RECORDS.</b> The records moved
+    /// into <c>internals/</c> that day, so that <c>docs/</c> holds only what a user of BrowserAI
+    /// reads, and a link that named one of them had to follow it: <see cref="DocumentationLinkTests"/>
+    /// refuses a link to a file that is not there. The maintainer's words of 2026-12-28, verbatim:
+    /// <i>"264 do everything now. but relax my isntruction for no long pages. If there are pages that
+    /// are clearly meant for AI agent than these can be very long. But maybe they should not be part of
+    /// the official documentation that humans can easily find or a re steered to from the readme and
+    /// documentation pages? Maybe a separate section for the agents building the project? Same for my
+    /// other documentation and cleanup instructions."</i> No word of a record changed. The script that
+    /// made the move first held every old seal against the text before it, and took the new ones over
+    /// the same prefix.
+    /// </para>
+    /// <para>
     /// <b>Three lifts is not a rule that lifts are free; it is the same version
     /// being cut a third time.</b> Each has been ordered in advance by the
     /// person who owns the record, and each has been narrower than the one
@@ -270,7 +283,7 @@ internal sealed partial class AppendOnlyRecordTests
     /// this was written -- is deliberately not in the list.")</i> -- the 1.0.0 cut
     /// of 2026-09-15 stamped 236,567 characters of unreleased work into a
     /// released section and sealed it in the same commit, which is the ordering
-    /// [the release checklist](../../RELEASING.md#10-the-changelogs-unreleased-section-is-not-empty)
+    /// [the release checklist](../../internals/RELEASING.md#10-the-changelogs-unreleased-section-is-not-empty)
     /// requires and the reason that section is now the largest record here by
     /// two orders of magnitude.
     /// </para>
@@ -278,17 +291,17 @@ internal sealed partial class AppendOnlyRecordTests
     private static readonly Seal[] Sealed =
     [
         new("CHANGELOG.md#0.1.0", 3691, "06cc0bf329ac09ccefe767e0f967a7a8a123f94693be8d044189d7e9a262efa7", "bb565ea0ffbac9ba51823dd1c3737b263bd1e0453c86d2b38ed8fa7b271c2a39"),
-        new("CHANGELOG.md#1.0.0", 342298, "bda41f54fa002c43aaa9e24d3a61b02ad55ba105f199d1c6e7e6aa2a3ac8d378", "329069eb5a4f188bc0967505525f8558e1d54726d4f2a5b680b196f5393c3ebe"),
-        new("CHANGELOG.md#1.1.0", 65555, "9aacb1bf3421013dafae5ee5a8624ee7e2b1460836b058a43a8ff681b62ee63c", "7d81b6e9a41df62a3258146255c56ecfb8af9685e78feec1c5f1158b9e1784e5"),
-        new("CHANGELOG.md#2.0.0", 24477, "6ec3e6c07843a297ea19849042def2c5b2a9df133809c78a650ffae863933bdf", "c962ccdc1f74b6410eab498b14fdd567f2b91a5ebf7df3815ab849ac80159d67"),
-        new("docs/reviews/2026-08-18-adversarial-locking.md", 39697, "0b7cdccb8d7784118eabe52b86894d10b292c078ed75545ca1adec10d5a0d43b", "9bf8d7cae9df67b961bb7079d327e573c0c8ad994646e7406c1cd604323cfe81"),
-        new("docs/reviews/2026-08-18-adversarial-processes.md", 28565, "19a20cc649fe8bbe28099c206bcfe2736838e8abbeef1b50ce6ec5cd1398b995", "b37235076bc2c506e539a41bc0c43e703ad58b57d637b63b22ad7727bcd28cd1"),
-        new("docs/reviews/2026-08-18-truncation-findings.md", 14209, "ca661b3f8e57cf219598035fc8bcb4368fab16c37904f9589194aad2d1d7dd93", "ffa615e2ae80a9611439819df97a6abfd28fec19279df7a59330f1729cd2d5df"),
-        new("docs/reviews/2026-08-18-truncation-prompt-for-sibling-project.md", 17241, "39b1cb434f655222e2148a1157e224b31bde953423b8802d0695c1c3046552a2", "4760ff6130253c39c89ea814e6bee37ee6f0576949d779140a3e32366aa25d91"),
-        new("docs/reviews/2026-08-19-auth-transfer-and-session-modes.md", 11038, "b869118fabf6c940ddc667c3ce53ccd250d487d929b2dc9a5cb4c4af2d1756e0", "29481805fa92aec981b59f66520e93ec7d636100771ec1b7b8e4f0b6f9eabc09"),
-        new("docs/reviews/2026-08-24-adversarial-narrow-since-the-six-fixes.md", 29866, "1b94021cfb026d7d9888ec02c864b5106730779806db31eb5b0b9513a44a435c", "ab874d409a384e7c497fba5ff2503601b63dc9808720d6980894054aa535bb1c"),
-        new("docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md", 32400, "9d114b0932bb163acfaea229b2cdcccc6ec03312e5829e141ac4c9e5edcc8354", "01c4800add58d57b0d2cb0f8330fb706c48c3ae3936a37b640bc4f5bc4b6213a"),
-        new("docs/reviews/2026-08-26-post-course-correction.md", 39984, "f273c440064a0f263ca1d30b14398e878cb1dd4a53c9382541af7387aa308643", "957ca1dc289e00b9ab2457d6249b19ee7b77baa221cd29a9dc0cac57d6e715ce"),
+        new("CHANGELOG.md#1.0.0", 343098, "ac1750b1787ebcf2a968a4b61610c6dced13c83545b93f075f6af5f533ac2756", "4cbdcb02e277a083fc853b0869fe387cc810ec525d4e6e54bcf98d39fd7938f3"),
+        new("CHANGELOG.md#1.1.0", 65625, "8c3bb1bf45ac1e1244ad4c45cd4fa09a6b7110d3b0aee3dd1717e738abe25cbe", "e913688090a3efac0df1fc39bc63f65eb60596f7a354ee68316da92c8b75f97b"),
+        new("CHANGELOG.md#2.0.0", 24577, "e06c930eb015f7de4471e2f41382cf7d4a96d6c4fd8739e8067fcabf0dfc3949", "00a356103c38c7282b5db136373ba9974b9088652d9f71eab959e0cff442ac2e"),
+        new("internals/reviews/2026-08-18-adversarial-locking.md", 39697, "0b7cdccb8d7784118eabe52b86894d10b292c078ed75545ca1adec10d5a0d43b", "9bf8d7cae9df67b961bb7079d327e573c0c8ad994646e7406c1cd604323cfe81"),
+        new("internals/reviews/2026-08-18-adversarial-processes.md", 28565, "19a20cc649fe8bbe28099c206bcfe2736838e8abbeef1b50ce6ec5cd1398b995", "b37235076bc2c506e539a41bc0c43e703ad58b57d637b63b22ad7727bcd28cd1"),
+        new("internals/reviews/2026-08-18-truncation-findings.md", 14201, "105a41196d5102bd833bd6c7d583d32255d0881b2cc3ca212d7d8c83f1efbe2d", "b9ad4feaaeb10544d3d9c7f4ab8d0f57396963655c50982f600070b81981aee1"),
+        new("internals/reviews/2026-08-18-truncation-prompt-for-sibling-project.md", 17241, "39b1cb434f655222e2148a1157e224b31bde953423b8802d0695c1c3046552a2", "4760ff6130253c39c89ea814e6bee37ee6f0576949d779140a3e32366aa25d91"),
+        new("internals/reviews/2026-08-19-auth-transfer-and-session-modes.md", 11038, "b869118fabf6c940ddc667c3ce53ccd250d487d929b2dc9a5cb4c4af2d1756e0", "29481805fa92aec981b59f66520e93ec7d636100771ec1b7b8e4f0b6f9eabc09"),
+        new("internals/reviews/2026-08-24-adversarial-narrow-since-the-six-fixes.md", 29866, "1b94021cfb026d7d9888ec02c864b5106730779806db31eb5b0b9513a44a435c", "ab874d409a384e7c497fba5ff2503601b63dc9808720d6980894054aa535bb1c"),
+        new("internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md", 32400, "9d114b0932bb163acfaea229b2cdcccc6ec03312e5829e141ac4c9e5edcc8354", "01c4800add58d57b0d2cb0f8330fb706c48c3ae3936a37b640bc4f5bc4b6213a"),
+        new("internals/reviews/2026-08-26-post-course-correction.md", 39984, "f273c440064a0f263ca1d30b14398e878cb1dd4a53c9382541af7387aa308643", "957ca1dc289e00b9ab2457d6249b19ee7b77baa221cd29a9dc0cac57d6e715ce"),
     ];
 
     /// <summary>
@@ -477,7 +490,7 @@ internal sealed partial class AppendOnlyRecordTests
     /// list, and the newest review -- the one a sweep is most likely to be run
     /// beside -- would be the one thing it did not cover. A new review or a newly
     /// stamped release is registered here in the same change that creates it;
-    /// [the release checklist](../../RELEASING.md) says so at the step that stamps
+    /// [the release checklist](../../internals/RELEASING.md) says so at the step that stamps
     /// the version.
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -504,12 +517,12 @@ internal sealed partial class AppendOnlyRecordTests
         // regex that stopped matching changelog headings would otherwise report
         // a clean tree by looking at nothing.
         await Assert.That(records.Keys.Any(key => key.StartsWith("CHANGELOG.md#", StringComparison.Ordinal))).IsTrue();
-        await Assert.That(records.Keys.Count(key => key.StartsWith("docs/reviews/", StringComparison.Ordinal))).IsGreaterThan(1);
+        await Assert.That(records.Keys.Count(key => key.StartsWith("internals/reviews/", StringComparison.Ordinal))).IsGreaterThan(1);
 
         // And the index itself is NOT one of them. It carries the status table,
         // which is meant to be updated as findings are acted on -- sealing it
         // would make the one document that has to change the one that cannot.
-        await Assert.That(records.ContainsKey("docs/reviews/README.md")).IsFalse();
+        await Assert.That(records.ContainsKey("internals/reviews/README.md")).IsFalse();
     }
 
     /// <summary>
@@ -523,7 +536,7 @@ internal sealed partial class AppendOnlyRecordTests
 
         foreach (var file in ReviewFiles())
         {
-            records[$"docs/reviews/{file.Name}"] = Normalise(await File.ReadAllTextAsync(file.FullName));
+            records[$"internals/reviews/{file.Name}"] = Normalise(await File.ReadAllTextAsync(file.FullName));
         }
 
         foreach (var (version, section) in ReleasedSections(Normalise(await File.ReadAllTextAsync(ChangelogPath))))
@@ -535,12 +548,12 @@ internal sealed partial class AppendOnlyRecordTests
     }
 
     /// <summary>
-    /// The review bodies: everything under <c>docs/reviews/</c> except the
+    /// The review bodies: everything under <c>internals/reviews/</c> except the
     /// index.
     /// </summary>
     /// <returns>The files, ordered by name.</returns>
     private static IEnumerable<FileInfo> ReviewFiles() =>
-        new DirectoryInfo(Path.Combine(RepositoryLayout.Root.FullName, "docs", "reviews"))
+        new DirectoryInfo(Path.Combine(RepositoryLayout.Root.FullName, "internals", "reviews"))
             .EnumerateFiles("*.md", SearchOption.TopDirectoryOnly)
             .Where(file => !string.Equals(file.Name, "README.md", StringComparison.OrdinalIgnoreCase))
             .OrderBy(file => file.Name, StringComparer.Ordinal);

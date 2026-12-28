@@ -24,7 +24,7 @@ internal enum UpdateHoldState
 /// <b>H1-T = a, the maintainer's answer of 2026-10-08:</b> the toast and the
 /// dashboard name the sessions that will need a reconnect before the update
 /// installs. Measured 2026-10-03 at Claude Code 2.1.288
-/// ([kb](../../../kb/mcp/protocol.md#claude-code-re-launches-a-dead-server-transparently-and-never-re-lists-its-tools)):
+/// ([kb](../../../internals/kb/mcp/protocol.md#claude-code-re-launches-a-dead-server-transparently-and-never-re-lists-its-tools)):
 /// the VS Code extension and <c>claude -p</c> start a dead stdio server again at
 /// their next call, the terminal UI never does, and Codex never does on the
 /// failure path. <i>Corrected 2026-12-26 at Claude Code 2.1.358 (previously "the

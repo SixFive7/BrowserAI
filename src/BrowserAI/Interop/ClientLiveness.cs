@@ -144,7 +144,7 @@ internal sealed partial class ClientLivenessWatcher : IDisposable
     /// asserts a cause that is false. The mirror is as bad: if the recycler is
     /// long-lived the watch never fires at all, in precisely the case it was
     /// built for. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
     /// finding 1; <c>Interop\AGENTS.md</c> had already stated the rule it broke.
     /// </para>
     /// <para>

@@ -88,7 +88,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// Code falls back to <c>initialize</c> on; and <c>initialize</c> answers this
     /// revision whatever the caller offered. Implementing <c>2026-07-28</c> is in
     /// <c>TODO.md</c>
-    /// ([kb](../../../kb/mcp/protocol.md#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08)).
+    /// ([kb](../../../internals/kb/mcp/protocol.md#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08)).
     /// </para>
     /// <para>
     /// ⚠️ <i>Corrected 2026-12-25 (previously "The one protocol revision BrowserAI offers to
@@ -652,8 +652,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// still arrives before any list, 6/6, so the refusal still fires once and is
     /// still what reaches the model, 3/3 in the held runs. Whether the model is
     /// then shown the list the client fetched was not measured, because both
-    /// servers were the same build. The runs are in <c>kb/mcp/protocol.md</c> and
-    /// their wire records in <c>docs/evidence/2026-12-21-q261-redial</c>.
+    /// servers were the same build. The runs are in <c>internals/kb/mcp/protocol.md</c> and
+    /// their wire records in <c>internals/evidence/2026-12-21-q261-redial</c>.
     /// </para>
     /// <para>
     /// <b>Three directions were dropped and the reasons are in
@@ -1259,8 +1259,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // request registered after that moment is faulted by nothing. Measured
         // the same day against the published slice -- one browser_navigate
         // outstanding at 900,000 ms with the server alive and no log line after
-        // the transport's own end-of-stream. See HAZARDS.md and
-        // docs/evidence/2026-09-17-resume-wedge.
+        // the transport's own end-of-stream. See internals/HAZARDS.md and
+        // internals/evidence/2026-09-17-resume-wedge.
         //
         // ⚠️ A call ALREADY IN FLIGHT when the child dies is not this branch and
         // never was: the SDK faults every pending request as the channel
@@ -1837,7 +1837,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <c>throwIfExecutableMissing</c>'s throw is what puts an <c>Error</c>
     /// section there, so the gate loses nothing on the path the rewrite exists
     /// for (measured twice 2026-08-16,
-    /// <see href="../../../kb/playwright/configuration.md">kb</see>).
+    /// <see href="../../../internals/kb/playwright/configuration.md">kb</see>).
     /// </para>
     /// <para>
     /// ⚠️ ***Corrected 2026-08-26 (previously "It does not close the bypass on

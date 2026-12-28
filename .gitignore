@@ -98,7 +98,7 @@ project.fragment.lock.json
 # `BuildConfigurationTests.NoSourceFileIsInvisibleToGit`, because a comment is
 # not a mechanism"). That test was DELETED on 2026-08-19, deliberately, by the
 # maintainer -- not lost in a refactor and not an oversight. The reasoning is in
-# QUESTIONS.md, judgement call E.
+# internals/QUESTIONS.md, judgement call E.
 #
 # !! CORRECTED 2026-08-24 (previously "What went with it: nothing now compares
 # the `.cs` files on disk under `src/` and `tests/` against `git ls-files`, so a
@@ -500,7 +500,7 @@ FodyWeavers.xsd
 # (previously "then run the suite.
 # `BuildConfigurationTests.NoSourceFileIsInvisibleToGit` is what makes forgetting
 # a red build rather than a silent loss"). That test was deleted on 2026-08-19 --
-# the maintainer's decision, recorded as judgement call E in QUESTIONS.md.
+# the maintainer's decision, recorded as judgement call E in internals/QUESTIONS.md.
 #
 # !! CORRECTED 2026-08-24 (previously "so forgetting the re-anchor is a silent
 # loss again and the suite will stay green through it. This comment is all there
@@ -688,7 +688,7 @@ id_ed25519
 
 # --- BrowserAI session directories -------------------------------------------
 # BrowserAI requires an explicit session directory and accepts any path the
-# caller names (DECISIONS.md, "Shape and packaging"), so a session driven
+# caller names (internals/DECISIONS.md, "Shape and packaging"), so a session driven
 # repository during development -- which will happen -- lands its tree wherever
 # it was pointed. There is no path to anchor to, only names. These are the real
 # names, taken from the plan's session-directory and artifact-management
@@ -728,7 +728,7 @@ downloads/
 **/output/traces/
 
 ###############################################################################
-# The persisted record. `docs/evidence/` is what a measurement was taken from --
+# The persisted record. `internals/evidence/` is what a measurement was taken from --
 # logs, registry exports, feed manifests, machine inventories -- and several of
 # those file names collide with patterns above that exist for build output and
 # for a live session's own artifacts: `*.log` (line 153), and `releases.*.json`
@@ -738,6 +738,6 @@ downloads/
 #
 # ⚠️ This must stay the LAST rule in this file. A negation only survives if no
 # later pattern re-matches the path, so anything appended below it silently
-# un-persists the record. `docs/evidence/README.md` says what belongs there.
+# un-persists the record. `internals/evidence/README.md` says what belongs there.
 ###############################################################################
-!docs/evidence/**
+!internals/evidence/**

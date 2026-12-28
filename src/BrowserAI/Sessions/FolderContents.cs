@@ -31,7 +31,7 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
 {
     /// <summary>
     /// How many files and folders are counted together before the count stops: 1,000. A row of
-    /// <c>kb/numbers.md</c>.
+    /// <c>internals/kb/numbers.md</c>.
     /// </summary>
     public const int CountedAtMost = 1000;
 

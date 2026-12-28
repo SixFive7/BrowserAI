@@ -92,8 +92,8 @@ internal static class SessionTimes
     /// after the cookie; and read in Chromium's source, where the interval is a
     /// constant of the store's batch,
     /// <c>net/extras/sqlite/sqlite_persistent_cookie_store.cc:1234-1237</c>
-    /// (<see href="../../../kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03">kb</see>,
-    /// <see href="../../../kb/playwright/provisioning-and-timings.md#committing-to-disk-sooner-and-session-restore-after-a-hard-kill----measured-2026-10-03">kb</see>).
+    /// (<see href="../../../internals/kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03">kb</see>,
+    /// <see href="../../../internals/kb/playwright/provisioning-and-timings.md#committing-to-disk-sooner-and-session-restore-after-a-hard-kill----measured-2026-10-03">kb</see>).
     /// </para>
     /// <para>
     /// <b>The longest, of what was measured</b>: Chromium's <c>localStorage</c> about
@@ -145,7 +145,7 @@ internal static class SessionTimes
     /// and there the client's own kill can come before the cap: Claude Code 2.1.288
     /// lands its <c>taskkill /T /F</c> 0.53 to 1.15 s after it closes the server's
     /// input, and Codex ends its server's job at once, both measured 2026-10-03
-    /// (<see href="../../../kb/mcp/protocol.md#what-each-client-does-to-a-stdio-server-when-the-session-ends----measured-2026-10-03">kb</see>).
+    /// (<see href="../../../internals/kb/mcp/protocol.md#what-each-client-does-to-a-stdio-server-when-the-session-ends----measured-2026-10-03">kb</see>).
     /// Nothing on this side works around that; the session host, which no client's kill
     /// reaches, is what keeps a session's browser through a client's exit.
     /// </para>
@@ -172,14 +172,14 @@ internal static class SessionTimes
     /// <para>
     /// ⚠️ <b>Two rows of the numbers index of decision F3</b>, this and
     /// <see cref="VisibleInputCheckTolerance"/>, in
-    /// <see href="../../../kb/numbers.md">kb/numbers.md</see> since 2026-10-09
+    /// <see href="../../../internals/kb/numbers.md">internals/kb/numbers.md</see> since 2026-10-09
     /// (previously "a new number for the numbers index of decision F3, which does not
     /// exist yet").
     /// </para>
     /// <para>
     /// What a check costs, and what the timer costs over more than ten minutes against a
     /// process with none, was measured on 2026-10-08 and is in
-    /// <see href="../../../kb/windows/processes.md">kb/windows/processes.md</see>.
+    /// <see href="../../../internals/kb/windows/processes.md">internals/kb/windows/processes.md</see>.
     /// </para>
     /// </remarks>
     public static TimeSpan VisibleInputCheckInterval { get; } = TimeSpan.FromSeconds(2);
@@ -201,7 +201,7 @@ internal static class SessionTimes
     /// <para>
     /// ⚠️ <b>A row of the numbers index of decision F3</b>, beside
     /// <see cref="VisibleInputCheckInterval"/>'s, in
-    /// <see href="../../../kb/numbers.md">kb/numbers.md</see> since 2026-10-09
+    /// <see href="../../../internals/kb/numbers.md">internals/kb/numbers.md</see> since 2026-10-09
     /// (previously "which does not exist yet").
     /// </para>
     /// </remarks>
@@ -324,7 +324,7 @@ internal static class SessionTimes
     /// first. What does not pass is a directory this process may not write into, whose refusal
     /// comes this much later. The time counts from the first refusal, so there is always one
     /// more try. For a <c>browserai.data</c> another program keeps to itself, where SQLite waits
-    /// about 1.5 s of its own on every try, measured that day (<c>kb/windows/processes.md</c>),
+    /// about 1.5 s of its own on every try, measured that day (<c>internals/kb/windows/processes.md</c>),
     /// that makes two of them.
     /// </remarks>
     public static TimeSpan RecordReopenPatience { get; } = TimeSpan.FromMilliseconds(250);
@@ -501,5 +501,5 @@ internal static class SessionTimes
     // live-instance set's own gate. LiveInstances.Join and LiveInstances.Census took
     // it, nothing called either after the one-binary build of 2026-10-08, and the
     // three went together. The reclaim that is left takes that gate at
-    // LockScopes.NeverWaits. Its row left kb/numbers.md the same day.
+    // LockScopes.NeverWaits. Its row left internals/kb/numbers.md the same day.
 }

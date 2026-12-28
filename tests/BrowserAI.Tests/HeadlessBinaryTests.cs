@@ -60,7 +60,7 @@ internal sealed class HeadlessBinaryTests
         // case that matters: a `UserDataDir` policy set on the machine overrides
         // the switch, and Chromium then runs against a profile nobody chose while
         // every config round trip still reports ours. An [unusable path falls back
-        // invisibly](../../kb/chromium/profiles.md) for the same reason, so this
+        // invisibly](../../internals/kb/chromium/profiles.md) for the same reason, so this
         // is the only assertion that distinguishes "we asked" from "it obeyed".
         await Assert.That(browser.CommandLine)
             .Contains(Path.Combine(run.SessionDirectory, SessionLayout.ProfileFolderName));

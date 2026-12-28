@@ -33,8 +33,8 @@ namespace BrowserAI.Tests.Harness;
 /// be asked about: <c>UOI_HEAPSIZE</c> reports a desktop heap's <b>size</b> and
 /// no documented API reports its <b>usage</b>. Reproduced deliberately over
 /// eighty launches on 2026-08-27; the whole of it is in
-/// [question 8](../../../QUESTIONS.md) and in
-/// [kb: desktop heap](../../../kb/windows/processes.md).
+/// [question 8](../../../internals/QUESTIONS.md) and in
+/// [kb: desktop heap](../../../internals/kb/windows/processes.md).
 /// </para>
 /// <para>
 /// <b>Trying the allocation is the only reading there is</b>, and this is the

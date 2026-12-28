@@ -90,7 +90,7 @@
       Microsoft.Extensions.Logging is NOT a package reference here any more,
       and that is not an omission: the framework carries it, and a direct
       reference to a package the framework provides is NU1510, an error under
-      this repository's settings (kb/windows/loopback-page.md).
+      this repository's settings (internals/kb/windows/loopback-page.md).
     -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Velopack" />

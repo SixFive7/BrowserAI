@@ -63,7 +63,7 @@ namespace BrowserAI.Proxy;
 /// on the way back</b> -- not BrowserAI, which appends what is on disk, and since
 /// <c>playwright-core</c> 1.63.0-alpha-2026-08-31 not upstream either, which
 /// deleted <c>scaleImageToFitMessage</c> outright
-/// ([kb](../../../kb/playwright/tools-and-artifacts.md#what-it-costs)).
+/// ([kb](../../../internals/kb/playwright/tools-and-artifacts.md#what-it-costs)).
 /// </para>
 /// <para>
 /// ⚠️ <b>REWRITTEN 2026-09-15, because the sentence had become false.</b>
@@ -79,7 +79,7 @@ namespace BrowserAI.Proxy;
 /// billed as; the second told the model the image it receives has been shrunk,
 /// which is the opposite of what happens. <b>Measured 2026-09-14</b> through a
 /// raw child at three viewports, both page shapes and three encodings
-/// (<c>docs/evidence/2026-09-14-probes-m2c/</c>): the inline block is
+/// (<c>internals/evidence/2026-09-14-probes-m2c/</c>): the inline block is
 /// <b>byte-identical to the file in every case</b>, and bytes follow pixels with
 /// no ceiling anywhere -- a <c>fullPage</c> shot of a 20,016 px document came
 /// back as 1280x20016 and 3,724,372 bytes. <b>What replaced the ceiling is the

@@ -410,7 +410,7 @@ internal static class PublishedSlice
     /// and <see cref="RowFor"/> renders it as the run's
     /// <c>publish freshness</c> row, so the sentence in the log and the sentence
     /// in the exception cannot come to disagree. See
-    /// [Testing](../../../TESTING.md#the-run-states-the-publish-freshness-it-established).
+    /// [Testing](../../../internals/TESTING.md#the-run-states-the-publish-freshness-it-established).
     /// </para>
     /// <para>
     /// <b>Timestamps and not content, and that is forced, not

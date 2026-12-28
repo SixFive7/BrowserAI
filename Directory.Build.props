@@ -8,7 +8,7 @@
 
     Native compilation is configured in src/BrowserAI/BrowserAI.csproj and not
     here, because AOT and trim analysis must be scoped per-assembly and
-    never repo-wide (TESTING.md, "What the build itself must fail on").
+    never repo-wide (internals/TESTING.md, "What the build itself must fail on").
     A repo-wide setting is permanent and invisible: it applies to every
     assembly added afterwards, including the one it will be wrong for.
   -->
@@ -22,9 +22,9 @@
          Corrected 2026-11-17 (previously net10.0-windows): .NET 11 is GA, and
          the maintainer moved the tree to it that day, in his words verbatim,
          "Update the project to .net 11. Tell me if anything breaks unfixable
-         or if it requires large changes." DECISIONS.md records the move. -->
+         or if it requires large changes." internals/DECISIONS.md records the move. -->
     <TargetFramework>net11.0-windows</TargetFramework>
-    <!-- `latestMajor`, never `preview`: DECISIONS.md, "Versioning policy". -->
+    <!-- `latestMajor`, never `preview`: internals/DECISIONS.md, "Versioning policy". -->
     <LangVersion>latestMajor</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -110,7 +110,7 @@
       src/BrowserAI/BannedSymbols.txt. Both files carry that name deliberately;
       the analyzer reads every additional file called BannedSymbols.txt and
       merges them, which is measured and not assumed
-      (kb/windows/processes.md).
+      (internals/kb/windows/processes.md).
 
       NOTE FOR ANYONE EDITING THE COMMENT ABOVE: an XML comment cannot contain
       a double hyphen. Measured twice, 2026-08-16: one in this file makes

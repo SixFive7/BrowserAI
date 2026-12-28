@@ -25,7 +25,7 @@ namespace BrowserAI.Tests;
 /// met the idle close still waiting ended the wait at once and ended the child through
 /// its stdin, and on that path <c>@playwright/mcp</c> force-kills its own browser about
 /// 1 ms into its graceful close
-/// (<see href="../../kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03">kb</see>).
+/// (<see href="../../internals/kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03">kb</see>).
 /// </para>
 /// <para>
 /// <b>The in-process arms</b> hold the double's close open, which is the one property of

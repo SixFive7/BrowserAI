@@ -143,7 +143,7 @@ internal sealed class ConversationMemo
 /// <para>
 /// <b>The maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all your
 /// recommendations"</i></b>, over the measurement of 2026-10-08
-/// (<see href="../../../kb/mcp/protocol.md">kb/mcp/protocol.md</see>):
+/// (<see href="../../../internals/kb/mcp/protocol.md">internals/kb/mcp/protocol.md</see>):
 /// </para>
 /// <list type="bullet">
 /// <item><b>1.1 c, Claude Code's conversation</b>: its file for the client's process,

@@ -28,12 +28,12 @@ BrowserAI presents **upstream's `browser_*` tools under upstream's own names, by
 
 **A call that takes longer than 45 seconds says that it is still running.** An AI app gives a call up after a time of its
 own, and the shortest is DeepSeek Harness's 60 seconds
-([measured](../../kb/mcp/protocol.md#how-long-each-app-waits-for-one-call----measured-2026-12-28)).
+([measured](../kb/mcp/protocol.md#how-long-each-app-waits-for-one-call----measured-2026-12-28)).
 A call that needs longer, in practice a long script or a browser being installed again,
 answers `still_running` with a value and goes on, and `browserai_wait_for_result` gets its
 result. Until then the result is kept in memory and nowhere else: it goes when it is fetched,
 an hour after it is ready, when its session is destroyed, and when BrowserAI closes. No time
-limit has to be set in any app. *Added 2026-12-28 ([decided](../../DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28)).*
+limit has to be set in any app. *Added 2026-12-28 ([decided](../DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28)).*
 
 **A session is yours to end, and nothing else ever ends one.** BrowserAI deletes
 nothing on a schedule and nothing at a size, so the agent that created a session
@@ -104,7 +104,7 @@ call.
 from a client has no verdict row and is refused at the door like any other
 unjudged name (*since 2026-10-04 the answer is the one any name BrowserAI does
 not have gets*); this tool is the only route, and that is
-[the decision](../../DECISIONS.md#a-web-pages-own-tools-are-reached-through-one-tool-of-ours),
+[the decision](../DECISIONS.md#a-web-pages-own-tools-are-reached-through-one-tool-of-ours),
 not an accident.
 
 ---

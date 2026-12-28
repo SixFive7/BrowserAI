@@ -49,7 +49,7 @@ namespace BrowserAI.Sessions;
 /// <c>Updates.LiveInstances.MutexNameFor</c> was the per-directory name
 /// verbatim, so a session opened on the install root took the live set's gate
 /// and held it for the session's life. Found by
-/// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-locking.md),
+/// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-locking.md),
 /// B3. The prefix and the row above arrived together, because a scope that is
 /// not written down here is a scope the next reader composes a name for.
 /// </para>
@@ -142,7 +142,7 @@ internal static class LockScopes
     /// gate in turn just to discover the file is held. Measured on an
     /// <b>idle</b> machine, 200 real processes released together against one
     /// directory
-    /// ([kb](../../../kb/windows/detection.md#named-mutexes-and-lock-files)):
+    /// ([kb](../../../internals/kb/windows/detection.md#named-mutexes-and-lock-files)):
     /// </para>
     /// <list type="table">
     /// <listheader><term>Contenders</term><description>Slowest refusal, and what it answered</description></listheader>
@@ -178,7 +178,7 @@ internal static class LockScopes
     /// queues here now is processes that intend to <b>take</b> the directory.
     /// Measured before and after against a directory a live holder already had,
     /// 3 runs at each N on an idle machine
-    /// ([kb](../../../kb/windows/detection.md#named-mutexes-and-lock-files)):
+    /// ([kb](../../../internals/kb/windows/detection.md#named-mutexes-and-lock-files)):
     /// slowest refusal <b>329 ms → 30 ms</b> at 16, <b>2,084 ms → 203 ms</b> at
     /// the design point of 100, <b>4,267 ms → 449 ms</b> at 200 -- and the shape
     /// changed from <c>p50 ≈ max/2</c>, which is a queue draining one entrant at
@@ -209,7 +209,7 @@ internal static class LockScopes
     /// return <c>Busy</c> -- and the <c>Busy</c> sentence offers <i>"a process is
     /// wedged holding it"</i> as one of two explanations, which would again be a
     /// diagnosis the code cannot support. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// B1. What is asserted now is the sum.
     /// </para>
     /// </remarks>

@@ -25,7 +25,7 @@ namespace BrowserAI.Tests.Harness;
 /// </para>
 /// <para>
 /// <b>Measured 2026-10-04 with the real programs and 2026-10-08 with stand-ins</b>, in
-/// <c>kb/windows/processes.md</c>: a process the scheduler starts has the
+/// <c>internals/kb/windows/processes.md</c>: a process the scheduler starts has the
 /// <c>svchost.exe</c> hosting <c>Schedule</c> as its parent and sits in a job the
 /// scheduler shares across the session. The real-scheduler arms of
 /// <c>RealInstallerTests</c> read both off the installed background.

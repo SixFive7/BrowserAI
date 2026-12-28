@@ -625,7 +625,7 @@ internal sealed record SessionContents
 /// ⚠️ <b>Every kind BrowserAI and <c>@playwright/mcp</c> 0.0.83 write into a
 /// session, read in the code and checked against two sample runs on 2026-10-04</b>,
 /// headless Chromium 1247 and Firefox 1553 against a local page with sample values
-/// (<c>kb/playwright/tools-and-artifacts.md</c>). The browser profile is not a
+/// (<c>internals/kb/playwright/tools-and-artifacts.md</c>). The browser profile is not a
 /// kind here: it is one folder and is named whole, beside its cookie store.
 /// </para>
 /// <para>

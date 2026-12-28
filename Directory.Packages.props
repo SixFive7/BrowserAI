@@ -8,7 +8,7 @@
     Every dependency resolves to the latest release at build time and the build
     freezes what it resolved into the artifact. `Version="*"` is what performs
     that resolution; it is a floating version, and it excludes prerelease by
-    construction, which is how DECISIONS.md's rule 3 ("GA is a hard floor") is
+    construction, which is how internals/DECISIONS.md's rule 3 ("GA is a hard floor") is
     enforced mechanically and not by review.
 
     The resolved set is RECORDED and not remembered, in packages.lock.json
@@ -25,10 +25,10 @@
     Corrected 2026-09-23: NU1512 was cited here for that silence and it
     describes the opposite arrangement, both locked mode and force-evaluate
     set, where force-evaluate wins and says so. It is loud, and it does not
-    fire in the one-step case. RELEASING.md carries the measurement and the
+    fire in the one-step case. internals/RELEASING.md carries the measurement and the
     control.
 
-    The two commands verbatim are in DECISIONS.md, "The five rules that make
+    The two commands verbatim are in internals/DECISIONS.md, "The five rules that make
     floating safe". They are named and not quoted here only because an XML
     comment cannot contain a double hyphen, which is what both flags begin with.
 
@@ -60,14 +60,14 @@
          ModelContextProtocol.Core: the hosting dependency it carries is
          abstractions-only and does not drag in ASP.NET, and dropping to Core
          buys a smaller surface at the cost of AddMcpServer() and assembly
-         scanning. Both halves of that trade are recorded in STACK.md.
+         scanning. Both halves of that trade are recorded in internals/STACK.md.
 
          BrowserAI writes its own client AND server transports over this
          package's public TransportBase, because both of the SDK's own stdio
          transports are wrong for a proxy: the client one prepends `cmd.exe /c`
          and the server one hard-codes an encoder that escapes every backtick,
          apostrophe, angle bracket and non-ASCII character. See
-         STACK.md deviations 1 and 5. -->
+         internals/STACK.md deviations 1 and 5. -->
     <PackageVersion Include="ModelContextProtocol" Version="*" />
     <!-- Logging. The console provider is taken for one setting only:
          LogToStandardErrorThreshold, which is what forces every record to
@@ -77,7 +77,7 @@
          exit code. -->
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="*" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="*" />
-    <!-- The update path (ARCHITECTURE.md, "Updates"). MIT, per-user install to
+    <!-- The update path (internals/ARCHITECTURE.md, "Updates"). MIT, per-user install to
          %LocalAppData%, no elevation and no commercial tier, and the only
          option with both a stable executable path and a stage-now/swap-later
          primitive. It floats like everything else; the `vpk` CLI that produces
@@ -104,7 +104,7 @@
   <ItemGroup Label="Versioning">
     <!-- Reads the version out of the nearest git tag at build time, so no
          version number exists anywhere in this repository to edit, forget, or
-         get out of step with the tag (STACK.md, "Versions come from git
+         get out of step with the tag (internals/STACK.md, "Versions come from git
          tags"). Build-time only, PrivateAssets="all", no runtime dependency
          and nothing for ILC to see.
 
@@ -149,7 +149,7 @@
       instead of answering it.
 
       The terms themselves are now in the repository, quoted verbatim with their
-      URLs and the date they were fetched, in QUESTIONS.md section 12, along
+      URLs and the date they were fetched, in internals/QUESTIONS.md section 12, along
       with the five questions they leave open and the fact that surfaced while
       gathering them: win32metadata's own README says Windows.Win32.winmd, the
       only file the generator reads, is MIT, while the package that delivers it

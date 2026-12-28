@@ -19,7 +19,7 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The three lock scopes under real concurrency -- the decision
-/// [DECISIONS → Still open](../../DECISIONS.md#still-open) named as settled on paper
+/// [DECISIONS → Still open](../../internals/DECISIONS.md#still-open) named as settled on paper
 /// and unexercised.
 /// </summary>
 /// <remarks>
@@ -62,7 +62,7 @@ internal sealed class SessionLockTests
     /// sixty-three told who had it, the slowest refusal at 1.40 s against the
     /// five-second gate. Re-establish by raising this constant, rebuilding and
     /// running this test alone. The number recorded in
-    /// [kb](../../kb/windows/detection.md) is that run, not an extrapolation
+    /// [kb](../../internals/kb/windows/detection.md) is that run, not an extrapolation
     /// from this one.
     /// </remarks>
     private const int Contenders = 16;
@@ -311,7 +311,7 @@ internal sealed class SessionLockTests
     /// <para>
     /// ⚠️ <b>This is the test that stops the optimisation being taken one step
     /// too far, and the step was attacked before it was built</b> --
-    /// [the adversarial review](../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// [the adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// D. With the gate skipped on the free path, two contenders both probe and
     /// both see "free"; A writes and holds its record; B's rename is refused
     /// because A's handle is open, and B <i>retries</i>. The moment anything
@@ -1797,7 +1797,7 @@ internal sealed class SessionLockTests
     /// <remarks>
     /// <para>
     /// <b>This is finding B4 of
-    /// [the 2026-08-18 adversarial review](../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// [the 2026-08-18 adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// and it is the one whose failure does not heal.</b> <c>SessionManager</c>
     /// serialises nothing, so two tool calls naming one session run concurrently by
     /// design, and a disposal that disposed the gate under a release would leave every

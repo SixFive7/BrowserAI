@@ -32,7 +32,7 @@ namespace BrowserAI.Tests.Harness;
 /// </para>
 /// <para>
 /// <b>So the gate forces it and this checks that the forcing took.</b>
-/// [Testing](../../../TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)
+/// [Testing](../../../internals/TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)
 /// owns the two invocations: each passes <c>dotnet test</c> an
 /// <b>absolute, explicitly-spelled</b> path to the solution, which is what puts
 /// the spelling into <c>MSBuildProjectDirectory</c>, into <c>TargetPath</c> and
@@ -144,7 +144,7 @@ internal static class GateDriveCase
         + $"AppContext.BaseDirectory is '{AppContext.BaseDirectory}'. "
         + "The forcing did not take, so this half of the release gate is not the instrument it claims to be, and running "
         + "the suite from two shells proves less than it looks like it proves. "
-        + "TESTING.md, 'How the suite is run', owns both invocations: each passes dotnet test an absolute, "
+        + "internals/TESTING.md, 'How the suite is run', owns both invocations: each passes dotnet test an absolute, "
         + "explicitly-spelled path to the solution. A relative path, or a bare 'dotnet test', takes the spelling from "
         + "whatever started the shell instead.";
 

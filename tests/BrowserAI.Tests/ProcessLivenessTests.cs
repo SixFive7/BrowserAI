@@ -21,7 +21,7 @@ namespace BrowserAI.Tests;
 /// creation and never invalidates -- with no creation-time pairing anywhere on
 /// the path, and firing that watch tears down every session in the process. The
 /// directory's own notes predicted the gap and the gap was already there
-/// ([the adversarial review](../../docs/reviews/2026-08-18-adversarial-processes.md),
+/// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-processes.md),
 /// finding 1).
 /// </para>
 /// <para>

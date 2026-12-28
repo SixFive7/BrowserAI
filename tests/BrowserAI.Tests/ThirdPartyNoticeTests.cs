@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 /// <remarks>
 /// <para>
 /// <b>Every one of these survived to a release gate because nothing looked.</b>
-/// [Item 13](../../RELEASING.md) names the obligations that attach at
+/// [Item 13](../../internals/RELEASING.md) names the obligations that attach at
 /// first installer handoff, independently of BrowserAI's own licence, and the
 /// first run of that checklist -- 2026-08-16, reading the packed
 /// <c>.nupkg</c> and not the source tree -- found <b>two of the four it then
@@ -306,7 +306,7 @@ internal sealed class ThirdPartyNoticeTests
     /// somebody typed, so it can only be wrong in the direction of naming a path
     /// that is not there -- it cannot notice a package that ships and is not
     /// named at all. The
-    /// [licensing re-read](../../kb/packaging/dependencies.md#third-party-payload-as-shipped)
+    /// [licensing re-read](../../internals/kb/packaging/dependencies.md#third-party-payload-as-shipped)
     /// found two of those: <c>playwright</c> has been in
     /// <c>build/payload/package-lock.json</c> since the first payload build
     /// while the notices said <i>"the two Playwright packages"</i>, and Firefox

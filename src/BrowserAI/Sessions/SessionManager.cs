@@ -64,7 +64,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// down as one -- the four Firefox-against-Chromium cost ratios that used to
     /// be the only ground on offer were re-measured on 2026-09-16 and three of
     /// them collapsed by between 1.7× and 7×, so that argument no longer carries
-    /// this choice. See <c>DECISIONS.md</c>.
+    /// this choice. See <c>internals/DECISIONS.md</c>.
     /// <i>Corrected 2026-09-18 (previously "...collapsed by between 1.7× and 7×
     /// while idle CPU reversed sign, so that argument...")</i> -- the fourth axis
     /// reversed sign <b>twice</b>, the second time inside a single day against a
@@ -189,7 +189,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// the note is true of any death that was not a clean shutdown, and a
     /// wording scoped to a kill would be false on a crash, which is the case a
     /// caller is likelier to meet. The rig is
-    /// <c>docs/probes/2026-09-16-resume/selfdeath-probe.js</c>.
+    /// <c>internals/probes/2026-09-16-resume/selfdeath-probe.js</c>.
     /// </para>
     /// <para>
     /// <b>The instruction matters as much as the warning.</b> Which store is
@@ -712,7 +712,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// came out of BrowserAI's own answer, so it is canonical already; asking the
     /// volume question about it would add the object-manager call and a directory
     /// open to a <c>browser_snapshot</c> measured at <b>4.2 ms</b>
-    /// ([kb](../../../kb/playwright/provisioning-and-timings.md)), for a question
+    /// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md)), for a question
     /// whose answer cannot change what the dictionary lookup below returns. A
     /// spelling that is not canonical misses the dictionary either way, because
     /// the key was stored canonical -- and when it does,
@@ -902,7 +902,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// measurement removed.</b> This was written to let
     /// <c>browser_get_config</c> through, on the strength of a design
     /// claim that <c>browser_get_config</c> keeps working while the download runs
-    /// ([kb](../../../kb/playwright/configuration.md#browser-provisioning)). Measured
+    /// ([kb](../../../internals/kb/playwright/configuration.md#browser-provisioning)). Measured
     /// 2026-08-16 @ <c>@playwright/mcp</c> 0.0.79, twice, against the child
     /// directly with an empty browsers root: it does <b>not</b>. The tool
     /// resolves the browser before it answers and fails
@@ -1846,8 +1846,8 @@ internal sealed class SessionManager : IAsyncDisposable
                 // the session is in this process's own index and the live marker
                 // is this process's -- so the answer was "nothing was changed",
                 // in 7.68 ms, about a session that could no longer do anything
-                // at all. Measured 2026-09-17; see HAZARDS.md and
-                // docs/evidence/2026-09-17-resume-wedge.
+                // at all. Measured 2026-09-17; see internals/HAZARDS.md and
+                // internals/evidence/2026-09-17-resume-wedge.
                 //
                 // ⚠️ AND SINCE 2026-10-03 IT ALSO ASKS WHETHER A BROWSER IS UP,
                 // Q324 a then c (its refusal superseded on 2026-10-08 by F2 d, below),
@@ -2988,7 +2988,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </summary>
     /// <remarks>
     /// <b>Codex cuts any tool result from 12,000 characters up</b>, with some thirty of its own
-    /// in front, measured 2026-10-03 (<c>kb/mcp/protocol.md</c>); it takes the middle out, which
+    /// in front, measured 2026-10-03 (<c>internals/kb/mcp/protocol.md</c>); it takes the middle out, which
     /// on page 1 is where the files with credentials are named. Claude Code hands an ordinary
     /// result over whole up to 50,000.
     /// </remarks>
@@ -3371,7 +3371,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// CREDENTIALS</i> is a kind that holds what the session typed or sent, a typed
     /// password, a cookie or an authorisation header, measured on 2026-10-04 in
     /// headless Chromium 1247 and Firefox 1553 against a local page with sample
-    /// values (<c>kb/playwright/tools-and-artifacts.md</c>): a page snapshot taken
+    /// values (<c>internals/kb/playwright/tools-and-artifacts.md</c>): a page snapshot taken
     /// after typing held the typed password in both, and a saved request held the
     /// bearer token. <i>SENSITIVE</i> is one that holds what a page showed, logged
     /// or served, which carries a credential only where a page put one there: the
@@ -3856,7 +3856,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// METHOD IS BUILT AROUND.</b> A sharing violation says the file is held; it
     /// does not say by whom, and the record inside can describe a previous
     /// holder. That exact gap produced a wrong <i>sentence</i> -- never a wrong
-    /// owner -- on 2026-08-19, and it is [a hazard row](../../../HAZARDS.md#hazard-index).
+    /// owner -- on 2026-08-19, and it is [a hazard row](../../../internals/HAZARDS.md#hazard-index).
     /// Turning this answer into <i>"held by PID n"</i> would publish that
     /// sentence to a model on every listing and not once in a refusal, so
     /// what is printed is the fact the probe can support and a note saying which
@@ -3878,7 +3878,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// pair is unmeasured and is deliberately not guessed at here.*** Measured
     /// 2026-08-20 at <b>0.035 ms</b> free and <b>0.049 ms</b>
     /// held
-    /// ([kb](../../../kb/windows/detection.md#the-pre-gate-probe-as-a-liveness-report----measured-2026-08-20)),
+    /// ([kb](../../../internals/kb/windows/detection.md#the-pre-gate-probe-as-a-liveness-report----measured-2026-08-20)),
     /// against <b>0.6-2.3 ms</b> for the <see cref="SessionLayout.SizeOnDiskAsync"/>
     /// recursive enumeration this same loop already performs for every entry --
     /// measured on the same day over a 310-file tree, and a session whose
@@ -4195,7 +4195,7 @@ internal sealed class SessionManager : IAsyncDisposable
         // profile\, and had its tree removed underneath it -- while this call
         // reported the peer's own open files as "something still has them open".
         // The window is a full walk of a Chromium profile wide, not microseconds
-        // (docs/reviews/2026-08-18-adversarial-locking.md, A1).
+        // (internals/reviews/2026-08-18-adversarial-locking.md, A1).
         // The size walk and both delete passes run on the file-system thread and are
         // awaited, the maintainer's 79 c.
         var size = await SessionLayout.SizeOnDiskAsync(location.FullPath).ConfigureAwait(false);
@@ -4262,7 +4262,7 @@ internal sealed class SessionManager : IAsyncDisposable
         // entirely do the thing it is named for must not be indistinguishable,
         // to a model scanning result shapes, from one that did.
         //
-        // The objection this was taken over is recorded in QUESTIONS.md §11 --
+        // The objection this was taken over is recorded in internals/QUESTIONS.md §11 --
         // an error invites a retry, and a retry finds no session and refuses,
         // which is a worse message than the truthful one. The refinement that
         // answers it is the text below: it says the session IS destroyed, says
@@ -4300,7 +4300,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// to delete the three. Each of them has the record open for milliseconds, and the destroy
     /// that met one left the folder with the record in it. A look that writes while the record
     /// is being deleted also makes the two files beside it again, and SQLite removes them when
-    /// that look closes (<c>kb/windows/processes.md</c>, measured 2026-12-28).
+    /// that look closes (<c>internals/kb/windows/processes.md</c>, measured 2026-12-28).
     /// </para>
     /// <para>
     /// <b>Only BrowserAI's own files are waited for.</b> A file of the browser's that will not
@@ -5919,7 +5919,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <see cref="ProvisioningStatus.Detail"/>, the sentence printed beside the
     /// word -- and both of its unfinished branches say what a browser call does
     /// meanwhile, because <c>downloading</c>
-    /// implied a recovery that <c>provisioning</c> does not. <c>QUESTIONS.md</c>
+    /// implied a recovery that <c>provisioning</c> does not. <c>internals/QUESTIONS.md</c>
     /// §9 records the decision.
     /// </para>
     /// </remarks>

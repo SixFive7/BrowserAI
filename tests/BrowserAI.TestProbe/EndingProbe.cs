@@ -17,7 +17,7 @@ namespace BrowserAI.TestProbe;
 /// lets that process go no further until the debugger answers. It is not the whole of a real
 /// one's state: read on Windows 11 build 26300 on 2026-12-26, the files of a process held
 /// here could be deleted already
-/// (<see href="../../docs/probes/2026-12-26-low-priority/README.md">the rig</see>).
+/// (<see href="../../internals/probes/2026-12-26-low-priority/README.md">the rig</see>).
 /// </para>
 /// <para>
 /// <b>It never answers.</b> The arm ends this probe instead, on which Windows lets the held

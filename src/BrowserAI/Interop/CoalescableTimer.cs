@@ -46,7 +46,7 @@ namespace BrowserAI.Interop;
 /// SetWaitableTimerEx exits, the timer is canceled"</i>, so it was measured: on
 /// 2026-10-08 a timer set from a thread that ended before its first tick went on
 /// firing for twelve minutes, in each of three processes
-/// (<see href="../../../kb/windows/processes.md">kb/windows/processes.md</see>).
+/// (<see href="../../../internals/kb/windows/processes.md">internals/kb/windows/processes.md</see>).
 /// </para>
 /// </remarks>
 internal sealed partial class CoalescableTimer : IDisposable

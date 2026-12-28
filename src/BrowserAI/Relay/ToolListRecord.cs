@@ -40,7 +40,7 @@ internal sealed record ListedToolList(string Digest, string Build, DateTimeOffse
 /// child of the same process: in every one of the 27 runs of 2026-10-03 in which
 /// <c>claude -p</c> or the stream-json transport started a server again and sent it no
 /// <c>tools/list</c>, both servers' parent was the client, alive from before the first
-/// until after the second (<see href="../../../kb/mcp/protocol.md">kb</see>). The key
+/// until after the second (<see href="../../../internals/kb/mcp/protocol.md">kb</see>). The key
 /// is that process's pid and creation time, and the relay's own command line beside
 /// them, so that two registrations of BrowserAI in one client keep two records.
 /// </para>

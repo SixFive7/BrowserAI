@@ -74,7 +74,7 @@ internal static partial class StandardInput
     /// Scheduler, the installer and a double-click start a program, the windowless
     /// build exited in 52 to 78 ms, 6 of 6, while every client gave its server a
     /// pipe on standard input, 54 of 54 runs (the one-binary measurement of
-    /// 2026-10-04, docs/design/one-binary). So the argument says what was meant and
+    /// 2026-10-04, internals/design/one-binary). So the argument says what was meant and
     /// a pipe is required as well, the way the plan's mode table has it.
     /// </para>
     /// <para>

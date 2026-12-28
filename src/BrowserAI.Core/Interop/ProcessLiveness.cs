@@ -160,7 +160,7 @@ internal static partial class ProcessLiveness
     /// holds it -- and from the moment it is open Windows will not recycle the
     /// number underneath it -- measured 2026-08-18, 6,030 spawns without a repeat
     /// against a control that repeated at 2,010
-    /// (<see href="../../../kb/windows/processes.md">kb</see>).
+    /// (<see href="../../../internals/kb/windows/processes.md">kb</see>).
     /// </para>
     /// <para>
     /// <b>A read that fails answers <see langword="false"/>.</b> An identity that
@@ -219,7 +219,7 @@ internal static partial class ProcessLiveness
             // client's identity: ParentProcessId is a stale field, so between a
             // wrapper launcher exiting and this line running, the number can
             // already belong to somebody else
-            // (docs/reviews/2026-08-18-adversarial-processes.md, finding 1,
+            // (internals/reviews/2026-08-18-adversarial-processes.md, finding 1,
             // second consumer).
             if (!StartedNoLaterThanThisProcess(handle.DangerousGetHandle(), out _))
             {

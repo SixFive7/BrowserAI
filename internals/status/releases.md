@@ -48,7 +48,7 @@ installed base is still what a person knows.
 
 *Corrected 2026-08-17 (previously "Design phase. Nothing is built."). That sentence outlived the design phase by a full build and was the first thing a reader of the public repository met. It is recorded and not quietly replaced because the failure is worth keeping: a status line is written once, at the moment it is true, and nothing anywhere goes red when it stops being true.*
 
-What is still owed is in [`TODO.md`](../../TODO.md); what is still undecided is under [Still open](../../DECISIONS.md#still-open).
+What is still owed is in [`TODO.md`](../../TODO.md); what is still undecided is under [Still open](../DECISIONS.md#still-open).
 
 ---
 

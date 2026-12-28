@@ -15,7 +15,7 @@ namespace BrowserAI.Tests.Harness;
 /// <remarks>
 /// <para>
 /// <b>The gap this closes was the last one in the reclaim pass.</b>
-/// [Testing](../../../TESTING.md#testing-a-hard-requirement-and-the-release-gate) asks that <i>anything the
+/// [Testing](../../../internals/TESTING.md#testing-a-hard-requirement-and-the-release-gate) asks that <i>anything the
 /// previous run recorded is terminated by <c>(pid, creationFileTime)</c> from its
 /// own spawn record</i>. The other three bullets -- the abandoned mutexes, the
 /// scratch tree, the stray index entries -- were built; nothing wrote a record, so
@@ -41,7 +41,7 @@ namespace BrowserAI.Tests.Harness;
 /// <b>18 of 18</b> launches, and it is the mechanism that finally reproduced the
 /// silent Chromium death of 2026-08-26 point for point: silent pipes, five log
 /// lines, no message window, exit 1. The whole trail is
-/// [QUESTIONS §8a](../../../QUESTIONS.md), whose direction (b) this is.
+/// [QUESTIONS §8a](../../../internals/QUESTIONS.md), whose direction (b) this is.
 /// <b>The pass now terminates a subject only when its owner is gone</b>, so a
 /// live run's rows are invisible to anybody else and a killed run's rows are
 /// still recovered.
@@ -96,7 +96,7 @@ namespace BrowserAI.Tests.Harness;
 /// row it wrote inside that window. It is a strictly smaller loss than the whole
 /// file, which is what the pass used to take, and closing it needs the
 /// machine-wide interlock that
-/// [QUESTIONS §8a](../../../QUESTIONS.md) carries as
+/// [QUESTIONS §8a](../../../internals/QUESTIONS.md) carries as
 /// direction (c). That direction was not taken and this sentence is why it is
 /// still worth taking.
 /// </para>
@@ -309,7 +309,7 @@ internal static class SpawnRecord
     /// <remarks>
     /// <para>
     /// ⚠️ <b>This is direction (d) of
-    /// [QUESTIONS §8a](../../../QUESTIONS.md), taken
+    /// [QUESTIONS §8a](../../../internals/QUESTIONS.md), taken
     /// 2026-08-29 with (b).</b> Until now the pass's whole account of itself was
     /// <see cref="ScratchRoot.LastPassReport"/>, an in-memory list, of which only
     /// a <i>survivor</i> ever reached the coverage block -- so a reclaim that

@@ -208,7 +208,7 @@ internal sealed class BackgroundProcessTests
     /// </para>
     /// <para>
     /// <b>The three ways are what the clients do</b>, measured 2026-10-03 and again
-    /// 2026-10-08 and 2026-12-21 (kb/mcp/protocol.md): Claude Code closes the server's input
+    /// 2026-10-08 and 2026-12-21 (internals/kb/mcp/protocol.md): Claude Code closes the server's input
     /// and then kills the server's tree by parent links, for a server that is still there;
     /// Codex terminates the job it holds the server in, and sends no end of input at all.
     /// The tree kill runs here with the input still open, which is the harsher order and the

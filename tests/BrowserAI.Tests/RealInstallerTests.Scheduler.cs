@@ -90,7 +90,7 @@ internal sealed partial class RealInstallerTests
     /// The Task Scheduler's own answer to a run of a disabled task,
     /// <c>SCHED_E_TASK_DISABLED</c>, as the person's start's log spells it.
     /// </summary>
-    /// <remarks>Measured 2026-10-08 with stand-ins, 5 of 5, in <c>kb/windows/processes.md</c>.</remarks>
+    /// <remarks>Measured 2026-10-08 with stand-ins, 5 of 5, in <c>internals/kb/windows/processes.md</c>.</remarks>
     private const string DisabledByTheScheduler = "0x80041326";
 
     /// <summary>The harmless executable a stand-in updater is a copy of.</summary>

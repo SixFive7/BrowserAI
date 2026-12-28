@@ -118,7 +118,7 @@ namespace BrowserAI.Runtime;
 /// ⚠️ <b>The file is still called <c>reinstall.lock</c> and the name is now
 /// narrower than what it guards</b>, since every session holds it. It is kept
 /// because a dated measurement names it --
-/// [the cross-user table](../../../kb/windows/detection.md#two-users-and-one-install-root----what-spans-users-and-what-does-not----measured-2026-08-20)
+/// [the cross-user table](../../../internals/kb/windows/detection.md#two-users-and-one-install-root----what-spans-users-and-what-does-not----measured-2026-08-20)
 /// lists <c>&lt;browsers&gt;\reinstall.lock</c> by name -- and renaming it would
 /// leave that measurement describing a file that does not exist, which this
 /// repository treats as worse than a name that has outgrown its meaning.

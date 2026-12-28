@@ -29,7 +29,7 @@ internal sealed record SignInTaskReport(string? Name, TaskChange Change, string 
 /// uninstall hook removes it. Its trigger is the installing user's logon, with no
 /// delay: a non-elevated token may register a trigger scoped to the user and is
 /// refused one for any user, <c>0x80070005</c>, measured 2026-09-24
-/// ([kb](../../../kb/windows/processes.md#a-logon-task-registers-without-elevation-when-its-trigger-names-the-user)).
+/// ([kb](../../../internals/kb/windows/processes.md#a-logon-task-registers-without-elevation-when-its-trigger-names-the-user)).
 /// It runs <c>&lt;install root&gt;\current\BrowserAI.exe --sign-in $(Arg0)</c>: at
 /// sign-in the placeholder stays as it is written, and a blocked server runs the
 /// same task on demand with <c>--coordinate</c> in its place (Q283 a), measured

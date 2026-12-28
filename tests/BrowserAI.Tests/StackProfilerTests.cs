@@ -20,7 +20,7 @@ namespace BrowserAI.Tests;
 /// a."</i> The release run's red of the real Chromium arm of <c>ScreenshotLimitTests</c>
 /// at <c>44368995</c> was the browser process ending with 0xC0000005 inside Windows'
 /// unwinder, called by that profiler on a worker thread
-/// (<see href="../../kb/playwright/configuration.md#chrome-for-testing-samples-its-own-stacks-and-the-sampler-can-crash-the-browser----measured-2026-10-13">kb</see>),
+/// (<see href="../../internals/kb/playwright/configuration.md#chrome-for-testing-samples-its-own-stacks-and-the-sampler-can-crash-the-browser----measured-2026-10-13">kb</see>),
 /// and <c>--disable-stack-profiler</c> keeps the profiler from starting.
 /// </para>
 /// <para>

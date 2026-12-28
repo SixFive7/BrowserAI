@@ -16,7 +16,7 @@ namespace BrowserAI.Tests;
 /// aside the suite reported <c>total: 329 · failed: 0 · succeeded: 328 ·
 /// skipped: 1 · exit 0</c>, character for character what a run that launched a
 /// real Chromium reported. The only difference was the duration, and
-/// [release checklist item 8](../../RELEASING.md) already records that a slice
+/// [release checklist item 8](../../internals/RELEASING.md) already records that a slice
 /// test's duration proves nothing. So the run says it in words.
 /// </remarks>
 internal static class SuiteCoverage
@@ -182,7 +182,7 @@ internal static class SuiteCoverage
         // `dotnet test` log, because the MTP integration talks to the test app
         // over its own channel instead of forwarding its console. The gate runs
         // `dotnet test`, so ReportPath below is the copy a gate run actually
-        // has, and TESTING.md's two invocations append that file to each run's
+        // has, and internals/TESTING.md's two invocations append that file to each run's
         // own log for exactly this reason.
         //
         // Through the product's pump since 2026-10-11, which writes the console's
@@ -297,7 +297,7 @@ internal static class SuiteCoverage
     /// session</b> -- a filter naming no assembly at all, or a host that fails
     /// before the framework's hooks are registered. That run reports nothing and
     /// is not a release either, but nothing here fails it, and
-    /// [`TESTING.md`](../../TESTING.md) states the guarantee with that limit
+    /// [`TESTING.md`](../../internals/TESTING.md) states the guarantee with that limit
     /// and not unqualified.
     /// </para>
     /// </remarks>
@@ -818,7 +818,7 @@ internal sealed partial class SuiteCoverageTests
     /// <para>
     /// ⚠️ <b>The reading exists because a closed hazard row asked for it by name
     /// and nothing took it.</b> The six-run-gate row in
-    /// [HAZARDS.md](../../HAZARDS.md#hazard-index) closed on 2026-08-24 against a
+    /// [HAZARDS.md](../../internals/HAZARDS.md#hazard-index) closed on 2026-08-24 against a
     /// kernel-level leak outside this repository -- 137.4 GB committed of a
     /// 157.7 GB limit -- and closed by naming the one reading that would tell
     /// that cause from a live one: <i>the commit charge beside the run</i>. It
@@ -886,7 +886,7 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(new CommitChargeReading(1, 0).Answered).IsFalse();
 
         // And the two loud bands say why they are loud, in the run's own output.
-        await Assert.That(CommitCharge.RowFor(at(0.95), at(0.95))).Contains("HAZARDS.md");
+        await Assert.That(CommitCharge.RowFor(at(0.95), at(0.95))).Contains("internals/HAZARDS.md");
         await Assert.That(CommitCharge.RowFor(at(0.80), at(0.80))).Contains("quieter machine");
 
         // The live arm, which asserts the row is produced and never what it says.

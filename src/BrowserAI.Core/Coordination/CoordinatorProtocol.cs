@@ -39,7 +39,7 @@ namespace BrowserAI.Coordination;
 /// simultaneous starts, three rounds: one winner every round, every other start
 /// handed over in 2.8 to 31 ms and learned the winner's pid, and after the winner
 /// was killed the next start took over in 0.2 ms
-/// ([kb](../../../kb/windows/processes.md#a-second-start-finds-the-first-through-a-pipe-and-learns-its-pid)).
+/// ([kb](../../../internals/kb/windows/processes.md#a-second-start-finds-the-first-through-a-pipe-and-learns-its-pid)).
 /// </para>
 /// <para>
 /// <b>Named for the install root the way the census gate is.</b> The census gate is

@@ -123,7 +123,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
     /// of the gate at <c>07ea5d60</c> and in that half run again, a suite's connection met
     /// that close about 10 s after the refusal before it, which reads as the bound spent by
     /// a test host too busy to read its greeting, and nothing said which side had waited
-    /// (<c>HAZARDS.md</c>).
+    /// (<c>internals/HAZARDS.md</c>).
     /// </para>
     /// <para>
     /// ⚠️ <i>Corrected 2026-12-28 (previously <see cref="RelayConstants.HoldBound"/>)</i>:

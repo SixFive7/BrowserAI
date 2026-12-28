@@ -21,7 +21,7 @@
       * has no row, in `resolved` or in `vendored`, that records a drift.
 
     A drift is not adopted by this script. A row that drifted goes through
-    UPSTREAM-REVIEW.md, or for the vendored SQLite through the steps the row's
+    internals/UPSTREAM-REVIEW.md, or for the vendored SQLite through the steps the row's
     own `how` names, and the check is then taken again.
 
     It is a separate script from New-Release.ps1 for the reason
@@ -111,7 +111,7 @@ foreach ($section in @('resolved', 'vendored')) {
             if ($fields -contains 'reviewed') { $known.Add("the tree is reviewed at $($row.Value.reviewed)") }
             elseif ($fields -contains 'pinned') { $known.Add("the tree is pinned at $($row.Value.pinned)") }
             $said = if ($known.Count -gt 0) { ": " + ($known -join ', ') } else { ', and names neither the version upstream is at nor the one the tree has' }
-            $reasons.Add("The $section row '$($row.Name)' records a drift$said. Adopt it first: UPSTREAM-REVIEW.md for an upstream, the row's own 'how' for the vendored source.")
+            $reasons.Add("The $section row '$($row.Name)' records a drift$said. Adopt it first: internals/UPSTREAM-REVIEW.md for an upstream, the row's own 'how' for the vendored source.")
         }
     }
 }

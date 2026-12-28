@@ -58,12 +58,12 @@ internal sealed class ProcessLog : IDisposable
         // unwind, `finally` and Dispose included; Environment.FailFast and a
         // StackOverflowException run none of the three. Measured 2026-09-23 @
         // .NET 10.0.401 CoreCLR
-        // ([kb](../../../kb/windows/processes.md#an-unhandled-exception-does-unwind-and-failfast-and-a-stack-overflow-do-not----measured-2026-09-23)).
+        // ([kb](../../../internals/kb/windows/processes.md#an-unhandled-exception-does-unwind-and-failfast-and-a-stack-overflow-do-not----measured-2026-09-23)).
         // So a `finally` cannot be relied on, this handler runs before
         // anything that might, and the record it writes survives the process
         // dying because RollingFileWriter buffers nothing -- durable in that
         // sense and not in the power-cut sense the kb reserves the word for
-        // ([kb](../../../kb/windows/processes.md#files-durable-writes-and-deletes)).
+        // ([kb](../../../internals/kb/windows/processes.md#files-durable-writes-and-deletes)).
         // *Corrected 2026-09-23 (previously "An unhandled exception is not
         // guaranteed to unwind the stack ... this handler is the only thing that
         // runs, and the record it writes is durable the moment it is written".)*
@@ -215,7 +215,7 @@ internal sealed class ProcessLog : IDisposable
     /// <see cref="SessionLogging"/> was already immune, because it disposes its
     /// file explicitly after the factory -- that belt-and-braces second call was
     /// the mechanism, not the redundancy it read as
-    /// ([kb](../../../kb/windows/processes.md#files-durable-writes-and-deletes)).
+    /// ([kb](../../../internals/kb/windows/processes.md#files-durable-writes-and-deletes)).
     /// </remarks>
     public void Dispose()
     {

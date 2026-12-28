@@ -78,7 +78,7 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
     /// </summary>
     /// <remarks>
     /// <b>Velopack sets the id in every installed process</b>, and only there
-    /// (measured 2026-09-24, [kb](../../../kb/windows/notifications.md#the-app-id-is-already-set-by-velopack-on-the-shortcut-and-in-every-installed-process)), so a build that is
+    /// (measured 2026-09-24, [kb](../../../internals/kb/windows/notifications.md#the-app-id-is-already-set-by-velopack-on-the-shortcut-and-in-every-installed-process)), so a build that is
     /// not installed raises no toast: a toast under no id would wear somebody else's.
     /// </remarks>
     /// <returns>The surface.</returns>

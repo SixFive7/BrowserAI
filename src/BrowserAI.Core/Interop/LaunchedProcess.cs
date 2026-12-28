@@ -25,7 +25,7 @@ namespace BrowserAI.Interop;
 /// not assumed, with the control that makes it mean something: with the
 /// handle released at exit a pid repeated after 2,010 spawns, and with a handle
 /// held there was no repeat in 6,030
-/// (<see href="../../../kb/windows/processes.md">kb</see>).
+/// (<see href="../../../internals/kb/windows/processes.md">kb</see>).
 /// </para>
 /// </remarks>
 /// <param name="handle">The process handle. This object owns it.</param>

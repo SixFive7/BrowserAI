@@ -60,7 +60,7 @@ internal static partial class ProcessIdentity
     /// ⚠️ <b>It is public since 2026-08-29 because something now has to say it
     /// out loud.</b> The number was a literal in one expression below, and the
     /// whole cost of
-    /// [QUESTIONS §8a](../../../QUESTIONS.md) was that a browser
+    /// [QUESTIONS §8a](../../../internals/QUESTIONS.md) was that a browser
     /// which died wearing this exit code was indistinguishable from a browser
     /// that crashed -- for two rigs and eighty launches. The reclaim pass now
     /// announces what it did, and an announcement that spelled <c>1</c> at the

@@ -211,7 +211,7 @@ internal sealed record SessionRun
             // ***Corrected 2026-08-24, same day (previously "which is the arm
             // that proves it takes no lock, because anything that did would be
             // refused by the holder above").*** Both halves were false, and this
-            // is the fifth site of that sweep: the four in ARCHITECTURE.md,
+            // is the fifth site of that sweep: the four in internals/ARCHITECTURE.md,
             // README.md, SessionManager.InUse and SessionToolSurface.CatchUp were
             // corrected in the same commit and this one was missed.
             //

@@ -81,7 +81,7 @@ internal sealed class NeverByImageNameTests
     /// whether a file contained one of five substrings, which cannot tell
     /// <c>-Id $pid</c> from a bare image name -- opposite things sharing a cmdlet.
     /// The cost was not theoretical: of the rigs under
-    /// [`docs/probes`](../../docs/probes/README.md), <b>15 files in 7 of the 14
+    /// [`internals/probes`](../../internals/probes/README.md), <b>15 files in 7 of the 14
     /// directories</b> tripped the old scan and <b>fourteen of those fifteen were
     /// false positives</b> -- pid-keyed throughout -- so a measurement's own rig
     /// could not live anywhere the scan reads. <b>Q203</b>, decided 2026-09-17.

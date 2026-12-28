@@ -64,7 +64,7 @@
       There is no third answer to pick from now. Both executables that link this
       library publish self-contained NativeAOT for win-x64, this is a
       Windows-only product by construction, and the RID a library declares is
-      the RID it restores for. TESTING.md records the measurement.
+      the RID it restores for. internals/TESTING.md records the measurement.
 
       (No double hyphen anywhere in this comment: one makes MSBuild fail to load
       the file. That is not a hypothetical; writing this comment tripped it.)

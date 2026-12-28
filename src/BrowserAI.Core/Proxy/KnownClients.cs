@@ -11,7 +11,7 @@ namespace BrowserAI.Proxy;
 /// <para>
 /// <b>These are read values, not guesses, and the measurement is the point of
 /// the type.</b> Both were taken off the wire on 2026-09-24 out of
-/// <c>docs/evidence/2026-09-23-client-reconnect</c>'s request captures, where
+/// <c>internals/evidence/2026-09-23-client-reconnect</c>'s request captures, where
 /// each client's own <c>initialize</c> frame is stored: Claude Code
 /// <b>2.1.281</b> sends
 /// <c>{"name":"claude-code","title":"Claude Code","version":"2.1.281",...}</c>

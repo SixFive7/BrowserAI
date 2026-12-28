@@ -38,7 +38,7 @@ namespace BrowserAI.Proxy;
 /// 16,384 px down (1 of 1). Firefox took pages 16,385 and 32,767 px
 /// tall whole and refused one 32,768 px tall with an error of its own, so it is
 /// not judged here. See
-/// <see href="../../../kb/playwright/tools-and-artifacts.md">kb</see>.
+/// <see href="../../../internals/kb/playwright/tools-and-artifacts.md">kb</see>.
 /// </para>
 /// <para>
 /// <b>It reads the image's own header and nothing else.</b> A PNG says its size

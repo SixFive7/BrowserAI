@@ -9,8 +9,8 @@ somewhere.
 **What belongs here:** work settled in intent but not yet done.
 
 **What does not:** open design questions and known hazards. Those live in
-[`DECISIONS.md`](DECISIONS.md) under [Open design decisions](DECISIONS.md#open-design-decisions), and in the
-[hazard index](HAZARDS.md#hazard-index). An item moves here once the decision
+[`DECISIONS.md`](internals/DECISIONS.md) under [Open design decisions](internals/DECISIONS.md#open-design-decisions), and in the
+[hazard index](internals/HAZARDS.md#hazard-index). An item moves here once the decision
 behind it is made, and is **deleted** when it is done -- `git log` is the record of
 what was done; this file is the record of what is not.
 
@@ -24,10 +24,10 @@ about an external source needs the date and version it was true at.
 Written 2026-09-25 as the tree the maintainer asked for before a compaction --
 *"Before you do give me the durably saved todo tree."* -- and rewritten
 2026-10-03 once he had answered it. Every question the zoom-out raised is
-settled in [`DECISIONS.md`](DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it)
+settled in [`DECISIONS.md`](internals/DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it)
 and the three sections after it, each row with his words; this is the work
 those decisions set, and the little that is still his to choose. The session's
-record is its [ledger](docs/ledger/2026-09-24-development-session.md).
+record is its [ledger](internals/ledger/2026-09-24-development-session.md).
 
 ### Decided, and the work that follows
 
@@ -49,9 +49,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       **Closed 2026-12-26: the arm can be a hang detector, and it is built.** The half the
       sentence above left owed has no subject since 2026-10-08, because a build that is not
       installed serves nothing itself
-      ([D11](docs/design/one-binary/README.md#d11-how-a-build-that-is-not-installed-gets-a-background)):
+      ([D11](internals/design/one-binary/README.md#d11-how-a-build-that-is-not-installed-gets-a-background)):
       every client ends a relay, which holds no session, and the browser is the background's
-      ([S](docs/design/one-binary/README.md#s-the-background-is-resident)). So no close races
+      ([S](internals/design/one-binary/README.md#s-the-background-is-resident)). So no close races
       the kill any more, and the arm waits for events and asserts no speed.
       `BackgroundProcessTests.HoweverAClientEndsItsServerTheSessionsBrowserPageAndProfileAreAsTheyWere`
       ends the relay in three ways: a tree kill with its input still open, the end of its
@@ -68,7 +68,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       by option c: the coordinator starts a session host in a kill-on-close job of
       its own, and the server a client starts relays its stdio to it, so a
       session outlives its client; see
-      [the design](docs/design/coordinator-owned-browsers/README.md). **What to
+      [the design](internals/design/coordinator-owned-browsers/README.md). **What to
       do:** an arm through a real logon task and a real client, which installs
       a test pack, lets an installed server reach its host through the task,
       ends that server the way each client does and finds the session as it was
@@ -81,13 +81,13 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       launched with. The coordinator stays while a tab is open or its host runs,
       whichever is longer. *Corrected 2026-10-04 by addition: the levers are
       answered and done, Q376 a built, Q377 e and Q378 a needing no code, see
-      [DECISIONS](DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it).*
+      [DECISIONS](internals/DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it).*
       **Closed 2026-12-26: the arm is built and the measurement is taken.** Three demands
       of the text above lost their subject on 2026-10-08: the server a client starts is a relay, which starts nothing and never asks for the task, and the
       background is resident, so neither a tab nor a session decides how long it stays
-      ([S](docs/design/one-binary/README.md#s-the-background-is-resident)); and the
+      ([S](internals/design/one-binary/README.md#s-the-background-is-resident)); and the
       real-installer arms may start a background through the scheduler, by D14 b
-      ([D14](docs/design/one-binary/README.md#d14-the-real-scheduler-test-inside-the-suite-or-a-rig)).
+      ([D14](internals/design/one-binary/README.md#d14-the-real-scheduler-test-inside-the-suite-or-a-rig)).
       `RealInstallerTests.ASessionGoesFromOneRealClientToTheNextWithItsPageStillLoaded`
       installs the suite's pack, runs its sign-in task and hands one session from a real
       Claude Code that finishes to a real Codex that is closed, to a Claude Code killed in
@@ -98,7 +98,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       previously 601 to 611 ms, which was the first run of that day, before the relay looked
       every 100 ms*), and a Codex thread's first
       request carried BrowserAI's tools 24 of 24 times, by
-      [the measurement](kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26);
+      [the measurement](internals/kb/playwright/provisioning-and-timings.md#from-the-sign-in-task-to-the-first-answered-call----measured-2026-12-26);
       what the figures mean is in the hazard row. The machine was in use while they were
       taken, which stands beside each of them.
 - [x] **The browser tab, Q315 a: what is left.** Built on 2026-10-03, in
@@ -107,7 +107,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       update and registration sections, the sessions page, the `--sessions` entry
       point, and registration for both clients through RegisterAI;
       the configuration window is deleted, which closed the link-hole row in
-      [the hazard index](HAZARDS.md#hazard-index) and is what Q319 b held a
+      [the hazard index](internals/HAZARDS.md#hazard-index) and is what Q319 b held a
       release for. **What is left**: whether Chromium closes the tab a real Start
       Menu click opened, once a newer one replaces it, which no run here can
       open. ✅ **Measured 2026-12-26 through the same hand-over a Start Menu click
@@ -117,19 +117,19 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       the sessions page (Q317 c)"), when the link was built.* *Corrected
       2026-12-25 (previously also "a look at the folder picker's focus on the
       real desktop"), when the picker went with the setup in one project,
-      [235](DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).* *Added 2026-10-04:
+      [235](internals/DECISIONS.md#the-setup-in-one-project-removed-decided-2026-12-25).* *Added 2026-10-04:
       a close for one session the host keeps, from the sessions page, for which
       the host has no verb; the page offers none for the host itself.*
       ✅ *Closed 2026-12-25, this part: no close is built. The maintainer's
       *"17 a"* of 2026-10-10 took every close off the page, and he answered the
       question again on 2026-12-25 the same way, *"243\*"*
-      ([DECISIONS](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)).*
+      ([DECISIONS](internals/DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)).*
       ✅ *Built 2026-12-25, this part: the trace viewer link. A Chromium trace in
       a session's panel opens in Playwright's own viewer in a new tab, served by
       `TraceViewers` in `src/BrowserAI.App/Page/` from the payload's files and
       from the trace's own folder alone. `TraceViewerTests` holds it, in Chromium
       and in Firefox, and
-      [the kb](kb/playwright/tools-and-artifacts.md) says what was measured
+      [the kb](internals/kb/playwright/tools-and-artifacts.md) says what was measured
       first.*
       **The check as it was prepared on 2026-12-26: three clicks by a person.**
       *Corrected later that day (previously "The one check left, prepared
@@ -138,7 +138,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       close and says a sentence when the browser refuses, and `v2.0.0` does the
       same, so an installed 2.0.0 can answer it. In Firefox a replaced tab closed
       both ways the suite opens one
-      ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03)).
+      ([kb](internals/kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03)).
       1. *Before*: Chrome, Edge or another Chromium browser is Windows' default
          browser, and no BrowserAI tab is open.
       2. *First click*: open **BrowserAI** from the Start Menu, and touch nothing
@@ -159,8 +159,8 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       *Read beforehand on 2026-12-26, without a window, in both provisioned
       Chromiums*: a tab that the browser's own command line opened closed in all
       six rounds that left it alone, and stayed in all six that had followed one
-      of its links ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
-      [rig](docs/probes/2026-12-25-replaced-tab/README.md)). So one tab after the
+      of its links ([kb](internals/kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
+      [rig](internals/probes/2026-12-25-replaced-tab/README.md)). So one tab after the
       second click and two after the third are what is expected. What only the
       clicks show is a tab that a start hands to a browser already running.
 
@@ -171,22 +171,22 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       desktop nobody sees: the older tab closed every time it had been left alone,
       14 of 14 in each provisioned Chromium and 8 of 8 in the provisioned Firefox,
       and stayed every time one of its links had been followed, 14 of 14, 14 of 14
-      and 8 of 8 ([kb](kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
-      [evidence](docs/evidence/2026-12-26-replaced-tab/README.md)). So one tab
+      and 8 of 8 ([kb](internals/kb/windows/loopback-page.md#the-page-in-two-real-browsers----measured-2026-10-03),
+      [evidence](internals/evidence/2026-12-26-replaced-tab/README.md)). So one tab
       after the second click and two after the third are still what is expected.
       **What was not seen**: Windows' own step from the click to that command, and
       a Chrome, Edge or Firefox a person installed.
 - [x] **Phase 3, the toast, Q254 with Q339.** Its *Review* opens a new tab the
       way a Start Menu click does, through the COM activator of the toast's
       design. **What to do:** build it after the tab, against
-      [`docs/design/toast-2026-09-24`](docs/design/toast-2026-09-24/README.md).
+      [`internals/design/toast-2026-09-24`](internals/design/toast-2026-09-24/README.md).
       The entry point exists since 2026-10-03: `BrowserAI.exe --sessions` is a
       person's start that opens a tab on the sessions page.
       ✅ **Done 2026-12-25 by a reading of each requirement against the code: the
       toasts are in the tree since 2026-10-08, and nothing of this item was
       left.** They are the four of the maintainer's T, which replaced *Review*
       and *Ask me later*
-      ([DECISIONS](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)):
+      ([DECISIONS](internals/DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)):
       `UpdateToastContent`, `UpdateToasts` and `ToastActivation` in
       `src/BrowserAI.Core/Updates/`, over the COM activator this item names. What
       Q339 asked of *Review*, a new tab the way a Start Menu click opens one,
@@ -198,7 +198,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 - [x] **BrowserAI and everything around the browsers it drives runs at low priority**, the
       maintainer's requirement of 2026-12-25, quoted in
-      [the decision](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25).
+      [the decision](internals/DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25).
       ✅ **Done 2026-12-26**: Below Normal processor priority on every machine, by BrowserAI's own
       doing, whatever the program that starts it has, and Low disk priority as well for the
       browsers with their Node and for the downloads; and what it only opens for the person stays
@@ -215,12 +215,12 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       the risks is not there right? As it is already async not?"* BrowserAI's own processes have Low
       disk priority as well, and what it opens for the person has Normal in both. The risk he asked
       about was there while other programs use the disk
-      ([kb](kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)),
+      ([kb](internals/kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)),
       so a client's server goes to Low once it has answered its first tool list, or 30 s after its
       start. **He was asked again** with the measurement, and answered the same day, in his words
       verbatim: *"246\*"*, which takes that with the server's processor priority behind the list as
       well: a client's server lowers nothing until it has shown its tools, and everything else is low
-      from its first moment ([decided](DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)). On a machine whose processors are all taken a server passes a client's first wait at
+      from its first moment ([decided](internals/DECISIONS.md#browserai-and-everything-around-its-browsers-run-at-low-priority-decided-2026-12-25)). On a machine whose processors are all taken a server passes a client's first wait at
       either disk priority, 4 of 12 starts as it is built, and none of 12 did with its processor
       priority left alone until the list.
 
@@ -228,7 +228,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 - [x] **The Q371 work's choices inside his rules, for his review.** *Closed 2026-12-28: he
       decided all of them as 239.1 to 239.4
-      ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)), and what
+      ([decided](internals/DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)), and what
       239.2 and 239.3 changed is built. What follows is the box as it stood.* A bare resume
       with no browser up is now the no-op; a `purpose` passed with a no-op resume
       is still appended; a catch_up `why` on a session another BrowserAI holds
@@ -257,7 +257,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       the third were closed as fixed upstream and their [watches](#upstream-asks) ended on
       2026-11-17; the comment is still watched.
 - [x] **The night's own decisions, for his review.** ✅ **Decided 2026-12-28**, 240
-      ([row](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). Q356's second half --
+      ([row](internals/DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). Q356's second half --
       (c) not built, and whether the 30-second Chromium cookie window under a
       hard kill matters enough to revisit it -- and the choices the coordinator
       core's writer made inside the design, which its rows in `DECISIONS.md`
@@ -265,21 +265,21 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       *Corrected 2026-10-03 by addition: (c) is built since Q366 b, and its own
       choices are the next item.*
 - [x] **Option c's decisions taken for review.** ✅ **Decided 2026-12-28**, 240
-      ([row](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). The ones
-      [the design](docs/design/coordinator-owned-browsers/README.md#decisions-taken-for-review)
+      ([row](internals/DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). The ones
+      [the design](internals/design/coordinator-owned-browsers/README.md#decisions-taken-for-review)
       numbers, and one question the build left open: whether a
       session the host kept for a client that went should hold an update the way
       a connected client's does, where today the update closes its browser.
       **What to do:** walk him through them and record each answer.
 - [x] **The build's choices on slow calls, for his review.** *Added 2026-12-28.* What he decided, 250
       and 269, is built; what the build chose inside it stands in the rows of
-      [the decision](DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28) that say so:
+      [the decision](internals/DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28) that say so:
       what BrowserAI does its own way beside OutlookAI, a connection's first message that keeps its
       150 s, an answer that can come at 50 s, and a browser's reinstall that answers `still_running`
       like any other call. **What to do:** put them to him and record each answer.
       *Done 2026-12-28:* they were put to him as 260.15 to 260.20, he answered those he wanted otherwise
       and agreed to the rest, and what BrowserAI and OutlookAI do alike is
-      [the agreement of his 267](DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28).
+      [the agreement of his 267](internals/DECISIONS.md#a-call-that-takes-longer-than-45-seconds-decided-2026-12-28).
 
 ### Paused work
 
@@ -290,17 +290,17 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `BrowserAI.app.test.planted` task passes unseen. *Done 2026-12-25: every task
       whose name begins `BrowserAI.app.` must be absent, and the snapshot also names a
       process left running from the suite's scratch folder and the suite's own Start
-      Menu shortcut ([Testing](TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)).*
+      Menu shortcut ([Testing](internals/TESTING.md#how-the-suite-is-run-detached-teed-and-the-log-polled)).*
 - [x] **`SignInStepTests`' stand-ins lack the scan-visible wait** that
       `PlantedProcess` has. *Done by deletion 2026-10-08: the sign-in step and
       `SignInStepTests` are deleted with the one-binary build (S a), and the task
       starts the resident background itself.*
 - [x] **The stuck Firefox launch is explained (safe mode), and four records
       predate the explanation**: re-verification row 34, the stuck-launch
-      paragraph in `kb/playwright/provisioning-and-timings.md`, README's sentence
+      paragraph in `internals/kb/playwright/provisioning-and-timings.md`, README's sentence
       about it and the HAZARDS six-run-gate row. Each is corrected by addition.
       *Done 2026-12-25:* row 34 and the paragraph carried it since 2026-10-03, and README's
-      sentence and [the gate's row](HAZARDS.md#hazard-index) carry it since this day. The
+      sentence and [the gate's row](internals/HAZARDS.md#hazard-index) carry it since this day. The
       gate's row says that its own reds cannot be told apart from it any more.
 - [x] **Two remarks say `firefoxUserPrefs` are written to `user.js`**, at
       `BrowserConfiguration.cs:725-731` and `FirefoxProfile.cs:87-90`; upstream
@@ -309,7 +309,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       sentence in `FirefoxTests`, say now that Playwright hands the preferences over in
       `Browser.enable` once the browser has started, so one Firefox reads only as it
       starts takes effect from a profile's second launch
-      ([`DECISIONS.md`](DECISIONS.md#a-resumed-firefox-sessions-browser-started-by-its-resume-decided-2026-10-13)).*
+      ([`DECISIONS.md`](internals/DECISIONS.md#a-resumed-firefox-sessions-browser-started-by-its-resume-decided-2026-10-13)).*
 - [x] **The "Residue outside the app root" item further down may already be
       answered.** T7 c built the reap on 2026-09-24 (`ad4537b`, on `master`).
       Check what the item still leaves open, then retire it with a pointer to
@@ -351,11 +351,11 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       needed.
       *Looked through on 2026-12-25, nothing deleted:* none holds a link to another folder,
       and each of the nine git clones holds one commit of its public upstream and no change
-      to it. What was worth keeping and not in the tree yet is there now: [the logs of how Codex ends a server](docs/evidence/2026-09-24-codex-eof/README.md)
-      and one experiment on [the stuck Firefox launch](kb/playwright/provisioning-and-timings.md).
+      to it. What was worth keeping and not in the tree yet is there now: [the logs of how Codex ends a server](internals/evidence/2026-09-24-codex-eof/README.md)
+      and one experiment on [the stuck Firefox launch](internals/kb/playwright/provisioning-and-timings.md).
       ✅ **Done, 2026-12-26**: all five are deleted, on the maintainer's word of 2026-12-25 and after
       a last look: no link, no process that used one, and the six reports of `zoomout` in
-      `docs/evidence/`, each by its digest.
+      `internals/evidence/`, each by its digest.
       Added in 2.1.277: https://code.claude.com/docs/en/changelog#2-1-277
       Extended in 2.1.281: https://code.claude.com/docs/en/changelog#2-1-281
       Remaining differences: https://github.com/anthropics/claude-code/tree/main/mods/agents-md#where-it-still-differs-from-claudemd
@@ -370,23 +370,23 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       library's version, and the gate of that day packed its test installer with it. The scratch copy
       is still under `.work/rv-scratch/`, which is untracked and outside every build.
 - [x] **Re-take the headed half of row 152**, the one part of the rows the 0.0.83
-      roll left `[STALE]` in [the re-verification index](kb/re-verification.md)
+      roll left `[STALE]` in [the re-verification index](internals/kb/re-verification.md)
       that is still owed: what `--enable-automation` changes that a page or a
       server can see, through the product funnel with a window. It puts a browser
       on the screen and needs a person at the desk. *Narrowed 2026-10-03
       (previously "rows 6, 22, 32, 34, 38, 95, 103, 109, 115, 121's Chromium half,
       122, 127's window time, 140, 141, 152 and 163 to 166"):* every other row is
       re-taken, and rows 5 and 66 are stamped with it, from
-      [`docs/evidence/2026-10-03-reverify-0.0.83`](docs/evidence/2026-10-03-reverify-0.0.83/README.md).
+      [`internals/evidence/2026-10-03-reverify-0.0.83`](internals/evidence/2026-10-03-reverify-0.0.83/README.md).
       ✅ **Done, on 2026-10-04 and again on 2026-12-26.** The headed half was taken on
       2026-10-04 at chromium 1247, on a desktop that was never on the screen, the
       maintainer's Q382 b, and this box was left open; it showed the page what the visible
       desktop had shown it on 2026-09-24
-      ([evidence](docs/evidence/2026-10-04-lifetime/README.md)). Taken once more at chromium
+      ([evidence](internals/evidence/2026-10-04-lifetime/README.md)). Taken once more at chromium
       1259 and `@playwright/mcp` 0.0.88, with a window and without: with and without the switch
       43 of 43 properties and 13 of 14 headers are identical, the fourteenth the ephemeral port
-      ([row 152](kb/re-verification.md),
-      [evidence](docs/evidence/2026-12-25-browser-parity/README.md)). So it needs nobody at the
+      ([row 152](internals/kb/re-verification.md),
+      [evidence](internals/evidence/2026-12-25-browser-parity/README.md)). So it needs nobody at the
       desk.
 - [x] **Re-sync the upstream half of `.gitignore`, the part copied from github/gitignore's
       `VisualStudio.gitignore`.** Added 2026-11-17 by the maintainer's 175 a, in his words
@@ -419,7 +419,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       by the stale bot on 2026-11-21, so `!.vscode/mcp.json` stays.
 - [x] **RegisterAI 1.0.0 into the payload, which the code already calls.** 231 b and 232 b
       ask for every BrowserAI tool to be usable without asking in every app, and the maintainer's
-      words of 2026-12-26 for [every AI app RegisterAI knows, and none named](DECISIONS.md#every-ai-app-registerai-knows-and-none-named-decided-2026-12-26).
+      words of 2026-12-26 for [every AI app RegisterAI knows, and none named](internals/DECISIONS.md#every-ai-app-registerai-knows-and-none-named-decided-2026-12-26).
       BrowserAI calls 1.0.0 that way, reads its answer and shows it, and refuses an answer without
       the keys 1.0.0 added. Its documents carry schema 1, as 0.4.0's do. *Corrected 2026-12-26
       (previously "Since 2026-12-25 BrowserAI reads schema 2 and no other", written against a
@@ -434,12 +434,12 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       `RegisterAiPayloadTests.TheCommittedStampNamesTheRegisterAiThePayloadCarries`, because the
       stamp stays 0.4.0's, and
       `UpstreamReviewTests.EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions`,
-      because [rows 249 and 250](kb/re-verification.md) were measured with 1.0.0 and the review
+      because [rows 249 and 250](internals/kb/re-verification.md) were measured with 1.0.0 and the review
       stands at 0.4.0. **What to do**, once it is
       released: compare its contract, changelog and `describe` with what is built here, take it
-      through [the review](UPSTREAM-REVIEW.md) like any upstream and answer rows 249 and 250 in it,
+      through [the review](internals/UPSTREAM-REVIEW.md) like any upstream and answer rows 249 and 250 in it,
       build the payload with it, run the whole suite from both shells, and take
-      [the measured runs](kb/mcp/protocol.md#what-one-run-of-registerai-100-costs-with-three-apps----measured-2026-12-26)
+      [the measured runs](internals/kb/mcp/protocol.md#what-one-run-of-registerai-100-costs-with-three-apps----measured-2026-12-26)
       again with it. *Corrected 2026-12-27 (previously with a last sentence about an option that
       leaves one app out of the default call, which RegisterAI might get)*: it has one,
       `register --except-harness`, and `RegistrationRuns` uses it. *Added later that day*: RegisterAI's
@@ -467,9 +467,9 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       across processes, with a lock of the user's taken around each pass. *Done 2026-12-25:
       an install over an existing one keeps its logon task, so a background can start while
       the hook runs, and an uninstall whose stop did not end the background meets its pass
-      ([kb](kb/packaging/velopack.md#a-background-can-start-while-the-install-hook-runs----read-and-run-2026-12-25)).
+      ([kb](internals/kb/packaging/velopack.md#a-background-can-start-while-the-install-hook-runs----read-and-run-2026-12-25)).
       Each pass now holds `RegistrationPassLock`
-      ([the decision](DECISIONS.md#the-registration-follows-browserais-settings-decided-2026-12-15-and-2026-12-21)).
+      ([the decision](internals/DECISIONS.md#the-registration-follows-browserais-settings-decided-2026-12-15-and-2026-12-21)).
       Since 2026-12-26 an update's hook holds it too, no pass begins within 10 s of a hook's
       end, and whoever takes the lock waits for a RegisterAI that a pass before it left
       running.*
@@ -495,30 +495,30 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       idle close and the person's. **What stays:** a session that another BrowserAI process holds is
       named whether or not its browser is closed, because its record alone says that somebody has it.
 
-### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
+### Research that exists only under `.work`, owed to `internals/evidence/` and `internals/kb/` before the session closes
 
 - [x] **`.work/firefox-launch/`**, behind Q302 and Q312.
       *Done since 2026-10-03, which this list did not say (checked 2026-12-25 file by file,
-      by digest):* [the evidence](docs/evidence/2026-09-25-firefox-safe-mode/README.md),
-      [the rig](docs/probes/2026-09-25-firefox-safe-mode/README.md) and
-      [the kb entry](kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25).
+      by digest):* [the evidence](internals/evidence/2026-09-25-firefox-safe-mode/README.md),
+      [the rig](internals/probes/2026-09-25-firefox-safe-mode/README.md) and
+      [the kb entry](internals/kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25).
 - [x] **`.work/client-behaviour/`**, behind Q296 and Q304, never its 127 MB
       server copy or its 62 MB installer copy.
       *Done since 2026-10-03, which this list did not say (checked 2026-12-25 file by file,
       by digest; twelve small files the record did not name are named in it since):*
-      [the evidence](docs/evidence/2026-09-25-client-behaviour/README.md),
-      [the rig](docs/probes/2026-09-25-client-behaviour/README.md) and
-      [the kb entry](kb/mcp/protocol.md#what-each-client-does-when-toolslist-fails-at-the-first-connection----measured-2026-09-25).
+      [the evidence](internals/evidence/2026-09-25-client-behaviour/README.md),
+      [the rig](internals/probes/2026-09-25-client-behaviour/README.md) and
+      [the kb entry](internals/kb/mcp/protocol.md#what-each-client-does-when-toolslist-fails-at-the-first-connection----measured-2026-09-25).
 - [x] **`.work/window-render/`**, behind Q303 and Q307 to Q310, never images
       19a and 19b, which show the maintainer's Desktop folder names, and never
       the binary copies.
-      *Done 2026-12-25:* [the evidence](docs/evidence/2026-09-25-window-render/README.md),
-      [the rig](docs/probes/2026-09-25-window-render/README.md) and
-      [the kb entry](kb/windows/detection.md#a-window-on-a-desktop-nobody-sees-is-drawn-in-full-and-a-task-dialog-too-tall-for-its-screen-scrolls-its-buttons-away----measured-2026-09-25).
+      *Done 2026-12-25:* [the evidence](internals/evidence/2026-09-25-window-render/README.md),
+      [the rig](internals/probes/2026-09-25-window-render/README.md) and
+      [the kb entry](internals/kb/windows/detection.md#a-window-on-a-desktop-nobody-sees-is-drawn-in-full-and-a-task-dialog-too-tall-for-its-screen-scrolls-its-buttons-away----measured-2026-09-25).
 - [x] **The Q308 downgrade facts**, which only the ledger holds.
       *Done 2026-12-25, measured again at Velopack 1.2.161:*
-      [the kb entry](kb/packaging/velopack.md#what-a-check-offers-one-feed-at-a-time----measured-2026-12-25),
-      with [a rig](docs/probes/2026-12-25-feed-offer/README.md) and re-verification row 235.
+      [the kb entry](internals/kb/packaging/velopack.md#what-a-check-offers-one-feed-at-a-time----measured-2026-12-25),
+      with [a rig](internals/probes/2026-12-25-feed-offer/README.md) and re-verification row 235.
 
 ### Standing and unchanged
 
@@ -546,7 +546,7 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 The work the 2026-09-23 session settled in intent and deliberately did not build.
 Every item here has a decision behind it in
-[`DECISIONS.md`](DECISIONS.md#open-design-decisions); the one group that does not
+[`DECISIONS.md`](internals/DECISIONS.md#open-design-decisions); the one group that does not
 is named as candidates and says so.
 
 - [x] **Implement MCP revision `2026-07-28`, and only then offer it again.** ✅ **Done
@@ -554,24 +554,24 @@ is named as candidates and says so.
       `ProtocolSplitTests.BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered` sends
       both openings to the published binary, and a real Claude Code and a real Codex list every
       tool and have a call answered at each, a server started again included
-      ([kb](kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25),
-      [the decision](DECISIONS.md#the-mcp-revision-2026-07-28-served-2026-12-25)).
+      ([kb](internals/kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25),
+      [the decision](internals/DECISIONS.md#the-mcp-revision-2026-07-28-served-2026-12-25)).
       What follows is the item as it stood. Since
       2026-10-08 the caller-facing server offers exactly `2025-11-25`
       (`BrowserProxy.CallerProtocolVersion`). From 2026-09-30 Claude Code opened
       with `server/discover` at `2026-07-28`, and the installed 1.1.0, which offered
       every revision the SDK implements, then answered `tools/list` with a result
       that revision rejects: 145 of 153 connections listed no tool
-      ([kb](kb/mcp/protocol.md#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08),
-      [the hazard row](HAZARDS.md#hazard-index)). Decided for a later build in the
+      ([kb](internals/kb/mcp/protocol.md#the-new-opening-request-and-the-one-revision-browserai-offers----measured-2026-10-08),
+      [the hazard row](internals/HAZARDS.md#hazard-index)). Decided for a later build in the
       resolutions of 2026-10-08, after the pin was put to the maintainer three
       times and he left the stopgap carrying it in place
-      ([`DECISIONS.md`](DECISIONS.md#the-next-build-decided-2026-10-07-and-2026-10-08)).
+      ([`DECISIONS.md`](internals/DECISIONS.md#the-next-build-decided-2026-10-07-and-2026-10-08)).
       **What the revision asks that BrowserAI does not do:** a `resultType` on
       every result, which Claude Code's check names; `ttlMs` and `cacheScope`,
       which the SDK's own `server/discover` result carried when BrowserAI still
       answered one; no `initialize` and no `ping`
-      ([kb](kb/mcp/protocol.md#the-protocol-split)). BrowserAI answers
+      ([kb](internals/kb/mcp/protocol.md#the-protocol-split)). BrowserAI answers
       `tools/list` and every `tools/call` from bytes a child wrote at
       `2025-11-25`, and keys a client's name, the count since the handshake and
       Q261 b's stale-list refusal on `initialize`, so each of those needs its
@@ -592,14 +592,14 @@ is named as candidates and says so.
       reading. *Built 2026-12-25: the `release cut` row on every run, `THE CUT`, `NOT A CUT`
       or `NOT ESTABLISHED`, with the tag, the version, the commit and what the working tree
       holds beside it
-      ([Testing](TESTING.md#the-run-states-the-cut-it-gated)), tied to the arm's reading by
+      ([Testing](internals/TESTING.md#the-run-states-the-cut-it-gated)), tied to the arm's reading by
       `SuiteCoverageTests.TheRunStatesTheCutItGated`. The next release's six logs are the
       first to print it at a cut.*
 
 - [x] **The update toast, and the sessions page it opens.** The decision is
-      [Q254](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)
+      [Q254](internals/DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)
       and the alternatives are at
-      [`docs/design/toast-2026-09-24`](docs/design/toast-2026-09-24/README.md).
+      [`internals/design/toast-2026-09-24`](internals/design/toast-2026-09-24/README.md).
       **A staged update that the census says is blocked raises a toast** naming how
       many sessions hold it and how many of those are Codex-hosted, with two buttons
       and a selection input whose default the X takes. ⚠️ **Six hours is the
@@ -623,7 +623,7 @@ is named as candidates and says so.
       `--sessions` start the toast's Review will make (Q339); what is left of this
       item is the toast.* The Windows toast properties that
       decide the layout are measured in
-      [kb](kb/windows/notifications.md).
+      [kb](internals/kb/windows/notifications.md).
       ✅ **Done 2026-12-25 by a reading of each requirement against the code and
       the decisions after it.** One thing had never been built and is since that
       day: *when it was last used*. The rest, one by one:
@@ -639,7 +639,7 @@ is named as candidates and says so.
         by the maintainer's T of 2026-10-08, **Install now** and **Wait for
         inactivity** on a toast with no timeout:
         `UpdateToastContentTests.TheReadyToastIsAReminderWithInstallNowAndWaitForInactivity`
-        ([DECISIONS](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)).
+        ([DECISIONS](internals/DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client)).
       - **The page lists every live session with its client, its purpose and
         whether a browser is open on it**: built 2026-10-03, the conversations
         page since 2026-10-11:
@@ -655,20 +655,20 @@ is named as candidates and says so.
 
 - [x] **Candidates from the feature catalogue, and none of them is a commitment.** *Answered
       2026-12-28, 241: `--device` is to be built and the others are declined
-      ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). **Done when**
+      ([decided](internals/DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). **Done when**
       a session can be started as a phone or a tablet; `attach`, one of the 102 commands, was a
       question of its own and is not built, 254.* ✅ **Done 2026-12-28**: the setting `device`, on
       `browserai_init` and `browserai_resume`, held by `DeviceTests`.
-      The catalogue is [kb](kb/playwright/tools-and-artifacts.md#the-surface-browserai-does-not-use----read-2026-09-24)
+      The catalogue is [kb](internals/kb/playwright/tools-and-artifacts.md#the-surface-browserai-does-not-use----read-2026-09-24)
       and the dumps are
-      [here](docs/evidence/2026-09-24-playwright-surface/README.md). These five are
+      [here](internals/evidence/2026-09-24-playwright-surface/README.md). These five are
       the ones a reader stopped on; they are listed so they can be picked, and this
       item is **done when the maintainer has picked or declined each one**, not when
       they are built.
 
       | Candidate | What it would give, and what it would cost |
       |---|---|
-      | **`--secrets`** | A file of values the child substitutes without the model seeing them. It is the one option here that changes what a caller can do and not merely how a browser behaves, and [`DECISIONS.md`](DECISIONS.md#browser_get_config-redacts-and-that-is-not-a-reason-to-set-secrets) already has a row saying redaction is not a reason to set it |
+      | **`--secrets`** | A file of values the child substitutes without the model seeing them. It is the one option here that changes what a caller can do and not merely how a browser behaves, and [`DECISIONS.md`](internals/DECISIONS.md#browser_get_config-redacts-and-that-is-not-a-reason-to-set-secrets) already has a row saying redaction is not a reason to set it |
       | **The `cli-client` command surface** | 102 commands that map onto the same tools, shipped in the package and not run by this product. A trace or replay lane would be built out of it |
       | **`--allowed-origins` and `--blocked-origins`** | A per-session boundary on where a browser may go. Today there is none, and a session's reach is whatever the caller navigates to |
       | **`--device`** | 207 device descriptors, of which this product uses none; a session is 1920x1080 desktop Chromium or Firefox and nothing else |
@@ -680,8 +680,8 @@ is named as candidates and says so.
       `initializeServer`'s 180 s timeout, and each call log ended on a favicon fetch for
       the session's last page, on a `127.0.0.1` port whose server had ended; two fresh
       sessions started at once. The cause is not established
-      ([the hazard index](HAZARDS.md), its open row of that day, and
-      [the evidence](docs/evidence/2026-10-12-firefox-restore-stall/README.md)). The
+      ([the hazard index](internals/HAZARDS.md), its open row of that day, and
+      [the evidence](internals/evidence/2026-10-12-firefox-restore-stall/README.md)). The
       maintainer's 125 b of 2026-10-12, in his words verbatim, *"125 your
       recommendation"*. **What to do:** a rig, under the suite's lock, that makes a Firefox
       session, opens a page a scratch server on a loopback port serves, lets the session
@@ -690,14 +690,14 @@ is named as candidates and says so.
       Chromium, enough times each to tell a stall from a slow start. Then the row in the
       hazard index gains the result, and a fix or a stated reason.
       ⚠️ *Added 2026-10-13 by addition:* the rig is written and has not run,
-      [`docs/probes/2026-10-13-restore-stall`](docs/probes/2026-10-13-restore-stall/README.md).
+      [`internals/probes/2026-10-13-restore-stall`](internals/probes/2026-10-13-restore-stall/README.md).
       Its first batch is five resumes of each of four arms, the three above and one more,
       Firefox on a page whose answers carry none of the dashboard's headers, with the rule
       for what follows written beside the counts; and a replay of every stalled profile with
       Playwright's protocol log and Firefox's own logs on, which BrowserAI's child cannot
       have, is what says where a stalled start waits.
       ⚠️ *Added 2026-10-13 by addition, a second time:* measured, in
-      [the kb](kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13):
+      [the kb](internals/kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13):
       a Firefox session resumed onto a restored page served with `Cache-Control: no-store`,
       whose server has ended, waits out the 180 s, 14 of 14, and no other resume did, 0 of 20;
       the hazard row has the result. **What is left is the second half, a fix or a stated
@@ -711,21 +711,21 @@ is named as candidates and says so.
       page once a reopened tab is up and says what came back; the stall is reported to
       Playwright, and a watch item under *Upstream asks* below undoes the change when Playwright
       fixes it
-      ([`DECISIONS.md`](DECISIONS.md#a-resumed-firefox-sessions-browser-started-by-its-resume-decided-2026-10-13)).
+      ([`DECISIONS.md`](internals/DECISIONS.md#a-resumed-firefox-sessions-browser-started-by-its-resume-decided-2026-10-13)).
       The item closes once the change has passed its gate.
       ⚠️ *Closed 2026-10-13 by addition*, with the change and the ordinary two-shell gate it
       passed: the rig of 161 measured the blank page's close before it went in, 30 resumes,
       and the hazard row closed with it
-      ([kb](kb/playwright/provisioning-and-timings.md#a-firefox-sessions-restore-with-playwrights-blank-page-kept-starts-in-about-a-second-and-closing-the-blank-page-once-a-reopened-tab-is-up-breaks-nothing----measured-2026-10-13)).
+      ([kb](internals/kb/playwright/provisioning-and-timings.md#a-firefox-sessions-restore-with-playwrights-blank-page-kept-starts-in-about-a-second-and-closing-the-blank-page-once-a-reopened-tab-is-up-breaks-nothing----measured-2026-10-13)).
 - [x] **Check whether Chromium sends anywhere the minidump a crash leaves in a session's
       profile, after the release.** The maintainer's 133 a of 2026-10-13, in his words
       verbatim, *"133 a"*. A Chrome for Testing that crashes writes a minidump of the
       browser process into the session's profile, `Crashpad\reports`, although Playwright
       passes `--disable-breakpad`: 2,805,056 bytes for the release run's red at `44368995`,
       and it stays until `browserai_destroy` deletes the session
-      ([the hazard index](HAZARDS.md), its open row of that day, and
-      [the kb](kb/playwright/configuration.md#chrome-for-testing-samples-its-own-stacks-and-the-sampler-can-crash-the-browser----measured-2026-10-13)).
-      **What to do:** with [the rig of 129 a](docs/probes/2026-10-13-stack-profiler/README.md),
+      ([the hazard index](internals/HAZARDS.md), its open row of that day, and
+      [the kb](internals/kb/playwright/configuration.md#chrome-for-testing-samples-its-own-stacks-and-the-sampler-can-crash-the-browser----measured-2026-10-13)).
+      **What to do:** with [the rig of 129 a](internals/probes/2026-10-13-stack-profiler/README.md),
       under the suite's lock and without the switch, crash a browser on purpose and read what
       Crashpad does with the dump: its database's state for the report after the crash and
       after the browser's next start in the same profile, the handler's command line, and
@@ -739,7 +739,7 @@ is named as candidates and says so.
       crashed 155. The crash this item needs is now one on `chromium-1247`, Chrome for
       Testing 155.0.8059.12, which the shared browsers root holds while the installed 2.0.0
       uses it, launched without the switch
-      ([evidence](docs/evidence/2026-11-17-adopted-playwright/README.md)).
+      ([evidence](internals/evidence/2026-11-17-adopted-playwright/README.md)).
       ⚠️ *Closed 2026-12-25 by addition:* **nothing sends it anywhere.** Crashed on the
       payload's own Chrome for Testing 160.0.8195.19 instead, through the protocol's
       `Browser.crash` and `Page.crash`, which need no profiler, in a hidden session and on
@@ -747,7 +747,7 @@ is named as candidates and says so.
       `pending` with no upload tried, after the crash and for the minute after the next start,
       and the session's crash handlers opened no connection; given an address of the rig's own
       and the database's consent, the same browser did send its dump
-      ([kb](kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25)).
+      ([kb](internals/kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25)).
       The hazard row is closed with it, and `CrashUploadTests` holds the cause.
 
 ---
@@ -798,7 +798,7 @@ is named as candidates and says so.
       on the same machine, capture every channel above, and diff. **The control is
       the installed browser** -- a difference between two BrowserAI configurations
       says nothing about what a server sees. Results go in
-      [`kb/chromium/fingerprinting.md`](kb/chromium/fingerprinting.md), which
+      [`internals/kb/chromium/fingerprinting.md`](internals/kb/chromium/fingerprinting.md), which
       already holds the call-site inventory and the 486-field differ result and is
       where the rest of this belongs.
 
@@ -811,22 +811,22 @@ is named as candidates and says so.
       open until the control is.** Each channel above was read out of a session of either family,
       with a window and without, on a desktop that was never on the screen, beside the same build
       started plainly, and out of a copy of an installed Firefox
-      ([kb](kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
+      ([kb](internals/kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
       What differs on Chromium is one TLS extension, the language and its place among the headers,
       the zone's name, the readings of `permissions.query`, the screen and window sizes, WebMCP and
       six behaviours; canvas, WebGL, fonts, the user agent and `navigator.webdriver` are the same.
       On Firefox it is language, zone, autoplay, the window's size and WebMCP, and TLS is the same.
       Upstream's `--disable-extensions` does not reach the browser: `@playwright/mcp` takes it out of
       Playwright's list. **What is left**: the page of
-      [the rig](docs/probes/2026-12-25-browser-parity/README.md), opened once by the maintainer in
+      [the rig](internals/probes/2026-12-25-browser-parity/README.md), opened once by the maintainer in
       their own Firefox and Chrome, because the installed Chrome is not started by anything here;
       and WebGL in a Firefox with a window, which needs a real screen.
 
       ✅ **Done 2026-12-28.** Both were read on that day, the maintainer's own Firefox 162.0.2 and
       Chrome 159.0.8154.113 with his go, and of them only which readings were the same and which were
       not is written down
-      ([kb](kb/chromium/fingerprinting.md#against-a-persons-own-firefox-and-chrome----measured-2026-12-28),
-      [evidence](docs/evidence/2026-12-28-own-browsers/README.md)). What BrowserAI causes is 45 of 275
+      ([kb](internals/kb/chromium/fingerprinting.md#against-a-persons-own-firefox-and-chrome----measured-2026-12-28),
+      [evidence](internals/evidence/2026-12-28-own-browsers/README.md)). What BrowserAI causes is 45 of 275
       readings against his Chrome and 14 of 262 against his Firefox, and each was known from
       2026-12-25; eleven more against his Firefox are Playwright's build. The TLS hello is his
       Chrome's, canvas, WebGL and fonts too, and a Firefox with a window has WebGL. ⚠️ **One reading of
@@ -835,11 +835,11 @@ is named as candidates and says so.
 
       **The box was the measurement and not the fix, so it is closed.** The servers still see a
       difference. What could be done about each part of it stands beside the measurement
-      [as candidates](kb/chromium/fingerprinting.md#what-could-still-be-done-about-it-candidates-read-and-not-tried),
+      [as candidates](internals/kb/chromium/fingerprinting.md#what-could-still-be-done-about-it-candidates-read-and-not-tried),
       none of them decided; which of them gets a box here is his choice.
       ✅ *Added 2026-12-28 by addition:* three of them are, 253 a, in his words verbatim *"253\*"*, and built the
       same day: the screen, the theme and the pop-ups
-      ([decided](DECISIONS.md#what-a-site-sees-of-the-persons-windows-decided-2026-12-28)).
+      ([decided](internals/DECISIONS.md#what-a-site-sees-of-the-persons-windows-decided-2026-12-28)).
 
 ## Adversarial review, 2026-08-18 -- what is left of it
 
@@ -848,7 +848,7 @@ not by load, on the maintainer's argument that *"just running 100 concurrent
 browsers is not enough of a test to find all concurrency bugs."* He was right:
 reading found ~18 findings in about half an hour each, against seven from a night
 of load testing. Full reasoning, with every interleaving spelled out, in
-[`docs/reviews/`](docs/reviews/README.md), whose index carries **the status of
+[`internals/reviews/`](internals/reviews/README.md), whose index carries **the status of
 every finding** -- fixed, narrowed, or open.
 
 **The seven wrong-answer defects are fixed**, each with a regression test that
@@ -856,7 +856,7 @@ was watched red first, and each is in `git log`, not here. Two of them
 could not be reproduced as interleavings at all and are tested as invariants
 instead, which the tests say out loud. What remains below is what the same review
 found and this pass did **not** do; the bounded ones also have rows in the
-[hazard index](HAZARDS.md#hazard-index), because a thing that is open needs to be
+[hazard index](internals/HAZARDS.md#hazard-index), because a thing that is open needs to be
 findable from more than one direction.
 
 ⚠️ **The last twelve were triaged on 2026-08-23, and this is what came out of
@@ -868,7 +868,7 @@ work that had landed since**, and **seven hazard rows**. Two of those seven were
 below, because their remedy was a decision somebody had to take, not a
 change somebody had to make; **both have since been taken, and neither is below
 any more**. The other five are hazards and nothing else; they are in the
-[index](HAZARDS.md#hazard-index) and not here, because this file is work settled
+[index](internals/HAZARDS.md#hazard-index) and not here, because this file is work settled
 in intent and they are not settled.
 
 ⚠️ ***Corrected 2026-08-24 (previously "Two of those seven are below ... The other
@@ -879,8 +879,8 @@ direction 1 -- a per-session lock every mutating path and both disposal paths ta
 behind it, which is the thing that item recorded as the reason to doubt direction
 1 at all. **Five of the seven have now closed** *(previously "Three")*, the last
 two of them in the change the note below records; the row is `closed` in the
-[index](HAZARDS.md#hazard-index) and the reasoning is in
-[`docs/reviews/`](docs/reviews/README.md).
+[index](internals/HAZARDS.md#hazard-index) and the reasoning is in
+[`internals/reviews/`](internals/reviews/README.md).
 
 ⚠️ **The other is gone too, taken 2026-08-24, and for that one it is worth
 saying how and not only that.** *Previously "**Decide what a torn log record
@@ -891,8 +891,8 @@ maintainer replaced the premise. Every write to that file now takes a
 cross-process byte-range claim, so there is no per-call size bound to exceed and
 nothing that can interleave -- the torn record is dissolved, not made loud,
 and neither the truncation nor the new record-length limit any of the four
-directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
-[review](docs/reviews/2026-08-18-adversarial-processes.md) finding 9. The
+directions cost was needed. [Hazard row](internals/HAZARDS.md#hazard-index), closed;
+[review](internals/reviews/2026-08-18-adversarial-processes.md) finding 9. The
 `FILE_SHARE_DELETE` row beside it closed in the same change.
 
 - [x] **The justification sweep's residue: 0 assumed justifications named and
@@ -915,7 +915,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       every run, so a new marker is a red build and no box is needed to remember it.
 
       **All 27 are tagged in place**, each marker naming what is assumed, why it is
-      load-bearing and what would settle it, in the shape `kb/` uses for `[STALE]`:
+      load-bearing and what would settle it, in the shape `internals/kb/` uses for `[STALE]`:
       a stamp beside the claim and never a separate file. **The test is
       `RecordedCountTests.NoClaimInTheTreeIsStillMarkedAssumed`**, and it is
       **RED ON PURPOSE UNTIL THE LAST ONE IS SETTLED** -- planted red by the
@@ -946,13 +946,13 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       have their own items above")*** -- **two of the four are now measured and
       their items are deleted**, which is what this file's own rule asks for.
       `browser_annotate`'s window and its unbounded wait went to
-      [kb](kb/playwright/tools-and-artifacts.md#what-browser_annotate-actually-does----measured-2026-08-18),
+      [kb](internals/kb/playwright/tools-and-artifacts.md#what-browser_annotate-actually-does----measured-2026-08-18),
       cited from `browser_annotate`'s own `deny` row in `tool-verdicts.json`
       ***(corrected 2026-08-26, previously "cited from
       `SessionToolPolicy.IsWithheldFromTheSurface` -- the citation moved there when
       the refusal became a withholding")*** -- and covered by re-verification
       row 94; the DPAPI claim that removed the permission layer went to
-      [kb](kb/chromium/profiles.md#chromiums-cookie-store-and-what-it-takes-to-read-one----measured-2026-08-18),
+      [kb](internals/kb/chromium/profiles.md#chromiums-cookie-store-and-what-it-takes-to-read-one----measured-2026-08-18),
       cited from all six documents that used to cite each other, and covered by
       row 95. **Both confirmed the decision they had been holding up**, which is
       the outcome that makes an unmeasured justification easiest to leave
@@ -961,7 +961,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       remainders with items above are the browser-reinstall rename and
       headless-with-storage").* **Neither has an item above any more.** The
       browser-reinstall rename shipped, and headless-with-storage was settled by
-      [the charter](DECISIONS.md#what-browserai-does-not-defend-against): the
+      [the charter](internals/DECISIONS.md#what-browserai-does-not-defend-against): the
       reason it was refused on was a security reason of exactly the class that is
       now a stated non-goal, and there is no session mode left to refuse in any
       case.
@@ -969,12 +969,12 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       ***A third is done, 2026-08-19.*** `LongPathsEnabled` is now recorded where
       the long-path guarantee is claimed -- read off the reference machine as `1`
       (`REG_DWORD`) on Windows 10.0.26200 and stamped `[MACHINE]`
-      ([kb](kb/toolchain.md#what-a-nativeaot-publish-emits)) -- with the half that
+      ([kb](internals/kb/toolchain.md#what-a-nativeaot-publish-emits)) -- with the half that
       is still unknown named and not implied: **nothing has run against
       `LongPathsEnabled = 0`**, and the product makes no check and emits no
       diagnostic that would name it.
 
-      **In [`kb/`](kb/README.md)** -- a measurement store, so an assumed entry
+      **In [`internals/kb/`](internals/kb/README.md)** -- a measurement store, so an assumed entry
       there is a category violation. *"The damage is a lost session rather than corruption"* is why nothing
       defends against Velopack's `force_stop_package`, while another article
       asserts concurrent profile writers cause *"silent corruption"* -- neither
@@ -992,7 +992,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       ***Two of those are done, 2026-08-19.*** The *"39 binaries"* sentence no
       longer asserts Firefox's measured count of Chromium -- Chromium's is
       unmeasurable while the check does not run at all, and saying so is the
-      honest form; it gained a [hazard row](HAZARDS.md#hazard-index), because
+      honest form; it gained a [hazard row](internals/HAZARDS.md#hazard-index), because
       offering `browser: "firefox"` moved the measured half onto a shipped path.
       And the Firefox provisioning pair was **re-measured, not adjusted**:
       it had been the Firefox archive and directory alone beside Chromium's
@@ -1016,7 +1016,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       entry was *"the `NUL.png` and trailing-dot filename refusals"*, in
       `ArtifactFilename`. **That refusal is deleted** with the whole `filename`
       gate, and what it protected against is now an
-      [open hazard row](HAZARDS.md#hazard-index), not an assumed
+      [open hazard row](internals/HAZARDS.md#hazard-index), not an assumed
       justification. **The same claim about a session DIRECTORY is now measured**,
       not assumed: `CanonicalPath` refuses a trailing dot, a trailing
       space, a reserved device name, an alternate data stream and a wildcard
@@ -1034,7 +1034,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       pair · the flat-namespace reason for the `browserai_` prefix, when the one
       client that matters delivers tools as `mcp__<server>__<tool>` · Chrome's
       `ProcessSingleton` forwarding · MTP IDE discovery for two vendors with no
-      versions · two [`STACK.md`](STACK.md) rows justifying components **nothing
+      versions · two [`STACK.md`](internals/STACK.md) rows justifying components **nothing
       in the tree references** · *"a one-step locked build passes while resolving
       nothing"*, where the cited NU1512 describes a loud failure and the
       conclusion drawn is a silent one · Node v26's `node.exe` being *"10 MB
@@ -1043,7 +1043,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       therefore for first-run provisioning existing at all.
 
       **What the sweep could not cover.** [`tests/`](tests) was read only where a
-      claim pointed into it, [`docs/reviews/`](docs/reviews/README.md) was not
+      claim pointed into it, [`internals/reviews/`](internals/reviews/README.md) was not
       swept, and the three inventories judged a citation sound on the
       *specificity* of the pointer without opening most upstream sources -- so
       **the cited-to-a-source count is an upper bound and the assumed count a
@@ -1051,7 +1051,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       chain to its end.
 
 - [x] **Make the marker entry answer every MANUAL re-verification row by name.**
-      [The gate](TESTING.md#what-the-marker-records) requires each
+      [The gate](internals/TESTING.md#what-the-marker-records) requires each
       [`upstream-review.json`](upstream-review.json) entry to gain two fields.
       **`snapshots` is built as of 2026-09-23** and this item is the other one.
 
@@ -1073,7 +1073,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       the reviews that have happened answer a named handful each -- rows 10, 17, 19,
       21 and a few more -- and not all of them. Writing the rest today means
       typing forty outcomes nobody measured, which is
-      [the one act the procedure exists to forbid](UPSTREAM-REVIEW.md). **The gap
+      [the one act the procedure exists to forbid](internals/UPSTREAM-REVIEW.md). **The gap
       is not the field; it is that a full manual pass has never been run**, and the
       field is what would make that visible.
 
@@ -1081,7 +1081,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       entry which ones were not reached and why, then add the field and the test.
       The test is the easy half and is written in outline already -- the same
       both-directions shape as the snapshots arm, over
-      [the manual rows](kb/re-verification.md) instead of over four files.
+      [the manual rows](internals/kb/re-verification.md) instead of over four files.
 
       **Done 2026-12-26.** The full manual pass was run on 2026-12-25 and
       2026-12-26, and `reverification` in
@@ -1095,12 +1095,12 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       for the file and not in each entry, because a row can rest on several
       upstreams.
       `UpstreamReviewTests.EveryManualReVerificationRowIsAnsweredByNameAtTheReviewedVersions`
-      holds them, [the procedure](UPSTREAM-REVIEW.md#the-manual-re-verification-rows)
+      holds them, [the procedure](internals/UPSTREAM-REVIEW.md#the-manual-re-verification-rows)
       says how the next bump answers them, and
-      [the evidence](docs/evidence/2026-12-25-reverify/README.md) is kept.
+      [the evidence](internals/evidence/2026-12-25-reverify/README.md) is kept.
       ✅ *Added 2026-12-28 by addition:* 115 and 218 were run that day on the maintainer's desktop with
       his go, and 114 again with them; all three held
-      ([evidence](docs/evidence/2026-12-28-desktop-rows/README.md)). No row is left that was not
+      ([evidence](internals/evidence/2026-12-28-desktop-rows/README.md)). No row is left that was not
       reached.
 
 ## Residue outside the app root
@@ -1116,8 +1116,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       `downloadsPath` under `.work\test-scratch`, so today it is the **suite's**
       residue, not any install's -- but the same code runs in the shipped
       product, so a heavy user accumulates the same thing with their own paths in
-      it. [Hazard row](HAZARDS.md#hazard-index) ·
-      [kb](kb/playwright/tools-and-artifacts.md#every-launched-browser-leaves-a-descriptor-in-localappdatams-playwrightb-and-nothing-reaps-it----measured-2026-09-16).
+      it. [Hazard row](internals/HAZARDS.md#hazard-index) ·
+      [kb](internals/kb/playwright/tools-and-artifacts.md#every-launched-browser-leaves-a-descriptor-in-localappdatams-playwrightb-and-nothing-reaps-it----measured-2026-09-16).
 
       ⚠️ **The cheap answer has already been checked for and is not
       there.** The directory is `defaultCacheDirectory()` + `ms-playwright\b`,
@@ -1157,7 +1157,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       BrowserAI's, whose library is a BrowserAI payload's `playwright-core` and whose
       pipe is no longer there, and no other file. It opens no pipe, so it never connects
       to anybody's browser. The hazard row about other programs attaching to a session's
-      browser closed with it ([`HAZARDS.md`](HAZARDS.md#hazard-index)).
+      browser closed with it ([`HAZARDS.md`](internals/HAZARDS.md#hazard-index)).
 
 ## Upstream asks
 
@@ -1172,7 +1172,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       `filePaths` **8**, identical to the override's own bundle against 0 and 2
       in the build the wrapper used to pin. The `overrides` block is deleted, the
       payload was rebuilt through the build's own resolver, and
-      [the review](UPSTREAM-REVIEW.md) was run end to end against the roll.
+      [the review](internals/UPSTREAM-REVIEW.md) was run end to end against the roll.
       **`config-schema.d.ts` was the snapshot to read first and it said what step
       3 of the watch item predicted**: `filePaths?: 'relative' | 'absolute'` is
       declared now, which is a confirmation, not a change -- BrowserAI had
@@ -1195,8 +1195,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       the download line, the binary response body line, the network-requests
       link and the four trace links, including the two the pull request's own
       body did not name.
-      [kb](kb/playwright/tools-and-artifacts.md#every-artifact-pointer-a-tool-result-carries-is-absolute----measured-2026-09-17)
-      carries the table, [`docs/probes/2026-09-17-file-paths`](docs/probes/2026-09-17-file-paths/README.md)
+      [kb](internals/kb/playwright/tools-and-artifacts.md#every-artifact-pointer-a-tool-result-carries-is-absolute----measured-2026-09-17)
+      carries the table, [`internals/probes/2026-09-17-file-paths`](internals/probes/2026-09-17-file-paths/README.md)
       the rig.
 
       ⚠️ **One shape named in the PR body was NOT driven: the paused-debugger
@@ -1210,7 +1210,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       adoption that rested on an exception and of how that ended -- four days.*
       The version carrying the fix
       was reached through a **dated `playwright-core` override**
-      ([DECISIONS](DECISIONS.md#the-two-exceptions-to-the-versioning-policy)),
+      ([DECISIONS](internals/DECISIONS.md#the-two-exceptions-to-the-versioning-policy)),
       because `@playwright/mcp` `latest` is still 0.0.81 and still pins
       1.64.0-alpha-2026-09-14 exactly. **The exit condition is: `@playwright/mcp`
       `latest` pins a `playwright-core` at or above 1.64.0-alpha-2026-09-17.** On
@@ -1315,7 +1315,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       owed until the next `@playwright/mcp` roll.
 
       **THE ADOPTION PLAN, written now so the roll is a review, not a
-      design**, and [the review procedure](UPSTREAM-REVIEW.md) is what executes
+      design**, and [the review procedure](internals/UPSTREAM-REVIEW.md) is what executes
       it:
 
       1. **Write `filePaths: "absolute"` explicitly in the generated config.**
@@ -1331,7 +1331,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
          the key is a red build, not a silent revert to `relative`.
       4. **Both snapshots move**: `cli-help.txt` for the flag and
          `config-schema.d.ts` for the key, and both are adjudicated under
-         [`UPSTREAM-REVIEW.md`](UPSTREAM-REVIEW.md) and not regenerated.
+         [`UPSTREAM-REVIEW.md`](internals/UPSTREAM-REVIEW.md) and not regenerated.
 
       **This row stays open until the roll**, because a resolved ask whose fix
       nobody can install is not a closed item -- it is a scheduled one.
@@ -1357,7 +1357,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
          it is deleted the day `@playwright/mcp` `latest` pins that alpha or
          later. That conflicts with *everything floats, never pin*, so it is
          recorded as an exception, not absorbed, and it is taken through
-         [the review procedure](UPSTREAM-REVIEW.md) with the four steps above
+         [the review procedure](internals/UPSTREAM-REVIEW.md) with the four steps above
          unchanged. **The same roll brings a new tool, `browser_emulate_media`**,
          which needs a verdict before deny-by-default reddens the suite; the
          maintainer answered `allow` (Q209 = a).
@@ -1377,10 +1377,10 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       on both binaries the child will drive -- the provisioned `chromium-1243`
       153.0.8010.12 and the machine's own Google Chrome 153.0.8010.37 -- with a
       live pid-tree walk recording which one each run actually drove. Evidence:
-      [`docs/evidence/2026-09-14-webp-ask/`](docs/evidence/2026-09-14-webp-ask/README.md);
+      [`internals/evidence/2026-09-14-webp-ask/`](internals/evidence/2026-09-14-webp-ask/README.md);
       the measurement is in
-      [kb](kb/playwright/tools-and-artifacts.md#a-webp-screenshot-past-16383-px-comes-back-as-zero-bytes-with-iserror-false----measured-2026-09-14)
-      and the consequence in [HAZARDS](HAZARDS.md#hazard-index). A duplicate
+      [kb](internals/kb/playwright/tools-and-artifacts.md#a-webp-screenshot-past-16383-px-comes-back-as-zero-bytes-with-iserror-false----measured-2026-09-14)
+      and the consequence in [HAZARDS](internals/HAZARDS.md#hazard-index). A duplicate
       search was run over both trackers with the term-AND REST API after a
       phrase-matching flaw in the first pass was exposed by its own controls;
       the nearest neighbour is
@@ -1468,7 +1468,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       ⚠️ **THE TRIGGER MOVED AND THE INSTRUMENT FOLLOWED IT.** Because the fix
       is expected in Chromium, what settles this arrives on a **browser
       revision** and not on a wrapper bump, which
-      [re-verification row 122](kb/re-verification.md) was keyed on.
+      [re-verification row 122](internals/kb/re-verification.md) was keyed on.
       **Row 138 is the browser-revision half**, added 2026-09-23, and its
       re-check is exactly row 122's measurement re-run at the new revision.
       Both rows stay: either route would settle the fact, and deleting the one
@@ -1484,8 +1484,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       158.0.8127.18 (`chromium-1254`), which `@playwright/mcp` 0.0.85 provisions, answers a
       16,384 px `webp` with `isError` and *"Protocol error (Page.captureScreenshot): Unable to
       encode screenshot"*, measured on the raw child by
-      [re-verification rows 122 and 138](kb/re-verification.md) that day
-      ([kb](kb/playwright/tools-and-artifacts.md#a-webp-screenshot-past-16383-px-comes-back-as-zero-bytes-with-iserror-false----measured-2026-09-14)).
+      [re-verification rows 122 and 138](internals/kb/re-verification.md) that day
+      ([kb](internals/kb/playwright/tools-and-artifacts.md#a-webp-screenshot-past-16383-px-comes-back-as-zero-bytes-with-iserror-false----measured-2026-09-14)).
       #42717 was closed as completed on 2026-10-19. The hazard row is closed with it.
 
 - [x] **WATCH for the `@playwright/mcp` release that carries #42497, and delete
@@ -1495,7 +1495,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       instruction, in his words: "Do not forget to add monitoring when
       microsoft/playwright#42497 enters a release and removing our pin".* This
       was the standing half of the
-      [dated exception](DECISIONS.md#the-two-exceptions-to-the-versioning-policy);
+      [dated exception](internals/DECISIONS.md#the-two-exceptions-to-the-versioning-policy);
       the adoption itself is [ask #1](#upstream-asks) above, and the two closed
       together as they were written to.
 
@@ -1523,7 +1523,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       made ignoring it impossible in the way that actually matters -- by making
       the payload unbuildable until somebody decided. All three are retired with
       the override; the ordering was **not** widened to accept the new shape, and
-      [DECISIONS](DECISIONS.md#the-two-exceptions-to-the-versioning-policy) says
+      [DECISIONS](internals/DECISIONS.md#the-two-exceptions-to-the-versioning-policy) says
       why.
 
       **THE CONDITION.** `@playwright/mcp` `latest` publishes a version whose own
@@ -1548,7 +1548,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
          confirm it prints `playwright-core: <version> (@playwright/mcp's own
          exact dependency, not npm latest)` and not the override line. The
          wrapper's pin floats again from that moment, which is the whole point.
-      3. **Run [the review](UPSTREAM-REVIEW.md) against the roll**, because a
+      3. **Run [the review](internals/UPSTREAM-REVIEW.md) against the roll**, because a
          roll is a version bump like any other and brings whatever else upstream
          changed with it. `config-schema.d.ts` is the snapshot to read first: it
          did **not** move on adoption, because the typings ship with the wrapper,
@@ -1556,7 +1556,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
          not a change.
       4. **Record the deletion** in [`upstream-review.json`](upstream-review.json)
          and in the [DECISIONS exception
-         section](DECISIONS.md#the-two-exceptions-to-the-versioning-policy),
+         section](internals/DECISIONS.md#the-two-exceptions-to-the-versioning-policy),
          which then describes **one** exception, not two and says so in
          its own heading.
       5. **Close this item and close [ask #1](#upstream-asks)**, which stays open
@@ -1608,7 +1608,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       [PR #42673](https://github.com/microsoft/playwright/pull/42673) shipping.
       When it lands in a released `@playwright/mcp`, the
       [daily drift check](AGENTS.md#the-daily-drift-check) surfaces the version,
-      [the review](UPSTREAM-REVIEW.md) adopts `--file-paths=absolute` -- a CLI
+      [the review](internals/UPSTREAM-REVIEW.md) adopts `--file-paths=absolute` -- a CLI
       flag, a `filePaths` config key and `PLAYWRIGHT_MCP_FILE_PATHS`, so the
       `cli-help.txt` and `config-schema.d.ts` snapshots both move and the
       environment allowlist gets a name to judge -- and the first ask resolves.
@@ -1760,8 +1760,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       *"fix(firefox): disable safe mode keyboard shortcut in environment"*, merged and
       labelled `v1.65`, so Playwright 1.65 sets the variable itself. **What to do now:**
       once the `playwright-core` the payload pins carries that pull request, run
-      [the safe-mode probe](docs/probes/2026-09-25-firefox-safe-mode/README.md) as
-      [re-verification row 168](kb/re-verification.md) says, without BrowserAI's own
+      [the safe-mode probe](internals/probes/2026-09-25-firefox-safe-mode/README.md) as
+      [re-verification row 168](internals/kb/re-verification.md) says, without BrowserAI's own
       variable; if the forced launch completes, take `MOZ_DISABLE_SAFE_MODE_KEY` out of
       `ChildEnvironment.Forced`, which is Q312 b's workaround, turn
       `ChildEnvironmentTests.EveryChildIsStartedWithFirefoxsSafeModeKeySwitchedOff` round
@@ -1771,7 +1771,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       0.0.85 (`playwright-core` 1.66.0-alpha-2026-11-09), adopted that day, and the variable
       is in the Firefox browser process's environment with nothing set in node's own,
       measured from the process's environment block
-      ([kb](kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25)).
+      ([kb](internals/kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25)).
       The probe this item names was not run. **Taking `MOZ_DISABLE_SAFE_MODE_KEY` out of
       `ChildEnvironment.Forced` is put to the maintainer and not done**, because the line is
       the second exception `AGENTS.md` names and only he changes that rule. Until he decides,
@@ -1821,7 +1821,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       2026-11-18T03:21:32Z under SixFive7 on the maintainer's 209 a. With
       `contextOptions.recordHar` set, `playwright-core` 1.66 records every isolated context
       into the one path and the default context's write at the close erases them
-      ([kb](kb/playwright/tools-and-artifacts.md#a-tab-in-an-isolated-context-is-missing-from-the-sessions-http-archive----measured-2026-11-18)).
+      ([kb](internals/kb/playwright/tools-and-artifacts.md#a-tab-in-an-isolated-context-is-missing-from-the-sessions-http-archive----measured-2026-11-18)).
       Until upstream fixes it BrowserAI refuses `browser_tabs` with `isolatedContext` in a
       session with `captureNetwork` on, by the maintainer's 208 a and b, in his words
       verbatim: *"208 a + b (until the upstream fix comes in)"*.
@@ -1830,7 +1830,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       context an archive of its own, or documents that `recordHar` covers the default
       context alone, measured with the issue's own reproduction, kept as
       `runs/U2-upstream-final/repro.mjs.txt` in
-      [the evidence](docs/evidence/2026-11-18-isolated-context/README.md). On a fix, the
+      [the evidence](internals/evidence/2026-11-18-isolated-context/README.md). On a fix, the
       `refuse` member of `browser_tabs`' row in `tool-verdicts.json` goes, with the note's
       first sentence, the sentence in `captureNetwork`'s description and the hazard row's
       refusal; on documentation alone, the question goes back to the maintainer.
@@ -1859,7 +1859,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       `captureNetwork` moves onto it, and whether the refusal of `isolatedContext` in
       `browser_tabs`' row of `tool-verdicts.json` can go with it, is the maintainer's to
       decide, with the reproduction in
-      [the evidence of 2026-11-18](docs/evidence/2026-11-18-isolated-context/README.md) run
+      [the evidence of 2026-11-18](internals/evidence/2026-11-18-isolated-context/README.md) run
       against the new payload.
 - [x] **WATCH https://github.com/anthropics/claude-code/issues/99238, the
       Windows stdio MCP tree-kill.** On Windows, Claude Code tree-kills a stdio
@@ -1873,7 +1873,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       42 of 42 graceful exits, and no `taskkill` started before it, 302 to 635 ms after
       it in 23 of the 24 runs that started one. The fix holds, so nothing was reopened
       and nothing was posted;
-      [the kb entry](kb/mcp/protocol.md#what-each-client-does-to-a-stdio-server-when-the-session-ends----measured-2026-10-03)
+      [the kb entry](internals/kb/mcp/protocol.md#what-each-client-does-to-a-stdio-server-when-the-session-ends----measured-2026-10-03)
       and re-verification row 169 carry it.
 - [ ] **WATCH https://github.com/openai/codex/issues/48524#issuecomment-5969839400,
       our Windows comment on Codex server-shutdown issue #48524.** Posted
@@ -1894,8 +1894,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       `playwright-core` 1.66.0-alpha-2026-11-09 carries and `@playwright/mcp` 0.0.85 pins,
       adopted that day. Measured then: an end of input with no close in flight closes the
       browser gracefully, 6 of 6, and one during a close still kills, 6 of 6, so BrowserAI
-      keeps its close before the input ends; the [hazard row](HAZARDS.md#hazard-index) and
-      [the kb entry](kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03)
+      keeps its close before the input ends; the [hazard row](internals/HAZARDS.md#hazard-index) and
+      [the kb entry](internals/kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03)
       carry it.
 - [ ] **WATCH the Microsoft response to report 1, sent 2026-10-03 to
       secure@microsoft.com.** The Playwright dashboard control WebSocket
@@ -1910,22 +1910,22 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       the repo to track the progress of the bug for when to remove our checks. Also,
       the refusal should mention the chromium bug link."* Chromium captures at most
       16,384 px in either direction and repeats the image past that line while
-      Playwright reports success ([kb](kb/playwright/tools-and-artifacts.md#the-exact-line-the-other-direction-an-element-a-jpeg-and-browserais-refusal----measured-2026-10-04)),
+      Playwright reports success ([kb](internals/kb/playwright/tools-and-artifacts.md#the-exact-line-the-other-direction-an-element-a-jpeg-and-browserais-refusal----measured-2026-10-04)),
       so `ScreenshotLimit` reads every Chromium screenshot's size and
       `SessionErrors.ScreenshotPastChromiumsLimit` refuses one past the line.
       41347676 has been open since 2017-10-02; #32373 was closed as not planned on
       2026-05-07 as *"a known Chromium limitation"*. **What to do:** check both at
       least once a week, and at every upstream review that moves Chromium run
-      [re-verification row 190](kb/re-verification.md). **When a Chromium revision
+      [re-verification row 190](internals/kb/re-verification.md). **When a Chromium revision
       takes a page past 16,384 px whole**, measured by that row and never inferred
       from an issue's state, delete `ScreenshotLimit`, its call in `BrowserProxy`,
       the refusal and `ScreenshotLimitTests`' arms, and record it in
-      [`DECISIONS.md`](DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it).
+      [`DECISIONS.md`](internals/DECISIONS.md#the-zoom-out-of-2026-09-25-and-what-followed-it).
       If Chromium fails such a capture with an error instead, the check is no
       longer needed either, because the error reaches the caller as it is.
       ⚠️ *Added 2026-11-17 by addition:* row 190 at `chromium-1254`, Chrome for Testing
       158.0.8127.18, read by a raw-child rig: still repeated, 16 rows past the line of a
-      16,400 px page with `isError: false` ([evidence](docs/evidence/2026-11-17-adopted-playwright/README.md)). The check stays.
+      16,400 px page with `isError: false` ([evidence](internals/evidence/2026-11-17-adopted-playwright/README.md)). The check stays.
 - [ ] **WATCH [openai/codex#11489](https://github.com/openai/codex/issues/11489)
       and [#16899](https://github.com/openai/codex/issues/16899), a Codex thread
       that never starts a dead stdio server again.** The maintainer decided on
@@ -1936,7 +1936,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       thread does not. Every later BrowserAI call in it answers
       *"Transport closed"* until an app-server host sends a reload, the
       thread's directory or permissions change, or the user opens a new thread
-      ([kb](kb/mcp/protocol.md#codex-never-re-launches-on-the-failure-path-and-does-on-the-next-refresh),
+      ([kb](internals/kb/mcp/protocol.md#codex-never-re-launches-on-the-failure-path-and-does-on-the-next-refresh),
       measured at codex-cli 0.155.0-alpha.9.2 and 0.160.0). **Nothing has
       changed upstream, read 2026-10-08** at `rust-v0.161.0`, the newest stable
       release (2026-10-07), at `rust-v0.162.0-alpha.20` and on `main` at
@@ -1992,7 +1992,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       rig ran against 0.169.1, the newest stable release, published 2026-11-17T22:21Z. A dead
       stdio server, after a clean exit or a crash, was not started again inside the same
       thread, 3 of 3 in each of three shapes, and a reload still started one, 3 of 3
-      ([evidence](docs/evidence/2026-11-17-codex-dead-server/README.md)). The condition
+      ([evidence](internals/evidence/2026-11-17-codex-dead-server/README.md)). The condition
       above is still unmet, and this item stays open.
 - [ ] **WATCH [velopack/velopack#1086](https://github.com/velopack/velopack/issues/1086)
       and [PR #1087](https://github.com/velopack/velopack/pull/1087), an update that leaves
@@ -2004,8 +2004,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       `current\` in 4 of 4 runs of the Velopack rig, logged *"Apply error: Unable
       to find executable to start"*, could not be uninstalled, and came back only
       when the installer was run again, which kept the data outside the install
-      folder ([hazard row](HAZARDS.md#hazard-index),
-      [kb](kb/packaging/velopack.md#a-failed-apply-restarts-the-old-version-as-though-it-had-been-updated)).
+      folder ([hazard row](internals/HAZARDS.md#hazard-index),
+      [kb](internals/kb/packaging/velopack.md#a-failed-apply-restarts-the-old-version-as-though-it-had-been-updated)).
       The pull request, from `SixFive7:fix-windows-apply-rollback`, does on
       Windows what [PR #972](https://github.com/velopack/velopack/pull/972) did
       on macOS: when the new version cannot be renamed into `current`, the backup
@@ -2017,7 +2017,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       every Velopack release the daily drift check finds. **When either is
       answered, merged or released**, read what changed and write it into this
       item with its date. **When a Velopack release carries the fix**, adopt it
-      through [`UPSTREAM-REVIEW.md`](UPSTREAM-REVIEW.md), the tool and the
+      through [`UPSTREAM-REVIEW.md`](internals/UPSTREAM-REVIEW.md), the tool and the
       library together, and re-run the held-file case of the rig in
       `.work\velopack-fix\rig-myapp` against the released `Update.exe`, a file of
       the new version held open with no sharing and with read, write and delete
@@ -2028,10 +2028,10 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       and close this item. If #1086 closes without a fix, record the reason in
       the kb section and close this item. *Added 2026-10-10:* the rig's text and
       its run reports are kept in
-      [the evidence batch](docs/evidence/2026-10-10-velopack-swap/README.md),
+      [the evidence batch](internals/evidence/2026-10-10-velopack-swap/README.md),
       `myapp/` holding the held-file case, for the day `.work` is gone, and the
       measurement has
-      [a kb section of its own](kb/packaging/velopack.md#an-apply-whose-last-rename-fails-leaves-no-program-and-the-installer-puts-it-back----measured-2026-10-10).
+      [a kb section of its own](internals/kb/packaging/velopack.md#an-apply-whose-last-rename-fails-leaves-no-program-and-the-installer-puts-it-back----measured-2026-10-10).
       ⚠️ *Read 2026-11-17 by addition, through GitHub's API and both registries*: #1086 is closed as
       completed by #1087, merged into `develop` on 2026-10-11 as `afa30e56` with the Velopack
       maintainer's second commit `a69dc7b9`, *"Keep the Windows apply backup whenever the update
@@ -2061,8 +2061,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       filed on 2026-09-15 under `SixFive7`, asked for a way to start the installed app
       without a console window after a non-silent install: `Setup.exe` starts it without
       `CREATE_NO_WINDOW`, so a console-subsystem app gets a terminal on the person's
-      screen ([kb](kb/packaging/velopack.md#a-non-silent-install-starts-the-app-in-a-console-window-and-nobody-is-on-the-other-end-of-it----measured-2026-09-14),
-      [re-verification row 124](kb/re-verification.md)). `caesay`, a member of the
+      screen ([kb](internals/kb/packaging/velopack.md#a-non-silent-install-starts-the-app-in-a-console-window-and-nobody-is-on-the-other-end-of-it----measured-2026-09-14),
+      [re-verification row 124](internals/kb/re-verification.md)). `caesay`, a member of the
       velopack organisation, closed it on 2026-10-10 at 20:02 UTC with *"I am going to
       close this in favor of #38 but I have noted your request there"*, and GitHub
       records the close as completed with no linked pull request. #38, *"Better support
@@ -2078,7 +2078,7 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       the start**, re-run row 124 against that release, measured and never inferred from
       the issue's state, correct the kb section with dated previously clauses, and close
       this item; adopting the option is a question for the maintainer through
-      [`UPSTREAM-REVIEW.md`](UPSTREAM-REVIEW.md). If #38 closes without either, record
+      [`UPSTREAM-REVIEW.md`](internals/UPSTREAM-REVIEW.md). If #38 closes without either, record
       the reason in the kb section and close this item.
       ⚠️ *Read 2026-11-17 by addition, through GitHub's API*: #38 is still open, labelled
       `enhancement` and `os:windows`, with no answer from a maintainer and no linked pull request.
@@ -2107,14 +2107,14 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       sample that stops the main thread on a `vzeroupper` between an epilogue's `pop rbp` and
       its `ret` ends the browser with 0xC0000005 in Windows' unwinder; a rig lost the browser in
       5 of 10 launches, and in 0 of 10 with the switch
-      ([kb](kb/playwright/configuration.md#chrome-for-testing-samples-its-own-stacks-and-the-sampler-can-crash-the-browser----measured-2026-10-13),
-      [the hazard index](HAZARDS.md)). BrowserAI passes the switch on every Chromium launch
+      ([kb](internals/kb/playwright/configuration.md#chrome-for-testing-samples-its-own-stacks-and-the-sampler-can-crash-the-browser----measured-2026-10-13),
+      [the hazard index](internals/HAZARDS.md)). BrowserAI passes the switch on every Chromium launch
       since 129 a (`BrowserConfiguration.StackProfilerSwitch`). The reports are the
       maintainer's 131 a. [microsoft/playwright#43327](https://github.com/microsoft/playwright/issues/43327), opened under `SixFive7` on
       2026-10-13 at 00:40:38Z, asks Playwright to pass the switch among its default Chromium
       arguments on Windows. A comment for [Chromium issue 473587142](https://issues.chromium.org/issues/473587142),
       the open P1 on the same crash path, is drafted for the maintainer to post
-      ([the draft](docs/evidence/2026-10-13-stack-profiler/reports/chromium-comment-draft.md.txt)):
+      ([the draft](internals/evidence/2026-10-13-stack-profiler/reports/chromium-comment-draft.md.txt)):
       that issue's fix, CL 8482885, does not cover this case, since Chrome for Testing
       157.0.8101.0, which carries it, still lost the browser in 4 of 10 launches. Over
       155.0.8059.12, 156.0.8078.4 and 157.0.8101.0 the reports' rigs lost 14 of 40 launches
@@ -2128,12 +2128,12 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       [Chromium issue 572877174](https://issues.chromium.org/issues/572877174), on 2026-10-13 at
       01:26:48Z, public, and the Playwright issue links it
       [since 01:29:06Z](https://github.com/microsoft/playwright/issues/43327#issuecomment-6136092097).
-      What was posted is in [the evidence](docs/evidence/2026-10-13-stack-profiler/README.md),
+      What was posted is in [the evidence](internals/evidence/2026-10-13-stack-profiler/README.md),
       and the two to check are #43327 and 572877174. **What to do:** check both at least once a week, and read the Chromium revision
       of every Playwright roll the daily drift check finds. **When either is answered,
       merged or released**, write what changed into this item with its date. **When a Chrome
       for Testing that a Playwright release ships may carry a fix**, run
-      [the rig](docs/probes/2026-10-13-stack-profiler/README.md) against it as its README
+      [the rig](internals/probes/2026-10-13-stack-profiler/README.md) against it as its README
       says, twenty launches alternating with and without the switch. If the launches without
       it lose no browser and leave no dump at `ntdll!RtlpUnwindPrologue` over at least the
       287 captures of 2026-10-13, measured and never inferred from an issue's state, take
@@ -2166,8 +2166,8 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       sends `Page.ready` and `DOMContentLoaded` for Firefox's error page and never `load`, so a
       launch whose first page was a restored tab whose page could neither load nor come back
       from the cache waited out its 180 s, 14 of 14
-      ([kb](kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13),
-      [the hazard index](HAZARDS.md)). Since 161 a Firefox launch keeps the blank page
+      ([kb](internals/kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13),
+      [the hazard index](internals/HAZARDS.md)). Since 161 a Firefox launch keeps the blank page
       (`BrowserConfiguration.DefaultPageArgument` is left out of Chromium's alone) and a
       resumed Firefox session's browser is started by its resume (`FirefoxRestore`). The report
       is drafted for the maintainer's account, with the rig's replay as its reproduction; write
@@ -2176,12 +2176,12 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       his name. **When a `playwright-core` or a Firefox build that a Playwright release ships
       may carry a fix**, either juggler reporting `load` for an error page or the persistent
       launch no longer waiting for the full load of a tab it did not open, run
-      [the replay](docs/probes/2026-10-13-restore-stall/README.md) of a stalled profile with
+      [the replay](internals/probes/2026-10-13-restore-stall/README.md) of a stalled profile with
       the blank page left out, `run.ps1 -Stage replay` as its README says. If it starts, measured
       and never inferred from the issue's state, put `DefaultPageArgument` back into both
       families' `ignoreDefaultArgs`, give a Firefox session's start back to its first browser
       call, turn `FirefoxRestoreTests` round or retire it with a remark, correct the kb entry
-      and [re-verification row 222](kb/re-verification.md) with dated previously clauses, and
+      and [re-verification row 222](internals/kb/re-verification.md) with dated previously clauses, and
       close this item. If the issue closes without a fix, record the reason in the kb entry and
       close this item.
       ⚠️ *Added 2026-10-13 by addition:* posted that day at 16:11:51Z under SixFive7, on the
@@ -2193,9 +2193,9 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       navigation; open and not reviewed when read. Juggler is built into Playwright's Firefox,
       so a fix there reaches the payload with a Firefox build a `playwright-core` release pins.
       The report's reproduction is not the replay but the two scripts of
-      [the blank-page rig](docs/probes/2026-10-13-blank-page/README.md)'s `issue` stage, the
+      [the blank-page rig](internals/probes/2026-10-13-blank-page/README.md)'s `issue` stage, the
       first of which changes no launch option
-      ([kb](kb/playwright/provisioning-and-timings.md#firefox-reports-no-load-for-its-network-error-page-with-every-launch-option-at-its-default----measured-2026-10-13)).
+      ([kb](internals/kb/playwright/provisioning-and-timings.md#firefox-reports-no-load-for-its-network-error-page-with-every-launch-option-at-its-default----measured-2026-10-13)).
       **So when a fix may have landed, run that rig first**: `run.ps1 -Stage issue` and
       `-Stage navigate` under the suite's lock, with the payload of the `playwright-core`
       that may carry it. `restore.mjs` launching and `repro.mjs` printing a `load` time say
@@ -2205,12 +2205,12 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       ✅ **CLOSED 2026-11-17, as this item says to when the issue closes without a fix.**
       #43341 was closed as not planned on 2026-10-13 at 20:50:01Z by `yury-s`, whose reason is
       quoted in
-      [the kb entry](kb/playwright/provisioning-and-timings.md#firefox-reports-no-load-for-its-network-error-page-with-every-launch-option-at-its-default----measured-2026-10-13):
+      [the kb entry](internals/kb/playwright/provisioning-and-timings.md#firefox-reports-no-load-for-its-network-error-page-with-every-launch-option-at-its-default----measured-2026-10-13):
       a failed navigation can be detected without `load`, and the launch hang needs session
       restore with `about:blank` removed through `ignoreDefaultArgs`, launch options Playwright
       does not support (#42093). #43345 was closed unmerged. The rig's `issue`, `navigate` and
       `repro` stages, run on 2026-11-17 against `@playwright/mcp` 0.0.85 with Firefox 159.0,
-      gave what they gave on 2026-10-13 ([evidence](docs/evidence/2026-11-17-adopted-playwright/README.md)), so 161's blank page
+      gave what they gave on 2026-10-13 ([evidence](internals/evidence/2026-11-17-adopted-playwright/README.md)), so 161's blank page
       stays in a Firefox launch and `FirefoxRestore` stays as it is.
 
 ---
@@ -2244,9 +2244,9 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       | **A different machine -- four cores, cold caches, a service window station with no interactive desktop, and a volume with 8.3 generation off.** It found four defects a developer machine structurally could not: the `browserai_destroy` survivor arm (nine local greens against three consecutive CI reds, Firefox still holding mapped files); the `SessionLock` re-open sharing violation (run `32203064556` attempt 1), whose fix is specified and deliberately not yet made; a `RenameWindow` `ERROR_SHARING_VIOLATION`; and the console-logger queue drain, which cost two red runs and is invisible on a machine fast enough to drain the queue before the kill | **Dies.** Not preservable. This row is the whole of the loss and the rest of the table is bookkeeping |
       | **A contributor's pull request, built before merge.** For a public repository this was the workflow's founding reason: 54% of this project's enforcement is a test or a release-phase check, and a pull request could break any of it with nothing to say so | **Dies.** No local substitute exists -- a maintainer running the suite on his own machine cannot run it on a change he has not pulled |
       | **`BROWSERAI_EXPECTED_ABSENT`, the capability pin.** The workflow's test step was its only consumer anywhere in the repository | **Dies as a declaration; the mechanism is kept, correct and inert.** Unset means *declares nothing*, which is already the developer-machine behaviour, so `SuiteEnvironment.ReconcileDeclaredAbsenceAsync` stays right and `SuiteCoverageTests.EveryAbsentCapabilityIsOneThisRunsEnvironmentDeclared` now asserts nothing on every run. **Restoring the third arm is part of this item:** `TheWorkflowStillDeclaresWhatItExpectsToBeAbsent` read `build.yml` and was deleted and not re-pointed, because a version aimed at a file that does not exist can have no positive control |
-      | **The `CanonicalPathTests` branch for a volume with 8.3 generation *off*.** CI's checkout volume had it off; this machine's system volume has it on | **Preservable locally, and nothing routine does it.** Three of this machine's four volumes do not shorten, so running the suite from one exercises the other branch. Until something does, [re-verification row 98](kb/re-verification.md) is verified on one branch per run, not both |
+      | **The `CanonicalPathTests` branch for a volume with 8.3 generation *off*.** CI's checkout volume had it off; this machine's system volume has it on | **Preservable locally, and nothing routine does it.** Three of this machine's four volumes do not shorten, so running the suite from one exercises the other branch. Until something does, [re-verification row 98](internals/kb/re-verification.md) is verified on one branch per run, not both |
       | **The cold CDN download on every push** -- Chromium ~203.8 MB and Firefox ~125.7 MB, uncached on purpose | **Already covered locally, at a lower cadence.** `FirstRunProvisioningTests` runs against an empty root, `FirstRunCache` asks the CDN at most once an hour, and a release run always asks it. What dies is the per-push frequency and a second, independent network path to the CDN |
-      | **`dotnet restore --force-evaluate` then `--locked-mode`, and the lock-file drift report** | **Already covered locally, and more strictly.** [Release checklist item 1](RELEASING.md#1-everything-re-resolved-to-latest-and-green) runs both commands and takes both diffs with `--exit-code`, which the workflow's bare `git diff` did not |
+      | **`dotnet restore --force-evaluate` then `--locked-mode`, and the lock-file drift report** | **Already covered locally, and more strictly.** [Release checklist item 1](internals/RELEASING.md#1-everything-re-resolved-to-latest-and-green) runs both commands and takes both diffs with `--exit-code`, which the workflow's bare `git diff` did not |
       | **`fetch-depth: 0`, so MinVer derives a real version from tags** | **Already covered locally.** A developer clone carries its tags; `New-Release.ps1` refuses a derived `0.0.0` and names this exact fix in its own error text |
       | **The suite-coverage block, published to the job summary** | **Already covered locally.** `SuiteCoverage.ReportWhatThisRunExercised` writes it to the real stdout handle and to `.work/suite-coverage.txt` on every run; only the rendering died |
       | **`upload-artifact` keeping `TestResults/`** | **Already covered locally** -- they are on disk |

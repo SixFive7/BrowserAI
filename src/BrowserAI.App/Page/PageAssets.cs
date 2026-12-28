@@ -88,7 +88,7 @@ internal static class PageAssets
     /// <remarks>
     /// <b>BrowserAI's column draws its glow at a fixed height</b>, 320 px, since 2026-10-13: a
     /// gradient sized with <c>min()</c> drew no background at all in Chromium 155
-    /// ([kb](../../../kb/windows/loopback-page.md#the-conversations-pages-map-at-forty-a-hundred-and-two-hundred-rows----measured-2026-10-13)).
+    /// ([kb](../../../internals/kb/windows/loopback-page.md#the-conversations-pages-map-at-forty-a-hundred-and-two-hundred-rows----measured-2026-10-13)).
     /// </remarks>
     public static string Css { get; } = """
         :root {
@@ -999,7 +999,8 @@ internal static class PageAssets
             socket.onopen = () => { opened = true; };
             socket.onmessage = (message) => {
               const { event, data } = JSON.parse(message.data);
-              on[event](data);
+              const take = on[event];
+              take(data);
             };
             socket.onclose = () => {
               if (finished) { return; }

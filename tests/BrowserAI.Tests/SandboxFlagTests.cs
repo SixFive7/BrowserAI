@@ -234,7 +234,7 @@ internal sealed class SandboxFlagTests
         // ⚠️ Corrected 2026-09-14 @ playwright-core 1.63.0-alpha-2026-08-31
         // (previously `await Assert.That(unsandboxed).IsGreaterThan(0)`, with
         // "Still discarded. If this ever returns zero, upstream has fixed it and
-        // the note in kb/playwright/configuration.md is the thing to correct").
+        // the note in internals/kb/playwright/configuration.md is the thing to correct").
         // It returned zero on the 0.0.79 -> 0.0.80 review -- 0 of the browser's
         // processes carried --no-sandbox with the config key alone and no flag --
         // so upstream HAS fixed it, the kb note has been corrected, and the

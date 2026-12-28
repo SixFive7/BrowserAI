@@ -22,7 +22,7 @@ namespace BrowserAI.Tests;
 /// </para>
 /// <para>
 /// <b>Re-verification rows 4, 4a and 4c live here</b>
-/// ([kb](../../kb/re-verification.md)): the title format and the
+/// ([kb](../../internals/kb/re-verification.md)): the title format and the
 /// exact-title probe's canonicalisation rules, the cross-process
 /// <c>WM_GETTEXT</c> bypass, and the window walk that finds a titled window
 /// owned by a pid we name.
@@ -239,7 +239,7 @@ internal sealed class MessageWindowTests
         // Corrected 2026-08-18 (previously `Assert.That(topLevel.Count)
         // .IsGreaterThan(50)`, "the question was not vacuous: EnumWindows really
         // did enumerate"). That floor asserted the developer's screen was busy.
-        // It is a [MACHINE] property -- kb/windows/detection.md says so, at 590,
+        // It is a [MACHINE] property -- internals/kb/windows/detection.md says so, at 590,
         // 586 and 587 windows across three sweeps of one desktop -- and a CI
         // agent with no interactive desktop has a service window station holding
         // a handful, so the assertion would have gone red on a machine where

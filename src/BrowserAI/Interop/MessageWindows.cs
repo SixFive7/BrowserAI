@@ -32,7 +32,7 @@ namespace BrowserAI.Interop;
 /// suspended or deliberately hostile owner cannot defeat it. Measured across
 /// ~1,550 windows, every integrity level, a thread blocked 15 s inside its own
 /// WndProc and a fully suspended Chromium
-/// ([kb](../../../kb/windows/detection.md#cross-process-title-reads----settled-by-two-independent-agents)).
+/// ([kb](../../../internals/kb/windows/detection.md#cross-process-title-reads----settled-by-two-independent-agents)).
 /// </para>
 /// <para>
 /// <b><see cref="InternalWindowText"/> is the fallback, and it is the documented
@@ -180,7 +180,7 @@ internal static partial class MessageWindows
     /// direction. Reporting the truncation would add a branch to the one path
     /// this type wants boring, and would buy nothing the ownership test does not
     /// already buy. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
     /// finding 12; <b>declined with the reason above</b>, and written down
     /// because the type's premise is that everything on this path fails safe and
     /// a silent prefix is the one shape of it that is not obviously

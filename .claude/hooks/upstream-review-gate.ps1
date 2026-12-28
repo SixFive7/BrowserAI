@@ -6,7 +6,7 @@
 # Fires on Edit/Write, ignores every file but the marker, and injects a pointer to
 # the review procedure as additionalContext -- a pointer, never the procedure itself;
 # see the note above $reason. It decides nothing and blocks nothing -- see the note
-# above the output block for why it stopped being a gate, and TESTING.md
+# above the output block for why it stopped being a gate, and internals/TESTING.md
 # "The upstream-review gate" for what replaced it.
 #
 # Fails OPEN by design: any parse error, missing field or unexpected shape exits 0
@@ -61,11 +61,11 @@ catch {
 }
 
 # The content is a GIST + POINTER, not a copy of the procedure. This block used to
-# restate UPSTREAM-REVIEW.md's five steps verbatim, which put a second copy of them
+# restate internals/UPSTREAM-REVIEW.md's five steps verbatim, which put a second copy of them
 # in a file nobody diffs -- and the last project to try that had its hook's summary
 # drift across four repositories while still reading as authoritative. So: enough to
 # make the reader stop, and the path to the authority. Nothing below is authoritative
-# wording, so nothing below can fall out of sync with UPSTREAM-REVIEW.md.
+# wording, so nothing below can fall out of sync with internals/UPSTREAM-REVIEW.md.
 $reason = @'
 This edits upstream-review.json, the marker that gates adoption of a new upstream
 version.
@@ -74,14 +74,14 @@ A red marker test is NOT a stale file to fix. It means the review has not happen
 and editing this file to make the test pass defeats the only mechanism that catches what
 a green suite cannot: upstream changing its behaviour and not its surface.
 
-There is a written procedure for that review, and it is not optional: UPSTREAM-REVIEW.md
+There is a written procedure for that review, and it is not optional: internals/UPSTREAM-REVIEW.md
 in the repository root. Read it now and follow it there. It is the single source of truth
 for what a review consists of and for what the entry has to record, and it is deliberately
 not restated here, because a copy of it would drift.
 
 Nothing here blocks this edit. The gate is the RELEASE, and it is mechanical: the build
 diffs the snapshots against the resolved payload, runs the full suite, and fails if this
-file does not adjudicate what moved. See TESTING.md, "The upstream-review gate".
+file does not adjudicate what moved. See internals/TESTING.md, "The upstream-review gate".
 '@
 
 # No permissionDecision. This hook decides nothing, blocks nothing, prompts nobody.
@@ -92,7 +92,7 @@ file does not adjudicate what moved. See TESTING.md, "The upstream-review gate".
 # most likely to trip it -- and against a human it only ever proved a click, not a
 # review. Enforcement moved to the suite, where it is evidence and not assent:
 # four snapshots diffed against the resolved payload, and a marker entry that must
-# adjudicate whatever actually moved. See TESTING.md, "The upstream-review gate".
+# adjudicate whatever actually moved. See internals/TESTING.md, "The upstream-review gate".
 #
 # What is left here does one job: whoever touches this file gets the procedure
 # in front of them at the moment it is relevant. That is a reminder, and it is now

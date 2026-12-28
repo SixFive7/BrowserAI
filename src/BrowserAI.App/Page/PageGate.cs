@@ -106,7 +106,7 @@ internal sealed record PageRequest(
 /// </para>
 /// <para>
 /// <b>The rules are the prototype's, which was attacked on 2026-10-01</b>
-/// ([kb](../../../kb/windows/loopback-page.md#a-listener-with-one-gate-against-two-browsers----measured-2026-10-01)):
+/// ([kb](../../../internals/kb/windows/loopback-page.md#a-listener-with-one-gate-against-two-browsers----measured-2026-10-01)):
 /// GET or POST only; exactly one <c>Host</c>, equal to <c>127.0.0.1:&lt;port&gt;</c>,
 /// which is what stops DNS rebinding even with the token leaked; the token compared
 /// in constant time; <c>Sec-Fetch-Site</c>, when a browser sends it, same-origin or
@@ -198,7 +198,7 @@ internal sealed class PageGate
     /// second opening was refused until 2026-12-26. What a frame's navigation says when a worker
     /// passes it on was not read; the answer's own <c>X-Frame-Options</c> and
     /// <c>frame-ancestors</c> keep it out of another origin's page either way
-    /// ([kb](../../../kb/playwright/tools-and-artifacts.md#the-viewers-own-files-and-one-file-route-replay-a-trace-named-as-json----measured-2026-12-25)).
+    /// ([kb](../../../internals/kb/playwright/tools-and-artifacts.md#the-viewers-own-files-and-one-file-route-replay-a-trace-named-as-json----measured-2026-12-25)).
     /// </para>
     /// <para>
     /// ⚠️ <b>And <c>cross-site</c> since 2026-12-28</b> (previously refused): a tab that says

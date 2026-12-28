@@ -42,7 +42,7 @@ namespace BrowserAI.Tests;
 /// which is the finding that makes this testable at all without putting a window
 /// on the maintainer's screen. The whole measurement, including the two facts
 /// that are absences, is in
-/// <see href="../../kb/playwright/configuration.md">kb: configuration</see>.
+/// <see href="../../internals/kb/playwright/configuration.md">kb: configuration</see>.
 /// </para>
 /// </remarks>
 internal sealed class PasswordPromptTests

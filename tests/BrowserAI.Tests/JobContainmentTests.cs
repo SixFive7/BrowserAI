@@ -282,7 +282,7 @@ internal sealed class JobContainmentTests
     /// object Windows answers for while the browser holds a handle to it: <c>OpenProcess</c> on
     /// its pid succeeds and <c>IsProcessInJob</c> says it is in the job, while neither the
     /// job's own list nor a toolhelp snapshot names it any more (20 of 20, measured
-    /// 2026-10-12, [kb](../../kb/windows/job-objects.md)). A query that asks the job first
+    /// 2026-10-12, [kb](../../internals/kb/windows/job-objects.md)). A query that asks the job first
     /// reads that corpse as a live member, which is the red of 2026-10-11: a row whose
     /// <c>inOurJob</c> was true and whose <c>inJobProcessIdList</c> was false.
     /// </para>
@@ -354,7 +354,7 @@ internal sealed class JobContainmentTests
     /// keeps its descendants in its package's environment, assigns it and resumes it.
     /// Without the policy the process PowerShell starts is created outside the job and
     /// outlives it, measured 2026-11-18
-    /// ([kb](../../kb/windows/processes.md#a-packaged-executable-is-refused-a-job-list-and-what-it-starts-leaves-the-job-unless-the-desktop-app-policy-keeps-it----measured-2026-11-18)).
+    /// ([kb](../../internals/kb/windows/processes.md#a-packaged-executable-is-refused-a-job-list-and-what-it-starts-leaves-the-job-unless-the-desktop-app-policy-keeps-it----measured-2026-11-18)).
     /// </para>
     /// <para>
     /// <b>Both ways a driver starts a child</b>: <c>Process.Start</c> with
@@ -607,7 +607,7 @@ internal sealed class JobContainmentTests
     /// session's stdout read that never saw EOF, a graceful close that always
     /// fell through to the job kill, and this process's own stdout handle sitting
     /// inside a Chromium tree
-    /// ([the adversarial review](../../docs/reviews/2026-08-18-adversarial-processes.md),
+    /// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-processes.md),
     /// finding 5).
     /// </para>
     /// <para>

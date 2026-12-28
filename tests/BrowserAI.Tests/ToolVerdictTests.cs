@@ -26,7 +26,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>The comparison runs on every build; the ADJUDICATION is release-gated.</b>
 /// Those are different things and putting the comparison behind the release gate
-/// would be a downgrade -- <c>RELEASING.md</c> item 4 is where a human writes down
+/// would be a downgrade -- <c>internals/RELEASING.md</c> item 4 is where a human writes down
 /// what verdict a new tool got and why, and this is where the build refuses to be
 /// green until one exists.
 /// </para>
@@ -95,7 +95,7 @@ internal sealed class ToolVerdictTests
 
         await Assert.That(unjudged.Count).IsEqualTo(1);
         await Assert.That(unjudged[0]).Contains(judged);
-        await Assert.That(unjudged[0]).Contains("UPSTREAM-REVIEW.md");
+        await Assert.That(unjudged[0]).Contains("internals/UPSTREAM-REVIEW.md");
 
         // Direction two: a verdict about a tool that is not there. This is the
         // Playwright bump that REMOVES one, and it is the direction a
@@ -107,7 +107,7 @@ internal sealed class ToolVerdictTests
 
         await Assert.That(stale.Count).IsEqualTo(1);
         await Assert.That(stale[0]).Contains(NeverATool);
-        await Assert.That(stale[0]).Contains("UPSTREAM-REVIEW.md");
+        await Assert.That(stale[0]).Contains("internals/UPSTREAM-REVIEW.md");
     }
 
     /// <summary>
@@ -283,7 +283,7 @@ internal sealed class ToolVerdictTests
 
         await Assert.That(string.Join(Environment.NewLine, faults)).IsEmpty();
 
-        // Not vacuous, and this is also the count DECISIONS.md publishes about
+        // Not vacuous, and this is also the count internals/DECISIONS.md publishes about
         // the surface: exactly two tools are withheld, and that is asserted here
         // against the FILE and not against a C# constant, because the file
         // is now what decides.
@@ -639,7 +639,7 @@ internal sealed class ToolVerdictTests
             {
                 faults.Add(
                     $"tool-verdicts.json says the verdicts were judged against {package.Key} {package.Value}, and the committed payload lock resolves {resolved ?? "nothing"}. "
-                    + "The verdicts describe a tool set that is no longer the one shipping. UPSTREAM-REVIEW.md governs what has to be re-read before the stamp is moved.");
+                    + "The verdicts describe a tool set that is no longer the one shipping. internals/UPSTREAM-REVIEW.md governs what has to be re-read before the stamp is moved.");
             }
         }
 
@@ -775,7 +775,7 @@ internal sealed class ToolVerdictTests
             .Select(tool =>
                 $"'{tool}' is in upstream-snapshots/tools-list.json and has no row in {ToolVerdicts.FileName}. "
                 + "A tool arrives unadjudicated when a Playwright bump adds one: nobody has decided whether BrowserAI forwards it, so it is denied at the door until somebody does. "
-                + "Follow UPSTREAM-REVIEW.md, then add a row -- 'allow', or 'deny' with the reason a caller will read and the date. RELEASING.md item 4 is where the decision is recorded."));
+                + "Follow internals/UPSTREAM-REVIEW.md, then add a row -- 'allow', or 'deny' with the reason a caller will read and the date. internals/RELEASING.md item 4 is where the decision is recorded."));
 
         disagreements.AddRange(judged
             .Except(snapshot, StringComparer.Ordinal)
@@ -783,7 +783,7 @@ internal sealed class ToolVerdictTests
             .Select(tool =>
                 $"'{tool}' has a row in {ToolVerdicts.FileName} and is in no upstream-snapshots/tools-list.json. "
                 + "Upstream removed it, or it was never spelled the way upstream spells it: either way the row is a judgement about nothing and the capability it describes is gone. "
-                + "Follow UPSTREAM-REVIEW.md and delete the row, recording what went and why, or correct the spelling."));
+                + "Follow internals/UPSTREAM-REVIEW.md and delete the row, recording what went and why, or correct the spelling."));
 
         return disagreements;
     }

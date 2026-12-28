@@ -97,10 +97,10 @@
          place near the end of this script, refuses on a file that is not
          there, is printed as a ready-to-run `gh release create` line, and comes
          back as `Upload` on the returned object.
-         (RELEASING.md, "What a release publishes".)
+         (internals/RELEASING.md, "What a release publishes".)
 
     What it deliberately does NOT do: publish, push, tag, or decide that a
-    release happens. RELEASING.md item 14 is a human.
+    release happens. internals/RELEASING.md item 14 is a human.
 
 .PARAMETER Channel
     The Velopack channel. Lower-case: `vpk pack` lower-cases what it writes
@@ -233,7 +233,7 @@ else {
             Write-Error "$driftRefusal`nNo release was cut."
         }
         else {
-            Write-Error "No release was cut. Take the daily drift check AGENTS.md describes, adopt every drift it finds through UPSTREAM-REVIEW.md, and cut again."
+            Write-Error "No release was cut. Take the daily drift check AGENTS.md describes, adopt every drift it finds through internals/UPSTREAM-REVIEW.md, and cut again."
         }
         exit 1
     }
@@ -262,7 +262,7 @@ $publishes = @(
 # eye, chosen by the maintainer on 2026-09-16 (Q196). Corrected 2026-09-16
 # (previously "IT IS A PLACEHOLDER UNTIL THE MAINTAINER CHOOSES ... candidate 1
 # is copied in so that the packaging is complete and exercised"). It was one
-# file then and it is one file now; RELEASING.md carries the pre-cut check, and
+# file then and it is one file now; internals/RELEASING.md carries the pre-cut check, and
 # ReleaseScriptTests.TheShippedIconIsTheOneTheMaintainerChose holds its shape.
 $icon = Join-Path $root 'assets' 'BrowserAI.ico'
 if (-not $OutputDir) { $OutputDir = Join-Path $root 'Releases' }
@@ -1102,14 +1102,14 @@ else {
 #     and update the readme to not mention it"*. Still packed, still renamed,
 #     still local.
 #   - `BrowserAI-<version>-manifest.zip` -- *"7 move it"*. The resolved set is
-#     committed under `docs/evidence/` per release instead, which is a copy that
+#     committed under `internals/evidence/` per release instead, which is a copy that
 #     survives a clone and not one that survives a release page.
 #   - `RELEASES` and `assets.<channel>.json` -- *"5+6 execute the test but also
 #     double check the velopack documentation and code"*. Both were done:
 #     nothing reads either from a release, measured 2026-09-23 against a real
 #     Velopack client, with the control that a feed holding ONLY those two comes
 #     back *"No full / applicable release was found to download"*
-#     (kb/packaging/velopack.md). ⚠️ Both stay ON DISK in `Releases/`:
+#     (internals/kb/packaging/velopack.md). ⚠️ Both stay ON DISK in `Releases/`:
 #     `vpk upload` reads the LOCAL `assets.<channel>.json` to learn what to
 #     upload, so not publishing a file and not producing it are different
 #     changes, and only the first was decided.

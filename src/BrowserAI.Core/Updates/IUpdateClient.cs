@@ -13,7 +13,7 @@ namespace BrowserAI.Updates;
 /// install, so a build that called <c>UpdateManager</c> directly could only ever
 /// be exercised by installing itself -- and a server that self-restarts would
 /// relaunch itself out of the suite
-/// ([kb](../../../kb/packaging/velopack.md#6-notinstalledexception-under-dotnet-run-and-every-test-host)).
+/// ([kb](../../../internals/kb/packaging/velopack.md#6-notinstalledexception-under-dotnet-run-and-every-test-host)).
 /// </para>
 /// <para>
 /// <b>It is deliberately four members.</b> Every one of them is a place Velopack
@@ -54,7 +54,7 @@ internal interface IUpdateClient
     // ApplyAfterThisProcessExits, which spawned `Update.exe apply --silent
     // --norestart --waitPid <ownPid>` and returned. It did not restart, on purpose: a
     // relaunched BrowserAI does not inherit the caller's stdio, so a restarted server
-    // would have had no client (kb/packaging/velopack.md, "Rollback"). The server's
+    // would have had no client (internals/kb/packaging/velopack.md, "Rollback"). The server's
     // own update lane and the coordinator called it, both went with S a on
     // 2026-10-08, and nothing called it after that day.
 }

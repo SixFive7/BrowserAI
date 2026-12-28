@@ -143,9 +143,9 @@ internal sealed class InstanceDirectoryTests
     /// <remarks>
     /// <para>
     /// <b>Found independently by both 2026-08-18 adversarial reviews --
-    /// <a href="../../docs/reviews/2026-08-18-adversarial-locking.md">locking</a>
+    /// <a href="../../internals/reviews/2026-08-18-adversarial-locking.md">locking</a>
     /// B5 and
-    /// <a href="../../docs/reviews/2026-08-18-adversarial-processes.md">processes</a>
+    /// <a href="../../internals/reviews/2026-08-18-adversarial-processes.md">processes</a>
     /// finding 11 -- and fixed 2026-08-24.</b> Exactly one process had ever held
     /// this directory: the surface child, which is given it as a working
     /// directory. Session children are given the session's own output root

@@ -393,10 +393,10 @@ internal sealed class StraySweep
     /// sized against. <c>net use Z: \\dead\share</c> produces a title that
     /// satisfies every test above and costs the <b>same 22,210 ms</b> at
     /// <c>File.Exists</c>
-    /// ([kb](../../../kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)),
+    /// ([kb](../../../internals/kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)),
     /// so the guard rejected the UNC <i>spelling</i> while admitting UNC
     /// <i>semantics</i>. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
     /// finding 8, and triaged on 2026-08-23 -- where it was cheap because
     /// <see cref="Interop.VolumeIdentity"/> had arrived in between for the
     /// session directory's own boundary refusals.

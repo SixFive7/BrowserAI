@@ -24,7 +24,7 @@ namespace BrowserAI.Tests.Harness;
 /// the symbols a row names; <c>ReVerificationIndexTests</c> did not, so a
 /// superseded test name quoted in backticks failed that gate while the identical
 /// correction passed the other. The visible cost was in the document and not
-/// in the build: two rows of <c>kb/re-verification.md</c> ended up quoting dead
+/// in the build: two rows of <c>internals/kb/re-verification.md</c> ended up quoting dead
 /// test names <i>without</i> backticks and explaining in prose that the gate was
 /// the reason. **Two conventions that cannot both hold is a defect in one of
 /// them**, and the convention wins -- so the reading moved here and both gates

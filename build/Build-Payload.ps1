@@ -35,7 +35,7 @@
        compared for identity only, as opaque strings.
 
     2. THE TEST RIG'S BROWSER, which does not ship. BrowserAI provisions
-       browsers on first run (ARCHITECTURE.md, "The runtime it ships");
+       browsers on first run (internals/ARCHITECTURE.md, "The runtime it ships");
        this is upstream's own installer, run once, so that every
        step after this one has a real browser to test against. BrowserAI's own
        provisioning subsystem -- the non-blocking `init`, the timers, the error
@@ -51,7 +51,7 @@
 .PARAMETER BrowsersPath
     The browsers root for the test rig. MUST be absolute: a relative value
     resolves against INIT_CWD -- inherited from any npm ancestor -- before cwd
-    (kb/playwright/provisioning-and-timings.md).
+    (internals/kb/playwright/provisioning-and-timings.md).
 
 .PARAMETER SeedBrowsersFrom
     An existing Playwright browsers root to hard-copy matching revisions from
@@ -214,7 +214,7 @@ $declaredCore = if ($mcpEntry.ContainsKey('dependencies')) { $mcpEntry['dependen
 # microsoft/playwright#42673 -- so the override, the exit check and the
 # Compare-PlaywrightVersion ordering that existed only to answer it are all
 # gone, and the invariant is back to the one line it was before. See
-# DECISIONS.md, 'The two exceptions to the versioning policy'.
+# internals/DECISIONS.md, 'The two exceptions to the versioning policy'.
 #
 # THE ORDERING IS NOT COMING BACK ON A GUESS. It parsed
 # `<major>.<minor>.<patch>[-alpha-YYYY-MM-DD]` and threw on anything else, and
@@ -223,7 +223,7 @@ $declaredCore = if ($mcpEntry.ContainsKey('dependencies')) { $mcpEntry['dependen
 # a wider regex: a version here is compared for IDENTITY and never for rank, so
 # it is an opaque string.
 if ($declaredCore -ne $coreVersion) {
-    throw "@playwright/mcp $mcpVersion declares playwright-core '$declaredCore' but the tree resolved $coreVersion. Upstream's pin is no longer exact; see UPSTREAM-REVIEW.md before proceeding."
+    throw "@playwright/mcp $mcpVersion declares playwright-core '$declaredCore' but the tree resolved $coreVersion. Upstream's pin is no longer exact; see internals/UPSTREAM-REVIEW.md before proceeding."
 }
 
 # An install script in the shipped tree runs on the build machine with the
@@ -240,7 +240,7 @@ $scripted = @($packages.GetEnumerator() |
     ForEach-Object { $_.Key })
 
 if ($scripted.Count -gt 0) {
-    throw "The resolved tree declares install scripts in: $($scripted -join ', '). Adjudicate that in UPSTREAM-REVIEW.md before vendoring it."
+    throw "The resolved tree declares install scripts in: $($scripted -join ', '). Adjudicate that in internals/UPSTREAM-REVIEW.md before vendoring it."
 }
 
 Write-Host "@playwright/mcp: $mcpVersion"
@@ -397,7 +397,7 @@ else {
     }
 
     # --no-shell is load-bearing, not tidiness: chrome-headless-shell is never
-    # provisioned (DECISIONS.md, "Processes, browsers and session modes" --
+    # provisioned (internals/DECISIONS.md, "Processes, browsers and session modes" --
     # full Chromium in every mode).
     & $nodeExe (Join-Path $mcpDir 'node_modules' '@playwright' 'mcp' 'cli.js') install-browser chromium --no-shell --no-progress
     Assert-ExitCode 'install-browser chromium'

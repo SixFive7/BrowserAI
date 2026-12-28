@@ -249,7 +249,7 @@ internal sealed class ChildConnection : IAsyncDisposable
     /// <i>Corrected 2026-10-03 (previously every reader asked whether the job held
     /// more than one process, "anything in the child's job besides the node child
     /// itself")</i>: Windows puts a console host in the job beside node
-    /// ([kb](../../../kb/windows/job-objects.md)), so the job holds two processes
+    /// ([kb](../../../internals/kb/windows/job-objects.md)), so the job holds two processes
     /// before any browser starts and two again after a <c>browser_close</c>,
     /// measured 2026-10-03 at <c>@playwright/mcp</c> 0.0.82 and 0.0.83 in every run
     /// of both families. Counted against one, every real child read as having a
@@ -308,7 +308,7 @@ internal sealed class ChildConnection : IAsyncDisposable
             // The SDK refuses EVERY value but the pinned one, not only a lower
             // one, so this cannot currently fire -- seven arms, measured
             // 2026-09-23 @ ModelContextProtocol 2.2.0
-            // ([kb](../../../kb/mcp/protocol.md#the-sdk-refuses-every-protocol-version-but-the-pinned-one----measured-2026-09-23)).
+            // ([kb](../../../internals/kb/mcp/protocol.md#the-sdk-refuses-every-protocol-version-but-the-pinned-one----measured-2026-09-23)).
             // Kept deliberately:
             // the SDK documents only that it "refuses to downgrade below it", so
             // an upward or lateral echo is unpoliced BY CONTRACT even though

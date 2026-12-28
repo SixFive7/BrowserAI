@@ -333,7 +333,7 @@ internal sealed class DirectStdioClientTransportTests
     /// to end and not gone, so nothing here depends on how long an end takes: the teardown
     /// without the wait returns while the process is held, and the one with it cannot. That a
     /// browser's files are free once its processes are gone was measured with real ones
-    /// (<see href="../../kb/windows/processes.md">kb</see>).
+    /// (<see href="../../internals/kb/windows/processes.md">kb</see>).
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>

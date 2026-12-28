@@ -229,7 +229,7 @@ internal sealed class ReinstallBrowserTests
     /// success; and <c>IsComplete</c> answered <i>installed</i> for ever after,
     /// with <c>spawn EFTYPE</c> at every launch and upstream's thirty-day
     /// <c>DEPENDENCIES_VALIDATED</c> suppression on top
-    /// ([the adversarial review](../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// A3).
     /// </para>
     /// <para>

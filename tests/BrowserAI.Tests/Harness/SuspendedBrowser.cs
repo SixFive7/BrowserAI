@@ -18,7 +18,7 @@ namespace BrowserAI.Tests.Harness;
 /// screenshot, which upstream answers with its own action timeout when the browser does
 /// not answer in 5,000 ms. The investigation of that day provoked the timeout this way,
 /// 2 of 2, with the same text a gate's red read later
-/// (<see href="../../../kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
+/// (<see href="../../../internals/kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
 /// A fault injected into one browser of the arm's own, which loads nothing.
 /// </para>
 /// <para>

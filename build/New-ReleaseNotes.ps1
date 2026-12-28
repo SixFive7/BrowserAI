@@ -166,7 +166,7 @@ if ($inRepository) {
     if (($tagged.ExitCode -eq 0) -and ($tagged.Output -ne $head)) {
         Write-Error ("The tag 'v$Version' points at $($tagged.Output) and HEAD is $head, so the changelog this reads is not the changelog that tag carries." +
             " Every entry link would be a line range into a file this run never saw." +
-            " Move the tag onto the commit being released -- 'git tag -f v$Version <sha>' -- and generate the body after it lands, which is the order RELEASING.md gives.")
+            " Move the tag onto the commit being released -- 'git tag -f v$Version <sha>' -- and generate the body after it lands, which is the order internals/RELEASING.md gives.")
         exit 1
     }
 

@@ -19,7 +19,7 @@ namespace BrowserAI.Tests;
 /// <b>What stops a deletion is the look's open record.</b> A look takes no lock, and SQLite
 /// opens <c>browserai.data</c>, <c>-wal</c> and <c>-shm</c> without sharing their deletion, so
 /// for as long as a look reads the record or writes its row, Windows refuses to delete the
-/// three. Measured 2026-12-28 (<c>kb/windows/processes.md</c>). Until that day the destroy took
+/// three. Measured 2026-12-28 (<c>internals/kb/windows/processes.md</c>). Until that day the destroy took
 /// the refusal for the end of it: it left the folder with the record in it, answered that the
 /// record was gone, and told its caller not to ask again.
 /// </para>

@@ -27,7 +27,7 @@ namespace BrowserAI.Tests;
 /// package applies, and that the browsers beside
 /// <c>current\</c> survive it -- was run by hand against a real install and is
 /// recorded in
-/// [kb](../../kb/packaging/velopack.md#the-update-lane-end-to-end-against-a-real-feed),
+/// [kb](../../internals/kb/packaging/velopack.md#the-update-lane-end-to-end-against-a-real-feed),
 /// because it needs an installer this suite must never run.
 /// </para>
 /// <para>
@@ -156,7 +156,7 @@ internal sealed class UpdateTests
     /// </para>
     /// <para>
     /// <b>A local HTTP server would satisfy this test and prove nothing</b>, which
-    /// is why one is not used. [TESTING.md](../../TESTING.md) is explicit that
+    /// is why one is not used. [TESTING.md](../../internals/TESTING.md) is explicit that
     /// this assertion cannot be made hermetically: a directory source composes
     /// paths differently and will pass where production 404s, and a served
     /// stand-in composes them the same way as the real one *by construction*
@@ -170,7 +170,7 @@ internal sealed class UpdateTests
     /// published and that this arm's skip held up the first release)</i>: the feed is
     /// published, and the arm has asked it on every run since 2026-08-17. The pack, the
     /// delta, the apply, the rollback and the survival of the browsers are in
-    /// [kb](../../kb/packaging/velopack.md#the-update-lane-end-to-end-against-a-real-feed).
+    /// [kb](../../internals/kb/packaging/velopack.md#the-update-lane-end-to-end-against-a-real-feed).
     /// </para>
     /// </remarks>
     [Test]
@@ -511,7 +511,7 @@ internal sealed class UpdateTests
     /// hold of the 120-second <see cref="LockScopes.PerDirectoryGate"/> it
     /// expires, and a failed join costs that process <b>its whole ability to
     /// update, for its whole life</b>, with one log line. Found by
-    /// <a href="../../docs/reviews/2026-08-18-adversarial-locking.md">the
+    /// <a href="../../internals/reviews/2026-08-18-adversarial-locking.md">the
     /// adversarial review</a>, B3, and triaged 2026-08-23.
     /// </para>
     /// <para>
@@ -591,7 +591,7 @@ internal sealed class UpdateTests
     /// pass did not wait</i>. An edit that passed a real timeout is still caught;
     /// an edit that slept beside the acquire is not, and no clock this suite can
     /// run on this machine would have caught it either. See
-    /// <c>QUESTIONS.md</c> §15.
+    /// <c>internals/QUESTIONS.md</c> §15.
     /// </para>
     /// </remarks>
     [Test]
@@ -1048,7 +1048,7 @@ internal sealed class UpdateTests
     /// <c>Setup.exe</c> renames a non-empty root aside and deletes it on success
     /// -- a repair or overwrite install is exactly that path -- and uninstall
     /// calls <c>remove_dir_contents</c> on the whole root
-    /// ([kb](../../kb/packaging/velopack.md#where-state-may-live----the-finding-the-provisioning-design-rests-on)).
+    /// ([kb](../../internals/kb/packaging/velopack.md#where-state-may-live----the-finding-the-provisioning-design-rests-on)).
     /// Until 2026-09-15 every member of <see cref="IAppPaths"/> was a child of
     /// that root, so a re-run of the installer cost 768 MB of provisioned
     /// browsers and the session index with them. The <c>current\</c> swap that

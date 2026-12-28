@@ -160,7 +160,7 @@ internal sealed partial class RunOptionTests
     /// <b>Added 2026-12-21, the build's choice, for his review.</b> Playwright writes the
     /// archive when the browser context closes and at no other moment: a child ended by
     /// its pid wrote none, measured 2026-11-18
-    /// (<c>kb/playwright/tools-and-artifacts.md</c>, the isolated-context entry), and
+    /// (<c>internals/kb/playwright/tools-and-artifacts.md</c>, the isolated-context entry), and
     /// <c>harRecorder.ts</c> is unchanged at <c>playwright-core</c>
     /// 1.67.0-alpha-2026-12-17. A model that turned capture on is told before it relies
     /// on the file.

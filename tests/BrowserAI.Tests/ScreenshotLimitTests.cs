@@ -246,7 +246,7 @@ internal sealed class ScreenshotLimitTests
     /// about 4 to 11 s of every full run, which nothing overlaps any more. <b>The
     /// reason</b> is that the arm's subject is the refusal and not a loaded machine, and a
     /// browser lost to the load said nothing about the refusal; what a loaded user machine
-    /// may do to a large capture is the arm's open row in <c>HAZARDS.md</c>, which (a) and
+    /// may do to a large capture is the arm's open row in <c>internals/HAZARDS.md</c>, which (a) and
     /// (b) are there to answer.
     /// </description></item>
     /// </list>

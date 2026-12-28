@@ -24,7 +24,7 @@ namespace BrowserAI.App.Page;
 /// <para>
 /// <b>Not upstream's <c>show-trace</c></b>, which is a process of its own to end before an
 /// update and does not stand behind <see cref="PageGate"/>. The viewer needs two routes of
-/// a server, its own files and the trace's (<c>docs/probes/2026-12-25-trace-viewer</c>),
+/// a server, its own files and the trace's (<c>internals/probes/2026-12-25-trace-viewer</c>),
 /// and this answers the two behind that gate.
 /// </para>
 /// <para>

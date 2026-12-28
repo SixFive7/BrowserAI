@@ -36,7 +36,7 @@ namespace BrowserAI.Updates;
 /// the network on construction; that never applied to 1.2.0 and does not apply at
 /// the resolved 1.2.158 either, re-read 2026-09-23 -- the constructor
 /// only assigns fields
-/// ([kb](../../../kb/packaging/velopack.md#5-reading-the-installed-version-must-not-touch-the-network)).
+/// ([kb](../../../internals/kb/packaging/velopack.md#5-reading-the-installed-version-must-not-touch-the-network)).
 /// The installed version is still read from
 /// <see cref="InstallLocation"/> and not from here, because that is the type
 /// that owns the locator.

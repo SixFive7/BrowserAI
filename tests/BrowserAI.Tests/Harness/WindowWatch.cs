@@ -139,7 +139,7 @@ internal sealed record WindowWatchReading(
 /// put the configuration app's <c>#32770</c> task dialog on the interactive desktop
 /// in every full run that had the release installer, and asked for the foreground.
 /// Every green gate in those nine days passed through it and said nothing, because
-/// nothing in a run looked. <c>kb/windows/detection.md</c>'s 2026-08-17 reading of
+/// nothing in a run looked. <c>internals/kb/windows/detection.md</c>'s 2026-08-17 reading of
 /// <i>zero visible windows</i> was true of the suite it measured and false of the
 /// one that followed.
 /// </para>

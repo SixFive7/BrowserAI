@@ -32,7 +32,7 @@ namespace BrowserAI.Interop;
 /// which is the maintainer's second condition: <i>"No 100x fold checks just because
 /// there are 100 windows open."</i> What one check costs on the reference machine,
 /// and whether a read enters the kernel, is in
-/// <see href="../../../kb/windows/processes.md">kb/windows/processes.md</see>.
+/// <see href="../../../internals/kb/windows/processes.md">internals/kb/windows/processes.md</see>.
 /// </para>
 /// <para>
 /// <b>Both tick counts are 32-bit, and the last-input one need not grow.</b>

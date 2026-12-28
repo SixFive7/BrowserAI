@@ -27,7 +27,7 @@ namespace BrowserAI.Tests.Harness;
 /// and not a bonus: with CI removed, the release gate is the suite run on the
 /// maintainer's machine, and <b>the standing instruction is to run it from
 /// PowerShell and from Git Bash</b> -- see
-/// [the release gate](../../../RELEASING.md#the-release-gate). This type is what
+/// [the release gate](../../../internals/RELEASING.md#the-release-gate). This type is what
 /// makes a single-shell run catch the defect anyway.
 /// </para>
 /// <para>

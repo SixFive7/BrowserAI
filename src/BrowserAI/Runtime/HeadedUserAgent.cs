@@ -54,7 +54,7 @@ namespace BrowserAI.Runtime;
 /// version, the architecture and the bitness -- with empty values, to a page that
 /// asks and in the headers a server asks for with <c>Accept-CH</c>; the default
 /// hints (<c>Sec-CH-UA</c>, <c>Sec-CH-UA-Mobile</c>, <c>Sec-CH-UA-Platform</c>) are
-/// unchanged. See <see href="../../../kb/chromium/fingerprinting.md">kb</see>.
+/// unchanged. See <see href="../../../internals/kb/chromium/fingerprinting.md">kb</see>.
 /// </para>
 /// <para>
 /// <b>When it cannot be asked, the hidden browser sends <see cref="Expected"/></b>:

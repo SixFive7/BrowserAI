@@ -69,8 +69,8 @@ namespace BrowserAI.Runtime;
 /// five minutes later another BrowserAI's startup sweep renamed it aside and
 /// deleted it, taking every live session's config with it. Found independently
 /// by both 2026-08-18 adversarial reviews --
-/// [locking](../../../docs/reviews/2026-08-18-adversarial-locking.md) B5 and
-/// [processes](../../../docs/reviews/2026-08-18-adversarial-processes.md)
+/// [locking](../../../internals/reviews/2026-08-18-adversarial-locking.md) B5 and
+/// [processes](../../../internals/reviews/2026-08-18-adversarial-processes.md)
 /// finding 11 -- and carried as one hazard because it is one.
 /// </para>
 /// <para>
@@ -213,7 +213,7 @@ internal static class InstanceDirectory
     /// whose leftovers waited for the next start's sweep). A process that has ended is
     /// signalled before Windows has closed its handles, and a scanner opens what was just
     /// written, so one pass at the end of a run left the directory behind when it met either
-    /// (HAZARDS.md, seen once, 2026-10-03). The pauses are the ones a destroy makes for a
+    /// (internals/HAZARDS.md, seen once, 2026-10-03). The pauses are the ones a destroy makes for a
     /// record something has open, and what is still held at the end is said as before.
     /// </para>
     /// </remarks>

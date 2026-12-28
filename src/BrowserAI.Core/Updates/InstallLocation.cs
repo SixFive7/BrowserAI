@@ -15,7 +15,7 @@ namespace BrowserAI.Updates;
 /// not designed.</b> The Velopack landmine list this product was built
 /// against said <c>NotInstalledException</c> is the normal outcome under
 /// <c>dotnet run</c> and every test host. **That is wrong for 1.2.0**
-/// ([kb](../../../kb/packaging/velopack.md#6-notinstalledexception-under-dotnet-run-and-every-test-host)):
+/// ([kb](../../../internals/kb/packaging/velopack.md#6-notinstalledexception-under-dotnet-run-and-every-test-host)):
 /// <c>VelopackLocator.Current</c> throws
 /// <c>InvalidOperationException: No VelopackLocator has been set</c> until
 /// <c>VelopackApp.Build().Run()</c> has run, and after it has run in an
@@ -27,7 +27,7 @@ namespace BrowserAI.Updates;
 /// ⚠️ <b><see cref="VelopackLocator.Current"/> is not free.</b> It probes
 /// writability, <b>creates <c>packages\</c> and <c>packages\VelopackTemp</c></b>
 /// and opens a log file
-/// ([kb](../../../kb/packaging/velopack.md#5-reading-the-installed-version-must-not-touch-the-network)),
+/// ([kb](../../../internals/kb/packaging/velopack.md#5-reading-the-installed-version-must-not-touch-the-network)),
 /// so it is read once here and cached. It does <b>not</b> touch the network --
 /// that landmine never applied to 1.2.0 and does not apply at the resolved
 /// 1.2.158 either, re-read 2026-09-23 -- but a startup path that created
@@ -95,7 +95,7 @@ internal static class InstallLocation
     /// uses: a client installed from a beta <c>Setup.exe</c> inherits <c>beta</c>
     /// in its manifest and stays there silently, which is the real reason
     /// <c>ExplicitChannel</c> is set, not inferred
-    /// ([kb](../../../kb/packaging/velopack.md#channel----the-charters-reason-was-wrong)).
+    /// ([kb](../../../internals/kb/packaging/velopack.md#channel----the-charters-reason-was-wrong)).
     /// </remarks>
     public static string? InstalledChannel => Resolved.Value.Channel;
 

@@ -78,7 +78,7 @@ internal sealed class ProtocolSplitTests
     /// tool at all. So what this holds is every answer after the opening and not the
     /// opening alone: a revision may be offered only by a build whose every answer is
     /// written for it
-    /// ([kb](../../kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
+    /// ([kb](../../internals/kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
     /// </para>
     /// <para>
     /// ⚠️ <b>Changed 2026-12-25 (previously

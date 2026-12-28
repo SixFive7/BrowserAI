@@ -377,7 +377,7 @@ internal sealed class CatchUpTests
     /// <b>239.3, 2026-12-28, the maintainer's words on
     /// <see cref="EveryFileThatCanHoldSomethingSensitiveIsNamedKindByKind"/>.</b> What the
     /// lines must stay under is what Codex hands its model of one tool result, about 12,000
-    /// characters measured 2026-10-03 (<c>kb/mcp/protocol.md</c>), with a page of the log and
+    /// characters measured 2026-10-03 (<c>internals/kb/mcp/protocol.md</c>), with a page of the log and
     /// the rest of the answer beside them.
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -485,7 +485,7 @@ internal sealed class CatchUpTests
     /// maintainer's 239.3, and the breakdown above them still had a line per folder, so a
     /// session whose calls named a folder a round answered with more than Codex hands its
     /// model of one tool result, about 12,000 characters measured 2026-10-03
-    /// (<c>kb/mcp/protocol.md</c>).
+    /// (<c>internals/kb/mcp/protocol.md</c>).
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -930,7 +930,7 @@ internal sealed class CatchUpTests
     private const string TraceHolds =
         "It holds every action with the text it typed, passwords included, what the pages showed and logged, every request with its headers, cookies included, and what the pages served, in clear text.";
 
-    /// <summary>How much of one tool result Codex hands its model, in characters, measured 2026-10-03 (<c>kb/mcp/protocol.md</c>).</summary>
+    /// <summary>How much of one tool result Codex hands its model, in characters, measured 2026-10-03 (<c>internals/kb/mcp/protocol.md</c>).</summary>
     private const int CodexPassesOn = 12_000;
 
     /// <summary>

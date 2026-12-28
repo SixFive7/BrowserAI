@@ -10,7 +10,7 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// Guards the <c>Automated by</c> column of the re-verification index in
-/// <c>kb/re-verification.md</c>, and the marker count that index reports about
+/// <c>internals/kb/re-verification.md</c>, and the marker count that index reports about
 /// itself.
 /// </summary>
 /// <remarks>
@@ -29,7 +29,7 @@ namespace BrowserAI.Tests;
 /// document asserting those tests already existed.
 /// </para>
 /// <para>
-/// <b>The index moved out of <c>kb/README.md</c> on 2026-08-17</b>, because it
+/// <b>The index moved out of <c>internals/kb/README.md</c> on 2026-08-17</b>, because it
 /// was 74% of a file whose job is to be an article index. The anchor sentence
 /// it is read by is byte-identical across that move except for the marker
 /// count, which is the point: rewording the anchor is what would unhook this
@@ -41,7 +41,7 @@ namespace BrowserAI.Tests;
 /// repository, which meant five sentences of prose <i>about</i> the convention --
 /// in <c>AGENTS.md</c>, <c>TODO.md</c> and the plan -- were counted as if they
 /// stamped facts, and the recorded number was 195 for 190 stamped facts. The
-/// counter now reads <c>kb/</c> and nothing else, minus the two pages whose job
+/// counter now reads <c>internals/kb/</c> and nothing else, minus the two pages whose job
 /// is to discuss the convention. A real marker added anywhere in an article is
 /// still red.
 /// </para>
@@ -51,7 +51,7 @@ internal sealed partial class ReVerificationIndexTests
     private static readonly string[] IgnoredDirectories = [".git", ".work", "payload", "bin", "obj", "node_modules"];
 
     /// <summary>
-    /// The two pages under <c>kb/</c> that are not articles: they discuss the
+    /// The two pages under <c>internals/kb/</c> that are not articles: they discuss the
     /// convention instead of stamping facts with it, so their occurrences of
     /// the token are mentions and must not be counted.
     /// </summary>
@@ -235,7 +235,7 @@ internal sealed partial class ReVerificationIndexTests
     [Test]
     public async Task TheRecordedFloatsMarkerCountIsWhatTheTreeHolds()
     {
-        // "Across the articles", counted literally: the Markdown under kb/,
+        // "Across the articles", counted literally: the Markdown under internals/kb/,
         // minus the two pages that are about the convention and not stamped
         // with it. Recorded here and not left as a habit because the note in
         // that file has already been wrong twice, both times by arithmetic
@@ -254,7 +254,7 @@ internal sealed partial class ReVerificationIndexTests
         // is asserted, not remembered: both files must exist, and both
         // must really carry the token, or the list is hiding an article.
         var excluded = NotArticles
-            .Select(name => Path.Combine(RepositoryLayout.Root.FullName, "kb", name))
+            .Select(name => Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb", name))
             .ToList();
 
         foreach (var path in excluded)
@@ -268,7 +268,7 @@ internal sealed partial class ReVerificationIndexTests
         await Assert.That(ArticleFiles().Count()).IsGreaterThan(10);
     }
 
-    private static string IndexPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "kb", "re-verification.md");
+    private static string IndexPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb", "re-verification.md");
 
     private static async Task<Match> RecordedCountsAsync() => RecordedCountsPattern().Match(await File.ReadAllTextAsync(IndexPath));
 
@@ -297,14 +297,14 @@ internal sealed partial class ReVerificationIndexTests
     /// <returns>How many markers it carries.</returns>
     internal static async Task<int> MarkersInAsync(string file) => Floats().Count(await File.ReadAllTextAsync(file));
 
-    /// <summary>Every knowledge-base article: the Markdown under <c>kb/</c> that stamps facts.</summary>
+    /// <summary>Every knowledge-base article: the Markdown under <c>internals/kb/</c> that stamps facts.</summary>
     /// <remarks>
     /// <para>
     /// <b>Internal and not private so the marker corpus has one definition.</b>
     /// <c>RecordedCountTests.TheStaleMarkerCountInTheArticleIndexIsWhatTheArticlesHold</c>
     /// checks a second claim about the same corpus -- how many articles carry a
     /// <c>[STALE]</c> stamp, against the number
-    /// <c>kb/README.md</c> publishes -- and a scan of its own would be free to
+    /// <c>internals/kb/README.md</c> publishes -- and a scan of its own would be free to
     /// disagree with this one about which files are articles.
     /// </para>
     /// <para>
@@ -318,9 +318,9 @@ internal sealed partial class ReVerificationIndexTests
     /// </para>
     /// </remarks>
     internal static IEnumerable<string> ArticleFiles() =>
-        MarkdownFiles(Path.Combine(RepositoryLayout.Root.FullName, "kb"))
+        MarkdownFiles(Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb"))
             .Where(file => !NotArticles.Contains(
-                Path.GetRelativePath(Path.Combine(RepositoryLayout.Root.FullName, "kb"), file),
+                Path.GetRelativePath(Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb"), file),
                 StringComparer.OrdinalIgnoreCase));
 
     private static IEnumerable<string> MarkdownFiles(string root) =>

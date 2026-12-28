@@ -65,7 +65,7 @@ namespace BrowserAI.Tests;
 /// <b>Measured 2026-08-18</b>, from a second process as the same user against a
 /// session this product configured -- <c>CryptUnprotectData</c> and AES-256-GCM,
 /// no App-Bound Encryption
-/// ([kb](../../kb/chromium/profiles.md#chromiums-cookie-store-and-what-it-takes-to-read-one----measured-2026-08-18)).
+/// ([kb](../../internals/kb/chromium/profiles.md#chromiums-cookie-store-and-what-it-takes-to-read-one----measured-2026-08-18)).
 /// </para>
 /// <para>
 /// ⚠️ <b>Since 2026-08-26 the decision this class is about is a FILE.</b>
@@ -86,7 +86,7 @@ namespace BrowserAI.Tests;
 /// <b>measured on 2026-08-18</b>, three runs against a real headless child: a
 /// visible window took the foreground within 1.2 s every time and the call was
 /// still silent 90 s later
-/// ([kb](../../kb/playwright/tools-and-artifacts.md#what-browser_annotate-actually-does----measured-2026-08-18)).
+/// ([kb](../../internals/kb/playwright/tools-and-artifacts.md#what-browser_annotate-actually-does----measured-2026-08-18)).
 /// <b>The measurement is deliberately not an arm of this class</b>: asserting
 /// that a call does not return means spending the budget waiting for it, with a
 /// focus-stealing window on the developer's screen throughout.

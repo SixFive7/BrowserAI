@@ -51,11 +51,11 @@ internal static partial class MarkdownAnchor
         ArgumentNullException.ThrowIfNull(heading);
 
         // ⚠️ CODE SPANS FIRST, and this order is the whole reason the rule
-        // agrees with GitHub. `Setup.exe -- <args>` in kb/packaging/velopack.md
+        // agrees with GitHub. `Setup.exe -- <args>` in internals/kb/packaging/velopack.md
         // is a heading whose code span holds an angle-bracketed word: to a
         // renderer that is four literal characters, to an HTML stripper it is a
         // tag. Strip the tags first and the two rules produce different slugs --
-        // which HAZARDS.md recorded on 2026-08-17 by deliberately writing that
+        // which internals/HAZARDS.md recorded on 2026-08-17 by deliberately writing that
         // link WITHOUT its anchor, the one link in the repository that had to
         // avoid the check. Emptying the span of its angle brackets here, before
         // anything looks for a tag, is what closed that.

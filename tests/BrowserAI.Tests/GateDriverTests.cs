@@ -21,7 +21,7 @@ namespace BrowserAI.Tests;
 /// holds its write end has closed it. Twice that day a frozen child of a test host held it
 /// after the run had printed its summary, and the driver waited with nothing in any log to
 /// say why: a suspended git a real Claude Code's git launcher left behind, pid 102292, and a
-/// suspended <c>cmd.exe</c> of a test host that had crashed, pid 23920 (HAZARDS.md, the
+/// suspended <c>cmd.exe</c> of a test host that had crashed, pid 23920 (internals/HAZARDS.md, the
 /// frozen-child wedge). Since then a driver hands the run a file, waits for the run's own
 /// process, and copies the file into its own output as the file grows.
 /// </para>

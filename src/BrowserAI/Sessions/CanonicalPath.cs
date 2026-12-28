@@ -28,7 +28,7 @@ namespace BrowserAI.Sessions;
 /// only, so that a session created on a share by an older build stayed
 /// removable. Nothing was ever distributed, so that population is empty and the
 /// exception costs more than it buys -- see
-/// [the decision](../../../DECISIONS.md#one-path-function-normalise-what-is-cheap-refuse-what-is-not).
+/// [the decision](../../../internals/DECISIONS.md#one-path-function-normalise-what-is-cheap-refuse-what-is-not).
 /// </para>
 /// <para>
 /// ⚠️ <b>THE ORDER IS THE DESIGN, and it is not an optimisation.</b> Every
@@ -36,7 +36,7 @@ namespace BrowserAI.Sessions;
 /// because a filesystem call against a share that has stopped answering costs a
 /// measured <b>22,210 ms</b> -- through a mapped <i>drive letter</i>, not only
 /// through a UNC spelling
-/// ([kb](../../../kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds))
+/// ([kb](../../../internals/kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds))
 /// -- and several such calls happen inside <see cref="LockScopes.PerDirectoryGate"/>,
 /// where the caller who named the dead share is not the one who waits.
 /// </para>

@@ -22,7 +22,7 @@ namespace BrowserAI.Hosting;
 /// left this root the same day and is keyed to the install root -- see the fourth
 /// bullet below, which is where that gap is named and not closed. What
 /// happens when a root really is shared was measured on 2026-08-20
-/// ([kb](../../../kb/windows/detection.md#two-users-and-one-install-root----what-spans-users-and-what-does-not----measured-2026-08-20)):
+/// ([kb](../../../internals/kb/windows/detection.md#two-users-and-one-install-root----what-spans-users-and-what-does-not----measured-2026-08-20)):
 /// the <b>file</b> locks keep working across users, because a share mode is
 /// enforced by the kernel against handles and is indifferent to which token
 /// opened them -- but the <b>`Global\` mutexes do not</b>. The DACL the kernel
@@ -42,7 +42,7 @@ namespace BrowserAI.Hosting;
 /// </para>
 /// <para>
 /// <b>The maintainer took direction (a) on 2026-08-20 -- refuse at startup</b>
-/// (<c>QUESTIONS.md</c> §12, answered <i>"L1 a"</i>). It takes a configuration
+/// (<c>internals/QUESTIONS.md</c> §12, answered <i>"L1 a"</i>). It takes a configuration
 /// somebody chose on purpose away from them, which is why it was his to decide
 /// and not this code's.
 /// </para>
@@ -66,7 +66,7 @@ namespace BrowserAI.Hosting;
 ///     <b>It does not read a DACL.</b> <i>Outside the profile</i> is not the
 ///     same predicate as <i>shared</i> -- a single-user install at
 ///     <c>D:\Tools\BrowserAI</c> is refused for nothing, and that trade is
-///     stated in <c>QUESTIONS.md</c> §12 direction (a) as the cost of taking
+///     stated in <c>internals/QUESTIONS.md</c> §12 direction (a) as the cost of taking
 ///     it. The converse also holds and is the surviving hole: a profile
 ///     directory whose ACL an administrator has widened to a group is inside
 ///     the profile, is genuinely shared, and is accepted here.
@@ -92,7 +92,7 @@ namespace BrowserAI.Hosting;
 ///     <c>Setup.exe --installto</c> can still put the markers and their
 ///     <c>Global\</c> mutex somewhere two users share, and nothing here says a
 ///     word about it ... it is <b>open</b> rather than accepted: the row in
-///     <c>HAZARDS.md</c> names the three ways out and says the choice belongs to
+///     <c>internals/HAZARDS.md</c> names the three ways out and says the choice belongs to
 ///     the maintainer")</i>. The maintainer took the first of those three ways
 ///     out, and <b>this type now judges both roots</b>.
 ///     <b>The predicate is the same one, said twice</b>: <i>inside the current

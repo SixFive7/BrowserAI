@@ -41,7 +41,7 @@ namespace BrowserAI.Interop;
 /// resumed. Without the policy what it starts is created outside the job and survives
 /// its close; with it every descendant was in the job and gone at the close and when the
 /// launcher was ended
-/// ([kb](../../../kb/windows/processes.md#a-packaged-executable-is-refused-a-job-list-and-what-it-starts-leaves-the-job-unless-the-desktop-app-policy-keeps-it----measured-2026-11-18)).
+/// ([kb](../../../internals/kb/windows/processes.md#a-packaged-executable-is-refused-a-job-list-and-what-it-starts-leaves-the-job-unless-the-desktop-app-policy-keeps-it----measured-2026-11-18)).
 /// Every other launch is unchanged and takes the job list.
 /// </para>
 /// <para>
@@ -288,7 +288,7 @@ internal static partial class JobLauncher
             // (firefox-1539) took it in NEITHER arm, with a visible window of
             // its own as the positive control, so Firefox does not do this at
             // all
-            // ([kb](../../../kb/windows/processes.md#sw_shownoactivate-keeps-a-headed-chromium-off-the-foreground-and-firefox-never-takes-it----measured-2026-08-24)).
+            // ([kb](../../../internals/kb/windows/processes.md#sw_shownoactivate-keeps-a-headed-chromium-off-the-foreground-and-firefox-never-takes-it----measured-2026-08-24)).
             //
             // ⚠️ Corrected 2026-10-03 @ chromium-1247 and firefox-1553, by
             // addition (previously "Firefox (firefox-1539) took it in NEITHER
@@ -311,7 +311,7 @@ internal static partial class JobLauncher
             // process, so the child inherited the right to take the foreground.
             // Arrange that condition or the experiment reproduces the null and
             // reads as "the flag does nothing"
-            // ([kb](../../../kb/windows/detection.md#this-machines-foreground-lock-is-effectively-infinite-so-it-cannot-see-a-focus-steal----measured-2026-08-24)).
+            // ([kb](../../../internals/kb/windows/detection.md#this-machines-foreground-lock-is-effectively-infinite-so-it-cannot-see-a-focus-steal----measured-2026-08-24)).
             //
             // ⚠️ SW_SHOWNOACTIVATE ALONE IS KNOWN NOT TO BE ENOUGH SOMEWHERE
             // ELSE, and that measurement is recorded here and not
@@ -477,7 +477,7 @@ internal static partial class JobLauncher
     /// job, <c>CreateProcessW</c> put Windows' dialog <i>"Unsupported 16-Bit Application"</i>
     /// on the screen of the person at the machine, owned by the process that made the call,
     /// and did not return until the dialog was closed, 3 min 43 s later
-    /// ([kb](../../../kb/windows/processes.md#a-text-file-named-exe-handed-to-createprocessw-puts-a-dialog-on-the-screen-and-holds-the-call-until-the-dialog-is-closed----measured-2026-12-21)).
+    /// ([kb](../../../internals/kb/windows/processes.md#a-text-file-named-exe-handed-to-createprocessw-puts-a-dialog-on-the-screen-and-holds-the-call-until-the-dialog-is-closed----measured-2026-12-21)).
     /// So the file's own PE header is read first (<see cref="Runtime.PeSubsystem.OfAsync"/>),
     /// and only a header that declares the Windows subsystem (2) or the console subsystem (3)
     /// is started.
@@ -852,7 +852,7 @@ internal static partial class JobLauncher
     /// put <b>our own stdout handle</b>, the JSON-RPC channel, inside a Chromium
     /// tree, which is a route to stdout no banned-symbol analyzer can see. One
     /// attribute closes all three. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
     /// finding 5.
     /// </para>
     /// <para>

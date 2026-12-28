@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 /// <b>The maintainer's 246 of 2026-12-28, in his words verbatim:</b> <i>"246 b - the risks is
 /// not there right? As it is already async not?"</i> The risk was a server that shows its tools
 /// too late for a client's first turn, and it was measured to be there
-/// ([kb](../../kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
+/// ([kb](../../internals/kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
 /// Asked again with those figures he answered <i>"246*"</i>: the small program gives way right
 /// after it has shown its tools, and the rest from the start.
 /// </para>

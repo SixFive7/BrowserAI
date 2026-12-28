@@ -24,7 +24,7 @@
     "DATED EXCEPTION WITH A WRITTEN EXIT and the exit has fired: @playwright/mcp",
     "0.0.82 declares playwright-core 1.64.0-alpha-1789764292000, whose own bundle",
     "carries the fix. The wrapper's pin is what ships again, which is this file's",
-    "normal state and needs no entry of its own. See DECISIONS.md, 'The two",
+    "normal state and needs no entry of its own. See internals/DECISIONS.md, 'The two",
     "exceptions to the versioning policy', where the exception is recorded as",
     "ENDED rather than deleted. NOTHING MAY BE ADDED BACK HERE ON THAT PRECEDENT:",
     "the argument was a merged upstream fix one wrapper release had not caught up",

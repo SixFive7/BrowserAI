@@ -155,7 +155,7 @@ internal sealed class ForegroundLockTests
 
         // And where the rest of it is written down, because the row is one line
         // and the hazard is a page.
-        await Assert.That(blind).Contains("HAZARDS.md");
+        await Assert.That(blind).Contains("internals/HAZARDS.md");
 
         // ⚠️ The other direction. A machine whose lock is off is answered by
         // the same run, and it must not carry the warning: a block that said

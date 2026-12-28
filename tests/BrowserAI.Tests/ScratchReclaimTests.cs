@@ -21,7 +21,7 @@ namespace BrowserAI.Tests;
 /// whose orphaned install left a Settings entry, a Start Menu shortcut, a sign-in
 /// task and a user PATH entry behind; and it is the one mechanism found that leaves
 /// the end state of Playwright's installer dying with its own <c>__dirlock</c> gone
-/// the same afternoon (<c>docs/evidence/2026-10-08-pw-lock</c>).
+/// the same afternoon (<c>internals/evidence/2026-10-08-pw-lock</c>).
 /// </para>
 /// </remarks>
 internal sealed partial class ScratchReclaimTests

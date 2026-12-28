@@ -14,7 +14,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>The failure these arms exist for is a hang, not an error.</b> Measured
 /// 2026-09-17 against the published slice
-/// (<see href="../../docs/evidence/2026-09-17-resume-wedge/README.md">evidence</see>):
+/// (<see href="../../internals/evidence/2026-09-17-resume-wedge/README.md">evidence</see>):
 /// with a session's <c>node</c> child killed under a live BrowserAI, the next
 /// <c>browser_navigate</c> had not returned after 900,000 ms and
 /// <c>browserai_resume</c> answered <i>"already open in this BrowserAI; nothing
@@ -186,7 +186,7 @@ internal sealed class DeadChildTests
     /// after its transport's channel has completed is registered in a
     /// pending-request table that nothing will ever walk again -- the walk that
     /// faults it runs once, as the channel completes
-    /// (<see href="../../kb/mcp/sdk.md">kb</see>) -- so it waits on the caller's
+    /// (<see href="../../internals/kb/mcp/sdk.md">kb</see>) -- so it waits on the caller's
     /// token and on nothing else. Measured 2026-09-17 against the published
     /// slice at 900,000 ms.
     /// </para>
@@ -375,7 +375,7 @@ internal sealed class DeadChildTests
     /// The obvious narrowing -- blame the <c>kill</c> -- was measured and refused:
     /// a child that ends ITSELF with <c>process.exit(0)</c>, a death nobody
     /// caused, loses the same stores as one that is terminated
-    /// (<see href="../../docs/probes/2026-09-16-resume/README.md">the rig</see>).
+    /// (<see href="../../internals/probes/2026-09-16-resume/README.md">the rig</see>).
     /// So the note is true of any death that was not a clean shutdown, and a
     /// wording that named the kill would be false on the case a caller is most
     /// likely to meet.

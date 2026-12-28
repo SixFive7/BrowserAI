@@ -124,8 +124,8 @@ internal static class SessionErrors
     /// refreshed anything</i> now understates what happens is open, which is the
     /// risk re-verification row 153 names: whether the model is then shown the
     /// list the client fetched was not measured, because both servers were the
-    /// same build. The runs are in <c>kb/mcp/protocol.md</c> and their wire
-    /// records in <c>docs/evidence/2026-12-21-q261-redial</c>.
+    /// same build. The runs are in <c>internals/kb/mcp/protocol.md</c> and their wire
+    /// records in <c>internals/evidence/2026-12-21-q261-redial</c>.
     /// </para>
     /// <para>
     /// ⚠️ <b>It fires ONCE per connection and is never a wall.</b> A second call
@@ -1051,7 +1051,7 @@ internal static class SessionErrors
     /// <para>
     /// <b>There is no protocol alternative and that is measured, not assumed.</b>
     /// <c>@playwright/mcp</c> emits no <c>notifications/progress</c> at all
-    /// ([kb](../../../kb/mcp/sdk.md#lossless-passthrough-cancellation-notifications-and-error-frames),
+    /// ([kb](../../../internals/kb/mcp/sdk.md#lossless-passthrough-cancellation-notifications-and-error-frames),
     /// re-verification row 104), so there is nothing to relay.
     /// </para>
     /// <para>
@@ -1090,12 +1090,12 @@ internal static class SessionErrors
     /// </remarks>
     /// <param name="tool">The tool that waited.</param>
     /// <param name="path">The session directory.</param>
-    /// <param name="destroyed">Whether it was a destroy; otherwise it was a resume with other settings.</param>
+    /// <param name="destroyed">Whether it was a destroy; otherwise it was a resume that opened the session again: with other settings, or after its browser server ended.</param>
     /// <returns>The refusal.</returns>
     public static string SessionWentWhileTheCallWaited(string tool, string path, bool destroyed) =>
         destroyed
             ? $"'{tool}' was not run: while it waited for the session's browser to be downloaded, {SessionToolSurface.Destroy} was called on '{path}'. Nothing was sent to a browser."
-            : $"'{tool}' was not run: while it waited for the session's browser to be downloaded, {SessionToolSurface.Resume} opened '{path}' again with other settings. Nothing was sent to a browser, so call '{tool}' again if you still want it.";
+            : $"'{tool}' was not run: while it waited for the session's browser to be downloaded, {SessionToolSurface.Resume} opened '{path}' again. Nothing was sent to a browser, so call '{tool}' again if you still want it.";
 
     /// <summary>A call that waited for this machine's browsers, and whose client went meanwhile.</summary>
     /// <remarks>

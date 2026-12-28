@@ -136,7 +136,7 @@ internal static class RenameWindow
     /// "<c>SessionLock.MoveBudget</c> is this same value and reads it from
     /// here")</i>: that member went on 2026-08-26 with the record that was its
     /// own lock. Its value is <c>SessionTimes.RenameBudget</c>, a row of
-    /// <see href="../../../kb/numbers.md">the numbers index</see>.
+    /// <see href="../../../internals/kb/numbers.md">the numbers index</see>.
     /// </para>
     /// <para>
     /// ⚠️ <b>Corrected 2026-08-18 (previously two seconds, itself raised from

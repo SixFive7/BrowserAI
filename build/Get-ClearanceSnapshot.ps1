@@ -167,7 +167,7 @@
 
     ⚠️ IT READS AND NEVER REPAIRS. A snapshot that fixed what it found would
     destroy the evidence of the run that broke it. On a difference the gate
-    stops and a human looks; TESTING.md says how to clear a dangling key.
+    stops and a human looks; internals/TESTING.md says how to clear a dangling key.
     ⚠️ AND IT NAMES THE COMMAND THAT DOES -- 212 c, the maintainer's words
     verbatim: "212 c". Every reading flagged as one that must be absent is
     followed by a line `  remove with: <command>`, the PowerShell or `reg` line

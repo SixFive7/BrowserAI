@@ -121,6 +121,31 @@ internal static partial class ChangelogPageContent
     [
         // ecfbab39, 2026-09-29, after 1.1.0: the working instructions left the CLAUDE.md name.
         new("AGENTS.md", "CLAUDE.md", "2026-09-29"),
+
+        // 2026-12-28, after 2.0.0: the records moved into internals/. The day is the one before the
+        // move, because a release dated the day of the move is cut after it and holds the new names.
+        new("internals/ARCHITECTURE.md", "ARCHITECTURE.md", "2026-12-27"),
+        new("internals/DECISIONS.md", "DECISIONS.md", "2026-12-27"),
+        new("internals/HAZARDS.md", "HAZARDS.md", "2026-12-27"),
+        new("internals/QUESTIONS.md", "QUESTIONS.md", "2026-12-27"),
+        new("internals/RELEASING.md", "RELEASING.md", "2026-12-27"),
+        new("internals/TESTING.md", "TESTING.md", "2026-12-27"),
+        new("internals/evidence/2026-09-17-resume-wedge/README.md", "docs/evidence/2026-09-17-resume-wedge/README.md", "2026-12-27"),
+        new("internals/kb/README.md", "kb/README.md", "2026-12-27"),
+        new("internals/kb/chromium/profiles.md", "kb/chromium/profiles.md", "2026-12-27"),
+        new("internals/kb/mcp/protocol.md", "kb/mcp/protocol.md", "2026-12-27"),
+        new("internals/kb/packaging/velopack.md", "kb/packaging/velopack.md", "2026-12-27"),
+        new("internals/kb/playwright/configuration.md", "kb/playwright/configuration.md", "2026-12-27"),
+        new("internals/kb/playwright/provisioning-and-timings.md", "kb/playwright/provisioning-and-timings.md", "2026-12-27"),
+        new("internals/kb/playwright/tools-and-artifacts.md", "kb/playwright/tools-and-artifacts.md", "2026-12-27"),
+        new("internals/kb/re-verification.md", "kb/re-verification.md", "2026-12-27"),
+        new("internals/kb/toolchain.md", "kb/toolchain.md", "2026-12-27"),
+        new("internals/kb/windows/detection.md", "kb/windows/detection.md", "2026-12-27"),
+        new("internals/kb/windows/processes.md", "kb/windows/processes.md", "2026-12-27"),
+        new("internals/probes/README.md", "docs/probes/README.md", "2026-12-27"),
+        new("internals/reviews/2026-08-18-adversarial-locking.md", "docs/reviews/2026-08-18-adversarial-locking.md", "2026-12-27"),
+        new("internals/reviews/2026-08-18-adversarial-processes.md", "docs/reviews/2026-08-18-adversarial-processes.md", "2026-12-27"),
+        new("internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md", "docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md", "2026-12-27"),
     ];
 
     /// <summary>The ref a build's links into the repository are drawn at: <c>v</c> and its version for a release, <see cref="PreReleaseRef"/> for anything else.</summary>

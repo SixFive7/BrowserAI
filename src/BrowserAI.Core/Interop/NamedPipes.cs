@@ -20,7 +20,7 @@ namespace BrowserAI.Interop;
 /// about 120 KB against about 3.5 KB for the raw call: 19,440,640 bytes for the
 /// synchronous stream and 19,322,368 for the raw call, over a 19,318,784-byte
 /// baseline, one probe each, 2026-09-24
-/// ([kb](../../../kb/windows/processes.md#a-per-server-named-pipe-answers-from-memory-and-cannot-tear----measured-2026-09-24)).
+/// ([kb](../../../internals/kb/windows/processes.md#a-per-server-named-pipe-answers-from-memory-and-cannot-tear----measured-2026-09-24)).
 /// </para>
 /// <para>
 /// <b>Three properties are set at creation and nowhere else.</b>
@@ -135,7 +135,7 @@ internal static partial class NamedPipes
     /// connected at once on one name, and one more caller each, with no refusal;
     /// and the probe's positive control, the same pipe with a cap of 254, had its
     /// 255th instance refused with <c>ERROR_PIPE_BUSY</c>
-    /// (<see href="../../../kb/windows/processes.md#a-pipe-created-with-pipe_unlimited_instances-holds-more-than-255-callers----measured-2026-10-03">kb</see>).
+    /// (<see href="../../../internals/kb/windows/processes.md#a-pipe-created-with-pipe_unlimited_instances-holds-more-than-255-callers----measured-2026-10-03">kb</see>).
     /// </para>
     /// </remarks>
     public const uint UnlimitedInstances = 255;

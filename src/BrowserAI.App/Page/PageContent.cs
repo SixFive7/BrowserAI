@@ -25,7 +25,7 @@ namespace BrowserAI.App.Page;
 /// <i>"40-46 your recommendations"</i>: direction A, a home of cards each leading to a
 /// page of its own that begins with a way back, and direction C's live map as the page
 /// the home's <i>See all</i> leads to. The directions and the mockups are in
-/// <c>docs/design/dashboard-2026-10-11</c>.
+/// <c>internals/design/dashboard-2026-10-11</c>.
 /// </para>
 /// <para>
 /// ⚠️ <b>Every string that did not come from this file goes through

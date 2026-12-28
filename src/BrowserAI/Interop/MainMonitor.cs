@@ -18,7 +18,7 @@ namespace BrowserAI.Interop;
 /// <para>
 /// <b>With no device named it answers for the display the calling thread runs on</b>, which
 /// was the main monitor on a PC with three, measured 2026-12-28
-/// ([kb](../../../kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
+/// ([kb](../../../internals/kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
 /// </para>
 /// </remarks>
 internal static partial class MainMonitor

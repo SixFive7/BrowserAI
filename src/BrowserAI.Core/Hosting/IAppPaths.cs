@@ -35,7 +35,7 @@ namespace BrowserAI.Hosting;
 /// renames a non-empty root aside and, on success, <b>deletes it</b> -- a repair
 /// or an overwrite install is exactly that path -- and uninstall runs
 /// <c>remove_dir_contents</c> over the whole root
-/// ([kb](../../../kb/packaging/velopack.md#where-state-may-live----the-finding-the-provisioning-design-rests-on)).
+/// ([kb](../../../internals/kb/packaging/velopack.md#where-state-may-live----the-finding-the-provisioning-design-rests-on)).
 /// Neither event is a mistake and neither can be hooked: there is no callback
 /// before <c>Setup.exe</c>'s rename-and-clean, measured against 1.2.0's own
 /// source. So the layout is the only defence there is, and it is

@@ -122,7 +122,7 @@ internal static class BrowserAiPaths
     /// It is one now: <c>browserai_init</c> accepts <c>browser: "firefox"</c>,
     /// and <c>FirefoxSessionTests</c> drives one through the front door. The
     /// revision was already needed before that, because the
-    /// [job-object containment contract](../../../kb/windows/job-objects.md)
+    /// [job-object containment contract](../../../internals/kb/windows/job-objects.md)
     /// is stated against <b>both</b> families, and the
     /// second one is the harder case: Firefox stacks a second permissive job of
     /// its own, and its background tasks are the only code in either browser that

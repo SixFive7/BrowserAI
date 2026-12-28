@@ -40,7 +40,7 @@ namespace BrowserAI.Tests;
 /// assertion can see either. <c>ProcessLogTests</c> covers them, by failing the
 /// way each defect presented:
 /// <c>ConcurrentProcessesDoNotLoseEachOthersRecords</c> for the
-/// [70 lost records in 200](../../kb/windows/processes.md#files-durable-writes-and-deletes)
+/// [70 lost records in 200](../../internals/kb/windows/processes.md#files-durable-writes-and-deletes)
 /// that made <c>FileMode.Append</c> unusable here, and
 /// <c>TheCentralLogCannotBeUnlinkedWhileAWriterHoldsIt</c> for the share mode.
 /// <i>Corrected 2026-08-24 (previously this named <c>FILE_APPEND_DATA</c> without

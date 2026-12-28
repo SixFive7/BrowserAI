@@ -38,7 +38,7 @@ internal sealed record RawHttpAnswer(int Status, IReadOnlyList<KeyValuePair<stri
 /// <c>Host</c>, a missing one, a target with dot segments, bytes that are not HTTP.
 /// A real client normalises every one of those away before a byte leaves it, which
 /// is the prototype's reason for the same choice
-/// ([kb](../../../kb/windows/loopback-page.md#a-listener-with-one-gate-against-two-browsers----measured-2026-10-01)).
+/// ([kb](../../../internals/kb/windows/loopback-page.md#a-listener-with-one-gate-against-two-browsers----measured-2026-10-01)).
 /// </para>
 /// <para>
 /// <b>Every read is bounded by <see cref="TestDefaults.InProcessHang"/></b>, a hang
@@ -151,7 +151,7 @@ internal static class RawHttp
     /// arriving or unread at that close, Windows then answered the close with a reset, and a
     /// reset throws away what this client has not read yet: 48 answers of 400 came back
     /// empty through <see cref="SendAsync(int, string)"/> on 2026-10-13
-    /// ([kb](../../../kb/windows/loopback-page.md#the-products-listener-under-attack----measured-2026-10-03)).
+    /// ([kb](../../../internals/kb/windows/loopback-page.md#the-products-listener-under-attack----measured-2026-10-03)).
     /// With no body on the wire the server closes with nothing unread, and the answer was
     /// sent before any byte of the body.
     /// </remarks>

@@ -207,7 +207,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     /// says and why it asks for a wait on the process's handle. A browser's last process was
     /// seen up to 2.3 s behind the child, and a destroy that deleted meanwhile answered that
     /// something had the session's files open
-    /// (<see href="../../../kb/windows/processes.md">kb</see>).
+    /// (<see href="../../../internals/kb/windows/processes.md">kb</see>).
     /// </para>
     /// </remarks>
     public override async ValueTask DisposeAsync()

@@ -87,7 +87,7 @@ internal sealed partial class DocumentationLinkTests
     /// shows it, not necessarily into a directory the scan already reads.
     /// </summary>
     private static readonly string[] HandWrittenDirectories =
-        ["src", "tests", "build", "kb", "assets", ".claude", ".github"];
+        ["src", "tests", "build", "docs", "internals/kb", "assets", ".claude", ".github"];
 
     [Test]
     public async Task EveryRelativeLinkResolvesToSomethingThatExists()
@@ -506,11 +506,11 @@ internal sealed partial class DocumentationLinkTests
         // a reference that resolves from NEITHER is still an offender, which is
         // the half that would silently disappear if the fallback were a skip.
         await Assert.That(IsQuotedRecord(Path.Combine(
-            RepositoryLayout.Root.FullName, "docs", "ledger", "a-session.md"))).IsTrue();
+            RepositoryLayout.Root.FullName, "internals", "ledger", "a-session.md"))).IsTrue();
         await Assert.That(IsQuotedRecord(Path.Combine(
-            RepositoryLayout.Root.FullName, "docs", "reviews", "a-review.md"))).IsFalse();
+            RepositoryLayout.Root.FullName, "internals", "reviews", "a-review.md"))).IsFalse();
 
-        var ledger = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "docs", "ledger", "planted.md"));
+        var ledger = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "internals", "ledger", "planted.md"));
         // One folder deeper than docs/, which has a README.md of its own since 2026-12-28.
         var prose = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "docs", "guide", "planted.md"));
 
@@ -640,7 +640,7 @@ internal sealed partial class DocumentationLinkTests
     /// </summary>
     /// <remarks>
     /// <b>One directory, named, not inferred.</b> Everything under
-    /// <c>docs/ledger/</c> is a snapshot taken whole from somewhere else and
+    /// <c>internals/ledger/</c> is a snapshot taken whole from somewhere else and
     /// never edited afterwards; nothing else in the tree has that property, and
     /// the day something does it gets named here on purpose instead of
     /// acquiring the exemption by where it happens to sit.
@@ -648,7 +648,7 @@ internal sealed partial class DocumentationLinkTests
     /// <param name="path">A full or relative path.</param>
     /// <returns>Whether it is a quoted record.</returns>
     private static bool IsQuotedRecord(string path) =>
-        path.Replace('\\', '/').Contains("/docs/ledger/", StringComparison.OrdinalIgnoreCase);
+        path.Replace('\\', '/').Contains("/internals/ledger/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A Markdown image reference's target.</summary>
     /// <remarks>
@@ -709,7 +709,7 @@ internal sealed partial class DocumentationLinkTests
     /// </para>
     /// <para>
     /// ⚠️ <b>The first version of that measurement said five, and the fifth was
-    /// real.</b> A line in <c>DECISIONS.md</c> carried <b>25</b> backticks -- an
+    /// real.</b> A line in <c>internals/DECISIONS.md</c> carried <b>25</b> backticks -- an
     /// odd number -- because a <b>lone carriage return</b> sat inside it where the
     /// two characters <c>\r</c> belonged, in the path
     /// <c>&lt;browsers root&gt;\reinstall.lock</c>. That split the line, left one
@@ -759,10 +759,10 @@ internal sealed partial class DocumentationLinkTests
         // satisfied by a blanking step that ate the line.
         //
         // ⚠️ The targets below name an ASSET extension deliberately, and the
-        // first draft did not: with `DECISIONS.md` in them, these three literals
+        // first draft did not: with `internals/DECISIONS.md` in them, these three literals
         // were themselves read as links by the very scan they are about, and
         // `EveryRelativeLinkResolvesToSomethingThatExists` named all three --
-        // correctly, because `DECISIONS.md` does not resolve from this
+        // correctly, because `internals/DECISIONS.md` does not resolve from this
         // directory. An asset extension is in `NotThisRepositorysKind`, so the
         // real scan skips it, and no fragment is used because the fragment scan
         // does not apply that filter.

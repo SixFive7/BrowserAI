@@ -108,7 +108,7 @@ internal sealed record LiveMarkerReclaim
 /// image path is under the install root -- on <c>apply</c>, <c>install</c>,
 /// <c>start</c>, <c>uninstall</c> <b>and after every hook returns</b>, matching
 /// by path, without asking
-/// ([kb](../../../kb/packaging/velopack.md#4-force_stop_package-kills-everything-under-the-root)).
+/// ([kb](../../../internals/kb/packaging/velopack.md#4-force_stop_package-kills-everything-under-the-root)).
 /// At the concurrency BrowserAI is designed for -- eight editors with a dozen
 /// agent sessions each -- one process deciding to update destroys every other
 /// live session mid-task, and it is precisely the landmine the only prior art
@@ -119,7 +119,7 @@ internal sealed record LiveMarkerReclaim
 /// calls it once more immediately before the swap. Measured that day, an apply
 /// ended every server still running under the root before the swap, and the ones
 /// started after it ran the new version
-/// ([kb](../../../kb/packaging/velopack.md#what-an-apply-does-to-every-process-under-the-root----read-and-measured-at-12158-2026-09-24)).
+/// ([kb](../../../internals/kb/packaging/velopack.md#what-an-apply-does-to-every-process-under-the-root----read-and-measured-at-12158-2026-09-24)).
 /// </para>
 /// <para>
 /// <b>The handle is the mechanism, exactly as it is for a session directory</b>
@@ -366,7 +366,7 @@ internal static class LiveInstances
     /// no refusal, nothing a caller could see. <c>AmIAlone</c>'s census
     /// held the same object from the other side, blocking that directory's
     /// <c>TryAcquire</c>. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// B3.
     /// </para>
     /// <para>

@@ -7,7 +7,7 @@
     optionally stamps it under the version being cut.
 
 .DESCRIPTION
-    The enforcement behind RELEASING.md item 10:
+    The enforcement behind internals/RELEASING.md item 10:
     REFUSE TO RELEASE ON AN EMPTY UNRELEASED SECTION. A release with nothing to
     say is a release nobody can describe afterwards, and the first thing a
     repair needs is a statement of what changed.
@@ -20,12 +20,12 @@
     Three things this deliberately does not do:
 
       * It does not write the version. The version is derived from the git tag
-        by the build (STACK.md), so this script is TOLD what is being cut
+        by the build (internals/STACK.md), so this script is TOLD what is being cut
         and never works it out. Two mechanisms deriving one version is how they
         come to disagree.
 
       * It does not create the tag, publish anything, or decide that a release
-        happens. RELEASING.md item 14 is a human.
+        happens. internals/RELEASING.md item 14 is a human.
 
       * It does not touch a released section. Stamping inserts a new heading
         below `## [Unreleased]` and moves nothing, so the unreleased entries

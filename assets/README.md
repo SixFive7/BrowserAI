@@ -16,7 +16,7 @@ Anthropic or Claude mark, no Windows logo and no Model Context Protocol mark.
 | File | What it is | How it was made |
 |---|---|---|
 | [`icon.svg`](icon.svg) | The master, 256×256 | Hand-written |
-| [`BrowserAI.ico`](BrowserAI.ico) | What both executables, the Setup stub, the Add/Remove entry and the Start Menu shortcut carry | 16/32/48 as 32-bit BGRA `BITMAPINFOHEADER` entries and 256 as the PNG file verbatim, packed by [`Make-Ico.ps1`](../docs/design/icon-candidates/Make-Ico.ps1), kept beside the ten candidates |
+| [`BrowserAI.ico`](BrowserAI.ico) | What both executables, the Setup stub, the Add/Remove entry and the Start Menu shortcut carry | 16/32/48 as 32-bit BGRA `BITMAPINFOHEADER` entries and 256 as the PNG file verbatim, packed by [`Make-Ico.ps1`](../internals/design/icon-candidates/Make-Ico.ps1), kept beside the ten candidates |
 | [`icon-256.png`](icon-256.png) | The master rasterised | Headless Chromium, natively at that size |
 | [`icon-128.png`](icon-128.png) | What [`../README.md`](../README.md) shows beside its title | The same, at 128 |
 | [`social-preview.png`](social-preview.png) | 1280×640, for the repository's **Social preview** setting | The same pipeline, with the icon and one line of text |
@@ -27,12 +27,12 @@ Anthropic or Claude mark, no Windows logo and no Model Context Protocol mark.
 *Added 2026-12-28, at `981d83d5`.* Every name, path, title and number in them is
 invented, and no window of BrowserAI was opened for them. The page was composed by
 the product's own composers, `PageContent.Document` and what it calls, with a made-up
-state, the way [the design set of the page](../docs/design/dashboard-2026-10-11/README.md)
+state, the way [the design set of the page](../internals/design/dashboard-2026-10-11/README.md)
 was; written to files with the product's own stylesheet; and pictured in a hidden
 Chromium at twice its size, once with a light and once with a dark
 `prefers-color-scheme`. Each picture was then reduced to a palette of 256 colours.
 **A picture is out of date when that part of the page changes**, and nothing notices:
-look at them when the page's look changes, and take both colours again together. [The rig that took them](../docs/probes/2026-12-28-page-pictures/README.md) has the
+look at them when the page's look changes, and take both colours again together. [The rig that took them](../internals/probes/2026-12-28-page-pictures/README.md) has the
 made-up state and every step.
 
 ## How the icon was drawn, and what holds it
@@ -40,7 +40,7 @@ made-up state and every step.
 **Each raster is rendered natively at its own size, not downscaled from
 the 256**, by Chromium's own vector rasteriser, with `omitBackground` so the
 corners stay transparent and `deviceScaleFactor: 1` so 16 means 16. The renderer
-is [`docs/probes/2026-09-16-icon/render-assets.mjs`](../docs/probes/2026-09-16-icon/render-assets.mjs),
+is [`internals/probes/2026-09-16-icon/render-assets.mjs`](../internals/probes/2026-09-16-icon/render-assets.mjs),
 which drives the Chromium already in this machine's
 `%LocalAppData%\ms-playwright` cache through `playwright-core` -- nothing is
 downloaded and the product's own browsers root is not touched.
@@ -59,6 +59,6 @@ holds the `.ico`'s directory shape -- four entries, 16/32/48 as 32-bit DIBs and
 every relative image reference in the repository points at a file that is here.
 **Nothing checks that the `.ico` and `icon.svg` are the same drawing** -- that
 would be a render comparison on every build -- so
-[the pre-cut item](../RELEASING.md#7-build-clean) is a line a person reads, and
+[the pre-cut item](../internals/RELEASING.md#7-build-clean) is a line a person reads, and
 the SPDX header on `icon.svg` is a habit, not a mechanism, because the
 header scan's corpus is this repository's prose kinds and an `.svg` is not one.

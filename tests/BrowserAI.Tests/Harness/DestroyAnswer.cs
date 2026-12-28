@@ -22,7 +22,7 @@ namespace BrowserAI.Tests.Harness;
 /// <para>
 /// ⚠️ <b>And since 2026-08-19 the second shape is <c>isError: true</c></b>
 /// (<i>previously both shapes were <c>isError: false</c></i>). The maintainer's
-/// call, recorded in <c>QUESTIONS.md</c> §11 and taken over a recommendation to
+/// call, recorded in <c>internals/QUESTIONS.md</c> §11 and taken over a recommendation to
 /// leave it alone: a call that did not entirely do the thing it is named for
 /// must not be indistinguishable, to a model scanning result shapes, from one
 /// that did. <b>So the flag is part of the contract and is asserted here in both

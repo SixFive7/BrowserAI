@@ -527,7 +527,7 @@ internal sealed class LosslessPassthroughTests
     /// </para>
     /// <para>
     /// ⚠️ <b>The child that ships emits no progress notifications at all</b>
-    /// (<see href="../../kb/mcp/sdk.md">kb</see>, re-verification row 104), so
+    /// (<see href="../../internals/kb/mcp/sdk.md">kb</see>, re-verification row 104), so
     /// this asserts a property nothing in production can currently exercise. That
     /// is the point of building it: the day an upstream tool starts reporting
     /// progress, it arrives in one bump, with no schema change and nothing the

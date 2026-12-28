@@ -369,7 +369,7 @@ internal static partial class ReleaseLayout
     /// </summary>
     /// <remarks>
     /// <b>One key per id per user, named for the id and never for the
-    /// location</b> -- [measured 2026-09-14](../../../kb/packaging/velopack.md#two-installs-of-one-app-id-share-one-uninstall-key----measured-2026-09-14),
+    /// location</b> -- [measured 2026-09-14](../../../internals/kb/packaging/velopack.md#two-installs-of-one-app-id-share-one-uninstall-key----measured-2026-09-14),
     /// by accident, on this machine: a second install with <c>--installto</c>
     /// rewrote the first one's entry, and the second uninstall deleted it.
     /// </remarks>

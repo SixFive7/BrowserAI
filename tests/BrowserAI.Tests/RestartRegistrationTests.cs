@@ -82,7 +82,7 @@ internal sealed partial class RestartRegistrationTests
     /// open. The walked browser's launcher lets its handles go once its report is written, and
     /// once the last handle to an exited process closes, its pid opens no process at all:
     /// <c>OpenProcess</c> answers <c>ERROR_INVALID_PARAMETER</c>, measured 2026-10-14
-    /// ([kb](../../kb/chromium/resurrection.md)).
+    /// ([kb](../../internals/kb/chromium/resurrection.md)).
     /// </para>
     /// <para>
     /// <b>The order is forced and not hoped for.</b> The probe has exited, the arm lets go of

@@ -324,8 +324,8 @@ internal static class BrowserConfiguration
     /// back: refs from earlier snapshots, which tab was selected, and a page that
     /// was a form POST, which Chromium reopens as <c>chrome-error://chromewebdata/</c>.
     /// With nothing to restore, Chromium starts on <c>chrome://new-tab-page/</c>
-    /// (<see href="../../../docs/evidence/2026-10-03-state-across-close/results/P-caller-close-teardown-resume.txt">evidence</see>,
-    /// and the <see href="../../../kb/playwright/provisioning-and-timings.md#what-a-session-keeps-across-a-browser-close-and-what-brings-the-rest-back----measured-2026-10-03">kb entry</see> for the rest).
+    /// (<see href="../../../internals/evidence/2026-10-03-state-across-close/results/P-caller-close-teardown-resume.txt">evidence</see>,
+    /// and the <see href="../../../internals/kb/playwright/provisioning-and-timings.md#what-a-session-keeps-across-a-browser-close-and-what-brings-the-rest-back----measured-2026-10-03">kb entry</see> for the rest).
     /// </para>
     /// </remarks>
     public const string RestoreLastSessionSwitch = "--restore-last-session";
@@ -350,7 +350,7 @@ internal static class BrowserConfiguration
     /// and a second batch written ten seconds later only from about 55 s, under
     /// Chromium's commit rate limit; with it, both from about 1 s. Cookies are
     /// unchanged by it: about 30 s, a fixed interval in Chromium's code
-    /// (<see href="../../../kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03">kb</see>).
+    /// (<see href="../../../internals/kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03">kb</see>).
     /// </para>
     /// </remarks>
     public const string AggressiveDomStorageFlushingSwitch = "--enable-aggressive-domstorage-flushing";
@@ -374,7 +374,7 @@ internal static class BrowserConfiguration
     /// restored the tabs in all 11 runs that had them on disk, and the session after it
     /// saved its tabs again, where without it the session file was not written until
     /// the crash was acknowledged
-    /// (<see href="../../../kb/playwright/provisioning-and-timings.md#committing-to-disk-sooner-and-session-restore-after-a-hard-kill----measured-2026-10-03">kb</see>).
+    /// (<see href="../../../internals/kb/playwright/provisioning-and-timings.md#committing-to-disk-sooner-and-session-restore-after-a-hard-kill----measured-2026-10-03">kb</see>).
     /// A client's kill, the coordinator or the session host ending, and a close that
     /// ran out its cap all leave a browser in that state. The switch's own description
     /// is about ChromeOS; the check that reads it, <c>HasPendingUncleanExit</c>, has no
@@ -384,7 +384,7 @@ internal static class BrowserConfiguration
     /// <b>What it gives up.</b> Chromium skips the restore after a crash so that a page
     /// which crashes the browser does not crash it again at every launch, and the
     /// switch turns the skip off. Whether such a page would loop was deliberately not
-    /// provoked (<see href="../../../kb/not-established.md">kb</see>), and the decision
+    /// provoked (<see href="../../../internals/kb/not-established.md">kb</see>), and the decision
     /// took the switch without a guard.
     /// </para>
     /// </remarks>
@@ -393,7 +393,7 @@ internal static class BrowserConfiguration
     // ⚠️ DELETED 2026-11-17: `StackProfilerSwitch`, "--disable-stack-profiler", which every
     // Chromium launch carried from 2026-10-13 by the maintainer's 129 a, because Chrome for
     // Testing started Chromium's own stack sampling profiler and its stack walk crashed the
-    // browser (kb/playwright/configuration.md). The maintainer's 178 b of 2026-11-17, in his
+    // browser (internals/kb/playwright/configuration.md). The maintainer's 178 b of 2026-11-17, in his
     // words verbatim: "178 b - update the project now to the latest playwright and re-check
     // all workarounds we have", which took the option to remove this copy in the update that
     // brings Playwright's own. playwright-core puts the same switch in `chromiumSwitches` on
@@ -416,7 +416,7 @@ internal static class BrowserConfiguration
     /// tools and <c>browserai_page_tool</c> refused every call. 1.64 read the page's
     /// <c>document.modelContext</c> with no such check. Read in both bundles on 2026-11-17, after
     /// <c>PageToolTests</c>' real-page arms went red against 0.0.85
-    /// (<see href="../../../kb/playwright/tools-and-artifacts.md#a-page-tool-reaches-the-child-only-from-a-browser-launched-with-webmcp-on----measured-2026-11-17">kb</see>).
+    /// (<see href="../../../internals/kb/playwright/tools-and-artifacts.md#a-page-tool-reaches-the-child-only-from-a-browser-launched-with-webmcp-on----measured-2026-11-17">kb</see>).
     /// </para>
     /// <para>
     /// ⚠️ <b>Spelled with Playwright's own two features, because Chromium keeps only the last
@@ -452,7 +452,7 @@ internal static class BrowserConfiguration
     /// resumes the restored tab asked its server with the machine's own
     /// <c>Accept-Language</c>. With this switch, in the payload's own child, all 15 asked in
     /// the session's language and read it in their first script
-    /// (<see href="../../../kb/chromium/fingerprinting.md#what-came-up-beside-the-question">kb</see>).
+    /// (<see href="../../../internals/kb/chromium/fingerprinting.md#what-came-up-beside-the-question">kb</see>).
     /// It is the reason the user agent is a switch too, <see cref="HeadedUserAgent.Switch"/>.
     /// </para>
     /// <para>
@@ -484,7 +484,7 @@ internal static class BrowserConfiguration
     /// its restore reopened. Juggler sends no <c>load</c> for Firefox's error page, so a
     /// reopened page that could neither load nor come back from the cache held the launch
     /// for Playwright's whole 180 s, 14 of 14
-    /// (<see href="../../../kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13">kb</see>).
+    /// (<see href="../../../internals/kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13">kb</see>).
     /// A Firefox launch keeps the page, so the launch waits for it alone, and the pile-up this
     /// remark began with is answered by the resume: it starts the browser and closes the page
     /// once a reopened tab is up (<see cref="Sessions.FirefoxRestore"/>). It comes out of
@@ -511,7 +511,7 @@ internal static class BrowserConfiguration
     /// person's own act. That mark lasts about five seconds, so a window a page opens seven
     /// seconds after the click is stopped, and so is the second one from one click. <b>Nothing
     /// says so</b>, in an answer or in the console, which the note on <c>browser_tabs</c> tells
-    /// ([kb](../../../kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
+    /// ([kb](../../../internals/kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
     /// </para>
     /// </remarks>
     public const string PopupsAllowedSwitch = "--disable-popup-blocking";
@@ -566,7 +566,7 @@ internal static class BrowserConfiguration
     /// exactly those two members on it, read on Firefox's main branch on 2026-11-17, and both
     /// preferences default to false. Playwright lists and calls a page's tools through those two,
     /// so BrowserAI's page tools need it; what it gives a page's own scripts is what it gives
-    /// Playwright (<see href="../../../kb/playwright/tools-and-artifacts.md#a-page-tool-reaches-the-child-only-from-a-browser-launched-with-webmcp-on----measured-2026-11-17">kb</see>).
+    /// Playwright (<see href="../../../internals/kb/playwright/tools-and-artifacts.md#a-page-tool-reaches-the-child-only-from-a-browser-launched-with-webmcp-on----measured-2026-11-17">kb</see>).
     /// </para>
     /// </remarks>
     public static IReadOnlyList<KeyValuePair<string, bool>> FirefoxWebMcpPreferences { get; } =
@@ -586,7 +586,7 @@ internal static class BrowserConfiguration
     /// permission it does not name</b>: with <c>clipboard-read</c> alone each of them read
     /// <c>denied</c>, and writing to the clipboard was one, measured at Chrome for Testing
     /// 160.0.8195.19
-    /// ([kb](../../../kb/chromium/fingerprinting.md#what-a-page-of-a-session-may-do-without-being-asked----measured-2026-12-28)).
+    /// ([kb](../../../internals/kb/chromium/fingerprinting.md#what-a-page-of-a-session-may-do-without-being-asked----measured-2026-12-28)).
     /// <i>Corrected 2026-12-28 (previously "<c>clipboard-read</c>, and nothing else. Measured:
     /// the provisioned Chromium already grants <c>clipboard-write</c> to a page without asking,
     /// so naming it would be an opinion with no effect")</i>, by the maintainer's answer to 247,
@@ -726,7 +726,7 @@ internal static class BrowserConfiguration
     /// that of Windows, and it is the Firefox build that answers <c>en-US</c>. What this property gives is
     /// the region's locale, alone, which a plainly started Chromium on the same
     /// machine sends only where the two happen to agree
-    /// ([kb](../../../kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
+    /// ([kb](../../../internals/kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
     /// </para>
     /// <para>
     /// ⚠️ <i>Corrected 2026-12-28 (previously read once for each process)</i>: read at every
@@ -764,7 +764,7 @@ internal static class BrowserConfiguration
     /// region, so for 193 of the pairs of a Windows zone and a region it gives
     /// another name than the browser would")</i>: it is made with the region, and
     /// falls back to the world's name where the region has none
-    /// ([kb](../../../kb/chromium/fingerprinting.md#the-time-zone-and-why-it-can-differ)).
+    /// ([kb](../../../internals/kb/chromium/fingerprinting.md#the-time-zone-and-why-it-can-differ)).
     /// </para>
     /// <para>
     /// <b>The region is <see cref="RegionInfo.CurrentRegion"/>, the country set in
@@ -873,7 +873,7 @@ internal static class BrowserConfiguration
     /// And <c>profile.password_manager_enabled</c> is a DEAD KEY at Chromium 154
     /// -- seeded <c>false</c> into the profile it survives the launch unread and
     /// the prompt still appears
-    /// ([kb](../../../kb/playwright/configuration.md#the-password-save-prompt-and-what-actually-suppresses-it----measured-2026-09-23)).
+    /// ([kb](../../../internals/kb/playwright/configuration.md#the-password-save-prompt-and-what-actually-suppresses-it----measured-2026-09-23)).
     /// </para>
     /// <para>
     /// ⚠️ <b>Four since 2026-10-03 (previously the pair above).</b>
@@ -1060,7 +1060,7 @@ internal static class BrowserConfiguration
     /// computed internally as <c>&lt;outputDir&gt;/traces</c> and is not
     /// configurable -- so BrowserAI's own <c>tracing</c> modifier has no upstream
     /// trace key to reach
-    /// ([kb](../../../kb/playwright/configuration.md#defaults-that-are-not-what-they-look-like)).
+    /// ([kb](../../../internals/kb/playwright/configuration.md#defaults-that-are-not-what-they-look-like)).
     /// <c>saveSession</c> is the surviving
     /// feature with the same purpose: it records what the session did into the
     /// output directory.
@@ -1198,7 +1198,7 @@ internal static class BrowserConfiguration
     /// <b>A hidden Firefox always gets one</b>: without it, it answers 1366x768 under a page of
     /// 1920x1080, whatever the monitor is, so where no larger monitor is to be had it gets the
     /// page's own size, which is what Chromium answers there. All measured 2026-12-28
-    /// ([kb](../../../kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
+    /// ([kb](../../../internals/kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
     /// </para>
     /// </remarks>
     /// <param name="browser">The family, as upstream names it.</param>
@@ -1301,7 +1301,7 @@ internal static class BrowserConfiguration
                 // reads only as it starts takes effect from the profile's second
                 // launch, on the value the first left in `prefs.js`. This one
                 // is the run-time kind: the browser registers for a moment and
-                // then unregisters (kb/chromium/resurrection.md).
+                // then unregisters (internals/kb/chromium/resurrection.md).
                 writer.WriteStartObject("firefoxUserPrefs");
                 writer.WriteBoolean(FirefoxProfile.RestartRegistrationPreference, false);
 

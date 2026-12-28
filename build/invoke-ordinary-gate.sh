@@ -5,7 +5,7 @@
 # The Git Bash half of the ORDINARY gate: one full run, forcing a LOWER-case
 # drive letter and declaring it.
 #
-# TESTING.md owns the invocation; this is that invocation, kept in the tree
+# internals/TESTING.md owns the invocation; this is that invocation, kept in the tree
 # instead of retyped from it. The two halves of a gate are TWO INSTRUMENTS and
 # not redundancy: this one hands the test host `c:/...` and declares `lower`,
 # the PowerShell half hands it `C:\...` and declares `upper`, and

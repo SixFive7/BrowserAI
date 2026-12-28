@@ -14,7 +14,7 @@ namespace BrowserAI;
 /// start tracking all magical numbers used in this project in an index of sorts so
 /// that we can at a later date re-check the data by using the provenance of these
 /// records to re-determine if the number is still accurate?"</i> Every number here has a
-/// row in <see href="../../kb/numbers.md">the numbers index</see> that says what it
+/// row in <see href="../../internals/kb/numbers.md">the numbers index</see> that says what it
 /// governs, where it came from and how to check it again, and <c>NumbersIndexTests</c>
 /// holds the two against each other in both directions. A literal duration anywhere
 /// else in the product is a red build.
@@ -39,12 +39,12 @@ internal static class ProcessBounds
     // 500 ms, the value of ServerPipeProtocol.CallBound, how long a client gave one
     // call on a server's own pipe. The pipe per server and its client went with S a
     // on 2026-10-08, nothing read the bound after that, and it went with
-    // ServerPipeProtocol. Its row left kb/numbers.md the same day.
+    // ServerPipeProtocol. Its row left internals/kb/numbers.md the same day.
 
     // ⚠️ DELETED 2026-10-11, by the maintainer's decision 34 d: BackgroundFirstFrameBound,
     // 10 s, the value of BackgroundServer.FirstFrameBound, how long a connection to the
     // background could take to send its first message. That bound is
-    // RelayConstants.HoldBound since that day, and its row left kb/numbers.md the same
+    // RelayConstants.HoldBound since that day, and its row left internals/kb/numbers.md the same
     // day. Corrected 2026-12-28 by addition: it is RelayConstants.HangBound now, still
     // 150 s, because a relay holds a call for 45 s since then.
 

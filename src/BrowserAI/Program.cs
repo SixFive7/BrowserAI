@@ -81,12 +81,12 @@ internal static partial class Program
     /// <remarks>
     /// <para>
     /// <b>Corrected 2026-08-16 (previously "the argument the logon task's action
-    /// passes").</b> [The logon task is dropped](../../kb/windows/detection.md#the-logon-sweep-task) --
+    /// passes").</b> [The logon task is dropped](../../internals/kb/windows/detection.md#the-logon-sweep-task) --
     /// it cannot be registered from BrowserAI's own non-elevated token, measured
     /// twice, for a minimal task definition as much as for ours -- so this
     /// argument has exactly one caller left and it is a
     /// <i>measurement</i> and not a product path:
-    /// [re-verification row 78](../../kb/re-verification.md) says to
+    /// [re-verification row 78](../../internals/kb/re-verification.md) says to
     /// re-establish the sweep-pass census with
     /// <c>BrowserAI.Server.exe --sweep</c> under a scratch
     /// <c>BROWSERAI_ROOT</c> and read the process log. ⚠️ <i>Corrected
@@ -99,7 +99,7 @@ internal static partial class Program
     /// sweep (<see cref="ServesStdio"/>); since step 5 the scratch root is
     /// <c>--data-root</c>, because no running BrowserAI reads the variable. That row is the
     /// only route to the <b>published AOT</b> column of
-    /// [the table](../../kb/windows/detection.md#the-sweep-measured-through-the-products-own-code-paths) --
+    /// [the table](../../internals/kb/windows/detection.md#the-sweep-measured-through-the-products-own-code-paths) --
     /// the test probe is a framework-dependent Debug build and measures the
     /// other column -- so deleting this would strand a `[MACHINE]` figure with no
     /// way back to it.

@@ -33,7 +33,7 @@ namespace BrowserAI.Sessions;
 /// <c>@playwright/mcp</c> 0.0.83, five session configurations, Chromium and Firefox,
 /// headless and headed, a transcript and a network capture, each answered the
 /// 45,612 bytes this produces, byte for byte
-/// ([kb](../../../kb/playwright/tools-and-artifacts.md#the-list-compiled-into-the-binary-is-the-childs-own-bytes----measured-2026-10-08)).
+/// ([kb](../../../internals/kb/playwright/tools-and-artifacts.md#the-list-compiled-into-the-binary-is-the-childs-own-bytes----measured-2026-10-08)).
 /// </para>
 /// <para>
 /// <b>So the check is byte for byte</b>: each session's child is asked

@@ -88,7 +88,7 @@ internal static partial class MachineLoad
     /// <para>
     /// <b>This is the same figure as <c>Get-Counter '\Memory\Committed
     /// Bytes'</c></b>, which is what [the hazard row that asks for
-    /// it](../../../HAZARDS.md#hazard-index) names: <c>CommitTotal</c> and
+    /// it](../../../internals/HAZARDS.md#hazard-index) names: <c>CommitTotal</c> and
     /// <c>CommitLimit</c> are counts of pages, so both are multiplied by the
     /// system page size here and not by an assumed 4,096.
     /// </para>

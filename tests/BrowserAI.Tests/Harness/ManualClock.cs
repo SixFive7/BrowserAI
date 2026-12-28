@@ -11,7 +11,7 @@ namespace BrowserAI.Tests.Harness;
 /// <b>This exists because the product's timers make claims about <i>when</i>, and
 /// a test that establishes one by letting real time pass is measuring the
 /// machine.</b> ⚠️ <i>Corrected 2026-10-14 (previously "the one timer in the product
-/// makes claims"), with the row of <c>ARCHITECTURE.md</c> that said the same</i>: the
+/// makes claims"), with the row of <c>internals/ARCHITECTURE.md</c> that said the same</i>: the
 /// update core and its toasts, the relay, the page, the provisioner and a kept window's
 /// look arm timers on the clock they are handed as well as the idle countdown.
 /// Measured 2026-08-17 with every test in this suite

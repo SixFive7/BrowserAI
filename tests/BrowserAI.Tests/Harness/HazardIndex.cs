@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>One row of the hazard index in <c>HAZARDS.md</c>.</summary>
+/// <summary>One row of the hazard index in <c>internals/HAZARDS.md</c>.</summary>
 /// <param name="Line">The line it is written on, so an offender can be opened.</param>
 /// <param name="Area">The <c>Area</c> cell, which is also the category a tally counts by.</param>
 /// <param name="Hazard">The <c>Hazard</c> cell.</param>
@@ -84,7 +84,7 @@ internal static partial class HazardIndex
 
     /// <summary>Where the index lives.</summary>
     public static string Path { get; } =
-        System.IO.Path.Combine(RepositoryLayout.Root.FullName, "HAZARDS.md");
+        System.IO.Path.Combine(RepositoryLayout.Root.FullName, "internals", "HAZARDS.md");
 
     /// <summary>Every row of the hazard table, in file order.</summary>
     /// <returns>The rows.</returns>
@@ -137,7 +137,7 @@ internal static partial class HazardIndex
     /// </para>
     /// <para>
     /// <b>It begins at the header and not at the first pipe in the file</b>,
-    /// because <c>HAZARDS.md</c> opens with a three-column table describing the
+    /// because <c>internals/HAZARDS.md</c> opens with a three-column table describing the
     /// index's own columns. Those lines split into five fields perfectly
     /// legitimately, and a guard that read them would have to be taught an
     /// exception -- at which point the exception, not the rule, is what a future

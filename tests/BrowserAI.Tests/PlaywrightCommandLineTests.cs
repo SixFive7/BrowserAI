@@ -19,7 +19,7 @@ internal sealed partial class PlaywrightCommandLineTests
     /// <para>
     /// <b>It deletes every browser in the folder it is pointed at, whatever the environment
     /// says</b>, measured 2026-09-23
-    /// ([kb](../../kb/playwright/configuration.md)): the variable that switches Playwright's own
+    /// ([kb](../../internals/kb/playwright/configuration.md)): the variable that switches Playwright's own
     /// collection off is read where it installs and not where it removes. The browsers folder is
     /// shared by every BrowserAI of the user, so one such call would take the installed
     /// BrowserAI's browsers as well.

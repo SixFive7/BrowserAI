@@ -52,7 +52,7 @@ namespace BrowserAI.Sessions;
 /// unchanged <see cref="MachineMutex.Create"/> →
 /// <c>HoldAsync(PerDirectoryGate)</c> → <c>TakeOrReportAsync</c> path (<c>Acquire</c> and
 /// <c>TakeOrReport</c> until 2026-10-11, when the gate's wait became asynchronous).
-/// [The adversarial review](../../../docs/reviews/2026-08-18-adversarial-locking.md),
+/// [The adversarial review](../../../internals/reviews/2026-08-18-adversarial-locking.md),
 /// D, is why the constraint is absolute: with the gate skipped on the free path
 /// the rename retry loop becomes the serialiser, and a retry loop is not a lock
 /// -- it hands the name to whoever happens to be retrying when the incumbent
@@ -73,7 +73,7 @@ namespace BrowserAI.Sessions;
 /// concurrently. Every writing path and <b>both</b> disposal paths take
 /// <see cref="_inProcess"/> to read the mark and hand their statements to the store's
 /// thread, which is
-/// [adversarial review B4](../../../docs/reviews/2026-08-18-adversarial-locking.md)
+/// [adversarial review B4](../../../internals/reviews/2026-08-18-adversarial-locking.md)
 /// and not defensive programming. The store's thread runs what it is handed in that
 /// order, one item at a time, which is what keeps the
 /// <c>INSERT</c>-then-<c>last_insert_rowid</c> pair on one SQLite connection together.
@@ -98,7 +98,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <remarks>
     /// <para>
     /// <b>Added 2026-08-24 for
-    /// [adversarial review B4](../../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// [adversarial review B4](../../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// which is the one finding in that review whose failure does not heal.</b>
     /// <c>SessionManager</c> serialises nothing -- its <c>_live</c> is a
     /// <c>ConcurrentDictionary</c> and is the only synchronisation there is --
@@ -443,7 +443,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// record this replaces paid a whole-file <c>WriteThrough</c> plus a rename
     /// per call -- 3.94 ms at 1 KB rising to 13.62 ms at 400 KB, with the record
     /// absent-and-unheld for the whole window
-    /// ([HAZARDS](../../../HAZARDS.md#hazard-index)).
+    /// ([HAZARDS](../../../internals/HAZARDS.md#hazard-index)).
     /// </para>
     /// </remarks>
     /// <param name="tool">The tool name, verbatim, whatever the caller said.</param>
@@ -740,7 +740,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// defending that release said <i>"the lock has done its job the moment
     /// ownership is proven"</i>, which is the defect stated as a
     /// justification. Found by
-    /// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-locking.md),
+    /// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-locking.md),
     /// A1.
     /// </para>
     /// <para>
@@ -1034,7 +1034,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// the recommendation for his question 198. <b>The kernel does not say whose handle refused
     /// the open</b>: the session holding the directory refuses it for as long as it lives, and so
     /// does any other program with the file open for write or delete, or open without sharing
-    /// read and write. Measured 2026-11-18 (kb/windows/detection.md): a reader in the sweep's own
+    /// read and write. Measured 2026-11-18 (internals/kb/windows/detection.md): a reader in the sweep's own
     /// process sharing only read, and a second process sharing nothing, each turned a pass into
     /// this refusal after the session had let the directory go. So the sentence names both and
     /// claims neither. <i>Corrected 2026-11-18 (previously "'&lt;directory&gt;' is held by a live
@@ -1208,7 +1208,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// other is gone at once: a destroy beside the reader, whose delete has a file of the
     /// record open for the instant it takes. SQLite asks for a <c>-shm</c> once and gives up,
     /// and a look was then told that BrowserAI could not read a record it could have read a
-    /// moment later (measured 2026-12-28, <c>kb/windows/processes.md</c>). So the open is asked
+    /// moment later (measured 2026-12-28, <c>internals/kb/windows/processes.md</c>). So the open is asked
     /// for again for a moment, and the refusal P1 wants comes that much later.
     /// <c>SQLITE_READONLY</c> is what the same moment gave a look writing its row, whose files
     /// SQLite had then opened for reading only; no read was seen to get it, and SQLite's source
@@ -1237,7 +1237,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// iterations, 3 runs: <b>0.035 ms</b> free and <b>0.049 ms</b> held -- the
     /// held arm costs more because it is a managed exception and not a
     /// return
-    /// ([kb](../../../kb/windows/detection.md#the-pre-gate-probe-as-a-liveness-report----measured-2026-08-20)).
+    /// ([kb](../../../internals/kb/windows/detection.md#the-pre-gate-probe-as-a-liveness-report----measured-2026-08-20)).
     /// <b>It must never consult the store.</b> A database open is orders of
     /// magnitude dearer, it can create files in a directory nobody asked it to
     /// touch, and the newest holder row cannot answer this question anyway.
@@ -1305,7 +1305,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// machine, 16 contenders produced a slowest refusal of 367 ms, 100 -- the
     /// charter's design point -- produced 3,349 ms, and 200 reached the
     /// then-five-second gate and came back <c>Busy</c> by queueing alone
-    /// ([kb](../../../kb/windows/detection.md#named-mutexes-and-lock-files)).
+    /// ([kb](../../../internals/kb/windows/detection.md#named-mutexes-and-lock-files)).
     /// <b>The gate was being taken to answer a question the kernel had already
     /// answered.</b>
     /// </para>

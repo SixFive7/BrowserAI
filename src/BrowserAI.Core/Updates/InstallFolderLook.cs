@@ -40,7 +40,7 @@ internal interface IInstallFolderLook
 /// <para>
 /// <b>Every entry is first asked for alone, and Windows is asked who has it only where that is
 /// refused</b>, because the exact question takes about 0.25 s for each path
-/// ([kb](../../../kb/windows/processes.md#what-keeps-a-folder-from-being-renamed-and-who-holds-it----measured-2026-12-28)).
+/// ([kb](../../../internals/kb/windows/processes.md#what-keeps-a-folder-from-being-renamed-and-who-holds-it----measured-2026-12-28)).
 /// A program's own file is the exception and is asked about straight away: a file that is asked
 /// for alone cannot be started in that instant, and a chat may be starting BrowserAI.
 /// </para>

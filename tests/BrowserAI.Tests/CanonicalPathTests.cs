@@ -62,7 +62,7 @@ internal sealed class CanonicalPathTests
     /// and the difference is twenty-two seconds.</b> Measured 2026-08-19: a
     /// dead hostname fails at DNS and costs <b>22,210 ms</b> through a mapped
     /// letter, while this address failed in <b>12.8 ms</b>
-    /// ([kb](../../kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
+    /// ([kb](../../internals/kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
     /// One arm below deliberately DOES open a path through the mapping, to prove
     /// that the opening call cannot answer there -- so the cheap one is the only
     /// one this suite can afford.
@@ -274,7 +274,7 @@ internal sealed class CanonicalPathTests
         // the sequence answers the network question BEFORE the one call in it
         // that opens a directory -- and elapsed time is the only witness to an
         // ordering, which makes it a promptness assertion a starved machine can
-        // fail while the product is correct. TESTING.md's rule is that a
+        // fail while the product is correct. internals/TESTING.md's rule is that a
         // duration is a hang detector taken from TestDefaults or it is a defect,
         // and no hang detector with headroom a full-suite run cannot reach is
         // also tight enough to catch a single 22-second stall.

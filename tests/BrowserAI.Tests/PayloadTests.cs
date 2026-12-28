@@ -35,7 +35,7 @@ internal sealed partial class PayloadTests
     private static readonly string[] ExpectedDependencies = ["@playwright/mcp"];
 
     /// <summary>
-    /// The sentence in <c>DECISIONS.md</c> that introduces the chain as it ships
+    /// The sentence in <c>internals/DECISIONS.md</c> that introduces the chain as it ships
     /// today, as distinct from the 0.0.79-era one printed above it.
     /// </summary>
     private const string WorkedExampleAnchor = "What the payload ships today, read from";
@@ -116,11 +116,11 @@ internal sealed partial class PayloadTests
                 + "A resolved version that is not the declared one means something in build/payload/package.json "
                 + "is holding it somewhere else -- which between 2026-09-17 and 2026-09-21 was a dated exception "
                 + "with a written exit, and is now a change to the versioning policy rather than a build detail. "
-                + "See DECISIONS.md, 'The two exceptions to the versioning policy'.");
+                + "See internals/DECISIONS.md, 'The two exceptions to the versioning policy'.");
     }
 
     /// <summary>
-    /// <b><c>DECISIONS.md</c> section 2's worked example states the chain the
+    /// <b><c>internals/DECISIONS.md</c> section 2's worked example states the chain the
     /// committed records state.</b>
     /// </summary>
     /// <remarks>
@@ -356,7 +356,7 @@ internal sealed partial class PayloadTests
         // lock at `<PLAYWRIGHT_BROWSERS_PATH>\__dirlock` before it touches any
         // executable and holds it for the whole install, so every install on
         // this machine against this root serialises. Measured 2026-08-19 three
-        // ways -- kb/playwright/provisioning-and-timings.md -- and the
+        // ways -- internals/kb/playwright/provisioning-and-timings.md -- and the
         // measurement is the evidence; this test is what notices if the
         // mechanism is removed.
         //
@@ -513,19 +513,19 @@ internal sealed partial class PayloadTests
             Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", name)));
 
     /// <summary>
-    /// The fenced chain <c>DECISIONS.md</c> section 2 prints as what ships today.
+    /// The fenced chain <c>internals/DECISIONS.md</c> section 2 prints as what ships today.
     /// </summary>
     /// <returns>The contents of the block, without its fences.</returns>
     /// <exception cref="InvalidOperationException">The anchor or the block is gone.</exception>
     private static async Task<string> WorkedExampleAsync()
     {
-        var decisions = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "DECISIONS.md"));
+        var decisions = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "internals", "DECISIONS.md"));
         var anchor = decisions.IndexOf(WorkedExampleAnchor, StringComparison.Ordinal);
 
         if (anchor < 0)
         {
             throw new InvalidOperationException(
-                $"DECISIONS.md carries no '{WorkedExampleAnchor}' sentence, which is this check's anchor: the "
+                $"internals/DECISIONS.md carries no '{WorkedExampleAnchor}' sentence, which is this check's anchor: the "
                 + "worked example in section 2 was reworded or moved, and nothing here can say which chain it "
                 + "prints as today's. Re-anchor this test on the new wording rather than deleting it.");
         }
@@ -537,7 +537,7 @@ internal sealed partial class PayloadTests
         if (close < 0)
         {
             throw new InvalidOperationException(
-                "DECISIONS.md's worked-example anchor is no longer followed by a fenced block, so section 2 "
+                "internals/DECISIONS.md's worked-example anchor is no longer followed by a fenced block, so section 2 "
                 + "prints no chain for this check to read.");
         }
 
@@ -567,7 +567,7 @@ internal sealed partial class PayloadTests
             // one: a pattern that stopped matching reports nothing at all, which
             // is how a scan goes quietly blind.
             disagreements.Add(
-                $"DECISIONS.md section 2's worked example no longer states {what}, so nothing here can tell whether "
+                $"internals/DECISIONS.md section 2's worked example no longer states {what}, so nothing here can tell whether "
                 + $"that link moved with the payload. {source} says '{expected}'.");
 
             return;
@@ -576,7 +576,7 @@ internal sealed partial class PayloadTests
         if (match.Groups["version"].Value != expected)
         {
             disagreements.Add(
-                $"DECISIONS.md section 2's worked example says {what} '{match.Groups["version"].Value}' and "
+                $"internals/DECISIONS.md section 2's worked example says {what} '{match.Groups["version"].Value}' and "
                 + $"{source} says '{expected}'. Correct the example by addition, with a stamp.");
         }
     }

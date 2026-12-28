@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The session-index file layout -- the third of the three decisions
-/// [DECISIONS → Still open](../../DECISIONS.md#still-open) named as settled on paper
+/// [DECISIONS → Still open](../../internals/DECISIONS.md#still-open) named as settled on paper
 /// and unexercised.
 /// </summary>
 /// <remarks>
@@ -175,7 +175,7 @@ internal sealed class SessionIndexTests
     /// instant as <i>never was a session</i>, which is a **removable** state,
     /// and dropped a live session out of the only inventory there is. Measured
     /// 2026-08-18 and recorded in the
-    /// [hazard index](../../HAZARDS.md#hazard-index).
+    /// [hazard index](../../internals/HAZARDS.md#hazard-index).
     /// </para>
     /// <para>
     /// ⚠️ <b>The window narrowed with the cutover and did not close (2026-08-26,

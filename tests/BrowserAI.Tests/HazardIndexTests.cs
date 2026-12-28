@@ -9,7 +9,7 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// Guards the <c>How we proved it</c> column of the hazard index in
-/// <c>HAZARDS.md</c>: a row that names a symbol names one that exists.
+/// <c>internals/HAZARDS.md</c>: a row that names a symbol names one that exists.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +17,7 @@ namespace BrowserAI.Tests;
 /// longest-lived document in the repository -- 137 rows on that day, 76 of them
 /// <c>closed</c>, each closure resting on evidence nobody checked. (Those two
 /// figures are a measurement of 2026-08-17 and are deliberately left at it; the
-/// live tally is checked against the sentence <c>HAZARDS.md</c> publishes about
+/// live tally is checked against the sentence <c>internals/HAZARDS.md</c> publishes about
 /// itself by <c>RecordedCountTests</c> -- <i>corrected 2026-08-19, previously
 /// "the sentence in <c>TODO.md</c>"</i>, which is where it lived while it was a
 /// backlog of unadjudicated rows and not an assertion that there are none.)
@@ -95,7 +95,7 @@ internal sealed partial class HazardIndexTests
         {
             offenders.AddRange(Named(row.Evidence)
                 .Where(Missing)
-                .Select(name => $"HAZARDS.md:{row.Line}: '{name}' does not exist -- {Excerpt(row.Hazard)}"));
+                .Select(name => $"internals/HAZARDS.md:{row.Line}: '{name}' does not exist -- {Excerpt(row.Hazard)}"));
         }
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
@@ -112,7 +112,7 @@ internal sealed partial class HazardIndexTests
         var offenders = (await HazardIndex.RowsAsync())
             .Where(row => row.State is HazardIndex.Closed)
             .Where(row => row.Evidence.Length == 0 || row.Evidence is "--" or "-")
-            .Select(row => $"HAZARDS.md:{row.Line}: closed with no evidence -- {Excerpt(row.Hazard)}");
+            .Select(row => $"internals/HAZARDS.md:{row.Line}: closed with no evidence -- {Excerpt(row.Hazard)}");
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
     }
@@ -136,7 +136,7 @@ internal sealed partial class HazardIndexTests
         // changes the state.
         var offenders = (await HazardIndex.RowsAsync())
             .Where(row => row.State is null)
-            .Select(row => $"HAZARDS.md:{row.Line}: status '{row.Status}' declares neither '{HazardIndex.Open}' nor '{HazardIndex.Closed}' as its leading word, so it is in neither tally and no count will ever include it again");
+            .Select(row => $"internals/HAZARDS.md:{row.Line}: status '{row.Status}' declares neither '{HazardIndex.Open}' nor '{HazardIndex.Closed}' as its leading word, so it is in neither tally and no count will ever include it again");
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
     }
@@ -195,7 +195,7 @@ internal sealed partial class HazardIndexTests
         var offenders = table
             .Select(line => (line.Line, Cells: HazardIndex.SplitRow(line.Text)))
             .Where(line => line.Cells.Length != HazardIndex.Fields)
-            .Select(line => $"HAZARDS.md:{line.Line}: splits into {line.Cells.Length} fields, not {HazardIndex.Fields}, so HazardIndex.Rows() drops it in silence and the row is in NEITHER tally -- first cell: {Excerpt(line.Cells.ElementAtOrDefault(1)?.Trim() ?? string.Empty)} -- a literal '|' written into a cell is the usual cause: escape it as '\\|', which this parser and Markdown both read as one pipe, or quote the value differently, or reword the cell so it does not need one");
+            .Select(line => $"internals/HAZARDS.md:{line.Line}: splits into {line.Cells.Length} fields, not {HazardIndex.Fields}, so HazardIndex.Rows() drops it in silence and the row is in NEITHER tally -- first cell: {Excerpt(line.Cells.ElementAtOrDefault(1)?.Trim() ?? string.Empty)} -- a literal '|' written into a cell is the usual cause: escape it as '\\|', which this parser and Markdown both read as one pipe, or quote the value differently, or reword the cell so it does not need one");
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
 

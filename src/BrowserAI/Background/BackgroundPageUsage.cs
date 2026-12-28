@@ -31,7 +31,7 @@ namespace BrowserAI.Background;
 /// <b>Every reading runs on a thread of its own</b>, <c>BrowserAI usage</c>: none of the
 /// calls has an asynchronous form, and the page awaits the reading, so no pool worker waits
 /// in one (54). What a reading costs is in
-/// <see href="../../../kb/windows/processes.md">the kb</see>.
+/// <see href="../../../internals/kb/windows/processes.md">the kb</see>.
 /// </para>
 /// </remarks>
 internal sealed class BackgroundPageUsage : IPageUsage, IDisposable

@@ -338,7 +338,7 @@ internal sealed partial class RelayEngine
     /// the pair in this order for the graceful end it takes the answer alone for, and in the
     /// other one it records an error, because the cancellation has ended the subscription the
     /// answer is for
-    /// ([kb](../../../kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
+    /// ([kb](../../../internals/kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
     /// </remarks>
     /// <returns>A task that completes once each is answered.</returns>
     private async Task CloseTheSubscriptionsAsync()

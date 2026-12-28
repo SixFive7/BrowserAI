@@ -148,7 +148,7 @@ internal static class UpstreamSurface
     /// </summary>
     /// <remarks>
     /// <b>Derived so that no document and no test carries the literal.</b> It is
-    /// stated in <c>DECISIONS.md</c> and asserted in two tests, and a number
+    /// stated in <c>internals/DECISIONS.md</c> and asserted in two tests, and a number
     /// typed into three places is a number that will disagree with itself the
     /// first time upstream adds a tool.
     /// </remarks>

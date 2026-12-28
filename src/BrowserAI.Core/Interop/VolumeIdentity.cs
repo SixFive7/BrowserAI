@@ -16,7 +16,7 @@ namespace BrowserAI.Interop;
 /// <b>The whole type exists because of an ordering constraint.</b> A filesystem
 /// call against an unreachable share costs a measured <b>22,210 ms</b> on this
 /// machine -- through a mapped <i>drive letter</i>, not only through a UNC
-/// spelling ([kb](../../../kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
+/// spelling ([kb](../../../internals/kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
 /// So anything that decides <i>is this a network path</i> must be answerable
 /// before the first filesystem call, and the three questions below are ordered
 /// so that they are:
@@ -58,7 +58,7 @@ namespace BrowserAI.Interop;
 /// </para>
 /// <para>
 /// <b>Recorded, not fixed, and the reason is written down where the
-/// decision is</b> -- [the hazard index](../../../HAZARDS.md#hazard-index). The
+/// decision is</b> -- [the hazard index](../../../internals/HAZARDS.md#hazard-index). The
 /// composition has <b>not</b> been measured end to end: this account can create
 /// neither a directory symlink nor a mount point, having neither
 /// <c>SeCreateSymbolicLinkPrivilege</c> nor Developer Mode, so the mechanism is
@@ -66,7 +66,7 @@ namespace BrowserAI.Interop;
 /// exists and is not taken: one extra open per level with
 /// <c>FILE_FLAG_OPEN_REPARSE_POINT</c>, refusing a reparse point whose target is
 /// a UNC path. What is <i>not</i> available is a watchdog, because
-/// [a clock cannot be honest here](../../../TESTING.md#every-duration-is-a-hang-detector-or-it-is-a-defect).
+/// [a clock cannot be honest here](../../../internals/TESTING.md#every-duration-is-a-hang-detector-or-it-is-a-defect).
 /// </para>
 /// <para>
 /// <b>Why <c>QueryDosDeviceW</c> and not only <c>GetDriveTypeW</c>.</b> They
@@ -88,7 +88,7 @@ namespace BrowserAI.Interop;
 /// <c>GetDriveTypeW("W:\")</c> took <b>21,035 ms</b> and then answered
 /// <c>DRIVE_NO_ROOT_DIR</c>, while the mapped letter itself answered
 /// <c>DRIVE_REMOTE</c> in <b>1 ms</b>
-/// ([kb](../../../kb/windows/detection.md#getdrivetypew-through-a-subst-onto-a-mapped-drive-costs-the-full-21-seconds----measured-2026-08-26)).
+/// ([kb](../../../internals/kb/windows/detection.md#getdrivetypew-through-a-subst-onto-a-mapped-drive-costs-the-full-21-seconds----measured-2026-08-26)).
 /// It resolves the substitution and classifies what is at the end of it, so on
 /// that one shape the call this type is ordered around <i>was</i> the network
 /// call. Unwinding the substitution first means <c>GetDriveTypeW</c> is only
@@ -194,7 +194,7 @@ internal static partial class VolumeIdentity
         // **21,035 ms** and then answers DRIVE_NO_ROOT_DIR -- so the one call
         // this whole type is ordered around paid the exact cost it exists to
         // prevent, and misclassified the letter afterwards
-        // ([kb](../../../kb/windows/detection.md#getdrivetypew-through-a-subst-onto-a-mapped-drive-costs-the-full-21-seconds----measured-2026-08-26)).
+        // ([kb](../../../internals/kb/windows/detection.md#getdrivetypew-through-a-subst-onto-a-mapped-drive-costs-the-full-21-seconds----measured-2026-08-26)).
         //
         // `QueryDosDeviceW` reads the DOS device symbolic link and nothing else,
         // so unwinding the substitution first means `GetDriveTypeW` is only ever

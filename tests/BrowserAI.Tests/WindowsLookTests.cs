@@ -26,7 +26,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>What a session with a window answers is measured and not run here</b>, because it would put
 /// a page on the person's screen
-/// ([kb](../../kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
+/// ([kb](../../internals/kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
 /// What it is started with is held by <see cref="APageIsToldThePersonsMonitorWhereThatIsLargerThanThePage"/>.
 /// </para>
 /// </remarks>

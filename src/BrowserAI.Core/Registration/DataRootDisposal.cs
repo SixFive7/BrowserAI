@@ -66,7 +66,7 @@ internal sealed record DataRootDisposalReport(
 /// </para>
 /// <para>
 /// ⚠️ <b>It runs inside a fast-exit callback with a 60-second budget</b>
-/// ([kb](../../../kb/packaging/velopack.md#nativeaot-hooks-and-vpk-output)), and
+/// ([kb](../../../internals/kb/packaging/velopack.md#nativeaot-hooks-and-vpk-output)), and
 /// it is the one hook that may be interactive -- the rest of that rule stands.
 /// The ordering in <see cref="HookRegistration"/> is what makes that safe: the
 /// client is unregistered and the record written <i>before</i> anything is

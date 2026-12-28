@@ -36,7 +36,7 @@ namespace BrowserAI.Runtime;
 /// true)</c> inherits that behaviour because that is how it walks. The caller
 /// then sees an exception and no partial progress, which converts one locked
 /// file into a whole tree nobody ever cleans up").</b> Measured twice on .NET
-/// 10.0.11 ([kb](../../../kb/windows/processes.md#files-durable-writes-and-deletes)): the
+/// 10.0.11 ([kb](../../../internals/kb/windows/processes.md#files-durable-writes-and-deletes)): the
 /// recursive delete <b>does</b> make partial progress. Against a tree with one
 /// file held <c>FileShare.None</c>, and again against one holding a subdirectory
 /// the caller may not read, it removed everything else and threw <b>one</b>
@@ -76,7 +76,7 @@ namespace BrowserAI.Runtime;
 /// so a reader comparing the two would have concluded this routine was a
 /// superset. It is now, and the ban message says which two things it is a
 /// superset of. Found by
-/// [the adversarial review](../../../docs/reviews/2026-08-18-adversarial-processes.md),
+/// [the adversarial review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
 /// finding 2; <c>TreeDeleteTests</c> settles it with a real junction on every
 /// run.
 /// </para>

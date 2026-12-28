@@ -50,7 +50,7 @@ internal readonly record struct CommitChargeReading(ulong? Committed, ulong? Lim
 /// <para>
 /// ⚠️ <b>This row exists because a closed hazard row asks for it by name, and no
 /// run recorded it.</b> The 2026-08-24 closure of the six-run-gate row in
-/// [HAZARDS.md](../../../HAZARDS.md#hazard-index) attributed three timed-out
+/// [HAZARDS.md](../../../internals/HAZARDS.md#hazard-index) attributed three timed-out
 /// hang detectors to a kernel-level memory leak outside this repository --
 /// <b>137.4 GB committed of a 157.7 GB limit</b> at the worst of it -- and it
 /// closed by naming the one reading that would tell that cause from a live one:
@@ -229,7 +229,7 @@ internal static class CommitCharge
                 + "      ⚠️  THIS MACHINE WAS AT OR PAST THE COMMIT LIMIT during this run. A hang\n"
                 + "      detector reached here is evidence about the machine and not about the code:\n"
                 + "      allocations fail outright in this band, and 'The paging file is too small' is\n"
-                + "      what the suite reported the last time it happened. See HAZARDS.md.",
+                + "      what the suite reported the last time it happened. See internals/HAZARDS.md.",
             CommitChargeVerdict.Tight => row + "\n"
                 + "      ⚠️  Commit was tight during this run. A timing failure here is not safely\n"
                 + "      attributable to the code under test; re-run it on a quieter machine before\n"

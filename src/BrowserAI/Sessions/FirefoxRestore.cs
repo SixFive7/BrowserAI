@@ -32,7 +32,7 @@ namespace BrowserAI.Sessions;
 /// neither load nor come back from Firefox's cache held the start for Playwright's whole
 /// 180 s: 14 of 14 such resumes on 2026-10-13, at <c>firefox-1553</c> and
 /// <c>playwright-core</c> 1.64.0-alpha-1790635538000
-/// (<see href="../../../kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13">kb</see>).
+/// (<see href="../../../internals/kb/playwright/provisioning-and-timings.md#a-firefox-session-resumed-onto-a-page-that-can-neither-load-nor-come-back-from-the-cache-waits-out-the-180-s-launch----measured-2026-10-13">kb</see>).
 /// With the blank page back the launch waits for that page alone, which a replay of a stalled
 /// profile started in 1,070 ms.
 /// </para>

@@ -181,7 +181,7 @@ internal sealed class ModelSurfaceTests
     /// the spec requires retention to be stated <i>there</i>, and <c>init</c>'s
     /// description is the channel a model sees at the moment it reaches for the
     /// tool; the
-    /// [DECISIONS](../../DECISIONS.md#shape-and-packaging) demands the same thing independently, because
+    /// [DECISIONS](../../internals/DECISIONS.md#shape-and-packaging) demands the same thing independently, because
     /// <c>init</c> accepts any path -- *"the `init` tool description is a security
     /// surface ... say plainly what pointing at an existing browser profile
     /// does"*. Retention was stated on <c>resume</c> and on <c>list</c>, which is
@@ -1113,7 +1113,7 @@ internal sealed class ModelSurfaceTests
         // the loop above pass by measuring less.
         //
         // ⚠️ Corrected 2026-08-18 (previously the literal `+ 69`). The same
-        // number is published in DECISIONS.md and asserted in
+        // number is published in internals/DECISIONS.md and asserted in
         // RecordedCountTests, and three copies of an upstream count is three
         // things to remember on the day upstream adds a tool. It is now read from
         // the snapshot the build regenerates from the resolved payload, which is

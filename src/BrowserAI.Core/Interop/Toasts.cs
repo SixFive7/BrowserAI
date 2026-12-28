@@ -15,7 +15,7 @@ namespace BrowserAI.Interop;
 /// <b>Hand-written, through <c>[LibraryImport]</c> and <c>[GeneratedComInterface]</c>,
 /// with no C#/WinRT projection</b>: Q273 b, decided 2026-09-24, and measured the same
 /// day to raise a toast from a NativeAOT binary with no warning in any publish log
-/// ([kb](../../../kb/windows/notifications.md#a-nativeaot-binary-raises-a-toast-through-hand-written-winrt-calls-and-nothing-generated)). Every interface below names its id and
+/// ([kb](../../../internals/kb/windows/notifications.md#a-nativeaot-binary-raises-a-toast-through-hand-written-winrt-calls-and-nothing-generated)). Every interface below names its id and
 /// declares its methods in the order Windows' own metadata does, up to the last one
 /// BrowserAI calls; <c>ToastInteropTests</c> reads that metadata from the files
 /// Windows ships in <c>System32\WinMetadata</c> and holds both.

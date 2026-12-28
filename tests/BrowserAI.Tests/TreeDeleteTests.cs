@@ -20,7 +20,7 @@ namespace BrowserAI.Tests;
 /// (<c>browserai_destroy</c> takes the directory from the model) inside a
 /// browser profile, where a junction to another volume is an ordinary thing to
 /// find, that difference emptied the target
-/// ([the adversarial review](../../docs/reviews/2026-08-18-adversarial-processes.md),
+/// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-processes.md),
 /// finding 2).
 /// </para>
 /// <para>
@@ -146,7 +146,7 @@ internal sealed class TreeDeleteTests
     /// as long as it did. It was deterministic and not a race: two consecutive
     /// runs left two identical residues of six objects each, and the only thing
     /// that had ever hidden it is
-    /// <see href="../../TESTING.md">the between-runs clear</see>, which uses
+    /// <see href="../../internals/TESTING.md">the between-runs clear</see>, which uses
     /// <c>Remove-Item -Force</c> and therefore clears the attribute.
     /// </para>
     /// <para>

@@ -44,7 +44,7 @@ internal sealed partial class ChangelogPageTests
         ### Fixed
 
         - 🐛 **A fix.** It also says more on the same line.
-          A detail with `code`, *a quotation*, **bold**, [a page](https://example.invalid/x?a=1&b=2) and [a file](../../kb/README.md).
+          A detail with `code`, *a quotation*, **bold**, [a page](https://example.invalid/x?a=1&b=2) and [a file](../../internals/kb/README.md).
 
           A second paragraph with <script>alert(1)</script> in it.
 

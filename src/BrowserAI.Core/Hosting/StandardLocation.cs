@@ -24,7 +24,7 @@ namespace BrowserAI.Hosting;
 /// <b>Why a hook and not a refusal to install.</b> Velopack's Setup reads
 /// <c>--installto</c> and offers no way to switch it off, and a hook that fails does not
 /// stop or undo an install, measured at 1.2.161
-/// (<c>kb/packaging/velopack.md</c>, the 2026-10-10 entry). What a hook can do is set
+/// (<c>internals/kb/packaging/velopack.md</c>, the 2026-10-10 entry). What a hook can do is set
 /// nothing up.
 /// </para>
 /// <para>

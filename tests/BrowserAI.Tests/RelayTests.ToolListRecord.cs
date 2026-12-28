@@ -22,7 +22,7 @@ namespace BrowserAI.Tests;
 /// <see cref="FakeToolListRecord"/> stand for one client's relays one after another: the
 /// first answers the client's <c>tools/list</c> and ends, and the second is what the client
 /// starts next and calls before it lists, which is what a client that starts a dead server
-/// again does (measured 2026-09-24 and 2026-10-03, in <c>kb/mcp/protocol.md</c>).
+/// again does (measured 2026-09-24 and 2026-10-03, in <c>internals/kb/mcp/protocol.md</c>).
 /// </para>
 /// <para>
 /// <b>The refusal's words do not change</b>, at the same decision: every arm that meets it

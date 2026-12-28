@@ -16,7 +16,7 @@ namespace BrowserAI.Tests;
 /// <i>"157 a"</i> and <i>"159 a"</i>, after the sweep of his 154 c of the arms that went red
 /// one run in thirty-five on an order the machine's load chose. Windows refuses a rename over
 /// a file that any process has open, whatever its share mode
-/// (<see href="../../kb/windows/processes.md">the kb</see>, measured 2026-08-16), and a file
+/// (<see href="../../internals/kb/windows/processes.md">the kb</see>, measured 2026-08-16), and a file
 /// being replaced refuses a new open for the instant of the move, so a reader and a writer of
 /// one of these records can each make the other fail.
 /// </remarks>

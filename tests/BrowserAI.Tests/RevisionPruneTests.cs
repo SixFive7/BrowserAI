@@ -404,7 +404,7 @@ internal sealed class RevisionPruneTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Found by <a href="../../docs/reviews/2026-08-18-adversarial-processes.md">the
+    /// <b>Found by <a href="../../internals/reviews/2026-08-18-adversarial-processes.md">the
     /// adversarial review</a>, finding 4, and fixed 2026-08-24.</b> The review
     /// called this the compounding half: the pass composes candidate paths from a
     /// root spelled with <c>Path.Combine</c>, and <c>QueryFullProcessImageNameW</c>

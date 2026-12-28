@@ -23,7 +23,7 @@ namespace BrowserAI.Runtime;
 /// config file -- originally because the config key parsed, validated and was
 /// discarded, and since 2026-09-14 because an explicit argument is worth more
 /// than a default that has been measured to move
-/// ([kb](../../../kb/playwright/configuration.md#defaults-that-are-not-what-they-look-like)).
+/// ([kb](../../../internals/kb/playwright/configuration.md#defaults-that-are-not-what-they-look-like)).
 /// Provisioning, modes, sessions and artifact routing all live elsewhere.
 /// </remarks>
 internal static class ChildLaunch

@@ -28,11 +28,11 @@ namespace BrowserAI.Tests;
 /// say which branch of the pass had done it. The pass decides with one open of
 /// <c>browserai.lock</c>, and the kernel refuses that open for any other handle that holds
 /// write or delete access, or that does not share read and write, whichever process holds
-/// it (kb/windows/processes.md, measured 2026-08-30).
+/// it (internals/kb/windows/processes.md, measured 2026-08-30).
 /// </para>
 /// <para>
 /// <b>Measured 2026-11-18 by plants of this file's arms, never committed in that form</b>
-/// (kb/windows/detection.md): a reader sharing only read in this process, and a second
+/// (internals/kb/windows/detection.md): a reader sharing only read in this process, and a second
 /// process sharing nothing, each opened on the guard after the session let it go, turned
 /// the second pass into the guard's refusal and the arm's last assertion red with the
 /// message of 19:19:57Z; a reader sharing read, write and delete did not. A probe ended

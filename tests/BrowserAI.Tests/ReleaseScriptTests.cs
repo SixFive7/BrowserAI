@@ -30,7 +30,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>What a scan can and cannot do is stated, not implied.</b> It cannot
 /// prove the pack behaves; the
-/// [install → update → rollback cycle](../../kb/packaging/velopack.md#install--update--rollback-end-to-end)
+/// [install → update → rollback cycle](../../internals/kb/packaging/velopack.md#install--update--rollback-end-to-end)
 /// did
 /// that, by hand, against a real installer this suite must never run -- an
 /// installer renames a non-empty root aside and deletes it, which on a
@@ -1697,9 +1697,9 @@ internal sealed class ReleaseScriptTests
     /// <remarks>
     /// <para>
     /// ⚠️ <b>No manifest could express an override until 2026-08-26, while two
-    /// documents said one did.</b> <c>DECISIONS.md</c> put it in bold -- <i>"A
+    /// documents said one did.</b> <c>internals/DECISIONS.md</c> put it in bold -- <i>"A
     /// release whose manifest does not say it was overridden is a release
-    /// claiming it was not"</i> -- and <c>RELEASING.md</c> item 1 said the same;
+    /// claiming it was not"</i> -- and <c>internals/RELEASING.md</c> item 1 said the same;
     /// the script emitted <c>version</c>, <c>tag</c>, <c>package</c>,
     /// <c>sha256</c> and the resolved versions read out of seven copied files,
     /// and had no field for it. By that sentence's own logic every release
@@ -1731,7 +1731,7 @@ internal sealed class ReleaseScriptTests
 
         await Assert.That(plain).Contains("\"override\": null");
 
-        // And the overridden one, carrying every fact RELEASING.md's evidence
+        // And the overridden one, carrying every fact internals/RELEASING.md's evidence
         // line asks for: what was held, at what version, against what newest,
         // why, and who decided.
         var overridden = Path.Combine(scratch.Path, "overridden");
@@ -1938,7 +1938,7 @@ internal sealed class ReleaseScriptTests
     /// full packages only. The sizes are so small, and internet speeds nowadays
     /// are so fast that we don't want to exert any effort in creating deltas.
     /// Full downloads are always just easier."</i> It is a decision of record in
-    /// [DECISIONS](../../DECISIONS.md#locking-logging-versioning-and-registration),
+    /// [DECISIONS](../../internals/DECISIONS.md#locking-logging-versioning-and-registration),
     /// not a property of how a particular cut happened to be run.
     /// </para>
     /// <para>
@@ -2169,7 +2169,7 @@ internal sealed class ReleaseScriptTests
     /// every build -- a browser, a renderer and a pixel comparison, to answer a
     /// question a person answers by looking. So the line that says <i>this is the
     /// right picture</i> is
-    /// [the pre-cut check in RELEASING.md](../../RELEASING.md#7-build-clean),
+    /// [the pre-cut check in RELEASING.md](../../internals/RELEASING.md#7-build-clean),
     /// and what a run can hold is that the file is a four-entry icon with the
     /// sizes Windows asks for, 16, 32 and 48 as 32-bit DIBs and 256 as a
     /// PNG-compressed entry, and that the master raster beside it really is
@@ -2390,7 +2390,7 @@ internal sealed class ReleaseScriptTests
     /// ⚠️ <b>Until 2026-09-23 nothing in this repository named an upload set.</b>
     /// <c>New-Release.ps1</c> does not upload -- the publish is a hand-run
     /// <c>gh release create</c> at
-    /// [RELEASING item 14](../../RELEASING.md#14-a-human-decides) -- so the assets
+    /// [RELEASING item 14](../../internals/RELEASING.md#14-a-human-decides) -- so the assets
     /// were whatever whoever ran it picked out of <c>Releases/</c>, and
     /// <c>v1.1.0</c> got seven assets because <c>v1.0.0</c> had seven. That is a
     /// judgement wearing the appearance of a procedure, and this arm is what
@@ -2401,7 +2401,7 @@ internal sealed class ReleaseScriptTests
     /// person runs, the full package is what every update
     /// fetches, and <c>releases.&lt;channel&gt;.json</c> is the feed -- the one file
     /// a Velopack client reads
-    /// ([measured 2026-09-23](../../kb/packaging/velopack.md#nothing-anywhere-reads-releases-or-assetschanneljson-from-a-release----measured-2026-09-23)).
+    /// ([measured 2026-09-23](../../internals/kb/packaging/velopack.md#nothing-anywhere-reads-releases-or-assetschanneljson-from-a-release----measured-2026-09-23)).
     /// </para>
     /// <para>
     /// <b>And four names are absent, each by a decision and not by omission</b>
@@ -2500,7 +2500,7 @@ internal sealed class ReleaseScriptTests
     /// Velopack 1.2.158. So the portable archive would have been published by the
     /// one command nobody here runs, contradicting
     /// <see cref="TheUploadSetIsDeclaredOnceAndIsTheInstallerTheFullPackageAndTheFeed"/>
-    /// and [RELEASING](../../RELEASING.md#what-a-release-publishes). Q235 b is the
+    /// and [RELEASING](../../internals/RELEASING.md#what-a-release-publishes). Q235 b is the
     /// maintainer's answer: make the list agree with the declaration.
     /// </para>
     /// <para>
@@ -2714,7 +2714,7 @@ internal sealed class ReleaseScriptTests
     /// <remarks>
     /// <list type="bullet">
     /// <item>the portable archive -- Q233, <i>"2 drop and update the readme to not mention it"</i>;</item>
-    /// <item>the resolved-set manifest -- Q233, <i>"7 move it"</i>; it is committed under <c>docs/evidence/</c> per release instead;</item>
+    /// <item>the resolved-set manifest -- Q233, <i>"7 move it"</i>; it is committed under <c>internals/evidence/</c> per release instead;</item>
     /// <item><c>RELEASES</c> -- a Squirrel-migration shim nothing here has a predecessor for, and nothing reads it from a release;</item>
     /// <item><c>assets.&lt;channel&gt;.json</c> -- the local pack-to-upload hand-off <c>vpk upload</c> reads from this directory, and which nobody fetches from a release page;</item>
     /// <item>a delta package, which no release has carried since the full-packages-only decision and which a feed would have to name before anybody could fetch it.</item>

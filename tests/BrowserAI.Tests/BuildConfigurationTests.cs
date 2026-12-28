@@ -174,12 +174,12 @@ internal sealed partial class BuildConfigurationTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>[TESTING.md](../../TESTING.md#what-the-build-itself-must-fail-on)
+    /// <b>[TESTING.md](../../internals/TESTING.md#what-the-build-itself-must-fail-on)
     /// requires this in those words</b> -- <i>"assert the property is unset, so
     /// it cannot arrive later as somebody's size optimisation"</i> -- and until
     /// 2026-08-16 nothing did: <c>grep -rn "ResourceKeys" tests/</c> returned
     /// nothing, found while assembling the evidence
-    /// [item 7](../../RELEASING.md) asks for. The property was correct
+    /// [item 7](../../internals/RELEASING.md) asks for. The property was correct
     /// and unguarded, which is the state a size optimisation walks into.
     /// </para>
     /// <para>
@@ -230,7 +230,7 @@ internal sealed partial class BuildConfigurationTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>[TESTING.md](../../TESTING.md#what-the-build-itself-must-fail-on)
+    /// <b>[TESTING.md](../../internals/TESTING.md#what-the-build-itself-must-fail-on)
     /// opens with this and nothing asserted it.</b>
     /// <see cref="NoBuildFileSuppressesWarnings"/> forbids <c>NoWarn</c> and
     /// <c>WarningsNotAsErrors</c> -- the two ways to demote a warning -- and never
@@ -294,7 +294,7 @@ internal sealed partial class BuildConfigurationTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>[TESTING.md](../../TESTING.md#what-the-build-itself-must-fail-on) in
+    /// <b>[TESTING.md](../../internals/TESTING.md#what-the-build-itself-must-fail-on) in
     /// those words:</b> <i>"AOT and trim warning suppression is scoped
     /// per-assembly, never repo-wide. A repo-wide suppression is permanent and
     /// invisible: it silences the warning for every assembly added afterwards,
@@ -340,7 +340,7 @@ internal sealed partial class BuildConfigurationTests
     /// <remarks>
     /// <para>
     /// <b>Neither entry is a pin, and the file is outside every other scan.</b>
-    /// [STACK.md](../../STACK.md#the-build-configuration)
+    /// [STACK.md](../../internals/STACK.md#the-build-configuration)
     /// requires *"an SDK floor that rolls forward"* -- a floor forbids being
     /// stale, where a ceiling would forbid being current -- and *"the MTP runner
     /// setting TUnit requires"*, without which <c>dotnet test</c> takes the
@@ -375,7 +375,7 @@ internal sealed partial class BuildConfigurationTests
     /// <remarks>
     /// <para>
     /// <b>Both settings fail silently, in opposite directions.</b>
-    /// [STACK.md](../../STACK.md#the-build-configuration)
+    /// [STACK.md](../../internals/STACK.md#the-build-configuration)
     /// requires <c>longPathAware</c> because session directories are the
     /// caller's choice and unbounded: without it a profile tree crossing
     /// <c>MAX_PATH</c> fails somewhere inside Chromium with an error nobody can

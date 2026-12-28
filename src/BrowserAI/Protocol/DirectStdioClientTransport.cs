@@ -181,7 +181,7 @@ internal sealed class ChildProcessOptions
     /// job's close has ended goes on ending until its outstanding disk requests are done, and
     /// holds its files meanwhile. A hang detector: past it the teardown goes on without what is
     /// left and the log names it. What it stands against is in
-    /// <see href="../../../kb/numbers.md">kb/numbers.md</see>.
+    /// <see href="../../../internals/kb/numbers.md">internals/kb/numbers.md</see>.
     /// </remarks>
     public static TimeSpan DefaultTreeEndTimeout { get; } = SessionTimes.ChildTreeEnd;
 

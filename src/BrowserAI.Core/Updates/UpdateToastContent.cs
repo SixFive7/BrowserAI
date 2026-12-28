@@ -64,7 +64,7 @@ internal readonly record struct CountdownTrack(DateTimeOffset? Ends, TimeSpan Le
 /// <b>The countdown lives in the progress element's four bound fields</b>, the one
 /// form measured on 2026-10-08 to update in place: 60 updates of 60 succeeded,
 /// each changing only the progress line, with no new banner and no sound
-/// ([kb](../../../kb/windows/notifications.md#a-toast-that-counts-down-in-place-stays-until-acted-on-and-is-replaced----read-and-measured-2026-10-08)). The holders are its title, which changes
+/// ([kb](../../../internals/kb/windows/notifications.md#a-toast-that-counts-down-in-place-stays-until-acted-on-and-is-replaced----read-and-measured-2026-10-08)). The holders are its title, which changes
 /// as agents go idle and browsers close. <b>No plain text line is bound</b>,
 /// because that form was not measured: the reconnect line is written when the
 /// toast is raised and does not change after.
@@ -89,7 +89,7 @@ internal readonly record struct CountdownTrack(DateTimeOffset? Ends, TimeSpan Le
 /// is as good as Windows gets. A replacement under one tag managed 58 of 77, and the
 /// quiet raise again after <i>Wait for inactivity</i> 0 of 8, as meant. No event
 /// reports the one miss, so nothing here retries
-/// (<c>kb/windows/notifications.md</c>, <c>docs/evidence/2026-10-08-toast-popup</c>).
+/// (<c>internals/kb/windows/notifications.md</c>, <c>internals/evidence/2026-10-08-toast-popup</c>).
 /// </para>
 /// </remarks>
 internal static class UpdateToastContent
@@ -124,8 +124,8 @@ internal static class UpdateToastContent
     /// <b>Measured 2026-10-08 on the maintainer's screen</b>: in the 362 px banner
     /// the line <i>In use by 3 agents, 2 hidden browsers and 1 visible window</i>
     /// showed its first 54 characters whole and was cut inside the 55th, at about
-    /// 331 px of text (<c>kb/numbers.md</c>, and
-    /// <c>kb/windows/notifications.md</c> for the measurement).
+    /// 331 px of text (<c>internals/kb/numbers.md</c>, and
+    /// <c>internals/kb/windows/notifications.md</c> for the measurement).
     /// </para>
     /// <para>
     /// <b>A count of characters stands in for a width</b>, and it holds only for
@@ -284,7 +284,7 @@ internal static class UpdateToastContent
     /// additional description elements"</i>, read that day in <i>App notification
     /// content</i> on Microsoft Learn, and the failed toast showed all four on the
     /// maintainer's screen on 2026-10-08. The ready toast's second line takes one of them
-    /// (<c>kb/windows/notifications.md</c>), which <c>UpdateToastContentTests</c> measures.
+    /// (<c>internals/kb/windows/notifications.md</c>), which <c>UpdateToastContentTests</c> measures.
     /// </remarks>
     public const int ReconnectLines = 3;
 

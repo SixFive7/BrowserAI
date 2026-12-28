@@ -26,7 +26,7 @@ namespace BrowserAI.Registration;
 /// "Codex on" wrote Codex's entry after the page had switched Codex off, and a register that
 /// finished after the uninstall's removal left its entry behind. Both are arms now
 /// (<c>RegistrationPassLockTests</c>), and
-/// [the kb](../../../kb/packaging/velopack.md) has the run on a real install.
+/// [the kb](../../../internals/kb/packaging/velopack.md) has the run on a real install.
 /// </para>
 /// <para>
 /// <b>The update hook takes it too, since 2026-12-26</b>, although it registers nothing:

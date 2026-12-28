@@ -142,7 +142,7 @@ internal sealed partial class ProcessLogTests
     /// <remarks>
     /// <para>
     /// <b>This is the bullet of the reclaim pass that had no input.</b>
-    /// [Testing](../../TESTING.md#testing-a-hard-requirement-and-the-release-gate) asks that <i>anything
+    /// [Testing](../../internals/TESTING.md#testing-a-hard-requirement-and-the-release-gate) asks that <i>anything
     /// the previous run recorded is terminated by <c>(pid,
     /// creationFileTime)</c> from its own spawn record</i>; nothing wrote a
     /// record until 2026-08-19, so a run killed mid-test left a process the next
@@ -246,7 +246,7 @@ internal sealed partial class ProcessLogTests
     /// <remarks>
     /// <para>
     /// ⚠️ <b>This is the 18-of-18, in one test.</b> Measured 2026-08-29 and
-    /// written up as [QUESTIONS §8a](../../QUESTIONS.md): the reclaim pass runs
+    /// written up as [QUESTIONS §8a](../../internals/QUESTIONS.md): the reclaim pass runs
     /// on first use of a scratch root <i>in each process</i>, and it used to
     /// terminate every recorded pid that was still that process -- so a second
     /// harness process reading a <b>live</b> run's record ended that run's
@@ -364,7 +364,7 @@ internal sealed partial class ProcessLogTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// ⚠️ <b>Direction (d) of [QUESTIONS §8a](../../QUESTIONS.md), taken
+    /// ⚠️ <b>Direction (d) of [QUESTIONS §8a](../../internals/QUESTIONS.md), taken
     /// 2026-08-29.</b> The pass's whole account of itself used to be
     /// <see cref="ScratchRoot.LastPassReport"/>, an in-memory list of which only
     /// a <i>survivor</i> reached the coverage block -- so a reclaim that succeeded
@@ -1206,7 +1206,7 @@ internal sealed partial class ProcessLogTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>[Finding 10](../../docs/reviews/2026-08-18-adversarial-processes.md),
+    /// <b>[Finding 10](../../internals/reviews/2026-08-18-adversarial-processes.md),
     /// closed by removing <c>FILE_SHARE_DELETE</c>.</b> With it granted, anything
     /// on the machine could delete or rename the live log while a hundred
     /// BrowserAIs held it; every subsequent write then <i>succeeded</i> into an
@@ -1244,7 +1244,7 @@ internal sealed partial class ProcessLogTests
         // IOException and not UnauthorizedAccessException, and the pair is
         // worth keeping straight because this repository already records the
         // other half: a RENAME over an open file is refused ERROR_ACCESS_DENIED
-        // and surfaces as UnauthorizedAccessException (kb/re-verification.md row
+        // and surfaces as UnauthorizedAccessException (internals/kb/re-verification.md row
         // 65), while a DELETE against a handle that withheld FILE_SHARE_DELETE
         // is refused ERROR_SHARING_VIOLATION and surfaces as IOException.
         // Measured here 2026-08-24; the type is .NET is mapping, so it floats

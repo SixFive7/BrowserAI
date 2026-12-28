@@ -23,7 +23,7 @@ namespace BrowserAI.Tests;
 /// point of the file.</b> A capability with no test is one the next step
 /// discovers is missing -- at the moment it is needed, in the middle of writing
 /// something else. The capabilities are the ones
-/// [TESTING.md](../../TESTING.md#we-write-our-own-harness) lists
+/// [TESTING.md](../../internals/TESTING.md#we-write-our-own-harness) lists
 /// for <c>FakePlaywrightChild</c>: a canned <c>tools/list</c>, a programmable
 /// result, an injected error, a delay, mid-call death, an unknown content type
 /// and an oversized payload.
@@ -423,7 +423,7 @@ internal sealed class FakeChildHarnessTests
     /// <b>This is the whole of the developer-facing fix, as an assertion.</b>
     /// Measured 2026-08-17 by watching a full 410-test run with
     /// <c>SetWinEventHook</c> and a 40 ms <c>EnumWindows</c> poll
-    /// ([kb](../../kb/windows/detection.md#what-a-suite-run-puts-on-the-screen)):
+    /// ([kb](../../internals/kb/windows/detection.md#what-a-suite-run-puts-on-the-screen)):
     /// the suite showed exactly two windows and took the foreground twice, both
     /// from the single <c>realSessionChildren: true</c> arm, because
     /// <see cref="McpTestHarness"/> opened its default session in

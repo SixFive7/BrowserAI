@@ -17,7 +17,7 @@ namespace BrowserAI.Tests.Harness;
 /// <c>Process.Start</c> and no job: every inheritable handle of the test host went to the
 /// client, and what the client started could outlive the arm. That day a real Claude Code's
 /// git launcher left a suspended git behind, pid 102292, holding the test host's standard
-/// output, which held a gate driver's pipe until the git was ended by hand (HAZARDS.md, the
+/// output, which held a gate driver's pipe until the git was ended by hand (internals/HAZARDS.md, the
 /// frozen-child wedge).
 /// </para>
 /// <para>
@@ -186,7 +186,7 @@ internal sealed class ClientRun : IDisposable
     /// <b>Added 2026-12-21, the build's choice, for his review</b>, when the real Claude
     /// Code arm's message was found to look for these files in the arm's own folder, one
     /// above the folder the client runs in and its run keeps them in, so it said
-    /// <c>&lt;no file&gt;</c> for both whatever the client had said (HAZARDS.md, the row
+    /// <c>&lt;no file&gt;</c> for both whatever the client had said (internals/HAZARDS.md, the row
     /// on that arm). The run names the files it wrote, so no caller composes them.
     /// </para>
     /// <para>

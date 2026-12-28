@@ -72,7 +72,7 @@ internal sealed record ForegroundLockReading(TimeSpan? Timeout, int Error);
 /// The single trial that discriminated did so through the lock's own exception:
 /// the foreground window belonged to VS Code, an <b>ancestor of the launching
 /// process</b>, so the child inherited the right to take the foreground. See
-/// [kb](../../../kb/windows/detection.md#this-machines-foreground-lock-is-effectively-infinite-so-it-cannot-see-a-focus-steal----measured-2026-08-24).
+/// [kb](../../../internals/kb/windows/detection.md#this-machines-foreground-lock-is-effectively-infinite-so-it-cannot-see-a-focus-steal----measured-2026-08-24).
 /// </para>
 /// <para>
 /// ⚠️ <b>It reports, and it never repairs.</b> The timeout is a machine-wide
@@ -209,7 +209,7 @@ internal static partial class ForegroundLock
                 + "      window belongs to an ancestor of the launching process, so a change that stole\n"
                 + "      focus on a default install would read as clean on this machine. It is a blind\n"
                 + "      spot in the checking rather than a defect to repair, and nothing here may\n"
-                + "      change the setting: see HAZARDS.md and kb/windows/detection.md.";
+                + "      change the setting: see internals/HAZARDS.md and internals/kb/windows/detection.md.";
     }
 
     /// <summary>The seven-character state the block prints.</summary>

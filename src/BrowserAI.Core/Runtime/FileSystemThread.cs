@@ -80,7 +80,7 @@ internal static class FileSystemThread
     /// <b>Added 2026-10-13 with the maintainer's 157 a</b>, in his words verbatim:
     /// <i>"157 a"</i>. Windows refuses a rename over a file that any process has open,
     /// whatever its share mode, with <c>ERROR_ACCESS_DENIED</c>
-    /// (<see href="../../../kb/windows/processes.md">the kb</see>, measured 2026-08-16), so
+    /// (<see href="../../../internals/kb/windows/processes.md">the kb</see>, measured 2026-08-16), so
     /// a reader that opened a record at the instant it was replaced made the write fail, and
     /// five writers gave up on that first refusal: the after-update notice's record, the
     /// page listener's memory, the record of the last update check, a session's

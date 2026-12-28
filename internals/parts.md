@@ -70,15 +70,15 @@ flowchart LR
 | BrowserAI's page | `src/BrowserAI.App/Page/`, one file for each page's content |
 | Updates and their notifications | `src/BrowserAI.Core/Updates/` |
 | The set-up in the AI apps | `src/BrowserAI.Core/Registration/` |
-| A time or another number | [`kb/numbers.md`](../kb/numbers.md) names the member that holds it |
+| A time or another number | [`internals/kb/numbers.md`](kb/numbers.md) names the member that holds it |
 
-[`ARCHITECTURE.md`](../ARCHITECTURE.md) goes through all of it, area by area.
+[`ARCHITECTURE.md`](ARCHITECTURE.md) goes through all of it, area by area.
 
 ## Four ideas that explain most of the code
 
 - **It is a proxy.** Every tool of Playwright that is passed on keeps its name, its description and its arguments. BrowserAI adds `session`, `why` and now and then a note, and takes the two off again before it passes a call on. The build compiles Playwright's own list in, and each session's server is held to it. [The scope](scope.md) says where the line runs.
-- **A session is its folder.** There is no central store that a session depends on. The open handle on `browserai.lock` is who owns it, and Windows lets go of it however its owner dies. [Sessions](../ARCHITECTURE.md#sessions)
-- **A failure is told.** Playwright's server can report success over MCP and carry the error inside the answer. BrowserAI reads that and never hides it. [The founding reasons](../DECISIONS.md)
+- **A session is its folder.** There is no central store that a session depends on. The open handle on `browserai.lock` is who owns it, and Windows lets go of it however its owner dies. [Sessions](ARCHITECTURE.md#sessions)
+- **A failure is told.** Playwright's server can report success over MCP and carry the error inside the answer. BrowserAI reads that and never hides it. [The founding reasons](DECISIONS.md)
 - **No worker thread waits.** Every wait is asynchronous, and the build refuses the calls that are not. What Windows offers only as a call that waits runs on a thread of its own. [`AGENTS.md`](../AGENTS.md) has the rule.
 
 ---

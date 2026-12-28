@@ -56,7 +56,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// <b>The window is widened on purpose and not waited for.</b> The defect
 /// this was written against
-/// ([the 2026-08-18 adversarial review](../../docs/reviews/2026-08-18-adversarial-locking.md))
+/// ([the 2026-08-18 adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md))
 /// released ownership, then walked the whole tree for a size, then deleted -- so
 /// the unowned interval was a full recursive walk of a Chromium profile wide.
 /// The planted files reproduce that width without a browser: they sort before
@@ -225,7 +225,7 @@ internal sealed class SessionDestroyTests
     /// eleven locked files has done what it was asked, and failing the call
     /// would throw away the report of the nine thousand and tell the model to
     /// retry something that mostly worked.</i> The maintainer took the other
-    /// side (<c>QUESTIONS.md</c> §11): a call that did not entirely do the thing
+    /// side (<c>internals/QUESTIONS.md</c> §11): a call that did not entirely do the thing
     /// it is named for must not be indistinguishable, to a model scanning result
     /// shapes, from one that did. <b>The retry the old defence predicted is
     /// answered by the text and not by the flag</b> -- the arm now says the

@@ -19,7 +19,7 @@ namespace BrowserAI.Updates;
 /// <remarks>
 /// <para>
 /// <b>Two values under the user's own classes, and nothing on the shortcut</b>, the
-/// configuration measured on 2026-09-24 ([kb](../../../kb/windows/notifications.md#a-click-carries-the-dropdowns-value-only-to-a-com-activator)):
+/// configuration measured on 2026-09-24 ([kb](../../../internals/kb/windows/notifications.md#a-click-carries-the-dropdowns-value-only-to-a-com-activator)):
 /// <c>AppUserModelId\&lt;id&gt;\CustomActivator</c> names the class, and
 /// <c>CLSID\{class}\LocalServer32</c> names the program COM starts, to which it
 /// appends <c>-Embedding</c>. That works beside Velopack's shortcut, which carries
@@ -188,7 +188,7 @@ internal static class ToastActivatorRegistration
 /// <b>A click is served by a process of its own</b>, the one COM starts, whether or
 /// not the background is running: it registers the class, takes the one
 /// activation COM hands it, and acts on it. A window that process opens comes to
-/// the front, measured 2026-09-24 ([kb](../../../kb/windows/notifications.md#a-click-carries-the-dropdowns-value-only-to-a-com-activator)), which is
+/// the front, measured 2026-09-24 ([kb](../../../internals/kb/windows/notifications.md#a-click-carries-the-dropdowns-value-only-to-a-com-activator)), which is
 /// what a person who clicked <i>Install now</i> asked for.
 /// </para>
 /// <para>

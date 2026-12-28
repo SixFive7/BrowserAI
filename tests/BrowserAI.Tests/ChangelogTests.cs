@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// [Release checklist item 10](../../RELEASING.md) refuses a release whose
+/// [Release checklist item 10](../../internals/RELEASING.md) refuses a release whose
 /// unreleased section is empty, and until build-order step 18 there was no file
 /// for it to be empty <i>of</i>. The refusal lives in
 /// <c>build/Get-ReleaseNotes.ps1</c> and not in the product, because it is
@@ -536,7 +536,7 @@ internal sealed partial class ChangelogTests
     /// clauses, a curly quote, a single-character ellipsis and a non-breaking
     /// space are what a generator emits and a person typing into a text box does
     /// not, so they are mechanisable. Whether a sentence READS generated is a
-    /// reading and stays one; [`RELEASING.md`](../../RELEASING.md) says so beside
+    /// reading and stays one; [`RELEASING.md`](../../internals/RELEASING.md) says so beside
     /// this rule instead of implying the test closed it.
     /// </para>
     /// <para>
@@ -1138,7 +1138,7 @@ internal sealed partial class ChangelogTests
     /// <remarks>
     /// <para>
     /// <b>GitHub's release body limit is 125,000 characters</b>
-    /// ([FLOATS](../../kb/re-verification.md): it is their field and they can
+    /// ([FLOATS](../../internals/kb/re-verification.md): it is their field and they can
     /// move it).
     /// </para>
     /// <para>
