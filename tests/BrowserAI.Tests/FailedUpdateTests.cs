@@ -73,6 +73,62 @@ internal sealed class FailedUpdateTests
         await Assert.That(Applied(rig)).IsEqualTo(2);
     }
 
+    /// <summary>
+    /// The update core tells the page when the last try failed, by the background that comes after
+    /// it as well, and why where the package could not be handed over; and tells it nothing of an
+    /// update that waits for its first try.
+    /// </summary>
+    /// <remarks>
+    /// <b>Red with <c>LastFailure = failed</c> taken out of <c>BackgroundUpdates.Snapshot</c></b>, at
+    /// the first assertion, <b>and with <c>with { LastFailure = failed }</c> taken out beside
+    /// <c>UpdateHoldSnapshot.Nothing</c></b>, at the one about a package that is gone.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ThePageIsToldWhenTheLastTryFailedAndWhyWhereThatIsKnown()
+    {
+        var log = UpdateToasts.VelopackLogFor(BackgroundUpdateRig.PackId);
+
+        // Handed over, and the old version runs again.
+        using var rig = Staged("1.2.0");
+        var at = rig.Clock.GetUtcNow();
+
+        (await rig.StartAsync()).Dispose();
+
+        var after = await rig.StartAsync(afterAnUpdate: true);
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(20));
+
+        await Assert.That((await after.ReadAsync()).LastFailure).IsEqualTo(new FailedUpdateTry("1.2.0", at, null, log));
+        await Assert.That(after.ReadCountdown().LastFailure).IsEqualTo(new FailedUpdateTry("1.2.0", at, null, log));
+
+        // Not handed over: the package is gone, and the next check downloads it again.
+        using var refused = Staged("1.2.0");
+
+        refused.Client.ApplyFailure = new InvalidOperationException("Update.exe is missing");
+
+        var stayed = await refused.StartAsync();
+        var known = new FailedUpdateTry("1.2.0", refused.Clock.GetUtcNow(), "Update.exe is missing", log);
+
+        await Assert.That(stayed.ReadCountdown().State).IsEqualTo(UpdateHoldState.None);
+        await Assert.That(stayed.ReadCountdown().LastFailure).IsEqualTo(known);
+
+        refused.Clock.Advance(BackgroundUpdates.CheckInterval);
+
+        await Assert.That(stayed.ReadCountdown().State).IsEqualTo(UpdateHoldState.Held);
+        await Assert.That(stayed.ReadCountdown().LastFailure).IsEqualTo(known);
+
+        // Never tried: an app is at work, so it waits.
+        using var waiting = Staged("1.2.0");
+
+        waiting.Relays.Connect(new RelayState("a", KnownClients.ClaudeCode, "2.1.300", @"C:\project", waiting.Clock.GetUtcNow(), CallInFlight: true));
+
+        var held = await waiting.StartAsync();
+
+        await Assert.That(held.ReadCountdown().State).IsEqualTo(UpdateHoldState.Held);
+        await Assert.That(held.ReadCountdown().LastFailure).IsNull();
+    }
+
     /// <summary>The wait is 1, 2, 4 and 8 hours after the first four tries of one version, and 8 after every further one.</summary>
     /// <returns>The assertion task.</returns>
     [Test]

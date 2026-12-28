@@ -8,6 +8,7 @@ using BrowserAI.App.Page;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using BrowserAI.Updates;
 
 namespace BrowserAI.Tests;
 
@@ -379,6 +380,13 @@ internal sealed class PageBrowserTests
     /// two lines that put <c>scrollTop</c> back taken out of its <c>draw</c></b>: the inspector
     /// reads zero.
     /// </para>
+    /// <para>
+    /// <b>And a finger, the same day</b>, whose click the browser sends in a task of its own, after
+    /// the state that waited had been drawn. <b>Red with the <c>pointerup</c> listener of
+    /// <see cref="PageAssets.Script"/> calling <c>letGo</c> for every pointer</b>: the button is gone
+    /// from the page 50 ms after the finger, <i>kept=false</i>. <b>And with the line that sets
+    /// <c>lifted</c> taken out of it</b>: the last state is never drawn.
+    /// </para>
     /// </remarks>
     /// <param name="browser">The provisioned family.</param>
     /// <returns>The assertion task.</returns>
@@ -512,6 +520,180 @@ internal sealed class PageBrowserTests
             // The panel says other words now, so its foot can be a line higher than it was, and an
             // engine may stand half a pixel off either.
             await Assert.That(Math.Abs(MeasureOf(after, "scrolled") - Math.Min(MeasureOf(read, "scrolled"), MeasureOf(after, "end")))).IsLessThanOrEqualTo(1).Because($"{read}, and after it {after}");
+
+            // A finger. The two events are the script's own, because no tool here presses with
+            // one, and the click between them and the state is what the arm is about.
+            static string finger(string name, int buttons) =>
+                $"window.finger.dispatchEvent(new PointerEvent('{name}', {{ bubbles: true, button: 0, buttons: {buttons}, pointerType: 'touch' }}));";
+
+            Task<string> pressWithAFingerAsync() => evaluateAsync(
+                $"() => {{ document.querySelector('#main > *').dataset.old = 'yes'; window.finger = document.getElementById('{button}'); window.clicked = 'nothing yet'; {finger("pointerdown", 1)} return 'pressed'; }}");
+
+            async Task stateArrivesAsync(bool checkoutOpen, int own)
+            {
+                rig.Sessions.Snapshot = DashboardTests.Busy(checkoutOpen);
+                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+                rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 700 * MiB, own * MiB, 141 * MiB)], 4);
+                rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+
+                await Assert.That(await WaitForAsync(async () =>
+                    (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains($"own={700 + own} MB", StringComparison.Ordinal))).IsTrue();
+            }
+
+            Task<bool> stateIsDrawnAsync() => WaitForAsync(async () =>
+                (await evaluateAsync("() => document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone'")).Contains("mark=gone", StringComparison.Ordinal));
+
+            _ = await pressWithAFingerAsync();
+            await stateArrivesAsync(checkoutOpen: true, own: 78);
+
+            // The click comes in a task of its own, a moment after the finger is gone.
+            await Assert.That(await evaluateAsync(
+                $"async () => {{ {finger("pointerup", 0)} await new Promise((later) => setTimeout(later, 50)); const kept = window.finger.isConnected; window.finger.click(); return 'kept=' + kept + ' clicked=' + window.clicked; }}"))
+                .Contains("kept=true clicked=" + button);
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
+            await Assert.That(await stateIsDrawnAsync()).IsTrue();
+
+            // And a finger that made no click holds the page back no longer than one can take.
+            _ = await pressWithAFingerAsync();
+            await stateArrivesAsync(checkoutOpen: false, own: 79);
+            _ = await evaluateAsync($"() => {{ {finger("pointerup", 0)} return 'let go'; }}");
+            await Assert.That(await stateIsDrawnAsync()).IsTrue();
+        }
+        finally
+        {
+            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
+            {
+                ["directory"] = session,
+                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
+            });
+        }
+    }
+
+    /// <summary>
+    /// In a real browser a new state leaves the page as it stands where only its countdowns' ends
+    /// have moved, and text a person has selected stays selected over one that says something new.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> While a call runs its session's countdown starts again with every
+    /// second, so with an update waiting the update page was replaced once a second, and what a
+    /// person had selected in it, to copy a folder or a version, was gone each time.
+    /// </para>
+    /// <para>
+    /// <b>Red with <c>if (!moveEnds(state.html))</c> taken out of the <c>draw</c> of
+    /// <see cref="PageAssets.Script"/></b>, at the first <i>mark=kept</i>; <b>and with the line
+    /// <c>if (kept) { select(kept); }</c> taken out of its <c>drawAll</c></b>, at the selection
+    /// after the second conversation came.
+    /// </para>
+    /// </remarks>
+    /// <param name="browser">The provisioned family.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserASelectionOutlivesANewStateAndAMovedCountdownDrawsNothing(string browser)
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+
+        if (browser is ProvisionedBrowsers.Firefox)
+        {
+            await SuiteEnvironment.RequireProvisionedFirefoxAsync();
+        }
+        else
+        {
+            await SuiteEnvironment.RequireProvisionedChromiumAsync();
+        }
+
+        PublishedSlice.EnsureFresh();
+
+        // A hidden browser that reads the release notes and closes at a moment, and others after it.
+        static UpdateHoldSnapshot held(DateTimeOffset closes, params string[] purposes) =>
+            new(DateTimeOffset.UnixEpoch, UpdateHoldState.Held, "9.9.9", [.. purposes.Select((purpose, index) => new HoldingSession($@"C:\work\hidden-{index}", purpose, closes))], [], []);
+
+        const string Notes = "Reads the release notes";
+
+        var closes = DateTimeOffset.UnixEpoch.AddMinutes(50);
+        var holds = new SetHolds { Snapshot = held(closes, Notes) };
+
+        await using var rig = await PageRig.CreateAsync(holds: holds);
+        using var scratch = await ScratchDirectory.CreateAsync($"page-selection-{browser}");
+
+        var address = await rig.HandOutAsync(PageKind.Update);
+        var session = Path.Combine(scratch.Path, "selection-session");
+
+        await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
+
+        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = session,
+            ["purpose"] = "the suite selecting text on BrowserAI's own page in a headless browser",
+            ["browser"] = browser,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        try
+        {
+            async Task<string> evaluateAsync(string function) =>
+                TextOf(await CallAsync(client, "browser_evaluate", new JsonObject
+                {
+                    ["function"] = function,
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own page shows",
+                }));
+
+            Task<string> stateOfThePageAsync() => evaluateAsync(
+                "() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' selected=<' + getSelection().toString() + '>'");
+
+            async Task shownAsync(UpdateHoldSnapshot snapshot, string condition)
+            {
+                holds.Snapshot = snapshot;
+                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+                await Assert.That(await WaitForAsync(async () => (await evaluateAsync($"() => 'there=' + ({condition})")).Contains("there=true", StringComparison.Ordinal))).IsTrue();
+            }
+
+            static string endsAt(DateTimeOffset moment) =>
+                $"document.querySelector('#hidden [data-ends-at]').dataset.endsAt === '{moment.ToUnixTimeMilliseconds()}'";
+
+            _ = await CallAsync(client, "browser_navigate", new JsonObject
+            {
+                ["url"] = address,
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's update page the way a notification does",
+            });
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+
+            // A minute on, the states a tab is sent as it connects are behind it.
+            closes += TimeSpan.FromMinutes(1);
+            await shownAsync(held(closes, Notes), endsAt(closes));
+
+            _ = await evaluateAsync(
+                "() => { document.querySelector('#main > *').dataset.old = 'yes';"
+                + $" const words = [...document.querySelectorAll('#hidden .sub')].find((line) => line.textContent === '{Notes}').firstChild;"
+                + " getSelection().setBaseAndExtent(words, 'Reads '.length, words, 'Reads the release'.length); return 'selected'; }");
+            await Assert.That(await stateOfThePageAsync()).Contains("mark=kept selected=<the release>");
+
+            // A call runs: its session closes a second later than it did, within the same minute.
+            for (var second = 0; second < 3; second++)
+            {
+                closes += TimeSpan.FromSeconds(1);
+                await shownAsync(held(closes, Notes), endsAt(closes));
+            }
+
+            await Assert.That(await stateOfThePageAsync()).Contains("mark=kept selected=<the release>");
+
+            // Another session opens, which is something new to say.
+            await shownAsync(held(closes, Notes, "Fills in the order form"), "document.getElementById('hidden').textContent.includes('Fills in the order form')");
+            await Assert.That(await stateOfThePageAsync()).Contains("mark=gone selected=<the release>");
+
+            // And where the words are no longer there, nothing else is selected in their place.
+            await shownAsync(held(closes, "Fills in the order form"), $"!document.getElementById('hidden').textContent.includes('{Notes}')");
+            await Assert.That(await stateOfThePageAsync()).Contains("selected=<>");
         }
         finally
         {
@@ -1092,5 +1274,17 @@ internal sealed class PageBrowserTests
         return envelope["result"]?.AsObject()
             ?? throw new InvalidOperationException(
                 $"'{tool}' answered with a JSON-RPC error and no result: {envelope.ToJsonString()}");
+    }
+
+    /// <summary>What holds the update, as the arm sets it.</summary>
+    private sealed class SetHolds : IUpdateHolds
+    {
+        public required UpdateHoldSnapshot Snapshot { get; set; }
+
+        public Task<UpdateHoldSnapshot> ReadAsync() => Task.FromResult(Snapshot);
+
+        public UpdateHoldSnapshot ReadCountdown() => Snapshot;
+
+        public Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
     }
 }

@@ -259,7 +259,8 @@ BrowserAI open.
   every fifteen seconds, with a message each time, and was hardly there for an AI app until that
   program was closed. Now it works on as usual and waits an hour, then two, four and at most eight.
   The home page counts down to the next try. *Install now* does not wait, and neither does a newer
-  version.
+  version. Until it is installed, the home page and the update page also say that the last try
+  failed and when. The update page says what may have stopped it and where the installer's log is.
 
   **The step from 2.0.0 to this version still runs the old way.** If the message that the update
   failed keeps coming back, close Firefox, or whatever else has a folder in
@@ -293,7 +294,8 @@ BrowserAI open.
 - 🐛 **A click on BrowserAI's page counts while an AI works, and what the page says stays true.**
   Every call an AI makes draws an open page again, up to once a second. A button pressed just before
   that and let go just after it did nothing, and the panel beside the map went back to its top. The
-  page now waits until you let go, and the panel stays where you scrolled it.
+  page now waits until you let go, and the panel stays where you scrolled it. A tap on a touch
+  screen counts the same way, and text you selected stays selected.
 
   What the page says follows what is so: the time of the last update check, the age of the folder
   sizes, whether a conversation's browser is open, closing or closed, and an app's card right after
@@ -302,6 +304,10 @@ BrowserAI open.
   older view no longer follows a newer one. A Claude Code conversation you renamed keeps its new
   name during a long turn. A seventh copy of one tab no longer stays blank, and "Windows on your
   screen" fits its tile on the home page.
+
+  Times on the page, and on the notice that an update is ready, follow your PC to another time
+  zone, where they went on naming the old hours. A trace you open while BrowserAI is busy with large
+  folders says so and opens by itself when BrowserAI gets to it, where its tab stayed blank.
 
 - 🐛 **One bad message, cancelled call or failed connection no longer cuts an app off from BrowserAI.**
   An emoji cut in two leaves half a character behind. In some places of a message that ended the

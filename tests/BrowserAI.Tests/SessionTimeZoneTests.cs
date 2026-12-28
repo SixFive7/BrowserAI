@@ -196,6 +196,25 @@ internal sealed class SessionTimeZoneTests
     }
 
     /// <summary>
+    /// The zone a time on BrowserAI's page and on its update notice is written in is the one
+    /// Windows says at that moment, and a time turned to local after it follows.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, seen the way <see cref="ReadingTheMachinesZoneDropsTheCopyDotNetKeeps"/>
+    /// sees it, and with the same limit: a run cannot change this machine's zone.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheZoneAPersonReadsATimeInIsReadAfresh()
+    {
+        var before = TimeZoneInfo.Local;
+        var read = LocalZone.Read();
+
+        await Assert.That(ReferenceEquals(before, read)).IsFalse().Because(".NET still hands out the zone it read before");
+        await Assert.That(read.HasSameRules(before)).IsTrue();
+    }
+
+    /// <summary>
     /// The published binary's own tool list names this machine's zone by its region, on both
     /// tools that open a session.
     /// </summary>

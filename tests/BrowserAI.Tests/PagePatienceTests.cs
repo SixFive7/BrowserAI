@@ -468,6 +468,178 @@ internal sealed class PagePatienceTests
         await Assert.That(again.Body).DoesNotContain(Refusal);
     }
 
+    /// <summary>
+    /// A tab that connects while the names of what holds the update are slow is told what the watch
+    /// has read since, and never what it had read itself before that.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> The read a tab began before a version changed ended after the
+    /// watch's second that found the new one, and what ended last was kept. The watch compares with
+    /// what it last saw itself, so nothing was sent after it: every tab went on showing the older
+    /// version until the next change.
+    /// </para>
+    /// <para>
+    /// <b>Red with the <c>if (began &gt; _holdsKept)</c> of <c>PageService.RefreshHoldsAsync</c>
+    /// taken out</b>: the second state names 9.9.9.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATabThatConnectsWhileTheNamesAreSlowIsNotToldWhatHeldTheUpdateBefore()
+    {
+        var holds = new CountedHolds { Snapshot = Held() };
+
+        await using var rig = await PageRig.CreateAsync(holds: holds);
+
+        _ = await rig.HandOutAsync(PageKind.Update);
+
+        using var open = await rig.StreamAsync(rig.Gate.Root, 1, "update");
+
+        await Assert.That(await DashboardTests.StateContainingAsync(open, "9.9.9")).IsNotNull();
+
+        // The watch has seen 9.9.9, and its next second is 400 ms away when the same tab connects
+        // again, as it does after its connection was lost.
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        var untilTheWatch = TimeSpan.FromMilliseconds(400);
+
+        rig.Clock.Advance(PageService.HoldsWatchPeriod - untilTheWatch);
+
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var named = holds.Named;
+
+        holds.Hold = hold;
+
+        using var again = await rig.StreamAsync(rig.Gate.Root, 1, "update");
+
+        await Assert.That(await WaitForAsync(() => holds.Named > named)).IsTrue();
+
+        // A newer version, which the watch finds while that tab still waits for its names.
+        holds.Hold = null;
+        holds.Snapshot = Held() with { Version = "9.9.10" };
+        rig.Clock.Advance(untilTheWatch);
+
+        var sent = again.NextNamedAsync(PageEvents.State);
+
+        await Assert.That(await PastThePatienceAsync(rig.Clock, sent)).IsTrue();
+        await Assert.That((await sent)!.Member("html")).Contains("Update 9.9.10 is ready");
+
+        var first = again.NextNamedAsync(PageEvents.State);
+
+        await Assert.That(await PastThePatienceAsync(rig.Clock, first)).IsTrue();
+        await Assert.That((await first)!.Member("html")).Contains("Update 9.9.10 is ready").Because("the tab's own read began before the watch's, which found the newer version");
+
+        hold.SetResult();
+    }
+
+    /// <summary>
+    /// The tab a trace's link opened says that BrowserAI is busy when the trace is not in at once,
+    /// asks again by itself, and is sent on to the trace once it is in; asking again starts no
+    /// second opening.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> A trace's folder is listed on the file-system thread, behind
+    /// whatever it is doing, and until then the tab stayed blank.
+    /// </para>
+    /// <para>
+    /// <b>Red with the <c>if (!await InPatienceAsync(opening))</c> of
+    /// <c>PageService.OpenTraceAsync</c> taken out</b>: the tab is not answered while the opening
+    /// is held, and the first assertion fails once its hang detector is out. <b>And with
+    /// <c>OpeningOf</c> starting an opening every time</b>: two openings and not one.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATracesTabSaysThatBrowserAiIsBusyAndThenOpensTheTrace()
+    {
+        const string Viewer = "http://127.0.0.1:1/token/name/index.html";
+
+        var hold = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var openings = 0;
+
+        await using var rig = await PageRig.CreateAsync(opensTrace: (_, _) =>
+        {
+            _ = Interlocked.Increment(ref openings);
+            return hold.Task;
+        });
+
+        rig.Sessions.Snapshot = ConversationsMapTests.Mixed(traces: true);
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
+
+        var trace = rig.Sessions.Snapshot.Servers.SelectMany(static server => server.Sessions).SelectMany(static session => session.Traces).First();
+
+        Task<RawHttpAnswer> followAsync() => RawHttp.SendAsync(rig.Gate.Port, RawHttp.Get(
+            rig.Gate.Port, $"/{rig.Gate.Token}/trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
+
+        for (var time = 0; time < 2; time++)
+        {
+            var asked = followAsync();
+
+            await Assert.That(await PastThePatienceAsync(rig.Clock, asked)).IsTrue().Because("the tab stays blank until it is answered");
+
+            var waiting = await asked;
+
+            await Assert.That(waiting.Status).IsEqualTo(200).Because(waiting.Raw);
+            await Assert.That(waiting.Header("Content-Type")).IsEqualTo("text/html; charset=utf-8");
+            await Assert.That(waiting.Body).Contains("<meta http-equiv=\"refresh\" content=\"1\">");
+            await Assert.That(waiting.Body).Contains("This tab opens the trace as soon as BrowserAI gets to it.");
+        }
+
+        await Assert.That(Volatile.Read(ref openings)).IsEqualTo(1).Because("each time the tab asked again would otherwise stand in the same line");
+
+        hold.SetResult(Viewer);
+
+        var opened = await followAsync();
+
+        await Assert.That(opened.Status).IsEqualTo(303).Because(opened.Raw);
+        await Assert.That(opened.Header("Location")).IsEqualTo(Viewer);
+    }
+
+    /// <summary>
+    /// The time zone every time on the page is written in is read before a page is drawn, and once a
+    /// second while a tab is open.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> The page writes a time with <c>ToLocalTime</c>, in the zone .NET
+    /// keeps until it is told to drop it, and a run cannot change this machine's zone, so the arm
+    /// holds that the page asks. That asking drops the zone .NET kept is
+    /// <c>SessionTimeZoneTests</c>' to hold.
+    /// </para>
+    /// <para>
+    /// <b>Red with <c>_ = Zone();</c> taken out of <c>PageService.BeforeDrawingAsync</c></b>, at the
+    /// first assertion, <b>and out of <c>WatchOnceAsync</c></b>, at the last.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ThePageAsksForTheTimeZoneBeforeADrawAndWhileATabIsOpen()
+    {
+        var asked = 0;
+
+        await using var rig = await PageRig.CreateAsync(zone: () =>
+        {
+            _ = Interlocked.Increment(ref asked);
+            return TimeZoneInfo.Utc;
+        });
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Install));
+
+        await Assert.That(Volatile.Read(ref asked)).IsGreaterThan(0);
+
+        using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "install");
+
+        await Assert.That(await stream.NextNamedAsync(PageEvents.State)).IsNotNull();
+
+        var before = Volatile.Read(ref asked);
+
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        await Assert.That(await WaitForAsync(() => Volatile.Read(ref asked) > before)).IsTrue().Because("a tab left open would name the hours of the place the PC has left");
+    }
+
     /// <summary>What the home says of the last check for updates, at a moment of the clock's first day.</summary>
     private static string LastChecked(DateTimeOffset at) => $"BrowserAI last checked GitHub releases at {PageWords.When(at, DateTimeOffset.UnixEpoch)}.";
 

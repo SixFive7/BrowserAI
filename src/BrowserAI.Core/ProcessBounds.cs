@@ -261,6 +261,13 @@ internal static class ProcessBounds
     public static TimeSpan PageReadPatience { get; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
+    /// How long BrowserAI's page waits for the click that follows a finger's or a pen's release,
+    /// before it draws a new state that arrived during the press: 500 ms. Written into the page's
+    /// script by <c>PageAssets.Script</c>.
+    /// </summary>
+    public static TimeSpan PageTapPatience { get; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
     /// How long the page's listener stays once the last tab has left: 1 minute, Q336 a.
     /// The value of <c>PageTabs.ProductLinger</c>.
     /// </summary>

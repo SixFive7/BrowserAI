@@ -165,11 +165,19 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// </remarks>
     private UpdateHoldSnapshot? _holds;
 
+    /// <summary>How many reads of what holds the update have begun, and which of them <see cref="_holds"/> is from (<see cref="RefreshHoldsAsync"/>).</summary>
+    private long _holdsReads;
+
+    private long _holdsKept;
+
     /// <summary>Whether a second of the watch is running, so a slow one is not overtaken by the next.</summary>
     private int _watching;
 
     /// <summary>A read of the holds' names that was not in within the page's patience, and has not ended since.</summary>
     private Task? _lateHolds;
+
+    /// <summary>The traces being opened in the viewer now, each by its file, so that a tab that asks again waits for the same opening.</summary>
+    private readonly Dictionary<string, Task<string?>> _openingTraces = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>What the watch last saw of the sessions, every name left out (46 a).</summary>
     private string? _sessionsSignature;
@@ -242,6 +250,17 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>What opens a trace in Playwright's own viewer (Q317 c).</summary>
     internal required TraceViewers Traces { get; init; }
 
+    /// <summary>Opens a trace and gives its address: <see cref="TraceViewers.AddressOfAsync"/> in the product, where an arm sets nothing else.</summary>
+    internal Func<TraceEntry, Task<string?>>? OpensTrace { get; init; }
+
+    /// <summary>Reads the time zone this PC is in, which every time on the page is written in: <see cref="LocalZone.Read"/> in the product.</summary>
+    /// <remarks>
+    /// <b>Asked before a page is drawn and once a second while a tab is open, since 2026-12-28</b>
+    /// (previously .NET kept the zone of the background's start until a session was opened, and
+    /// the page went on naming the hours of the place a PC had left).
+    /// </remarks>
+    internal Func<TimeZoneInfo> Zone { get; init; } = LocalZone.Read;
+
     /// <summary>What the tab a trace's link opened says when the trace cannot be opened.</summary>
     /// <remarks>
     /// <i>Corrected 2026-12-28 (previously "This trace is not there any more. It was deleted or
@@ -250,6 +269,28 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// either, and its files are still there.
     /// </remarks>
     internal const string TraceIsGone = "BrowserAI cannot open this trace any more. It was deleted or renamed, or its session has closed since the page listed it. A closed session's traces are still in its folder. You can close this tab.";
+
+    /// <summary>
+    /// The page that tab shows while other work is ahead of the trace on the file-system thread. The
+    /// browser asks for it again every <see cref="ProcessBounds.PageHoldsWatchPeriod"/> by itself, until the answer is
+    /// the trace.
+    /// </summary>
+    internal static string TraceIsOpening { get; } = string.Create(CultureInfo.InvariantCulture, $"""
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
+        <meta http-equiv="refresh" content="{(int)ProcessBounds.PageHoldsWatchPeriod.TotalSeconds}">
+        <title>Opening the trace</title>
+        </head>
+        <body>
+        <p>BrowserAI is still busy with other files. This tab opens the trace as soon as BrowserAI gets to it.</p>
+        </body>
+        </html>
+
+        """);
 
     /// <summary>What that tab says when the viewer is not there, for a page drawn while it was.</summary>
     internal const string ViewerIsMissing = "Playwright's trace viewer is missing from this BrowserAI, so a trace cannot be opened from here. Reinstalling BrowserAI puts it back. You can close this tab.";
@@ -705,8 +746,16 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// Sends the tab a trace's link opened on to the viewer, or says what is not there.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>A redirect, so no page carries the viewer's address</b>: its token is made when a
     /// person follows the link, and only their browser is given it.
+    /// </para>
+    /// <para>
+    /// <b>Past <see cref="ProcessBounds.PageReadPatience"/> the tab says that BrowserAI is busy and
+    /// asks again by itself</b>, since 2026-12-28 (previously it stayed blank): a trace's folder is
+    /// listed on the file-system thread, the maintainer's 80 b, where the weighing of every session
+    /// folder or the delete of a large one can be ahead of it for minutes.
+    /// </para>
     /// </remarks>
     private async Task OpenTraceAsync(HttpContext context, string query)
     {
@@ -717,16 +766,54 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             trace = PageGate.QueryValue(query, "id") is { } id ? _snapshot.TraceById(id) : null;
         }
 
-        if (trace is not null && await Traces.AddressOfAsync(trace).ConfigureAwait(false) is { } address)
+        if (trace is not null)
         {
-            context.Response.StatusCode = StatusCodes.Status303SeeOther;
-            context.Response.Headers.Location = address;
-            return;
+            var opening = OpeningOf(trace);
+
+            if (!await InPatienceAsync(opening).ConfigureAwait(false))
+            {
+                await WriteAsync(context, "text/html; charset=utf-8", TraceIsOpening).ConfigureAwait(false);
+                return;
+            }
+
+            if (await opening.ConfigureAwait(false) is { } address)
+            {
+                context.Response.StatusCode = StatusCodes.Status303SeeOther;
+                context.Response.Headers.Location = address;
+                return;
+            }
         }
 
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         context.Response.ContentType = "text/plain; charset=utf-8";
         await context.Response.WriteAsync(Traces.IsThere ? TraceIsGone : ViewerIsMissing, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    /// <summary>The opening of a trace that runs now, or a new one: a tab that asks every second adds nothing to what it waits for.</summary>
+    private Task<string?> OpeningOf(TraceEntry trace)
+    {
+        lock (_gate)
+        {
+            return _openingTraces.TryGetValue(trace.Path, out var running) ? running : _openingTraces[trace.Path] = openAsync();
+        }
+
+        // Yields first, so that nothing of an opening runs under the lock and none is over before it is in the list.
+        async Task<string?> openAsync()
+        {
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
+            try
+            {
+                return await (OpensTrace ?? Traces.AddressOfAsync)(trace).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _ = _openingTraces.Remove(trace.Path);
+                }
+            }
+        }
     }
 
     private string Page(PageKind kind, string query)
@@ -773,6 +860,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <returns>The read.</returns>
     private async Task BeforeDrawingAsync(PageKind kind)
     {
+        _ = Zone();
         LetGoOfTheLastNote(kind);
 
         if (kind is PageKind.Status or PageKind.Setup)
@@ -807,12 +895,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         if (kind is PageKind.Update or PageKind.Status or PageKind.Sessions)
         {
-            var holds = await ReadHoldsAsync().ConfigureAwait(false);
-
-            lock (_gate)
-            {
-                _holds = holds;
-            }
+            await RefreshHoldsAsync().ConfigureAwait(false);
         }
 
         await sessions.ConfigureAwait(false);
@@ -883,6 +966,35 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             await before.ConfigureAwait(ConfigureAwaitOptions.ForceYielding | ConfigureAwaitOptions.SuppressThrowing);
             await write().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Reads what holds the update and keeps it for the pages, unless a read that began later is kept already.</summary>
+    /// <remarks>
+    /// <b>In the order the reads began, since 2026-12-28</b> (previously in the order they ended):
+    /// a tab that connected while the names were slow kept what it had read at its start over what
+    /// the watch had read since, and because the watch compares with what it last saw itself, the
+    /// tabs went on showing the older one until the next change.
+    /// </remarks>
+    /// <returns>The read.</returns>
+    private async Task RefreshHoldsAsync()
+    {
+        long began;
+
+        lock (_gate)
+        {
+            began = ++_holdsReads;
+        }
+
+        var read = await ReadHoldsAsync().ConfigureAwait(false);
+
+        lock (_gate)
+        {
+            if (began > _holdsKept)
+            {
+                _holdsKept = began;
+                _holds = read;
+            }
         }
     }
 
@@ -1001,12 +1113,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             // to be read asynchronously and cached; until then every state read them.
             if (page is PageKind.Update or PageKind.Status or PageKind.Sessions)
             {
-                var holds = await ReadHoldsAsync().ConfigureAwait(false);
-
-                lock (_gate)
-                {
-                    _holds = holds;
-                }
+                await RefreshHoldsAsync().ConfigureAwait(false);
             }
 
             await SendFirstStateAsync(stream).ConfigureAwait(false);
@@ -1239,8 +1346,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             return;
         }
 
-        var read = await ReadHoldsAsync().ConfigureAwait(false);
-        var holds = UpdatePageContent.Signature(read, _clock.GetUtcNow());
+        _ = Zone();
+        await RefreshHoldsAsync().ConfigureAwait(false);
+
+        var holds = UpdatePageContent.Signature(LastHolds(), _clock.GetUtcNow());
         var aging = AgingWords(_clock.GetUtcNow());
         var peeked = await PeekSessionsAsync().ConfigureAwait(false);
         var sessions = peeked is null ? null : ConversationsContent.Signature(peeked, _clock.GetUtcNow());
@@ -1252,7 +1361,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         lock (_gate)
         {
-            _holds = read;
             holdsChanged = !string.Equals(holds, _holdsSignature, StringComparison.Ordinal);
             _holdsSignature = holds;
             wordsChanged = !string.Equals(aging, _agingWords, StringComparison.Ordinal);
@@ -1286,6 +1394,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <remarks>
     /// <b>Added 2026-12-28</b> (previously the watch compared neither): BrowserAI checks every ten
     /// minutes, and a page left open on a quiet PC went on naming the check it was drawn after.
+    /// They change with the PC's time zone as well, so every tab is told the times of the new one.
     /// </remarks>
     /// <param name="now">The moment.</param>
     /// <returns>The words.</returns>

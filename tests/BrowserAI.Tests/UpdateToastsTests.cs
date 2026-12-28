@@ -61,6 +61,32 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
+    /// A PC that moves to another time zone while the ready toast counts down has its hour of
+    /// install in the new zone from the next second on.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The zone was read once, when the background made its toasts, and
+    /// the background lives for weeks. That the zone is read afresh from Windows is
+    /// <c>SessionTimeZoneTests</c>' to hold.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheHourOnTheReadyToastFollowsThePcToAnotherTimeZone()
+    {
+        using var rig = new Rig();
+
+        await rig.Toasts.HeldAsync("1.2.0");
+
+        await Assert.That(rig.Surface.Shown.Single().Data![UpdateToastContent.WhenField]).IsEqualTo("at 00:50");
+
+        rig.Zone = TimeZoneInfo.CreateCustomTimeZone("nine hours ahead", TimeSpan.FromHours(9), null, null);
+        rig.Clock.Advance(UpdateToasts.Tick);
+
+        await Assert.That(rig.Surface.LastWritten![UpdateToastContent.WhenField]).IsEqualTo("at 09:50")
+            .Because("the PC is nine hours ahead of where the toast was raised");
+    }
+
+    /// <summary>
     /// The ready toast names the conversations its reconnect line speaks of once, when
     /// it is raised, and its countdown names none: a second of it reads no client's
     /// records.
@@ -493,7 +519,7 @@ internal sealed class UpdateToastsTests
         public CoreToasts(BackgroundUpdateRig rig, MemoryInProcess? memory = null)
         {
             _rig = rig;
-            _toasts = new UpdateToasts(Surface, _holds, memory ?? new MemoryInProcess(), Rig.Facts, rig.Clock, TimeZoneInfo.Utc, Logs.CreateLogger("toasts"));
+            _toasts = new UpdateToasts(Surface, _holds, memory ?? new MemoryInProcess(), Rig.Facts, rig.Clock, static () => TimeZoneInfo.Utc, Logs.CreateLogger("toasts"));
         }
 
         public RecordingSurface Surface { get; } = new();
@@ -536,12 +562,14 @@ internal sealed class UpdateToastsTests
                     []),
             };
 
-            Toasts = new UpdateToasts(Surface, holds ? Holds : null, Memory, Facts, Clock, TimeZoneInfo.Utc, Logs.CreateLogger("toasts"));
+            Toasts = new UpdateToasts(Surface, holds ? Holds : null, Memory, Facts, Clock, () => Zone, Logs.CreateLogger("toasts"));
         }
 
         public static UpdateToastFacts Facts { get; } = new("1.1.0", @"%LocalAppData%\velopack\velopack_BrowserAI.app.log", @"C:\data\logs");
 
         public ManualClock Clock { get; } = new();
+
+        public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
 
         public RecordingSurface Surface { get; } = new();
 
@@ -566,6 +594,8 @@ internal sealed class UpdateToastsTests
         private readonly List<string> _lines = [];
 
         public List<ToastRequest> Shown { get; } = [];
+
+        public IReadOnlyDictionary<string, string>? LastWritten { get; private set; }
 
         public Func<uint, ToastUpdateResult> Answer { get; set; } = _ => ToastUpdateResult.Succeeded;
 
@@ -597,6 +627,7 @@ internal sealed class UpdateToastsTests
                 throw new InvalidOperationException("Windows said no.");
             }
 
+            LastWritten = values;
             _lines.Add($"update {tag} seq={sequence} status='{values[UpdateToastContent.StatusField]}' title='{values[UpdateToastContent.HoldersField]}'");
             return Task.FromResult(Answer(sequence));
         }

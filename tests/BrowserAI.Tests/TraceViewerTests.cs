@@ -336,6 +336,37 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
+    /// The link of a trace whose session has closed since the page listed it opens nothing, and the
+    /// tab says that this can be the reason and where the trace is.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 for a text corrected that day</b>, which said that such a trace was
+    /// deleted or renamed. Red with the words about the session taken out of
+    /// <c>PageService.TraceIsGone</c>, and with a page that goes on opening the traces of a session
+    /// that has closed, which makes them false.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ALinkToATraceOfASessionThatHasClosedSaysWhereTheTraceIs()
+    {
+        await using var served = await ServedAsync();
+
+        var rig = await RigAsync(served);
+        var trace = (await rig.TracesAsync()).Single(entry => entry.Name is "trace-1.trace");
+
+        await Assert.That((await rig.OpenAsync(trace)).Status).IsEqualTo(303);
+
+        served.Sessions.Snapshot = CensusPageSessions.Compose(DateTimeOffset.UnixEpoch, [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, []))], []);
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
+
+        var answer = await rig.OpenAsync(trace);
+
+        await Assert.That(answer.Status).IsEqualTo(404);
+        await Assert.That(answer.Body).Contains("or its session has closed since the page listed it.");
+        await Assert.That(answer.Body).Contains("A closed session's traces are still in its folder.");
+    }
+
+    /// <summary>
     /// A build whose payload carries no trace viewer names its traces and links none, and a
     /// link on a page drawn while it had one says what is missing.
     /// </summary>
@@ -414,10 +445,12 @@ internal sealed class TraceViewerTests
         await Assert.That(page).Contains($"href=\"trace?id={trace.Id}\"");
 
         var uri = new Uri(address);
-        var followed = await RawHttp.SendAsync(uri.Port, RawHttp.Get(
-            uri.Port, $"/{uri.Segments[1]}trace?id={trace.Id}", $"Host: 127.0.0.1:{uri.Port}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
+        RawHttpAnswer? followed = null;
 
-        await Assert.That(followed.Status).IsEqualTo(303).Because(followed.Raw);
+        // A 200 is the page that says BrowserAI is still busy, which the browser asks again from by itself.
+        await Assert.That(await WaitForAsync(async () => (followed = await RawHttp.SendAsync(uri.Port, RawHttp.Get(
+            uri.Port, $"/{uri.Segments[1]}trace?id={trace.Id}", $"Host: 127.0.0.1:{uri.Port}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"))).Status is not 200)).IsTrue();
+        await Assert.That(followed!.Status).IsEqualTo(303).Because(followed.Raw);
 
         var location = new Uri(followed.Header("Location")!);
 
@@ -436,6 +469,9 @@ internal sealed class TraceViewerTests
     /// writes it, that the viewer's service worker starts under the headers, that it opens a
     /// trace that is not a ZIP archive through the list, and that the page's own tab stays.
     /// The browser is headless and is the session's own, so nothing opens on the screen.
+    /// <b>And since 2026-12-28 that the page a tab shows while the trace is not in yet asks again
+    /// by itself</b> and is let through the gate, which stays red with the <c>refresh</c> line taken
+    /// out of <c>PageService.TraceIsOpening</c>.
     /// </remarks>
     /// <param name="browser">The browser.</param>
     /// <returns>The assertion task.</returns>
@@ -457,7 +493,9 @@ internal sealed class TraceViewerTests
 
         PublishedSlice.EnsureFresh();
 
-        await using var served = await ServedAsync(RepositoryPayload.Layout.TraceViewer);
+        var busy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var served = await ServedAsync(RepositoryPayload.Layout.TraceViewer, busy.Task);
 
         var rig = await RigAsync(served);
 
@@ -526,8 +564,24 @@ internal sealed class TraceViewerTests
                 const string Viewer = "/index.html?localServer=&trace=";
 
                 var opened = string.Empty;
+                var clicked = callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
 
-                _ = await callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
+                // The first time BrowserAI is busy with other files: the tab says so, and goes on
+                // to the viewer by itself once it is not (2026-12-28).
+                if (!busy.Task.IsCompleted)
+                {
+                    await Assert.That(await WaitForAsync(async () =>
+                    {
+                        rig.Page.Clock.Advance(ProcessBounds.PageReadPatience);
+
+                        return clicked.IsCompleted
+                            && (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Contains("Opening the trace", StringComparison.Ordinal);
+                    })).IsTrue();
+
+                    busy.SetResult();
+                }
+
+                _ = await clicked;
                 await Assert.That(await WaitForAsync(async () =>
                 {
                     opened = (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Split('\n').FirstOrDefault(line => line.StartsWith($"- {tab}: ", StringComparison.Ordinal)) ?? string.Empty;
@@ -614,8 +668,15 @@ internal sealed class TraceViewerTests
 
     /// <summary>The page with the trace viewer of a folder, which is made in the rig's own unless it is another's.</summary>
     /// <param name="viewer">The folder; <c>viewer</c> is the one <see cref="RigAsync"/> makes.</param>
-    private static Task<PageRig> ServedAsync(string viewer = "viewer") =>
-        PageRig.CreateAsync(traces: page => new TraceViewers(Path.Combine(page.Folder, viewer), page.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance));
+    /// <param name="busyWith">What every opening waits for first, as it waits for the file-system thread's other work, or <see langword="null"/> for nothing.</param>
+    private static Task<PageRig> ServedAsync(string viewer = "viewer", Task? busyWith = null) =>
+        PageRig.CreateAsync(
+            traces: page => new TraceViewers(Path.Combine(page.Folder, viewer), page.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance),
+            opensTrace: busyWith is null ? null : async (page, trace) =>
+            {
+                await busyWith;
+                return await page.Page.Traces.AddressOfAsync(trace);
+            });
 
     private static async Task<TraceRig> RigAsync(PageRig page)
     {

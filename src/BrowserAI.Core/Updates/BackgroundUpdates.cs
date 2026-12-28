@@ -102,6 +102,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <summary>The last try to install an update, of this run or of one before it, as far as it is known.</summary>
     private UpdateTry? _lastTry;
 
+    /// <summary>When a hand-over of this run last threw, and what it said, for the page (<see cref="LastFailure"/>).</summary>
+    private (DateTimeOffset At, string Why)? _handOverFailure;
+
     private IBackgroundUpdateClient? _client;
     private Phase _phase;
     private UpdateCandidate? _held;
@@ -434,11 +437,13 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         string? version;
         bool older;
         DateTimeOffset? notBefore;
+        FailedUpdateTry? failed;
 
         lock (_gate)
         {
             phase = _phase;
             notBefore = phase is Phase.Installing ? null : WaitAfterTheLastTry(now);
+            failed = LastFailure(now);
             version = _held?.Version;
 
             // Q308 a: a rollback the feed offers is said to be older, by the update page
@@ -448,7 +453,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
         if (version is null || phase is Phase.Idle)
         {
-            return UpdateHoldSnapshot.Nothing(now);
+            return UpdateHoldSnapshot.Nothing(now) with { LastFailure = failed };
         }
 
         var hidden = new List<HoldingSession>();
@@ -487,6 +492,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         {
             SessionsWithNoBrowser = withNoBrowser,
             NotBefore = notBefore,
+            LastFailure = failed,
         };
     }
 
@@ -959,6 +965,31 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <returns>The end of the wait, or <see langword="null"/> when none runs.</returns>
     private DateTimeOffset? WaitAfterTheLastTry(DateTimeOffset now) =>
         _held is { } held && _lastTry is { } last && last.IsOf(held.Version) ? last.WaitsUntil(now) : null;
+
+    /// <summary>
+    /// The last try of the held version, or, with nothing held, the last hand-over of this run
+    /// that failed: what the page says of it. Under <see cref="_gate"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>A try is known to have failed by the version that runs</b>: the record of one that
+    /// installed is removed at the start after it. A try later than now is a clock that was set
+    /// back, and says nothing.
+    /// </remarks>
+    /// <param name="now">The moment.</param>
+    /// <returns>The try, or <see langword="null"/>.</returns>
+    private FailedUpdateTry? LastFailure(DateTimeOffset now)
+    {
+        if (_phase is Phase.Installing || _lastTry is not { } last || last.At > now)
+        {
+            return null;
+        }
+
+        var why = _handOverFailure is { } failure && failure.At == last.At ? failure.Why : null;
+
+        return (_held is { } held ? last.IsOf(held.Version) : why is not null)
+            ? new FailedUpdateTry(last.Version, last.At, why, UpdateToasts.VelopackLogFor(_install.PackId!))
+            : null;
+    }
 
     /// <summary>
     /// Reads the last try an earlier run recorded, and removes the record of the version that
@@ -1899,6 +1930,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             {
                 _held = null;
                 _phase = Phase.Idle;
+                _handOverFailure = (_lastTry!.At, failure.Message);
             }
 
             _installing(false);

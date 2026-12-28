@@ -271,7 +271,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     private readonly IUpdateToastMemory _memory;
     private readonly UpdateToastFacts _facts;
     private readonly TimeProvider _clock;
-    private readonly TimeZoneInfo _zone;
+    private readonly Func<TimeZoneInfo> _zone;
     private readonly ILogger _logger;
 
     private readonly IDisposable? _owned;
@@ -288,7 +288,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     /// <param name="memory">Which version the person chose to wait for.</param>
     /// <param name="facts">What the failed toast names.</param>
     /// <param name="clock">The clock the countdown runs on.</param>
-    /// <param name="zone">The time zone the install time is said in.</param>
+    /// <param name="zone">Reads the time zone the install time is said in, asked each time the toast is written: a PC can move to another zone while the toast counts down.</param>
     /// <param name="logger">Where refusals are recorded.</param>
     /// <param name="owned">What this disposes with itself: the product's surface, which it made.</param>
     public UpdateToasts(
@@ -297,7 +297,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         IUpdateToastMemory memory,
         UpdateToastFacts facts,
         TimeProvider clock,
-        TimeZoneInfo zone,
+        Func<TimeZoneInfo> zone,
         ILogger logger,
         IDisposable? owned = null)
     {
@@ -370,7 +370,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             StopCounting();
             _raisedFor = version;
 
-            var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone, default);
+            var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone(), default);
             var waited = string.Equals(await RememberedAsync().ConfigureAwait(false), version, StringComparison.Ordinal);
 
             _track = track;
@@ -526,7 +526,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var facts = new UpdateToastFacts(BuildVersion.Current, VelopackLogFor(id), Shortened(paths.LogDirectory, local));
 
-        return new UpdateToasts(surface, holds, UpdateToastMemoryFile.In(paths.RootAppDir), facts, TimeProvider.System, TimeZoneInfo.Local, logger, owned: surface);
+        return new UpdateToasts(surface, holds, UpdateToastMemoryFile.In(paths.RootAppDir), facts, TimeProvider.System, LocalZone.Read, logger, owned: surface);
     }
 
     /// <summary>
@@ -690,7 +690,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
                 return;
             }
 
-            var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone, _track);
+            var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone(), _track);
 
             _track = track;
 

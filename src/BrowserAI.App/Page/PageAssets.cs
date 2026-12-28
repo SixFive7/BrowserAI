@@ -60,6 +60,13 @@ namespace BrowserAI.App.Page;
 /// stays in view as the page scrolls; and a step out of BrowserAI's column with the arrow keys
 /// lands on the row the step into it came from.
 /// </para>
+/// <para>
+/// ⚠️ <b>And a new state takes nothing from under a person's hands since 2026-12-28, by
+/// addition</b>: text selected on the page stays selected where the new state says the same
+/// words; a state that differs only in when its countdowns end moves those ends and draws
+/// nothing; and one that arrives between a press and its click waits for the click, a finger's
+/// as well.
+/// </para>
 /// </remarks>
 internal static class PageAssets
 {
@@ -637,7 +644,9 @@ internal static class PageAssets
           let chosen = null;
           let folding = null;
           let pressing = false;
+          let lifted = 0;
           let heldBack = null;
+          let drawn = '';
 
           const pad = (value) => String(value).padStart(2, '0');
           const left = (milliseconds) => {
@@ -818,16 +827,62 @@ internal static class PageAssets
             return best;
           };
 
+          // What a person has selected, as the steps down to each of its ends from the nearest
+          // element with an id, which finds the same place in a new state (2026-12-28).
+          const placeOf = (node) => {
+            const steps = [];
+            for (; !node.id; node = node.parentNode) { steps.unshift([...node.parentNode.childNodes].indexOf(node)); }
+            return { id: node.id, steps };
+          };
+          const nodeAt = (place) => place.steps.reduce((node, step) => (node ? node.childNodes[step] : null), document.getElementById(place.id));
+          const wordsOf = (text) => text.replace(/[\d:]+/g, '');
+          const selected = () => {
+            const marked = getSelection();
+            if (marked.isCollapsed || !main.contains(marked.anchorNode) || !main.contains(marked.focusNode)) { return null; }
+            return { text: marked.toString(), from: placeOf(marked.anchorNode), first: marked.anchorOffset, to: placeOf(marked.focusNode), last: marked.focusOffset };
+          };
+          // Put back only where it selects the same words again: a figure in them may have moved on.
+          const select = (kept) => {
+            const from = nodeAt(kept.from);
+            const to = nodeAt(kept.to);
+            const lengthOf = (node) => (node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length);
+            if (!from || !to || kept.first > lengthOf(from) || kept.last > lengthOf(to)) { return; }
+            getSelection().setBaseAndExtent(from, kept.first, to, kept.last);
+            if (wordsOf(getSelection().toString()) !== wordsOf(kept.text)) { getSelection().removeAllRanges(); }
+          };
+
+          // A state that differs from the one drawn in its countdowns' ends alone moves those ends
+          // and leaves the page as it stands (2026-12-28): while a call runs, the end of its
+          // session's countdown moves every second. One that says exactly the same is drawn, which
+          // puts back what the page itself had changed.
+          const still = (html) => html.replace(/(data-ends-at=")-?\d+(">)[^<]*/g, '$1$2');
+          const moveEnds = (html) => {
+            if (html === drawn || still(html) !== still(drawn)) { return false; }
+            const next = document.createElement('template');
+            next.innerHTML = html;
+            const ends = next.content.querySelectorAll('[data-ends-at]');
+            main.querySelectorAll('[data-ends-at]').forEach((element, index) => { element.dataset.endsAt = ends[index].dataset.endsAt; });
+            tick();
+            return true;
+          };
+
           const draw = (data) => {
+            const state = JSON.parse(data);
+            const running = document.getElementById('running');
+            if (running && state.running) { running.textContent = state.running; }
+            if (!moveEnds(state.html)) { drawAll(state.html); }
+            drawn = state.html;
+            if (!finished) { banner.hidden = true; }
+          };
+
+          const drawAll = (html) => {
             const came = cameFrom;
             const active = document.activeElement;
             const focused = active && active !== main && main.contains(active) ? active.id : '';
             const open = [...main.querySelectorAll('details[open]')].map((element) => element.id).filter((id) => id);
             const scrolled = document.getElementById('inspector') ? document.getElementById('inspector').scrollTop : 0;
-            const state = JSON.parse(data);
-            main.innerHTML = state.html;
-            const running = document.getElementById('running');
-            if (running && state.running) { running.textContent = state.running; }
+            const kept = selected();
+            main.innerHTML = html;
             for (const id of open) {
               const element = document.getElementById(id);
               if (element && element.tagName === 'DETAILS') { element.open = true; }
@@ -847,10 +902,10 @@ internal static class PageAssets
               const again = document.getElementById(focused);
               if (again) { again.focus({ preventScroll: true }); }
             }
+            if (kept) { select(kept); }
             // A new state keeps the row the arrow keys came into BrowserAI's column from, as it
             // keeps the focus (2026-10-13).
             cameFrom = came;
-            if (!finished) { banner.hidden = true; }
           };
 
           // A state is held back while a notice folds away and while something is pressed, and
@@ -872,15 +927,30 @@ internal static class PageAssets
           // on the next did nothing. The click follows the release within the same task, so the
           // state waits for the task after it. A release this page is not told of ends with the
           // next move of a pointer that holds nothing, or when the window loses the keyboard.
+          const press = () => {
+            clearTimeout(lifted);
+            lifted = 0;
+            pressing = true;
+          };
           const letGo = () => {
+            clearTimeout(lifted);
+            lifted = 0;
             if (!pressing) { return; }
             pressing = false;
             setTimeout(release, 0);
           };
-          document.addEventListener('pointerdown', (event) => { if (event.button === 0) { pressing = true; } });
-          document.addEventListener('pointerup', letGo);
+          document.addEventListener('pointerdown', (event) => { if (event.button === 0) { press(); } });
+          // A finger's click comes in a task of its own after the release, because the browser
+          // first makes sure that it was a tap: the state waits for the click, or for as long as
+          // one can take where none comes.
+          document.addEventListener('pointerup', (event) => {
+            if (event.pointerType === 'mouse' || !pressing) { letGo(); return; }
+            clearTimeout(lifted);
+            lifted = setTimeout(letGo, {{TAP}});
+          });
+          document.addEventListener('click', letGo, true);
           document.addEventListener('pointercancel', letGo);
-          document.addEventListener('pointermove', (event) => { if (event.buttons === 0) { letGo(); } }, { passive: true });
+          document.addEventListener('pointermove', (event) => { if (event.buttons === 0 && !lifted) { letGo(); } }, { passive: true });
           document.addEventListener('keyup', (event) => { if (event.key === ' ') { letGo(); } });
           window.addEventListener('blur', letGo);
 
@@ -955,7 +1025,7 @@ internal static class PageAssets
 
           document.addEventListener('keydown', (event) => {
             // The space bar presses a button until it is let go, as a pointer does.
-            if (event.key === ' ' && event.target.closest && event.target.closest('button, summary')) { pressing = true; }
+            if (event.key === ' ' && event.target.closest && event.target.closest('button, summary')) { press(); }
             if (event.key === 'Escape' && chosen !== null) { inspect(null); return; }
             const node = event.target.closest ? event.target.closest('#map .node') : null;
             if (!node || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) { return; }
@@ -979,7 +1049,8 @@ internal static class PageAssets
           const row = main.querySelector('.sess.chosen');
           if (row && row.offsetParent !== null) { row.scrollIntoView({ block: 'nearest' }); }
         })();
-        """.Replace("{{GLYPHS}}", Glyphs(), StringComparison.Ordinal);
+        """.Replace("{{GLYPHS}}", Glyphs(), StringComparison.Ordinal)
+        .Replace("{{TAP}}", ((long)ProcessBounds.PageTapPatience.TotalMilliseconds).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     /// <summary>The glyphs the map's line words carry, as one JavaScript object: each one's inside, by its icon's name.</summary>
     private static string Glyphs()

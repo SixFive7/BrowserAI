@@ -307,6 +307,7 @@ internal static class OverviewContent
                     _ = html.Append("<p class=\"warning\">").Append(PageContent.Text(UpdatePageContent.OlderSentence(facts.Version))).Append("</p>\n");
                 }
 
+                AppendFailure(html, holds, now);
                 _ = html.Append("<p>").Append(UpdatePageContent.WaitSentence(wait, now)).Append("</p>\n");
 
                 if (HeldBy(holds, now) is { } heldBy)
@@ -325,6 +326,7 @@ internal static class OverviewContent
                 }
 
                 _ = html.Append("<p class=\"big\">No update is waiting</p>\n<p>").Append(PageContent.Text(UpdatePageContent.CheckedSentence(view.Updates, view.Now))).Append("</p>\n");
+                AppendFailure(html, view.Holds, now);
 
                 // Only where BrowserAI checks, since the reader pass of 2026-10-11 (previously
                 // on every installed home with nothing waiting, under a sentence saying it
@@ -338,6 +340,15 @@ internal static class OverviewContent
         }
 
         return html.Append("</article>\n").ToString();
+    }
+
+    /// <summary>The last try to install the update, where it failed; the update page says what a person can do about it.</summary>
+    private static void AppendFailure(StringBuilder html, UpdateHoldSnapshot? holds, DateTimeOffset now)
+    {
+        if (holds?.LastFailure is { } failed)
+        {
+            _ = html.Append("<p class=\"warning\">").Append(PageContent.Text(UpdatePageContent.FailedSentence(failed, now))).Append("</p>\n");
+        }
     }
 
     /// <summary>What holds a waiting update, in one sentence: <i>Held by 1 window, 3 hidden browsers and 3 active conversations.</i></summary>

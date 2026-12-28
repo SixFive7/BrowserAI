@@ -536,6 +536,53 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
+    /// The update page and the home say that the last try to install an update failed, when that
+    /// was and why where BrowserAI knows it; the update page says where to look where it does not;
+    /// and nothing of it is said of an update that was never tried.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> The page counted down to the next try in the words it has for every
+    /// wait, so a person who had missed the one notification found an update that would not install
+    /// and no reason to look for one.
+    /// </para>
+    /// <para>
+    /// <b>Red with either call of <c>AppendFailure</c> taken out of <c>UpdatePageContent.Render</c>
+    /// or of <c>OverviewContent.UpdateCard</c></b>, at the assertion on that page and that state;
+    /// <b>and with the <c>|f:</c> line taken out of <c>UpdatePageContent.Signature</c></b>, at one
+    /// of the last two.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATryThatFailedIsSaidWithWhenAndWithWhyWhereBrowserAiKnowsIt()
+    {
+        var said = $"The last try to install 1.2.0, at {PageWords.When(Now, Now)}, failed.";
+
+        // The installer met something after BrowserAI had ended, so only its own log says what.
+        var unexplained = Held() with { LastFailure = new FailedUpdateTry("1.2.0", Now, null, @"%LocalAppData%\velopack\velopack_BrowserAI.app.log") };
+
+        await Assert.That(Render(unexplained)).Contains(said);
+        await Assert.That(Render(unexplained)).Contains(PageContent.Text("One cause is another program that has a file or folder of BrowserAI's open: close it before the next try."));
+        await Assert.That(Render(unexplained)).Contains(@"<code>%LocalAppData%\velopack\velopack_BrowserAI.app.log</code>");
+        await Assert.That(Home(unexplained)).Contains(said);
+
+        // The installer could not be started, which BrowserAI was told, and the package is gone.
+        var explained = UpdateHoldSnapshot.Nothing(Now) with { LastFailure = unexplained.LastFailure with { Why = "Update.exe is missing." } };
+        var why = said + " BrowserAI could not start the installer: Update.exe is missing.";
+
+        await Assert.That(Render(explained)).Contains(why + " It downloads the update again when it next checks.</p>");
+        await Assert.That(Home(explained)).Contains(why + "</p>");
+
+        await Assert.That(Render(Held())).DoesNotContain("The last try");
+        await Assert.That(Home(Held())).DoesNotContain("The last try");
+
+        // An open tab hears of it, and its time carries the date once that day has passed.
+        await Assert.That(UpdatePageContent.Signature(unexplained, Now)).IsNotEqualTo(UpdatePageContent.Signature(Held(), Now));
+        await Assert.That(UpdatePageContent.Signature(explained, Now.AddDays(1))).IsNotEqualTo(UpdatePageContent.Signature(explained, Now));
+    }
+
+    /// <summary>
     /// The update page is served at its own route and begins with the way back, and its
     /// button asks the background to install now: a refusal is a sentence on the page,
     /// and an install that started is said to every tab once, by the background's own

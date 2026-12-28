@@ -102,6 +102,7 @@ internal static class UpdatePageContent
             case { State: UpdateHoldState.Held, Version: { } version } holds:
                 _ = html.Append(PageContent.Title($"Update {version} is ready to install", "It installs by itself once nothing uses BrowserAI, so no agent is cut off in the middle of its work."));
                 PageContent.AppendNote(html, view.Note);
+                AppendFailure(html, holds, now);
                 AppendHeld(html, view, holds, version, now);
                 break;
 
@@ -115,6 +116,7 @@ internal static class UpdatePageContent
             default:
                 _ = html.Append(PageContent.Title("No update is waiting", $"BrowserAI {view.Facts.Version} is installed. {CheckedSentence(view.Updates, now)}".TrimEnd()));
                 PageContent.AppendNote(html, view.Note);
+                AppendFailure(html, view.Holds, now);
                 _ = html.Append(PageContent.Empty("checkCircle", "When an update waits", "This page shows what is still using BrowserAI, with a countdown for each, and a button to install it now."));
                 break;
         }
@@ -139,6 +141,11 @@ internal static class UpdatePageContent
 
         var text = new StringBuilder()
             .Append(holds.State).Append('|').Append(holds.Version).Append('|').Append(holds.Older).Append('|').Append(holds.WaitAt(now).Wait).Append('|').Append(holds.WaitAt(now).Ends?.ToUnixTimeMilliseconds());
+
+        if (holds.LastFailure is { } failed)
+        {
+            _ = text.Append("|f:").Append(FailedSentence(failed, now));
+        }
 
         foreach (var session in holds.HiddenSessions.Concat(holds.VisibleWindows))
         {
@@ -176,6 +183,47 @@ internal static class UpdatePageContent
     /// <returns>The sentences.</returns>
     public static string OlderSentence(string installed) =>
         $"It is older than the installed {installed}. Installing it goes back to the earlier version.";
+
+    /// <summary>What is said of the last try to install an update, where it installed nothing: when, and why where BrowserAI knows it.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> (previously the page counted down to the next try in the words it
+    /// has for every wait). BrowserAI knows why only where the package could not be handed to the
+    /// installer: what the installer itself met is in its own log, which <see cref="AppendFailure"/>
+    /// names.
+    /// </remarks>
+    /// <param name="failed">The try.</param>
+    /// <param name="now">The moment the page is drawn at.</param>
+    /// <returns>The sentences.</returns>
+    public static string FailedSentence(FailedUpdateTry failed, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(failed);
+
+        return $"The last try to install {failed.Version}, at {PageWords.When(failed.At, now)}, failed."
+            + (failed.Why is { } why ? $" BrowserAI could not start the installer: {why.TrimEnd('.')}." : string.Empty);
+    }
+
+    /// <summary>The last try, where it failed, and what a person can do about it.</summary>
+    private static void AppendFailure(StringBuilder html, UpdateHoldSnapshot holds, DateTimeOffset now)
+    {
+        if (holds.LastFailure is not { } failed)
+        {
+            return;
+        }
+
+        _ = html.Append("<p class=\"warning\" id=\"last-try\">").Append(PageContent.Text(FailedSentence(failed, now)));
+
+        if (holds.State is UpdateHoldState.None)
+        {
+            _ = html.Append(' ').Append(PageContent.Text("It downloads the update again when it next checks."));
+        }
+        else if (failed.Why is null)
+        {
+            _ = html.Append(' ').Append(PageContent.Text("The installer does not tell BrowserAI why. One cause is another program that has a file or folder of BrowserAI's open: close it before the next try. The installer's own log is "))
+                .Append("<code>").Append(PageContent.Text(failed.InstallerLog)).Append("</code>.");
+        }
+
+        _ = html.Append("</p>\n");
+    }
 
     /// <summary>How the wait for a held update stands, in one sentence, as the home's card says it.</summary>
     /// <param name="wait">How the wait stands.</param>

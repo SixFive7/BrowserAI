@@ -554,6 +554,37 @@ internal sealed class ConversationsMapTests
         await Assert.That(answer.Status).IsEqualTo(404);
     }
 
+    /// <summary>
+    /// The page with nothing on it says that a conversation appears as soon as its app connects it,
+    /// and one that has made no call yet is on it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 for a text corrected that day</b>, which said before that a conversation
+    /// appears with its first call. Red with the old words put back in
+    /// <c>ConversationsContent.Render</c>, and with a page that leaves out a conversation that made
+    /// no call.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AConversationIsOnThePageFromTheMomentItsAppConnectsItAsTheEmptyPageSays()
+    {
+        const string Says = "It appears here as soon as its app connects it to BrowserAI.";
+
+        var host = ("background", DashboardTests.Description(900, ServerDescription.Roles.Host, []));
+
+        static string render(SessionsSnapshot sessions) => ConversationsContent.Render(new PageView(Facts(), sessions, null) { Tab = 1, Now = Now });
+
+        await Assert.That(render(CensusPageSessions.Compose(Now, [host], []))).Contains(Says);
+
+        var connected = render(CensusPageSessions.Compose(
+            Now,
+            [host, ("relay:a", DashboardTests.Description(401, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes"))],
+            []));
+
+        await Assert.That(connected).DoesNotContain(Says);
+        await Assert.That(connected).Contains(PageContent.Text(PageWords.ConversationOf(null, "claude-code", @"C:\Code\market-notes")));
+    }
+
     // ---- The rig's data -----------------------------------------------------------
 
     /// <summary>What does not change, for an arm that draws a page straight from a view.</summary>

@@ -182,6 +182,17 @@ internal sealed record UpdateHoldSnapshot(
     /// </remarks>
     public DateTimeOffset? NotBefore { get; init; }
 
+    /// <summary>
+    /// The last try to install the update, where it installed nothing, or <see langword="null"/>
+    /// when no try of it is known.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> (previously the page counted down to the next try and said nothing
+    /// of the last one). With no update waiting it is the version whose package could not be
+    /// handed to the installer, until the next check downloads it again.
+    /// </remarks>
+    public FailedUpdateTry? LastFailure { get; init; }
+
     /// <summary>No update is waiting.</summary>
     /// <param name="readAt">When that was read.</param>
     /// <returns>The snapshot.</returns>
@@ -256,6 +267,13 @@ internal sealed record UpdateHoldSnapshot(
             : new UpdateWaitReading(UpdateWait.NothingHolds, null);
     }
 }
+
+/// <summary>A try to install an update that installed nothing.</summary>
+/// <param name="Version">The version.</param>
+/// <param name="At">When its package was handed to the installer, or could not be.</param>
+/// <param name="Why">Why the package could not be handed over, or <see langword="null"/>: the installer runs after BrowserAI has ended, and tells the next one nothing.</param>
+/// <param name="InstallerLog">Where the installer's own log is, as a person types it.</param>
+internal sealed record FailedUpdateTry(string Version, DateTimeOffset At, string? Why, string InstallerLog);
 
 /// <summary>How the wait for a downloaded update stands at one moment.</summary>
 internal enum UpdateWait
