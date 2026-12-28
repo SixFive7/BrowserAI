@@ -132,6 +132,21 @@ internal sealed class FakeInstaller : IInstallerRun
         Scripted(directory, TimeSpan.Zero, createDirectory: true, writeMarker: false, exitCode: 1, said);
 
     /// <summary>
+    /// An installer that completes the browser and then fails on the helpers it fetches
+    /// after it, which is what a connection that drops in that second leaves.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Upstream marks the browser before it starts on
+    /// <c>ffmpeg</c> and <c>winldd</c>, and ends with code 1 when one of those has failed
+    /// five times.
+    /// </remarks>
+    /// <param name="directory">The browser directory it creates and marks.</param>
+    /// <param name="said">What it wrote before it ended.</param>
+    /// <returns>The run.</returns>
+    public static FakeInstaller FailingAfterTheBrowser(string directory, string said) =>
+        Scripted([directory], TimeSpan.Zero, createDirectory: true, writeMarker: true, exitCode: 1, said, writeHelpers: false);
+
+    /// <summary>
     /// An installer that never finishes and never creates the directory, which is
     /// what a stalled download looks like.
     /// </summary>
@@ -209,6 +224,7 @@ internal sealed class FakeInstaller : IInstallerRun
             }
 
             await InstallationMarker.WriteAsync(directory);
+            await InstallationMarker.WriteHelpersAsync(Path.GetDirectoryName(directory)!);
 
             installer.Output = "Downloading a browser\nDone";
             installer.ExitCode = 0;
@@ -347,7 +363,8 @@ internal sealed class FakeInstaller : IInstallerRun
         int exitCode,
         string said,
         bool thenHang = false,
-        Task? release = null)
+        Task? release = null,
+        bool writeHelpers = true)
     {
         _ = Interlocked.Increment(ref _starts);
 
@@ -389,6 +406,14 @@ internal sealed class FakeInstaller : IInstallerRun
                     foreach (var directory in directories)
                     {
                         await InstallationMarker.WriteAsync(directory);
+                    }
+
+                    // And the two helpers after it, as upstream does and since 2026-12-28,
+                    // when the product began to look for them: a double that left them out
+                    // would be an install that is never finished.
+                    if (writeHelpers)
+                    {
+                        await InstallationMarker.WriteHelpersAsync(Path.GetDirectoryName(directories[0])!);
                     }
                 }
 

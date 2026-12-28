@@ -162,6 +162,59 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
+    /// An ask that could not start, and one that ended without a user agent, are not held
+    /// against the browser either: the next hidden launch asks again, and gets the answer.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The repair of 2026-12-26 covered an ask that ran out of time and
+    /// nothing else, so a virus scanner that held the new <c>chrome.exe</c> for the one second it
+    /// was asked in still gave every later hidden session the name HeadlessChrome. The program
+    /// that does not start has the stand-in's own length and time, so both asks are of the same
+    /// build, which the arm checks.
+    /// </remarks>
+    /// <param name="starts">Whether the first ask starts and ends without an answer, or does not start.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnAskThatFailedOnceIsAskedAgainByTheNextLaunch(bool starts)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("ua-failed-once");
+        using var log = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(log));
+        var logger = loggers.CreateLogger("ua-failed-once");
+        var standIn = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "chromium", "chrome-win64"));
+        var answer = Path.Combine(Path.GetDirectoryName(standIn)!, "answer.txt");
+        var stamp = HeadedUserAgent.StampOf(standIn);
+        var program = await File.ReadAllBytesAsync(standIn);
+        var written = File.GetLastWriteTimeUtc(standIn);
+
+        await File.WriteAllTextAsync(answer, starts ? string.Empty : Hidden);
+
+        if (!starts)
+        {
+            await File.WriteAllBytesAsync(standIn, new byte[program.Length]);
+            File.SetLastWriteTimeUtc(standIn, written);
+        }
+
+        await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TestDefaults.ProcessHang)).IsNull();
+        await Assert.That(log.Records.Count(record => record.Message.Contains(starts ? "could not read one from its answer" : "for its user agent failed", StringComparison.Ordinal))).IsEqualTo(1);
+
+        await File.WriteAllTextAsync(answer, Hidden);
+
+        if (!starts)
+        {
+            await File.WriteAllBytesAsync(standIn, program);
+            File.SetLastWriteTimeUtc(standIn, written);
+        }
+
+        await Assert.That(HeadedUserAgent.StampOf(standIn)).IsEqualTo(stamp);
+        await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TestDefaults.ProcessHang))
+            .IsEqualTo(HeadedUserAgent.Headed(Hidden))
+            .Because("one failed ask was held against the browser");
+    }
+
+    /// <summary>
     /// A browser that hangs on the ask every time is given up on after the third in a row, so
     /// it does not cost every hidden launch the bound for as long as the background runs.
     /// </summary>
@@ -175,14 +228,14 @@ internal sealed class HeadedUserAgentTests
         var logger = loggers.CreateLogger("ua-hangs");
         var standIn = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "chromium", "chrome-win64"));
 
-        for (var launch = 0; launch < HeadedUserAgent.AsksOutOfTimeInARow + 1; launch++)
+        for (var launch = 0; launch < HeadedUserAgent.FailedAsksInARow + 1; launch++)
         {
             await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TimeSpan.FromMilliseconds(200))).IsNull();
         }
 
-        await Assert.That(log.Records.Count(record => record.Message.Contains("asks again", StringComparison.Ordinal))).IsEqualTo(HeadedUserAgent.AsksOutOfTimeInARow - 1);
+        await Assert.That(log.Records.Count(record => record.Message.Contains("asks again", StringComparison.Ordinal))).IsEqualTo(HeadedUserAgent.FailedAsksInARow - 1);
         await Assert.That(log.Records.Count(record => record.Message.Contains("not asked again", StringComparison.Ordinal))).IsEqualTo(1);
-        await Assert.That(log.Records.Count(record => record.Message.Contains("did not finish in", StringComparison.Ordinal))).IsEqualTo(HeadedUserAgent.AsksOutOfTimeInARow);
+        await Assert.That(log.Records.Count(record => record.Message.Contains("did not finish in", StringComparison.Ordinal))).IsEqualTo(HeadedUserAgent.FailedAsksInARow);
     }
 
     /// <summary>

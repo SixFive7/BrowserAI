@@ -98,7 +98,7 @@ assumed and nothing on `PATH` is used.
 |---|---|
 | Building the payload: Node, the vendored `node_modules`, the provenance stamp | `build/Build-Payload.ps1`, `build/payload/{package.json, package-lock.json}`, the publish-only payload copy in `src/BrowserAI/BrowserAI.csproj` |
 | Finding the payload at run time | `src/BrowserAI/Runtime/PayloadLayout.cs` |
-| Composing the child's configuration and command line | `src/BrowserAI/Runtime/{BrowserConfiguration, ChildLaunch}.cs` |
+| Composing the child's configuration and command line | `src/BrowserAI/Runtime/{BrowserConfiguration, ChildLaunch, HostRegion}.cs` |
 | The user agent a hidden Chromium sends, read off the browser, *added 2026-10-04, 6 b* | `src/BrowserAI/Runtime/HeadedUserAgent.cs`, asked by `SessionManager.HiddenUserAgentAsync` |
 | First-run browser provisioning, and the tool that repairs it | `src/BrowserAI/Runtime/{BrowserProvisioner, BrowsersManifest, InstalledRevisions, MaintenanceLock, ProvisioningRemediation, RevisionPrune}.cs`, `src/BrowserAI.Core/Runtime/TreeDelete.cs`, `src/BrowserAI.Core/Interop/BrowserProcesses.cs` |
 

@@ -1361,17 +1361,32 @@ internal static class SessionErrors
     /// <remarks>
     /// <b>Added 2026-10-10, the texts polish, page #56.</b> Until then a live session's
     /// browser call met <see cref="BrowserRuntimeDidNotStart"/>, which says nothing is
-    /// running, while the session stays open and its browser server runs. The next
-    /// browser call starts a fresh attempt, since <c>BrowserProvisioner.EnsureAsync</c> starts
-    /// one after a failed one.
+    /// running, while the session stays open and its browser server runs. ⚠️ <i>Corrected
+    /// 2026-12-28 (previously "The next browser call starts a fresh attempt, since
+    /// <c>BrowserProvisioner.EnsureAsync</c> starts one after a failed one.")</i>: the call
+    /// that would have read this answer started that attempt itself and read that a download
+    /// had started, so the answer reached nobody. It does now, and a new attempt waits.
     /// </remarks>
     /// <param name="tool">The tool that was not run.</param>
     /// <param name="path">The session directory.</param>
     /// <param name="why">What the install said, from <c>ProvisioningStatus.Detail</c>.</param>
+    /// <param name="wait">How long before a browser call starts the download again, or <see langword="null"/> when the next one does.</param>
     /// <returns>The refusal.</returns>
-    public static string BrowserNotInstalled(string tool, string path, string why) =>
-        $"'{tool}' was not run: the browser for '{path}' is not installed. {Sentence(why)} "
-        + "The next browser call starts the download again; if it fails the same way, tell the person.";
+    public static string BrowserNotInstalled(string tool, string path, string why, TimeSpan? wait = null) =>
+        $"'{tool}' was not run: the browser for '{path}' is not installed. {Sentence(why)} {NextDownload(wait)}";
+
+    /// <summary>What happens after an install that failed: which call starts the download again.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, and said by <c>browserai_init</c> and <c>browserai_resume</c> as
+    /// well. The wait is quoted because a call inside it starts nothing, and an agent that is
+    /// told only to call again would go on calling.
+    /// </remarks>
+    /// <param name="wait">How long until then, or <see langword="null"/> when the next browser call does it.</param>
+    /// <returns>One or two sentences.</returns>
+    public static string NextDownload(TimeSpan? wait) =>
+        wait is { } left
+            ? $"BrowserAI waits before it downloads again: a browser call {Elapsed(TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)))} from now starts the download, and one before that gets this answer. Tell the person what failed."
+            : "The next browser call starts the download again; if it fails the same way, tell the person.";
 
     /// <summary>
     /// The session's browser server lists tools that differ from the list this

@@ -749,10 +749,11 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(text).Contains("shared for its whole life");
 
         // The shared trees are untouched, which is what "nothing was changed"
-        // has to mean.
+        // has to mean. Corrected 2026-12-28 (previously that neither was there, because
+        // the rig did not seed them): the rig marks both, and both are still marked.
         foreach (var directory in await SharedDirectoriesInAsync(sessions))
         {
-            await Assert.That(Directory.Exists(directory)).IsFalse().Because(text);
+            await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue().Because(text);
         }
 
         // ⚠️ THE CONTROL IS NOW THE OPPOSITE ASSERTION, and the inversion is the

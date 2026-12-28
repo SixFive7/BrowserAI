@@ -79,7 +79,25 @@ internal static class ProvisionedBrowsers
     /// here is only which entries in that manifest are shared, which is a fact
     /// about upstream's installer and not about any particular release.
     /// </remarks>
-    public static IReadOnlyList<string> SharedComponents { get; } = ["ffmpeg", "winldd"];
+    public static IReadOnlyList<string> SharedComponents { get; } = [Recorder, LibraryCheck];
+
+    /// <summary>The shared component that records a session's video, as upstream names it.</summary>
+    public const string Recorder = "ffmpeg";
+
+    /// <summary>The shared component that lists the libraries a program needs, as upstream names it.</summary>
+    public const string LibraryCheck = "winldd";
+
+    /// <summary>The shared component a family cannot be started without, or <see langword="null"/> for none.</summary>
+    /// <remarks>
+    /// <b>Read 2026-12-28 in <c>playwright-core</c> of <c>@playwright/mcp</c> 0.0.88.</b> Before a
+    /// Firefox starts, its registry entry checks the libraries the browser needs with
+    /// <c>winldd</c> and throws when that program is not there, unless it did the same check
+    /// less than thirty days ago. The Chromium entry makes no such check.
+    /// </remarks>
+    /// <param name="family">The family, as upstream names it.</param>
+    /// <returns>The component's name in the manifest.</returns>
+    public static string? NeededToStart(string family) =>
+        string.Equals(family, Firefox, StringComparison.OrdinalIgnoreCase) ? LibraryCheck : null;
 
     /// <summary>
     /// The one name handed to <c>install-browser</c> to rebuild every entry in

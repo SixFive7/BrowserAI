@@ -889,7 +889,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         return status.State is ProvisioningState.Provisioning
             ? SessionErrors.ProvisioningInProgress(tool, browser, status.Directory, BrowserProvisioner.DownloadSizeFor(browser), status.Progress)
-            : SessionErrors.BrowserNotInstalled(tool, session.Location.FullPath, status.Detail);
+            : SessionErrors.BrowserNotInstalled(tool, session.Location.FullPath, status.Detail, status.NextAttemptIn);
     }
 
     /// <summary>
@@ -4241,7 +4241,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // The family comes from the session's own record and not from a
             // constant: `resume` reads it out of the record, and a profile
             // belongs to the browser that made it.
-            var config = BrowserConfiguration.ForSession(location, settings.Headed, request.Browser, settings.Transcript, settings.Run, await HiddenUserAgentAsync(request.Browser, settings.Headed, sessionLogger, cancellationToken).ConfigureAwait(false));
+            var config = BrowserConfiguration.ForSession(location, settings.Headed, request.Browser, settings.Transcript, settings.Run, await HiddenUserAgentAsync(request.Browser, settings.Headed, sessionLogger, cancellationToken).ConfigureAwait(false), _environment.HostRegion().TimeZone);
             var configFile = Path.Combine(
                 _environment.InstanceDirectory,
                 $"playwright-mcp-{location.Hash[..16]}.json");
@@ -4827,7 +4827,11 @@ internal sealed class SessionManager : IAsyncDisposable
                 _ => "failed",
             };
 
-            return $"{word} -- {status.Detail}";
+            // A failure names what the next browser call does, since 2026-12-28, as the
+            // refusal of a browser call does.
+            return status.State is ProvisioningState.Failed
+                ? $"{word} -- {SessionErrors.Sentence(status.Detail)} {SessionErrors.NextDownload(status.NextAttemptIn)}"
+                : $"{word} -- {status.Detail}";
         }
 #pragma warning disable CA1031 // A provisioning probe that throws must not fail an init: the session is usable, and the answer says what could not be read.
         catch (Exception failure)
@@ -5333,14 +5337,21 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     /// <param name="arguments">The call's arguments.</param>
     /// <returns>What this launch was asked for.</returns>
-    private static RunOptions Run(JsonObject? arguments) => new()
+    private RunOptions Run(JsonObject? arguments)
     {
-        Viewport = Viewport(arguments),
-        Locale = Optional(arguments, "locale") ?? BrowserConfiguration.HostLocale,
-        TimeZone = Optional(arguments, "timezone") ?? BrowserConfiguration.HostTimeZone,
-        IgnoreHttpsErrors = Flag(arguments, "ignoreHTTPSErrors") ?? false,
-        CaptureNetwork = Flag(arguments, "captureNetwork") ?? false,
-    };
+        // The machine as it is at this call: this process outlives a journey to another time
+        // zone. See HostRegion.
+        var machine = _environment.HostRegion();
+
+        return new()
+        {
+            Viewport = Viewport(arguments),
+            Locale = Optional(arguments, "locale") ?? machine.Locale,
+            TimeZone = Optional(arguments, "timezone") ?? machine.TimeZone,
+            IgnoreHttpsErrors = Flag(arguments, "ignoreHTTPSErrors") ?? false,
+            CaptureNetwork = Flag(arguments, "captureNetwork") ?? false,
+        };
+    }
 
     // ⚠️ DELETED 2026-10-08: `Unapplied`, which listed every per-run argument a resume
     // PASSED that differed from what the live session's browser was launched with, as
@@ -5362,7 +5373,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="arguments">The call's arguments.</param>
     /// <returns>What the call asks for, every optional setting it left out at its default.</returns>
     /// <exception cref="SessionToolException">A stated setting is missing or is not a value it takes.</exception>
-    private static SessionRunSettings Asked(string tool, JsonObject? arguments)
+    private SessionRunSettings Asked(string tool, JsonObject? arguments)
     {
         var missing = RunSettingNames.Stated.Where(name => arguments?[name] is null).ToList();
 

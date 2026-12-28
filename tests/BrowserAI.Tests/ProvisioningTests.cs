@@ -491,6 +491,11 @@ internal sealed partial class ProvisioningTests
                 // the figure; it only bounds how much work a manual clock does
                 // per advance.
                 Poll = TimeSpan.FromMinutes(1),
+
+                // Every look of this arm is one tick short of ten minutes, and all of it
+                // has to count: the product's own minute, which is there for a computer
+                // that slept, would leave nothing for the cap to judge.
+                LongestLook = cap * 2,
                 Clock = clock,
             })
         {
@@ -580,6 +585,9 @@ internal sealed partial class ProvisioningTests
                 StallCap = cap,
                 ExtractionCap = TimeSpan.FromDays(3_650),
                 Poll = TimeSpan.FromMinutes(1),
+
+                // As in the arm above: a whole look counts here.
+                LongestLook = cap * 2,
                 Clock = clock,
             })
         {
@@ -751,6 +759,513 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail ?? "it says nothing about why");
         await Assert.That(started!.WasStopped).IsFalse();
         await Assert.That(Volatile.Read(ref minutes)).IsGreaterThanOrEqualTo(42);
+    }
+
+    /// <summary>
+    /// An install goes on after the computer slept for two hours in the middle of it,
+    /// whether or not a byte landed just before.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The clock the caps are measured with goes on while the
+    /// computer sleeps and the installer does not, so the first look after the sleep found
+    /// the stall cap passed when nothing had been written around it, and the unpacking's hour
+    /// when something had. Either way the install was stopped and its folder deleted. The
+    /// clock is the arm's own; a cap that fires ends the provisioning before the fourth look.
+    /// </remarks>
+    /// <param name="wroteAroundIt">Whether the look after the sleep finds something written.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnInstallGoesOnAfterTheComputerSlept(bool wroteAroundIt)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-slept");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var clock = new ManualClock();
+        var awake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var looks = 0;
+        FakeInstaller? started = null;
+
+        // The product's own caps and its own longest look.
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers { Poll = TimeSpan.FromMinutes(1), Clock = clock })
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.SucceedingWhenReleased(directory, release.Task)),
+
+            WeighBrowsersRoot = (_, previous) =>
+            {
+                switch (Interlocked.Increment(ref looks))
+                {
+                    case 1:
+                        Directory.CreateDirectory(directory);
+                        return 1;
+
+                    case 2:
+                        clock.Advance(TimeSpan.FromMinutes(1));
+                        return previous + 1;
+
+                    case 3:
+                        // The lid was closed in here.
+                        clock.Advance(TimeSpan.FromHours(2));
+                        return wroteAroundIt ? previous + 1 : previous;
+
+                    default:
+                        awake.TrySetResult();
+                        return previous;
+                }
+            },
+        };
+
+        var provisioning = provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        if (await Task.WhenAny(provisioning, awake.Task) == awake.Task)
+        {
+            release.SetResult();
+
+            while (!started!.HasExited)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+
+            clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var status = await provisioning;
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
+        await Assert.That(started!.WasStopped).IsFalse();
+    }
+
+    /// <summary>
+    /// A process that waits for another one's install goes on waiting after the computer
+    /// slept, and installs when the other lets go.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, with <see cref="AnInstallGoesOnAfterTheComputerSlept"/>: the
+    /// waiter measures the holder with the same clock and the same cap, so it gave up on an
+    /// install that had slept with it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AProcessWaitingOnAnotherOneGoesOnAfterTheComputerSlept()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-waiter-slept");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var clock = new ManualClock();
+        var awake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var letGo = false;
+        var looks = 0;
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers
+            {
+                // Far away, because the install at the end looks as often as its double
+                // needs to land, a minute of this clock each time.
+                ExtractionCap = TimeSpan.FromDays(3_650),
+                Poll = TimeSpan.FromMinutes(1),
+                Clock = clock,
+            })
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero)),
+            PruneRevisions = _ => Task.CompletedTask,
+
+            WeighBrowsersRoot = (_, previous) =>
+            {
+                if (Volatile.Read(ref letGo))
+                {
+                    clock.Advance(TimeSpan.FromMinutes(1));
+                    return previous + 1;
+                }
+
+                switch (Interlocked.Increment(ref looks))
+                {
+                    case 1:
+                        return 1;
+
+                    case 2:
+                        clock.Advance(TimeSpan.FromHours(2));
+                        return previous;
+
+                    default:
+                        awake.TrySetResult();
+                        return previous;
+                }
+            },
+        };
+
+        var claim = await ProvisioningClaim.TakeAsync(root, SessionManager.DefaultBrowser);
+
+        try
+        {
+            await Assert.That(claim.Held).IsTrue();
+
+            var provisioning = provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+            if (await Task.WhenAny(provisioning, awake.Task) == awake.Task)
+            {
+                await claim.DisposeAsync();
+                Volatile.Write(ref letGo, true);
+                clock.Advance(TimeSpan.FromMinutes(1));
+            }
+
+            var status = await provisioning;
+
+            await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
+        }
+        finally
+        {
+            await claim.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// An install that failed is told to the next browser call, with its reason and with
+    /// what the next call does, and that call starts nothing.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The call that would have read the reason replaced the failed
+    /// attempt with a new one and answered for that one, so every call said that the download
+    /// had started and to call again. <c>ErrorCatalogueTests</c> hands the failed state in
+    /// through a seam and never met the replacement. This one is the real provisioner over an
+    /// installer that fails.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnInstallThatFailedIsToldToTheNextBrowserCallWithItsReason()
+    {
+        const string Said = "Error: getaddrinfo ENOTFOUND cdn.playwright.dev";
+
+        var installs = 0;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            Answering,
+            opensDefaultSession: false,
+            installer: (_, root) =>
+            {
+                Interlocked.Increment(ref installs);
+                return FakeInstaller.Failing(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), Said);
+            },
+            timers: new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) });
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+        var directory = Init(sessions, "told-that-it-failed")["directory"]!.GetValue<string>();
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, Init(sessions, "told-that-it-failed"));
+        _ = await EndedAsync(sessions.Provisioner);
+
+        var first = await CallAsync(rig, "browser_navigate", Navigate(directory));
+
+        await Assert.That((bool?)first["isError"]).IsTrue();
+        await Assert.That(TextOf(first)).Contains(Said);
+        await Assert.That(TextOf(first)).Contains("BrowserAI waits before it downloads again");
+        await Assert.That(TextOf(first)).DoesNotContain("The download has started");
+
+        // Inside the pause the next call gets the same answer and downloads nothing.
+        var second = await CallAsync(rig, "browser_navigate", Navigate(directory));
+
+        await Assert.That(TextOf(second)).Contains(Said);
+
+        // And a session that is opened meanwhile is told as well.
+        var another = await CallAsync(rig, SessionToolSurface.Init, Init(sessions, "told-at-its-init"));
+
+        await Assert.That(TextOf(another)).Contains("browserProvisioning: failed -- ");
+        await Assert.That(TextOf(another)).Contains(Said);
+        await Assert.That(TextOf(another)).Contains("BrowserAI waits before it downloads again");
+
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// After an install that failed, the next one waits until the failure has been told and
+    /// the pause is over, and the answers count down to it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> With a full disk each install downloads its archive up to
+    /// five times, and every call after a failure started the next one. The clock is the
+    /// arm's own, and the installer fails when the arm lets it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheNextInstallAfterAFailureWaitsUntilItWasToldAndThePauseIsOver()
+    {
+        const string Said = "There is not enough space on the disk.";
+
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-pause");
+        using var gate = new SemaphoreSlim(0);
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var clock = new ManualClock();
+        var installs = 0;
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, new ProvisioningTimers { Clock = clock })
+        {
+            StartInstaller = async (_, _) =>
+            {
+                _ = Interlocked.Increment(ref installs);
+                await gate.WaitAsync();
+                throw new IOException(Said);
+            },
+        };
+
+        var pause = SessionTimes.ProvisioningRetryPause;
+
+        await Assert.That((await provisioner.EnsureAsync(SessionManager.DefaultBrowser)).State).IsEqualTo(ProvisioningState.Provisioning);
+
+        _ = gate.Release();
+        _ = await EndedAsync(provisioner);
+
+        // Nobody has been told yet, so an hour later the reason still comes first; and the
+        // pause is over by then, so the next call starts the download.
+        clock.Advance(TimeSpan.FromHours(1));
+
+        var told = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(told.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(told.Detail).Contains(Said);
+        await Assert.That(told.NextAttemptIn).IsNull();
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
+
+        await Assert.That((await provisioner.EnsureAsync(SessionManager.DefaultBrowser)).State).IsEqualTo(ProvisioningState.Provisioning);
+
+        _ = gate.Release();
+        _ = await EndedAsync(provisioner);
+
+        // Told at once this time, so the pause decides, to the last second of it.
+        told = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(told.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(told.NextAttemptIn).IsEqualTo(pause);
+
+        clock.Advance(pause - TimeSpan.FromSeconds(1));
+        told = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(told.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(told.NextAttemptIn).IsEqualTo(TimeSpan.FromSeconds(1));
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(2);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        await Assert.That((await provisioner.EnsureAsync(SessionManager.DefaultBrowser)).State).IsEqualTo(ProvisioningState.Provisioning);
+
+        _ = gate.Release();
+        _ = await EndedAsync(provisioner);
+
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(3);
+    }
+
+    /// <summary>
+    /// A browser that BrowserAI downloaded and that was removed afterwards is downloaded
+    /// again by the next call.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A process kept the install it had made for as long as it ran,
+    /// so it answered that no download was running, and that the next call would start one,
+    /// until the background ended.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABrowserThatWasRemovedAfterItsInstallIsDownloadedAgain()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-removed");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var installs = 0;
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = Interlocked.Increment(ref installs);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero));
+            },
+            PruneRevisions = _ => Task.CompletedTask,
+        };
+
+        await Assert.That((await provisioner.WaitAsync(SessionManager.DefaultBrowser)).State).IsEqualTo(ProvisioningState.Installed);
+
+        // What a cleaning program does.
+        await TreeDelete.RemoveAsync(directory, []);
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+
+        var again = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(again.State).IsEqualTo(ProvisioningState.Installed).Because(again.Detail);
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// A browser that is complete stays, and is told as installed, when a helper fetched
+    /// after it fails; the next background fetches the helper and leaves the browser alone.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Upstream ends with code 1 for a helper that failed five times,
+    /// and BrowserAI deleted the browser for it, 331 MB that sessions could already be
+    /// running, while saying that it had left no marker.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ACompleteBrowserStaysWhenAHelperAfterItFails()
+    {
+        const string Said = "Error: Download failure, code=1";
+
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-helper-failed");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var executable = Path.Combine(directory, "chrome.exe");
+        var installs = 0;
+
+        using (var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = Interlocked.Increment(ref installs);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.FailingAfterTheBrowser(directory, Said));
+            },
+            PruneRevisions = _ => Task.CompletedTask,
+        })
+        {
+            var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+            await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
+            await Assert.That(File.Exists(executable)).IsTrue();
+
+            // What is missing is said, with the reason, and nothing false about the browser.
+            await Assert.That(status.Detail).Contains(ProvisionedBrowsers.Recorder);
+            await Assert.That(status.Detail).Contains(Said);
+            await Assert.That(status.Detail).DoesNotContain(BrowsersManifest.InstallationCompleteMarker);
+
+            // And the helper waits out the pause, as a browser does.
+            _ = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+            await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
+        }
+
+        using var next = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = Interlocked.Increment(ref installs);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.SucceedingForAll(BrowserAiPaths.SharedComponentDirectoriesIn(root), TimeSpan.Zero));
+            },
+            PruneRevisions = _ => Task.CompletedTask,
+        };
+
+        var whole = await next.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(whole.State).IsEqualTo(ProvisioningState.Installed).Because(whole.Detail);
+        await Assert.That(whole.Detail).DoesNotContain(ProvisionedBrowsers.Recorder);
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(2);
+        await Assert.That(File.Exists(executable)).IsTrue();
+    }
+
+    /// <summary>
+    /// A cap that stops an install after the browser is complete leaves the browser where it is.
+    /// </summary>
+    /// <remarks><b>Added 2026-12-28</b>, for the delete that follows a cap or a shutdown.</remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ACompleteBrowserStaysWhenTheInstallIsStoppedAfterIt()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-helper-hung");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        FakeInstaller? started = null;
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers
+            {
+                StallCap = TimeSpan.FromMilliseconds(200),
+                Poll = TimeSpan.FromMilliseconds(20),
+            })
+        {
+            // The browser is complete before the double is handed over, so the cap cannot
+            // come first, and then nothing more is written.
+            StartInstaller = async (_, _) =>
+            {
+                await InstallationMarker.WriteAsync(directory);
+                return started = FakeInstaller.Hanging();
+            },
+        };
+
+        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(started!.WasStopped).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
+        await Assert.That(status.Detail).Contains("wrote nothing at all under");
+        await Assert.That(status.Detail).DoesNotContain("Nothing usable was left on disk");
+    }
+
+    /// <summary>
+    /// A Firefox whose <c>winldd</c> never arrived is not called installed: the helper is
+    /// fetched first, because upstream refuses to start Firefox without it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A background that was ended between Firefox's marker and
+    /// <c>winldd</c> left this behind, and nothing ever fetched it. A Chromium in the same
+    /// state is installed, because it starts without <c>winldd</c>.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AFirefoxWithoutTheHelperItStartsWithIsNotCalledInstalled()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-firefox-helper");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var firefox = Path.Combine(root, $"firefox-{BrowserAiPaths.FirefoxRevision}");
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var installs = 0;
+
+        await InstallationMarker.WriteAsync(firefox);
+        await InstallationMarker.WriteAsync(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName));
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = Interlocked.Increment(ref installs);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.SucceedingWhenReleased(firefox, release.Task));
+            },
+            PruneRevisions = _ => Task.CompletedTask,
+        };
+
+        await Assert.That((await provisioner.PeekAsync(ProvisionedBrowsers.Chromium)).State).IsEqualTo(ProvisioningState.Installed);
+
+        var status = await provisioner.EnsureAsync(ProvisionedBrowsers.Firefox);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Provisioning).Because(status.Detail);
+        await Assert.That(status.Detail).Contains(ProvisionedBrowsers.LibraryCheck);
+
+        release.SetResult();
+
+        var whole = await provisioner.WaitAsync(ProvisionedBrowsers.Firefox);
+
+        await Assert.That(whole.State).IsEqualTo(ProvisioningState.Installed).Because(whole.Detail);
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
     }
 
     [Test]
@@ -1326,6 +1841,16 @@ internal sealed partial class ProvisioningTests
 
         throw new InvalidOperationException($"No answer satisfied the condition inside {TestDefaults.ProcessHang}. The last one was: {last}");
     }
+
+    /// <summary>
+    /// Waits until the default family's install has ended, asking the way that tells nobody.
+    /// </summary>
+    /// <param name="provisioner">The provisioner whose install it is.</param>
+    /// <returns>The state it ended in.</returns>
+    private static async Task<string> EndedAsync(BrowserProvisioner provisioner) =>
+        await Eventually(
+            async () => (await provisioner.PeekAsync(SessionManager.DefaultBrowser)).State.ToString(),
+            state => state is not nameof(ProvisioningState.Provisioning));
 
     private static JsonObject Init(RigSessionEnvironment sessions, string name) => new()
     {

@@ -249,6 +249,15 @@ internal sealed record SessionEnvironment
     public Func<string, string?>? HeadedUserAgent { get; init; }
 
     /// <summary>
+    /// The locale and the time zone this machine has now, asked each time a session opens.
+    /// </summary>
+    /// <remarks>
+    /// <b>The product reads Windows.</b> A seam of the kind <see cref="HeadedUserAgent"/> is:
+    /// an arm about a machine that travels cannot move its owner's clock.
+    /// </remarks>
+    public Func<Runtime.HostRegion> HostRegion { get; init; } = Runtime.HostRegion.Read;
+
+    /// <summary>
     /// What a live session's browser call is told about its family's install, or
     /// <see langword="null"/> for the provisioner's own answer.
     /// </summary>

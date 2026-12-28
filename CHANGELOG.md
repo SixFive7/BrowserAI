@@ -614,6 +614,12 @@ more* link to its detail; nothing else depends on it.
   session whose default changes this way is held back once, at its next resume**: the answer names
   the old and the new time zone, and the same call sent again goes through.
 
+- 🐛 **After a journey, a new session has the time zone and the language the computer has now.**
+  BrowserAI read both once, when it started, and it can run for weeks. So after a laptop went from
+  Amsterdam to New York, the pages of a new Chromium session were still in Amsterdam. Both are read
+  each time a session is opened now. A session from before the journey is held back once at its next
+  resume, as above, and a browser that is already open keeps what it was opened with.
+
 - 🐛 **A tab that a resume brings back to a Chromium session now asks its site in the session's language.**
   Chromium reopens its tabs as it starts, before Playwright has passed on the session's `locale`,
   and so a site was asked in Windows' own language and could answer in it: in 14 of 15 resumes of a
@@ -637,12 +643,34 @@ more* link to its detail; nothing else depends on it.
   machine whose disk is busy, and stopping it threw the whole download away. One that writes
   nothing for ten minutes is still stopped.
 
+- 🐛 **A browser download that failed is now told to the AI, with the reason.**
+  Each browser call after a failure started the next download at once and read that it had started.
+  So on a full disk an AI that kept asking downloaded 331 MB again and again, and never learned why
+  there was no browser. The next call now says what failed. BrowserAI waits five minutes after a
+  failed download before a call starts another, and the answer says how long is left.
+
+- 🐛 **A complete browser is no longer thrown away because a small helper after it did not arrive.**
+  Playwright's installer fetches the browser first and two helpers after it, one of which records
+  videos. When one of those failed, or the install was stopped there, BrowserAI deleted the browser
+  it had just downloaded and downloaded it again. The browser stays now, sessions use it, and only
+  the missing helper is fetched later.
+
+- 🐛 **A browser whose folder was removed is downloaded again by the next call.**
+  When a cleaning program removed it, the BrowserAI that had downloaded it answered that the next
+  browser call starts the download, and no call did until BrowserAI was restarted.
+
+- 🐛 **The hours a computer sleeps no longer count against a browser download.**
+  BrowserAI stops an install that writes nothing for ten minutes or unpacks for an hour. A laptop
+  closed during its first download had passed both when it was opened again, and BrowserAI threw
+  away what was there.
+
 - 🐛 **A slow moment no longer makes every hidden Chromium session name itself HeadlessChrome.**
   Before the first hidden session BrowserAI asks its Chromium for the user agent a visible window
-  sends, and gave it 30 seconds. When a busy machine needed longer, that session and every hidden one
+  sends, and gave it 30 seconds. When a busy machine needed longer, or a virus scanner held the new
+  browser for the second it was asked in, that session and every hidden one
   after it, until BrowserAI was restarted, told each site that it was a hidden browser. The ask now
-  has two minutes, one that ran out of time is made again by the next hidden session, and sessions
-  opened at the same moment wait for one ask together.
+  has two minutes, one that failed is made again by the next hidden session, up to three times in a
+  row, and sessions opened at the same moment wait for one ask together.
 
 - 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
   The Playwright this release carries answers a video recording that cannot find ffmpeg, which

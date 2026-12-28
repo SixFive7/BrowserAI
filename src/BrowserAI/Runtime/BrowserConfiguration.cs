@@ -699,8 +699,13 @@ internal static class BrowserConfiguration
     /// machine sends only where the two happen to agree
     /// ([kb](../../../kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25)).
     /// </para>
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-28 (previously read once for each process)</i>: read at every
+    /// use, from the copy .NET keeps, which <see cref="HostRegion.Read"/> renews when a
+    /// session opens. <see cref="HostTimeZone"/> is read the same way.
+    /// </para>
     /// </remarks>
-    public static string HostLocale { get; } = CultureInfo.CurrentCulture.Name is { Length: > 0 } name
+    public static string HostLocale => CultureInfo.CurrentCulture.Name is { Length: > 0 } name
         ? name
         : "en-US";
 
@@ -748,10 +753,10 @@ internal static class BrowserConfiguration
     /// key; see <see cref="BrowserConfigurationRequest.MachineTimeZone"/>.
     /// </para>
     /// </remarks>
-    public static string? HostTimeZone { get; } =
-        TimeZoneInfo.Local.HasIanaId
-            ? TimeZoneInfo.Local.Id
-            : IanaNameOf(TimeZoneInfo.Local.Id, RegionInfo.CurrentRegion.TwoLetterISORegionName);
+    public static string? HostTimeZone =>
+        TimeZoneInfo.Local is { HasIanaId: false } local
+            ? IanaNameOf(local.Id, RegionInfo.CurrentRegion.TwoLetterISORegionName)
+            : TimeZoneInfo.Local.Id;
 
     /// <summary>
     /// The IANA name of a Windows time zone in one region, or the name it has for the world
@@ -1000,6 +1005,10 @@ internal static class BrowserConfiguration
     /// had. Written only on a hidden Chromium launch; see
     /// <see cref="BrowserConfigurationRequest.UserAgent"/>.
     /// </param>
+    /// <param name="machineTimeZone">
+    /// The time zone this machine has at this launch, or <see langword="null"/> to read it here;
+    /// see <see cref="BrowserConfigurationRequest.MachineTimeZone"/>.
+    /// </param>
     /// <returns>The bytes to write, and every opinion they carry.</returns>
     /// <remarks>
     /// <para>
@@ -1030,7 +1039,8 @@ internal static class BrowserConfiguration
         string browser,
         bool transcript,
         RunOptions run,
-        string? hiddenUserAgent = null)
+        string? hiddenUserAgent = null,
+        string? machineTimeZone = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(run);
@@ -1050,6 +1060,7 @@ internal static class BrowserConfiguration
             Viewport = run.Viewport,
             Locale = run.Locale,
             TimeZone = run.TimeZone,
+            MachineTimeZone = machineTimeZone ?? HostTimeZone,
             IgnoreHttpsErrors = run.IgnoreHttpsErrors,
 
             // 6 b: a hidden Chromium sends the headed user agent, and only a hidden
@@ -1726,8 +1737,8 @@ internal sealed record ViewportSize(int Width, int Height)
 /// </remarks>
 internal sealed record RunOptions
 {
-    /// <summary>The defaults, for a call that named none of them.</summary>
-    public static RunOptions Default { get; } = new();
+    /// <summary>The defaults, for a call that named none of them, as this machine has them now.</summary>
+    public static RunOptions Default => new();
 
     /// <summary>The viewport every page gets.</summary>
     public ViewportSize Viewport { get; init; } = BrowserConfiguration.DefaultViewport;

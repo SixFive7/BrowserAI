@@ -316,7 +316,8 @@ build was remembered as one that cannot be asked, so every hidden session after 
 ran out of time is asked again by the next hidden launch, three in a row at most, and launches that
 waited while another asked take its outcome, so that several sessions opened at once wait for one
 ask. The ask stays at low priority. **Not measured**: a spinning disk, and an ask while the machine's disk is busy for
-minutes.
+minutes. *Added 2026-12-28 by addition:* an ask that fails in any other way, because the browser could
+not be started or gave no answer, is asked again by the same rule, and the three in a row count both.
 
 `ask_rig.py` in [`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md)
 re-establishes the table, and

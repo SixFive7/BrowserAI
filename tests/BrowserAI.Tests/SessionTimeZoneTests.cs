@@ -108,6 +108,92 @@ internal sealed class SessionTimeZoneTests
     }
 
     /// <summary>
+    /// A session opened after the machine moved to another time zone and region is in the new
+    /// one, and a Firefox session that asks by name for the zone the machine left is given it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The zone and the locale were read once for each process, and the
+    /// background that opens the sessions outlives a journey. The Firefox half failed twice over:
+    /// the key is left out for a session in the machine's own zone, and that comparison was made
+    /// with the zone the machine had left.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionOpenedAfterTheMachineMovedIsInTheZoneTheMachineIsInNow()
+    {
+        const string Left = "Asia/Tokyo";
+        const string Arrived = "America/New_York";
+
+        var machine = new HostRegion("ja-JP", Left);
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, hostRegion: () => machine);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        await InstallationMarker.WriteAsync(Path.Combine(sessions.Environment.Paths.BrowsersDirectory, $"firefox-{BrowserAiPaths.FirefoxRevision}"));
+
+        async Task<(string? Zone, string? Locale)> openedAsync(string name, string browser, string? zone = null)
+        {
+            var arguments = new JsonObject
+            {
+                ["directory"] = Path.Combine(sessions.Root, name),
+                ["purpose"] = "a session whose time zone the suite reads from its config",
+                ["browser"] = browser,
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            };
+
+            if (zone is not null)
+            {
+                arguments["timezone"] = zone;
+            }
+
+            _ = await AnsweredAsync(rig, SessionToolSurface.Init, arguments);
+
+            var launched = sessions.Launches[^1].Arguments.ToList();
+            var options = JsonNode.Parse(await File.ReadAllTextAsync(launched[launched.IndexOf("--config") + 1]))!["browser"]!["contextOptions"]!;
+
+            return ((string?)options["timezoneId"], (string?)options["locale"]);
+        }
+
+        await Assert.That(await openedAsync("before", ProvisionedBrowsers.Chromium)).IsEqualTo((Left, "ja-JP"));
+
+        machine = new HostRegion("en-US", Arrived);
+
+        await Assert.That(await openedAsync("after", ProvisionedBrowsers.Chromium)).IsEqualTo((Arrived, "en-US"))
+            .Because("the machine moved before this session was opened");
+
+        await Assert.That(await openedAsync("after-firefox", ProvisionedBrowsers.Firefox)).IsEqualTo((null, "en-US"))
+            .Because("a Firefox session in the machine's own zone is left to the browser");
+
+        await Assert.That(await openedAsync("after-firefox-asked", ProvisionedBrowsers.Firefox, Left)).IsEqualTo((Left, "en-US"))
+            .Because("the zone asked for is no longer the machine's, so Firefox has to be told");
+    }
+
+    /// <summary>
+    /// What is read when a session opens is what Windows says at that moment, and not the copy
+    /// .NET made earlier.
+    /// </summary>
+    /// <remarks>
+    /// <b>The copy is seen being renewed, because this machine's zone cannot be changed by a
+    /// run</b>: .NET hands out the same <see cref="TimeZoneInfo"/> until its copy is dropped, and
+    /// a new one after that. Nothing here says what a running process is told when Windows' zone
+    /// really changes.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ReadingTheMachinesZoneDropsTheCopyDotNetKeeps()
+    {
+        var before = TimeZoneInfo.Local;
+        var read = HostRegion.Read();
+
+        await Assert.That(ReferenceEquals(before, TimeZoneInfo.Local)).IsFalse()
+            .Because(".NET still hands out the zone it read before");
+        await Assert.That(read).IsEqualTo(new HostRegion(BrowserConfiguration.HostLocale, BrowserConfiguration.HostTimeZone));
+    }
+
+    /// <summary>
     /// The published binary's own tool list names this machine's zone by its region, on both
     /// tools that open a session.
     /// </summary>

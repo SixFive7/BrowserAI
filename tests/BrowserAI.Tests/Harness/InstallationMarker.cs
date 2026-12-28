@@ -34,6 +34,20 @@ internal static class InstallationMarker
 {
     private static readonly TimeSpan Budget = TestDefaults.ProcessHang;
 
+    /// <summary>
+    /// Marks the two helpers every install brings beside the browser, <c>ffmpeg</c> and
+    /// <c>winldd</c>.
+    /// </summary>
+    /// <param name="browsersRoot">The browsers root, absolute.</param>
+    /// <returns>The writes.</returns>
+    public static async Task WriteHelpersAsync(string browsersRoot)
+    {
+        foreach (var directory in BrowserAiPaths.SharedComponentDirectoriesIn(browsersRoot))
+        {
+            await WriteAsync(directory);
+        }
+    }
+
     /// <summary>Writes the marker into a browser revision directory.</summary>
     /// <param name="directory">The revision directory. Created if absent.</param>
     public static async Task WriteAsync(string directory)

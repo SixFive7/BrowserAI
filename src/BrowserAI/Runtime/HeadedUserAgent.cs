@@ -60,12 +60,13 @@ namespace BrowserAI.Runtime;
 /// <b>When it cannot be asked, the hidden browser keeps its own user agent</b>:
 /// a browser that is not installed yet, an ask that fails or answers something
 /// that is not a Chromium user agent. That is what every hidden launch sent before
-/// this, and the session's log says why. <b>An ask that ran out of time is asked again
-/// by the next hidden launch</b>, since 2026-12-26: a slow moment of the machine says
-/// nothing about the browser, and the background that would have remembered it runs for
-/// days. <b>After <see cref="AsksOutOfTimeInARow"/> in a row it is not asked again</b> in
-/// this process, so a browser that hangs on the ask costs a hidden launch the bound that
-/// often and no more.
+/// this, and the session's log says why. <b>An ask that failed is asked again by the
+/// next hidden launch</b>: one that ran out of time since 2026-12-26, and one that could
+/// not start or gave no user agent since 2026-12-28. A slow moment of the machine, or a
+/// virus scanner that holds a new <c>chrome.exe</c> for a second, says nothing about the
+/// browser, and the background that would have remembered it runs for days. <b>After
+/// <see cref="FailedAsksInARow"/> in a row it is not asked again</b> in this process, so a
+/// browser that hangs on the ask costs a hidden launch the bound that often and no more.
 /// </para>
 /// </remarks>
 internal static class HeadedUserAgent
@@ -99,8 +100,12 @@ internal static class HeadedUserAgent
     /// </remarks>
     public static TimeSpan AskBound { get; } = SessionTimes.HeadedUserAgentAskBound;
 
-    /// <summary>How many asks of one build may run out of time one after the other before it is not asked again in this process.</summary>
-    internal const int AsksOutOfTimeInARow = 3;
+    /// <summary>How many asks of one build may fail one after the other before it is not asked again in this process.</summary>
+    /// <remarks>
+    /// ⚠️ <i>Corrected 2026-12-28 (previously <c>AsksOutOfTimeInARow</c>, which counted only the
+    /// asks that ran out of time)</i>: any other failure used to be the last ask of its process.
+    /// </remarks>
+    internal const int FailedAsksInARow = 3;
 
     /// <summary>The page the browser renders: it writes its own user agent as its body.</summary>
     private const string Page = "data:text/html,<title>ua</title><script>document.write(navigator.userAgent)</script>";
@@ -115,16 +120,15 @@ internal static class HeadedUserAgent
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Asking = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// How many asks of a build have ended in this process, how many of the last ones ran out
-    /// of time and what the last one gave, by executable and stamp, written while its turn is
-    /// held.
+    /// How many asks of a build have ended in this process, how many of the last ones failed
+    /// and what the last one gave, by executable and stamp, written while its turn is held.
     /// </summary>
     /// <remarks>
     /// <b>A launch that waited while another asked takes that ask's outcome</b>, since
     /// 2026-12-26, so that several sessions opened at once wait for one ask and not for one
     /// each: an ask can take <see cref="AskBound"/>, and a client gives a call five minutes.
     /// </remarks>
-    private static readonly ConcurrentDictionary<string, (int Ended, int OutOfTime, string? Headed)> Outcomes = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, (int Ended, int FailedInARow, string? Headed)> Outcomes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The user agent the Chromium at <paramref name="executable"/> sends headed,
@@ -191,30 +195,36 @@ internal static class HeadedUserAgent
             }
 
             var bound = askBound ?? AskBound;
-            var (answer, ranOut) = await AskAsync(executable, scratchDirectory, logger, bound).ConfigureAwait(false);
+            var (answer, ranOut, failure) = await AskAsync(executable, scratchDirectory, logger, bound).ConfigureAwait(false);
             var headed = Headed(answer);
-            var outOfTime = ranOut ? outcome.OutOfTime + 1 : 0;
+            var failedInARow = headed is null ? outcome.FailedInARow + 1 : 0;
 
-            Outcomes[build] = (outcome.Ended + 1, outOfTime, headed);
+            Outcomes[build] = (outcome.Ended + 1, failedInARow, headed);
 
             if (headed is null)
             {
-                if (!ranOut || outOfTime >= AsksOutOfTimeInARow)
+                var givenUp = failedInARow >= FailedAsksInARow;
+
+                if (givenUp)
                 {
                     _ = Failed.TryAdd(build, true);
                 }
 
-                if (!ranOut)
+                var next = givenUp
+                    ? $"{failedInARow.ToString(CultureInfo.InvariantCulture)} asks in a row have failed, so it is not asked again in this process."
+                    : "The next hidden launch asks again.";
+
+                if (ranOut)
                 {
-                    UserAgentLog.NotDerived(logger, executable, answer ?? "nothing");
+                    UserAgentLog.AskHung(logger, executable, bound, next);
                 }
-                else if (outOfTime < AsksOutOfTimeInARow)
+                else if (failure is not null)
                 {
-                    UserAgentLog.AskHung(logger, executable, bound);
+                    UserAgentLog.AskFailed(logger, executable, failure, next);
                 }
                 else
                 {
-                    UserAgentLog.AskGivenUp(logger, executable, bound, outOfTime);
+                    UserAgentLog.NotDerived(logger, executable, answer ?? "nothing", next);
                 }
 
                 return null;
@@ -341,10 +351,10 @@ internal static class HeadedUserAgent
     /// <summary>Asks the browser, hidden, for the user agent it sends.</summary>
     /// <param name="executable">The <c>chrome.exe</c>.</param>
     /// <param name="scratchDirectory">Where the throwaway profile goes.</param>
-    /// <param name="logger">Where a failure is said.</param>
+    /// <param name="logger">Where the job's own failures are said.</param>
     /// <param name="bound">How long all of it may take, from the start to the last of its output.</param>
-    /// <returns>What it said, or <see langword="null"/>, and whether it ran out of time.</returns>
-    private static async Task<(string? Answer, bool RanOut)> AskAsync(string executable, string scratchDirectory, ILogger logger, TimeSpan bound)
+    /// <returns>What it said, or <see langword="null"/>; whether it ran out of time; and why it could not be started or read, or <see langword="null"/> when it could.</returns>
+    private static async Task<(string? Answer, bool RanOut, string? Failure)> AskAsync(string executable, string scratchDirectory, ILogger logger, TimeSpan bound)
     {
         var profile = Path.Combine(scratchDirectory, $"user-agent-ask-{Guid.NewGuid():N}");
 
@@ -381,25 +391,24 @@ internal static class HeadedUserAgent
 
             if (!await process.WaitForExitAsync(bound).ConfigureAwait(false))
             {
-                return (null, true);
+                return (null, true, null);
             }
 
             // Drained before the job goes, so nothing the browser wrote is cut.
             var printed = await output.WaitAsync(deadline.Token).ConfigureAwait(false);
             _ = await errors.WaitAsync(deadline.Token).ConfigureAwait(false);
 
-            return (BodyOf(printed), false);
+            return (BodyOf(printed), false, null);
         }
         catch (OperationCanceledException)
         {
             // The deadline, met while the output was read: a process of the browser's that
             // outlived it holds the pipe.
-            return (null, true);
+            return (null, true, null);
         }
         catch (Exception failure) when (failure is Win32Exception or IOException or UnauthorizedAccessException)
         {
-            UserAgentLog.AskFailed(logger, executable, failure.Message);
-            return (null, false);
+            return (null, false, failure.Message);
         }
         finally
         {
@@ -439,22 +448,25 @@ internal static partial class UserAgentLog
     /// <param name="logger">Where to write.</param>
     /// <param name="executable">The browser.</param>
     /// <param name="answer">What it answered.</param>
-    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Asked {Executable} for the user agent it sends hidden and could not read one from its answer ({Answer}), so a hidden launch keeps the browser's own user agent, which names HeadlessChrome. It is not asked again in this process.")]
-    public static partial void NotDerived(ILogger logger, string executable, string answer);
+    /// <param name="next">Whether the next launch asks again.</param>
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Asked {Executable} for the user agent it sends hidden and could not read one from its answer ({Answer}), so this hidden launch keeps the browser's own user agent, which names HeadlessChrome. {Next}")]
+    public static partial void NotDerived(ILogger logger, string executable, string answer, string next);
 
     /// <summary>The ask did not finish inside its bound.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="executable">The browser.</param>
     /// <param name="bound">The bound.</param>
-    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent did not finish in {Bound}, so it was ended and this hidden launch keeps the browser's own user agent, which names HeadlessChrome. The next hidden launch asks again.")]
-    public static partial void AskHung(ILogger logger, string executable, TimeSpan bound);
+    /// <param name="next">Whether the next launch asks again.</param>
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent did not finish in {Bound}, so it was ended and this hidden launch keeps the browser's own user agent, which names HeadlessChrome. {Next}")]
+    public static partial void AskHung(ILogger logger, string executable, TimeSpan bound, string next);
 
     /// <summary>The ask could not be started or read.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="executable">The browser.</param>
     /// <param name="reason">What failed.</param>
-    [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent failed ({Reason}), so a hidden launch keeps the browser's own user agent.")]
-    public static partial void AskFailed(ILogger logger, string executable, string reason);
+    /// <param name="next">Whether the next launch asks again.</param>
+    [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent failed ({Reason}), so this hidden launch keeps the browser's own user agent, which names HeadlessChrome. {Next}")]
+    public static partial void AskFailed(ILogger logger, string executable, string reason, string next);
 
     /// <summary>The answer could not be kept beside the browser.</summary>
     /// <param name="logger">Where to write.</param>
@@ -462,14 +474,6 @@ internal static partial class UserAgentLog
     /// <param name="reason">What failed.</param>
     [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The headed user agent could not be kept in {File} ({Reason}); this launch uses it and the next process asks the browser again.")]
     public static partial void NotKept(ILogger logger, string file, string reason);
-
-    /// <summary>The ask ran out of time once too often in a row.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="executable">The browser.</param>
-    /// <param name="bound">The bound.</param>
-    /// <param name="times">How many asks ran out of time one after the other.</param>
-    [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent did not finish in {Bound}, {Times} times in a row, so a hidden launch keeps the browser's own user agent, which names HeadlessChrome. It is not asked again in this process.")]
-    public static partial void AskGivenUp(ILogger logger, string executable, TimeSpan bound, int times);
 
     /// <summary>The ask of another launch, which this one waited for, gave nothing.</summary>
     /// <param name="logger">Where to write.</param>

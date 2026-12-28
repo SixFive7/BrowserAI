@@ -78,7 +78,8 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         string? toolsList = null,
         BrowserAI.Updates.IInstallHealth? installHealth = null,
         Func<string, ProvisioningStatus>? provisioningProbe = null,
-        TimeSpan? heldRecordPatience = null)
+        TimeSpan? heldRecordPatience = null,
+        Func<HostRegion>? hostRegion = null)
     {
         Root = root;
         Clock = clock;
@@ -216,6 +217,11 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         if (heldRecordPatience is { } patience)
         {
             Environment = Environment with { HeldRecordPatience = patience };
+        }
+
+        if (hostRegion is not null)
+        {
+            Environment = Environment with { HostRegion = hostRegion };
         }
 
         if (realSessionChildren)
@@ -525,6 +531,10 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// arms that hold one open; or <see langword="null"/> for the product's own
     /// (2026-12-28).
     /// </param>
+    /// <param name="hostRegion">
+    /// The locale and the time zone of the machine the rig stands for, asked at each open, or
+    /// <see langword="null"/> for this machine's.
+    /// </param>
     public static async Task<RigSessionEnvironment> CreateAsync(
         Action<FakePlaywrightChild>? configure = null,
         Func<string, string, IInstallerRun>? installer = null,
@@ -538,8 +548,9 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         string? toolsList = null,
         BrowserAI.Updates.IInstallHealth? installHealth = null,
         Func<string, ProvisioningStatus>? provisioningProbe = null,
-        TimeSpan? heldRecordPatience = null) =>
-        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe, heldRecordPatience)
+        TimeSpan? heldRecordPatience = null,
+        Func<HostRegion>? hostRegion = null) =>
+        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe, heldRecordPatience, hostRegion)
         {
             OpensDefaultSession = opensDefaultSession,
         });
@@ -563,7 +574,8 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
 
     /// <summary>
     /// Marks the rig's browser complete the way upstream does, the directory and then
-    /// the marker last, so a product check that looked at the wrong one would still fail.
+    /// the marker last, so a product check that looked at the wrong one would still fail;
+    /// and the two helpers beside it, since 2026-12-28, when the product began to look for them.
     /// </summary>
     /// <returns>The write.</returns>
     private async Task SeedAsync()
@@ -571,6 +583,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         if (_seededChromium is { } chromium)
         {
             await InstallationMarker.WriteAsync(chromium);
+            await InstallationMarker.WriteHelpersAsync(Path.GetDirectoryName(chromium)!);
         }
     }
 

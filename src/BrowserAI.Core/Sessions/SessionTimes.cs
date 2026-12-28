@@ -432,6 +432,28 @@ internal static class SessionTimes
     public static TimeSpan ProvisioningPoll { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
+    /// How long after an install that failed the next one may start: 5 minutes. The default
+    /// of <c>ProvisioningTimers.RetryPause</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Chosen 2026-12-28, nothing measured.</b> An install on a full disk downloads its
+    /// archive up to five times before it gives up, 331 MB each for Chromium, and every
+    /// browser call after a failed install used to start the next one at once.
+    /// </remarks>
+    public static TimeSpan ProvisioningRetryPause { get; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// The most time that passes for provisioning's caps between two looks: a minute. The
+    /// default of <c>ProvisioningTimers.LongestLook</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Chosen 2026-12-28, nothing measured.</b> A look is taken every second, so a gap of
+    /// more than a minute is a computer that slept or stood still, where the installer stood
+    /// still as well.
+    /// </remarks>
+    public static TimeSpan ProvisioningLongestLook { get; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// Playwright's own per-socket stall timeout on a browser download, which BrowserAI
     /// never sets: 30 s. The value of <c>BrowserProvisioner.UpstreamStallTimeout</c>.
     /// </summary>

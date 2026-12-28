@@ -691,36 +691,41 @@ internal sealed partial class RealInstallerTests
         string.Join(",", (list["tools"]?.AsArray() ?? []).Select(tool => (string?)tool?["name"] ?? "<unnamed>"));
 
     /// <summary>
-    /// Copies the suite's provisioned Chromium into a data root's browsers, the
-    /// completion markers last.
+    /// Copies the suite's provisioned Chromium into a data root's browsers, with the two
+    /// helpers beside it, the completion markers last.
     /// </summary>
     /// <remarks>
     /// <b>The markers last is upstream's own order</b>: BrowserAI and Playwright read a
     /// browser as present from them alone, so a marker that arrived before the bytes
     /// under it would hand a half-copied tree to whatever looked first.
-    /// <c>FirstRunCache.SeedIntoAsync</c> keeps the same order.
+    /// <c>FirstRunCache.SeedIntoAsync</c> keeps the same order. <b>The helpers since
+    /// 2026-12-28</b>, when BrowserAI began to fetch one that is missing: without them the
+    /// installed BrowserAI of the arm would start a real download.
     /// </remarks>
     /// <param name="dataRoot">The data root.</param>
     private static async Task SeedTheProvisionedChromiumAsync(string dataRoot)
     {
-        var source = BrowserAiPaths.ChromiumDirectory;
-        var target = Path.Combine(new LocalAppDataPaths(dataRoot).BrowsersDirectory, Path.GetFileName(source));
         var markers = new List<(string From, string To)>();
 
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        foreach (var source in BrowserAiPaths.SharedComponentDirectoriesIn(BrowserAiPaths.BrowsersDirectory).Prepend(BrowserAiPaths.ChromiumDirectory))
         {
-            var to = Path.Combine(target, Path.GetRelativePath(source, file));
+            var target = Path.Combine(new LocalAppDataPaths(dataRoot).BrowsersDirectory, Path.GetFileName(source));
 
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-
-            if (string.Equals(Path.GetDirectoryName(file), source, StringComparison.OrdinalIgnoreCase)
-                && Path.GetFileName(file) is BrowsersManifest.InstallationCompleteMarker or "DEPENDENCIES_VALIDATED")
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
             {
-                markers.Add((file, to));
-                continue;
-            }
+                var to = Path.Combine(target, Path.GetRelativePath(source, file));
 
-            await TestFiles.CopyAsync(file, to);
+                _ = Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+
+                if (string.Equals(Path.GetDirectoryName(file), source, StringComparison.OrdinalIgnoreCase)
+                    && Path.GetFileName(file) is BrowsersManifest.InstallationCompleteMarker or "DEPENDENCIES_VALIDATED")
+                {
+                    markers.Add((file, to));
+                    continue;
+                }
+
+                await TestFiles.CopyAsync(file, to);
+            }
         }
 
         foreach (var (from, to) in markers)
