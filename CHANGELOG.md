@@ -40,6 +40,13 @@ more* link to its detail; nothing else depends on it.
 
 ### Changed
 
+- 🔧 **While a browser window is visible, every answer reminds the agent to go on without it.**
+  An agent opens a window so that a person can sign in, and used to stay in it afterwards: the one
+  hint stood in the answer that opened the window. Now each answer about that session ends with
+  "Window visible. Resume with headed: false unless the user must act in it or asked to keep it."
+  A resume that only takes the window away also goes through at once, where it was held back once
+  like any other changed setting.
+
 - ⬆️ **`@playwright/mcp` moves to 0.0.88 with Chromium 160 and Firefox 162, and its Node to 26.**
   Chromium is 160.0.8195.19 and Firefox is Playwright's build 1588 of 162.0, so every machine
   downloads Chromium once more, 331.1 MB, and one that uses Firefox downloads it again, 136.4 MB.

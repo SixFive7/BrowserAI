@@ -177,6 +177,38 @@ internal static class SettingsHoldBack
         return differences;
     }
 
+    /// <summary>
+    /// Whether a resume changes nothing but the window: the last run had one, this call
+    /// asks for none, and only the idle time may differ beside it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ⚠️ <b>Such a call goes through at once, since 2026-12-28</b>, with the maintainer's
+    /// 255 (<see cref="Proxy.VisibleWindowReminder"/>): F2 d held every changed setting back
+    /// once, so the model that followed the hint was refused first.
+    /// </para>
+    /// <para>
+    /// The idle time is in it because every call states one and the usual one is an hour
+    /// with a window and ten minutes without. One that is longer than the usual time without
+    /// a window is still held back, for its warning that updates wait.
+    /// </para>
+    /// </remarks>
+    /// <param name="lastRun">What the session's last run used.</param>
+    /// <param name="asked">What this call asks for.</param>
+    /// <param name="differences">What differs between the two.</param>
+    /// <returns>Whether the call only hides the window.</returns>
+    public static bool OnlyHidesTheWindow(SessionRunSettings lastRun, SessionRunSettings asked, IReadOnlyList<SettingDifference> differences)
+    {
+        ArgumentNullException.ThrowIfNull(lastRun);
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(differences);
+
+        return lastRun.Headed
+            && !asked.Headed
+            && !asked.Idle.IsLongerThanTheDefaultFor(headed: false)
+            && differences.All(static difference => difference.Name is RunSettingNames.Headed or IdleSetting.ParameterName);
+    }
+
     /// <summary>One setting's value, written the way a call writes it.</summary>
     /// <param name="settings">The settings.</param>
     /// <param name="name">The setting.</param>

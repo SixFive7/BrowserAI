@@ -281,6 +281,17 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         return SessionClaim.TakenOver;
     }
 
+    /// <summary>Whether this connection is the one that drives the session, taking nothing over.</summary>
+    /// <param name="connection">The connection.</param>
+    /// <returns>Whether it is attached to it.</returns>
+    public bool IsDrivenBy(CallerConnection connection)
+    {
+        lock (_attachment)
+        {
+            return ReferenceEquals(_attachedTo, connection);
+        }
+    }
+
     /// <summary>
     /// Detaches this session from a connection that has ended, when it is the one
     /// attached.
@@ -1099,6 +1110,17 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             _call?.Dispose();
         }
     }
+
+    /// <summary>
+    /// Whether this session has a window on the person's screen: it was opened visible,
+    /// it is not closed, and its browser is up.
+    /// </summary>
+    /// <remarks>
+    /// What every answer about it is asked for, 255 of 2026-12-28; see
+    /// <see cref="Proxy.VisibleWindowReminder"/>. The kernel is asked only for a session
+    /// that was opened visible.
+    /// </remarks>
+    public bool WindowIsVisible => Settings.Headed && Closed is null && BrowserIsOpen;
 
     /// <summary>
     /// Whether this session's browser server has a browser up: anything in the

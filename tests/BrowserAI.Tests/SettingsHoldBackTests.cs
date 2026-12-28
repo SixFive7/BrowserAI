@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
@@ -189,8 +190,9 @@ internal sealed class SettingsHoldBackTests
         await Assert.That((bool?)opened["isError"]).IsFalse();
         await Assert.That(TextOf(opened)).Contains("  headed: true -- this run's browser has a visible window\n");
 
-        // A new set is held once again.
-        var again = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, Settings(headed: false)));
+        // A new set is held once again. With a transcript since 2026-12-28, 255, because a
+        // call that only hides the window goes through at once.
+        var again = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, Settings(headed: false, transcript: true)));
 
         await Assert.That((bool?)again["isError"]).IsTrue();
         await Assert.That(TextOf(again)).Contains("- headed: the last run had true, this call asks for false\n");
@@ -583,6 +585,156 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
+    /// Every answer about a session whose window is up ends with the reminder, a refusal and
+    /// an answer of BrowserAI's own included, and no other answer carries it: not the one that
+    /// opens the window, not one before the browser is up, not one of a session without a
+    /// window, and not one after the window is gone.
+    /// </summary>
+    /// <remarks>
+    /// The maintainer's 255 of 2026-12-28: <i>"on every answer as long as the window is
+    /// visible"</i>. Planted red by leaving the line off, and by asking only whether the
+    /// session was opened visible.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryAnswerWhileTheWindowIsUpEndsWithTheReminderAndNoOtherDoes()
+    {
+        await using var rig = await SessionsAsync(new ManualClock());
+        await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
+
+        var visible = Path.Combine(rig.Root, "window-up");
+        var hidden = Path.Combine(rig.Root, "no-window");
+
+        var opened = await CallAsync(harness, SessionToolSurface.Init, InitArguments(visible, Settings(headed: true)));
+
+        await OpenAsync(harness, hidden, Settings(headed: false));
+
+        await Assert.That(TextOf(opened)).DoesNotContain(VisibleWindowReminder.Text)
+            .Because("the answer that opens the window ends with the longer hint");
+
+        var beforeTheBrowser = await CallAsync(harness, SessionToolSurface.CatchUp, CatchUpArguments(visible));
+
+        await Assert.That(TextOf(beforeTheBrowser)).DoesNotContain(VisibleWindowReminder.Text)
+            .Because("no window is up before the first browser call");
+
+        var plain = await NavigateAsync(harness, hidden, "a page in a session without a window");
+        var navigated = await NavigateAsync(harness, visible, "a page in the visible window");
+
+        // A block of its own behind the browser's, which are the ones a hidden session gets.
+        await Assert.That(navigated["content"]!.AsArray().Count).IsEqualTo(plain["content"]!.AsArray().Count + 1);
+        await Assert.That(TextOf(navigated)).IsEqualTo(TextOf(plain) + VisibleWindowReminder.Text);
+        await Assert.That(TextOf(plain)).DoesNotContain(VisibleWindowReminder.Text);
+
+        var refused = await CallAsync(harness, "browser_navigate", new JsonObject { ["session"] = visible, ["url"] = "data:text/html,<h1>ok</h1>" });
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.WhyMissing("browser_navigate") + VisibleWindowReminder.Text);
+
+        var ofOurOwn = await CallAsync(harness, SessionToolSurface.CatchUp, CatchUpArguments(visible));
+        var alreadyLive = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(visible, Settings(headed: true)));
+
+        await Assert.That(TextOf(ofOurOwn)).EndsWith(VisibleWindowReminder.Text);
+        await Assert.That(TextOf(alreadyLive)).EndsWith(VisibleWindowReminder.Text);
+
+        // The session's record keeps what was answered, without the line.
+        await Assert.That(TextOf(await CallAsync(harness, SessionToolSurface.CatchUp, CatchUpArguments(visible)))[..^VisibleWindowReminder.Text.Length])
+            .DoesNotContain(VisibleWindowReminder.Text);
+
+        var closed = await CallAsync(harness, SessionToolSurface.Close, new JsonObject { ["session"] = visible, ["why"] = "the suite closing the window" });
+        var afterwards = await NavigateAsync(harness, visible, "a call after the window has gone");
+
+        await Assert.That(TextOf(closed)).DoesNotContain(VisibleWindowReminder.Text);
+        await Assert.That(TextOf(afterwards)).DoesNotContain(VisibleWindowReminder.Text)
+            .Because("the window has gone and the answer still says it is there");
+    }
+
+    /// <summary>
+    /// The reminder is written behind the last block of <c>content</c>, every byte the child
+    /// wrote stays as it was, and an answer with no content to put it in is left alone.
+    /// </summary>
+    /// <remarks>Planted red by writing the parsed answer again, which changes the escapes and the spaces.</remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheReminderStandsBehindTheContentAndTheChildsBytesStayTheChilds()
+    {
+        const string Block = $$"""{"type":"text","text":"{{VisibleWindowReminder.Text}}"}""";
+        const string Escaped = "\\u00e9 \\/ ]} \\\"content\\\": [";
+
+        (string Before, string After)[] answers =
+        [
+            ($$"""{ "content" : [ {"type":"text","text":"{{Escaped}}"} ] , "isError":false}""", $$"""{ "content" : [ {"type":"text","text":"{{Escaped}}"} ,{{Block}}] , "isError":false}"""),
+            ("""{"content":[]}""", $$"""{"content":[{{Block}}]}"""),
+            ("""{"content":[ ]}""", $$"""{"content":[ {{Block}}]}"""),
+            ("""{"_meta":{"content":[1.50]},"content":[{"content":[2]}]}""", $$"""{"_meta":{"content":[1.50]},"content":[{"content":[2]},{{Block}}]}"""),
+        ];
+
+        foreach (var (before, after) in answers)
+        {
+            var with = VisibleWindowReminder.After(Encoding.UTF8.GetBytes(before));
+
+            await Assert.That(with).IsNotNull().Because(before);
+            await Assert.That(Encoding.UTF8.GetString(with!)).IsEqualTo(after);
+            await Assert.That(TextOf(JsonNode.Parse(with!)!.AsObject())).EndsWith(VisibleWindowReminder.Text);
+        }
+
+        foreach (var without in new[] { "{}", "[]", "3", """{"content":"text"}""", """{"content":[],"content":null}""", """{"other":[{"content":[]}]}""", "{\"content\":[" })
+        {
+            await Assert.That(VisibleWindowReminder.After(Encoding.UTF8.GetBytes(without))).IsNull().Because(without);
+        }
+    }
+
+    /// <summary>
+    /// A resume that only takes the window away goes through at once, with the browser up and
+    /// after a close, and one that changes anything else beside it is held back as before.
+    /// </summary>
+    /// <remarks>
+    /// The other half of 255, 2026-12-28: every answer of a visible session asks for this call.
+    /// Planted red by holding every changed setting back, which was the code until that day.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AResumeThatOnlyHidesTheWindowGoesThroughAtOnce()
+    {
+        await using var rig = await SessionsAsync(new ManualClock());
+        await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
+
+        var live = Path.Combine(rig.Root, "hidden-again");
+
+        await OpenAsync(harness, live, Settings(headed: true));
+        _ = await NavigateAsync(harness, live, "the call that starts the browser");
+
+        // Something else changes as well, or updates would wait longer than usual: held back.
+        foreach (var more in new[] { Settings(headed: false, transcript: true), Settings(headed: false, viewport: OtherViewport), Settings(headed: false, idle: 240) })
+        {
+            var held = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(live, more));
+
+            await Assert.That((bool?)held["isError"]).IsTrue();
+            await Assert.That(TextOf(held)).StartsWith(SettingsHoldBack.HeldBackOnce);
+        }
+
+        var withAWindow = rig.SessionChildren[^1];
+        var switched = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(live, Settings(headed: false)));
+
+        await Assert.That((bool?)switched["isError"]).IsFalse()
+            .Because("the call the reminder asks for was refused");
+        await Assert.That(withAWindow.ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
+        await Assert.That((bool?)(await ConfigOfAsync(rig.Launches[^1]))["browser"]?["launchOptions"]?["headless"]).IsTrue();
+        await Assert.That(TextOf(await NavigateAsync(harness, live, "a page without a window"))).DoesNotContain(VisibleWindowReminder.Text);
+
+        // And after the browser was closed, from what the record says of the last run.
+        var closed = Path.Combine(rig.Root, "closed-first");
+
+        await OpenAsync(harness, closed, Settings(headed: true));
+        _ = await NavigateAsync(harness, closed, "the call that starts the browser");
+        _ = await CallAsync(harness, SessionToolSurface.Close, new JsonObject { ["session"] = closed, ["why"] = "the suite closing the window" });
+
+        await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(closed, Settings(headed: false))))["isError"]).IsFalse();
+
+        // The other way round is a window on the person's screen, and is still held back.
+        await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(live, Settings(headed: true))))["isError"]).IsTrue();
+    }
+
+    /// <summary>
     /// A run's settings read back from the record as the same settings, never and an unknown
     /// time zone included, and a value that is not all of them reads back as nothing.
     /// </summary>
@@ -657,6 +809,9 @@ internal sealed class SettingsHoldBackTests
 
         return arguments;
     }
+
+    private static JsonObject CatchUpArguments(string directory) =>
+        new() { ["session"] = directory, ["why"] = "the suite reading the session back" };
 
     private static async Task OpenAsync(McpTestHarness harness, string directory, AskedSettings asked)
     {

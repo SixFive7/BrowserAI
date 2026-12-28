@@ -955,7 +955,7 @@ internal static class SessionToolSurface
             // is recorded, and the same arguments are accepted again on browserai_resume."
             + $"Every setting below but 'browser' is per-run, and {Resume} takes them again. "
             + "'headed', 'transcript', 'captureNetwork' and 'idleMinutes' are required, because a person notices each; the rest have the defaults their descriptions name. "
-            + "A resume that changes a setting is held back once, and the same call sent again goes through. "
+            + "A resume that changes a setting, unless it only hides the window, is held back once, and the same call sent again goes through. "
             + "Name a new directory: a path on a network drive is refused and nothing else about it is checked, so a directory that already holds a browser profile -- the user's real Chrome profile, or a copy -- becomes this session's, and the session then drives its live cookies and logins, as can any agent given the path. "
             + $"Nothing here expires and BrowserAI never deletes a session directory on its own, so destroying it is your job: the agent that made a session destroys it when the work is done, and promptly when it held a login, because the cookies and logins are in the profile on disk until then. {Destroy} takes the whole directory, screenshots and downloads included, so move out what you want to keep first; {List} shows what has accumulated, and its size.",
             new JsonObject
@@ -1027,7 +1027,7 @@ internal static class SessionToolSurface
             "Reopens a session that exists, with its recorded browser, purpose and history. "
             + "It takes init's per-run settings, 'headed', 'transcript', 'captureNetwork' and 'idleMinutes' required, and compares them with the last run's, an optional one left out counting as its default. "
             + "The same settings go through. "
-            + "Different settings are held back once, naming each difference, and the same call sent again goes through: a live browser is closed and opened with them, and a clean close keeps logins, cookies, storage, tabs and history. "
+            + "Different settings are held back once, naming each difference, and the same call sent again goes through; a change that only hides the window goes through at once. A live browser is closed and opened with them, and a clean close keeps logins, cookies, storage, tabs and history. "
             + $"After its idle time ('{IdleSetting.ParameterName}') BrowserAI closes the session's browser, and every browser call is refused until this is called. "
             // ⚠️ 2026-10-10, round 2 of the texts review, for the 2,048 a client hands a
             // model whole (1,970 before, 96% of it): previously "'browser' is NOT an

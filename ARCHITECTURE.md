@@ -411,7 +411,15 @@ asserted while artifact routing existed. ⚠️ *Added 2026-10-04 by addition:*
 server's own `tools/list` serves it. A call carrying one the schema does not have
 is refused there and never forwarded, by the maintainer's rule of 2026-10-03, so
 what is forwarded unchanged is a call whose every name the schema lists
-(`ToolSignatures`, `UnrecognisedArgumentTests`).
+(`ToolSignatures`, `UnrecognisedArgumentTests`). ⚠️ *Corrected 2026-12-28 by
+addition, the maintainer's 255:* **while the session's window is on the person's
+screen, one text block of BrowserAI's stands behind the browser's own**: *"Window
+visible. Resume with headed: false unless the user must act in it or asked to keep it."*
+`VisibleWindowReminder` writes it into the child's captured bytes, before the bracket
+that closes `content`, so what the child wrote is still byte-identical, and an answer
+of a session with no window up is untouched. BrowserAI's own answers and refusals
+about such a session end with it as well; the answer that opens the window, a JSON-RPC
+error and the session's record do not carry it.
 
 ⚠️ **THE ONE EXCEPTION, and it is named here so that it stays one: the
 provisioning remediation rewrite.** When a child answers a call by telling the
@@ -658,7 +666,9 @@ session at the new settings. The paragraph above's refusal by name is gone with
 settings were kept, the one thing held back is an idle time longer than the mode's
 default, with `SessionErrors.LongerIdleHeldBack`. An answer that opens a visible
 window ends with `SettingsHoldBack.HeadedHint`, F5 a. `SettingsHoldBackTests` drives
-each branch. ⚠️ *Added 2026-10-10 by addition, the maintainer's 23.2 c:* a resume held
+each branch. ⚠️ *Added 2026-12-28 by addition, 255:* a resume that only takes the
+window away, the idle time beside it at most the usual one, goes through at once
+(`SettingsHoldBack.OnlyHidesTheWindow`). ⚠️ *Added 2026-10-10 by addition, the maintainer's 23.2 c:* a resume held
 back on a session this process holds writes its row and settles it
 `SessionStore.HeldBack`, and `browserai_catch_up` lists that row as *HELD BACK* with
 what the client was told, where it was settled `failed` until then; the client is told

@@ -756,6 +756,15 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
+    /// Whether a session this caller drives has its window on the person's screen.
+    /// </summary>
+    /// <param name="directory">The session's directory as the call spelled it, or <see langword="null"/> when it named none.</param>
+    /// <param name="connection">The caller.</param>
+    /// <returns>Whether the answer carries <see cref="Proxy.VisibleWindowReminder"/>'s line.</returns>
+    public bool HasAVisibleWindow(string? directory, CallerConnection connection) =>
+        !string.IsNullOrWhiteSpace(directory) && Find(directory) is { WindowIsVisible: true } session && session.IsDrivenBy(connection);
+
+    /// <summary>
     /// Why a <c>session</c> argument resolved to nothing, in terms the caller can
     /// act on in one turn.
     /// </summary>
@@ -1629,7 +1638,12 @@ internal sealed class SessionManager : IAsyncDisposable
                 // instruction to close first, and with no browser up it was applied.
                 var differences = SettingsHoldBack.Differences(already.Settings, requested, arguments);
 
-                if (differences.Count > 0 && !connection.HeldBack.GoesThrough(SessionToolSurface.Resume, location.Key, requested))
+                // ⚠️ GOING BACK TO NO WINDOW IS NOT HELD BACK, since 2026-12-28, 255: every
+                // answer of a visible session asks for exactly this call, so refusing its
+                // first try would answer the reminder with a refusal.
+                var onlyHides = SettingsHoldBack.OnlyHidesTheWindow(already.Settings, requested, differences);
+
+                if (differences.Count > 0 && !onlyHides && !connection.HeldBack.GoesThrough(SessionToolSurface.Resume, location.Key, requested))
                 {
                     SessionToolLog.Why(already.Logger, SessionToolSurface.Resume, why);
 
@@ -1649,7 +1663,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     return new ToolOutcome(heldBack, IsError: true);
                 }
 
-                if (differences.Count is 0)
+                if (differences.Count is 0 || onlyHides)
                 {
                     connection.HeldBack.Forget(SessionToolSurface.Resume, location.Key);
                 }
@@ -1769,7 +1783,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 {
                     var differences = SettingsHoldBack.Differences(lastRun, requested, arguments);
 
-                    if (differences.Count is 0)
+                    if (differences.Count is 0 || SettingsHoldBack.OnlyHidesTheWindow(lastRun, requested, differences))
                     {
                         connection.HeldBack.Forget(SessionToolSurface.Resume, location.Key);
                     }
