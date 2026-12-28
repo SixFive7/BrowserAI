@@ -743,6 +743,35 @@ more* link to its detail; nothing else depends on it.
   place where the VS Code extension of Claude Code reads it. As in the extension, a title that
   was made empty no longer hides the next one BrowserAI would show.
 
+- 🐛 **After a power cut, the first call waits for BrowserAI and is not told that it crashed.**
+  The background program cannot record its end when the power goes. A call made after the next
+  sign-in, before Windows had started it again, was told that BrowserAI had crashed and that only
+  you could start it. That call is held now until BrowserAI is up, as after any sign-in.
+
+- 🐛 **An app that connects while an update is being installed is told about the update.**
+  After a click on Install now, BrowserAI still took new apps while it closed the open sessions.
+  A session such an app opened then lost its browser, or its call, when the update took over. It
+  gets the answer now that every other app gets during an update.
+
+- 🐛 **An update that could not be installed no longer leaves BrowserAI half working.**
+  When Install now had closed every session and handing over to the installer then failed, the
+  first call to a window opened after that failed, and the browsers opened after it were cut off
+  at the next stop, where they are otherwise closed. BrowserAI works on in full now.
+
+- 🐛 **Cancelling a call no longer costs you the answer to the next one.**
+  When an app cancelled a call while a long answer to it was being sent, the rest of that answer
+  was dropped, and the next one arrived stuck to it, where no app could read it. An answer that
+  has begun is sent to its end now.
+
+- 🐛 **One failed connection no longer keeps every later app out.**
+  A program that opened BrowserAI's pipe and closed it again at the wrong moment ended the part of
+  BrowserAI that takes connections, and nothing could reach it until it was restarted. BrowserAI
+  goes on taking connections now, and after any other failure it tries again every second.
+
+- 🐛 **Setting the clock of the PC back no longer holds up a waiting call.**
+  A call made while BrowserAI is starting waits for it, and BrowserAI read from the clock when to
+  look again. When Windows set the clock back an hour in that time, the look came an hour late.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

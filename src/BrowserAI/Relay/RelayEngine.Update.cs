@@ -32,7 +32,7 @@ internal sealed partial class RelayEngine
     /// <summary>Client messages held while the relay has agreed to end, in arrival order.</summary>
     private readonly List<Deferred> _deferred = [];
 
-    /// <summary>When the activity countdown runs out.</summary>
+    /// <summary>When the activity countdown runs out, on the PC's clock, as the background reads it.</summary>
     private DateTimeOffset _idleAt;
 
     /// <summary>The countdown the background was last told.</summary>
@@ -59,8 +59,7 @@ internal sealed partial class RelayEngine
     /// </summary>
     private void Activity()
     {
-        var now = Now;
-        _idleAt = now + RelayConstants.IdleCountdown;
+        _idleAt = WallNow + RelayConstants.IdleCountdown;
 
         if (!_agreed)
         {
@@ -76,7 +75,7 @@ internal sealed partial class RelayEngine
             _withdrawn = true;
             _link?.Send(RelayWire.Notification(RelayProtocol.Withdraw, new JsonObject { ["idleAt"] = RelayWire.Instant(_idleAt) }));
             _reportedIdleAt = _idleAt;
-            _lastReportAt = now;
+            _lastReportAt = Now;
             RelayLog.Withdrawn(_logger);
         }
     }
@@ -126,7 +125,7 @@ internal sealed partial class RelayEngine
             || _awaitingExplanation.Count > 0
             || _deferred.Exists(waiting => waiting.Frame.Kind is FrameKind.Request);
 
-        var ready = Now >= _idleAt && !callInFlight && _deferred.Count is 0;
+        var ready = WallNow >= _idleAt && !callInFlight && _deferred.Count is 0;
 
         var answer = new JsonObject
         {

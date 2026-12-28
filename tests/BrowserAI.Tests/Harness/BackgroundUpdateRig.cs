@@ -128,6 +128,7 @@ internal sealed class BackgroundUpdateRig : IDisposable
             Sessions,
             toasts ?? Toasts,
             Stamp,
+            begun => Events.Enqueue(begun ? "install begins" : "install came to nothing"),
             () =>
             {
                 Events.Enqueue("exit");

@@ -81,6 +81,7 @@ internal sealed partial class RelayEngine
     private readonly IToolListRecord _toolListRecord;
     private readonly Func<int> _lowerTheDisk;
     private readonly TimeProvider _clock;
+    private readonly long _madeAtTimestamp;
     private readonly ILogger _logger;
 
     /// <summary>
@@ -158,6 +159,8 @@ internal sealed partial class RelayEngine
         _toolListRecord = toolListRecord;
         _lowerTheDisk = lowerTheDisk;
         _clock = clock;
+        MadeAt = clock.GetUtcNow();
+        _madeAtTimestamp = clock.GetTimestamp();
         _logger = logger;
     }
 
@@ -186,7 +189,28 @@ internal sealed partial class RelayEngine
     /// <summary>How many events are queued and not yet handled, for an arm that has to order two of them.</summary>
     internal int EventsWaiting => _events.Reader.Count;
 
-    private DateTimeOffset Now => _clock.GetUtcNow();
+    /// <summary>
+    /// The moment every deadline of this engine is set by and compared with: when the engine
+    /// was made, and the time that has passed since by <see cref="TimeProvider.GetTimestamp"/>.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ <b>It only goes forward, and never says what time it is</b>, since 2026-12-28.
+    /// <i>Corrected (previously <see cref="TimeProvider.GetUtcNow"/>, the PC's clock)</i>: a
+    /// clock Windows set back an hour, as it can in the first minutes after a start, put the
+    /// next look for the background and the deadline of every held call an hour further away,
+    /// so a call was not passed on to a background that had come up. What the relay tells
+    /// another process, or writes down, is <see cref="WallNow"/>.
+    /// </remarks>
+    private DateTimeOffset Now => MadeAt + _clock.GetElapsedTime(_madeAtTimestamp);
+
+    /// <summary>When this engine was made, by the PC's clock: what <see cref="Now"/> counts from.</summary>
+    private DateTimeOffset MadeAt { get; }
+
+    /// <summary>
+    /// The PC's clock: for the activity countdown, whose end the background compares with its
+    /// own reading of it, and for a time that is written down.
+    /// </summary>
+    private DateTimeOffset WallNow => _clock.GetUtcNow();
 
     /// <summary>
     /// Runs the relay until the client's input ends, the token fires, or the
@@ -207,7 +231,7 @@ internal sealed partial class RelayEngine
             throw new InvalidOperationException("A relay engine runs once.");
         }
 
-        _idleAt = Now;
+        _idleAt = WallNow;
         _reportedIdleAt = _idleAt;
 
         using var stopping = new CancellationTokenSource();
@@ -218,7 +242,7 @@ internal sealed partial class RelayEngine
         _recordedList = ReadTheRecord();
 
         // 246 b: the disk priority is kept for the first list, and for no longer than this.
-        Arm(RelayTimer.FirstList, _idleAt + RelayConstants.FirstListBound);
+        Arm(RelayTimer.FirstList, Now + RelayConstants.FirstListBound);
 
         StartReadingTheClient();
 

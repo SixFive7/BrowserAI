@@ -155,6 +155,49 @@ internal sealed class BackgroundFinderTests
     }
 
     /// <summary>
+    /// A background that is gone with no clean end recorded, and that started before Windows
+    /// last did, ended with the PC: it is read as no background running, so a call is held for
+    /// the one the sign-in task starts, and its record is left as it is. One that started
+    /// since then crashed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> Nothing writes an end when the power goes, so the first calls
+    /// after the next sign-in were told that BrowserAI had crashed at that moment and that
+    /// only a person could start it again, while the task was about to.
+    /// </para>
+    /// <para>
+    /// Both arms read the same record, a background created one tick before this process, and
+    /// move the moment Windows started to either side of it. Without the repair the first
+    /// assertion fails: the finder answers <see cref="BackgroundAbsence.Crashed"/>.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABackgroundFromBeforeWindowsStartedIsNotRunningAndOneFromAfterItCrashed()
+    {
+        using var data = await ScratchDirectory.CreateAsync("finder-power-cut");
+        using var install = await ScratchDirectory.CreateAsync("finder-power-cut-install");
+
+        var created = DateTimeOffset.FromFileTime(ProcessLiveness.CreationTimeOfThisProcess() - 1);
+        var windowsStartedAt = created.AddTicks(1);
+        var clock = new ManualClock();
+        var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), clock) with { WindowsStartedAt = () => windowsStartedAt };
+
+        using var finder = new BackgroundFinder(settings, NullLogger.Instance);
+
+        await HandWrittenRecord.GoneAsync(settings.RecordPath);
+
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, null));
+        await Assert.That((await BackgroundRecord.ReadAsync(settings.RecordPath))!.ExitedAt).IsNull().Because("a background that ended with the PC was not found gone at the moment of a look");
+
+        // The positive control: Windows started before the background did.
+        windowsStartedAt = created;
+
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), null, settings.LogPath));
+    }
+
+    /// <summary>
     /// The first relay that finds a crashed background gone writes when, so a second
     /// relay asking later, on a clock of its own, names the same moment, and so does the
     /// first asking again.

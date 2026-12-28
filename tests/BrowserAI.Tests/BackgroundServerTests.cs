@@ -226,6 +226,87 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// A relay that connects after an install has begun, while the update still ends the
+    /// relays and closes the sessions, is refused with the update; and once the hand-over has
+    /// failed and the background serves on, a relay is served again.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The product's own update core and verbs</b>, over this background's roster: only the
+    /// package, the hand-over that fails and the sessions are doubles, and the sessions'
+    /// close waits for the arm, which holds the install between its first step and its
+    /// hand-over for as long as the arm needs.
+    /// </para>
+    /// <para>
+    /// Without the core's word that an install begins the late relay is greeted and admitted,
+    /// so the arm fails on <c>RefusedAsync</c>'s first assertion: the answer carries no
+    /// <c>error</c>.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ARelayThatConnectsWhileAnUpdateInstallsIsRefusedAndServedOnceTheInstallCameToNothing()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+        using var update = new BackgroundUpdateRig();
+
+        const string Version = "1.2.0";
+        update.Client.Offer = BackgroundUpdateRig.Candidate(Version);
+        update.Client.ApplyFailure = new InvalidOperationException("Update.exe is missing");
+
+        var verbs = new BackgroundVerbs(NullLogger.Instance);
+        var sessions = new SessionsTheArmCloses();
+
+        using var updates = new BackgroundUpdates(
+            update.Install,
+            update.Source,
+            _ => update.Client,
+            rig.Roster,
+            sessions,
+            update.Toasts,
+            update.Stamp,
+            begun =>
+            {
+                verbs.Installing(begun);
+                rig.Verbs.State = verbs.State;
+            },
+            () => Task.CompletedTask,
+            update.Clock,
+            NullLogger.Instance);
+
+        // A relay in the middle of its countdown holds the update, so the person installs it.
+        using var held = await rig.ConnectARelayAsync(update.Clock.GetUtcNow() + RelayConstants.IdleCountdown);
+
+        await updates.StartAsync();
+        update.Settle();
+        await BackgroundServerRig.WaitUntilAsync(() => update.EventsStartingWith("toast ready").Count is 1, "the update never came to wait for the relay");
+
+        var installing = updates.InstallNowAsync(Version, CancellationToken.None);
+
+        while ((await held.NextAsync()).Method is not RelayProtocol.End)
+        {
+        }
+
+        held.Dispose();
+        await sessions.Closing.WaitAsync(TestDefaults.InProcessHang);
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay the update ended");
+
+        // Between the relays' end and the hand-over: nobody would tell this one to end.
+        var late = await RefusedAsync(rig, rig.Hello());
+
+        await Assert.That(Kind(late)).IsEqualTo(RelayProtocol.RefusedForAnUpdate);
+
+        sessions.Close();
+
+        await Assert.That(await installing.WaitAsync(TestDefaults.InProcessHang)).Contains("could not be handed to the installer");
+        await Assert.That(verbs.State).IsEqualTo(BackgroundState.Serving);
+
+        using var after = await rig.ConnectARelayAsync();
+
+        await Assert.That(rig.Roster.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
     /// A person's <c>show</c> is answered with the address the background's page hands
     /// out, a refusal with the page's own sentence, a <c>stop</c> calls the background's
     /// stop, and anything else first is refused; each is answered once and closed.
@@ -1067,6 +1148,95 @@ internal sealed class BackgroundServerTests
         await Assert.That(await client.ClosedAsync()).IsTrue();
     }
 
+    /// <summary>
+    /// A client that opened the pipe and closed it again before the listener waited for one
+    /// is taken as the connection it was, and every client after it is served.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Windows answers the wait with 232 then</b> (<see cref="NamedPipes.ErrorNoData"/>),
+    /// which ended the listener until 2026-12-28: the background ran on with its sessions, and
+    /// no relay, start or uninstall reached it again. The moment is small and is met by a
+    /// program that only checks that the pipe exists, so the arm makes it: the client comes
+    /// and goes while the pipe has its name and nothing waits on it yet.
+    /// </para>
+    /// <para>
+    /// Without the repair the listener is over before the second client asks, and its open
+    /// fails with <c>Win32 error 2</c>.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClientThatLeftBeforeTheListenerWaitedKeepsNoOtherOut()
+    {
+        var gone = -1;
+
+        await using var rig = await BackgroundServerRig.StartAsync(beforeItAccepts: name =>
+        {
+            using var client = NamedPipes.OpenClient(name, out gone);
+        });
+
+        await Assert.That(gone).IsEqualTo(0).Because("the client that left must have connected first");
+
+        using var relay = await rig.ConnectARelayAsync();
+
+        await Assert.That(rig.Roster.Count).IsEqualTo(1);
+        await Assert.That(rig.Logs.Records.Count(record => record.Message.StartsWith("The background could not take a connection", StringComparison.Ordinal))).IsEqualTo(0)
+            .Because("a client that came and went is no failure of the listener");
+    }
+
+    /// <summary>
+    /// An instance of the pipe Windows refuses to make ends nothing: the client that had
+    /// connected is served once the next try makes one, and so is every client after it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The refusal is planted through <see cref="BackgroundServer.NextInstance"/></b>, twice
+    /// in a row, because nothing on a healthy machine makes Windows refuse one, and the wait
+    /// before each new try runs on the rig's clock, which only the arm moves. Two refusals
+    /// are one line in the log.
+    /// </para>
+    /// <para>
+    /// Without the repair the first refusal ends the listener and drops the client with it, so
+    /// no timer is ever armed and the arm fails on the wait for the first new try.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnInstanceWindowsRefusesIsAskedForAgainAndTheConnectedClientIsServed()
+    {
+        const int Refusals = 2;
+        var asked = 0;
+
+        await using var rig = await BackgroundServerRig.StartAsync(
+            boundOnTheClock: true,
+            nextInstance: name => Interlocked.Increment(ref asked) <= Refusals
+                ? throw new IOException("The suite's Windows has no memory for another instance.")
+                : NamedPipes.CreateStreamInstance(name));
+
+        using var first = await rig.ConnectAsync();
+
+        for (var refused = 1; refused <= Refusals; refused++)
+        {
+            await rig.FirstMessageBoundsArmedAsync(refused);
+            await Assert.That(rig.Clock.UntilTheNewestTimerFires()).IsEqualTo(ProcessBounds.BackgroundAcceptRetry);
+            await Assert.That(Volatile.Read(ref asked)).IsEqualTo(refused);
+
+            rig.Clock.Advance(ProcessBounds.BackgroundAcceptRetry);
+        }
+
+        await first.SendAsync(rig.Hello());
+        var hello = await first.NextAsync();
+
+        await Assert.That(hello.Error).IsNull().Because(hello.Text);
+
+        using var second = await rig.ConnectARelayAsync();
+
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 2, "the roster never held both relays");
+        await Assert.That(rig.Logs.Records.Count(record => record.Message.StartsWith("The background could not take a connection", StringComparison.Ordinal))).IsEqualTo(1)
+            .Because("a run of refusals is one line");
+    }
+
     /// <summary>Waits until the stop has written how many connections it waits for, bounded by the in-process hang detector.</summary>
     /// <param name="rig">The rig.</param>
     /// <returns>The wait.</returns>
@@ -1676,6 +1846,29 @@ internal sealed class BackgroundServerTests
         await Assert.That(rig.Roster.Count).IsEqualTo(0).Because("a refused relay was admitted to the roster");
 
         return answer;
+    }
+
+    /// <summary>The sessions of an update core whose close ends when the arm says so.</summary>
+    private sealed class SessionsTheArmCloses : IUpdateSessions
+    {
+        private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Completes once the update has asked for the close.</summary>
+        public Task Closing => _closing.Task;
+
+        /// <inheritdoc />
+        public IReadOnlyList<ListedSession> Countdowns() => [];
+
+        /// <inheritdoc />
+        public Task CloseAllAsync(CancellationToken cancellationToken)
+        {
+            _ = _closing.TrySetResult();
+            return _closed.Task.WaitAsync(cancellationToken);
+        }
+
+        /// <summary>Lets the close end.</summary>
+        public void Close() => _ = _closed.TrySetResult();
     }
 
     /// <summary>A server on the rig's own name and host, or the reason it could not take the name.</summary>

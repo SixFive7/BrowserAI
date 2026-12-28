@@ -27,6 +27,19 @@ internal enum BackgroundState
     /// <summary>Serving.</summary>
     Serving,
 
+    /// <summary>
+    /// An update installs and is not handed over yet: a new relay is refused with the update
+    /// sentence, and everything else is served as before.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The update tells the relays it knows to end and closes the
+    /// sessions, which takes a minute at most each, and only then hands over. A relay that
+    /// connected meanwhile was admitted, was told nothing of the update, and lost the session
+    /// it opened, or its call, when the background went. A hand-over that fails sets
+    /// <see cref="Serving"/> again.
+    /// </remarks>
+    Installing,
+
     /// <summary>Ending for an update: a new relay is refused with the update sentence.</summary>
     Updating,
 
@@ -201,6 +214,16 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
     /// </remarks>
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    /// <summary>
+    /// Makes the pipe's next instance: the suite's seam, which makes one fail.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> for the arm that holds the listener to going on after Windows
+    /// refused an instance (<c>BackgroundServerTests</c>), which nothing on a healthy machine
+    /// makes it do. The product sets nothing here.
+    /// </remarks>
+    internal Func<string, SafeFileHandle> NextInstance { get; init; } = NamedPipes.CreateStreamInstance;
+
     /// <summary>How many connections are still open, which is what a stop waits for.</summary>
     /// <remarks>
     /// <b>Added 2026-10-10 for round 2 of the texts review, #190</b>, so the suite can
@@ -304,39 +327,83 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
         _stopping.Dispose();
     }
 
+    /// <summary>Takes connections until the stop, and hands each one over.</summary>
+    /// <remarks>
+    /// ⚠️ <b>Only the stop ends it.</b> <i>Corrected 2026-12-28 (previously any failure ended
+    /// the listener with a line in the log, and the process ran on with its sessions and took
+    /// no client again until a person repaired it).</i> A failure is a line and another try
+    /// <see cref="ProcessBounds.BackgroundAcceptRetry"/> later, the first of a run of them
+    /// only, so a failure that lasts does not fill the log. A client that had connected
+    /// keeps its instance meanwhile and is served once the next one is made; an instance that
+    /// could not be connected is replaced, and let go only after its successor exists, so the
+    /// name never stands without one of ours.
+    /// </remarks>
+    /// <returns>A task that completes once the stop has ended it.</returns>
     private async Task ListenAsync()
     {
         var listening = Interlocked.Exchange(ref _first, null)!;
+        var waited = false;
+        var connected = false;
+        var failing = false;
 
         try
         {
             while (!_stopping.IsCancellationRequested)
             {
-                if (!await NamedPipes.WaitForClientAsync(listening, _stopping.Token).ConfigureAwait(false))
+                try
                 {
-                    break;
+                    // Once per instance: after a failure the client it has is still there, or
+                    // it has none and is replaced below.
+                    if (!waited)
+                    {
+                        waited = true;
+                        connected = await NamedPipes.WaitForClientAsync(listening, _stopping.Token).ConfigureAwait(false);
+
+                        if (!connected)
+                        {
+                            break;
+                        }
+                    }
+
+                    // The next instance BEFORE the connected one is handed over, so the
+                    // name never stands without an instance of ours.
+                    var next = NextInstance(_identity.PipeName);
+                    var taken = listening;
+                    var serve = connected;
+
+                    listening = next;
+                    waited = false;
+                    connected = false;
+
+                    if (!serve)
+                    {
+                        taken.Dispose();
+                        continue;
+                    }
+
+                    var client = NamedPipes.ClientProcessIdOf(taken);
+
+                    if (Accepted is { } accepted)
+                    {
+                        await accepted().ConfigureAwait(false);
+                    }
+
+                    Serve(taken, client);
+                    failing = false;
                 }
-
-                var client = NamedPipes.ClientProcessIdOf(listening);
-
-                // The next instance BEFORE the connected one is handed over, so the
-                // name never stands without an instance of ours.
-                var next = NamedPipes.CreateStreamInstance(_identity.PipeName);
-
-                if (Accepted is { } accepted)
-                {
-                    await accepted().ConfigureAwait(false);
-                }
-
-                Serve(listening, client);
-                listening = next;
-            }
-        }
-#pragma warning disable CA1031 // The listener's thread boundary: a pipe that fails is a log line, and the sessions run on.
-        catch (Exception failure)
+#pragma warning disable CA1031 // The listener's own boundary: a pipe that fails is a log line and another try, and the sessions run on.
+                catch (Exception failure)
 #pragma warning restore CA1031
-        {
-            BackgroundServerLog.ListenerFailed(_logger, _identity.PipeName, failure);
+                {
+                    if (!failing)
+                    {
+                        BackgroundServerLog.ListenerFailed(_logger, _identity.PipeName, ProcessBounds.BackgroundAcceptRetry.TotalSeconds, failure);
+                    }
+
+                    failing = true;
+                    await Task.Delay(ProcessBounds.BackgroundAcceptRetry, Clock, _stopping.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+            }
         }
         finally
         {
@@ -654,6 +721,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
             // update text (RelayErrors.UpdateInstalling), and both logs name the kind
             // alone. It stays as the error's message, which a JSON-RPC error must carry,
             // for whoever reads the wire (the texts review's #124, 2026-10-10).
+            case BackgroundState.Installing:
             case BackgroundState.Updating:
                 return (RelayProtocol.RefusedForAnUpdate, "BrowserAI is installing an update, so this background takes no new client.");
 
@@ -813,8 +881,8 @@ internal static partial class BackgroundServerLog
     [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "A connection from pid {Client} failed and was dropped. The background goes on serving the others.")]
     public static partial void ConnectionFailed(ILogger logger, int client, Exception failure);
 
-    [LoggerMessage(EventId = 6, Level = LogLevel.Error, Message = "The background stopped accepting connections on {Name} after a failure. Its sessions run on until it ends.")]
-    public static partial void ListenerFailed(ILogger logger, string name, Exception failure);
+    [LoggerMessage(EventId = 6, Level = LogLevel.Error, Message = "The background could not take a connection on {Name}. It tries again every {Seconds} s until it can, and its sessions run on.")]
+    public static partial void ListenerFailed(ILogger logger, string name, double seconds, Exception failure);
 
     [LoggerMessage(EventId = 7, Level = LogLevel.Information, Message = "A connection from pid {Client} sent no request first, and was closed.")]
     public static partial void NotARequest(ILogger logger, int client);

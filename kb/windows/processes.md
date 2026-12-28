@@ -1953,6 +1953,30 @@ instance of its own the same way; what was measured here stands as it was taken.
 then `dotnet run instances.cs -- --max 254 300` for the control. Each target runs
 on a fresh pipe name and closes every handle before the next.
 
+### A client that left before the server waited for one is answered 232, and what it wrote is still there -- measured 2026-12-28
+
+`[STABLE]` Windows 11 Pro 10.0.26300, .NET 11.0.1, one process, one run of each case.
+
+**`ConnectNamedPipe` answers `ERROR_NO_DATA`, 232, for a client that opened the instance and
+closed its end before the server asked.** It is not the 535, `ERROR_PIPE_CONNECTED`, of a client
+that is still there. On an overlapped, byte-mode instance that no client had been waited for:
+
+| The client wrote, then left | `ConnectNamedPipe` | The client's pid | Three reads of the instance | A write to it |
+|--:|--:|---|---|---|
+| 0 bytes | **232** | told, and right | 0, 0, 0 | `IOException` |
+| 20 bytes | **232** | told, and right | **20**, 0, 0 | `IOException` |
+
+So a connection answered 232 can be served as any other: what the client left is read, and the
+end of the connection comes after it. BrowserAI's listener took the 232 for a failure of its own
+until this day, and ended on it.
+
+**Re-establish it** in one process: create a pipe with `PIPE_ACCESS_DUPLEX` and
+`FILE_FLAG_OVERLAPPED`, open its client end, write to it or not, close it, and only then call
+`ConnectNamedPipe` with an `OVERLAPPED` that has an event, and read its last error; then ask
+`GetNamedPipeClientProcessId` and read the instance three times.
+`BackgroundServerTests.AClientThatLeftBeforeTheListenerWaitedKeepsNoOtherOut` makes the same
+order through the product's own listener on every run.
+
 ### Inside a client's job
 
 `JOBREPORT` in the batch: a prototype started from the review's own shell was in a

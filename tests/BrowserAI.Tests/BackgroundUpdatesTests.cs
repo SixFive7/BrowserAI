@@ -895,13 +895,17 @@ internal sealed class BackgroundUpdatesTests
 
         await Assert.That(result).IsNull();
 
+        // Since 2026-12-28 the background hears of the install before any relay is told to end,
+        // so a relay that connects from then on is refused and not admitted unseen.
+        var begun = rig.IndexOf("install begins");
         var ended = rig.IndexOf("end relays now 1.2.0");
         var closed = rig.IndexOf("close sessions");
         var installing = rig.IndexOf("toast installing 1.2.0");
         var applied = rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]");
         var exited = rig.IndexOf("exit");
 
-        await Assert.That(ended).IsGreaterThanOrEqualTo(0).Because(string.Join(" | ", rig.Events));
+        await Assert.That(begun).IsGreaterThanOrEqualTo(0).Because(string.Join(" | ", rig.Events));
+        await Assert.That(ended).IsGreaterThan(begun).Because(string.Join(" | ", rig.Events));
         await Assert.That(closed).IsGreaterThan(ended);
         await Assert.That(installing).IsGreaterThan(closed);
         await Assert.That(applied).IsGreaterThan(installing);
@@ -909,6 +913,7 @@ internal sealed class BackgroundUpdatesTests
 
         await Assert.That(rig.EventsStartingWith("ask")).IsEmpty();
         await Assert.That(rig.EventsStartingWith("call off")).IsEmpty();
+        await Assert.That(rig.IndexOf("install came to nothing")).IsEqualTo(-1).Because("the background is on its way out and takes no relay again");
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Installing);
     }
 
@@ -1086,6 +1091,10 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.ExitRequests).IsEqualTo(0);
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.None);
         await Assert.That(rig.Logged(58)).IsTrue();
+
+        // And the background takes relays again, since 2026-12-28, with the word it was given
+        // as the install began taken back.
+        await Assert.That(Joined(rig.EventsStartingWith("install"))).IsEqualTo("install begins|install came to nothing");
 
         // The next check offers it again and it is not downloaded or tried again.
         rig.Clock.Advance(BackgroundUpdates.CheckInterval);

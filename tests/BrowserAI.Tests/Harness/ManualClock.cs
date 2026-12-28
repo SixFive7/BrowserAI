@@ -86,6 +86,7 @@ internal sealed class ManualClock : TimeProvider
     private readonly List<ManualTimer> _disposed = [];
 
     private long _now;
+    private long _wallClockOffset;
     private int _created;
     private ManualTimer? _newest;
     private Action? _atTheNextReading;
@@ -106,13 +107,28 @@ internal sealed class ManualClock : TimeProvider
     /// </remarks>
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
+    /// <summary>What the clock reads, for its own bookkeeping and its timers': no reading an action waits for.</summary>
+    private long Ticks
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _now;
+            }
+        }
+    }
+
     /// <inheritdoc />
+    /// <remarks>
+    /// An action handed to <see cref="AtTheNextReading"/> runs here once, after the reading
+    /// and before it is returned, as it does at <see cref="GetUtcNow"/>.
+    /// </remarks>
     public override long GetTimestamp()
     {
-        lock (_gate)
-        {
-            return _now;
-        }
+        var now = Ticks;
+        Interlocked.Exchange(ref _atTheNextReading, null)?.Invoke();
+        return now;
     }
 
     /// <inheritdoc />
@@ -121,8 +137,12 @@ internal sealed class ManualClock : TimeProvider
     /// The Unix epoch plus the clock's ticks, so it moves with the clock. ⚠️ <i>Corrected
     /// 2026-10-14 (previously "A fixed instant. Nothing under test reads it; it is
     /// implemented and not thrown from so that a future reader of the clock gets a coherent
-    /// answer instead of an exception.")</i>: the relay engine reads its every <c>Now</c>
-    /// here, as other product code a rig hands this clock to does.
+    /// answer instead of an exception.")</i>: product code a rig hands this clock to reads the
+    /// time of day here. The relay engine read its every <c>Now</c> here as well, until
+    /// 2026-12-28, and reads its deadlines from <see cref="GetTimestamp"/> since.
+    /// </para>
+    /// <para>
+    /// <see cref="SetTheWallClock"/> moves this reading alone.
     /// </para>
     /// <para>
     /// An action handed to <see cref="AtTheNextReading"/> runs here once, after the reading
@@ -131,19 +151,29 @@ internal sealed class ManualClock : TimeProvider
     /// </remarks>
     public override DateTimeOffset GetUtcNow()
     {
-        var now = DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(GetTimestamp());
+        var now = DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(Ticks + Volatile.Read(ref _wallClockOffset));
         Interlocked.Exchange(ref _atTheNextReading, null)?.Invoke();
         return now;
     }
 
     /// <summary>
+    /// Sets the time of day forward or back, as Windows does when it corrects the PC's clock:
+    /// <see cref="GetUtcNow"/> reads it from here on, and <see cref="GetTimestamp"/> and every
+    /// timer go on as they were.
+    /// </summary>
+    /// <remarks><b>Added 2026-12-28</b> for the relay's deadlines, which a clock set back held up.</remarks>
+    /// <param name="by">How far, negative for back; it adds to what was set before.</param>
+    public void SetTheWallClock(TimeSpan by) => _ = Interlocked.Add(ref _wallClockOffset, by.Ticks);
+
+    /// <summary>
     /// Runs <paramref name="action"/> once, on the thread that next reads
-    /// <see cref="GetUtcNow"/>, after that reading is taken and before it is returned.
+    /// <see cref="GetUtcNow"/> or <see cref="GetTimestamp"/>, after that reading is taken and
+    /// before it is returned. The clock's own timers read neither.
     /// </summary>
     /// <remarks>
     /// <b>Added 2026-10-14 to force an order no timing can</b>: what code under test does
     /// between two readings of this clock. The relay engine reads it for the delay of a
-    /// timer it arms, and the timer reads <see cref="GetTimestamp"/> for the moment the
+    /// timer it arms, and the timer reads the clock itself for the moment the
     /// delay is added to, so an action that moves the clock here moves it between the two,
     /// as a step the arm takes on its own thread can.
     /// </remarks>
@@ -262,7 +292,7 @@ internal sealed class ManualClock : TimeProvider
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
 
-        var horizon = GetTimestamp() + window.Ticks;
+        var horizon = Ticks + window.Ticks;
         List<(ManualTimer Timer, long Arming)> due = [];
 
         lock (_gate)
@@ -328,7 +358,7 @@ internal sealed class ManualClock : TimeProvider
     {
         ArgumentOutOfRangeException.ThrowIfNegative(ticks);
 
-        var target = GetTimestamp() + ticks;
+        var target = Ticks + ticks;
 
         // One due timer at a time, re-reading the set after every callback: a
         // callback may arm a new deadline inside this window, and the whole
@@ -480,7 +510,7 @@ internal sealed class ManualClock : TimeProvider
         /// </remarks>
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
-            var now = clock.GetTimestamp();
+            var now = clock.Ticks;
 
             lock (_gate)
             {
@@ -508,7 +538,7 @@ internal sealed class ManualClock : TimeProvider
         public void Fire(long arming)
         {
             // Read before the lock, for the reason on Change.
-            var now = clock.GetTimestamp();
+            var now = clock.Ticks;
 
             lock (_gate)
             {

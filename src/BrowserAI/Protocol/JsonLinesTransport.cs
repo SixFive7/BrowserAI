@@ -79,6 +79,7 @@ internal abstract class JsonLinesTransport : TransportBase
         : base(name, loggerFactory)
     {
         _role = role;
+        ShutdownToken = _shutdown.Token;
 
         // TransportBase exposes a Logger, and it is `private protected`:
         // measured 2026-08-16 against 2.2.0, an assembly outside the SDK cannot
@@ -90,12 +91,26 @@ internal abstract class JsonLinesTransport : TransportBase
     }
 
     /// <summary>Cancelled once <see cref="DisposeAsync"/> has begun.</summary>
-    protected CancellationToken ShutdownToken => _shutdown.Token;
+    /// <remarks>
+    /// Read once, at the start: a token outlives its source, so a frame that is still being
+    /// written while the transport is disposed asks it and meets no disposed source.
+    /// </remarks>
+    protected CancellationToken ShutdownToken { get; }
 
     /// <summary>Where this transport logs.</summary>
     protected ILogger Log { get; }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// ⚠️ <b>A frame that has begun is finished, whatever becomes of the caller's token</b>,
+    /// which ends the wait for a turn before it and the wait for the write after that, and
+    /// never the write. <i>Corrected 2026-12-28 (previously the write itself was handed the
+    /// caller's token)</i>: a call cancelled while its answer was on its way cut the answer
+    /// off, or its newline, and the peer read what was left and the next frame as one line it
+    /// could not parse, so the answer in that next frame was lost
+    /// (<c>JsonLinesTransportTests</c>). A caller that cancels is let go at once all the same,
+    /// so a peer that reads nothing holds up no cancelled call.
+    /// </remarks>
     public override async Task SendMessageAsync(JsonRpcMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -113,6 +128,16 @@ internal abstract class JsonLinesTransport : TransportBase
 
         await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
+        await FinishFrameAsync(message, ShutdownToken).WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Encodes one message, writes it whole and lets the next sender in. The caller holds the send lock.</summary>
+    /// <param name="message">The message, which is encoded before this first waits.</param>
+    /// <param name="ending">The transport's own end, never a caller's token.</param>
+    /// <returns>A task that completes once the frame is on the wire.</returns>
+    /// <exception cref="IOException">The frame could not be sent.</exception>
+    private async Task FinishFrameAsync(JsonRpcMessage message, CancellationToken ending)
+    {
         try
         {
             // One buffer and one writer for the life of the session, reset per
@@ -134,11 +159,7 @@ internal abstract class JsonLinesTransport : TransportBase
                 JsonLines.Write(_writer, message);
             }
 
-            await WriteFrameAsync(_outgoing.WrittenMemory, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            await WriteFrameAsync(_outgoing.WrittenMemory, ending).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Every send failure is reported the same way, and the inner exception carries what it was.
         catch (Exception ex)
@@ -148,7 +169,15 @@ internal abstract class JsonLinesTransport : TransportBase
         }
         finally
         {
-            _ = _sendLock.Release();
+            try
+            {
+                _ = _sendLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The transport was disposed while the frame was being written, so nobody is
+                // waiting for a turn any more.
+            }
         }
     }
 
@@ -395,7 +424,7 @@ internal abstract class JsonLinesTransport : TransportBase
     /// Writes one already-encoded frame, terminator included, and flushes it.
     /// </summary>
     /// <param name="utf8Payload">The frame body. Never contains a newline.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <param name="cancellationToken">Cancels the write: the transport's own end, never a caller's token.</param>
     /// <returns>A task that completes once the frame is on the wire.</returns>
     protected abstract ValueTask WriteFrameAsync(ReadOnlyMemory<byte> utf8Payload, CancellationToken cancellationToken);
 

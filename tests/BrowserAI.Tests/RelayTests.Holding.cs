@@ -577,6 +577,85 @@ internal sealed partial class RelayTests
         Match(answered[0].ToolText, nameof(RelayErrors.EndedByAnotherVersion), RelayErrors.EndedByAnotherVersion("browser_navigate", "9.9.10-a-later-build", Log));
     }
 
+    /// <summary>
+    /// A PC's clock that is set back while a call is held holds nothing up: the relay goes on
+    /// looking at its own pace, and the call is passed on to the background that has come up.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Windows corrects the clock in the first minutes after a start,
+    /// the minutes in which a call is held for the background. The relay read the moment of its
+    /// next look off that clock, so an hour back was an hour with no look. Without the repair
+    /// the arm fails where it counts the looks after one interval: there is none.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClockSetBackWhileACallIsHeldKeepsTheRelayLooking()
+    {
+        await using var rig = RelayRig.Start();
+        rig.Finder.Absence = new BackgroundAbsence.Starting();
+
+        _ = await rig.InitializeAsync(KnownClients.ClaudeCode, "2.1.290");
+        _ = await rig.ListAsync();
+        await rig.SettledAsync();
+
+        var held = RelayRig.CallFrame("1");
+        await rig.SendAsync(held);
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        rig.Clock.SetTheWallClock(TimeSpan.FromHours(-1));
+
+        var background = rig.Finder.Offer();
+        var looks = rig.Finder.Looks;
+        await rig.StepAsync(RelayConstants.LookWhileHolding);
+
+        await Assert.That(rig.Finder.Looks).IsGreaterThan(looks).Because($"the relay stopped looking. The engine held: {rig.EngineState()}");
+
+        var hello = await background.NextAsync();
+        await background.SendAsync(Frames.HelloAnswer(hello.IdText!, FakeBackground.Pid));
+
+        var replay = await background.NextAsync();
+        await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
+
+        await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
+        await Assert.That((await background.NextAsync()).Text).IsEqualTo(held);
+    }
+
+    /// <summary>
+    /// A held call no background comes for is answered once it has been held for the hold
+    /// bound, whatever the PC's clock was set to meanwhile, and not a tick before.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, with <see cref="AClockSetBackWhileACallIsHeldKeepsTheRelayLooking"/>.
+    /// Without the repair nothing answers the call at its deadline, which had moved an hour
+    /// away with the clock.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AClockSetBackMovesNoHeldCallsDeadline()
+    {
+        await using var rig = RelayRig.Start();
+        rig.Finder.Absence = new BackgroundAbsence.Starting();
+
+        _ = await rig.InitializeAsync(KnownClients.ClaudeCode, "2.1.290");
+        _ = await rig.ListAsync();
+        await rig.SettledAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("1"));
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        rig.Clock.SetTheWallClock(TimeSpan.FromHours(-1));
+
+        await rig.StepAsync(RelayConstants.HoldBound - OneTick);
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        await rig.StepAsync(OneTick);
+        var answered = await rig.BarrierAsync();
+
+        await Assert.That(answered.Count).IsEqualTo(1).Because($"nothing answered the held call at its deadline. The engine held: {rig.EngineState()}");
+        await Assert.That(answered[0].IdText).IsEqualTo("1");
+        await Assert.That(answered[0].IsToolError).IsTrue();
+    }
+
     /// <summary>A build that is not installed is answered at once, with the command a developer runs.</summary>
     /// <remarks>D11 a, decided 2026-10-08: nothing will ever start a background for it.</remarks>
     /// <returns>The assertion task.</returns>

@@ -657,7 +657,8 @@ internal sealed class CloseReasonTests
     /// <para>
     /// <b>Planted red 2026-10-10</b> against <c>BackgroundSessions.CloseAllAsync</c>
     /// without its <c>ShuttingDownBecause</c>: the record held
-    /// <see cref="SessionCloseCause.ServerShutDown"/>.
+    /// <see cref="SessionCloseCause.ServerShutDown"/>. Since 2026-12-28 the close is handed its
+    /// reason (<see cref="SessionManager.CloseEverySessionAsync"/>).
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -679,6 +680,57 @@ internal sealed class CloseReasonTests
 
         await Assert.That(close.Value.Cause).IsEqualTo(SessionCloseCause.Updating);
         await Assert.That(CloseReasons.Of(close)).IsEqualTo($"BrowserAI closed this session at {SessionErrors.When(close.At)} to install an update.");
+    }
+
+    /// <summary>
+    /// An update that closed every session and then could not be handed over leaves a host
+    /// that serves on: a session opens and is driven as before, and the background's own end,
+    /// whenever it comes, closes it cleanly and says why.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> The update closed the sessions by disposing their host, and a
+    /// host is disposed once, so the background's own end then closed nothing: every session
+    /// opened since was cut off with the process, its browser's last writes with it, and its
+    /// record named no close at all.
+    /// </para>
+    /// <para>
+    /// Without the repair the arm fails where it counts the sessions after the end: one is
+    /// still held.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionOpenedAfterAnUpdateThatCameToNothingIsClosedCleanlyAtTheBackgroundsEnd()
+    {
+        await using var sessions = await SessionsAsync();
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var client = await rig.ConnectAsync(clientName: "agent-one");
+        var directory = Path.Combine(sessions.Root, "opened-after-the-update");
+
+        await OpenWithABrowserAsync(client, Path.Combine(sessions.Root, "open-as-the-update-began"));
+
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+        await new Background.BackgroundSessions(rig.Host).CloseAllAsync(hang.Token);
+
+        await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0).Because("the update closes every session");
+
+        // The hand-over failed here, so the background serves on.
+        await OpenWithABrowserAsync(client, directory);
+
+        await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1);
+
+        // And ends for a stop, as Program.RunTheBackgroundAsync does.
+        rig.Host.Sessions.ShuttingDownBecause(SessionCloseCause.Stopped);
+        await rig.Host.DisposeAsync();
+
+        await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0).Because("the background's end closes every session it holds");
+
+        var close = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.LastClose;
+
+        await Assert.That(close).IsNotNull().Because("a session closed cleanly records its close");
+        await Assert.That(close!.Value.Cause).IsEqualTo(SessionCloseCause.Stopped);
     }
 
     /// <summary>

@@ -71,6 +71,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     private readonly IUpdateSessions _sessions;
     private readonly IUpdateToasts _toasts;
     private readonly IUpdateCheckStamp _stamp;
+    private readonly Action<bool> _installing;
     private readonly Func<Task> _requestExit;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
@@ -107,6 +108,11 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <param name="sessions">The background's sessions.</param>
     /// <param name="toasts">The update toasts.</param>
     /// <param name="stamp">The record of the last check.</param>
+    /// <param name="installing">
+    /// Told <see langword="true"/> as an install begins, before any relay is told to end, and
+    /// <see langword="false"/> when it came to nothing and the background serves on: from the
+    /// one to the other, or to the exit, the background takes no new relay.
+    /// </param>
     /// <param name="requestExit">
     /// Asks the background to exit once the package is handed over. <b>It must be
     /// gone within 60 s</b>, the longest <c>Update.exe</c> waits for it. <i>Awaited since
@@ -127,6 +133,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         IUpdateSessions sessions,
         IUpdateToasts toasts,
         IUpdateCheckStamp stamp,
+        Action<bool> installing,
         Func<Task> requestExit,
         TimeProvider clock,
         ILogger logger,
@@ -139,6 +146,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(toasts);
         ArgumentNullException.ThrowIfNull(stamp);
+        ArgumentNullException.ThrowIfNull(installing);
         ArgumentNullException.ThrowIfNull(requestExit);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
@@ -150,6 +158,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         _sessions = sessions;
         _toasts = toasts;
         _stamp = stamp;
+        _installing = installing;
         _requestExit = requestExit;
         _clock = clock;
         _logger = logger;
@@ -1607,6 +1616,11 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     {
         var version = candidate.Version;
 
+        // ⚠️ BEFORE any relay is told to end, 2026-12-28 (previously nothing said it, and the
+        // background took a new relay until the hand-over): the relays that end below are the
+        // ones connected now, so one that connected after them would meet the exit untold.
+        _installing(true);
+
         try
         {
             // The installing toast only for an update that waited (49 b): one that
@@ -1706,6 +1720,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                 _held = null;
                 _phase = Phase.Idle;
             }
+
+            _installing(false);
 
             await RaiseAsync(static (toasts, version) => toasts.FailedAsync(version), version, "failed").ConfigureAwait(false);
             ArmCheck(_clock.GetUtcNow() + CheckInterval);

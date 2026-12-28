@@ -354,7 +354,7 @@ internal sealed partial class RelayEngine
 
         _listRecorded = true;
 
-        var listed = new ListedToolList(ListDigest, _facts.Build, Now);
+        var listed = new ListedToolList(ListDigest, _facts.Build, WallNow);
 
         Enter();
 

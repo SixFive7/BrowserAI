@@ -132,6 +132,15 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
     /// only the arm moves, through <see cref="BackgroundServer.Clock"/>; otherwise it runs
     /// on the machine's clock, as the product's does.
     /// </param>
+    /// <param name="beforeItAccepts">
+    /// What runs once the pipe has its name and before the listener waits for a client, handed
+    /// the pipe's name; or <see langword="null"/>.
+    /// </param>
+    /// <param name="nextInstance">
+    /// What makes the pipe's every instance after the first:
+    /// <see cref="BackgroundServer.NextInstance"/>, the seam that makes one fail; or
+    /// <see langword="null"/> for the product's.
+    /// </param>
     /// <returns>The background, accepting.</returns>
     /// <remarks>
     /// <b>The server is made once the rig is</b>, since 2026-10-11, so that a server that
@@ -145,7 +154,9 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         FakeBackgroundVerbs? verbs = null,
         Func<Task>? accepted = null,
         bool boundOnTheClock = false,
-        Func<Task>? serving = null)
+        Func<Task>? serving = null,
+        Action<string>? beforeItAccepts = null,
+        Func<string, SafeFileHandle>? nextInstance = null)
     {
         var pipe = pipeName ?? PublishedBackground.NewPipeName();
         var owns = sessions is null;
@@ -180,8 +191,10 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
                 Accepted = accepted,
                 Serving = serving,
                 Clock = boundOnTheClock ? rig.Clock : TimeProvider.System,
+                NextInstance = nextInstance ?? NamedPipes.CreateStreamInstance,
             };
 
+            beforeItAccepts?.Invoke(pipe);
             rig._server.Start();
             return rig;
         }

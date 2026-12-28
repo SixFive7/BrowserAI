@@ -369,6 +369,7 @@ internal static partial class Program
             new BackgroundSessions(host),
             UpdateToasts.ForThisProcess(holds, paths, backgroundLogger),
             UpdateCheckStampFile.In(paths.RootAppDir),
+            verbs.Installing,
             async () =>
             {
                 verbs.State = BackgroundState.Updating;
@@ -487,7 +488,7 @@ internal static partial class Program
             // The stop, an update's hand-over or the end of the session.
         }
 
-        if (verbs.State is BackgroundState.Serving)
+        if (verbs.State is BackgroundState.Serving or BackgroundState.Installing)
         {
             verbs.State = BackgroundState.Stopping;
         }

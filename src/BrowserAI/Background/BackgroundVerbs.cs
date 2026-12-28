@@ -33,10 +33,29 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
         set => Volatile.Write(ref _state, (int)value);
     }
 
+    /// <summary>
+    /// The update core's word that an install begins, before it tells any relay to end, or that
+    /// it came to nothing.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> It moves between <see cref="BackgroundState.Serving"/> and
+    /// <see cref="BackgroundState.Installing"/> alone, so it never takes back a stop or a
+    /// hand-over that came first.
+    /// </remarks>
+    /// <param name="begun">Whether an install begins; otherwise it came to nothing.</param>
+    public void Installing(bool begun)
+    {
+        var (from, to) = begun
+            ? (BackgroundState.Serving, BackgroundState.Installing)
+            : (BackgroundState.Installing, BackgroundState.Serving);
+
+        _ = Interlocked.CompareExchange(ref _state, (int)to, (int)from);
+    }
+
     /// <inheritdoc />
     public async Task<(string? Address, string? Refusal)> ShowAsync(string? page)
     {
-        if (State is not BackgroundState.Serving)
+        if (State is not (BackgroundState.Serving or BackgroundState.Installing))
         {
             return (null, State is BackgroundState.Updating
                 // The texts polish, 2026-10-10, page #158 (previously "Start it again in a
@@ -73,7 +92,7 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
         State switch
         {
             BackgroundState.Updating => Task.FromResult<LinkAnswer>(new LinkAnswer.Refused("BrowserAI is installing an update, so it opens no folder now.")),
-            not BackgroundState.Serving => Task.FromResult<LinkAnswer>(new LinkAnswer.Refused("BrowserAI's background is stopping, so it opens no folder now.")),
+            not (BackgroundState.Serving or BackgroundState.Installing) => Task.FromResult<LinkAnswer>(new LinkAnswer.Refused("BrowserAI's background is stopping, so it opens no folder now.")),
             _ => Page is { } served
                 ? served.LinkAsync(ask)
                 : Task.FromResult<LinkAnswer>(new LinkAnswer.Refused("BrowserAI's background is still starting, so it has no page a link could be from.")),
@@ -82,7 +101,7 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
     /// <inheritdoc />
     public void Stop()
     {
-        if (State is BackgroundState.Serving)
+        if (State is BackgroundState.Serving or BackgroundState.Installing)
         {
             State = BackgroundState.Stopping;
         }

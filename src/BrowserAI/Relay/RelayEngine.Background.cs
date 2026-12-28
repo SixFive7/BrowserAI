@@ -119,7 +119,9 @@ internal sealed partial class RelayEngine
     /// again when it finds its moment not yet come. Re-established by arming a few
     /// hundred one-shot timers through <see cref="TimeProvider.System"/> for a moment
     /// read off <see cref="TimeProvider.GetUtcNow"/>, and counting the callbacks that
-    /// read the clock before it.
+    /// read the clock before it. Since 2026-12-28 the clock read here is
+    /// <see cref="TimeProvider.GetTimestamp"/>, against which nothing was counted, so the
+    /// moment is still checked.
     /// </remarks>
     /// <returns>A completed task.</returns>
     private Task OnLookTimer()

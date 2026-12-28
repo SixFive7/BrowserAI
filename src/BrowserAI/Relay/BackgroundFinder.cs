@@ -27,8 +27,10 @@ namespace BrowserAI.Relay;
 /// is true (U2). Then the background's record: a root it refused is said as the
 /// refusal (9 a, added 2026-10-10); a background that is still alive and has not
 /// opened its pipe is starting; one that is gone with no clean end recorded crashed
-/// (R). Then a build that is not installed, which nothing will ever start a
-/// background for (D11 a). Last, the task, read and never repaired (D12 b).
+/// (R), unless Windows has started since it did, which says that it ended with the PC and
+/// is read as no background at all (2026-12-28). Then a build that is not installed, which
+/// nothing will ever start a background for (D11 a). Last, the task, read and never
+/// repaired (D12 b).
 /// </para>
 /// <para>
 /// <b>It holds the background it connected to</b>, by a handle opened while the pipe
@@ -120,12 +122,20 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
                 return new BackgroundAbsence.Starting(record.ProcessId);
             }
 
-            // Gone, with no clean end recorded: a crash under R. A relay that held it
-            // has written when it went and its exit code; with neither, the first
-            // relay that finds it gone writes the moment it found that, so every relay
-            // names the same time.
-            var at = record.ExitedAt ?? await FoundGoneAsync(record).ConfigureAwait(false);
-            return new BackgroundAbsence.Crashed(at, record.ExitCode, _settings.LogPath);
+            // ⚠️ A background from before Windows last started ended with the PC at the latest,
+            // and the sign-in task starts the next one, so the calls of this moment are held
+            // for it as after any sign-in. Corrected 2026-12-28 (previously a crash as well):
+            // after a power cut the first calls were told that BrowserAI had crashed, at the
+            // moment of the look, and that only a person could start it again.
+            if (record.CreatedFileTime >= _settings.WindowsStartedAt().ToFileTime())
+            {
+                // Gone, with no clean end recorded: a crash under R. A relay that held it
+                // has written when it went and its exit code; with neither, the first
+                // relay that finds it gone writes the moment it found that, so every relay
+                // names the same time.
+                var at = record.ExitedAt ?? await FoundGoneAsync(record).ConfigureAwait(false);
+                return new BackgroundAbsence.Crashed(at, record.ExitCode, _settings.LogPath);
+            }
         }
 
         if (_settings.InstallRoot is null)
@@ -344,6 +354,20 @@ internal sealed record BackgroundFinderSettings
 
     /// <summary>The clock a record's times are read from.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// When Windows last started, read at every look that meets a background gone without a
+    /// clean end: the suite's seam.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The machine's own clock less the time since Windows started,
+    /// and never <see cref="Clock"/>, because it is compared with a process's creation time,
+    /// which Windows reads off the same clock. A clock set forward after the background started,
+    /// by more than Windows had been up by then, moves this moment past that start, and a crash
+    /// then reads as a background that is not running.
+    /// </remarks>
+    public Func<DateTimeOffset> WindowsStartedAt { get; init; } =
+        static () => DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
 
     /// <summary>
     /// Why this copy was not set up, when it is a shipping copy outside the standard

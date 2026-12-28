@@ -80,6 +80,18 @@ internal static partial class NamedPipes
     /// <summary>A client connected between the pipe's creation and the wait for one.</summary>
     public const int ErrorPipeConnected = 535;
 
+    /// <summary>
+    /// A client connected before the wait for one began, and has closed its end already.
+    /// </summary>
+    /// <remarks>
+    /// <b>Measured 2026-12-28 on Windows 11 10.0.26300</b>, on a pipe of the suite's kind: a
+    /// client that opened an instance, wrote 20 bytes and closed it before
+    /// <c>ConnectNamedPipe</c> was answered with 232 there; Windows still named its pid, a read
+    /// of the instance gave the 20 bytes and every read after it the end, and a client that
+    /// wrote nothing left the end alone.
+    /// </remarks>
+    public const int ErrorNoData = 232;
+
     /// <summary>An overlapped operation was started and has not finished yet.</summary>
     public const int ErrorIoPending = 997;
 
@@ -239,6 +251,13 @@ internal static partial class NamedPipes
     /// cancel still answers <see langword="true"/>, and the caller drops that client with the
     /// instance.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>A client that came and went before this was asked has connected all the same</b>:
+    /// what it wrote is still there to read, with the end of the connection behind it.
+    /// <i>Corrected 2026-12-28 (previously <see cref="ErrorNoData"/> was thrown as a failure)</i>:
+    /// the background's listener ended on it, so one program that opened the pipe and closed it
+    /// at the wrong moment, a check that the pipe exists among them, kept every new client out.
+    /// </para>
     /// </remarks>
     /// <param name="server">An overlapped server end from <see cref="CreateStreamServer"/> or <see cref="CreateStreamInstance"/>.</param>
     /// <param name="cancellationToken">Set when the caller stops listening.</param>
@@ -277,7 +296,7 @@ internal static partial class NamedPipes
 
             var error = Marshal.GetLastPInvokeError();
 
-            if (error is ErrorPipeConnected)
+            if (error is ErrorPipeConnected or ErrorNoData)
             {
                 return true;
             }

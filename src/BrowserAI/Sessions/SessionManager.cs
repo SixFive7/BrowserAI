@@ -1096,6 +1096,29 @@ internal sealed class SessionManager : IAsyncDisposable
             return;
         }
 
+        await CloseEverySessionAsync(Declared ?? SessionCloseCause.ServerShutDown).ConfigureAwait(false);
+
+        // After every session has left it.
+        if (_ownsTheInputWatch)
+        {
+            _environment.InputWatch?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Closes every session this process holds, at once, each as a shutdown closes it, and
+    /// goes on serving: a session opened after it is one like any other.
+    /// </summary>
+    /// <remarks>
+    /// <b>Its own member since 2026-12-28</b> (previously the first half of
+    /// <see cref="DisposeAsync"/>, which the update called): an update whose hand-over fails
+    /// leaves the background running, and its sessions were then opened over a disposed
+    /// manager.
+    /// </remarks>
+    /// <param name="cause">Why, which each session records and every later answer about it quotes.</param>
+    /// <returns>A task that completes once every one of them has closed.</returns>
+    public async Task CloseEverySessionAsync(SessionCloseCause cause)
+    {
         var sessions = new List<LiveSession>();
 
         foreach (var key in _live.Keys)
@@ -1106,15 +1129,7 @@ internal sealed class SessionManager : IAsyncDisposable
             }
         }
 
-        var cause = Declared ?? SessionCloseCause.ServerShutDown;
-
         await Task.WhenAll(sessions.Select(session => shutDownAsync(session, cause))).ConfigureAwait(false);
-
-        // After every session has left it.
-        if (_ownsTheInputWatch)
-        {
-            _environment.InputWatch?.Dispose();
-        }
 
         static async Task shutDownAsync(LiveSession session, SessionCloseCause cause)
         {

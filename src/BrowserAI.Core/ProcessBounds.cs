@@ -67,6 +67,17 @@ internal static class ProcessBounds
     public static TimeSpan PipeBusyRetry { get; } = TimeSpan.FromMilliseconds(10);
 
     /// <summary>
+    /// How long the background waits after it could not take a connection before it tries
+    /// again: 1 s. Read by <c>BackgroundServer</c>'s listener.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, when a failure stopped ending the listener. What is left to
+    /// fail is Windows refusing to make or connect an instance, for lack of memory among other
+    /// things, and a listener that asked again at once would add to that.
+    /// </remarks>
+    public static TimeSpan BackgroundAcceptRetry { get; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
     /// How long a relay waits for a background whose pipe has closed to finish exiting:
     /// 2 s. The value of <c>BackgroundFinder.ExitBound</c>.
     /// </summary>

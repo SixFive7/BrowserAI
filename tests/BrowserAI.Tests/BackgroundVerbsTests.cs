@@ -5,6 +5,7 @@ using BrowserAI.App.Page;
 using BrowserAI.Background;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -86,6 +87,50 @@ internal sealed class BackgroundVerbsTests
         await Assert.That(address).IsNull();
         await Assert.That(refusal).Contains("stopping");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 20)).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// The update core's word that an install begins changes nothing for a tab or a folder
+    /// link, a stop during it is a stop, and the word that it came to nothing takes back
+    /// neither a stop nor a hand-over.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A stop while an update installs has to read as one at the
+    /// background's end: the record is marked <c>Stopped</c> only in that state, and one left
+    /// unmarked reads as a crash to the next relay.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AnInstallThatBeginsKeepsTabsAndLinksServedAndTakesBackNoStop()
+    {
+        var ask = new LinkAsk(LinkVerb.OpenFolder, PageGate.NewToken(), Folder: "data");
+        var verbs = new BackgroundVerbs(NullLogger.Instance);
+
+        verbs.Installing(begun: true);
+
+        await Assert.That(verbs.State).IsEqualTo(BackgroundState.Installing);
+
+        // These verbs have no page, so what a serving background says is that it still starts.
+        await Assert.That((await verbs.ShowAsync(page: null)).Refusal).Contains("still starting");
+        await Assert.That(((LinkAnswer.Refused)await verbs.LinkAsync(ask)).Sentence).Contains("still starting");
+
+        verbs.Installing(begun: false);
+
+        await Assert.That(verbs.State).IsEqualTo(BackgroundState.Serving);
+
+        verbs.Installing(begun: true);
+        verbs.Stop();
+
+        await Assert.That(verbs.State).IsEqualTo(BackgroundState.Stopping).Because("a stop while an update installs is a stop");
+
+        verbs.Installing(begun: false);
+
+        await Assert.That(verbs.State).IsEqualTo(BackgroundState.Stopping);
+
+        verbs.State = BackgroundState.Updating;
+        verbs.Installing(begun: false);
+
+        await Assert.That(verbs.State).IsEqualTo(BackgroundState.Updating);
     }
 
     /// <summary>
