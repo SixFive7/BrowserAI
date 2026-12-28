@@ -922,11 +922,11 @@ by neither family's reinstall, so a corrupted `ffmpeg` had no route to repair
 through this server. *Added 2026-08-19.* The two lists are deliberately separate
 and `FirefoxSessionTests.TheAdvertisedSurfaceOffersBothFamiliesAndMakesReinstallNameOne`
 asserts they differ, because a session's browser is a thing that renders web
-pages. **`shared`'s refusal is wider than a family's**: it refuses while
-**any** session is open, of either family, where a family reinstall counts only
-sessions of the family it is replacing -- `ffmpeg-win64.exe` exists only while a
-recording runs, so *nothing is using it* and *nothing is about to* are different
-statements there and the same statement for a browser.
+pages. All three are refused while a session of either family has a browser that is
+not closed. *Corrected 2026-12-28 (previously "`shared`'s refusal is wider than a
+family's: it refuses while any session is open, of either family, where a family
+reinstall counts only sessions of the family it is replacing")*, which stopped being
+true on 2026-08-20 with the claim below.
 
 **The browsers root carries a machine-wide READER/WRITER claim: every session
 holds it shared until its browser is closed, and a reinstall holds it exclusively
