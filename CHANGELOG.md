@@ -152,6 +152,12 @@ BrowserAI open.
   count, and it names only the ten largest folders an agent made. A saved login keeps its name,
   because it looks like any other `.json` file.
 
+- 📝 **BrowserAI has documentation written for the people who use it.**
+  The [README](README.md) is one page now: what BrowserAI does for you and how to install it. The
+  [documentation](docs/README.md) behind it has a guide for each thing you may want to do, with
+  pictures, and a reference. What is for the people and agents who build BrowserAI has a folder of
+  its own.
+
 ### Changed
 
 - ⬆️ **Chromium moves to 160 and Firefox to 162, and each is downloaded again at its next use.**
@@ -260,7 +266,7 @@ BrowserAI open.
   For Claude Code and for Codex the buttons that wrote a project's `.mcp.json` or
   `.codex\config.toml`, and took BrowserAI out of one, are gone. **A project file you already have
   keeps working**, because BrowserAI's own folder stays on your PATH, where the app finds the
-  `BrowserAI.exe` that the file names. [README](README.md#project-files-that-already-name-browserai)
+  `BrowserAI.exe` that the file names. [Its page](docs/guide/ai-apps.md#project-files-that-name-browserai)
   says how to take BrowserAI out of such a file by hand.
 
 ### Fixed

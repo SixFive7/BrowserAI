@@ -481,22 +481,24 @@ internal sealed partial class DocumentationLinkTests
             + $"<img src={Quote}there.png{Quote} width={Quote}96{Quote}>\n"
             + "[the master](there.png)\n"
             + $"<a href={Quote}there.png{Quote}>a link</a>\n"
+            + $"<source srcset={Quote}dark.png{Quote}>\n"
             + $"{Bang}[missing](gone.png)\n"
             + $"<img src={Quote}https://example.invalid/remote.png{Quote}>\n"
             + $"[prose](RepositoryLayout.cs) and `{Bang}[quoted](quoted.png)` stay out of it\n");
 
         var control = await AssetReferencesAsync(new FileInfo(document));
 
-        // Four resolve, one does not, the absolute URL is somebody else's, the
-        // ordinary prose link belongs to the other scan, and the quoted one is
-        // not a reference at all.
+        // Four resolve, two do not, a dark picture among them, the absolute URL
+        // is somebody else's, the ordinary prose link belongs to the other scan,
+        // and the quoted one is not a reference at all.
         await Assert.That(control.Select(reference => reference.Target).Order(StringComparer.Ordinal))
-            .IsEquivalentTo(["gone.png", "there.png", "there.png", "there.png", "there.png"]);
+            .IsEquivalentTo(["dark.png", "gone.png", "there.png", "there.png", "there.png", "there.png"]);
 
         var missed = Unresolved(control);
 
-        await Assert.That(missed.Count).IsEqualTo(1);
-        await Assert.That(missed[0]).Contains("gone.png");
+        await Assert.That(missed.Count).IsEqualTo(2);
+        await Assert.That(missed[0]).Contains("dark.png");
+        await Assert.That(missed[1]).Contains("gone.png");
 
         // ⚠️ THE QUOTED-RECORD FALLBACK, in both directions. A ledger is a
         // verbatim snapshot of a file that was written at the repository root,
@@ -509,9 +511,10 @@ internal sealed partial class DocumentationLinkTests
             RepositoryLayout.Root.FullName, "docs", "reviews", "a-review.md"))).IsFalse();
 
         var ledger = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "docs", "ledger", "planted.md"));
-        var prose = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "docs", "planted.md"));
+        // One folder deeper than docs/, which has a README.md of its own since 2026-12-28.
+        var prose = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "docs", "guide", "planted.md"));
 
-        // README.md is at the root, and neither file is beside it.
+        // README.md is at the root, and neither file is beside one.
         await Assert.That(Resolves(ledger, "README.md")).IsTrue();
         await Assert.That(Resolves(prose, "README.md")).IsFalse();
 
@@ -657,15 +660,17 @@ internal sealed partial class DocumentationLinkTests
     private static partial Regex ImageLink();
 
     /// <summary>
-    /// An HTML <c>src</c> or <c>href</c> attribute's value.
+    /// An HTML <c>src</c>, <c>srcset</c> or <c>href</c> attribute's value.
     /// </summary>
     /// <remarks>
     /// <b>The attribute and not the tag</b>, because the tags that can carry
     /// one are not a closed set -- <c>img</c>, <c>a</c>, <c>source</c>,
     /// <c>image</c> -- and a scan anchored on a tag name is one tag away from
-    /// seeing nothing.
+    /// seeing nothing. ⚠️ <b><c>srcset</c> since 2026-12-28</b>: the pages show a picture for
+    /// a dark screen through <c>source srcset</c>, which this read past, so a dark picture that
+    /// was not there would have gone unseen. One file for each attribute, as they are written here.
     /// </remarks>
-    [GeneratedRegex(@"(?:src|href)\s*=\s*(?<quote>[\x22\x27])(?<target>[^\x22\x27]+)\k<quote>")]
+    [GeneratedRegex(@"(?:src|srcset|href)\s*=\s*(?<quote>[\x22\x27])(?<target>[^\x22\x27]+)\k<quote>")]
     private static partial Regex HtmlReference();
 
     /// <summary>

@@ -20,6 +20,22 @@ Anthropic or Claude mark, no Windows logo and no Model Context Protocol mark.
 | [`icon-256.png`](icon-256.png) | The master rasterised | Headless Chromium, natively at that size |
 | [`icon-128.png`](icon-128.png) | What [`../README.md`](../README.md) shows beside its title | The same, at 128 |
 | [`social-preview.png`](social-preview.png) | 1280×640, for the repository's **Social preview** setting | The same pipeline, with the icon and one line of text |
+| [`page/`](page) | Ten pictures of BrowserAI's own page, in light and dark: `map`, `conversations`, `home`, `apps` and `storage`. The front page and [the guide](../docs/guide/page.md) show them | [Below](#the-pictures-of-browserais-page) |
+
+## The pictures of BrowserAI's page
+
+*Added 2026-12-28, at `981d83d5`.* Every name, path, title and number in them is
+invented, and no window of BrowserAI was opened for them. The page was composed by
+the product's own composers, `PageContent.Document` and what it calls, with a made-up
+state, the way [the design set of the page](../docs/design/dashboard-2026-10-11/README.md)
+was; written to files with the product's own stylesheet; and pictured in a hidden
+Chromium at twice its size, once with a light and once with a dark
+`prefers-color-scheme`. Each picture was then reduced to a palette of 256 colours.
+**A picture is out of date when that part of the page changes**, and nothing notices:
+look at them when the page's look changes, and take both colours again together. [The rig that took them](../docs/probes/2026-12-28-page-pictures/README.md) has the
+made-up state and every step.
+
+## How the icon was drawn, and what holds it
 
 **Each raster is rendered natively at its own size, not downscaled from
 the 256**, by Chromium's own vector rasteriser, with `omitBackground` so the

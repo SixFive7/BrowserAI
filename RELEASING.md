@@ -1636,7 +1636,7 @@ verified. What this checklist makes correct is therefore the handoff it is
 below was not re-checked when this correction was written**, and the only honest
 thing to record is that nobody has looked. The evidence line at the foot of this
 item is still about the package this run publishes. Verified against
-[README → Third-party components](README.md#third-party-components):
+[Third-party components](internals/third-party.md#third-party-components):
 
 - **Node's full `LICENSE`** -- it aggregates OpenSSL, ICU, V8, zlib and c-ares
   terms. *"A single `node.exe`, nothing else"* drops it. **Not optional.**

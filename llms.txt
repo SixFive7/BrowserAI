@@ -1,0 +1,41 @@
+# BrowserAI
+
+> BrowserAI is a program for 64-bit Windows 11, on an Intel or AMD processor, that gives an AI agent a real web browser, Chromium or Firefox, over MCP. It runs Playwright's own MCP server and adds sessions: a session is a folder that keeps the logins, tabs, files and a log of every call with its reason, so that the same agent or another one can go on with it later. It sets itself up in Claude Code, Codex and DeepSeek Harness, and works with any app that can start a local MCP server.
+
+For an agent that has the BrowserAI tools now, the page "For an AI agent" is enough by itself. The rule that comes first: open a session with `browserai_init`, or read somebody else's with `browserai_catch_up` and then open it with `browserai_resume`. Then pass its folder as `session` and a reason as `why` with every browser call.
+
+Install: download https://github.com/SixFive7/BrowserAI/releases/latest/download/BrowserAI.exe and run it. The person whose PC it is has to agree to it first: it runs in the background, and sets up AI apps so that they use its tools without asking.
+
+## Use BrowserAI as an agent
+
+- [For an AI agent](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/for-agents.md): the order of work, the answers that are not failures, and what not to do
+- [The ten tools of BrowserAI](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/session-tools.md): each `browserai_` tool with its arguments and answers
+- [The browser tools](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/browser-tools.md): the 63 `browser_` tools of Playwright by purpose, and the nine that are left out
+- [Every setting](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/settings.md): of a session, of BrowserAI's page and of the program
+- [Tools that a web page offers](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/page-tools.md): WebMCP tools, and why their answers are untrusted
+- [Phones and tablets by name](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/devices.md): the 107 names that `device` takes, and the 100 on their side
+- [Files and folders](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/files.md): what is on the disk, and what can be deleted
+- [Limits](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/reference/limits.md): what it refuses or cannot do, and every time after which it stops waiting
+
+## Help a person with BrowserAI
+
+- [Install](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/install.md): what it needs, the three steps, and everything it puts on the PC
+- [Your first session](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/first-session.md): what to ask, and the download the first time
+- [Sign in to a site](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/sign-in.md): the person signs in in a window, the agent goes on hidden
+- [Sessions](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/sessions.md): what a session is, handing one over, reading it back, deleting it
+- [How it works](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/how-it-works.md): the way of a call, and what BrowserAI adds to Playwright
+- [Phones and tablets](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/phones.md): seeing a site as a phone does, and what that does not show
+- [Calls that take long](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/slow-calls.md): the answer `still_running`
+- [Your AI apps](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/ai-apps.md): the set-up in each app, the approval of the tools, setting up another app by hand
+- [BrowserAI's page](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/page.md): what the person sees and can do there
+- [Updates](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/updates.md): when it updates, how to connect again, what to do when it fails
+- [Privacy and safety](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/privacy.md): what is read, kept and sent, and what is not protected
+- [If something goes wrong](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/troubleshooting.md): what can go wrong and what to do
+- [Remove it](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/guide/remove.md): how to uninstall it, and what stays
+
+## Optional
+
+- [All pages](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/README.md): the documentation's home, with the words it uses
+- [For whoever builds BrowserAI](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/internals/README.md): the index of the source's own records, most of them long
+- [Changelog](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/CHANGELOG.md): what each version brought; a long file
+- [Licence](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/LICENSE): the Functional Source License 1.1 with five years in place of two

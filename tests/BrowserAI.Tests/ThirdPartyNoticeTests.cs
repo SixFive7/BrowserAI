@@ -149,7 +149,7 @@ internal sealed class ThirdPartyNoticeTests
         await Assert.That(notices).Contains("Caelan Sayler");
         await Assert.That(notices).Contains("Velopack Ltd.");
 
-        // The disclaimer, in the terms README -> Third-party components states.
+        // The disclaimer, in the terms internals/third-party.md states, README.md until 2026-12-28.
         // Apache-2.0 section 6 grants no trademark rights and the inherited
         // browser_* names put upstream branding in BrowserAI's own API.
         // Fragments that cannot straddle the file's own line wrapping: the
@@ -433,11 +433,16 @@ internal sealed class ThirdPartyNoticeTests
     }
 
     /// <summary>
-    /// <c>README.md</c>'s third-party tables name every package the payload
+    /// The third-party tables of <c>internals/third-party.md</c> name every package the payload
     /// ships and every family the product provisions, and every browser revision
     /// they state is the one the committed <c>browsers.json</c> names today.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <b>The tables stood in <c>README.md</c> until 2026-12-28</b>, when they moved word for word
+    /// to a page of their own. This arm followed them and kept its name, which the page itself
+    /// quotes. Where a remark below says <c>README.md</c>, it says where they were on that day.
+    /// </para>
     /// <para>
     /// ⚠️ <b>The same two omissions, one document across.</b>
     /// <see cref="TheNoticesNameEveryPackageThatShipsAndEveryFamilyThatIsProvisioned"/>
@@ -487,7 +492,7 @@ internal sealed class ThirdPartyNoticeTests
     [Test]
     public async Task TheReadmeTablesNameEveryPackageThatShipsAndEveryFamilyThatIsProvisioned()
     {
-        var section = await ReadmeThirdPartySectionAsync();
+        var section = await ThirdPartySectionAsync();
         var rows = DownloadsTableRows(section);
         var packages = await PayloadLockPackagesAsync();
         var offences = new List<string>();
@@ -502,14 +507,14 @@ internal sealed class ThirdPartyNoticeTests
         // is a substring of the two package ids that were never missing.
         offences.AddRange(packages
             .Where(package => !NamedInItsOwnRight(section, package))
-            .Select(package => $"the payload ships '{package}' and README.md's third-party components section does not name it"));
+            .Select(package => $"the payload ships '{package}' and the third-party components section of {ThirdPartyPage} does not name it"));
 
         // The row, not the name. Every family is already named in the prose
         // above the table and in the trademark paragraph below it; what a reader
         // cannot find without a row of its own is where that family's terms are.
         offences.AddRange(ProvisionedBrowsers.Families
             .Where(family => !rows.Any(row => NamedInItsOwnRight(FirstCell(row), family)))
-            .Select(family => $"'{family}' is a provisioned family and README.md's '{DownloadsHeading}' table has no row of its own naming it"));
+            .Select(family => $"'{family}' is a provisioned family and the '{DownloadsHeading}' table of {ThirdPartyPage} has no row of its own naming it"));
 
         foreach (var component in (string[])[.. ProvisionedBrowsers.Families, .. ProvisionedBrowsers.SharedComponents])
         {
@@ -518,12 +523,12 @@ internal sealed class ThirdPartyNoticeTests
 
             offences.AddRange(stated
                 .Where(revision => !string.Equals(revision, expected, StringComparison.Ordinal))
-                .Select(revision => $"README.md's '{DownloadsHeading}' table says '{component} {revision}' and the committed browsers.json snapshot says {expected}"));
+                .Select(revision => $"the '{DownloadsHeading}' table of {ThirdPartyPage} says '{component} {revision}' and the committed browsers.json snapshot says {expected}"));
 
             if (stated.Count is 0 && ProvisionedBrowsers.Families.Contains(component))
             {
                 offences.Add(
-                    $"README.md's '{DownloadsHeading}' table states no revision beside the provisioned family '{component}', so nothing here can tell whether that row moved with the payload");
+                    $"the '{DownloadsHeading}' table of {ThirdPartyPage} states no revision beside the provisioned family '{component}', so nothing here can tell whether that row moved with the payload");
             }
         }
 
@@ -533,7 +538,10 @@ internal sealed class ThirdPartyNoticeTests
     /// <summary>The heading the provisioned-browser entries live under.</summary>
     private const string ProvisionedHeading = "Browsers provisioned on first run";
 
-    /// <summary>The heading <c>README.md</c>'s third-party tables live under.</summary>
+    /// <summary>The page the third-party tables are on, from the root of the repository; <c>README.md</c> until 2026-12-28.</summary>
+    private const string ThirdPartyPage = "internals/third-party.md";
+
+    /// <summary>The heading that page's third-party tables live under.</summary>
     private const string ThirdPartyHeading = "### Third-party components";
 
     /// <summary>The sentence the downloads table sits under.</summary>
@@ -552,7 +560,7 @@ internal sealed class ThirdPartyNoticeTests
     /// </summary>
     private static readonly Regex PreviouslyClause = new(@"previously[^""\n]{0,8}""[^""]*""", RegexOptions.IgnoreCase);
 
-    /// <summary><c>README.md</c>'s third-party components section, as text.</summary>
+    /// <summary>The third-party components section of <see cref="ThirdPartyPage"/>, as text.</summary>
     /// <remarks>
     /// <b>Anchored on the heading and refused when it is gone</b>, and not
     /// scanning the whole file: every number outside this section is either a
@@ -561,18 +569,18 @@ internal sealed class ThirdPartyNoticeTests
     /// </remarks>
     /// <returns>The section body, from the heading to the next one.</returns>
     /// <exception cref="InvalidOperationException">The heading is gone.</exception>
-    private static async Task<string> ReadmeThirdPartySectionAsync()
+    private static async Task<string> ThirdPartySectionAsync()
     {
-        var readme = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "README.md"));
-        var at = readme.IndexOf(ThirdPartyHeading, StringComparison.Ordinal);
+        var page = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, ThirdPartyPage.Replace('/', Path.DirectorySeparatorChar)));
+        var at = page.IndexOf(ThirdPartyHeading, StringComparison.Ordinal);
 
         if (at < 0)
         {
             throw new InvalidOperationException(
-                $"README.md carries no '{ThirdPartyHeading}' heading, which is this check's anchor: the section was renamed or moved and nothing here can say what its tables claim. Re-anchor this test on the new heading rather than deleting it.");
+                $"{ThirdPartyPage} carries no '{ThirdPartyHeading}' heading, which is this check's anchor: the section was renamed or moved and nothing here can say what its tables claim. Re-anchor this test on the new heading rather than deleting it.");
         }
 
-        var body = readme[(at + ThirdPartyHeading.Length)..];
+        var body = page[(at + ThirdPartyHeading.Length)..];
         var next = Regex.Match(body, "(?m)^#{1,3} ");
 
         return next.Success ? body[..next.Index] : body;
@@ -598,7 +606,7 @@ internal sealed class ThirdPartyNoticeTests
         if (at < 0)
         {
             throw new InvalidOperationException(
-                $"README.md's third-party section carries no '{DownloadsHeading}' sentence, which is the anchor its table is found by. Re-anchor this test on the new wording rather than deleting it.");
+                $"the third-party section of {ThirdPartyPage} carries no '{DownloadsHeading}' sentence, which is the anchor its table is found by. Re-anchor this test on the new wording rather than deleting it.");
         }
 
         return

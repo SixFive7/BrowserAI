@@ -56,7 +56,8 @@ namespace BrowserAI.Tests;
 /// </para>
 /// <list type="bullet">
 /// <item>
-/// <c>README.md</c>'s <i>"N tests, 0 failed, 0 skipped"</i> counts <b>executed
+/// <c>internals/status/count.md</c>'s <i>"N test cases"</i>, which
+/// <c>README.md</c> carried until 2026-12-28, counts <b>executed
 /// test cases</b>, which includes every <c>[Arguments]</c> and
 /// <c>[MethodDataSource]</c> expansion. Reflecting over <c>[Test]</c>-attributed
 /// <i>methods</i> is a different predicate and would be the exact mistake this

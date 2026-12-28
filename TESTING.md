@@ -1539,7 +1539,7 @@ installed, one `status` per run. Until that day a question that ran out of time 
 as *not installed*: on 2026-11-18 it ran out in both halves of the gate at `d89b780f`,
 with the machine's commit charge at 87.6 to 90.0 % of its limit, and the four
 real-client arms skipped as though the clients were absent
-([the README's record of that gate](README.md#status)).
+([the record of that gate](internals/status/count.md#every-number-before-it)).
 
 **The answer has three values now.** The first ask is the product's own, its
 `--timeout` and its wait. One that runs out of time is asked once more, with twice
@@ -2048,7 +2048,8 @@ generalises it, on two rules:
 
 The sentence in the document is the anchor, so **rewording it fails the build**
 instead of silently unhooking the check. Four counts it cannot mechanise are
-named in the class, each with the reason -- the executed-test count in `README.md`
+named in the class, each with the reason -- the executed-test count in
+[`internals/status/count.md`](internals/status/count.md), in `README.md` until 2026-12-28,
 is a different predicate from any reflection over `[Test]` methods, and the
 installer size needs an artifact that `Releases/` gitignores.
 

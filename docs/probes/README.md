@@ -402,6 +402,13 @@ hazard rows had waited for. It holds one PowerShell script, which the scan reads
 which it does not. Neither carries one of the spellings `ProcessSelection` keys on, by a search that found
 line 152 of `observe.ps1`, the positive control. The scan itself was not run over it.
 
+*Added 2026-12-28.* **Sixty-two**, counted as its subdirectories, when
+[`2026-12-28-page-pictures`](2026-12-28-page-pictures/README.md) arrived with the pictures of the page that
+the documentation shows. It holds one C# file, one PowerShell script and one JavaScript file, which the scan
+reads, and one Python script, which it does not. None carries one of the spellings `ProcessSelection` keys
+on, by a search that found line 152 of `observe.ps1`, the positive control: it starts and ends no process.
+The scan itself was not run over it.
+
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
 call `GetProcessesByName`, over a literal watch list, which is *matching and
@@ -506,3 +513,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-28-low-disk-start`](2026-12-28-low-disk-start/README.md) | How soon the server a client starts answers `initialize` and `tools/list` when its program is not in memory, at Normal and at Low disk priority: a copy of its own for each start, written past the cache, and the same copy once more from memory, with the pages read from the disk, the drive's reads and the processor's load beside each ([evidence](../evidence/2026-12-28-low-disk-start/README.md)) | |
 | [`2026-12-28-page-settings`](2026-12-28-page-settings/README.md) | What a page reads as its screen, its theme and its pop-ups with keys added to the config BrowserAI writes, and which of three tabs come back when the payload's own child is started again as a Pixel 7 or an iPhone 15: every arm in a job on a desktop nobody sees ([evidence](../evidence/2026-12-28-page-settings/README.md)) | |
 | [`2026-12-28-step-back`](2026-12-28-step-back/README.md) | What is left of a profile when an older Chromium or Firefox opens it after a newer one, and what keeps the logins: the two browsers of 2.0.0 and of 2.1.0 started by themselves in turns, as they are and with one switch, one variable or one deleted file, on four sites of the rig's own and a desktop without a screen ([evidence](../evidence/2026-12-28-step-back/README.md)) | |
+| [`2026-12-28-page-pictures`](2026-12-28-page-pictures/README.md) | The ten pictures of BrowserAI's own page that the front page and the guide show: a made-up state, the product's own composers, and a hidden Chromium that takes each page light and dark at twice its size. It measures nothing and is kept so that the pictures can be taken again when the page changes | |
