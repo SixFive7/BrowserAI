@@ -58,3 +58,7 @@ install of Playwright 1.64.0's Chromium is left out, because its progress bars a
 control bytes.
 
 ⚠️ *Added 2026-11-17 by addition*: `reports/cl8482885.json` is kept whole, with the four account addresses Gerrit served in it, three at chromium.org and one a service account's, because it is a verbatim capture of Chromium's public code-review record; by the maintainer's 177 a of 2026-11-17, in his words verbatim: *"177 a"*.
+
+⚠️ *Added 2026-12-28 by addition*: a third departure. `reports/check-text.py` lists the words the
+drafts were searched for, and two of those on its line 28 were names that do not belong in a public
+record. Each is a placeholder now; the search of 2026-10-13 ran with the names.

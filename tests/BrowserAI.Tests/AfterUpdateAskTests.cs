@@ -73,6 +73,41 @@ internal sealed class AfterUpdateAskTests
         await Assert.That(log.Records.Any(record => record.EventId.Id is 6103)).IsTrue();
     }
 
+    /// <summary>
+    /// The two places the product connects the start after an update: the start Velopack makes
+    /// asks the real Task Scheduler with the real times and says it is that start, and the
+    /// background that is started so tells its update core.
+    /// </summary>
+    /// <remarks>
+    /// <b>Read off the source</b> (2026-12-28), because everything else here and in
+    /// <see cref="FailedUpdateTests"/> hands the asker and the core their values itself, so
+    /// neither connection could be missed: a run through both needs an installed BrowserAI that
+    /// has just been updated. It holds that each is written as it is meant and never that it
+    /// works, and a rewrite of either line re-points this arm.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheStartAfterAnUpdateIsConnectedToTheTaskAndToTheUpdateCore()
+    {
+        var start = await CodeOfAsync("BrowserAI.App", "Program.cs");
+
+        await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, logger), logger).ConfigureAwait(false); return 0;");
+        await Assert.That(start).Contains(
+            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
+
+        await Assert.That(await CodeOfAsync("BrowserAI", "Program.Background.cs"))
+            .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);");
+    }
+
+    /// <summary>A product file's lines without the ones that are comments, joined by one space.</summary>
+    /// <param name="project">The project's folder under <c>src</c>.</param>
+    /// <param name="file">The file.</param>
+    /// <returns>The text.</returns>
+    private static async Task<string> CodeOfAsync(string project, string file) =>
+        string.Join(' ', (await File.ReadAllLinesAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", project, file)))
+            .Select(line => line.Trim())
+            .Where(line => line.Length is not 0 && !line.StartsWith("//", StringComparison.Ordinal)));
+
     /// <summary>Asks as the start after an update does, with no pause between two asks.</summary>
     private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />") =>
         App.Program.AskTheTaskForTheBackgroundAsync(

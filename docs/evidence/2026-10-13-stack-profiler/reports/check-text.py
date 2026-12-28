@@ -25,8 +25,8 @@ PHRASES = [
 ]
 
 NAMES = [
-    "browserai", "registerai", "sixfive7", "jori", "huisman", "voipfabric", "exofabric",
-    "ede@", "c:\\users", "c:/users", "/c/users", "c:\\source", "c:/source", "/c/source",
+    "browserai", "registerai", "sixfive7", "jori", "huisman", "company-name-1", "company-name-2",
+    "<ACCOUNT>@", "c:\\users", "c:/users", "/c/users", "c:\\source", "c:/source", "/c/source",
     "appdata", ".work", "windhawkmain",
 ]
 

@@ -178,6 +178,15 @@ internal sealed class ClientReconnectTests
     /// everything below holds at either. What each revision looks like on the wire of the
     /// published binary is <c>ProtocolSplitTests</c>' to hold, whatever the machine is doing.
     /// </para>
+    /// <para>
+    /// <b>The client waits for a slow server as long as the suite's hang detector</b>, since
+    /// 2026-12-28 (previously its own 30 s): <c>MCP_TIMEOUT</c>, as the real installer's arm
+    /// gives it. After its 30 s a headless client goes on with none of the server's tools, so
+    /// the model's calls reach nothing and the wire stays empty, which is the red of 2026-11-18
+    /// (HAZARDS.md): no dial at all, on a machine near the end of its memory. How fast the
+    /// server comes up is not what the arm asks. A red keeps the run's folder, with the wire,
+    /// the stub's requests and the client's streams in it.
+    /// </para>
     /// </remarks>
     /// <param name="negotiation">What <c>MCP_PROTOCOL_NEGOTIATION</c> is set to, or null for a client left to itself.</param>
     /// <param name="opening">The request the client opens with.</param>
@@ -194,6 +203,26 @@ internal sealed class ClientReconnectTests
 
         var run = $"suite-cc-{Guid.NewGuid():N}"[..20];
         var work = Directory.CreateDirectory(Path.Combine(await ScratchRoot.PathAsync(), run));
+
+        try
+        {
+            await RefusedOnceAndRetriedAsync(client, negotiation, opening, run, work);
+        }
+        catch (Exception failure)
+        {
+            throw await KeptOnRed.KeepAsync(work.FullName, failure, "claude-reconnect");
+        }
+    }
+
+    /// <summary>The run of a real Claude Code, whose folder the arm keeps on a red.</summary>
+    /// <param name="client">The client's command line.</param>
+    /// <param name="negotiation">What <c>MCP_PROTOCOL_NEGOTIATION</c> is set to, or null for a client left to itself.</param>
+    /// <param name="opening">The request the client opens with.</param>
+    /// <param name="run">The run's name, which its files carry.</param>
+    /// <param name="work">The run's folder.</param>
+    /// <returns>The assertion task.</returns>
+    private static async Task RefusedOnceAndRetriedAsync(string client, string? negotiation, string opening, string run, DirectoryInfo work)
+    {
         var port = FreePort();
 
         var homes = await ScratchHomes.CreateAsync(Path.Combine(work.FullName, "homes"));
@@ -251,6 +280,7 @@ internal sealed class ClientReconnectTests
             ["ANTHROPIC_BASE_URL"] = $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}",
             ["ANTHROPIC_API_KEY"] = "stub-key-not-real",
             ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1",
+            ["MCP_TIMEOUT"] = TestDefaults.ProcessHang.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture),
         };
 
         if (negotiation is not null)
@@ -562,6 +592,17 @@ internal sealed class ClientReconnectTests
     /// or the check below proves nothing but found False"</i>. That relay is the shape
     /// the two checks after Codex would have passed over.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>Nothing in the arm is timed against the machine since 2026-12-28.</b> The driver
+    /// holds the app-server until the arm has read the relay and says so in a file
+    /// (<i>previously it slept 6 s after the answer, and a test host that took longer read a
+    /// relay that had ended</i>); it leaves with the app-server and kills one that stays only
+    /// after the hang detector (<i>previously 10 s</i>); every call it makes, and Codex's own
+    /// limit on a server's start, has the hang detector too (<i>previously the driver's 120 s
+    /// and Codex's 30 s</i>); and the relay is waited for where it was looked at once. A red
+    /// keeps the run's folder, the driver's log in it: until that day the log went with the
+    /// scratch, and two reds of this arm were read without it.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -580,6 +621,28 @@ internal sealed class ClientReconnectTests
 
         var run = $"suite-cu-{Guid.NewGuid():N}"[..20];
         var work = Directory.CreateDirectory(Path.Combine(await ScratchRoot.PathAsync(), run));
+
+        try
+        {
+            await ServesACallAndLeavesNothingAsync(codex, run, work);
+        }
+        catch (Exception failure)
+        {
+            // Its junction to the published slice first, so nothing that copies the kept
+            // folder walks into the slice.
+            _ = ScratchDirectory.RemoveTree(Path.Combine(work.FullName, "install", RegistrationTarget.CurrentDirectoryName));
+
+            throw await KeptOnRed.KeepAsync(work.FullName, failure, "codex-registered");
+        }
+    }
+
+    /// <summary>The run of a registered BrowserAI in a real Codex, whose folder the arm keeps on a red.</summary>
+    /// <param name="codex">Codex's command line.</param>
+    /// <param name="run">The run's name, which its files carry.</param>
+    /// <param name="work">The run's folder.</param>
+    /// <returns>The assertion task.</returns>
+    private static async Task ServesACallAndLeavesNothingAsync(string codex, string run, DirectoryInfo work)
+    {
         var homes = await ScratchHomes.CreateAsync(Path.Combine(work.FullName, "homes"));
         var home = homes.CodexHome;
         var sessions = Directory.CreateDirectory(Path.Combine(work.FullName, "sessions")).FullName;
@@ -655,11 +718,16 @@ internal sealed class ClientReconnectTests
         // ⚠️ AND THIS PROCESS WAITS PAST THAT BUDGET, since 2026-12-21 (previously
         // TestDefaults.ProcessHang for both, so the two limits fell in the same instant):
         // SandboxWait says why.
+        //
+        // ⚠️ AND CODEX WAITS FOR THE SERVER AS LONG, since 2026-12-28, with RegisterAI's
+        // --startup-timeout (previously Codex's own 30 s, twice). How fast a published
+        // server starts under the suite's load is not what the arm asks.
         var sandboxed = await tool.RunAsync(
             [
                 "register", "--name", McpRegistrar.ServerName, "--harness", TestApps.Codex.Key,
                 "--owned-root", install, "--replace",
                 "--timeout", SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
+                "--startup-timeout", SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
                 "--", server, RegistrationTarget.McpArgument, BrowserAiPaths.DataRootArgument, appRoot,
                 BrowserAI.Coordination.BackgroundPipe.PipeArgument, background.Pipe,
             ],
@@ -670,12 +738,18 @@ internal sealed class ClientReconnectTests
             .Because($"RegisterAI's document: {sandboxed.Output}{Environment.NewLine}its standard error: {sandboxed.Error}");
 
         // ---- Started by the real client, one call ------------------------------
+        // Every step waits as long as the hang detector, and the last one holds the
+        // app-server until the arm has read the relay and written this file.
+        var patience = TestDefaults.ProcessHang.TotalMilliseconds;
+        var relayRead = Path.Combine(work.FullName, "relay-read");
+
         var steps = new JsonArray(
-            new JsonObject { ["m"] = "initialize", ["p"] = new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "browserai-suite", ["title"] = "suite", ["version"] = "1" } } },
-            new JsonObject { ["m"] = "thread/start", ["p"] = new JsonObject() },
+            new JsonObject { ["m"] = "initialize", ["timeout"] = patience, ["p"] = new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "browserai-suite", ["title"] = "suite", ["version"] = "1" } } },
+            new JsonObject { ["m"] = "thread/start", ["timeout"] = patience, ["p"] = new JsonObject() },
             new JsonObject
             {
                 ["m"] = "mcpServer/tool/call",
+                ["timeout"] = patience,
                 ["p"] = new JsonObject
                 {
                     ["threadId"] = "$THREAD",
@@ -684,7 +758,7 @@ internal sealed class ClientReconnectTests
                     ["arguments"] = new JsonObject { ["directory"] = sessions },
                 },
             },
-            new JsonObject { ["sleep"] = 6000 }).ToJsonString();
+            new JsonObject { ["until"] = relayRead }).ToJsonString();
 
         var driverLog = Path.Combine(work.FullName, $"{run}.driver.log");
 
@@ -697,8 +771,10 @@ internal sealed class ClientReconnectTests
                 ["DRIVER_LOG"] = driverLog,
 
                 // Long enough that the app-server's own exit, if it comes, is on
-                // the log before the driver's kill could have caused it.
-                ["DRIVER_KILL_AFTER_MS"] = "10000",
+                // the log before the driver's kill could have caused it, and the
+                // driver leaves with the app-server and waits no longer.
+                ["DRIVER_KILL_AFTER_MS"] = patience.ToString("F0", CultureInfo.InvariantCulture),
+                ["DRIVER_LEAVES_WITH_APPSERVER"] = "1",
             },
             steps);
 
@@ -710,6 +786,7 @@ internal sealed class ClientReconnectTests
         await Assert.That(ProcessLiveness.IsAlive(pid, created)).IsTrue()
             .Because("the positive control: while Codex serves, the relay the background recorded is alive, or the check below proves nothing");
 
+        await File.WriteAllTextAsync(relayRead, "read");
         await WaitFor(driver, "the real Codex app-server run");
 
         var log = await File.ReadAllTextAsync(driverLog);
@@ -725,7 +802,7 @@ internal sealed class ClientReconnectTests
         await Assert.That(killed < 0 || exited < killed).IsTrue();
 
         // ---- After Codex: the relay is gone, and the background holds nothing ----
-        await Assert.That(ProcessLiveness.IsAlive(pid, created)).IsFalse()
+        await Assert.That(await ProcessIdentity.WaitUntilGoneAsync(pid, created, TestDefaults.ProcessHang)).IsTrue()
             .Because($"BrowserAI's relay, pid {pid.ToString(CultureInfo.InvariantCulture)}, outlived the Codex app-server that started it, and a relay that outlives its host holds every update");
 
         var went = await RelayWentAsync(appRoot, background, pid);
@@ -748,24 +825,64 @@ internal sealed class ClientReconnectTests
     /// about a stranger is worse than none. ⚠️ <i>Corrected 2026-10-09 (previously
     /// <c>ServerStartedIn</c>, the first start line under the root): the background
     /// writes the first one, so the relay is found through the background's record
-    /// of it.</i>
+    /// of it.</i> <i>Corrected 2026-12-28 (previously read once, and the first relay the
+    /// background had recorded)</i>: both logs may be a moment behind the answer the arm
+    /// has seen, so the reading is repeated until the relay it names is alive, and
+    /// <see cref="LastRelayIn"/> says why it is the last one.
     /// </remarks>
     /// <param name="appRoot">The app root both were given.</param>
     /// <param name="background">The background.</param>
-    /// <returns>The relay's pid and creation time.</returns>
+    /// <returns>The relay's pid and creation time: one that is alive, or after the hang detector the last one recorded.</returns>
     private static async Task<(int Pid, long Created)> RelayOfAsync(string appRoot, ArmBackground background)
     {
-        var said = await ProcessLogRecords.InAsync(Path.Combine(appRoot, "logs"), background.Process.Id, background.Created);
-        var connected = System.Text.RegularExpressions.Regex.Match(said, @"Relay (?<pid>\d+)-\d+ connected");
+        using var deadline = new CancellationTokenSource(TestDefaults.InProcessHang);
 
-        if (!connected.Success)
+        while (true)
         {
-            throw new InvalidOperationException($"The background recorded no relay connecting under '{appRoot}'. Its records:{Environment.NewLine}{said}");
+            var over = deadline.IsCancellationRequested;
+            var said = await ProcessLogRecords.InAsync(Path.Combine(appRoot, "logs"), background.Process.Id, background.Created);
+            var started = LastRelayIn(said) is { } relay ? await StartOfAsync(appRoot, relay) : null;
+
+            if (started is { } found && (over || ProcessLiveness.IsAlive(found.Pid, found.Created)))
+            {
+                return found;
+            }
+
+            if (over)
+            {
+                throw new InvalidOperationException($"The background recorded no relay connecting under '{appRoot}', or none that wrote a start line. Its records:{Environment.NewLine}{said}");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken.None);
         }
+    }
 
-        var relay = int.Parse(connected.Groups["pid"].Value, CultureInfo.InvariantCulture);
+    /// <summary>The pid of the last relay a background's records say connected.</summary>
+    /// <remarks>
+    /// <b>The last one and not the first</b> (2026-12-28): a server that has not answered
+    /// Codex's opening in 8 s is ended and a second one started, measured 2026-12-26, so on a
+    /// slow machine the first relay is gone by the time a call is answered.
+    /// </remarks>
+    /// <param name="said">The background's records.</param>
+    /// <returns>The pid, or null where none connected.</returns>
+    private static int? LastRelayIn(string said) =>
+        System.Text.RegularExpressions.Regex.Matches(said, @"Relay (?<pid>\d+)-\d+ connected") is { Count: > 0 } connected
+            ? int.Parse(connected[^1].Groups["pid"].Value, CultureInfo.InvariantCulture)
+            : null;
 
-        return await StartOfAsync(appRoot, relay);
+    /// <summary>
+    /// The relay the Codex arm reads is the last one the background recorded, and none
+    /// where none connected.
+    /// </summary>
+    /// <remarks>It needs no Codex, so which relay is read is held on every machine.</remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheRelayReadWhileCodexServesIsTheLastOneThatConnected()
+    {
+        const string Second = "Relay 4242-1 connected, for codex (client pid 7).\nRelay 4242-1 disconnected; 0 relay(s) and 0 session(s) are left.\nRelay 5151-2 connected, for codex (client pid 7).\n";
+
+        await Assert.That(LastRelayIn(Second)).IsEqualTo(5151);
+        await Assert.That(LastRelayIn("The background started.\n")).IsNull();
     }
 
     /// <summary>The background's record of one relay going, once it is written.</summary>
@@ -802,8 +919,8 @@ internal sealed class ClientReconnectTests
     /// <summary>The pid and creation time one process stamped on its own start line.</summary>
     /// <param name="appRoot">The app root it was given.</param>
     /// <param name="processId">The pid.</param>
-    /// <returns>The pid and its creation time.</returns>
-    private static async Task<(int Pid, long Created)> StartOfAsync(string appRoot, int processId)
+    /// <returns>The pid and its creation time, or null where no start line of it is written yet.</returns>
+    private static async Task<(int Pid, long Created)?> StartOfAsync(string appRoot, int processId)
     {
         var header = string.Create(CultureInfo.InvariantCulture, $" pid={processId}@");
 
@@ -829,11 +946,12 @@ internal sealed class ClientReconnectTests
             }
         }
 
-        throw new InvalidOperationException($"No start line of pid {processId.ToString(CultureInfo.InvariantCulture)} under '{appRoot}'.");
+        return null;
     }
 
     /// <summary>
-    /// Waits until a log carries a line, or the process writing it has gone.
+    /// Waits until the driver's log carries a line, or the driver has gone or has given a
+    /// call up, which it writes as <c>TIMEOUT</c>.
     /// </summary>
     /// <remarks>
     /// <b>A hang detector and not a promptness claim</b>, on the same derived
@@ -849,14 +967,17 @@ internal sealed class ClientReconnectTests
 
         while (!deadline.IsCancellationRequested)
         {
-            if (File.Exists(path) && (await ReadSharedAsync(path)).Contains(needle, StringComparison.Ordinal))
+            var gone = writer.HasExited;
+            var said = File.Exists(path) ? await ReadSharedAsync(path) : "<none>";
+
+            if (said.Contains(needle, StringComparison.Ordinal))
             {
                 return;
             }
 
-            if (writer.HasExited)
+            if (gone || said.Contains("TIMEOUT id=", StringComparison.Ordinal))
             {
-                throw new InvalidOperationException($"The driver exited before its log said '{needle}'. Its log: {(File.Exists(path) ? await ReadSharedAsync(path) : "<none>")}");
+                throw new InvalidOperationException($"The driver {(gone ? "exited" : "gave a call up")} before its log said '{needle}'. Its log: {said}");
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token).ConfigureAwait(false);

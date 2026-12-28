@@ -42,10 +42,20 @@ namespace BrowserAI.Tests;
 /// is known. The two waits that run out on purpose, a question nothing answers and a process
 /// that never ends, keep the 10 s, so the suite waits no longer for them.
 /// </para>
+/// <para>
+/// <b>A stop that is answered asks with a hang detector</b>,
+/// <see cref="TestDefaults.InProcessHang"/>, because it returns when the answer arrives and
+/// the bound is then only how long a busy machine may keep that answer. <i>Corrected
+/// 2026-12-28 (previously "The stop a stand-in refuses asks with the stop's own bound" and,
+/// for the answered stop with no record, the 10 s)</i>. The stop that is answered and then
+/// waits out a process that never ends has one bound for both, so it takes the stop's own
+/// 45 s, <i>previously the 10 s</i>: an answer that came later than the 10 s was reported as
+/// a question nobody answered.
+/// </para>
 /// </remarks>
 internal sealed class BackgroundStopTests
 {
-    /// <summary>How long a stop here waits when it is meant to run out: for the answer, and then for the process to end.</summary>
+    /// <summary>How long a stop here waits when no answer is coming, so the wait is meant to run out.</summary>
     private static TimeSpan Bound => CoordinatorProtocol.HandOutBound;
 
     /// <summary>
@@ -94,20 +104,21 @@ internal sealed class BackgroundStopTests
 
         await using var background = await BackgroundServerRig.StartAsync(pipe);
 
-        // Answered, with no record to name the process: asked, and waited for by nobody.
-        var (unwaited, unwaitedSaid) = await BackgroundStop.AskAndWaitAsync(pipe, record, Bound);
+        // Answered, with no record to name the process: asked, and waited for by nobody. It
+        // returns with the answer, so its bound is a hang detector.
+        var (unwaited, unwaitedSaid) = await BackgroundStop.AskAndWaitAsync(pipe, record, TestDefaults.InProcessHang);
 
         await Assert.That(unwaited).IsEqualTo(BackgroundStopOutcome.NotWaitedFor).Because(unwaitedSaid);
         await Assert.That(unwaitedSaid).IsEqualTo("BrowserAI's background was asked to stop; its record named no process to wait for.");
 
         _ = await BackgroundRecord.StartedAsync(record, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
 
-        var (outcome, detail) = await BackgroundStop.AskAndWaitAsync(pipe, record, Bound);
+        var (outcome, detail) = await BackgroundStop.AskAndWaitAsync(pipe, record, BackgroundStop.Bound);
 
         await Assert.That(outcome).IsEqualTo(BackgroundStopOutcome.StillRunning).Because(detail);
         await Assert.That(detail).IsEqualTo(string.Create(
             System.Globalization.CultureInfo.InvariantCulture,
-            $"BrowserAI's background, pid {Environment.ProcessId}, was asked to stop and was still closing its sessions after {Bound.TotalSeconds:0} s, when the hook moved on."));
+            $"BrowserAI's background, pid {Environment.ProcessId}, was asked to stop and was still closing its sessions after {BackgroundStop.Bound.TotalSeconds:0} s, when the hook moved on."));
         await Assert.That(background.Verbs.Stops).IsEqualTo(2).Because("the background was not asked both times");
     }
 
@@ -172,8 +183,9 @@ internal sealed class BackgroundStopTests
             await stream.FlushAsync(hang.Token);
         });
 
-        // The stop's own bound, which a refusal returns long before (53, 2026-10-11).
-        var (refusedOutcome, refusedDetail) = await BackgroundStop.AskAndWaitAsync(refusingPipe, BackgroundRecord.PathFor(data.Path, refusingPipe), BackgroundStop.Bound);
+        // It returns when the refusal arrives, so its bound is a hang detector (2026-12-28,
+        // previously the stop's own 45 s, by the maintainer's 53 of 2026-10-11).
+        var (refusedOutcome, refusedDetail) = await BackgroundStop.AskAndWaitAsync(refusingPipe, BackgroundRecord.PathFor(data.Path, refusingPipe), TestDefaults.InProcessHang);
 
         await answering.WaitAsync(TestDefaults.InProcessHang);
 

@@ -10,35 +10,24 @@ namespace BrowserAI.Updates;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b><see cref="ProductionBaseUrl"/> is deliberately unset, and that is a
-/// state and not an omission.</b> The update feed will be a public GitHub
-/// repository -- the maintainer has agreed to make it public -- but **nothing has
-/// been published and what gets published is still open**. Writing a URL here
-/// before one exists would produce a build that checks a 404 on every start and
-/// reports *"no update available"*, which is
+/// <b><see cref="ProductionBaseUrl"/> is the public GitHub repository's newest release.</b>
+/// An address that answers 404 would have every build check it and report *"no update
+/// available"*, which is
 /// [precisely the failure that bricked a shipped fleet](../../../kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url),
-/// wearing the costume of a working feature. A build with no feed configured says so
-/// once, at Debug, and never asks.
-/// </para>
-/// <para>
-/// <b>This is the one release-gate assertion that is deferred</b> -- *the real
-/// production feed URL resolves over HTTP and
-/// returns a manifest* -- and it is deferred, not faked. A local HTTP
-/// server would compose paths the same way and pass, while proving nothing about
-/// the URL nobody has chosen yet.
+/// so the suite asks the real address on every run,
+/// <c>UpdateTests.TheProductionFeedUrlResolvesOverHttpAndReturnsAManifest</c>: a local HTTP
+/// server would compose the paths the same way and prove nothing about it. <i>Corrected
+/// 2026-12-28 (previously that the address was deliberately unset, that nothing had been
+/// published and that this one assertion of the release gate was deferred, as it was until
+/// 2026-08-17).</i>
 /// </para>
 /// </remarks>
 internal static class UpdateConfiguration
 {
     /// <summary>
-    /// The production feed's base URL. <b>Not set</b>; see the remarks on this
-    /// type.
+    /// The production feed's base URL: the repository's release feed root, without the
+    /// channel, which <see cref="UpdateFeed.Create"/> refuses in it.
     /// </summary>
-    /// <remarks>
-    /// When it is set, it is the repository's release feed root and it must
-    /// <b>not</b> carry the channel -- <see cref="UpdateFeed.Create"/> refuses one
-    /// that does.
-    /// </remarks>
     /// <remarks>
     /// <para>
     /// <b>Set 2026-08-17, on the maintainer's instruction to cut v1.0.0.</b> It

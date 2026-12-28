@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using BrowserAI.App;
 using BrowserAI.Interop;
@@ -51,17 +53,20 @@ internal sealed class AppBinaryTests
     /// <c>BrowserAI.Server.exe</c> and no <c>BrowserAI.exe</c>.
     /// </para>
     /// <para>
-    /// <b>Read off the Debug output, which always exists</b>, because the
-    /// subsystem comes from <c>OutputType</c> and is identical in every
-    /// configuration. The published AOT binary is checked the same way when it is
-    /// present, which is what would catch a link that did not honour it.
+    /// <b>Read off the copy the build of this suite puts beside the test host</b>
+    /// (<see cref="BuiltBesideTheTestHost"/>), because the subsystem comes from
+    /// <c>OutputType</c> and is identical in every configuration. The published AOT
+    /// binary is checked the same way when it is present, which is what would catch a
+    /// link that did not honour it. <i>Corrected 2026-12-28 (previously "Read off the
+    /// Debug output, which always exists"): a checkout that was only ever built as
+    /// Release has none, and this arm and the manifest's were red in it.</i>
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheOneExecutableIsAWindowsSubsystemBinary()
     {
-        await Assert.That(await PeSubsystem.OfAsync(Built("BrowserAI", "BrowserAI.exe")))
+        await Assert.That(await PeSubsystem.OfAsync(BuiltBesideTheTestHost()))
             .IsEqualTo(PeSubsystem.WindowsGui);
 
         if (File.Exists(PublishedSlice.Executable))
@@ -91,10 +96,86 @@ internal sealed class AppBinaryTests
     private static async Task<int> EntryPointOfAsync(string assembly)
     {
         await using var stream = new FileStream(assembly, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous);
-        using var image = new System.Reflection.PortableExecutable.PEReader(stream);
+        using var image = new PEReader(stream);
 
         return image.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress ?? 0;
     }
+
+    /// <summary>
+    /// The published executable names no folder of the machine it was built on: not the
+    /// repository's, not the user's profile, and its debug record gives its PDB's file name
+    /// alone.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> The linker writes the PDB's full path into an executable
+    /// unless it is told otherwise, so every binary published until that day carried the
+    /// folder it was built in; <c>/PDBALTPATH</c> in <c>BrowserAI.csproj</c> is what stops
+    /// it. It was the one build path a search of the published binary of that day found, in
+    /// ASCII and in UTF-16.
+    /// </para>
+    /// <para>
+    /// <b>The controls</b> are the same search over bytes that hold the repository's folder in
+    /// either encoding, in another case and with the other slash, and the PDB's name, which a
+    /// binary linked with no debug record would not give.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ThePublishedExecutableNamesNoFolderOfTheMachineItWasBuiltOn()
+    {
+        PublishedSlice.EnsureFresh();
+
+        await Assert.That(await PdbPathsOfAsync(PublishedSlice.Executable)).IsEquivalentTo(["BrowserAI.pdb"]);
+
+        var repository = RepositoryLayout.Root.FullName;
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var binary = await File.ReadAllBytesAsync(PublishedSlice.Executable);
+
+        await Assert.That(Names(binary, repository)).IsFalse().Because($"the published binary names '{repository}'");
+        await Assert.That(Names(binary, profile)).IsFalse().Because($"the published binary names '{profile}'");
+
+        var elsewhereSpelled = $"x{repository.ToUpperInvariant().Replace('\\', '/')}/x";
+
+        await Assert.That(Names(Encoding.UTF8.GetBytes(elsewhereSpelled), repository)).IsTrue();
+        await Assert.That(Names(Encoding.Unicode.GetBytes(elsewhereSpelled), repository)).IsTrue();
+    }
+
+    /// <summary>The PDB paths an executable's debug directory gives.</summary>
+    /// <param name="executable">The executable.</param>
+    /// <returns>Each one, as written in the file.</returns>
+    private static async Task<List<string>> PdbPathsOfAsync(string executable)
+    {
+        await using var stream = new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous);
+        using var image = new PEReader(stream);
+
+        return [.. image.ReadDebugDirectory()
+            .Where(entry => entry.Type is DebugDirectoryEntryType.CodeView)
+            .Select(entry => image.ReadCodeViewDebugDirectoryData(entry).Path)];
+    }
+
+    /// <summary>Whether bytes hold a folder's path, in ASCII or UTF-16, with either slash and in any case.</summary>
+    /// <param name="bytes">The bytes.</param>
+    /// <param name="folder">The folder's path.</param>
+    /// <returns>Whether they do.</returns>
+    private static bool Names(byte[] bytes, string folder)
+    {
+        var folded = Folded(bytes);
+
+        return folded.AsSpan().IndexOf(Folded(Encoding.UTF8.GetBytes(folder))) >= 0
+            || folded.AsSpan().IndexOf(Folded(Encoding.Unicode.GetBytes(folder))) >= 0;
+    }
+
+    /// <summary>The bytes with every ASCII capital made small and every slash turned to a backslash.</summary>
+    /// <param name="bytes">The bytes.</param>
+    /// <returns>The folded copy.</returns>
+    private static byte[] Folded(byte[] bytes) =>
+        Array.ConvertAll(bytes, one => one switch
+        {
+            >= (byte)'A' and <= (byte)'Z' => (byte)(one + ('a' - 'A')),
+            (byte)'/' => (byte)'\\',
+            _ => one,
+        });
 
     /// <summary>
     /// The argument chooses what a start of the one executable does, and a start
@@ -251,7 +332,7 @@ internal sealed class AppBinaryTests
     [Test]
     public async Task TheOneExecutablesEmbeddedManifestDeclaresCommonControlsLongPathsAndPerMonitorV2()
     {
-        foreach (var binary in Candidates("BrowserAI", "BrowserAI.exe", PublishedSlice.Executable))
+        foreach (var binary in Candidates(PublishedSlice.Executable))
         {
             var manifest = EmbeddedManifest.Of(binary);
 
@@ -421,16 +502,14 @@ internal sealed class AppBinaryTests
     }
 
     /// <summary>
-    /// A binary in every place this repository builds one, skipping the places
-    /// this machine has not built.
+    /// The one executable as this suite's own build left it, and as its publish did
+    /// where this machine has published it.
     /// </summary>
-    /// <param name="project">The project directory's name.</param>
-    /// <param name="executable">The file name.</param>
     /// <param name="published">Where its publish lands.</param>
-    /// <returns>Every one that exists, with the Debug build always included.</returns>
-    private static IEnumerable<string> Candidates(string project, string executable, string published)
+    /// <returns>Every one that exists, with the build's always included.</returns>
+    private static IEnumerable<string> Candidates(string published)
     {
-        yield return Built(project, executable);
+        yield return BuiltBesideTheTestHost();
 
         if (File.Exists(published))
         {
@@ -439,19 +518,24 @@ internal sealed class AppBinaryTests
     }
 
     /// <summary>
-    /// Where a project's Debug build puts its executable.
+    /// The one executable that building this suite puts beside the test host, whatever the
+    /// configuration, because the suite's project refers to the product's.
     /// </summary>
-    private static string Built(string project, string executable)
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 (previously the product project's own Debug output, which a
+    /// checkout built only as Release does not have, with a message that did not say
+    /// so).</i>
+    /// </remarks>
+    /// <returns>Its path.</returns>
+    private static string BuiltBesideTheTestHost()
     {
-        var path = Path.Combine(
-            RepositoryLayout.Root.FullName, "src", project, "bin", "Debug", "net11.0-windows", executable);
+        var path = Path.Combine(AppContext.BaseDirectory, "BrowserAI.exe");
 
         return File.Exists(path)
             ? path
             : throw new FileNotFoundException(
-                $"'{path}' is not there, so this arm cannot read the subsystem of a binary this repository builds on every run. "
-                + "Either the project was renamed, in which case update this test, or the build did not produce an executable, "
-                + "which is a defect rather than a reason to skip.",
+                $"'{path}' is not there. Building tests/BrowserAI.Tests/BrowserAI.Tests.csproj, in either configuration, copies the product's executable there: "
+                + "build that project, and where a build has just run, src/BrowserAI/BrowserAI.csproj no longer builds an executable of that name.",
                 path);
     }
 

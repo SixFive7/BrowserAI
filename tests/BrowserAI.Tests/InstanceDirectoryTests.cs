@@ -287,6 +287,55 @@ internal sealed class InstanceDirectoryTests
     }
 
     /// <summary>
+    /// The clean exit path meets a file something still holds, and asks again until it is let
+    /// go, so nothing is left for the next start's sweep and nothing is said.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The file is let go only once the first pass is known to have
+    /// met it: the file beside it has gone. How long the product goes on is
+    /// <see cref="BrowserAI.Sessions.SessionTimes.InstanceDirectoryRemoval"/>, and this arm hands
+    /// it a hang detector in its place, so it holds the asking again and no time.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ADirectoryWithAFileThatIsLetGoIsRemovedWhole()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("instance-let-go");
+        using var provider = new CapturingLoggerProvider();
+
+        var instance = Path.Combine(scratch.Path, "instance");
+        var held = Path.Combine(instance, "held.bin");
+        var beside = Path.Combine(instance, "playwright-mcp.config.json");
+
+        _ = Directory.CreateDirectory(instance);
+        await File.WriteAllTextAsync(held, "x");
+        await File.WriteAllTextAsync(beside, "{}");
+
+        Task deleting;
+
+        await using (var holder = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            deleting = InstanceDirectory.DeleteAsync(instance, provider.CreateLogger("BrowserAI.Tests"), TestDefaults.InProcessHang);
+
+            var waited = Stopwatch.StartNew();
+
+            while (File.Exists(beside) && waited.Elapsed < TestDefaults.InProcessHang)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(5));
+            }
+
+            await Assert.That(File.Exists(beside)).IsFalse().Because("the first pass has to have met the held file before it is let go");
+            await Assert.That(File.Exists(held)).IsTrue();
+        }
+
+        await deleting.WaitAsync(TestDefaults.ProcessHang);
+
+        await Assert.That(Directory.Exists(instance)).IsFalse()
+            .Because("a file that something held for a moment left the whole directory behind for the next start");
+        await Assert.That(provider.Records.Where(record => record.Level >= LogLevel.Warning).Select(record => record.Message).ToList()).IsEmpty();
+    }
+
+    /// <summary>
     /// A run that is still going keeps its instance directory, contents and all.
     /// </summary>
     /// <remarks>

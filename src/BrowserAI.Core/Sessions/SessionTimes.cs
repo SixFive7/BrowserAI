@@ -247,6 +247,13 @@ internal static class SessionTimes
     public static TimeSpan InstanceDirectoryYoungAge { get; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// How long the background, at its end, goes on asking for its instance directory's
+    /// removal while something still has a file in it open: 2 s. Read by
+    /// <c>InstanceDirectory.DeleteAsync</c>.
+    /// </summary>
+    public static TimeSpan InstanceDirectoryRemoval { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// How often a headed session whose client went is asked whether its browser is
     /// still up: 15 s. The value of <c>LiveSession.DetachedWindowLook</c>.
     /// </summary>
@@ -262,8 +269,8 @@ internal static class SessionTimes
 
     /// <summary>
     /// The first pause of the loop that waits out a rename, in milliseconds: 5, doubled
-    /// after every refusal. Read by <c>RenameWindow</c>, and by a destroy between two tries at
-    /// a record something has open.
+    /// after every refusal. Read by <c>RenameWindow</c>, by a destroy between two tries at
+    /// a record something has open, and by the removal of an instance directory.
     /// </summary>
     public const int RenameRetryFirstDelayMilliseconds = 5;
 

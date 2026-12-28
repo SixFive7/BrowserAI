@@ -168,6 +168,17 @@
 
   <ItemGroup>
     <!--
+      THE EXECUTABLE NAMES ITS PDB BY FILE NAME AND BY NO FOLDER, added
+      2026-12-28. Left to itself the linker writes the PDB's full path into the
+      debug record, so every shipped binary carried the folder it was built in.
+      It was the one such path in the file: the same object linked again with
+      this argument holds none. AppBinaryTests reads the published binary for it.
+    -->
+    <LinkerArg Include="/PDBALTPATH:$(AssemblyName).pdb" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
       THE BROWSER TAB'S LISTENER, Kestrel, which BrowserAI.App links, so the one
       executable carries the ASP.NET Core shared framework since 2026-10-08.
       ⚠️ That is why Microsoft.Extensions.Logging and its console provider are NOT

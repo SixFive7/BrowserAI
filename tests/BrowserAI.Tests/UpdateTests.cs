@@ -122,8 +122,7 @@ internal sealed class UpdateTests
     }
 
     /// <summary>
-    /// ⛔ <b>THE ONE BULLET OF STEP 19'S DONE-TEST THAT IS NOT DONE.</b> The real
-    /// production feed URL must resolve over HTTP and return a manifest.
+    /// The real production feed URL must resolve over HTTP and return a manifest.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -166,20 +165,11 @@ internal sealed class UpdateTests
     /// shipped versions.
     /// </para>
     /// <para>
-    /// <b>What is owed, precisely:</b> publish the feed, set
-    /// <see cref="UpdateConfiguration.ProductionBaseUrl"/>, then replace this
-    /// skip with a real request for <c>{ProductionBaseUrl}/releases.win.json</c>
-    /// asserting a 200 and a parseable <c>Assets</c> array. Everything else in
-    /// the update lane -- the pack, the delta, the apply, the rollback and the
-    /// survival of the browsers -- was run for real and is recorded in
+    /// <i>Corrected 2026-12-28 (previously two paragraphs that said a feed was still to be
+    /// published and that this arm's skip held up the first release)</i>: the feed is
+    /// published, and the arm has asked it on every run since 2026-08-17. The pack, the
+    /// delta, the apply, the rollback and the survival of the browsers are in
     /// [kb](../../kb/packaging/velopack.md#the-update-lane-end-to-end-against-a-real-feed).
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>This skip blocks a release, and that is intended.</b>
-    /// [`AGENTS.md`](../../AGENTS.md) forbids releasing with a skipped test, and
-    /// [release checklist item 8](../../RELEASING.md) requires the skipped count
-    /// to be zero. So the debt is not a note somebody has to remember -- it is a
-    /// red gate on the first release, which is exactly where it belongs.
     /// </para>
     /// </remarks>
     [Test]

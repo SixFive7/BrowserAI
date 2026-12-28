@@ -92,6 +92,8 @@ internal sealed partial class DosDeviceAlias : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        string? surviving;
+
         lock (Gate)
         {
             if (_removed)
@@ -107,9 +109,14 @@ internal sealed partial class DosDeviceAlias : IDisposable
             // the next run would meet it as a mystery.
             _ = DefineDosDeviceW(RemoveDefinition, Letter, IntPtr.Zero);
             _removed = true;
+
+            // Read back before the lock is let go: Define takes the first free letter
+            // under this lock, so a letter read back after it may already be another
+            // arm's (2026-12-28).
+            surviving = TargetOf(Letter);
         }
 
-        if (TargetOf(Letter) is { } surviving)
+        if (surviving is not null)
         {
             throw new InvalidOperationException(
                 $"The alias '{Letter}' -> '{Target}' could not be removed and is still defined as '{surviving}'. Remove it before running this suite again: subst {Letter} /d.");
@@ -161,8 +168,22 @@ internal sealed partial class DosDeviceAlias : IDisposable
             "Every drive letter from E: to Z: is already defined, so a drive-letter alias cannot be created on this machine.");
     }
 
+    /// <summary>What the letter stands for now, or null where nothing is defined on it.</summary>
+    /// <remarks>
+    /// <b>It refuses a caller that does not hold <see cref="Gate"/></b> (2026-12-28). Outside
+    /// the lock the letter it reads may be one another arm defined a moment ago, and
+    /// <see cref="Dispose"/> read it there once: an arm whose own assertions all held then
+    /// failed on its neighbour's alias, on a busy machine and by chance. Now every arm that
+    /// makes an alias fails if the reading leaves the lock again.
+    /// </remarks>
     private static unsafe string? TargetOf(string letter)
     {
+        if (!Gate.IsHeldByCurrentThread)
+        {
+            throw new InvalidOperationException(
+                "A drive letter was read outside the lock that hands the letters out, so what it stands for may be another arm's alias.");
+        }
+
         const int Capacity = 1024;
         var buffer = stackalloc char[Capacity];
 

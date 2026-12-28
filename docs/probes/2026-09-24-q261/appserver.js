@@ -3,7 +3,8 @@
 
 // Drives `codex app-server` over stdio JSON-RPC.
 // Sequence is given as a JSON array on argv[2]; each step is {m:method, p:params} or
-// {sleep:ms} or {marker:"..."}. Responses and notifications are logged.
+// {sleep:ms} or {marker:"..."} or {until:"<file>"}, which waits until that file is
+// there. Responses and notifications are logged.
 const { spawn } = require('child_process');
 const fs = require('fs');
 
@@ -65,6 +66,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const step of steps) {
     if (step.sleep) { await sleep(step.sleep); continue; }
     if (step.marker) { log(`MARKER ${step.marker}`); continue; }
+    // Added 2026-12-28: whoever drives this holds the app-server until it has read what it
+    // came for, with no sleep to outlast. It has no limit of its own.
+    if (step.until) { while (!fs.existsSync(step.until)) await sleep(100); log(`FOUND ${step.until}`); continue; }
     if (step.touch) { const t = fs.readFileSync(step.touch, 'utf8'); fs.writeFileSync(step.touch, t + `
 # touched ${Date.now()}
 `); log(`TOUCHED ${step.touch}`); continue; }
@@ -88,7 +92,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // logged, so a reader can tell "it left on its own after the EOF" from "the
   // kill below took it", and the kill waits DRIVER_KILL_AFTER_MS (default 2000,
   // which is what every earlier run of this rig used).
-  child.on('exit', (code, signal) => log(`APPSERVER EXIT code=${code} signal=${signal}`));
+  // DRIVER_LEAVES_WITH_APPSERVER, added 2026-12-28 and unset in every run before it,
+  // ends the driver at that exit and not at the kill.
+  child.on('exit', (code, signal) => {
+    log(`APPSERVER EXIT code=${code} signal=${signal}`);
+    if (process.env.DRIVER_LEAVES_WITH_APPSERVER) process.exit(0);
+  });
   log('DONE');
   child.stdin.end();
   const killAfter = Number(process.env.DRIVER_KILL_AFTER_MS || 2000);

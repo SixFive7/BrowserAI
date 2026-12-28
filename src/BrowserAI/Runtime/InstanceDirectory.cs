@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using BrowserAI.Hosting;
 using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
@@ -207,16 +208,38 @@ internal static class InstanceDirectory
     /// primitive answers a locked file with one exception naming one node; this
     /// answers with every node that survived, which is what makes a leftover
     /// attributable instead of merely present.
+    /// <para>
+    /// <b>Asked again while something is left, since 2026-12-28</b> (previously one pass,
+    /// whose leftovers waited for the next start's sweep). A process that has ended is
+    /// signalled before Windows has closed its handles, and a scanner opens what was just
+    /// written, so one pass at the end of a run left the directory behind when it met either
+    /// (HAZARDS.md, seen once, 2026-10-03). The pauses are the ones a destroy makes for a
+    /// record something has open, and what is still held at the end is said as before.
+    /// </para>
     /// </remarks>
     /// <param name="directory">The directory to remove.</param>
     /// <param name="logger">Where what survived is reported.</param>
-    public static async Task DeleteAsync(string directory, ILogger logger)
+    /// <param name="patience">How long to go on asking, or null for <see cref="SessionTimes.InstanceDirectoryRemoval"/>.</param>
+    public static async Task DeleteAsync(string directory, ILogger logger, TimeSpan? patience = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(logger);
 
         var failures = new List<string>();
+        var clock = Stopwatch.StartNew();
+        var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
+
         await TreeDelete.RemoveAsync(directory, failures).ConfigureAwait(false);
+
+        while (failures.Count is not 0 && clock.Elapsed < (patience ?? SessionTimes.InstanceDirectoryRemoval))
+        {
+            await Task.Delay(delay).ConfigureAwait(false);
+            delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
+
+            failures.Clear();
+            await TreeDelete.RemoveAsync(directory, failures).ConfigureAwait(false);
+        }
+
         Report(directory, failures, logger);
     }
 
