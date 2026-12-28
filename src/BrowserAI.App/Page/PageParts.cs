@@ -89,8 +89,9 @@ internal static class PageParts
     /// </remarks>
     /// <param name="client">The app's state as the last read found it.</param>
     /// <param name="failed">Whether BrowserAI tried to set itself up in it and could not (<see cref="SetupFailed"/>).</param>
+    /// <param name="switchedOff">Whether the person switched it off here (<see cref="SwitchedOff"/>).</param>
     /// <returns>The words, the state's class and its icon.</returns>
-    public static (string Words, string Class, string Icon) SetupOf(ClientState client, bool failed = false)
+    public static (string Words, string Class, string Icon) SetupOf(ClientState client, bool failed = false, bool switchedOff = false)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -101,6 +102,7 @@ internal static class PageParts
                 RegistrationOwnership.OursAndPresent when client.UserScope.Enabled is false => ("Set up, switched off in the app", "warn", "warn"),
                 RegistrationOwnership.OursAndPresent when client.UserScope.ToolApproval is ApprovalWords.Deny => ("Set up, its tools refused", "warn", "warn"),
                 RegistrationOwnership.OursAndPresent => ("Set up for all your projects", "ok", "checkCircle"),
+                RegistrationOwnership.OursAndStale when switchedOff => ("Not removed yet", "warn", "warn"),
                 RegistrationOwnership.OursAndStale => ("Needs repair", "warn", "warn"),
                 RegistrationOwnership.Foreign => ("Another BrowserAI is set up", "warn", "warn"),
                 _ when failed => ("Setup failed", "warn", "warn"),
@@ -115,21 +117,40 @@ internal static class PageParts
     /// <returns>The HTML.</returns>
     public static string SetupLine(ClientState client, RegistrationSettings? settings, AppSaid? last)
     {
-        var (words, style, icon) = SetupOf(client, SetupFailed(client, settings, last));
+        var (words, style, icon) = SetupOf(client, SetupFailed(client, settings, last), SwitchedOff(client, settings));
 
         return "<span class=\"state " + style + "\">" + PageIcons.Of(icon) + PageContent.Text(words) + "</span>";
     }
 
     /// <summary>Whether an app's state is one a person has to act on: an entry of ours that is wrong, another install's, or one nobody could read.</summary>
+    /// <remarks>
+    /// <b>Another install's entry in an app the person switched off is not one of these</b>, since
+    /// 2026-12-28 (previously the home counted it): that app starts another BrowserAI and not this
+    /// one, which is what was asked, and nothing here changes another's entry. An entry of ours that
+    /// is still there after the switch went off is one, in words of its own.
+    /// </remarks>
     /// <param name="client">The app's state.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
     /// <returns><see langword="true"/> when it needs the person.</returns>
-    public static bool NeedsYou(ClientState client)
+    public static bool NeedsYou(ClientState client, RegistrationSettings? settings)
     {
         ArgumentNullException.ThrowIfNull(client);
 
         return client.ClientFound
             && (client.UserScope.Unreadable is not null
-                || client.UserScope.Ownership is RegistrationOwnership.OursAndStale or RegistrationOwnership.Foreign);
+                || client.UserScope.Ownership is RegistrationOwnership.OursAndStale
+                || (client.UserScope.Ownership is RegistrationOwnership.Foreign && !SwitchedOff(client, settings)));
+    }
+
+    /// <summary>Whether the person switched an app off in BrowserAI.</summary>
+    /// <param name="client">The app's state.</param>
+    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read, and then nobody knows.</param>
+    /// <returns><see langword="true"/> when they did.</returns>
+    public static bool SwitchedOff(ClientState client, RegistrationSettings? settings)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        return settings?.IsSetUpIn(client.Client.Key) is false;
     }
 
     /// <summary>

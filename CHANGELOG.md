@@ -771,6 +771,19 @@ more* link to its detail; nothing else depends on it.
 - 🐛 **Setting the clock of the PC back no longer holds up a waiting call.**
   A call made while BrowserAI is starting waits for it, and BrowserAI read from the clock when to
   look again. When Windows set the clock back an hour in that time, the look came an hour late.
+- 🐛 **An uninstall on a busy PC is no longer cut off before BrowserAI is out of your AI apps.**
+  The uninstaller gives BrowserAI 60 seconds to clean up after itself. BrowserAI first waited up to
+  45 seconds for its running program to answer, and then as long again for it to end, so after a
+  late answer an app could keep BrowserAI's entry, and Windows the task that starts it at sign-in.
+  Both waits share the 45 seconds now.
+
+- 🐛 **The setup page no longer keeps showing an app as it was before a change.**
+  An app that was set up or switched while the page was reading how the apps are set up got no new
+  read, so the old state stood there until the page was opened again. It is read once more now.
+
+- 🔧 **The uninstaller's question no longer names the size of an older download.**
+  It said that the next install would have to fetch about 768 MB of browsers. No install fetches
+  any: each browser is downloaded again the first time a session needs it, and it says that now.
 
 ## [2.0.0] - 2026-10-13
 

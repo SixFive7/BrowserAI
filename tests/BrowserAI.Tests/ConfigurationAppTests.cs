@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using BrowserAI.App;
+using BrowserAI.App.Page;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
 
@@ -85,6 +86,15 @@ internal sealed class ConfigurationAppTests
         await Assert.That(wrongBinary.StatusSentence()).Contains("to the wrong binary");
         await Assert.That(wrongBinary.StatusSentence()).Contains(app);
         await Assert.That(wrongBinary.StatusSentence()).DoesNotContain("not there any more");
+
+        // Both say what puts it right in words for what there is: a start, and the page (2026-12-28,
+        // previously "Register again to repair it.").
+        foreach (var sentence in new[] { stale.StatusSentence(), wrongBinary.StatusSentence() })
+        {
+            await Assert.That(sentence).EndsWith($"The next start of BrowserAI tries to put that right. BrowserAI's page does it at once, under {PageContent.AppsTitle}, while the app is switched on there.");
+        }
+
+        await Assert.That(wrongBinary.StatusSentence()).Contains("which is not this install's BrowserAI");
         await Assert.That(wrongBinary.MayRegister).IsTrue();
         await Assert.That(wrongBinary.MayUnregister).IsFalse();
 
@@ -103,7 +113,7 @@ internal sealed class ConfigurationAppTests
         // about the machine, which is the correction two clients force.
         var clientless = ours with { ClientPath = null };
 
-        await Assert.That(clientless.StatusSentence()).Contains("Claude Code was not found on this machine");
+        await Assert.That(clientless.StatusSentence()).Contains("Claude Code was not found on this PC");
         await Assert.That(clientless.MayRegister).IsFalse();
         await Assert.That(clientless.MayUnregister).IsFalse();
 

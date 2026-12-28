@@ -97,7 +97,11 @@ internal static class BackgroundClient
     /// <param name="pipeName">The background's pipe.</param>
     /// <param name="method">The method, <see cref="BackgroundPipe.Show"/> or <see cref="BackgroundPipe.Stop"/>.</param>
     /// <param name="parameters">Its parameters, as a JSON object's text, or <see langword="null"/>.</param>
-    /// <param name="bound">How long to wait for the answer.</param>
+    /// <param name="bound">
+    /// How long to wait, for a free place on the pipe and the answer together. <i>Corrected
+    /// 2026-12-28 (previously the answer had a whole bound of its own once the pipe had a free
+    /// place, so a question could take twice the bound).</i>
+    /// </param>
     /// <param name="cancellationToken">Ends the question early, as a bound that ran out does.</param>
     /// <returns>What came back.</returns>
     public static async Task<BackgroundAnswer> AskAsync(string pipeName, string method, string? parameters, TimeSpan bound, CancellationToken cancellationToken = default)
@@ -120,7 +124,9 @@ internal static class BackgroundClient
                     // ConverseAsync owns it from here, and closes it on every path.
                     handle = null;
 
-                    return await ConverseAsync(owned, method, parameters, bound, cancellationToken).ConfigureAwait(false);
+                    var remaining = TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64));
+
+                    return await ConverseAsync(owned, method, parameters, bound, remaining, cancellationToken).ConfigureAwait(false);
                 }
             }
             finally
@@ -160,7 +166,15 @@ internal static class BackgroundClient
     private static BackgroundAnswer Busy(TimeSpan bound) =>
         new(BackgroundAnswerOutcome.NoAnswer, null, string.Create(CultureInfo.InvariantCulture, $"No answer came within {bound.TotalSeconds:0} s, because every place on its pipe was taken."), null);
 
-    private static async Task<BackgroundAnswer> ConverseAsync(SafeFileHandle handle, string method, string? parameters, TimeSpan bound, CancellationToken cancellationToken)
+    /// <summary>One request and its answer, over a connection this owns.</summary>
+    /// <param name="handle">The connection.</param>
+    /// <param name="method">The method.</param>
+    /// <param name="parameters">Its parameters, or <see langword="null"/>.</param>
+    /// <param name="bound">The whole question's bound, which the sentence of a silence names.</param>
+    /// <param name="left">What is left of it.</param>
+    /// <param name="cancellationToken">Ends the question early.</param>
+    /// <returns>What came back.</returns>
+    private static async Task<BackgroundAnswer> ConverseAsync(SafeFileHandle handle, string method, string? parameters, TimeSpan bound, TimeSpan left, CancellationToken cancellationToken)
     {
         var server = NamedPipes.ServerProcessIdOf(handle);
         FileStream stream;
@@ -179,7 +193,7 @@ internal static class BackgroundClient
         await using (stream.ConfigureAwait(false))
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
-            timeout.CancelAfter(bound);
+            timeout.CancelAfter(left);
 
             try
             {

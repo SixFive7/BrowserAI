@@ -49,6 +49,13 @@ internal sealed class BackgroundStopTests
     private static TimeSpan Bound => CoordinatorProtocol.HandOutBound;
 
     /// <summary>
+    /// Two thirds of the stop's own bound: how far into it the two arms about its one bound
+    /// let the background answer or the pipe have a place, and how long the wait lasts that
+    /// the stop is held against.
+    /// </summary>
+    private static TimeSpan TwoThirds => BackgroundStop.Bound * 2 / 3;
+
+    /// <summary>
     /// A background that answers the stop and is still running when the bound runs out
     /// is <see cref="BackgroundStopOutcome.StillRunning"/>, named by the pid its record
     /// gave; one whose record names no process is
@@ -172,5 +179,128 @@ internal sealed class BackgroundStopTests
 
         await Assert.That(refusedOutcome).IsEqualTo(BackgroundStopOutcome.NotAsked).Because(refusedDetail);
         await Assert.That(refusedDetail).IsEqualTo($"BrowserAI's background could not be asked to stop: {Refused}");
+    }
+
+    /// <summary>
+    /// A background that answers late and does not end has what is left of the stop's one
+    /// bound to end in, and no whole bound of its own after the answer.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28</b>: the uninstall hook's 45 s began again at the answer, so a
+    /// background that answered late held the hook past the 60 s Velopack gives it, and
+    /// everything the hook does after the stop was skipped.
+    /// </para>
+    /// <para>
+    /// <b>It asserts an order and no time.</b> The stand-in answers two thirds into the bound,
+    /// and a wait of two thirds of the bound starts as the answer goes out. One bound leaves the
+    /// stop a third, so it ends a third before that wait does, and a bound begun at the answer
+    /// ends a third after it. A third of <see cref="BackgroundStop.Bound"/> is 15 s, which is
+    /// how much later than asked a busy machine may run either one.
+    /// </para>
+    /// <para>
+    /// <b>The record names this test host</b>, which never ends during the arm.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AStopAnsweredLateWaitsForTheEndWithWhatIsLeftOfItsOneBound()
+    {
+        using var data = await ScratchDirectory.CreateAsync("background-stop-answered-late");
+
+        var pipe = PublishedBackground.NewPipeName();
+        var record = BackgroundRecord.PathFor(data.Path, pipe);
+
+        _ = await BackgroundRecord.StartedAsync(record, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
+
+        using var late = NamedPipes.CreateStreamServer(pipe);
+        using var over = new CancellationTokenSource();
+
+        var answering = Task.Run(async () =>
+        {
+            using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+            if (!await NamedPipes.WaitForClientAsync(late, hang.Token))
+            {
+                return;
+            }
+
+            await using var stream = new FileStream(late, FileAccess.ReadWrite, bufferSize: 0, isAsync: true);
+
+            var one = new byte[1];
+
+            while (await stream.ReadAsync(one, hang.Token) is 1 && one[0] is not (byte)'\n')
+            {
+            }
+
+            await Task.Delay(TwoThirds, over.Token);
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("""{"jsonrpc":"2.0","id":"browserai/start-1","result":{}}""" + "\n"), over.Token);
+            await stream.FlushAsync(over.Token);
+        });
+
+        var stopping = BackgroundStop.AskAndWaitAsync(pipe, record, BackgroundStop.Bound);
+
+        await answering.WaitAsync(BackgroundStop.Bound + TestDefaults.InProcessHang);
+
+        var first = await Task.WhenAny(stopping, Task.Delay(TwoThirds, over.Token));
+
+        await Assert.That(ReferenceEquals(first, stopping)).IsTrue()
+            .Because("the stop waited for the background's end with more than its one bound had left after the answer");
+
+        await over.CancelAsync();
+
+        var (outcome, detail) = await stopping;
+
+        await Assert.That(outcome).IsEqualTo(BackgroundStopOutcome.StillRunning).Because(detail);
+        await Assert.That(detail).IsEqualTo(string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"BrowserAI's background, pid {Environment.ProcessId}, was asked to stop and was still closing its sessions after {BackgroundStop.Bound.TotalSeconds:0} s, when the hook moved on."));
+    }
+
+    /// <summary>
+    /// A stop that found every place on the pipe taken has what is left of its one bound for
+    /// the answer once a place is free.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28, beside the arm above and by the same order</b>: the question's own
+    /// bound began again once the pipe had a free place. The first place is taken by a client
+    /// of this arm's, and the second, made two thirds into the bound, is one nobody answers on.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AStopThatWaitedForAPlaceOnThePipeAsksWithWhatIsLeftOfItsOneBound()
+    {
+        using var data = await ScratchDirectory.CreateAsync("background-stop-busy-pipe");
+
+        var pipe = PublishedBackground.NewPipeName();
+
+        using var over = new CancellationTokenSource();
+        using var taken = NamedPipes.CreateStreamServer(pipe);
+        using var taker = NamedPipes.OpenClient(pipe, out var error);
+
+        await Assert.That(taker.IsInvalid).IsFalse().Because(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the arm could not take the pipe's one place: Windows error {error}"));
+
+        var stopping = BackgroundStop.AskAndWaitAsync(pipe, BackgroundRecord.PathFor(data.Path, pipe), BackgroundStop.Bound);
+
+        await Task.Delay(TwoThirds, over.Token);
+
+        await Assert.That(stopping.IsCompleted).IsFalse().Because("a stop that met a busy pipe did not wait for a free place");
+
+        using var silent = NamedPipes.CreateStreamInstance(pipe);
+
+        var first = await Task.WhenAny(stopping, Task.Delay(TwoThirds, over.Token));
+
+        await Assert.That(ReferenceEquals(first, stopping)).IsTrue()
+            .Because("the stop waited for its answer with more than its one bound had left once the pipe had a free place");
+
+        await over.CancelAsync();
+
+        var (outcome, detail) = await stopping;
+
+        // Without the words about a busy pipe, so the free place was taken and asked.
+        await Assert.That(outcome).IsEqualTo(BackgroundStopOutcome.NotAsked).Because(detail);
+        await Assert.That(detail).IsEqualTo(string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"BrowserAI's background could not be asked to stop: No answer came within {BackgroundStop.Bound.TotalSeconds:0} s."));
     }
 }

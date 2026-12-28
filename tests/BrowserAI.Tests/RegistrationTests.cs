@@ -624,7 +624,8 @@ internal sealed class RegistrationTests
     /// <b>The question is asserted as well as the answer</b>, because a prompt
     /// that did not name the directory or say what it holds is a prompt answered
     /// by habit. The size is the whole of what makes it a real question: saying
-    /// yes means a ~768 MB download next time.
+    /// yes means each browser is downloaded again. <i>Added 2026-12-28 by addition:</i> what a
+    /// yes costs, without the size of a download that no install makes.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -658,6 +659,7 @@ internal sealed class RegistrationTests
         await Assert.That(questions[0]).Contains(data.Path);
         await Assert.That(questions[0]).Contains("KB");
         await Assert.That(questions[0]).Contains("Delete it as well?");
+        await Assert.That(questions[0]).Contains("Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it.");
 
         await Assert.That(outcome.Disposal!.Choice).IsEqualTo(DataRootChoice.Keep);
         await Assert.That(outcome.Disposal.Asked).IsTrue();

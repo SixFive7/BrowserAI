@@ -277,7 +277,9 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// a pass runs, as it did before there was a lock, and such a read changes nothing. Any
     /// other one was started by a pass that has ended without it, by an uninstall that did not
     /// wait for the lock, or by another process's read; whichever it is, it ends within
-    /// RegisterAI's own budget.
+    /// RegisterAI's own budget. Which is which is told by
+    /// <see cref="RegisterAiTool.HoldRunsOfOthersAsync"/>, which waits out a run of this process
+    /// that is just starting or leaving, since 2026-12-28.
     /// </para>
     /// <para>
     /// <b>One that has run for longer than that hangs</b>: a RegisterAI whose starter was ended
@@ -291,9 +293,9 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
 
         try
         {
-            left.AddRange(BrowserProcesses.HoldRunning(RegisterAiTool.In(installRoot)));
+            left.AddRange(await RegisterAiTool.HoldRunsOfOthersAsync(installRoot, _stopping).ConfigureAwait(false));
 
-            foreach (var run in left.Where(run => !RegisterAiTool.StartedByThisProcess(run.ProcessId)))
+            foreach (var run in left)
             {
                 var started = DateTimeOffset.FromFileTime(run.CreatedFileTime);
                 var itsOwn = LeftOfARunSince(started);

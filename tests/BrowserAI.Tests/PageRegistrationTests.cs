@@ -665,6 +665,107 @@ internal sealed partial class PageRegistrationTests
     }
 
     /// <summary>
+    /// A switch turned while the apps are being read ends in the state after the change: the read
+    /// under way answers what was there before it, and another follows.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Red against a page that dropped a read asked for during another: the
+    /// answer from before the change stood as the newest, with the app set up and its switch on.
+    /// The page's clock is moved before the held read is let go, so the arm knows by the moment a
+    /// read ended which one the page shows.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AReadUnderWayWhenASwitchIsTurnedIsNotWhatThePageEndsWith()
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-overtaken");
+
+        var server = InstalledLayout.ServerIn(install.Path);
+        var before = StateFor(install.Path, server, [ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndPresent)]);
+        var after = StateFor(install.Path, server, [ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent)]);
+        var registration = new FakeRegistration { State = before };
+
+        // The change is made in Codex while the read is held, and then its pass is over.
+        registration.Follow = _ =>
+        {
+            registration.State = after;
+            return Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.Unregistered, "Removed from Codex.", null, null), TestApps.Codex);
+        };
+
+        await using var rig = await PageRig.CreateAsync(registration: registration);
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, "Every new Codex conversation can use BrowserAI, in any folder.")).IsNotNull();
+
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        registration.ReadHeld = held;
+        await Assert.That((await rig.ActAsync("""{"action":"read-registration"}""")).Status).IsEqualTo(204);
+        await Assert.That(await WaitForAsync(() => registration.ReadsHeld is not 0)).IsTrue();
+        registration.ReadHeld = null;
+
+        await Assert.That((await rig.ActAsync("""{"action":"set-up-in","client":"codex","on":"false"}""")).Status).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, "BrowserAI is no longer set up in Codex, and no start of BrowserAI sets it up again.")).IsNotNull();
+
+        rig.Clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        var now = rig.Clock.GetUtcNow();
+
+        held.SetResult();
+        await Assert.That(await WaitForAsync(() => rig.Page.View(PageKind.Setup).Registration?.ReadAt == now)).IsTrue();
+
+        var shown = rig.Page.View(PageKind.Setup).Registration!;
+
+        await Assert.That(shown.State!.Clients.Single().UserScope.Ownership).IsEqualTo(RegistrationOwnership.Absent)
+            .Because("the page ended with what a read from before the change answered");
+        await Assert.That(shown.Settings!.Value.Settings!.IsSetUpIn("codex")).IsFalse();
+        await Assert.That(await StateContainingAsync(stream, "BrowserAI is not set up for your Codex projects.")).IsNotNull();
+    }
+
+    /// <summary>
+    /// A start's pass that changes an entry while the page's very first read is under way is
+    /// followed by another read.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A person's start opens the page beside the background's own first
+    /// pass, so the two meet there. Red against a page that read again after a pass only where a
+    /// read had ended before: the app showed as it was before the pass.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task APassThatChangesAnEntryDuringTheFirstReadIsReadAgain()
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-first-read");
+
+        var server = InstalledLayout.ServerIn(install.Path);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registration = new FakeRegistration
+        {
+            State = StateFor(install.Path, server, [ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent)]),
+            ReadHeld = held,
+        };
+
+        await using var rig = await PageRig.CreateAsync(registration: registration);
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Setup));
+        await Assert.That(await WaitForAsync(() => registration.ReadsHeld is not 0)).IsTrue();
+        registration.ReadHeld = null;
+
+        // The pass sets Codex up after the read has asked about it.
+        registration.State = StateFor(install.Path, server, [ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndPresent)]);
+        registration.RaiseFollowed(Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.Registered, "Registered with Codex.", null, null), TestApps.Codex));
+
+        held.SetResult();
+        await Assert.That(await WaitForAsync(() => rig.Page.View(PageKind.Setup).Registration is not null)).IsTrue();
+        await Assert.That(rig.Page.View(PageKind.Setup).Registration!.State!.Clients.Single().UserScope.Ownership).IsEqualTo(RegistrationOwnership.OursAndPresent)
+            .Because("the page ended with what a read from before the pass answered");
+    }
+
+    /// <summary>
     /// A removal that failed when a switch was turned off is said at once, stands on that app's card
     /// in RegisterAI's words with the line that makes it by hand, and is gone from the card once a
     /// start has made it.
@@ -1273,6 +1374,98 @@ internal sealed partial class PageRegistrationTests
     }
 
     /// <summary>
+    /// Settings that cannot be read are said on the setup page with the way out: which file to
+    /// delete, what that does, and the folder it is in; and settings that can be read bring none
+    /// of it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> No start writes over such a file and the page offers no switch
+    /// while it stands, so a page that named no way out left the apps as they were for good. Red
+    /// against that page: it named neither the file nor its folder.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task SettingsThatCannotBeReadAreSaidWithTheWayOut()
+    {
+        const string Why = @"'C:\data\settings.json' cannot be used as BrowserAI's settings: it is not JSON.";
+        const string Folder = " data-action=\"open-folder\" data-folder=\"data\">";
+
+        var at = new DateTimeOffset(2026, 12, 28, 9, 30, 0, TimeSpan.Zero);
+        var client = ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent);
+
+        var broken = PageContent.Fragment(ViewOf(client, new RegistrationSettingsReading(null, Why), at), PageKind.Setup, 1, Occasion.Ordinary, at);
+
+        await Assert.That(broken).Contains(PageContent.Text(Why));
+        await Assert.That(broken).DoesNotContain("data-action=\"tools-without-asking\"");
+        await Assert.That(broken).Contains(PageContent.Text(SetupContent.StartOver));
+        await Assert.That(broken).Contains(Folder);
+
+        // The words themselves: the file by the name it has, and what deleting it costs.
+        await Assert.That(SetupContent.StartOver).Contains($"delete the file {RegistrationSettingsFile.FileName} in BrowserAI's data folder");
+        await Assert.That(SetupContent.StartOver).Contains("sets it up in every AI app it finds, also one you had switched off, and lets them use its tools without asking");
+
+        var well = PageContent.Fragment(ViewOf(client, new RegistrationSettingsReading(RegistrationSettings.Defaults, null), at), PageKind.Setup, 1, Occasion.Ordinary, at);
+
+        await Assert.That(well).DoesNotContain(PageContent.Text(SetupContent.StartOver));
+        await Assert.That(well).DoesNotContain(Folder);
+    }
+
+    /// <summary>
+    /// What the last pass could not do is said with its date once the day it ran on has gone by, and
+    /// with the time alone on that day.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> BrowserAI runs for days, and a bare time reads as today. Red against
+    /// the time alone.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task WhatAPassCouldNotDoOnAnotherDayIsSaidWithItsDate()
+    {
+        var now = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+        var client = ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent);
+
+        foreach (var at in new[] { now, now.AddDays(-2) })
+        {
+            var view = ViewOf(client, new RegistrationSettingsReading(RegistrationSettings.Defaults, null), now) with
+            {
+                Followed = new FollowOutcome(RegistrationIntent.Start, at, "It was in the way.", [], Wrote: false),
+            };
+            var html = PageContent.Fragment(view, PageKind.Setup, 1, Occasion.Ordinary, now);
+            var local = at.ToLocalTime();
+            var when = local.ToString(at == now ? "HH:mm" : "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+            await Assert.That(html).Contains($"At {when}, BrowserAI did not make the apps follow these settings.");
+        }
+    }
+
+    /// <summary>
+    /// The folded details of an app whose settings could not be read do not say that they have no
+    /// entry for BrowserAI, which nobody knows.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Red against details that said so of every app without a command read.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheDetailsOfAnAppNobodyCouldReadDoNotSayItHasNoEntry()
+    {
+        const string None = "Its settings have no entry for BrowserAI.";
+        const string Unknown = "BrowserAI could not read whether its settings have an entry for BrowserAI.";
+
+        var at = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+        var absent = ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent);
+
+        foreach (var (client, said, unsaid) in new[] { (absent, None, Unknown), (absent with { UserScope = absent.UserScope with { Unreadable = "Not JSON." } }, Unknown, None) })
+        {
+            var card = CardOf(PageContent.Fragment(ViewOf(client, new RegistrationSettingsReading(RegistrationSettings.Defaults, null), at), PageKind.Setup, 1, Occasion.Ordinary, at), "codex");
+
+            await Assert.That(card).Contains(said);
+            await Assert.That(card).DoesNotContain(unsaid);
+        }
+    }
+
+    /// <summary>
     /// A set-up that failed is one notice on the home page, with the way to the app's card, and a
     /// warning on the app's line there and on its card; and nothing else is: not an app that has
     /// its entry by now, an approval that did not take, a rule of the person's, an app they
@@ -1280,7 +1473,10 @@ internal sealed partial class PageRegistrationTests
     /// </summary>
     /// <remarks>
     /// Red against the home that read "Not set up" for it and counted nothing, seen 2026-12-26 on a
-    /// page drawn with four apps; and each direction with its condition taken out.
+    /// page drawn with four apps; and each direction with its condition taken out. <i>Added
+    /// 2026-12-28 by addition:</i> an app that is switched off and holds another install's entry, which
+    /// the home counted as needing the person, and one that is switched off and still holds an old
+    /// entry of ours, whose notice offered a repair the setup page does not have.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -1294,6 +1490,8 @@ internal sealed partial class PageRegistrationTests
         var failed = new RegistrationReport(RegistrationStatus.Failed, "All of it.", @"C:\quietly.exe", Server, Error: "It said no.");
         var refused = NotSet(RegistrationStatus.Updated, ApprovalWords.None, "It did not keep it.");
         var absent = ClientFor(app, null, RegistrationOwnership.Absent);
+        var foreign = ClientFor(app, @"C:\elsewhere\BrowserAI.exe", RegistrationOwnership.Foreign);
+        var stale = ClientFor(app, @"C:\gone\BrowserAI.exe", RegistrationOwnership.OursAndStale);
         var on = RegistrationSettings.Defaults;
         var off = on.With(app.Key, on: false);
         var faults = new List<string>();
@@ -1307,6 +1505,7 @@ internal sealed partial class PageRegistrationTests
             ("an approval that did not take", ClientFor(app, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.None), on, Followed(at, refused, app), null, null),
             ("a rule of the person's that refuses the tools", ClientFor(app, Server, RegistrationOwnership.OursAndPresent, toolApproval: ApprovalWords.Deny), on, Followed(at, refused, app), null, null),
             ("an app that is switched off", absent, off, Followed(at, failed, app), null, null),
+            ("another install's entry in an app that is switched off", foreign, off, Followed(at, refused, app), null, null),
             ("settings nobody could read", absent, null, Followed(at, failed, app), null, null),
             ("an app that is not on this PC", ClientFor(app, null, RegistrationOwnership.Absent, clientPath: null), on, Followed(at, failed, app), null, null),
             ("an app nothing was tried for", absent, on, null, null, null),
@@ -1371,6 +1570,45 @@ internal sealed partial class PageRegistrationTests
         if (kept.Count is not 1 || !kept[0].Contains($"BrowserAI cannot tell how {name} is set up", StringComparison.Ordinal))
         {
             faults.Add("an app whose settings nobody can read: not the notice that says so");
+        }
+
+        // Another install's entry needs the person while the app is to have BrowserAI, or while
+        // nobody can read whether it is.
+        foreach (var settings in new[] { on, null })
+        {
+            if (OverviewContent.NeedsYou(ViewOf(foreign, new RegistrationSettingsReading(settings, settings is null ? "Not JSON." : null), at)) is not [var other]
+                || !other.Contains($"Another BrowserAI is set up in {name}", StringComparison.Ordinal))
+            {
+                faults.Add($"another install's entry with the switch {(settings is null ? "unread" : "on")}: not the notice that says so");
+            }
+        }
+
+        // An old entry of ours is repaired where the app is switched on, and where it is off it is
+        // said to be still there, in every place, and nothing offers a repair.
+        var repair = OverviewContent.NeedsYou(ViewOf(stale, new RegistrationSettingsReading(on, null), at));
+
+        if (repair is not [var wrong] || !wrong.Contains($"{name} needs repair", StringComparison.Ordinal) || !wrong.Contains(">Repair</a>", StringComparison.Ordinal))
+        {
+            faults.Add("an old entry in an app that is switched on: not the notice that offers the repair");
+        }
+
+        var left = ViewOf(stale, new RegistrationSettingsReading(off, null), at);
+
+        if (OverviewContent.NeedsYou(left) is not [var stays] || !stays.Contains($"BrowserAI could not be removed from {name} yet", StringComparison.Ordinal) || !stays.Contains(">See the setup</a>", StringComparison.Ordinal))
+        {
+            faults.Add("an old entry in an app that is switched off: not the notice that says it is still there");
+        }
+
+        foreach (var kind in new[] { PageKind.Status, PageKind.Setup })
+        {
+            var html = PageContent.Fragment(left, kind, 1, Occasion.Ordinary, at);
+
+            if (html.Contains("repair", StringComparison.OrdinalIgnoreCase)
+                || !html.Contains("Not removed yet", StringComparison.Ordinal)
+                || !html.Contains($"BrowserAI is switched off for {name}, so its next start tries again to remove that entry.", StringComparison.Ordinal))
+            {
+                faults.Add($"an old entry in an app that is switched off: the {kind} page speaks of a repair, or does not say it is still there");
+            }
         }
 
         await Assert.That(faults).IsEmpty().Because(string.Join(Environment.NewLine, faults));
@@ -1440,7 +1678,7 @@ internal sealed partial class PageRegistrationTests
                 (true, null, " BrowserAI could not change it in Claude Code."),
                 (true, ApprovalWords.Ask, " Claude Code asks: a rule in its own settings wins."),
                 (true, ApprovalWords.Deny, " Claude Code refuses them: a rule in its own settings wins."),
-                (false, ApprovalWords.Approve, " Claude Code still uses them without asking."),
+                (false, ApprovalWords.Approve, " Claude Code still uses every BrowserAI tool without asking."),
                 (false, null, " BrowserAI could not change it in Claude Code."),
             })
             {
@@ -1484,7 +1722,15 @@ internal sealed partial class PageRegistrationTests
             await Assert.That(nothing.Sentence).IsEqualTo("BrowserAI could not set itself up in Claude Code.");
             await Assert.That(nothing.Details).IsEqualTo(Why);
             await Assert.That(RegistrationNotes.ForSwitch(new FollowOutcome(RegistrationIntent.Settings, at, null, [], Wrote: true, Why), claude, on: true))
-                .IsEqualTo(new PageNote("BrowserAI did not change how Claude Code is set up now.", Why));
+                .IsEqualTo(new PageNote("BrowserAI got no answer about Claude Code, so it cannot say whether Claude Code's setup changed.", Why));
+            await Assert.That(RegistrationNotes.ForApproval(new FollowOutcome(RegistrationIntent.Settings, at, null, [], Wrote: true, Why), on: true))
+                .IsEqualTo(new PageNote("BrowserAI got no answer about your apps, so it cannot say whether their setup changed.", Why));
+
+            // And where no RegisterAI was started, nothing changed, and that can be said.
+            await Assert.That(RegistrationNotes.ForSwitch(new FollowOutcome(RegistrationIntent.Settings, at, Why, [], Wrote: false), claude, on: true))
+                .IsEqualTo(new PageNote("BrowserAI has not changed how Claude Code is set up.", Why));
+            await Assert.That(RegistrationNotes.ForApproval(new FollowOutcome(RegistrationIntent.Settings, at, Why, [], Wrote: false), on: true))
+                .IsEqualTo(new PageNote("BrowserAI has not changed any app's setup.", Why));
         }
     }
 

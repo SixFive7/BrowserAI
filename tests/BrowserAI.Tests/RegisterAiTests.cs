@@ -654,7 +654,7 @@ internal sealed class RegisterAiTests
 
         await Assert.That(codex.ClientPath).IsNull();
         await Assert.That(codex.UserScope.Ownership).IsEqualTo(RegistrationOwnership.Absent);
-        await Assert.That(ClientState.From(codex, serverComposed: true).StatusSentence()).Contains("Codex was not found on this machine");
+        await Assert.That(ClientState.From(codex, serverComposed: true).StatusSentence()).Contains("Codex was not found on this PC");
     }
 
     /// <summary>

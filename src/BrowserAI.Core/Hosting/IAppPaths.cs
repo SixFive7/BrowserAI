@@ -86,8 +86,7 @@ internal interface IAppPaths
     string LogDirectory { get; }
 
     /// <summary>
-    /// Where provisioned browsers live -- 768 MB of them, outside anything an
-    /// installer removes.
+    /// Where provisioned browsers live, outside anything an installer removes.
     /// </summary>
     /// <remarks>
     /// <b>Always absolute.</b> It reaches the child as

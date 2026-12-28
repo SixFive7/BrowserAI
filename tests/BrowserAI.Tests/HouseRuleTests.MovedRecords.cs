@@ -132,6 +132,54 @@ internal sealed partial class HouseRuleTests
     }
 
     /// <summary>
+    /// The settings a person chose and a session's lock file reach the disk before they are moved
+    /// into place.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28 for BrowserAI's settings</b>, which were written through Windows' cache
+    /// and then moved: the move can reach the disk without the text, and a power cut in between
+    /// then leaves settings nobody can read, which no start writes over. No test can cut the
+    /// power, so this holds how the file is opened. The other records of <see cref="MovedRecords"/>
+    /// hold nothing a person chose and no session.
+    /// </para>
+    /// <para>
+    /// <b>Red against the settings' writer as it was</b>: both offences below, a write of
+    /// <c>File</c>'s own and no file opened to write through.
+    /// </para>
+    /// <para>
+    /// <b>What it cannot see</b> is a write in another file of the product, and what a drive does
+    /// with a write it was handed.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheSettingsAndALockFileReachTheDiskBeforeTheyAreMovedIntoPlace()
+    {
+        string[] writers = [@"BrowserAI.Core\Registration\RegistrationSettings.cs", @"BrowserAI\Storage\LockFile.cs"];
+
+        var source = Path.Combine(RepositoryLayout.Root.FullName, "src");
+        var offences = new List<string>();
+
+        foreach (var writer in writers)
+        {
+            await Assert.That(Array.Exists(MovedRecords, record => record.Writer == writer)).IsTrue().Because($"no row of MovedRecords names {writer}");
+
+            offences.AddRange(WritesThroughTheCache(await RepositoryLayout.ReadCodeAsync(new FileInfo(Path.Combine(source, writer)))).Select(what => $"{writer}: {what}"));
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offences)).IsEmpty();
+
+        // ---- The controls, over writers this tree will never hold --------------------------
+        var throughTheCache = "await File." + "WriteAllBytesAsync(temporary, bytes);\nawait FileSystemThread." + WaitingMove + "temporary, path);";
+        var opened = "new " + "FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.";
+
+        await Assert.That(WritesThroughTheCache(throughTheCache).Count).IsEqualTo(2);
+        await Assert.That(WritesThroughTheCache(opened + "Asynchronous);").Count).IsEqualTo(1);
+        await Assert.That(WritesThroughTheCache(opened + "WriteThrough | FileOptions.Asynchronous);")).IsEmpty();
+    }
+
+    /// <summary>
     /// No poll in the suite reads a record the product moves into place except through the
     /// product's own reader.
     /// </summary>
@@ -244,6 +292,26 @@ internal sealed partial class HouseRuleTests
         }
 
         return calls;
+    }
+
+    /// <summary>What keeps one writer's text from the disk at the moment it is moved into place.</summary>
+    /// <param name="code">The writer's code, comment lines blanked.</param>
+    /// <returns>One line per offence.</returns>
+    private static List<string> WritesThroughTheCache(string code)
+    {
+        var offences = new List<string>();
+
+        if (code.Contains("File." + "Write", StringComparison.Ordinal))
+        {
+            offences.Add("a write of File's own, which Windows keeps in its cache");
+        }
+
+        if (!code.Contains("FileOptions." + "WriteThrough", StringComparison.Ordinal))
+        {
+            offences.Add("no file opened with FileOptions.WriteThrough, so nothing says the text is on the disk before the move");
+        }
+
+        return offences;
     }
 
     /// <summary>What is wrong with a set of moves into place, against <see cref="MovedRecords"/>.</summary>

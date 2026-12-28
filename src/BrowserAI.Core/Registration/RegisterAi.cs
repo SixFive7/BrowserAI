@@ -77,10 +77,24 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <summary>The runs of this process that are under way, by pid.</summary>
     private static readonly ConcurrentDictionary<int, RegisterAiTool> UnderWay = new();
 
+    /// <summary>
+    /// Held while a run starts and is put on the list, while it leaves the list with its handle,
+    /// and while a pass looks which runs are another process's; never while a run is waited for.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Windows lists a new process before its pid can be on the list, so
+    /// a pass that looked in between took this process's own run for another BrowserAI's, and a
+    /// change on the page then waited <see cref="ProcessBounds.AfterAnotherPass"/> for nothing.
+    /// </remarks>
+    private static readonly SemaphoreSlim Listing = new(1, 1);
+
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <inheritdoc/>
     public string Executable { get; } = executable;
+
+    /// <summary>The suite's: run between a start and the moment the run is on the list, or <see langword="null"/> for nothing.</summary>
+    internal Func<Task>? BeforeListed { get; init; }
 
     /// <summary>The tool an install ships, beside the image that is running.</summary>
     /// <param name="imagePath">The running image, normally <see cref="Environment.ProcessPath"/>.</param>
@@ -110,6 +124,40 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <param name="processId">The pid of a process that is held open, so that it names that process still.</param>
     /// <returns>Whether it was.</returns>
     public static bool StartedByThisProcess(int processId) => UnderWay.ContainsKey(processId);
+
+    /// <summary>The runs of an install's RegisterAI that another process started, each held open.</summary>
+    /// <param name="installRoot">The install root.</param>
+    /// <param name="cancellationToken">Ends the wait for a run of this process that is just starting or leaving.</param>
+    /// <returns>The runs, which the caller owns.</returns>
+    /// <exception cref="System.ComponentModel.Win32Exception">The process list could not be read at all.</exception>
+    /// <exception cref="OperationCanceledException">The token came first.</exception>
+    public static async Task<IReadOnlyList<HeldProcess>> HoldRunsOfOthersAsync(string installRoot, CancellationToken cancellationToken)
+    {
+        await Listing.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var others = new List<HeldProcess>();
+
+            foreach (var run in BrowserProcesses.HoldRunning(In(installRoot)))
+            {
+                if (StartedByThisProcess(run.ProcessId))
+                {
+                    run.Dispose();
+                }
+                else
+                {
+                    others.Add(run);
+                }
+            }
+
+            return others;
+        }
+        finally
+        {
+            _ = Listing.Release();
+        }
+    }
 
     /// <inheritdoc/>
     public async Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
@@ -146,7 +194,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         }
 
         LaunchedProcess? process = null;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var clock = new System.Diagnostics.Stopwatch();
 
         try
         {
@@ -158,14 +206,12 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                 // the two reads held a thread for as long as RegisterAI ran. No job, because
                 // what RegisterAI's clients start, a client's own updater among them, must keep
                 // running after it has gone, as it did.
-                process = await JobLauncher.StartOutsideAnyJob(Executable, arguments, Path.GetDirectoryName(Executable)!, block).ConfigureAwait(false);
+                process = await StartListedAsync(arguments, block, clock).ConfigureAwait(false);
             }
             catch (System.ComponentModel.Win32Exception failure)
             {
                 return new ToolRun(null, string.Empty, string.Empty, TimedOut: false, failure.Message);
             }
-
-            UnderWay[process.Id] = this;
 
             await process.StandardInput.DisposeAsync().ConfigureAwait(false);
 
@@ -202,9 +248,19 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         }
         finally
         {
-            // Before the handle goes, which is what keeps the pid this run's.
-            NoLongerUnderWay(process?.Id);
-            process?.Dispose();
+            // Off the list and its handle gone, as one step to a pass that looks.
+            await Listing.WaitAsync().ConfigureAwait(false);
+
+            try
+            {
+                // Before the handle goes, which is what keeps the pid this run's.
+                NoLongerUnderWay(process?.Id);
+            }
+            finally
+            {
+                process?.Dispose();
+                _ = Listing.Release();
+            }
         }
     }
 
@@ -214,6 +270,35 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         if (processId is { } ended)
         {
             _ = UnderWay.TryRemove(ended, out _);
+        }
+    }
+
+    /// <summary>Starts a run and puts it on the list of those under way, as one step to a pass that looks.</summary>
+    /// <param name="arguments">The command line.</param>
+    /// <param name="block">The run's environment.</param>
+    /// <param name="clock">The run's time, which begins here once it may start: a wait for another run's start is none of it.</param>
+    /// <returns>The run.</returns>
+    /// <exception cref="System.ComponentModel.Win32Exception">Windows did not start it.</exception>
+    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, System.Diagnostics.Stopwatch clock)
+    {
+        await Listing.WaitAsync().ConfigureAwait(false);
+        clock.Start();
+
+        try
+        {
+            var process = await JobLauncher.StartOutsideAnyJob(Executable, arguments, Path.GetDirectoryName(Executable)!, block).ConfigureAwait(false);
+
+            if (BeforeListed is { } before)
+            {
+                await before().ConfigureAwait(false);
+            }
+
+            UnderWay[process.Id] = this;
+            return process;
+        }
+        finally
+        {
+            _ = Listing.Release();
         }
     }
 

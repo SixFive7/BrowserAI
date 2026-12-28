@@ -139,10 +139,14 @@ internal static class OverviewContent
                 var app = client.Client.DisplayName;
                 var failed = PageParts.SetupFailed(client, settings?.Settings, view.SaidOf(client.Client.Key));
 
-                if (!failed && !PageParts.NeedsYou(client))
+                if (!failed && !PageParts.NeedsYou(client, settings?.Settings))
                 {
                     continue;
                 }
+
+                // Switched off with an entry of ours still there, since 2026-12-28: the setup page
+                // offers no repair for it, and each start tries to remove it.
+                var stays = client.UserScope is { Unreadable: null, Ownership: RegistrationOwnership.OursAndStale } && PageParts.SwitchedOff(client, settings?.Settings);
 
                 // A set-up that failed, since 2026-12-26: the app reaches no BrowserAI until it is
                 // made, and the home said "Not set up" and nothing else.
@@ -150,6 +154,8 @@ internal static class OverviewContent
                     ? ($"BrowserAI could not set itself up in {app}", $"{app} cannot use BrowserAI until it is set up. The next start of BrowserAI tries again.")
                     : client.UserScope.Unreadable is not null
                     ? ($"BrowserAI cannot tell how {app} is set up", $"Until it can, BrowserAI cannot say whether {app} reaches it.")
+                    : stays
+                    ? ($"BrowserAI could not be removed from {app} yet", SetupContent.Sentence(client, switchedOff: true)!)
                     : client.UserScope.Ownership is RegistrationOwnership.Foreign
                         ? ($"Another BrowserAI is set up in {app}", $"{app} starts a BrowserAI from another install, so this one is not used there.")
                         : ($"{app} needs repair", $"{app} is set up to start a file that is not this install's BrowserAI, so it cannot reach BrowserAI.");
@@ -158,7 +164,7 @@ internal static class OverviewContent
                     "warn",
                     title,
                     text,
-                    PageContent.LinkButton("l-notice-" + client.Client.Key, PageContent.Route(PageKind.Setup, view.Tab), client.UserScope.Ownership is RegistrationOwnership.OursAndStale ? "Repair" : "See the setup"),
+                    PageContent.LinkButton("l-notice-" + client.Client.Key, PageContent.Route(PageKind.Setup, view.Tab), client.UserScope.Ownership is RegistrationOwnership.OursAndStale && !stays ? "Repair" : "See the setup"),
                     alert: true));
             }
         }

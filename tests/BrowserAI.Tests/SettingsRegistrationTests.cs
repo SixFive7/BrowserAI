@@ -1171,7 +1171,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(string.Join(" ", spent.Inner.Verbs)).IsEqualTo("describe register");
         await Assert.That(left.ChangedNothing).IsFalse();
         await Assert.That(left.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Failed);
-        await Assert.That(left.For(TestApps.Codex).Detail).IsEqualTo("BrowserAI is switched off for Codex, and its entry there was not removed. The time this set-up had ran out, so BrowserAI's next start does the rest.");
+        await Assert.That(left.For(TestApps.Codex).Detail).IsEqualTo("BrowserAI is switched off for Codex, and its entry there was not removed. This set-up ran out of time, so BrowserAI's next start does the rest.");
         await Assert.That(left.For(TestApps.ClaudeCode).IsWhatWasAskedFor).IsTrue();
 
         // And what is left after a wait, by itself.
@@ -1395,6 +1395,9 @@ internal sealed class SettingsRegistrationTests
     /// </summary>
     /// <remarks>
     /// Red against a reader that took such a file for the defaults: the start ran RegisterAI.
+    /// <i>Added 2026-12-28 by addition:</i> a file with nothing in it and one of NUL bytes, which
+    /// are the two shapes a write that never reached the disk leaves. Both were refused before
+    /// that day as well.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -1406,23 +1409,25 @@ internal sealed class SettingsRegistrationTests
         var image = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi();
         var settings = RegistrationSettingsFile.In(data.Path).Where;
-        const string Broken = "{ \"schemaVersion\": 1, \"setUpIn\": { \"codex\": \"maybe\" } }\n";
-
-        await File.WriteAllTextAsync(settings, Broken);
-
-        var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
-
-        await Assert.That(tool.Calls).IsEmpty();
-        await Assert.That(outcome.NotFollowed).Contains("cannot be used as BrowserAI's settings");
-        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(Broken);
 
         await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance);
 
-        var changed = await following.ChangeAsync(each => each.With("codex", on: false));
+        foreach (var broken in new[] { "{ \"schemaVersion\": 1, \"setUpIn\": { \"codex\": \"maybe\" } }\n", string.Empty, new string('\0', 64) })
+        {
+            await File.WriteAllTextAsync(settings, broken);
 
-        await Assert.That(tool.Calls).IsEmpty();
-        await Assert.That(changed.NotFollowed).Contains("cannot be used as BrowserAI's settings");
-        await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(Broken);
+            var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+
+            await Assert.That(tool.Calls).IsEmpty();
+            await Assert.That(outcome.NotFollowed).Contains("cannot be used as BrowserAI's settings");
+            await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(broken);
+
+            var changed = await following.ChangeAsync(each => each.With("codex", on: false));
+
+            await Assert.That(tool.Calls).IsEmpty();
+            await Assert.That(changed.NotFollowed).Contains("cannot be used as BrowserAI's settings");
+            await Assert.That(await File.ReadAllTextAsync(settings)).IsEqualTo(broken);
+        }
     }
 
     /// <summary>

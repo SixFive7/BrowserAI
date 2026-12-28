@@ -102,7 +102,7 @@ internal static class ProcessBounds
     public static TimeSpan BackgroundRecordWriteRetry { get; } = TimeSpan.FromMilliseconds(20);
 
     /// <summary>
-    /// How long the uninstall hook waits for the background to end once asked: 45 s.
+    /// How long the uninstall hook waits for the background to answer its stop and to end: 45 s.
     /// The value of <c>BackgroundStop.Bound</c>.
     /// </summary>
     public static TimeSpan BackgroundStopBound { get; } = TimeSpan.FromSeconds(45);

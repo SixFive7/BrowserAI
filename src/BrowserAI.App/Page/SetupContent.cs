@@ -125,8 +125,9 @@ internal static class SetupContent
     /// </remarks>
     /// <param name="client">The app's state.</param>
     /// <param name="told">What RegisterAI's own words on the card say already, which this leaves to them.</param>
+    /// <param name="switchedOff">Whether the person switched the app off here, where the card offers no repair.</param>
     /// <returns>The sentence, or <see langword="null"/> where RegisterAI's words say all of it.</returns>
-    public static string? Sentence(ClientState client, Told told = default)
+    public static string? Sentence(ClientState client, Told told = default, bool switchedOff = false)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -148,6 +149,7 @@ internal static class SetupContent
             RegistrationOwnership.OursAndPresent when client.UserScope.Enabled is false => $"BrowserAI is set up for all your {app} projects, but its entry is switched off in {app}, so {app} does not start it.",
             RegistrationOwnership.OursAndPresent when client.UserScope.ToolApproval is ApprovalWords.Deny => $"BrowserAI is set up for all your {app} projects, but {app} offers none of its tools.",
             RegistrationOwnership.OursAndPresent => $"Every new {app} conversation can use BrowserAI, in any folder.",
+            RegistrationOwnership.OursAndStale when switchedOff => $"{app} still has an entry for BrowserAI that starts a file that is not this install's. BrowserAI is switched off for {app}, so its next start tries again to remove that entry.",
             RegistrationOwnership.OursAndStale => $"{app} is set up to start a file that is not this install's BrowserAI, so it cannot reach BrowserAI. Repair it to point it at this install.",
             RegistrationOwnership.Foreign when !told.Foreign => $"Another BrowserAI is set up in {app}, at {client.UserScope.Command}. Nothing here changes it.",
             _ => $"BrowserAI is not set up for your {app} projects.",
@@ -164,6 +166,15 @@ internal static class SetupContent
     /// </remarks>
     public const string ApprovalCovers =
         "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects. A rule of your own in an app's settings can still refuse them or make the app ask. Switched off, BrowserAI takes the approval out of each app's settings, also one you wrote there.";
+
+    /// <summary>What a person can do about settings that stay unreadable, and what it costs them.</summary>
+    /// <remarks>
+    /// <b>Words and the folder, and no button that deletes</b>, the build's choice of 2026-12-28,
+    /// for the maintainer's review: BrowserAI does not write over the file, so a choice in it that
+    /// a person can still read is theirs to keep, and what deleting it does is said before it is done.
+    /// </remarks>
+    public const string StartOver =
+        "If reading them again does not help, delete the file settings.json in BrowserAI's data folder. BrowserAI then forgets what you chose here. Its next start, or the next switch you use here, sets it up in every AI app it finds, also one you had switched off, and lets them use its tools without asking. Read the setup again after you delete the file, and you can switch off here what you do not want.";
 
     /// <summary>What an app's entry reads about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no entry of this install's.</summary>
     /// <param name="client">The app's state.</param>
@@ -394,11 +405,21 @@ internal static class SetupContent
         {
             _ = html.Append("<p>BrowserAI's settings could not be read, so they cannot be changed here, and no start of BrowserAI sets anything up or removes anything until they can.</p>\n");
             PageContent.AppendDetails(html, "d-settings", reading?.Unreadable);
+
+            // The way out, since 2026-12-28 (previously the page named none): no start writes over
+            // a file that cannot be read and the page offers no switch, so without a word here the
+            // apps stayed as they were for good.
+            if (reading is { Unreadable: not null })
+            {
+                _ = html.Append("<p>").Append(PageContent.Text(StartOver)).Append("</p>\n<p>")
+                    .Append(PageContent.Button("b-open-folder-data", "open-folder", "Open the data folder", "btn", "folder", ("folder", "data"))).Append("</p>\n");
+            }
         }
 
         if (followed is not null)
         {
-            var at = PageWords.ClockToTheSecond(followed.At);
+            // With the date on another day, since 2026-12-28 (previously the time alone, to the second).
+            var at = PageWords.When(followed.At, view.Now);
             var failed = followed.Clients.Where(client => !client.Report.IsWhatWasAskedFor
                 && !state.Clients.Any(read => string.Equals(read.Client.Key, client.Key, StringComparison.Ordinal) && IsAsAsked(read, reading?.Settings))).ToList();
 
@@ -441,7 +462,7 @@ internal static class SetupContent
         var html = new StringBuilder("<article class=\"card app-card\" id=\"client-").Append(PageContent.Text(who.Key)).Append("\">")
             .Append("<div class=\"head\">").Append(PageContent.AppBadge(name))
             .Append("<h2>").Append(PageContent.Text(name)).Append("</h2>").Append(PageParts.SetupLine(client, settings, last)).Append("</div>\n")
-            .Append(Sentence(client, told) is { } sentence ? $"<p>{PageContent.Text(sentence)}</p>\n" : string.Empty);
+            .Append(Sentence(client, told, PageParts.SwitchedOff(client, settings)) is { } sentence ? $"<p>{PageContent.Text(sentence)}</p>\n" : string.Empty);
 
         if (ApprovalSentence(client, settings, told) is { } approval)
         {
@@ -496,7 +517,9 @@ internal static class SetupContent
         {
             client.ClientPath is { Length: > 0 } found ? $"{client.Client.DisplayName} found at: {found}" : $"{client.Client.DisplayName} was not found on this PC.",
             $"Its settings: {client.UserScope.File}",
-            client.UserScope.Command is { Length: > 0 } command ? $"Its entry for BrowserAI starts: {command}" : "Its settings have no entry for BrowserAI.",
+            client.UserScope.Command is { Length: > 0 } command ? $"Its entry for BrowserAI starts: {command}"
+                : client.UserScope.Unreadable is not null ? "BrowserAI could not read whether its settings have an entry for BrowserAI."
+                : "Its settings have no entry for BrowserAI.",
         };
 
         var id = "d-trouble-" + client.Client.Key;

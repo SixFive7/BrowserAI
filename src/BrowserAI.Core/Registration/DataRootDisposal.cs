@@ -41,7 +41,7 @@ internal sealed record DataRootDisposalReport(
 /// <b>It exists because the two are separate directories now</b>
 /// (<see cref="Hosting.IAppPaths"/>, 2026-09-15). Velopack empties the install
 /// root and knows nothing about
-/// <c>%LocalAppData%\BrowserAI</c> -- which holds ~768 MB of provisioned
+/// <c>%LocalAppData%\BrowserAI</c> -- which holds the provisioned
 /// browsers, the session index and the process log -- so without this an
 /// uninstall would silently leave all of it behind for ever. The old layout had
 /// the opposite defect and no question to ask: uninstall took the browsers with
@@ -52,7 +52,7 @@ internal sealed record DataRootDisposalReport(
 /// <c>--silent</c> uninstall keeps, an unreadable parent keeps, a dialog that
 /// fails to open keeps, a closed window keeps. The asymmetry is deliberate:
 /// data that stays can be deleted by hand in one action, and data that went
-/// cannot be brought back -- the browsers are a 768 MB download and the session
+/// cannot be brought back -- the browsers have to be downloaded again and the session
 /// index is the only inventory of session directories there is.
 /// </para>
 /// <para>
@@ -136,7 +136,9 @@ internal static class DataRootDisposal
     /// <b>The size is in the question because it is the whole of what makes it a
     /// question.</b> A prompt about "application data" is answered by habit; one
     /// that says <c>742.3 MB</c> is answered by somebody who has understood that
-    /// saying yes means downloading it again.
+    /// saying yes means downloading it again. <i>Corrected 2026-12-28 (previously "the
+    /// browsers are a ~768 MB download the next install would have to fetch again")</i>: that
+    /// size had no date, an install downloads none, and a session downloads the one it needs.
     /// </remarks>
     /// <param name="dataRoot">The data root.</param>
     /// <param name="bytes">What it holds.</param>
@@ -145,7 +147,7 @@ internal static class DataRootDisposal
         $"BrowserAI's data is kept separately from the program and has not been removed:\n\n"
         + $"{dataRoot}\n{Describe(bytes)} -- downloaded browsers, the index of your session directories, and the log.\n\n"
         + "Delete it as well?\n\n"
-        + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it; the browsers are a ~768 MB download the next install would have to fetch again. Your session directories are wherever you created them and are never touched either way.";
+        + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it. Your session directories are wherever you created them and are never touched either way.";
 
     /// <summary>Keep or remove, as a function of the two inputs and nothing else.</summary>
     /// <remarks>

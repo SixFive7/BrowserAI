@@ -48,7 +48,7 @@ namespace BrowserAI.Registration;
 internal static class RegistrationRuns
 {
     /// <summary>What a run is told that has no time left, which only the install hook's budget can cause.</summary>
-    private const string OutOfTime = "The time this set-up had ran out, so BrowserAI's next start does the rest.";
+    private const string OutOfTime = "This set-up ran out of time, so BrowserAI's next start does the rest.";
 
     /// <summary>Registers BrowserAI with every app but those a person switched off, and takes it out of those.</summary>
     /// <param name="settings">BrowserAI's settings.</param>

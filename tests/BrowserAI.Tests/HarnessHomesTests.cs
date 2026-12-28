@@ -514,7 +514,7 @@ internal sealed class HarnessHomesTests
 
     /// <summary>
     /// Every RegisterAI a test makes is handed the folders by the harness that makes the whole set,
-    /// except the five that name a stand-in or a file that is not there; and the build script that
+    /// except the seven that name a stand-in or a file that is not there; and the build script that
     /// asks a RegisterAI for its version names every folder before it starts it.
     /// </summary>
     /// <remarks>
@@ -572,8 +572,9 @@ internal sealed class HarnessHomesTests
         with.Sort(StringComparer.Ordinal);
 
         // A probe that stands in for RegisterAI, twice, a file that is not there, twice, and a
-        // program of Windows' own that runs for as long as an arm needs a run under way.
-        await Assert.That(string.Join(", ", without)).IsEqualTo("RegisterAiTests.cs 3, RegistrationBudgetTests.cs 1, RegistrationPassLockTests.AfterAHook.cs 1");
+        // program of Windows' own that runs for as long as an arm needs a run under way, three
+        // times since 2026-12-28 (previously once).
+        await Assert.That(string.Join(", ", without)).IsEqualTo("RegisterAiTests.cs 3, RegistrationBudgetTests.cs 1, RegistrationPassLockTests.AfterAHook.cs 3");
 
         // The set itself, asked of describe and tried; every other set is ScratchHomes', whose
         // tool is made target-typed.

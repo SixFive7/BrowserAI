@@ -219,9 +219,13 @@ internal static class RegistrationNotes
 
         var app = who.DisplayName;
 
+        // Two sentences since 2026-12-28 (previously "BrowserAI did not change how {app} is set up
+        // now." for both): a run that was stopped or said nothing of the app may have changed it.
         if (outcome.For(who.Key)?.Report is not { } report)
         {
-            return new PageNote($"BrowserAI did not change how {app} is set up now.", outcome.NotFollowed ?? outcome.Problem);
+            return outcome.NotFollowed is { } why
+                ? new PageNote($"BrowserAI has not changed how {app} is set up.", why)
+                : new PageNote($"BrowserAI got no answer about {app}, so it cannot say whether {app}'s setup changed.", outcome.Problem);
         }
 
         return (on, report.Status) switch
@@ -254,7 +258,9 @@ internal static class RegistrationNotes
 
         if (outcome.Clients.Count is 0)
         {
-            return new PageNote("BrowserAI did not change any app's setup now.", outcome.NotFollowed ?? outcome.Problem);
+            return outcome.NotFollowed is { } why
+                ? new PageNote("BrowserAI has not changed any app's setup.", why)
+                : new PageNote("BrowserAI got no answer about your apps, so it cannot say whether their setup changed.", outcome.Problem);
         }
 
         var sentence = new StringBuilder(on
@@ -311,7 +317,7 @@ internal static class RegistrationNotes
             (true, ApprovalWords.Deny) => $" {client.DisplayName} refuses them: a rule in its own settings wins.",
             (true, ApprovalWords.Ask) => $" {client.DisplayName} asks: a rule in its own settings wins.",
             (true, ApprovalWords.Approve) or (false, ApprovalWords.None or ApprovalWords.Ask or ApprovalWords.Deny) => string.Empty,
-            (false, ApprovalWords.Approve) => $" {client.DisplayName} still uses them without asking.",
+            (false, ApprovalWords.Approve) => $" {client.DisplayName} still uses every BrowserAI tool without asking.",
             _ => $" BrowserAI could not change it in {client.DisplayName}.",
         };
 

@@ -348,6 +348,147 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
+    /// A run this process has started and not listed yet, and one that has just ended, are its own
+    /// to a pass that takes the lock at that moment.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> A run is another process's when its pid is not on the list of this
+    /// one's, and Windows shows it before the list can: a page that read the apps as a switch was
+    /// turned made the change wait 10 s for a BrowserAI that was not there. The arm holds one run
+    /// between its start and the list, takes the lock, and ends another run meanwhile.
+    /// </para>
+    /// <para>
+    /// <b>Red against a lock that looked without waiting for either</b>: it was taken while the run
+    /// was held, and had met another. And red against a run that left the list by itself: it ended
+    /// while the look could still find it. <b>The two seconds are what a lock or a run without the
+    /// wait gets to show itself in</b>, and none is asserted on.
+    /// </para>
+    /// <para>
+    /// <b>It runs beside nothing</b>, because for those two seconds no other RegisterAI of this test
+    /// host can start.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [NotInParallel]
+    public async Task ARunOfThisProcessThatIsStartingOrEndingKeepsNoPassWaiting()
+    {
+        using var install = await ScratchDirectory.CreateAsync("pass-lock-own-start");
+        using var data = await ScratchDirectory.CreateAsync("pass-lock-own-start-data");
+        using var log = new CapturingLoggerProvider();
+
+        var executable = RegisterAiTool.In(install.Path);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        await TestFiles.CopyAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "ping.exe"), executable, overwrite: false);
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string[] forLong = ["-n", "300", "127.0.0.1"];
+        var held = new List<HeldProcess>();
+        var runs = new List<Task<ToolRun>>();
+
+        try
+        {
+            // One that is on the list, and is ended below.
+            var ending = new RegisterAiTool(executable).RunAsync(forLong, TestDefaults.ProcessHang);
+
+            runs.Add(ending);
+            await BackgroundServerRig.WaitUntilAsync(() => SeenOn(executable, held, 1) || ending.IsCompleted, "the first run was never seen");
+            await Assert.That(held.Count).IsEqualTo(1);
+
+            var first = held[0];
+
+            await SpawnRecord.AddAsync(first.ProcessId);
+            await BackgroundServerRig.WaitUntilAsync(() => RegisterAiTool.StartedByThisProcess(first.ProcessId) || ending.IsCompleted, "the first run was never listed");
+
+            // One that Windows shows and the list does not.
+            var starting = new RegisterAiTool(executable)
+            {
+                BeforeListed = () =>
+                {
+                    started.SetResult();
+                    return goOn.Task;
+                },
+            }.RunAsync(forLong, TestDefaults.ProcessHang);
+
+            runs.Add(starting);
+            _ = await Task.WhenAny(started.Task, starting).WaitAsync(TestDefaults.ProcessHang);
+            await Assert.That(SeenOn(executable, held, 2)).IsTrue();
+            await SpawnRecord.AddAsync(held[1].ProcessId);
+            await Assert.That(RegisterAiTool.StartedByThisProcess(held[1].ProcessId)).IsFalse();
+
+            var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TimeSpan.Zero, log.CreateLogger("lock"));
+
+            // Ended, and held by this arm no longer, so that nothing but its own run keeps it visible.
+            ProcessIdentity.Terminate(first.ProcessId, first.CreatedFileTime);
+            _ = held.Remove(first);
+            first.Dispose();
+
+            using (var over = new CancellationTokenSource())
+            {
+                _ = await Task.WhenAny(Task.WhenAll(taking, ending), Task.Delay(TimeSpan.FromSeconds(2), over.Token));
+                await over.CancelAsync();
+            }
+
+            var tookTheLock = taking.IsCompleted;
+            var leftTheList = ending.IsCompleted || !RegisterAiTool.StartedByThisProcess(first.ProcessId);
+
+            goOn.SetResult();
+
+            await using var taken = await taking.WaitAsync(TestDefaults.ProcessHang);
+
+            await Assert.That(tookTheLock).IsFalse().Because("the pass looked for other runs while this process had one it had not listed");
+            await Assert.That(leftTheList).IsFalse().Because("a run left the list while a pass could be looking for it");
+            await Assert.That(taken.Held).IsTrue();
+            await Assert.That(taken.MetAnother).IsFalse();
+            await Assert.That(taken.Waited).IsEqualTo(TimeSpan.Zero);
+            await Assert.That(log.Records.Count).IsEqualTo(0);
+        }
+        finally
+        {
+            _ = goOn.TrySetResult();
+            _ = SeenOn(executable, held, 2);
+
+            foreach (var run in held)
+            {
+                if (!await HandleWaits.WhenSignaledAsync(run, TimeSpan.Zero))
+                {
+                    ProcessIdentity.Terminate(run.ProcessId, run.CreatedFileTime);
+                }
+
+                run.Dispose();
+            }
+        }
+
+        _ = await Task.WhenAll(runs).WaitAsync(TestDefaults.ProcessHang);
+        await Assert.That(held.Exists(run => RegisterAiTool.StartedByThisProcess(run.ProcessId))).IsFalse();
+    }
+
+    /// <summary>Holds every run of an executable that is not held yet, and says whether there are as many as asked.</summary>
+    /// <param name="executable">The executable, a copy in the arm's own folder.</param>
+    /// <param name="held">The runs held so far, which this adds to.</param>
+    /// <param name="wanted">How many there are to be.</param>
+    /// <returns>Whether there are.</returns>
+    private static bool SeenOn(string executable, List<HeldProcess> held, int wanted)
+    {
+        foreach (var run in BrowserProcesses.HoldRunning(executable))
+        {
+            if (held.Exists(each => each.ProcessId == run.ProcessId && each.CreatedFileTime == run.CreatedFileTime))
+            {
+                run.Dispose();
+            }
+            else
+            {
+                held.Add(run);
+            }
+        }
+
+        return held.Count >= wanted;
+    }
+
+    /// <summary>
     /// A lock Windows does not let this process open is another pass's and is waited for, by
     /// asking again until it is gone.
     /// </summary>

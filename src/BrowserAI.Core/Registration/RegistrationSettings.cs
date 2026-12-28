@@ -236,6 +236,13 @@ internal readonly record struct RegistrationSettingsReading(RegistrationSettings
 /// <see cref="FileSystemThread.ReplaceFileAsync"/>, which waits out a reader holding the file
 /// (the maintainer's 157 a), so a reader never meets half a file.
 /// </para>
+/// <para>
+/// <b>Its text goes through to the disk before the move</b>, since 2026-12-28 (previously it
+/// was written through Windows' cache alone). The move is recorded by the file system on its
+/// own, so a power cut soon after a switch could leave the name on a file whose text never
+/// reached the disk, and BrowserAI then follows no settings until a person acts. That end
+/// state was read from how the two writes are ordered and never produced.
+/// </para>
 /// </remarks>
 /// <param name="path">The file.</param>
 internal sealed class RegistrationSettingsFile(string path)
@@ -304,7 +311,15 @@ internal sealed class RegistrationSettingsFile(string path)
             _ = await FileSystemThread.CreateDirectoryAsync(directory).ConfigureAwait(false);
         }
 
-        await File.WriteAllBytesAsync(temporary, ToUtf8(settings)).ConfigureAwait(false);
+        // Through to the disk before the move, so that no power cut leaves the name on a file
+        // without its text. A write cut short leaves the partial, and the next one starts over it.
+        var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.WriteThrough | FileOptions.Asynchronous);
+
+        await using (stream.ConfigureAwait(false))
+        {
+            await stream.WriteAsync(ToUtf8(settings)).ConfigureAwait(false);
+        }
+
         await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
     }
 

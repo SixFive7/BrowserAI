@@ -82,7 +82,7 @@ internal sealed record ClientState
     {
         if (!ClientFound)
         {
-            return $"{Client.DisplayName} was not found on this machine, so BrowserAI has not been registered with it.";
+            return $"{Client.DisplayName} was not found on this PC, so BrowserAI has not been registered with it.";
         }
 
         if (UserScope.Unreadable is { } unreadable)
@@ -132,9 +132,14 @@ internal sealed record ClientState
     {
         var named = UserScope.Command ?? "<none>";
 
+        // What puts it right, since 2026-12-28 (previously "Register again to repair it.", which
+        // nothing a person has is called). A start of the background repairs the entry, or removes
+        // it where the app is switched off; the page offers a repair only while it is on.
+        const string WayOut = "The next start of BrowserAI tries to put that right. BrowserAI's page does it at once, under Your AI apps, while the app is switched on there.";
+
         return File.Exists(UserScope.ResolvesTo ?? named)
-            ? $"Registered with {Client.DisplayName} to the wrong binary: the entry names '{named}', which is not the MCP server. Register again to repair it."
-            : $"Registered with {Client.DisplayName}, but the entry names '{named}', which is not there any more. Register again to repair it.";
+            ? $"Registered with {Client.DisplayName} to the wrong binary: the entry names '{named}', which is not this install's BrowserAI. {WayOut}"
+            : $"Registered with {Client.DisplayName}, but the entry names '{named}', which is not there any more. {WayOut}";
     }
 
     /// <summary>

@@ -144,7 +144,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private RegistrationSnapshot? _registration;
     private string? _registering;
     private ImmutableDictionary<string, AppSaid> _setUps = [];
+
+    /// <summary>Whether a read of the apps' entries is running, and whether another was asked for while it ran.</summary>
     private bool _readingRegistration;
+
+    private bool _readRegistrationAgain;
     private bool _installingNow;
     private string? _holdsSignature;
 
@@ -728,7 +732,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     {
         if (kind is PageKind.Status or PageKind.Setup)
         {
-            _ = StartRegistrationRead();
+            _ = StartRegistrationRead(joins: true);
         }
 
         // 57 a: every What is new link opens this page, and opening it is seeing the notice.
@@ -1568,14 +1572,27 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         _ => null,
     };
 
-    /// <summary>Reads every app's entry again, unless a read is already running.</summary>
+    /// <summary>
+    /// Reads every app's entry again: now, or as soon as the read under way ends.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ <b>A request that finds a read under way is made after it</b>, since 2026-12-28
+    /// (previously it was dropped). A read takes RegisterAI a moment for each app, so one under
+    /// way can have read an app before the change the request follows; its answer stood on the
+    /// page then, as the newest there is, until somebody read again.
+    /// </remarks>
+    /// <param name="joins">
+    /// Whether the read under way will do, which it does for a page that is only opened: nothing
+    /// changed because of that, and every tab opened during a read would make another.
+    /// </param>
     /// <returns>Always <see langword="true"/>: the request was taken.</returns>
-    private bool StartRegistrationRead()
+    private bool StartRegistrationRead(bool joins = false)
     {
         lock (_gate)
         {
             if (_readingRegistration)
             {
+                _readRegistrationAgain |= !joins;
                 return true;
             }
 
@@ -1586,9 +1603,40 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         return true;
     }
 
+    /// <summary>Reads the apps' entries until a read ends that nothing was asked after.</summary>
+    /// <remarks>
+    /// <b>A read another was asked for during is not shown</b>: it can hold the state from before
+    /// the change that asked, and it would turn the switch back that the page has just drawn
+    /// turned (<see cref="ChangeSettingAsync"/>).
+    /// </remarks>
+    /// <returns>The reads.</returns>
     private async Task ReadRegistrationAsync()
     {
-        RegistrationSnapshot read;
+        while (true)
+        {
+            var read = await ReadRegistrationOnceAsync().ConfigureAwait(false);
+            bool again;
+
+            lock (_gate)
+            {
+                again = _readRegistrationAgain;
+                _readRegistrationAgain = false;
+                _readingRegistration = again;
+                _registration = again ? _registration : read;
+            }
+
+            if (!again)
+            {
+                Push();
+                return;
+            }
+        }
+    }
+
+    /// <summary>One read of BrowserAI's settings and of every app's entry.</summary>
+    /// <returns>What it read, or why it could not.</returns>
+    private async Task<RegistrationSnapshot> ReadRegistrationOnceAsync()
+    {
         RegistrationSettingsReading? settings = null;
 
         try
@@ -1598,22 +1646,14 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             var state = await _registrar.ReadAsync(CancellationToken.None).ConfigureAwait(false);
 
-            read = new RegistrationSnapshot(_clock.GetUtcNow(), state, null, settings);
+            return new RegistrationSnapshot(_clock.GetUtcNow(), state, null, settings);
         }
 #pragma warning disable CA1031 // A read that failed is a sentence on the page, never a coordinator that stops.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            read = new RegistrationSnapshot(_clock.GetUtcNow(), null, failure.Message, settings);
+            return new RegistrationSnapshot(_clock.GetUtcNow(), null, failure.Message, settings);
         }
-
-        lock (_gate)
-        {
-            _registration = read;
-            _readingRegistration = false;
-        }
-
-        Push();
     }
 
     /// <summary>
@@ -1750,6 +1790,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     }
 
     /// <summary>A pass that followed the settings ended: the setup page is read again when it changed an entry.</summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 (previously only where a read had ended before)</i>: the first read
+    /// of a background can be under way when its own first pass changes an entry, and the page
+    /// then showed that app as it was before the pass.
+    /// </remarks>
     private void OnFollowed()
     {
         if (Volatile.Read(ref _disposed) is not 0)
@@ -1761,7 +1806,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         lock (_gate)
         {
-            read = _registration is not null && _registrar.LastFollow is { Wrote: true };
+            read = (_registration is not null || _readingRegistration) && _registrar.LastFollow is { Wrote: true };
         }
 
         if (read)

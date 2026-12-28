@@ -322,10 +322,30 @@ internal sealed class FakeRegistration : IPageRegistration
     public Func<AiApp, RegistrationReport> Report { get; set; } =
         who => new RegistrationReport(RegistrationStatus.Registered, $"Registered with {who.DisplayName}.", null, null);
 
-    public Task<AppState> ReadAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// A read nobody has let end yet: a read that begins while it is set waits on it, and then
+    /// answers what <see cref="State"/> was when it began, as a run of RegisterAI does.
+    /// </summary>
+    public TaskCompletionSource? ReadHeld { get; set; }
+
+    /// <summary>How many reads have begun to wait on <see cref="ReadHeld"/>, each with its answer already taken.</summary>
+    public int ReadsHeld => Volatile.Read(ref _readsHeld);
+
+    private int _readsHeld;
+
+    public async Task<AppState> ReadAsync(CancellationToken cancellationToken)
     {
+        var state = State;
+
         _ = Interlocked.Increment(ref _reads);
-        return State is { } state ? Task.FromResult(state) : Task.FromException<AppState>(new InvalidOperationException("The registration could not be read."));
+
+        if (ReadHeld is { } held)
+        {
+            _ = Interlocked.Increment(ref _readsHeld);
+            await held.Task;
+        }
+
+        return state ?? throw new InvalidOperationException("The registration could not be read.");
     }
 
     /// <summary>BrowserAI's settings as a read answers them, and as every change leaves them.</summary>
