@@ -276,3 +276,85 @@ address, or allows uploads in a new profile, is a red build.
 
 **To re-establish it**, run the rig as its README says and read the traces it takes; row 238
 of [the re-verification index](../re-verification.md) says when.
+
+## What a step back to an older browser does to a profile -- measured 2026-12-28
+
+`[FLOATS]` Chrome for Testing **155.0.8059.12** (`chromium-1247`) and **160.0.8195.19**
+(`chromium-1259`), Firefox **156.0** (`firefox-1553`) and **162.0** (`firefox-1588`), which are the
+browsers of BrowserAI 2.0.0 and 2.1.0, with the switches of `playwright-core`
+1.64.0-alpha-1790635538000 and 1.67.0-alpha-2026-12-17, on Windows 11 Pro 10.0.26300. 60 runs and
+272 browser starts, each run on a new profile: the old browser, the new one, the old one again and the
+new one again. The browsers were started by themselves, with the arguments BrowserAI and
+Playwright give them. [Evidence](../../docs/evidence/2026-12-28-step-back/README.md),
+[rig](../../docs/probes/2026-12-28-step-back/README.md).
+
+**A Chromium session loses every login for good, on a PC that Chromium counts as managed. A
+Firefox session does not open**, and opens again with everything in the new browser. The step
+forward, from the old browser to the new one, lost nothing in any run.
+
+| What was done | What the old browser has | What the new one has afterwards |
+|---|---|---|
+| **Firefox, nothing** | It does not open. A hidden one waits behind a message box, *"This profile was last used with a newer version of this application. Please create a new profile."*, one with a window behind the dialog *"You've launched an older version of Firefox"* | Everything |
+| Firefox, `MOZ_ALLOW_DOWNGRADE=1` for the old one | All cookies. A site that uses the Cache API, as one with a service worker mostly does, has lost its local storage, IndexedDB and cache, also one the new browser never opened. Another site has its local storage, and its IndexedDB gives an error if the new browser opened the site | What was deleted stays gone; the IndexedDB that gave an error is whole |
+| Firefox, `compatibility.ini` deleted from the profile after the new one closed | The same | The same |
+| The same, with each site's `cache` folder deleted too | All cookies and all local storage; IndexedDB as above | Only the caches are gone |
+| `compatibility.ini` deleted, and the new one killed | Cookies. A site that uses the Cache API gives an error for all its storage, also at a second start | Nothing was deleted |
+| **Chromium, nothing, on a managed PC** | **Nothing, for any site.** The first start ends after 1 to 2 s with exit code 33; over a pipe nothing takes its place, and the next start opens a signed-out profile | Nothing of before |
+| Chromium, `--user-data-migrated` for the new one | Everything | Everything |
+| Chromium, `Last Version` deleted before the new one starts, or after it closed | Everything | Everything |
+| Chromium with an older copy in the profile already, and the switch alone, or `Last Version` deleted before the new one starts and not after | Nothing, as without them | Nothing of before |
+| The same, with the folder `Snapshots` deleted before the new one starts, or with `Last Version` deleted before and after | Everything | Everything |
+
+"Everything" is lasting and session cookies, local storage, IndexedDB and the Cache API. Typed form data are
+emptied in every case where Chromium keeps the profile.
+
+**Why Chromium does it.** `chrome/browser/downgrade` keeps copies for a step back, and only where
+`UserDataSnapshotEnabled` says so: on a PC that belongs to a domain or to Entra ID, on one where a
+work account is merely added to Windows, because `base::IsEnterpriseDevice` asks
+`IsJoinedToAzureAD` and that is true there too, or with a token of Chrome's cloud management
+(`downgrade_manager_delegate_impl.cc:27`, `base/enterprise_util_win.cc:33`). On such a PC the first
+start of 160 copies part of the profile to `Snapshots\155.0.8059.12`. That copy holds no cookies,
+which it looks for at `Default\Cookies`, their old place, and no local storage or IndexedDB, which are
+not on its list. When 155 then reads a higher number in `Last Version`,
+it sets the whole profile aside, puts the highest copy that is not newer than itself in its
+place, starts itself again and deletes what it set aside
+(`PrepareUserDataDirectoryForCurrentVersion` in `downgrade_manager.cc`). Without a copy that fits, or
+without `Last Version`, it opens the profile as it stands. `--user-data-migrated` is the switch
+Chromium gives itself for that second start, and with it the browser returns before it looks at either
+(lines 172 to 179 at 160.0.8195.19). **An older copy does the same harm**: BrowserAI 1.0.0 and 1.1.0
+carried Chromium 154, so a session they made and 2.0.0 opened on such a PC has a copy of 154 already,
+and that is why `Snapshots` has to go as well.
+
+**Why Firefox does it.** The refusal is `LastVersion` in the profile's `compatibility.ini`. Past it, the
+Cache API is what costs the storage. 162 raises the `caches.sqlite` of every site from schema 31 to 33 as it
+starts; 156 takes 33 for damage (`dom/cache/QuotaClient.cpp:88-101`) and answers damage by removing the
+site's whole folder, in which its local storage and its IndexedDB stand as well
+(`dom/quota/ActorsParent.cpp:4323`). It did so 1.7 to 5.0 s after its start, before a page was asked
+for, in all ten runs with four sites in which the new one had been closed. IndexedDB went from 26 to 27, which 156
+refuses and leaves alone. The cookies' schema is 17 in both.
+
+**What would keep the logins, and is not built** on 2026-12-28, because it waits for the maintainer:
+
+- **Chromium**: `--user-data-migrated` among BrowserAI's own arguments, and `Snapshots` deleted from the
+  profile before each start. The two together lost no login in any run. They belong in the newer
+  build, 2.1.0. By the source they also save a profile that 160 opened without them, from its next start
+  on; that was not run.
+- **Firefox**: `compatibility.ini` deleted once the browser is up. The old browser then has the cookies, and
+  deletes the storage of every site that uses the Cache API for good, so a step back
+  that today only waits becomes one that loses something. `MOZ_ALLOW_DOWNGRADE=1` in the environment of a child
+  helps from the build after the one that sets it: 2.0.0 does not set it.
+- **Going forward costs nothing**: the older code of BrowserAI, published under a higher number with the newer
+  browsers, meets no profile from a newer browser.
+
+⚠️ **What this does not cover.** The published 2.0.0 with its Playwright was not run, so the words its first
+failed call gives are not known. The PC counted as managed because of a work account; one that is not
+managed was not measured, and by the source it opens the profile as it stands, the way it does with the
+switch. Real sites, a service worker itself, saved passwords, history, site permissions and
+`sessionStorage` were not looked at, nor `Last Version` deleted only after the new one closed with an older
+copy present, nor more than two starts of the old browser on the newer
+profile, nor a session the new browser made. Why a killed 162 leaves errors where a closed one leaves a deletion was not
+found. `compatibility.ini` also records whether Firefox encrypts its databases, read in the source, so deleting it could do
+harm in a version that turns that on.
+
+**To re-establish it**, run the rig as its README says; row 257 of
+[the re-verification index](../re-verification.md) says when.

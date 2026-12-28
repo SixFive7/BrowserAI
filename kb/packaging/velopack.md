@@ -505,6 +505,10 @@ during the forward update. Rollback fires the same obsolete/updated/restarted
 hooks; from the app's view it is an ordinary update. `restartArgs` pass through,
 but **the relaunched app does not inherit the caller's stdio.** `[FLOATS]`
 
+⚠️ *Added 2026-12-28 by addition:* a rollback puts the older browsers in front of the sessions the newer ones
+have opened, and that can cost their logins:
+[what a step back does to a profile](../chromium/profiles.md#what-a-step-back-to-an-older-browser-does-to-a-profile----measured-2026-12-28).
+
 ### What a check offers, one feed at a time -- measured 2026-12-25
 
 `[FLOATS]` on Velopack **1.2.161**, .NET 11.0.1. `CheckForUpdatesAsync` against a folder feed,

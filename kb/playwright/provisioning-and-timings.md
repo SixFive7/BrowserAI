@@ -1878,6 +1878,10 @@ holds the restore through the product against a real Chromium and Firefox, and
 `ConfigRoundTripTests.EverySessionLaunchCarriesTheBrowsersOwnRestoreAndAHeadedOneNoIdleTimeout`
 holds the options in the generator.
 
+⚠️ *Added 2026-12-28 by addition:* all of this is one browser closing and opening its own profile. What an
+older Chromium or Firefox does with a profile a newer one has opened is another matter, and it can
+cost every login: [profiles](../chromium/profiles.md#what-a-step-back-to-an-older-browser-does-to-a-profile----measured-2026-12-28).
+
 **Re-establish** with the rig: `batch.js` runs a plan of scenarios, each a real
 `@playwright/mcp` child driven over stdio for one version and family;
 `aggregate.js` writes the tables and `summarise.js` prints `summary.txt`, whose

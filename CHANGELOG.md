@@ -148,7 +148,10 @@ BrowserAI open.
 - ⬆️ **Chromium moves to 160 and Firefox to 162, and each is downloaded again at its next use.**
   Chromium is 160.0.8195.19, 331.1 MB to download, and Firefox is Playwright's build 1588 of 162.0,
   136.4 MB. They come with Playwright's `@playwright/mcp` 0.0.88, up from 0.0.83, which runs on Node
-  v26.15.1. A rollback to 2.0.0 downloads the older ones again, 208.8 MB and 130.9 MB.
+  v26.15.1. A rollback to 2.0.0 downloads the older ones again, 208.8 MB and 130.9 MB. A Firefox
+  session that this version has opened does not open in 2.0.0, and opens again with its logins once
+  this version is back. On a PC that belongs to a company or has a work account added to Windows, a
+  Chromium session that this version has opened is signed out for good when 2.0.0 opens it.
 
   Each start of BrowserAI now removes the older browser copies it no longer uses. It did so only
   right after a download, so a copy that a browser still ran from at that moment stayed.

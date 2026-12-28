@@ -388,6 +388,14 @@ Neither carries one of the spellings `ProcessSelection` keys on, by a search tha
 `observe.ps1`, the positive control: the module ends the child it started, and the job they are in ends
 the rest. The scan itself was not run over it.
 
+*Added 2026-12-28.* **Sixty**, counted as its subdirectories, when
+[`2026-12-28-step-back`](2026-12-28-step-back/README.md) arrived with the measurement of what a profile
+keeps when BrowserAI goes back to an older browser. It holds eight Python scripts, which the scan does not
+read, and one PowerShell script, which it does. None of the nine carries one of the spellings
+`ProcessSelection` keys on, by a search that found line 152 of `observe.ps1`, the positive control: the
+Python ones end what is in their own job, or a pid they started, and the PowerShell one starts and ends
+nothing. The scan itself was not run over it.
+
 **Fourteen of the fifteen were false positives and the fifteenth is not.**
 [`2026-09-14-firstrun/observe.ps1`](2026-09-14-firstrun/README.md) really does
 call `GetProcessesByName`, over a literal watch list, which is *matching and
@@ -490,3 +498,4 @@ that point is to ask again instead of widening this paragraph.
 | [`2026-12-26-sign-in-to-first-call`](2026-12-26-sign-in-to-first-call/README.md) | An installed BrowserAI from its sign-in task to the first answered call, with the suite's own pack in scratch: what the server a client starts answers with no background at all, what a client that starts at the same moment as the background waits for its first call, its first session and its first page, and when a Codex thread's first model request goes out and whether BrowserAI's tools are in it. Run 2026-12-26, eight runs of each part: [the evidence](../evidence/2026-12-26-sign-in-to-first-call/README.md) | |
 | [`2026-12-28-low-disk-start`](2026-12-28-low-disk-start/README.md) | How soon the server a client starts answers `initialize` and `tools/list` when its program is not in memory, at Normal and at Low disk priority: a copy of its own for each start, written past the cache, and the same copy once more from memory, with the pages read from the disk, the drive's reads and the processor's load beside each ([evidence](../evidence/2026-12-28-low-disk-start/README.md)) | |
 | [`2026-12-28-page-settings`](2026-12-28-page-settings/README.md) | What a page reads as its screen, its theme and its pop-ups with keys added to the config BrowserAI writes, and which of three tabs come back when the payload's own child is started again as a Pixel 7 or an iPhone 15: every arm in a job on a desktop nobody sees ([evidence](../evidence/2026-12-28-page-settings/README.md)) | |
+| [`2026-12-28-step-back`](2026-12-28-step-back/README.md) | What is left of a profile when an older Chromium or Firefox opens it after a newer one, and what keeps the logins: the two browsers of 2.0.0 and of 2.1.0 started by themselves in turns, as they are and with one switch, one variable or one deleted file, on four sites of the rig's own and a desktop without a screen ([evidence](../evidence/2026-12-28-step-back/README.md)) | |
