@@ -1790,7 +1790,8 @@ respective gui. ..."*
 
 *Harness* is RegisterAI's word and *app* is BrowserAI's for the same thing. Built against a preview
 of RegisterAI 1.0.0, build `1.0.0-alpha.0.97`, then `1.0.0-alpha.0.98` and since 2026-12-27
-`1.0.0-alpha.0.99`, none of which is in the payload BrowserAI ships: that stays 0.4.0 until 1.0.0 is released.
+`1.0.0-alpha.0.99`. *Corrected 2026-12-28 (previously "none of which is in the payload BrowserAI ships:
+that stays 0.4.0 until 1.0.0 is released")*: the payload has the released 1.0.1 since 2026-12-27.
 
 | Decision | Outcome |
 |---|---|

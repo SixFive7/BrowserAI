@@ -266,7 +266,9 @@ internal sealed class PagePatienceTests
     /// <para>
     /// <b>The order is forced and not timed</b>: a draw reads what holds the update first and
     /// where updates come from after it, and the second of those moves the clock here, so the
-    /// watch finds a new version and sends it with the first state half drawn.
+    /// watch finds a new version and sends it with the first state half drawn. That holds while the
+    /// watch's pass runs on the thread that moves the clock: with the pass made asynchronous this
+    /// passed with its repair taken out, seen 2026-12-28.
     /// </para>
     /// <para>
     /// <b>Red with <c>SendFirstStateAsync(stream)</c> put back to

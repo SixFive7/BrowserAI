@@ -180,13 +180,7 @@ internal sealed class FirefoxRestoreTests
         var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
         var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
 
-        await WaitUntilAsync(
-            () =>
-            {
-                clock.Advance(SessionTimes.FirefoxRestorePoll);
-                return resumed.IsCompleted;
-            },
-            "the resume never answered, however far the clock was moved");
+        await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
 
         return TextOf((await resumed).Result);
     }
@@ -589,13 +583,7 @@ internal sealed class FirefoxRestoreTests
 
         sessions.SessionChildren[^1].CloseTheWindow();
 
-        await WaitUntilAsync(
-            () =>
-            {
-                clock.Advance(SessionTimes.FirefoxRestorePoll);
-                return resumed.IsCompleted;
-            },
-            "the resume never answered after its browser had ended");
+        await AnsweredByTheClockAsync(clock, resumed, "the resume never answered after its browser had ended");
 
         var answer = (await resumed).Result;
         var text = TextOf(answer);
@@ -686,13 +674,7 @@ internal sealed class FirefoxRestoreTests
         var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
 
         // The wait runs on the session's clock, so the suite moves it a poll at a time.
-        await WaitUntilAsync(
-            () =>
-            {
-                clock.Advance(SessionTimes.FirefoxRestorePoll);
-                return resumed.IsCompleted;
-            },
-            "the resume never answered, however far the clock was moved");
+        await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
 
         var text = TextOf((await resumed).Result);
 
@@ -738,13 +720,7 @@ internal sealed class FirefoxRestoreTests
         clock.Advance(SessionTimes.FirefoxRestoreWait + SessionTimes.FirefoxRestorePoll);
         held.SetResult();
 
-        await WaitUntilAsync(
-            () =>
-            {
-                clock.Advance(SessionTimes.FirefoxRestorePoll);
-                return resumed.IsCompleted;
-            },
-            "the resume never answered, however far the clock was moved");
+        await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
 
         var text = TextOf((await resumed).Result);
 
@@ -1015,6 +991,37 @@ internal sealed class FirefoxRestoreTests
 
             await Task.Delay(TimeSpan.FromMilliseconds(250));
         }
+    }
+
+    /// <summary>Moves the session's clock one poll for each wait the resume begins, until it has answered.</summary>
+    /// <remarks>
+    /// <b>One step for each wait, since 2026-12-28.</b> Until that day the clock moved a poll every
+    /// 20 ms whatever the resume was doing, so on a busy machine it ran far ahead of it. Since every
+    /// call answers within <see cref="Relay.RelayConstants.AnswerWithin"/> on this same clock, such a
+    /// resume answered <c>still_running</c>: three arms were red so in the first run of the two together.
+    /// </remarks>
+    /// <param name="clock">The session's clock.</param>
+    /// <param name="resumed">The resume.</param>
+    /// <param name="whatWentWrong">What it means when it never answers.</param>
+    /// <returns>A task that completes once the resume has answered.</returns>
+    private static Task AnsweredByTheClockAsync(ManualClock clock, Task resumed, string whatWentWrong)
+    {
+        var begun = -1;
+
+        return WaitUntilAsync(
+            () =>
+            {
+                var now = clock.TimersCreated;
+
+                if (now != begun)
+                {
+                    begun = now;
+                    clock.Advance(SessionTimes.FirefoxRestorePoll);
+                }
+
+                return resumed.IsCompleted;
+            },
+            whatWentWrong);
     }
 
     /// <summary>Waits for an event, bounded by the suite's hang detector and by no number written here.</summary>

@@ -24,7 +24,9 @@ internal sealed record HostRegion(string Locale, string? TimeZone)
     /// <b>.NET keeps a copy of each until it is told to drop it</b>:
     /// <c>CultureInfo.ClearCachedData</c> for the locale and the region,
     /// <c>TimeZoneInfo.ClearCachedData</c> for the zone. The properties read below, and every
-    /// local time this process writes afterwards, follow from the same two calls.
+    /// local time this process writes afterwards, follow from the same two calls. The first drops
+    /// the zone as well, seen 2026-12-28 with the second taken out, and Microsoft's reference says
+    /// that of the second alone.
     /// </remarks>
     /// <returns>The machine's locale and zone.</returns>
     public static HostRegion Read()

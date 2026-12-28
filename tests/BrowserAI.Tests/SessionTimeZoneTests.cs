@@ -179,7 +179,9 @@ internal sealed class SessionTimeZoneTests
     /// <b>The copy is seen being renewed, because this machine's zone cannot be changed by a
     /// run</b>: .NET hands out the same <see cref="TimeZoneInfo"/> until its copy is dropped, and
     /// a new one after that. Nothing here says what a running process is told when Windows' zone
-    /// really changes.
+    /// really changes. Seen red on 2026-12-28 with both lines of <see cref="HostRegion.Read"/>
+    /// that drop a copy taken out, and green with <c>TimeZoneInfo.ClearCachedData</c> alone taken
+    /// out, because <c>CultureInfo.ClearCachedData</c> drops the zone as well.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]

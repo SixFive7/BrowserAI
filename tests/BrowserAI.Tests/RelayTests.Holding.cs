@@ -618,7 +618,8 @@ internal sealed partial class RelayTests
         await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(held);
+        // One look, and not the hour the clock went back.
+        await PassedOnAfterWaitingAsync(background, held, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>
