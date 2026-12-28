@@ -6,7 +6,9 @@
 Establishes
 [What a server and a page can tell between BrowserAI's browser and the same browser started plainly](../../../kb/chromium/fingerprinting.md#what-a-server-and-a-page-can-tell-between-browserais-browser-and-the-same-browser-started-plainly----measured-2026-12-25),
 and takes [re-verification row 152](../../../kb/re-verification.md) again. Evidence:
-[`docs/evidence/2026-12-25-browser-parity/`](../../evidence/2026-12-25-browser-parity/README.md).
+[`docs/evidence/2026-12-25-browser-parity/`](../../evidence/2026-12-25-browser-parity/README.md), and, for
+`own.mjs` and `visible.py` on a person's screen,
+[`docs/evidence/2026-12-28-own-browsers/`](../../evidence/2026-12-28-own-browsers/README.md).
 
 **Why it exists.** The maintainer's requirement is *"I would like the web servers to not see the
 difference."*, and nobody had measured what the difference is. This rig measures it and changes

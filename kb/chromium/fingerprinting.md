@@ -343,7 +343,9 @@ entry changed.
 ⭐ **A server can tell a session from the plain browser on the first request, and what gives it
 away is language, time zone, the TLS hello and what the page is allowed, never the user agent or
 `navigator.webdriver` on Chromium.** What the rendering gives, canvas, WebGL and fonts, is the same
-on Chromium to the last reading.
+on Chromium to the last reading. *Added 2026-12-28 by addition:* two of the four are gone. The zone is the
+browser's own since 2026-12-26, and the TLS hello is that of a person's own Chrome, which is not what
+the plain Chromium sends ([below](#against-a-persons-own-firefox-and-chrome----measured-2026-12-28)).
 
 ### Chromium
 
@@ -384,6 +386,8 @@ session's config, all of it reads as it does through BrowserAI. ✅ *Measured:*
   `globalPrivacyControl`.** A plain start with only that switch sends the session's JA4 and lacks the
   property. Chrome for Testing otherwise applies the field trials Chromium tests with, so the plain
   browser is the unusual one here, and which of the two a person's Chrome resembles is not measured.
+  ✅ *Measured 2026-12-28*, one reading: the TLS hello of an installed Chrome 159.0.8154.113 is the
+  session's in 21 of 21 readings, and its `globalPrivacyControl` is the plain browser's.
 - **`--enable-automation` makes none of it**: without it nothing in the table moved
   ([row 152](../re-verification.md)).
 
@@ -425,6 +429,109 @@ not in front `hidden`; the person's colour scheme; no Web Serial. **Against a se
 one differs in these and in all that the table above holds, and in nothing else but the sizes of a
 window, its focus and the length of its history: 22 of its 32 readings of who it is are a session's, 7 of 11 behaviours, 22 of 22 permissions
 and 4 of 4 of the fonts.
+
+### Against a person's own Firefox and Chrome -- measured 2026-12-28
+
+**The installed Firefox 162.0.2 and Chrome 159.0.8154.113, on the profiles a person uses every day,
+read the rig's page once each**, and right after it, on the same screen, a plain Chromium
+160.0.8195.19, a plain `firefox-1588`, and a session of each with a window, through a BrowserAI
+published from `143861bf`. ⚠️ **One reading of each, and of the person's browsers only *the same* or
+*different* is written down**, never a value. The HTTP/2 opening, a tab that is not in front, a second
+start and the 400 address changes were not read of them.
+[Evidence](../../docs/evidence/2026-12-28-own-browsers/README.md).
+
+| | Chrome | Firefox |
+|---|---|---|
+| Readings compared | 275 | 262 |
+| The same as the session's | 200 | 207 |
+| The same as the plain start's | 239 | 219 |
+| **The person's is the plain start's and the session's is not: what BrowserAI causes** | **45** | **14** |
+| Only the person's differs: their settings, their profile or another build | 17 | 33 |
+| All three differ | 13 | 8 |
+| The person's is the session's and the plain start's is not | 6 | 2 |
+
+⭐ **What BrowserAI causes, all of it.** On Chromium, 45 readings in seven groups:
+
+- **what a page is allowed**: 20 of the 22 answers of `permissions.query`. Seven of them,
+  `clipboard-write`, `screen-wake-lock`, `accelerometer`, `gyroscope`, `magnetometer`,
+  `background-sync` and `payment-handler`, were read before the change of that same day that grants
+  them to a session's pages; since then a session answers those as a plain start does. Thirteen are left;
+- **the screen**: its size and the free part of it, the colour depth twice, P3, HDR, and that the
+  page is as large as the screen and the window larger than it, 8 readings;
+- **the colour scheme**, two readings and the request header that carries it;
+- **the formats**: the locale, twice, with a date and a number written in it;
+- **the place of `accept-language`** among the headers, in 2 of 3 requests. In the third the order
+  differed between all three browsers;
+- **names a page finds**: those of WebMCP, and `navigator.globalPrivacyControl` missing, 5 readings;
+- **three behaviours**: a pop-up opens without a click, a third-party frame gets the top site's
+  storage, and `history.length`.
+
+On Firefox, 14: the language and its formats with the `accept-language` header, 11 readings; an
+audio context that starts without a click, 2; and WebMCP, 1.
+
+**Beside these the sizes of the window differ in both families, and on Chromium the languages.** All
+three browsers had their own, so the comparison cannot lay them to one. What a session sets there, a
+page of 1920x1080 and the locale of the region alone, stands in the tables [above](#chromium).
+
+⚠️ **For Firefox, eleven of the 41 others are Playwright's build and no setting of a person.**
+`webdriver`, `mimeTypes`, `plugins`, `pdfViewerEnabled`, a pop-up without a click, a third-party
+frame's cookie and its storage, two readings of the colour scheme, and the lists of names on
+`window` and `navigator` are what differed on 2026-12-25 between that build and a copy of the installed
+Firefox with a new profile, which has nobody's settings. Every Firefox session is that build, so a
+site can tell it from an installed one by these. Whether the person's Firefox answers as that copy did
+was not compared. Of the other thirty, six are the digest of the PNG, which is new every time, and the
+window's sizes, place and frame count; in the remaining 24 the session answered as the plain start
+did, so they say nothing of BrowserAI.
+
+**What this adds to 2026-12-25 and 26.** Everything BrowserAI causes here was found then against the
+plain start, and nothing new was. Four things are answered:
+
+- ✅ **The TLS hello does not give a session away against this Chrome**: 21 of 21 readings are the
+  same, JA4 among them, and the plain Chromium's hello is the one that differs, in 3. The Chrome is
+  one major version older than the session's browser, and one of the same version was not measured.
+- ✅ **The zone is the person's in both families**, which was the repair of 2026-12-26.
+- ✅ **Canvas, WebGL and fonts are the same as in the person's Chrome**, 25 of 25 readings; before,
+  that was known against the plain Chromium only.
+- ✅ **A Firefox with a window on a real screen has WebGL**, and the 15 readings of it are the same
+  in the plain start, the session and the person's own.
+
+An audio context without a click is no sign in Chromium against this Chrome: it answered as the
+session does and not as the plain start. Why was not looked at. On the screen both browsers, plain
+and in a session, read as visible and in focus and drew frames at the same pace, 2 apart in a second;
+and a Chromium tab that is not in front was `hidden` in the plain start and `visible` in the
+session, as on the desktop nobody sees.
+
+#### What could still be done about it: candidates, read and not tried
+
+*Written 2026-12-28 from `playwright-core` 1.67.0-alpha-2026-12-17 and `firefox-1588`. None of it is
+decided, and none was tried.*
+
+- **The colour scheme.** Playwright emulates `light` where `contextOptions` names none
+  (`coreBundle.js`), and its documentation says `colorScheme: null` gives the system's. In
+  Playwright's Firefox a preference of the build says light too (`ui.systemUsesDarkTheme`), so there
+  BrowserAI would have to read Windows' own choice and name it. **The price**: an agent's screenshots
+  follow the person's theme.
+- **The screen.** `contextOptions.screen` sets what a page reads as the screen and leaves the
+  viewport alone, so naming the monitor's size would mend the size and the page that fills it. The
+  free part of the screen was not looked at. Colour depth, P3 and HDR are laid to
+  `--force-color-profile=srgb`, which `ignoreDefaultArgs` could leave out; a screenshot's colours would
+  then depend on the monitor.
+- **The pop-up.** `--disable-popup-blocking` could be left out the same way. A page that opens a window
+  without a click would then be stopped in a session too.
+- **Language and formats.** Without `contextOptions` Chromium has its own list, header place and formats
+  back, measured on 2026-12-25, so leaving out `locale` alone should do it. A site would then follow
+  the language of Windows and not the region, and Playwright's Firefox would answer `en-US` on every
+  machine.
+- **Third-party storage.** Its switch is one name in a single long `--disable-features` of
+  Playwright's, so BrowserAI would have to carry a copy of that list and follow it at every bump.
+- **`globalPrivacyControl`** is missing because of `--disable-field-trial-config`. Leaving that out would
+  bring the property back and trade it for the TLS hello, which is a person's Chrome's now.
+- **Firefox's PDF viewer** is off by a preference of Playwright's build, `pdfjs.disabled`, which
+  `firefoxUserPrefs` could turn back on, and with it presumably the plugins and formats a page reads. A PDF
+  would then open in a tab where it is downloaded now.
+- **Out of reach**: Firefox's `navigator.webdriver`, which that build sets however it is started; and
+  WebMCP's names, which a page's own tools need. The permissions a plain Chromium would ask a person
+  for stay refused by decision.
 
 ### The time zone, and why it can differ
 
@@ -538,8 +645,9 @@ and `PST8PDT` among them, and no `Area/City` one.
 ### What this could not show
 
 - **WebGL in a Firefox with a window**: on a desktop that is never on a screen it has none, in all
-  three ways of starting it.
-- **Focus and frames on a real monitor**, for either browser with a window.
+  three ways of starting it. ✅ *Read 2026-12-28 on a real screen*: it has one, the same in a session.
+- **Focus and frames on a real monitor**, for either browser with a window. ✅ *Read 2026-12-28*, one
+  reading of each ([above](#against-a-persons-own-firefox-and-chrome----measured-2026-12-28)).
 - **Visited links and autofill.** The page reads neither: a browser answers a page the same for a
   visited link as for any other, and offers autofill to a person at a form and not to a script. That
   is why there is nothing here to compare, and it was not tested.
@@ -547,7 +655,10 @@ and `PST8PDT` among them, and no `Area/City` one.
   was not started because a Chrome started from anywhere writes to the registry key the person's own
   keeps its preference checksums in, and anything their Chrome adds to Chrome for Testing. The rig's
   `own.mjs` reads the same channels from a browser the person opens, and until that has been done the
-  item stays open in [`../../TODO.md`](../../TODO.md).
+  item stays open in [`../../TODO.md`](../../TODO.md). ✅ *Done 2026-12-28*
+  ([above](#against-a-persons-own-firefox-and-chrome----measured-2026-12-28)). What a page can see of a
+  person's extensions is still not looked at by name: the page asks for two addresses inside
+  Chromium's own.
 - **HTTP/3, a resumed TLS session, the TCP level, and WebRTC through an outside server**: nothing of
   the rig speaks them.
 

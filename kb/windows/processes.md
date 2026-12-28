@@ -277,6 +277,17 @@ measurement above. With the flag set, on the ordinary
 desktop, three rounds of three gave no new visible window of any class.
 [Evidence](../../docs/evidence/2026-12-25-reverify/README.md), `row-114/`.
 
+✅ *Verified 2026-12-28 @ Windows 10.0.26300.10253, on the ordinary desktop, two rounds of each, every
+class recorded and every owner read.* Without the flag, new visible windows came up 4 and 3 at a
+time: the `CASCADIA_HOSTING_WINDOW_CLASS` after 422 and 609 ms, which belongs to
+`WindowsTerminal.exe`, the `PseudoConsoleWindow` after 672 and 797 ms, which belongs to the `cmd.exe`
+that was started, and a `Static` of the terminal's after 735 and 859 ms; the fourth of the first
+round was a `Static` of the rig's own PowerShell, after 63 ms. With the flag none came, of any
+class, in both rounds. Every terminal window was gone within three seconds of the child's end. Which process owns the
+first window, open since 2026-12-26, is answered with it.
+[Evidence](../../docs/evidence/2026-12-28-desktop-rows/README.md), `row-114/`;
+[rig](../../docs/probes/2026-12-28-desktop-rows/README.md).
+
 - **The published source did not predict it.** `_shouldAttemptHandoff` in microsoft/terminal's
   `src/server/IoDispatchers.cpp`, read 2026-12-26 on `main`, hands nothing over when the
   console host's own window station is not visible, and it looks at no desktop. Which station
@@ -494,6 +505,24 @@ waits on its stdin, because a synchronous read is parked there for the relay's w
 > not established. Each arm put a headed browser on the maintainer's screen for
 > about five seconds, with his approval for this measurement, and the logs say
 > what appeared and when: [the batch](../../docs/evidence/2026-10-03-reverify-0.0.83/README.md).
+
+> ✅ *Verified 2026-12-28 @ Chrome for Testing 160.0.8195.19 (`chromium-1259`) and Firefox 162.0
+> (`firefox-1588`), Windows 10.0.26300.10253, by addition.* **Both hold: Chromium takes the
+> foreground without the flag only, and Firefox takes it with the flag and without.** The foreground
+> lock read 2,147,483,647 ms, and the window in front at each start was one of the rig's own, whose
+> process is an ancestor of the one that started the browser. Read every 300 ms or so for five
+> seconds:
+>
+> | Browser | With `STARTF_USESHOWWINDOW` + `SW_SHOWNOACTIVATE` | Without it |
+> |---|---|---|
+> | **Chromium** -- `chromium-1259` | in front in **0 of 16** readings, with a visible window of its own in 14 | in front in **14 of 16**, from 1.0 s |
+> | **Firefox** -- `firefox-1588` | in front in **10 of 16**, from 2.2 s | in front in **11 of 16**, from 1.3 s |
+>
+> Firefox came up twice as before, first an untitled `MozillaDialogClass` and then the *Nightly*
+> window. In the arm without the flag the rig's window was in front again for two readings between
+> the two, so a poll that stops at the first loss of the foreground reads the dialog and not the
+> browser. One run of each arm. [Evidence](../../docs/evidence/2026-12-28-desktop-rows/README.md),
+> `row-115/`; [rig](../../docs/probes/2026-12-28-desktop-rows/README.md).
 
 **`CREATE_NO_WINDOW` and the show-window flag answer two different questions, and
 this is the one about a GUI child.** The entry above is about a *console* child's

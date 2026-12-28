@@ -493,8 +493,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 - **T1, [fingerprint parity](#fingerprinting)**, and **T11,
   [bringing CI back](#continuous-integration)**, both kept on this list by the
-  maintainer on 2026-09-23.
-- **The [feature-catalogue candidates](#the-next-version)**, waiting on his pick.
+  maintainer on 2026-09-23. ✅ *Narrowed 2026-12-28 to T11:* parity is measured,
+  against his own browsers too, and its box is closed.
+- **The [feature-catalogue candidates](#the-next-version)**: picked and declined on 2026-12-28,
+  `--device` still to be built.
 - **No 1.1.1 was cut: 2.0.0 followed 1.1.0**, published 2026-10-13T05:37:44Z and named
   Latest by `gh release list` on 2026-12-25. Only the maintainer drives a release.
   *Corrected 2026-12-25 (previously "**Release 1.1.1 is not cut.** Only the maintainer
@@ -620,7 +622,11 @@ is named as candidates and says so.
         with it, because they said what a close would end; asked again on
         2026-12-25 and answered the same way.
 
-- [ ] **Candidates from the feature catalogue, and none of them is a commitment.**
+- [ ] **Candidates from the feature catalogue, and none of them is a commitment.** *Answered
+      2026-12-28, 241: `--device` is to be built and the others are declined
+      ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). **Done when**
+      a session can be started as a phone or a tablet; `attach`, one of the 102 commands, is a
+      question of its own.*
       The catalogue is [kb](kb/playwright/tools-and-artifacts.md#the-surface-browserai-does-not-use----read-2026-09-24)
       and the dumps are
       [here](docs/evidence/2026-09-24-playwright-surface/README.md). These five are
@@ -716,7 +722,7 @@ is named as candidates and says so.
 
 ## Fingerprinting
 
-- [ ] **Measure fingerprint parity against a normal user browser.** The
+- [x] **Measure fingerprint parity against a normal user browser.** The
       maintainer's requirement, verbatim: *"I would like the web servers to not
       see the difference."* Nobody has established what the difference currently
       is, so there is nothing yet to decide about -- this item is the measurement,
@@ -783,6 +789,22 @@ is named as candidates and says so.
       [the rig](docs/probes/2026-12-25-browser-parity/README.md), opened once by the maintainer in
       their own Firefox and Chrome, because the installed Chrome is not started by anything here;
       and WebGL in a Firefox with a window, which needs a real screen.
+
+      ✅ **Done 2026-12-28.** Both were read on that day, the maintainer's own Firefox 162.0.2 and
+      Chrome 159.0.8154.113 with his go, and of them only which readings were the same and which were
+      not is written down
+      ([kb](kb/chromium/fingerprinting.md#against-a-persons-own-firefox-and-chrome----measured-2026-12-28),
+      [evidence](docs/evidence/2026-12-28-own-browsers/README.md)). What BrowserAI causes is 45 of 275
+      readings against his Chrome and 14 of 262 against his Firefox, and each was known from
+      2026-12-25; eleven more against his Firefox are Playwright's build. The TLS hello is his
+      Chrome's, canvas, WebGL and fonts too, and a Firefox with a window has WebGL. ⚠️ **One reading of
+      each browser**, and four things were not read of his own: the HTTP/2 opening, a tab that is not
+      in front, a second start, and the address changes, which would stay in his history.
+
+      **The box was the measurement and not the fix, so it is closed.** The servers still see a
+      difference. What could be done about each part of it stands beside the measurement
+      [as candidates](kb/chromium/fingerprinting.md#what-could-still-be-done-about-it-candidates-read-and-not-tried),
+      none of them decided; which of them gets a box here is his choice.
 
 ## Adversarial review, 2026-08-18 -- what is left of it
 
@@ -1041,6 +1063,10 @@ directions cost was needed. [Hazard row](HAZARDS.md#hazard-index), closed;
       holds them, [the procedure](UPSTREAM-REVIEW.md#the-manual-re-verification-rows)
       says how the next bump answers them, and
       [the evidence](docs/evidence/2026-12-25-reverify/README.md) is kept.
+      ✅ *Added 2026-12-28 by addition:* 115 and 218 were run that day on the maintainer's desktop with
+      his go, and 114 again with them; all three held
+      ([evidence](docs/evidence/2026-12-28-desktop-rows/README.md)). No row is left that was not
+      reached.
 
 ## Residue outside the app root
 

@@ -368,6 +368,20 @@ report the rig's `stop.ps1` wrote. **Re-establish** with
 [the rig](../../docs/probes/2026-10-11-link-start/README.md), in a scratch Firefox
 profile; a new Firefox or Windows build is a new measurement.
 
+✅ *Verified 2026-12-28 @ Firefox 162.0.2 and Windows 10.0.26300.10253*, with a copy of the installed
+Firefox in a new profile and each link clicked once. **All five came out as on 2026-10-11.** Every
+started process was a child of `explorer.exe`, 5 of 5, and began 75 to 94 ms after its click, 322 ms
+for the first. Its window was in front, counted from the start of that process, after 242 ms for A,
+334 ms for C, 167 ms for E and 103 ms for B; **D's picker stayed behind** and Firefox kept the
+foreground until it was cancelled, although the stand-in had been handed the right and answered that it
+might come forward. ⚠️ **E was no control this time either, for another reason**: the stand-in, handed
+nothing, already might come forward, where on 2026-10-11 it was refused with error 5; for B and D,
+seconds later in the same run, it was refused until the right was handed over. Why was not looked at.
+[Evidence](../../docs/evidence/2026-12-28-desktop-rows/README.md), `row-218/`. The run brought Firefox
+to the front before every click, 5 of 5, which `focus.ps1` could not:
+[the rig that did it](../../docs/probes/2026-12-28-desktop-rows/README.md) runs this row with rows 114
+and 115.
+
 ## The conversations page's map at forty, a hundred and two hundred rows -- measured 2026-10-13
 
 `[MACHINE]` The page as the maintainer's request of 2026-10-13 left it, which draws its map at

@@ -1,0 +1,19 @@
+t=0 launched pid=88256 flag=True
+t=381 tree=3 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=0
+t=696 tree=6 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=0
+t=997 tree=9 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=2 first=[hwnd=0xF0F4C pid=88256 class=Static title=]
+t=1299 tree=9 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=2 first=[hwnd=0xF0F4C pid=88256 class=Static title=]
+t=1605 tree=9 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=1980 tree=11 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=2304 tree=12 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=2656 tree=12 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=2980 tree=13 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=3364 tree=14 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=3687 tree=14 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=4004 tree=15 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=4371 tree=15 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=4685 tree=15 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=4999 tree=15 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+t=5332 tree=15 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=1 first=[hwnd=0x2A0EF8 pid=88256 class=Chrome_WidgetWin_1 title=about:blank – Google Chrome for Testing]
+TREE 88256,98460,101920,98828,54388,37988,67612,58228,692,22820,39424,70212,101948,12868,15220
+SUMMARY polls=16 polls with the browser in front=0 polls with a visible window of the browser=14

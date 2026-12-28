@@ -1,0 +1,19 @@
+t=0 launched pid=63140 flag=False
+t=329 tree=2 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=0
+t=666 tree=3 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=0
+t=997 tree=3 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=0
+t=1342 tree=5 fgInTree=True fg=[hwnd=0x1A0E78 pid=61288 class=MozillaDialogClass title=] visible=1 first=[hwnd=0x1A0E78 pid=61288 class=MozillaDialogClass title=]
+t=1673 tree=5 fgInTree=True fg=[hwnd=0x1A0E78 pid=61288 class=MozillaDialogClass title=] visible=2 first=[hwnd=0x370FEA pid=61288 class=Static title=]
+t=1995 tree=6 fgInTree=True fg=[hwnd=0x1A0E78 pid=61288 class=MozillaDialogClass title=] visible=2 first=[hwnd=0x370FEA pid=61288 class=Static title=]
+t=2298 tree=6 fgInTree=True fg=[hwnd=0] visible=0
+t=2610 tree=6 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=0
+t=2914 tree=7 fgInTree=False fg=[hwnd=0xC328E8 pid=61504 class=WindowsForms10.Window.8.app.0.cfd5b0_r3_ad1] visible=0
+t=3255 tree=7 fgInTree=True fg=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly] visible=1 first=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly]
+t=3549 tree=7 fgInTree=True fg=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly] visible=1 first=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly]
+t=3877 tree=7 fgInTree=True fg=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly] visible=1 first=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly]
+t=4192 tree=7 fgInTree=True fg=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly] visible=2 first=[hwnd=0x2C1074 pid=61288 class=Static title=]
+t=4600 tree=7 fgInTree=True fg=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly] visible=1 first=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly]
+t=4924 tree=7 fgInTree=True fg=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly] visible=1 first=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly]
+t=5236 tree=7 fgInTree=True fg=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly] visible=1 first=[hwnd=0xB306FE pid=61288 class=MozillaWindowClass title=Nightly]
+TREE 63140,61288,73752,46412,82468,55784,73704
+SUMMARY polls=16 polls with the browser in front=11 polls with a visible window of the browser=10

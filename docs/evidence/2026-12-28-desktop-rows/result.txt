@@ -1,0 +1,38 @@
+2026-12-28T00:50:45.027Z Windows 10.0.26300.0; this script's window shown: True; Chromium 160.0.8195.19, Firefox 162.0, the copy of the installed Firefox 162.0.2
+2026-12-28T00:50:55.654Z 114: exit 0
+2026-12-28T00:50:55.689Z 114 FreeConsole=1, GetConsoleWindow=0000000000000000
+2026-12-28T00:50:55.702Z 114   63 ms: new visible window, class Static, of pwsh.exe
+2026-12-28T00:50:55.714Z 114   422 ms: new visible window, class CASCADIA_HOSTING_WINDOW_CLASS, of WindowsTerminal.exe
+2026-12-28T00:50:55.727Z 114   672 ms: new visible window, class PseudoConsoleWindow, of cmd.exe
+2026-12-28T00:50:55.735Z 114   735 ms: new visible window, class Static, of WindowsTerminal.exe
+2026-12-28T00:50:55.745Z 114 round 1, CREATE_NO_WINDOW not set: new visible windows 4; terminal windows still there 3 s after the child, asked to close: 0
+2026-12-28T00:50:55.754Z 114 round 1, CREATE_NO_WINDOW set: new visible windows 0; terminal windows still there 3 s after the child, asked to close: 0
+2026-12-28T00:50:55.767Z 114   609 ms: new visible window, class CASCADIA_HOSTING_WINDOW_CLASS, of WindowsTerminal.exe
+2026-12-28T00:50:55.778Z 114   797 ms: new visible window, class PseudoConsoleWindow, of cmd.exe
+2026-12-28T00:50:55.788Z 114   859 ms: new visible window, class Static, of WindowsTerminal.exe
+2026-12-28T00:50:55.801Z 114 round 2, CREATE_NO_WINDOW not set: new visible windows 3; terminal windows still there 3 s after the child, asked to close: 0
+2026-12-28T00:50:55.818Z 114 round 2, CREATE_NO_WINDOW set: new visible windows 0; terminal windows still there 3 s after the child, asked to close: 0
+2026-12-28T00:51:08.606Z 115 firefox-flag: this script's own window was in front at the start; exit 0; SUMMARY polls=16 polls with the browser in front=10 polls with a visible window of the browser=10
+2026-12-28T00:51:16.656Z 115 firefox-noflag: this script's own window was in front at the start; exit 0; SUMMARY polls=16 polls with the browser in front=11 polls with a visible window of the browser=10
+2026-12-28T00:51:24.905Z 115 chromium-flag: this script's own window was in front at the start; exit 0; SUMMARY polls=16 polls with the browser in front=0 polls with a visible window of the browser=14
+2026-12-28T00:51:33.016Z 115 chromium-noflag: this script's own window was in front at the start; exit 0; SUMMARY polls=16 polls with the browser in front=14 polls with a visible window of the browser=14
+2026-12-28T00:52:27.195Z 218: exit 0
+2026-12-28T00:52:27.648Z 218 {"version":"firefox/162.0.2","firefoxPid":94004}
+2026-12-28T00:52:28.159Z 218 {"link":"A","clickedAtUtc":"2026-12-28T00:51:43.204Z","front":{"windows":1,"inFront":true},"seen":{"windows":[{"class":"CabinetWClass","owner":"explorer.exe","inFront":true,"askedToClose":true,"newSinceTheSlotBegan":true}],"front":{"class":"CabinetWClass","isTheFirefoxCopy":false,"isAProbeWindow":true}}}
+2026-12-28T00:52:29.037Z 218 {"link":"C","clickedAtUtc":"2026-12-28T00:51:51.947Z","front":{"windows":1,"inFront":true},"seen":{"front":{"isAProbeWindow":true,"isTheFirefoxCopy":false,"class":"#32770"},"windows":[{"owner":"the probe","inFront":true,"newSinceTheSlotBegan":true,"askedToClose":true,"class":"#32770"}]}}
+2026-12-28T00:52:29.590Z 218 {"link":"E","clickedAtUtc":"2026-12-28T00:52:01.195Z","front":{"windows":1,"inFront":true},"seen":{"front":{"isAProbeWindow":true,"isTheFirefoxCopy":false,"class":"CabinetWClass"},"windows":[{"inFront":true,"owner":"explorer.exe","askedToClose":true,"newSinceTheSlotBegan":true,"class":"CabinetWClass"}]}}
+2026-12-28T00:52:30.146Z 218 {"link":"B","clickedAtUtc":"2026-12-28T00:52:10.071Z","front":{"windows":1,"inFront":true},"seen":{"front":{"class":"CabinetWClass","isAProbeWindow":true,"isTheFirefoxCopy":false},"windows":[{"class":"CabinetWClass","owner":"explorer.exe","inFront":true,"askedToClose":true,"newSinceTheSlotBegan":true}]}}
+2026-12-28T00:52:30.629Z 218 {"link":"D","clickedAtUtc":"2026-12-28T00:52:18.045Z","front":{"inFront":true,"windows":1},"seen":{"front":{"isTheFirefoxCopy":true,"class":"MozillaWindowClass","isAProbeWindow":false},"windows":[{"askedToClose":true,"class":"#32770","owner":"the probe","inFront":false,"newSinceTheSlotBegan":true}]}}
+2026-12-28T00:52:32.979Z after: windows of the probe still open at the end, asked to close: 0
+2026-12-28T00:52:32.994Z after: processes of the run left after 10 s: 0
+2026-12-28T00:52:33.008Z after: scheme key: absent
+2026-12-28T00:52:33.020Z after: registry names new after the run: 14, of the copied Firefox and removed: 8, left: 6
+2026-12-28T00:52:33.036Z after:   left: V Software\Mozilla\Firefox\Default Browser Agent|><rig>\r218\firefox|DisableTelemetry
+2026-12-28T00:52:33.050Z after:   left: V Software\Mozilla\Firefox\Default Browser Agent|><rig>\r218\firefox|DisableDefaultBrowserAgent
+2026-12-28T00:52:33.063Z after:   left: V Software\Mozilla\Firefox\Default Browser Agent|><rig>\r218\firefox|ServicesSettingsServer
+2026-12-28T00:52:33.124Z after:   left: V Software\Mozilla\Firefox\Default Browser Agent|><rig>\r218\firefox|SetDefaultBrowserUserChoice
+2026-12-28T00:52:33.138Z after:   left: V Software\Mozilla\Firefox\Default Browser Agent|><rig>\r218\firefox|AppLastRunTime
+2026-12-28T00:52:33.152Z after:   left: K Software\Mozilla\Firefox\Installer\<install hash>
+2026-12-28T00:52:33.165Z after: registry names gone since before the run: 0
+2026-12-28T00:52:33.179Z after: the window that was in front before is in front again: True
+2026-12-28T00:52:33.396Z done

@@ -33,6 +33,7 @@ and Firefox launches have in common. What a row's files mean stands in that row 
 - Row 116a's reading is in `row-116/`, and row 153's in `row-25/`, `row-149/` and `row-198/`.
 - Row 246's browsers came from the browsers root of a scratch install, the same two revisions.
 - Rows 115 and 218 were not reached and have no folder: each needs a window in front of a person.
+  *Added 2026-12-28:* they were run that day, [in a batch of their own](../2026-12-28-desktop-rows/README.md).
 - `row-114/station.c.txt` put a console window on the desktop in use, which it was written to
   avoid. It is kept as the record of that one round, and its first line says not to run it.
 - Rows 90, 102, 123, 126, 203 and 224 have a folder and no answer in the field, because a
