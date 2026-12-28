@@ -55,7 +55,7 @@ namespace BrowserAI.Updates;
 /// </para>
 /// <para>
 /// ⚠️ <b>A version that did not install is not installed unasked again until a wait has
-/// passed</b>, since 2026-12-28: an hour, and twice as long after every further try of that
+/// passed</b>, since 2026-12-28: ten minutes, and twice as long after every further try of that
 /// version, up to <see cref="UpdateBudgets.FailedUpdateLongestWait"/>. Every hand-over is
 /// recorded in the data root before it is made (<see cref="IUpdateTries"/>), because it ends
 /// this process, and the old version that Velopack starts after a failure asks for a new
@@ -66,6 +66,16 @@ namespace BrowserAI.Updates;
 /// stands, and the page and the toast count down to its end with every other deadline
 /// (<see cref="UpdateHoldSnapshot.NotBefore"/>). The person's <i>Install now</i> does not wait,
 /// and neither does another version.
+/// </para>
+/// <para>
+/// <b>And before anything is ended it looks whether another program has a file or a folder of
+/// the program folder open</b> (<see cref="IInstallFolderLook"/>), since 2026-12-28, his
+/// question 260: just before the relays are asked, or the install begins with none to ask, and
+/// again when the person chooses <i>Install now</i>. With a program in the way no relay is
+/// asked, no session closes, no try is counted and no toast is raised; the page names the
+/// program and what it has open, and the look is made again after
+/// <see cref="UpdateBudgets.InstallFolderLookAgain"/>. A look that fails or takes too long
+/// stops nothing.
 /// </para>
 /// <para>
 /// <b>The core runs on its own clock.</b> <see cref="Changed"/> and
@@ -84,6 +94,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     private readonly IUpdateTries _tries;
     private readonly IUpdateRelays _relays;
     private readonly IUpdateSessions _sessions;
+    private readonly IInstallFolderLook _folder;
     private readonly IUpdateToasts _toasts;
     private readonly IUpdateCheckStamp _stamp;
     private readonly Action<bool> _installing;
@@ -113,6 +124,16 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     private DateTimeOffset? _tickAt;
     private DateTimeOffset? _retryAt;
     private bool _silent;
+
+    /// <summary>Whether a look for a program in the way is under way that the next tick waits for.</summary>
+    private bool _looking;
+
+    /// <summary>Whether that look found nobody. Good for the one tick that follows it.</summary>
+    private bool _clear;
+
+    /// <summary>The program the last look found in the way, and when that was.</summary>
+    private (ProgramInTheWay By, DateTimeOffset At)? _inTheWay;
+
     private bool _passRunning;
     private bool _started;
     private bool _disposed;
@@ -127,6 +148,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <param name="tries">The record of the last try to install an update.</param>
     /// <param name="relays">The relays the background serves.</param>
     /// <param name="sessions">The background's sessions.</param>
+    /// <param name="folder">Looks whether another program would keep an update from installing.</param>
     /// <param name="toasts">The update toasts.</param>
     /// <param name="stamp">The record of the last check.</param>
     /// <param name="installing">
@@ -153,6 +175,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         IUpdateTries tries,
         IUpdateRelays relays,
         IUpdateSessions sessions,
+        IInstallFolderLook folder,
         IUpdateToasts toasts,
         IUpdateCheckStamp stamp,
         Action<bool> installing,
@@ -167,6 +190,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         ArgumentNullException.ThrowIfNull(tries);
         ArgumentNullException.ThrowIfNull(relays);
         ArgumentNullException.ThrowIfNull(sessions);
+        ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(toasts);
         ArgumentNullException.ThrowIfNull(stamp);
         ArgumentNullException.ThrowIfNull(installing);
@@ -180,6 +204,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         _tries = tries;
         _relays = relays;
         _sessions = sessions;
+        _folder = folder;
         _toasts = toasts;
         _stamp = stamp;
         _installing = installing;
@@ -435,20 +460,17 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         var now = _clock.GetUtcNow();
         Phase phase;
         string? version;
-        bool older;
         DateTimeOffset? notBefore;
+        UpdateObstacle? inTheWay;
         FailedUpdateTry? failed;
 
         lock (_gate)
         {
             phase = _phase;
             notBefore = phase is Phase.Installing ? null : WaitAfterTheLastTry(now);
+            inTheWay = phase is Phase.Installing ? null : ObstacleAt(now);
             failed = LastFailure(now);
             version = _held?.Version;
-
-            // Q308 a: a rollback the feed offers is said to be older, by the update page
-            // and the ready toast (built again 2026-10-10; Found logged it before).
-            older = _held?.IsDowngrade ?? false;
         }
 
         if (version is null || phase is Phase.Idle)
@@ -487,17 +509,22 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             version,
             hidden,
             visible,
-            relays,
-            older)
+            relays)
         {
             SessionsWithNoBrowser = withNoBrowser,
             NotBefore = notBefore,
+            InTheWay = inTheWay,
             LastFailure = failed,
         };
     }
 
     /// <inheritdoc />
     /// <remarks>
+    /// <para>
+    /// <b>With another program in the way nothing ends</b>, since 2026-12-28: the answer names
+    /// the program and what it has open, and the look is made again as it is for an update that
+    /// installs by itself.
+    /// </para>
     /// <para>
     /// <b>Every relay ends first, then every session closes cleanly</b>, each within
     /// <see cref="SessionTimes.BrowserCloseCap"/>; then the installing toast, the
@@ -523,6 +550,17 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         lock (_gate)
         {
             refusal = WhyNotNow(version);
+        }
+
+        if (refusal is null && await LookForAProgramInTheWayAsync(version).WaitAsync(cancellationToken).ConfigureAwait(false) is { } blocking)
+        {
+            refusal = $"{blocking.Program} has {blocking.Held} open, so BrowserAI {version} cannot be installed now. Nothing was closed. Close it there and install again, or leave it: BrowserAI looks again by itself after {UpdateBudgets.InstallFolderLookAgain.TotalMinutes:0} minutes, once nothing uses it.";
+        }
+
+        lock (_gate)
+        {
+            // Asked again, because anything may have changed while the look was made.
+            refusal ??= WhyNotNow(version);
 
             if (refusal is null)
             {
@@ -836,7 +874,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             return;
         }
 
-        BackgroundUpdateLog.Found(_logger, candidate.Version, candidate.PackId ?? "none", candidate.IsDowngrade, candidate.DeltaCount, candidate.FullPackageSize);
+        BackgroundUpdateLog.Found(_logger, candidate.Version, candidate.PackId ?? "none", candidate.DeltaCount, candidate.FullPackageSize);
 
         if (!Admit(candidate))
         {
@@ -1463,6 +1501,93 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         return holding.Any ? $"{holding.Summary} began to hold while the question was out" : null;
     }
 
+    /// <summary>The program in the way, while BrowserAI has not yet to look for it again. Under <see cref="_gate"/>.</summary>
+    /// <param name="now">The moment. One before the look is a clock that was set back, and keeps nothing waiting.</param>
+    /// <returns>The program and when BrowserAI looks again, or <see langword="null"/>.</returns>
+    private UpdateObstacle? ObstacleAt(DateTimeOffset now) =>
+        _inTheWay is { } found && found.At <= now && now - found.At < UpdateBudgets.InstallFolderLookAgain
+            ? new UpdateObstacle(found.By, found.At + UpdateBudgets.InstallFolderLookAgain)
+            : null;
+
+    /// <summary>Looks for a program in the way, for the tick that follows this look and nothing else.</summary>
+    /// <param name="version">The version held.</param>
+    /// <returns>The look; it never faults.</returns>
+    private async Task LookThenGoOnAsync(string version)
+    {
+        try
+        {
+            var found = await LookForAProgramInTheWayAsync(version).ConfigureAwait(false);
+
+            lock (_gate)
+            {
+                _clear = found is null;
+            }
+        }
+        catch (OperationCanceledException) when (_ending.IsCancellationRequested)
+        {
+            return;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _looking = false;
+            }
+        }
+
+        ScheduleTick();
+    }
+
+    /// <summary>
+    /// Asks once whether another program would keep the update from installing, and keeps the
+    /// answer for the page.
+    /// </summary>
+    /// <remarks>
+    /// <b>A look that fails, or that is not done within
+    /// <see cref="UpdateBudgets.InstallFolderLookBound"/>, is answered as nobody</b>: what it
+    /// did not see is met by the try, as everything was before it existed.
+    /// </remarks>
+    /// <param name="version">The version that would install, for the log.</param>
+    /// <returns>The program, or <see langword="null"/> when none was found.</returns>
+    private async Task<ProgramInTheWay?> LookForAProgramInTheWayAsync(string version)
+    {
+        ProgramInTheWay? found = null;
+
+        using (var abandoned = CancellationTokenSource.CreateLinkedTokenSource(_ending))
+        {
+            try
+            {
+                found = await _folder.LookAsync(abandoned.Token).WaitAsync(UpdateBudgets.InstallFolderLookBound, _clock, _ending).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                await abandoned.CancelAsync().ConfigureAwait(false);
+                BackgroundUpdateLog.InstallFolderLookTooLong(_logger, UpdateBudgets.InstallFolderLookBound.TotalSeconds);
+            }
+#pragma warning disable CA1031 // A look that fails saw nobody, and the update goes on as it did before there was one; it is a log line.
+            catch (Exception failure) when (failure is not OperationCanceledException || !_ending.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                BackgroundUpdateLog.SeamFailed(_logger, "Looking for a program that has a file of BrowserAI's open", failure);
+            }
+        }
+
+        var now = _clock.GetUtcNow();
+
+        lock (_gate)
+        {
+            _inTheWay = found is null ? null : (found, now);
+        }
+
+        if (found is not null)
+        {
+            BackgroundUpdateLog.ProgramInTheWay(_logger, version, found.Program, found.Held, now + UpdateBudgets.InstallFolderLookAgain);
+            ScheduleTick();
+        }
+
+        return found;
+    }
+
     /// <summary>Looks at what holds the update, and asks or installs when nothing does.</summary>
     /// <remarks>
     /// <b>A look that finds the update waiting raises the ready toast</b>, once per
@@ -1472,7 +1597,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// that finds the update waiting.
     /// <b>And neither does one that finds the wait after a failed try still running</b>
     /// (2026-12-28): the ready toast takes the failed one's place, and one failed try is one
-    /// message.
+    /// message. <b>Nor one that finds another program in the way</b>, since the same day: the
+    /// page says that, and it is looked at again.
     /// </remarks>
     private void Evaluate()
     {
@@ -1497,9 +1623,14 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         UpdateCandidate? unasked = null;
         IBackgroundUpdateClient? client = null;
         Attempt? asking = null;
+        string? toLookFor = null;
 
         lock (_gate)
         {
+            // The answer of a look is as old as the tick it asked for, and no older.
+            var clear = _clear;
+            _clear = false;
+
             if (_phase is Phase.Asking)
             {
                 calledOff = CallOffForNewcomers(holding, relays);
@@ -1515,6 +1646,10 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                     lookAgain = holding.Deadline is { } deadline ? deadline - now : CheckInterval;
                     waiting = _held.Version;
                 }
+                else if (ObstacleAt(now) is { } obstacle)
+                {
+                    lookAgain = obstacle.LooksAgainAt - now;
+                }
                 else if (_retryAt is { } retry && retry > now)
                 {
                     lookAgain = retry - now;
@@ -1526,6 +1661,12 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                     // or the next check, asks again. Asking again at once would keep
                     // every other relay holding its client's messages for nothing.
                     waiting = _held.Version;
+                }
+                else if (!clear)
+                {
+                    // One look at a time: the one under way brings the next tick itself.
+                    toLookFor = _looking ? null : _held.Version;
+                    _looking = true;
                 }
                 else if (relays.Count is 0)
                 {
@@ -1556,6 +1697,11 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         if (waiting is not null)
         {
             RaiseReadyOnce(waiting);
+        }
+
+        if (toLookFor is not null)
+        {
+            _ = LookThenGoOnAsync(toLookFor);
         }
 
         if (unasked is not null && client is not null)

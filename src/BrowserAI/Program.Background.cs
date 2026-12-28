@@ -379,6 +379,7 @@ internal static partial class Program
             UpdateTriesFile.In(paths.RootAppDir),
             roster,
             new BackgroundSessions(host),
+            new InstallFolderLook(installRoot, paths.RootAppDir),
             UpdateToasts.ForThisProcess(holds, paths, backgroundLogger),
             UpdateCheckStampFile.In(paths.RootAppDir),
             verbs.Installing,

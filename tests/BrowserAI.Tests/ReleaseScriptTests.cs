@@ -446,34 +446,40 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
-    /// A lower version is refused <b>unless it is stated</b> -- and this is the
-    /// half that must exist, or rollback is a client-side fiction.
+    /// A lower version is refused, always: over a published release and over a published
+    /// pre-release alike, and neither script has a switch that lets one through.
     /// </summary>
     /// <remarks>
-    /// <b>Both halves or neither works.</b> <c>AllowVersionDowngrade</c> on the
-    /// client makes an older version acceptable; a pipeline rule of *strictly
-    /// increasing* makes one impossible to publish. A shipping product examined
-    /// for this project has exactly that pair and therefore has no rollback at
-    /// all, in either direction -- which is why the refusal here names the switch
-    /// instead of being final.
+    /// <b>His question 265 of 2026-12-28, in his words verbatim: <i>"265*"</i></b>: BrowserAI
+    /// only goes forward, and a bad release is followed by a repaired one with a higher version.
+    /// <i>Corrected that day (previously <c>ALowerVersionIsRefusedWithoutRollbackRepublishAndAcceptedWithIt</c>,
+    /// which held that <c>-RollbackRepublish</c> let the same version through).</i>
     /// </remarks>
     [Test]
-    public async Task ALowerVersionIsRefusedWithoutRollbackRepublishAndAcceptedWithIt()
+    public async Task ALowerVersionIsAlwaysRefusedAndNoSwitchLetsItThrough()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("release-rollback");
+        using var scratch = await ScratchDirectory.CreateAsync("release-lower");
         var manifest = await WriteFeedAsync(scratch.Path, "0.9.0", "0.9.1");
 
-        var (refusedExit, _, refusedOutput) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.0");
+        foreach (var lower in (string[])["0.9.0", "0.8.0", "0.9.1-alpha.0.3"])
+        {
+            var (exit, verdict, output) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", lower);
 
-        await Assert.That(refusedExit).IsNotEqualTo(0);
-        await Assert.That(refusedOutput).Contains("ROLLBACK");
-        await Assert.That(refusedOutput).Contains("-RollbackRepublish");
-        await Assert.That(refusedOutput).Contains("AllowVersionDowngrade");
+            await Assert.That(exit).IsNotEqualTo(0).Because($"{lower} is older than 0.9.1");
+            await Assert.That(verdict.Trim()).IsEmpty();
+            await Assert.That(output).Contains("BrowserAI only goes forward");
+            await Assert.That(output).Contains("0.9.1");
+        }
 
-        var (statedExit, statedVerdict, _) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.0", "-RollbackRepublish");
+        // The switch that let one through until that day is gone: PowerShell refuses the name.
+        var (switchedExit, switchedVerdict, switchedOutput) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.0", "-RollbackRepublish");
 
-        await Assert.That(statedExit).IsEqualTo(0);
-        await Assert.That(statedVerdict.Trim()).IsEqualTo("rollback");
+        await Assert.That(switchedExit).IsNotEqualTo(0);
+        await Assert.That(switchedVerdict.Trim()).IsEmpty();
+        await Assert.That(switchedOutput).Contains("RollbackRepublish");
+
+        // And the script that cuts a release, which no arm runs, has no parameter for it either.
+        await Assert.That(await File.ReadAllTextAsync(ReleaseScript)).DoesNotContain("RollbackRepublish");
     }
 
     /// <summary>
@@ -482,23 +488,22 @@ internal sealed class ReleaseScriptTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// ⚠️ <b>This is the state the repository is actually in between releases,
-    /// and it used to read as a rollback.</b> Every gate that installs a real
+    /// ⚠️ <b>This is the state the repository is actually in between releases.</b>
+    /// Every gate that installs a real
     /// installer needs a pack, and a pack is made by running the release script
     /// on whatever MinVer derives from a commit past the tag -- so
     /// <c>Releases/</c> accumulates <c>1.0.1-alpha.0.19</c>,
     /// <c>1.0.1-alpha.0.2</c> and a stale feed manifest naming them. Cutting
     /// <c>1.0.0</c> against that is <i>lower than the published version</i>, and
-    /// the script said <b>ROLLBACK ... re-run with -RollbackRepublish</b> -- advice
-    /// that would have published a release into a feed whose manifest and
-    /// asset list name packages that were never released. <i>Added 2026-09-16.</i>
+    /// the refusal says which files to clear, and not that the version is too low.
+    /// <i>Added 2026-09-16.</i>
     /// </para>
     /// <para>
-    /// <b>It is narrower than the rollback rule on purpose.</b> It fires only
+    /// <b>It is narrower than the rule about a lower version on purpose.</b> It fires only
     /// when the CANDIDATE is a release and the thing above it is a
     /// PRE-RELEASE -- which cannot be a published state, because nothing
-    /// pre-release is ever uploaded. A genuine rollback over published releases
-    /// is untouched, and the arm below is the control that says so.
+    /// pre-release is ever uploaded. A lower version than a published release gets
+    /// that rule's own words, and the first control below says so.
     /// </para>
     /// </remarks>
     [Test]
@@ -524,19 +529,15 @@ internal sealed class ReleaseScriptTests
         await Assert.That(output).Contains("archive");
         await Assert.That(output).Contains("test-pack");
 
-        // Never the rollback ADVICE, which is the wrong door and would publish a
-        // release into a feed naming packages nobody released -- and the switch
-        // is named anyway, to say so.
-        await Assert.That(output.Contains("Re-run with -RollbackRepublish", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(output).Contains("Do NOT pass -RollbackRepublish");
+        await Assert.That(output).DoesNotContain("BrowserAI only goes forward");
 
         // ---- The controls, in three directions -------------------------------
-        // (1) A genuine rollback over published RELEASES still reads as one.
+        // (1) A lower version than a published RELEASE is refused in that rule's own words.
         var released = await WriteFeedAsync(Path.Combine(scratch.Path, "b"), "1.0.0", "1.0.1");
-        var (rollbackExit, _, rollbackOutput) = await RunAsync(ValidationScript, "-Manifest", released, "-Version", "1.0.0");
+        var (lowerExit, _, lowerOutput) = await RunAsync(ValidationScript, "-Manifest", released, "-Version", "1.0.0");
 
-        await Assert.That(rollbackExit).IsNotEqualTo(0);
-        await Assert.That(rollbackOutput).Contains("ROLLBACK");
+        await Assert.That(lowerExit).IsNotEqualTo(0);
+        await Assert.That(lowerOutput).Contains("BrowserAI only goes forward");
 
         // (2) A PRE-RELEASE candidate over the same stale feed is the ordinary
         // gate pack and is unaffected: it is newer, so it is monotonic.
@@ -554,14 +555,14 @@ internal sealed class ReleaseScriptTests
         await Assert.That(cutVerdict.Trim()).IsEqualTo("monotonic");
     }
 
-    /// <summary>Publishing a version over itself is refused in both directions.</summary>
+    /// <summary>Publishing a version over itself is refused.</summary>
     [Test]
     public async Task RepublishingTheNewestVersionOverItselfIsRefused()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-same");
         var manifest = await WriteFeedAsync(scratch.Path, "0.9.1");
 
-        var (exit, _, output) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.1", "-RollbackRepublish");
+        var (exit, _, output) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.1");
 
         await Assert.That(exit).IsNotEqualTo(0);
         await Assert.That(output).Contains("already the newest release");
@@ -1339,7 +1340,7 @@ internal sealed class ReleaseScriptTests
     /// ⚠️ <b>The control runs in the other direction and is half the point.</b>
     /// A step that cleared the shipping feed would turn a release into a feed
     /// with no history, and one that cleared <c>archive/</c> would delete the
-    /// only rollback target this project keeps. So the layout planted here holds
+    /// only copy of an older release this project keeps. So the layout planted here holds
     /// all three - the shipping feed, <c>archive/</c>, and the test feed - and
     /// every file in the first two is asserted <b>present and byte-identical</b>
     /// afterwards. A third direction is planted too: a file under
@@ -1395,7 +1396,7 @@ internal sealed class ReleaseScriptTests
             Path.Combine(shipping, $"assets.{ReleaseLayout.Channel}.json"),
             Path.Combine(shipping, $"{ReleaseLayout.DownloadId}.exe"),
 
-            // (2) archive/, which is the only rollback target this project keeps.
+            // (2) archive/, which is the only copy of an older release this project keeps.
             Path.Combine(archive, $"{ReleaseLayout.PackId}-1.0.0-full.nupkg"),
 
             // (3) Something under test-pack/ that no pack regenerates. This step
@@ -2397,7 +2398,7 @@ internal sealed class ReleaseScriptTests
     /// </para>
     /// <para>
     /// <b>Three names, each here for its own reason</b>: the installer is what a
-    /// person runs, the full package is what every update and every rollback
+    /// person runs, the full package is what every update
     /// fetches, and <c>releases.&lt;channel&gt;.json</c> is the feed -- the one file
     /// a Velopack client reads
     /// ([measured 2026-09-23](../../kb/packaging/velopack.md#nothing-anywhere-reads-releases-or-assetschanneljson-from-a-release----measured-2026-09-23)).

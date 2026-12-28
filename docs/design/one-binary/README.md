@@ -1003,7 +1003,7 @@ D9, S and the step-0 research**, kept here:
 **The test pack's downgrade** (risk 6 of the one-binary measurement) is closed by one
 comparison: the update client applies no package whose pack id is not the installed
 one. Velopack 1.2.161 picks the newest full package in the feed without looking at
-its pack id, and BrowserAI allows downgrades, so a test pack on a release version
+its pack id, and BrowserAI allowed downgrades until 2026-12-28, so a test pack on a release version
 would be offered the production 1.1.0 (read in code and in the feed, not run). It
 matters more under H2, because his local folder holds dev packs.
 

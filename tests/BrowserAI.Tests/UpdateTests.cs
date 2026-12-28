@@ -8,6 +8,7 @@ using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging.Abstractions;
+using Velopack.Locators;
 using Velopack.Logging;
 
 namespace BrowserAI.Tests;
@@ -23,8 +24,8 @@ namespace BrowserAI.Tests;
 /// <c>VelopackLocator.Current</c> has never been set, so <c>UpdateService</c> is
 /// driven through <see cref="IUpdateClient"/> and the install-shaped facts are
 /// asserted on the source instead. What the seams cannot cover -- that a real
-/// package applies, that a rollback applies, and that the browsers beside
-/// <c>current\</c> survive both -- was run by hand against a real install and is
+/// package applies, and that the browsers beside
+/// <c>current\</c> survive it -- was run by hand against a real install and is
 /// recorded in
 /// [kb](../../kb/packaging/velopack.md#the-update-lane-end-to-end-against-a-real-feed),
 /// because it needs an installer this suite must never run.
@@ -903,34 +904,47 @@ internal sealed class UpdateTests
     }
 
     /// <summary>
-    /// Both halves of the rollback mechanism, asserted together because §G's
-    /// requirement is that they agree.
+    /// The product's own client is offered nothing by a source whose newest version is older
+    /// than the installed one, nor by one that has the installed version, and is offered a newer
+    /// one; and an older package on disk is not one that waits.
     /// </summary>
     /// <remarks>
-    /// <b>Either half alone is a defect, and the one-sided version is a shipping
-    /// product.</b> <c>AllowVersionDowngrade</c> defaults to
-    /// <see langword="false"/>, which reports an available rollback as *"no
-    /// updates"* -- silently. The pipeline half is the release-validation rule
-    /// reading *monotonic <b>or</b> an explicit rollback republish*; with the
-    /// client half on and the pipeline half missing, the runtime accepts a
-    /// rollback the build refuses to emit, which is the state a shipping
-    /// product examined for this project is in. Only the pipeline half was
-    /// driven before 2026-08-17.
+    /// <b>His question 265 of 2026-12-28, in his words verbatim: <i>"265*"</i></b>: BrowserAI
+    /// only goes forward. The real <see cref="VelopackUpdateClient"/>, over folders this arm
+    /// writes, with the locator Velopack has for tests, so nothing is installed.
+    /// <i>Corrected that day (previously <c>BothHalvesOfTheRollbackMechanismAreThereAndTheyAgree</c>,
+    /// which held that the client accepted an older version and the release script could emit
+    /// one).</i> The script's half is <c>ReleaseScriptTests.ALowerVersionIsAlwaysRefusedAndNoSwitchLetsItThrough</c>.
     /// </remarks>
     [Test]
-    public async Task BothHalvesOfTheRollbackMechanismAreThereAndTheyAgree()
+    public async Task AnOlderVersionInTheSourceIsNotOfferedAndANewerOneIs()
     {
-        var client = await RepositoryLayout.ReadCodeAsync(ProductFile("Updates", "VelopackUpdateClient.cs"));
+        using var scratch = await ScratchDirectory.CreateAsync("update-only-forward");
+        var packages = Path.Combine(scratch.Path, "packages");
 
-        await Assert.That(client).Contains("AllowVersionDowngrade = true");
+        _ = Directory.CreateDirectory(packages);
 
-        var validation = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Test-ReleaseVersion.ps1"));
+        await Assert.That(await offeredAsync("older", "1.1.0")).IsNull();
+        await Assert.That(await offeredAsync("two-older", "1.0.0", "1.1.0")).IsNull();
+        await Assert.That(await offeredAsync("installed", "2.0.0")).IsNull();
 
-        // The pipeline half, in the two shapes it has to have: a rollback is
-        // refused by default and permitted as a stated intent.
-        await Assert.That(validation).Contains("RollbackRepublish");
-        await Assert.That(validation).Contains("'rollback'");
-        await Assert.That(validation).Contains("'monotonic'");
+        // The control in the other direction: the same client, the same shape of source.
+        await Assert.That(await offeredAsync("newer", "2.0.1")).IsEqualTo("2.0.1");
+        await Assert.That(await offeredAsync("older-and-newer", "1.1.0", "2.0.1")).IsEqualTo("2.0.1");
+
+        async Task<string?> offeredAsync(string name, params string[] versions)
+        {
+            var feed = Path.Combine(scratch.Path, name);
+            var assets = versions.Select(static version =>
+                $$"""{"PackageId":"BrowserAI.app.scratch","Version":"{{version}}","Type":"Full","FileName":"BrowserAI.app.scratch-{{version}}-full.nupkg","SHA1":"{{new string('0', 40)}}","SHA256":"{{new string('0', 64)}}","Size":1}""");
+
+            _ = Directory.CreateDirectory(feed);
+            await File.WriteAllTextAsync(Path.Combine(feed, "releases.win.json"), "{\"Assets\":[" + string.Join(',', assets) + "]}");
+
+            var client = new VelopackUpdateClient(UpdateFeed.Create(feed), new TestVelopackLocator("BrowserAI.app.scratch", "2.0.0", packages));
+
+            return (await client.CheckAsync(CancellationToken.None))?.Version;
+        }
     }
 
     /// <summary>
@@ -939,8 +953,8 @@ internal sealed class UpdateTests
     /// </summary>
     /// <remarks>
     /// <b>§G calls this its worst hazard because it is unrecoverable in the
-    /// field</b> -- a client that cannot reach the feed cannot be told to roll
-    /// back either, and the only fix is a manual reinstall of every machine. The
+    /// field</b> -- a client that cannot reach the feed cannot be sent a repaired
+    /// version either, and the only fix is a manual reinstall of every machine. The
     /// three feed-URL shapes are asserted above; <b>the assignment that consumes
     /// them was asserted by nothing</b>, so a deletion would leave every URL
     /// test green while Velopack composed the default channel's manifest name.
@@ -1150,11 +1164,10 @@ internal sealed class UpdateTests
     /// there is none to archive.
     /// </summary>
     /// <remarks>
-    /// <b>Velopack prunes <c>packages\</c> to the current full package and deltas
-    /// are forward-only</b> -- watched happening at step 19: after 0.9.0 → 0.9.1,
-    /// the 0.9.0 package it had been reconstructed from was gone. So an
-    /// unarchived release has no rollback target at all, and the symptom arrives
-    /// only when somebody needs to roll back. The refusal is asserted with the
+    /// <b>Velopack prunes <c>packages\</c> to the current full package</b> -- watched
+    /// happening at step 19: after 0.9.0 → 0.9.1, the 0.9.0 package was gone. So the
+    /// archive holds the only copy of what a release was, once a later one has replaced
+    /// it. The refusal is asserted with the
     /// copy, because an archive step that silently skips a missing package is the
     /// same defect wearing a green tick.
     /// </remarks>
@@ -1164,7 +1177,7 @@ internal sealed class UpdateTests
         var script = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "New-Release.ps1"));
 
         await Assert.That(script).Contains("Copy-Item -LiteralPath $full -Destination $ArchiveDir -Force");
-        await Assert.That(script).Contains("there is nothing to archive and no rollback target for this release");
+        await Assert.That(script).Contains("there is nothing to archive and nothing to publish for this release");
     }
 
     private static FileInfo ProductFile(params string[] segments) =>

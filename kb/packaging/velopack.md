@@ -488,6 +488,11 @@ because the relaunched process
 
 ## Rollback
 
+⚠️ *Added 2026-12-28 by addition:* **BrowserAI no longer goes back.** By the maintainer's
+[265](../../DECISIONS.md#choices-made-in-the-repairs-before-210-2026-12-28) of that day
+`AllowVersionDowngrade` is off and the release script refuses every lower version. What this section says
+of going back was measured while BrowserAI did it, and stays as what Velopack does.
+
 **Velopack prunes `packages\` down to the current full `.nupkg` and deltas are
 forward-only**, so every rollback is a fresh full download unless packages are
 archived by hand. `AllowVersionDowngrade` is the client half of rollback.
@@ -543,20 +548,24 @@ deltas, and the only thing that tells it from an update is `UpdateInfo.IsDowngra
 (`UpdateManager.cs:139-155` at the tag, read the same day). Eight runs at 1.2.158 on 2026-09-25
 found the same, and their rig was not kept.
 
-**So BrowserAI goes back by itself when the feed does.** `VelopackUpdateClient` sets the option,
-on purpose, since `928843a` of 2026-08-16: it is the client half of the rollback above. The feed is
-the release GitHub calls *Latest*, so an installed BrowserAI is offered an older version when
+**So a BrowserAI up to 2.0.0 goes back by itself when the feed does, and one from 2.1.0 on does not.**
+*Corrected 2026-12-28 (previously "So BrowserAI goes back by itself when the feed does", with the option
+on in `VelopackUpdateClient` since `928843a` of 2026-08-16 as the client half of the rollback above):* the
+option is off since that day, which is the table's column *Option off*:
+`UpdateTests.AnOlderVersionInTheSourceIsNotOfferedAndANewerOneIs` asks Velopack for an older, an equal and
+a newer version through the product's own client. The feed is
+the release GitHub calls *Latest*, so a BrowserAI up to 2.0.0 is offered an older version when
 
-- a release is republished as a rollback, `New-Release.ps1 -RollbackRepublish`, which is what it is for;
+- a release is republished as a rollback, which `New-Release.ps1` could do until that day;
 - *Latest* moves back by hand: a newer release deleted, made a draft or marked a pre-release;
 - a new release for an older line becomes *Latest*, which GitHub does by default.
 
 A pre-release build, the table's sixth row, checks a folder and never the release feed, by
 BrowserAI's own rule (`BackgroundUpdates`), so the feed cannot take it back.
-What is offered is then downloaded, staged and installed as any other version is, and since 2026-10-10 the
-update page and the toast say that it is older. That it stays on is the maintainer's Q308 a
+What is offered was then downloaded, staged and installed as any other version is, and from 2026-10-10 on the
+update page and the toast said that it was older. That it stayed on was the maintainer's Q308 a
 ([`DECISIONS.md`](../../DECISIONS.md)), and [the hazard index](../../HAZARDS.md#hazard-index)
-carries it as an open row.
+carried it as an open row until his 265 replaced it.
 
 ⚠️ **A folder with nothing in it answers as an up-to-date one does.** With no
 `releases.win.json` and no package the check returns nothing and throws nothing; what tells the
@@ -1290,8 +1299,9 @@ Everything it was read from:
 
 **A package's pack id is not compared when an update is chosen.** The production
 feed lists `BrowserAI.app` 1.1.0; `CheckForUpdatesAsync` picks the newest full
-package in the feed it reads without looking at the package's id; and BrowserAI sets
-`AllowVersionDowngrade`. So a test pack, whose pack id is `BrowserAI.app.test`, built
+package in the feed it reads without looking at the package's id; and BrowserAI set
+`AllowVersionDowngrade` *(until 2026-12-28; it is off since, and what is left is a production release
+newer than the pack)*. So a test pack, whose pack id is `BrowserAI.app.test`, built
 on a release version and pointed at the production feed would be offered 1.1.0, and a
 process with the user's real environment would apply it. A pre-release build never
 checks, by BrowserAI's own rule above, and in the measurement every front was also

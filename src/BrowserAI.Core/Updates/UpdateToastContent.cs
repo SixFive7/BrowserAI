@@ -150,21 +150,13 @@ internal static class UpdateToastContent
     /// <summary>The ready toast.</summary>
     /// <param name="version">The version that waits.</param>
     /// <param name="holds">What holds it when the toast is raised, which the reconnect line is written from.</param>
-    /// <param name="installed">The version installed now, which an older one is said to be older than.</param>
     /// <returns>Its XML.</returns>
-    public static string Ready(string version, UpdateHoldSnapshot holds, string installed)
+    public static string Ready(string version, UpdateHoldSnapshot holds)
     {
         ArgumentNullException.ThrowIfNull(version);
         ArgumentNullException.ThrowIfNull(holds);
-        ArgumentNullException.ThrowIfNull(installed);
 
-        // Q308 a, the maintainer's words of 2026-10-03 verbatim: "Q308 a". Automatic
-        // rollback stays, and an older version says so. ⚠️ On the second line since
-        // 2026-10-10, after that day's on-screen check (previously in the title, "BrowserAI {version},
-        // older than {installed}, is ready to install", where the banner put a line end
-        // inside the installed version at its hyphen): every version starts its line or
-        // follows a short clause that is always the same, so no line can end inside one.
-        var texts = new List<string> { $"BrowserAI {version} is ready to install", holds.Older ? OlderThan(installed) : InstallsWhenIdle };
+        var texts = new List<string> { $"BrowserAI {version} is ready to install", InstallsWhenIdle };
 
         if (Reconnects(holds, ReconnectLines) is { } reconnects)
         {
@@ -292,28 +284,15 @@ internal static class UpdateToastContent
     /// additional description elements"</i>, read that day in <i>App notification
     /// content</i> on Microsoft Learn, and the failed toast showed all four on the
     /// maintainer's screen on 2026-10-08. The ready toast's second line takes one of them
-    /// (<c>kb/windows/notifications.md</c>), an older version's second line as well
-    /// (<see cref="OlderThan"/>), which <c>UpdateToastContentTests</c> measures.
+    /// (<c>kb/windows/notifications.md</c>), which <c>UpdateToastContentTests</c> measures.
     /// </remarks>
     public const int ReconnectLines = 3;
 
     /// <summary>The command the reconnect line tells a Claude Code terminal's person to type.</summary>
     public const string McpCommand = "/mcp";
 
-    /// <summary>The ready toast's second line, for a version that is not older than the one installed.</summary>
+    /// <summary>The ready toast's second line.</summary>
     public const string InstallsWhenIdle = "It installs by itself once BrowserAI has been idle.";
-
-    /// <summary>The ready toast's second line for a version older than the one installed, Q308 a.</summary>
-    /// <remarks>
-    /// <b>The installed version follows a clause that is always the same and short</b>, so it
-    /// starts at the same place on the first line and no line can end inside it, since the
-    /// on-screen check of 2026-10-10. <b>It takes one line</b>, as the line it stands in
-    /// for does, so the reconnect line keeps its three; that the update installs by itself
-    /// once nothing uses it is the countdown's own line under the bar.
-    /// </remarks>
-    /// <param name="installed">The version installed now.</param>
-    /// <returns>The line.</returns>
-    internal static string OlderThan(string installed) => $"It is older than {installed}.";
 
     /// <summary>How many characters a line of the reconnect line is counted to hold when names are weighed: 50.</summary>
     /// <remarks>
@@ -592,7 +571,7 @@ internal static class UpdateToastContent
 
         switch (reading)
         {
-            case { Wait: UpdateWait.Counting, Ends: { } ends }:
+            case { Wait: UpdateWait.Counting or UpdateWait.ProgramInTheWay, Ends: { } ends }:
                 var left = ends - now;
 
                 // The bar starts again whenever activity moves the end later; an
@@ -601,7 +580,9 @@ internal static class UpdateToastContent
                     ? new CountdownTrack(ends, track.Length)
                     : new CountdownTrack(ends, left);
 
-                status = $"Installs in {Remaining(left)} if nothing uses it";
+                status = reading.Wait is UpdateWait.ProgramInTheWay
+                    ? $"Looks again in {Remaining(left)}: a program is in the way"
+                    : $"Installs in {Remaining(left)} if nothing uses it";
                 when = "at " + TimeZoneInfo.ConvertTime(ends, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
                 value = 1 - (left.TotalMilliseconds / track.Length.TotalMilliseconds);
                 break;

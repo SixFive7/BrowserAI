@@ -113,6 +113,23 @@ internal static partial class BrowserProcesses
         return found;
     }
 
+    /// <summary>The program a process runs, for a process that was there at a moment.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 for <see cref="FileUsers.Of"/></b>, whose answer is a list of bare
+    /// pids: one that started after that answer is another process with the same number.
+    /// </remarks>
+    /// <param name="processId">Its pid.</param>
+    /// <param name="thereAt">The moment, as a file time.</param>
+    /// <returns>The full path of its executable, or <see langword="null"/> when it has gone, or this token may not ask.</returns>
+    public static string? ImageOf(int processId, long thereAt)
+    {
+        using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
+
+        return !handle.IsInvalid && GetProcessTimes(handle, out var created, out _, out _, out _) && created <= thereAt
+            ? ImagePathOf(handle)
+            : null;
+    }
+
     /// <summary>
     /// Every live process running <b>exactly</b> one of the executables
     /// BrowserAI provisioned, each with an open handle held from this moment.

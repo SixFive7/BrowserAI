@@ -7,8 +7,8 @@
 
 .DESCRIPTION
     RELEASING.md item 11: an artifact that cannot state exactly what went
-    into it is not releasable, because that is what makes a rollback meaningful
-    and a regression bisectable.
+    into it is not releasable, because that is what makes a regression
+    bisectable.
 
     NOTHING EMITTED THIS UNTIL NOW. The first run of the checklist, 2026-08-16,
     satisfied item 11 by copying six files BY HAND into what is now
@@ -355,7 +355,7 @@ $manifest = [ordered]@{
         }
         # What the verdict file itself says it was judged against, read back out
         # of the copy. A row set is only meaningful beside the upstream it was
-        # adjudicated on, and this is the pair a rollback has to be able to see.
+        # adjudicated on, and this is the pair a later comparison has to be able to see.
         toolVerdicts = [ordered]@{
             schemaVersion = $verdicts.schemaVersion
             judgedAgainst = $verdicts.judgedAgainst

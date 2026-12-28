@@ -212,15 +212,32 @@ internal sealed record UpdateBudgets
 
     /// <summary>
     /// How long after a try that installed nothing the same version is installed unasked
-    /// again: 1 h, and twice as long after every further one (<see cref="FailedUpdateWait"/>).
+    /// again: 10 min, and twice as long after every further one (<see cref="FailedUpdateWait"/>).
     /// </summary>
-    public static TimeSpan FailedUpdateFirstWait => TimeSpan.FromHours(1);
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 (previously 1 h)</i>, his question 260: what usually blocks an
+    /// update is seen before anything is closed since that day (<see cref="InstallFolderLook"/>),
+    /// so a try that fails is rare and is made again sooner.
+    /// </remarks>
+    public static TimeSpan FailedUpdateFirstWait => TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// The longest that wait gets: 8 h, so that a program that blocked an update and is closed
     /// in the evening has let it through by the next morning.
     /// </summary>
     public static TimeSpan FailedUpdateLongestWait => TimeSpan.FromHours(8);
+
+    /// <summary>
+    /// How long after another program was found in the way of an update BrowserAI looks again:
+    /// 10 min, his question 260 of 2026-12-28.
+    /// </summary>
+    public static TimeSpan InstallFolderLookAgain => TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How long one look for a program in the way may take: 30 s, a hang detector. A look that
+    /// is not done by then stops nothing, and the update goes on as if nobody were in the way.
+    /// </summary>
+    public static TimeSpan InstallFolderLookBound => TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How long the toast's activator waits for COM to hand it the click: 10 s. The
@@ -250,8 +267,8 @@ internal sealed record UpdateBudgets
     };
 
     /// <summary>
-    /// How long a version waits after a number of tries that installed nothing: 1, 2, 4 and 8
-    /// hours, and 8 from then on.
+    /// How long a version waits after a number of tries that installed nothing: 10, 20, 40 and
+    /// 80 minutes and so on, and 8 hours at the most.
     /// </summary>
     /// <param name="tries">How many tries there have been, one or more.</param>
     /// <returns>The wait, counted from the last try.</returns>

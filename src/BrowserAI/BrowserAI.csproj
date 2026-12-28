@@ -259,7 +259,7 @@
 
     `0.0.0` is what MinVer emits when no tag is reachable: an unfetched tag, a
     shallow clone, a tarball with no `.git` at all. Nothing about that build is
-    wrong until it ships, and then it is unrollbackable, unbisectable, and
+    wrong until it ships, and then it is unbisectable, and
     indistinguishable in a feed from every other build that also found no tag.
     CITATION CORRECTED 2026-08-18 (previously "plan/pre-release.md item 9
     refuses it"): that file went with the implementation plan on 2026-08-17.
@@ -284,7 +284,7 @@
     <Error Condition="'$(MinVerVersion)' == ''"
            Text="MinVer produced no version at all, so this build cannot say what it is. Check that the MinVer package restored and that this project is inside a git working tree." />
     <Error Condition="$(MinVerVersion.StartsWith('0.0.0'))"
-           Text="This build derived the version $(MinVerVersion) from git, and a version beginning 0.0.0 means MinVer found no '$(MinVerTagPrefix)*' tag to count from. A binary that does not know what it is cannot be rolled back to or bisected against, so the build is refused, not stamped. Fetch the tags: 'git fetch --tags', or on a CI checkout set fetch-depth to 0 (a shallow clone carries no tags and fails exactly here)." />
+           Text="This build derived the version $(MinVerVersion) from git, and a version beginning 0.0.0 means MinVer found no '$(MinVerTagPrefix)*' tag to count from. A binary that does not know what it is cannot be updated or bisected against, so the build is refused, not stamped. Fetch the tags: 'git fetch --tags', or on a CI checkout set fetch-depth to 0 (a shallow clone carries no tags and fails exactly here)." />
   </Target>
 
   <!--

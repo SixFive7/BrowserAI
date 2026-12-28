@@ -35,8 +35,8 @@
     it decides whether the version being packed is newer than the feed.
 
     WHAT IT MUST NEVER TOUCH is the shipping feed above it or `archive/` beside
-    it. The first is the release; the second is the only rollback target this
-    project keeps. This script is handed the test directory and never derives
+    it. The first is the release; the second is the only copy of a released
+    package this project keeps. This script is handed the test directory and never derives
     the shipping one, so there is no path by which an argument mistake reaches
     them -- and the suite asserts both survive, byte for byte.
 

@@ -3649,6 +3649,55 @@ note says which three switches the build needs, and what they answered in
 [the evidence batch](../../docs/evidence/2026-12-26-low-priority/README.md).
 `DirectStdioClientTransportTests.ATeardownReturnsOnceTheWholeTreeIsGone` holds the wait on every run.
 
+## What keeps a folder from being renamed, and who holds it -- measured 2026-12-28
+
+`[FLOATS]` on Windows 11 Pro 26300. An update renames the program folder, `current\`, away and puts a
+new one in its place ([kb](../packaging/velopack.md#a-failed-apply-restarts-the-old-version-as-though-it-had-been-updated)),
+and Windows refuses that rename for as long as somebody has something inside it open, without a word
+about what or who. Asked for the maintainer's question 260 of that day, whether an update can look first.
+
+**What stops the rename.** A folder with one folder and one file in it, each held one way at a time,
+and `MoveFileExW` tried on the outer one:
+
+| What a process has | The rename | Named by the exact question | Seen by the quick one |
+|---|---|---|---|
+| nothing | goes through | nobody | no |
+| the outer folder, for a listing or its attributes, deletion shared, as an Explorer window has it | goes through | the process | yes for the listing, no for the attributes |
+| the outer folder, for a listing, deletion not shared | refused, 32 | the process | yes |
+| the outer folder as its current folder | refused, 32 | the process | yes |
+| a folder inside it, for a listing, whatever is shared | refused, 5 | the process | yes |
+| a folder inside it as its current folder | refused, 5 | the process | yes |
+| a file inside it, for reading, everything shared or nothing | refused, 5 | the process | yes |
+| a file or a folder inside it, for its attributes only | refused, 5 | the process | ⚠️ no |
+| a program in it that runs, with its current folder elsewhere | goes through | the process, for the program's file | no |
+
+**The exact question** is `NtQueryInformationFile` with `FileProcessIdsUsingFileInformation`, class 47 in
+Microsoft's `ntifs.h`: the ids of the processes that have one file or folder open, run it, or have it as
+their current folder. It needs a handle for the attributes only. **It is slow:** 230 to 284 ms for one
+path on a computer with about 1,650 processes and 610,000 open handles at full CPU load, so the 282
+files and folders of BrowserAI's `payload\` took 80 s.
+
+**The quick question** is to open the path for its content and share nothing: Windows refuses that with
+32, a sharing violation, while somebody has it. The same 282 took 32 to 49 ms, five times. It does not
+say who, and it misses a handle opened for the attributes only.
+
+**So BrowserAI asks the quick one of everything and the exact one where that is refused**
+(`InstallFolderLook` over `FileUsers`). A file `*.exe` is asked about by the exact one straight away,
+because a program cannot be started in the instant its file is held alone, and a chat may be starting
+BrowserAI. The outer folder counts only where it cannot be opened for deletion, which is what tells
+an Explorer window on it from a process that stands in it.
+
+**What the whole look takes.** `InstallFolderLook` over a copy of the published program folder, 267 files
+and folders with three programs among them, ten times in a row in the suite's own process on
+2026-12-28, on the same busy computer: **0.8 to 1.4 s**, and 2.9 s for the first one, right after the
+folder was copied. Nearly all of it is the exact question about the three programs. Nobody was in the way.
+
+**How to re-establish it.** `InstallFolderLookTests` holds the rows that decide something on every run,
+each beside the rename itself. For the rest: `CreateFileW` with `FILE_FLAG_BACKUP_SEMANTICS` in the ways
+of the table from one process, `cmd.exe` started with its current folder there for the two rows of a
+current folder, and `MoveFileExW` away and back after each. For the times: a stopwatch around the calls,
+over a copy of the published folder. The scripts of the day were not kept in the repository.
+
 ## The Win32 interop surface
 
 **`NtQueryInformationProcess` reads a parent PID in ~0.77 µs/call**, against

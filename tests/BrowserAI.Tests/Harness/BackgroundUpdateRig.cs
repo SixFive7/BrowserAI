@@ -62,6 +62,9 @@ internal sealed class BackgroundUpdateRig : IDisposable
     /// <summary>The sessions double.</summary>
     public ScriptedSessions Sessions { get; }
 
+    /// <summary>The look for a program in the way, which finds nobody unless an arm says otherwise.</summary>
+    public ScriptedFolderLook Folder { get; } = new();
+
     /// <summary>The toasts double.</summary>
     public RecordedToasts Toasts { get; }
 
@@ -96,7 +99,6 @@ internal sealed class BackgroundUpdateRig : IDisposable
     public static UpdateCandidate Candidate(string version, string? packId = PackId) => new()
     {
         Version = version,
-        IsDowngrade = false,
         DeltaCount = 0,
         FullPackageSize = 1,
         PackId = packId,
@@ -134,6 +136,7 @@ internal sealed class BackgroundUpdateRig : IDisposable
             Tries,
             Relays,
             Sessions,
+            Folder,
             toasts ?? Toasts,
             Stamp,
             begun => Events.Enqueue(begun ? "install begins" : "install came to nothing"),
@@ -537,6 +540,41 @@ internal sealed class RecordedToasts(ConcurrentQueue<string> events) : IUpdateTo
     {
         events.Enqueue(line);
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>A look for a program in the way that finds what the arm scripts.</summary>
+/// <remarks>It writes nothing into the rig's record: it asks for nothing, so no order hangs on it.</remarks>
+internal sealed class ScriptedFolderLook : IInstallFolderLook
+{
+    /// <summary>What the next look finds, or <see langword="null"/> for nobody.</summary>
+    public ProgramInTheWay? InTheWay { get; set; }
+
+    /// <summary>What a look throws, if anything.</summary>
+    public Exception? Failure { get; set; }
+
+    /// <summary>The look's own task, for an arm that ends it itself or never, or <see langword="null"/>.</summary>
+    public TaskCompletionSource<ProgramInTheWay?>? Waits { get; set; }
+
+    /// <summary>What happens while the look is made, if anything.</summary>
+    public Action? During { get; set; }
+
+    /// <summary>How many looks were made.</summary>
+    public int Looks { get; private set; }
+
+    /// <summary>The token of the last look.</summary>
+    public CancellationToken Token { get; private set; }
+
+    /// <inheritdoc />
+    public Task<ProgramInTheWay?> LookAsync(CancellationToken cancellationToken)
+    {
+        Looks++;
+        Token = cancellationToken;
+        During?.Invoke();
+
+        return Failure is { } failure ? Task.FromException<ProgramInTheWay?>(failure)
+            : Waits is { } waits ? waits.Task
+            : Task.FromResult(InTheWay);
     }
 }
 

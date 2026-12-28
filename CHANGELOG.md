@@ -157,7 +157,7 @@ BrowserAI open.
 - ⬆️ **Chromium moves to 160 and Firefox to 162, and each is downloaded again at its next use.**
   Chromium is 160.0.8195.19, 331.1 MB to download, and Firefox is Playwright's build 1588 of 162.0,
   136.4 MB. They come with Playwright's `@playwright/mcp` 0.0.88, up from 0.0.83, which runs on Node
-  v26.15.1. A rollback to 2.0.0 downloads the older ones again, 208.8 MB and 130.9 MB. A Firefox
+  v26.15.1. If you install 2.0.0 again by hand, it downloads the older ones, 208.8 MB and 130.9 MB. A Firefox
   session that this version has opened does not open in 2.0.0, and opens again with its logins once
   this version is back. On a PC that belongs to a company or has a work account added to Windows, a
   Chromium session that this version has opened is signed out for good when 2.0.0 opens it.
@@ -244,6 +244,11 @@ BrowserAI open.
   so nothing has to be installed beside BrowserAI. RegisterAI, the small program in it that writes
   the entries in your AI apps, is at 1.0.1, up from 0.3.0.
 
+- 🔧 **BrowserAI only goes forward: it never installs an older version by itself.**
+  Until now it went back when an older release became the latest one on GitHub, and an older version
+  can cost you the logins of your browser sessions. A release with a fault is followed by a repaired
+  one with a higher number.
+
 - 🔧 **An AI leaves `debug` off unless you ask for it.**
   The setting was off by default already, but its description did not say what it is for. It now
   tells an AI that it is for finding a fault in BrowserAI itself, because it writes everything a
@@ -260,13 +265,17 @@ BrowserAI open.
 
 ### Fixed
 
-- 🐛 **When an update cannot be installed, BrowserAI tells you once and tries again an hour later.**
-  A program that has a folder of BrowserAI open can stop an update. BrowserAI then tried again about
-  every fifteen seconds, with a message each time, and was hardly there for an AI app until that
-  program was closed. Now it works on as usual and waits an hour, then two, four and at most eight.
-  The home page counts down to the next try. *Install now* does not wait, and neither does a newer
-  version. Until it is installed, the home page and the update page also say that the last try
-  failed and when. The update page says what may have stopped it and where the installer's log is.
+- 🐛 **An update no longer closes your sessions for nothing when another program stops it.**
+  A program that has a file or a folder of BrowserAI open stops an update. BrowserAI found that out
+  only after it had closed everything, and then tried again about every fifteen seconds, with a
+  message each time, so that it was hardly there for an AI app. Now it looks first. While such a
+  program is there nothing is closed, the update page and the home page name the program and what it
+  has open, and BrowserAI looks again every ten minutes. *Install now* tells you the same at once.
+
+  When a try fails all the same, BrowserAI tells you once, works on as usual and tries again after
+  ten minutes, then twenty, forty and so on, at most eight hours. Those pages then say that the last
+  try failed and when. *Install now* and a newer version do not wait. The update page says what may
+  have stopped it and where the installer's log is.
 
   **The step from 2.0.0 to this version still runs the old way.** If the message that the update
   failed keeps coming back, close Firefox, or whatever else has a folder in

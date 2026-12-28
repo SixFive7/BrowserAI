@@ -21,14 +21,14 @@ namespace BrowserAI.Updates;
 /// be recovered from in the field.
 /// </para>
 /// <para>
-/// ⚠️ <b><see cref="UpdateOptions.AllowVersionDowngrade"/> is on, and it is half
-/// of a pair.</b> It is what makes an older version acceptable to the client --
-/// it <i>is</i> the rollback mechanism, and its default is <see langword="false"/>,
-/// which yields *"no updates"* silently. The other half is on the pipeline:
-/// <c>build/New-Release.ps1</c>'s validation rule reads *monotonic <b>or</b> an
-/// explicit rollback republish*. Turn on one without the other and the runtime
-/// accepts a rollback the build refuses to emit, which is the state a shipping
-/// product examined for this project is in.
+/// ⚠️ <b><see cref="UpdateOptions.AllowVersionDowngrade"/> stays off</b>, his question
+/// 265 of 2026-12-28, in his words verbatim: <i>"265*"</i>. BrowserAI only goes forward: a
+/// source whose newest version is older than the installed one offers nothing, and a bad
+/// release is followed by a repaired one with a higher version. The release script has the
+/// same rule, <c>build/Test-ReleaseVersion.ps1</c>, which refuses a lower version with no
+/// switch to allow it. It is written out here, although it is Velopack's default, because it is
+/// a decision. <i>Corrected 2026-12-28 (previously on, as the client's half of a rollback):</i>
+/// BrowserAI went back by itself when its source did.
 /// </para>
 /// <para>
 /// <b>Constructing this is cheap and issues no request.</b> The landmine list
@@ -62,7 +62,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
             new UpdateOptions
             {
                 ExplicitChannel = feed.Channel,
-                AllowVersionDowngrade = true,
+                AllowVersionDowngrade = false,
             },
             locator);
     }
@@ -86,7 +86,6 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
             : new UpdateCandidate
             {
                 Version = info.TargetFullRelease.Version.ToFullString(),
-                IsDowngrade = info.IsDowngrade,
                 DeltaCount = info.DeltasToTarget.Length,
                 FullPackageSize = info.TargetFullRelease.Size,
                 PackId = info.TargetFullRelease.PackageId,
@@ -124,7 +123,6 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
             ? new UpdateCandidate
             {
                 Version = asset.Version.ToFullString(),
-                IsDowngrade = false,
                 DeltaCount = 0,
                 FullPackageSize = asset.Size,
                 PackId = asset.PackageId,

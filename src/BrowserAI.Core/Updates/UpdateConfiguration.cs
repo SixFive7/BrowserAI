@@ -43,7 +43,7 @@ internal static class UpdateConfiguration
     /// ([kb](../../../kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url))
     /// because it is
     /// unrecoverable in the field: a client that cannot reach its feed cannot be
-    /// told to roll back either. The channel goes in
+    /// given a repaired version either. The channel goes in
     /// <c>UpdateOptions.ExplicitChannel</c>, which is asserted by a test that
     /// fails if the line is removed.
     /// </para>
@@ -57,8 +57,8 @@ internal static class UpdateConfiguration
     /// <remarks>
     /// <para>
     /// <b>It exists for the update lane, which cannot be tested any other way.</b>
-    /// Proving that a package applies, that a rollback applies, and that the
-    /// browsers beside <c>current\</c> survive both needs a real install pointed
+    /// Proving that a package applies, and that the browsers beside
+    /// <c>current\</c> survive it, needs a real install pointed
     /// at a real feed -- and until the production one exists, the only feed there
     /// is is a directory on this machine.
     /// </para>

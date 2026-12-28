@@ -232,7 +232,7 @@ of the order, not defects in anything:
    ⚠️ **Four files, by name, and two directories that must survive -- *added
    2026-09-16*.** Delete `Releases/*.nupkg`, `Releases/releases.win.json`,
    `Releases/RELEASES` and `Releases/assets.win.json`. **Keep `Releases/archive/`**,
-   which is the rollback targets of real releases, and **keep
+   which holds the packages of the real releases, and **keep
    `Releases/test-pack/`**, which is the suite's own installer and is never
    published. *(The two human-facing downloads, `BrowserAI.exe` and
    `BrowserAI.zip`, are rewritten by the re-pack, so they need no separate
@@ -311,14 +311,14 @@ of the order, not defects in anything:
    when the local feed's highest version is a **pre-release** newer than it, and
    names those four files in the refusal. That is the ordinary state between
    releases: every gate pack is cut at whatever MinVer derives from a commit past
-   the tag, so `Releases/` fills with `1.0.1-alpha.0.N`. Before this rule the
-   script called that a **rollback** and advised `-RollbackRepublish` -- which
-   would have published the release into a feed whose manifest and asset list
-   name packages nobody ever released.
+   the tag, so `Releases/` fills with `1.0.1-alpha.0.N`. A cut over those packs
+   would go into a feed whose manifest and asset list name packages nobody ever
+   released.
    `ReleaseScriptTests.AReleaseCutOverLocalPreReleasePacksIsRefusedAndNamesWhatToClear`
-   holds the refusal, the file names, and the three controls: a real rollback
-   still reads as one, a pre-release gate pack over the same directory is still
-   monotonic, and a release over only *older* pre-releases is still monotonic.
+   holds the refusal, the file names, and the three controls: a version lower than
+   a published release is refused in that rule's own words, a pre-release gate pack
+   over the same directory is still monotonic, and a release over only *older*
+   pre-releases is still monotonic.
 6. **Publish**, and then **verify the feed over HTTP -- by polling the BODY
    until it names the version just published, and not before.** The status code
    is not the check. ⚠️ ***Added 2026-09-15, measured: the release-assets CDN
@@ -390,8 +390,9 @@ wrongly on the day:**
 - **`build/Test-ReleaseVersion.ps1` REFUSES an equal version.** `$candidate -eq
   $highest` is an explicit refusal -- *"already the newest release on this
   channel. Republishing a version over itself would leave two packages claiming
-  one version"* -- and `ReleaseScriptTests` holds it in both directions. The rule
-  is *monotonic **or** an explicit rollback republish*, and **equal is neither**.
+  one version"* -- and `ReleaseScriptTests` holds it. The rule is *higher than the
+  newest release*, and **equal is not** -- *corrected 2026-12-28 (previously
+  "monotonic **or** an explicit rollback republish, and equal is neither")*.
   It answered `monotonic` for 1.0.0 on 2026-09-15 only because the **local**
   `Releases/releases.win.json` still held 0.1.3 as its highest `Full`; a re-pack
   after the feed is correct will not get that answer twice. Nothing in this
@@ -664,9 +665,10 @@ opened. From 2.1.0 back to 2.0.0, measured that day: on a PC that Chromium count
 managed, one with a work account added to Windows among them, a Chromium session is signed out
 everywhere for good, and a Firefox session does not open until the newer Firefox is back
 ([kb](kb/chromium/profiles.md#what-a-step-back-to-an-older-browser-does-to-a-profile----measured-2026-12-28)).
-The notes of a release that moves `browsers.json` say so beside the download, and BrowserAI
-itself does not go back, by the maintainer's 257 c: [item 12](#12-the-rollback-path-is-publishable)
-has the way that costs nothing.
+The notes of a release that moves `browsers.json` say so beside the download, for whoever installs
+the older version by hand. BrowserAI itself does not go back, by the maintainer's 257 c and his 265:
+[item 12](#12-the-package-is-archived-and-a-bad-release-is-followed-by-a-higher-one) has the way
+that costs nothing.
 
 ⚠️ **AND A MODEL-FACING TOOL NAME MAY NOT BE RENAMED OR REMOVED IN A RELEASE A LIVE SESSION CAN CROSS.** *Added 2026-09-24.* Measured that day at Claude Code **2.1.281** and codex-cli **0.155.0-alpha.9.2**, 3/3 each: a Claude Code session whose server exits is served by a re-launched one that receives `initialize` and `tools/call` and **no `tools/list`**, so the tool list the client cached before the update stands for the rest of that session; a Codex thread's list is frozen at first connect and Codex ignores `notifications/tools/list_changed` outright. An update applied under a live session therefore leaves a model calling a name that is no longer there, and what comes back is an error the model reads as its own mistake. **Adding a tool is safe; renaming one and removing one are not**, and the way through is a release that keeps the old name forwarding while the new one appears. **Evidence:** for every name `tools-list.json` or [`tool-verdicts.json`](tool-verdicts.json) removed or renamed, the statement that it moved and the forwarding decision taken for it -- and *none* where nothing moved, which is the usual answer. The behaviour is [a hazard row](HAZARDS.md#hazard-index); how a re-connected session learns anything at all was settled by [the maintainer's Q261 b](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client): it is told once that its tool list is stale. *Corrected 2026-10-12 (previously "is open with the maintainer", a link to "Still open", which no longer carries it).* ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, the 2.1.281 reading above kept as measured:* the re-launched server is still sent `initialize` and `tools/call` and no `tools/list` before that call, 6/6 through `claude -p`, so the first call after an update still goes out against the list the client cached before it; after BrowserAI's refusal and its notification the client asks for the list within 2 ms, 6/6. Whether the model is then shown the new list was not measured, because both servers were the same build. The rule of this item is unchanged by it. Evidence: [`docs/evidence/2026-12-21-q261-redial`](docs/evidence/2026-12-21-q261-redial/README.md).
 
@@ -1175,7 +1177,7 @@ the exit code, and the coverage block, which states what was exercised and, in i
 Versions come from **git tags** -- three parts plus a pre-release suffix, the
 shape the packager accepts. Nothing hand-edited. `0.0.0` means the derivation
 found no tag: a build that does not know what it is, and therefore a build that
-cannot be rolled back to or bisected against. **Refuse it.**
+cannot be updated or bisected against. **Refuse it.**
 
 **The refusal is the build's, not this checklist's**: MinVer
 derives the version and `RefuseAVersionDerivedFromNoTag` in
@@ -1216,7 +1218,7 @@ git describe --tags --long
 ### 10. The changelog's unreleased section is not empty
 
 **Refuse to release on an empty unreleased section.** A release with nothing to
-say is a release nobody can describe afterwards -- and the first thing a rollback
+say is a release nobody can describe afterwards -- and the first thing a repair
 needs is a statement of what changed.
 
 **This item has a command:**
@@ -1462,7 +1464,7 @@ for, to somebody who has never seen the project, is a reading.
 from the resolved `browsers.json`, and the Node version.
 
 **An artifact that cannot state exactly what went into it is not releasable** --
-that is what makes a rollback meaningful and a regression bisectable
+that is what makes a regression bisectable
 ([rule 1](DECISIONS.md#the-five-rules-that-make-floating-safe)).
 
 **`build/New-Release.ps1` emits it**, beside the archived `.nupkg`, at
@@ -1573,40 +1575,34 @@ commit afterwards as it did before.
 > eight reads exactly like a complete one a year later. *(Seven of eight since
 > 2026-09-18, previously six of seven.)*
 
-### 12. The rollback path is publishable
+### 12. The package is archived, and a bad release is followed by a higher one
 
-The mechanics are tested by the update layer ([Testing](TESTING.md)) and
-implemented in [`src/BrowserAI/Updates/`](ARCHITECTURE.md#updates). Two halves
-live **outside** a test run, and both must be true at release time:
+*Corrected 2026-12-28 (previously "The rollback path is publishable", which asked for a rule that
+let an older version out again), the maintainer's
+[265](DECISIONS.md#choices-made-in-the-repairs-before-210-2026-12-28), in his words verbatim: "265\*".*
+**BrowserAI only goes forward.** The client is offered no older version, and the release script
+refuses one with no switch to allow it. So two things must be true at release time:
 
 - **The full `.nupkg` for this release is archived.** Velopack prunes `packages\`
-  to the current full package and deltas are forward-only, so an unarchived
-  release is one you cannot roll back to without a fresh full download.
-
-  ⚠️ **SIMPLER SINCE 2026-09-22, AND THE REASON IS A DECISION, NOT A
-  MECHANISM.** Every release packs **full packages only**
-  ([DECISIONS](DECISIONS.md#locking-logging-versioning-and-registration)), so
-  "without a fresh full download" is no longer a penalty this item is warning
-  about -- a fresh full download is what a rollback and an update both are. The
-  archive requirement is **unchanged and matters more, not less**: Velopack
-  still prunes `packages\` to the current package, so the archived `.nupkg` is
-  the only copy of an older release once the feed has moved past it, and it is
-  now the *whole* of what a rollback needs, not the base of a chain.
-- **The release-validation rule permits a rollback republish.** Written as
-  *"monotonic **or** an explicit rollback republish"*. Get this wrong in the
-  strict direction and the client accepts a rollback the build refuses to emit --
-  a pipeline that has made rolling back impossible while every component
-  individually supports it, which is a real and observed state, not a
-  hypothetical one. ⚠️ **Equal is neither of the two**, and the re-pack step is
-  where that bites -- see
+  to the current package, and the feed names the newest one only, so the archive
+  holds the one copy of what a release was. It is there to compare and to bisect
+  with, and is never published again. ⚠️ Every release packs **full packages only**
+  ([DECISIONS](DECISIONS.md#locking-logging-versioning-and-registration)), so the
+  archived package needs no other beside it.
+- **The version is higher than every release before it.** `build/Test-ReleaseVersion.ps1`
+  refuses a lower one and an equal one. ⚠️ **Equal** is where the re-pack step meets
+  it -- see
   [the order the last six steps are executed in](#the-order-the-last-six-steps-are-executed-in----and-it-is-not-the-numbering).
-  *Added 2026-10-13 by addition: since the maintainer's 103 e it bites at step 4 of a
+  *Added 2026-10-13 by addition: since the maintainer's 103 e it meets it at step 4 of a
   cut made again after a red, which deletes the four files first.*
 
 ⚠️ *Added 2026-12-28 by addition, the maintainer's [257 c](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28), in
 his words verbatim: "257c":* **a release that turns out badly is followed by a repaired one under a
-higher number, and never by an older one.** So `gh release edit <older> --latest` and
-`-RollbackRepublish` are not used, although both still work. What they would cost: from 2.1.0 to 2.0.0
+higher number, and never by an older one.** *Corrected the same day (previously "So
+`gh release edit <older> --latest` and `-RollbackRepublish` are not used, although both still
+work"):* the switch is gone, and an older release made *Latest* again is offered to no BrowserAI from 2.1.0
+on; a 2.0.0 that runs somewhere still takes a lower version, so *Latest* is not moved back. What going
+back by hand costs: from 2.1.0 to 2.0.0
 every Chromium session is signed out for good on a PC that counts as managed, and every Firefox
 session stays closed ([kb](kb/chromium/profiles.md#what-a-step-back-to-an-older-browser-does-to-a-profile----measured-2026-12-28)).
 What loses nothing is the older code released under a higher version number with the newer
@@ -1744,7 +1740,7 @@ leaves behind is classified, so a new artifact is a red build until somebody
 decides about it.
 
 **Why each of the three is there.** The installer is what a person downloads and
-runs. The full package is what every update and every rollback fetches -- and
+runs. The full package is what every update fetches -- and
 since the [full-packages-only decision](DECISIONS.md#locking-logging-versioning-and-registration)
 it is the only package a feed ever names. `releases.<channel>.json` is the feed,
 and it is **the one file a Velopack client reads**.
@@ -1798,8 +1794,9 @@ Velopack's source at tag `1.2.158` (sha `3c7f52c1`): every client source reads
 (`UpdateManager.cs:240-315`) touch nothing else; `Update.exe` and `Setup.exe`
 never fetch a feed at all; `vpk pack`'s existing-release detection enumerates
 `*.nupkg` on disk (`ReleaseEntryHelper.cs:30-42`); `vpk delta` takes two package
-paths; and [item 12](#12-the-rollback-path-is-publishable)'s rollback goes
-through the JSON. **And it was run and not only read**
+paths; and the rollback that
+[item 12](#12-the-package-is-archived-and-a-bad-release-is-followed-by-a-higher-one)
+asked for until 2026-12-28 went through the JSON. **And it was run and not only read**
 ([kb](kb/packaging/velopack.md#nothing-anywhere-reads-releases-or-assetschanneljson-from-a-release----measured-2026-09-23)):
 a real Velopack client pointed at a feed holding **only** those two files -- with
 `RELEASES` naming the package, its SHA-1 and its exact size -- reported

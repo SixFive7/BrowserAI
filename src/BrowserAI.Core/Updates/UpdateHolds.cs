@@ -135,18 +135,13 @@ internal sealed record HoldingRelay(
 /// <param name="HiddenSessions">Every open session with no window.</param>
 /// <param name="VisibleWindows">Every open session with a window, which waits for the person to close it or for its countdown.</param>
 /// <param name="Relays">Every connected relay, holding or not.</param>
-/// <param name="Older">
-/// Whether the version waiting is older than the one installed: a rollback, which the
-/// update page and the ready toast say (Q308 a, built again 2026-10-10).
-/// </param>
 internal sealed record UpdateHoldSnapshot(
     DateTimeOffset ReadAt,
     UpdateHoldState State,
     string? Version,
     IReadOnlyList<HoldingSession> HiddenSessions,
     IReadOnlyList<HoldingSession> VisibleWindows,
-    IReadOnlyList<HoldingRelay> Relays,
-    bool Older = false)
+    IReadOnlyList<HoldingRelay> Relays)
 {
     /// <summary>The version downloaded and waiting, or <see langword="null"/> when nothing is.</summary>
     /// <remarks>
@@ -193,6 +188,17 @@ internal sealed record UpdateHoldSnapshot(
     /// </remarks>
     public FailedUpdateTry? LastFailure { get; init; }
 
+    /// <summary>
+    /// The program that would keep the update from installing, as the last look found it, and
+    /// when BrowserAI looks again; <see langword="null"/> when none was found, or that moment
+    /// has come.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, his question 260. Its moment is a deadline beside the others
+    /// (<see cref="WaitAt"/>). The person's <i>Install now</i> does not wait for it: it looks again.
+    /// </remarks>
+    public UpdateObstacle? InTheWay { get; init; }
+
     /// <summary>No update is waiting.</summary>
     /// <param name="readAt">When that was read.</param>
     /// <returns>The snapshot.</returns>
@@ -220,8 +226,8 @@ internal sealed record UpdateHoldSnapshot(
     /// <b>Otherwise the wait is the last deadline still ahead</b>, among every listed
     /// session and every relay that holds the update now. A session whose countdown
     /// has run out is closing and still holds it while it is listed; a relay whose
-    /// countdown has run out holds it only while a call runs. <see cref="NotBefore"/> is one of
-    /// those deadlines since 2026-12-28.
+    /// countdown has run out holds it only while a call runs. <see cref="NotBefore"/> and the
+    /// next look at <see cref="InTheWay"/> are two of those deadlines since 2026-12-28.
     /// </para>
     /// </remarks>
     public UpdateWaitReading WaitAt(DateTimeOffset now)
@@ -252,9 +258,14 @@ internal sealed record UpdateHoldSnapshot(
             deadlines.Add(notBefore);
         }
 
+        if (InTheWay is { } obstacle)
+        {
+            deadlines.Add(obstacle.LooksAgainAt);
+        }
+
         if (deadlines.Count > 0 && deadlines.Max() is var last && last > now)
         {
-            return new UpdateWaitReading(UpdateWait.Counting, last);
+            return new UpdateWaitReading(last == InTheWay?.LooksAgainAt ? UpdateWait.ProgramInTheWay : UpdateWait.Counting, last);
         }
 
         if (holding.Any(relay => relay.CallInFlight))
@@ -275,6 +286,11 @@ internal sealed record UpdateHoldSnapshot(
 /// <param name="InstallerLog">Where the installer's own log is, as a person types it.</param>
 internal sealed record FailedUpdateTry(string Version, DateTimeOffset At, string? Why, string InstallerLog);
 
+/// <summary>A program that keeps an update from being installed, and when BrowserAI looks for it again.</summary>
+/// <param name="By">The program, and what it has open.</param>
+/// <param name="LooksAgainAt">When.</param>
+internal sealed record UpdateObstacle(ProgramInTheWay By, DateTimeOffset LooksAgainAt);
+
 /// <summary>How the wait for a downloaded update stands at one moment.</summary>
 internal enum UpdateWait
 {
@@ -290,6 +306,9 @@ internal enum UpdateWait
     /// <summary>A session with no browser up, which an agent set never to close, holds it, so it waits for an agent to close the session. Added 2026-12-28.</summary>
     SessionWithNoBrowserNeverCloses,
 
+    /// <summary>Another program has a file or a folder of BrowserAI's open, and every other countdown ends before BrowserAI looks for it again. Added 2026-12-28.</summary>
+    ProgramInTheWay,
+
     /// <summary>Every countdown has run out, and a relay is still answering a call.</summary>
     CallRunning,
 
@@ -302,7 +321,7 @@ internal enum UpdateWait
 
 /// <summary>How the wait stands, and when it ends when it counts down.</summary>
 /// <param name="Wait">How it stands.</param>
-/// <param name="Ends">When the last countdown runs out, for <see cref="UpdateWait.Counting"/>, and otherwise <see langword="null"/>.</param>
+/// <param name="Ends">When the last countdown runs out, for <see cref="UpdateWait.Counting"/>, when BrowserAI looks again, for <see cref="UpdateWait.ProgramInTheWay"/>, and otherwise <see langword="null"/>.</param>
 internal readonly record struct UpdateWaitReading(UpdateWait Wait, DateTimeOffset? Ends);
 
 /// <summary>

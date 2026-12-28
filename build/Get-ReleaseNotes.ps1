@@ -10,7 +10,7 @@
     The enforcement behind RELEASING.md item 10:
     REFUSE TO RELEASE ON AN EMPTY UNRELEASED SECTION. A release with nothing to
     say is a release nobody can describe afterwards, and the first thing a
-    rollback needs is a statement of what changed.
+    repair needs is a statement of what changed.
 
     Empty means NO LIST ITEMS, not "no characters". A section holding nothing
     but its own `### Added` subheads is exactly what a changelog reconstructed
@@ -110,7 +110,7 @@ if ($StampVersion) {
     }
 
     if ($StampVersion -match '^0\.0\.0([-+]|$)') {
-        Write-Error "'$StampVersion' means the version was derived from no git tag. A binary that does not know what it is cannot be rolled back to or bisected against, so there is nothing here worth stamping a changelog for."
+        Write-Error "'$StampVersion' means the version was derived from no git tag. A binary that does not know what it is cannot be updated or bisected against, so there is nothing here worth stamping a changelog for."
         exit 1
     }
 

@@ -346,7 +346,7 @@ internal static partial class PriorityProbe
         var asset = new VelopackAsset { PackageId = "BrowserAI.app.scratch", Version = SemanticVersion.Parse("9.9.9"), FileName = "none.nupkg" };
 
         new VelopackUpdateClient(UpdateFeed.Create("https://example.invalid/feed"), new TestVelopackLocator("BrowserAI.app.scratch", "1.0.0", folder, folder, folder, updater)).ApplyAndRestartAfterThisProcessExits(
-            new UpdateCandidate { Version = "9.9.9", IsDowngrade = false, DeltaCount = 0, FullPackageSize = 0, PackId = "BrowserAI.app.scratch", Native = asset },
+            new UpdateCandidate { Version = "9.9.9", DeltaCount = 0, FullPackageSize = 0, PackId = "BrowserAI.app.scratch", Native = asset },
             []);
 
         return ReportAsync(reportPath, $"before {before}, after {Own()}");

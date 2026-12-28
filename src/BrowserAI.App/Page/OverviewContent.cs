@@ -300,14 +300,10 @@ internal static class OverviewContent
             case { State: UpdateHoldState.Held, Version: { } version } holds:
                 var wait = holds.WaitAt(now);
 
-                _ = html.Append("<p class=\"big\">").Append(PageContent.Text(wait.Wait is UpdateWait.WindowNeverCloses or UpdateWait.SessionNeverCloses or UpdateWait.SessionWithNoBrowserNeverCloses ? $"{version} is waiting" : $"{version} is ready")).Append("</p>\n");
-
-                if (holds.Older)
-                {
-                    _ = html.Append("<p class=\"warning\">").Append(PageContent.Text(UpdatePageContent.OlderSentence(facts.Version))).Append("</p>\n");
-                }
+                _ = html.Append("<p class=\"big\">").Append(PageContent.Text(wait.Wait is UpdateWait.WindowNeverCloses or UpdateWait.SessionNeverCloses or UpdateWait.SessionWithNoBrowserNeverCloses or UpdateWait.ProgramInTheWay ? $"{version} is waiting" : $"{version} is ready")).Append("</p>\n");
 
                 AppendFailure(html, holds, now);
+                UpdatePageContent.AppendInTheWay(html, holds, now);
                 _ = html.Append("<p>").Append(UpdatePageContent.WaitSentence(wait, now)).Append("</p>\n");
 
                 if (HeldBy(holds, now) is { } heldBy)

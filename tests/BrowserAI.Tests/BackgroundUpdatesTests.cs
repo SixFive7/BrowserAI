@@ -284,7 +284,7 @@ internal sealed class BackgroundUpdatesTests
     /// </summary>
     /// <remarks>
     /// Velopack 1.2.161 picks the newest full package without looking at its pack
-    /// id, and BrowserAI allows downgrades, so a folder holding the suite's test pack
+    /// id, so a folder holding the suite's test pack
     /// beside the shipping one would otherwise offer it. A candidate that names no
     /// pack at all is refused with them, and the positive control is the same offer
     /// under the installed pack id, which is downloaded.
@@ -365,50 +365,6 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Logged(65)).IsTrue().Because("event 65 says the check outlived its budget");
         await Assert.That(rig.Logged(64)).IsFalse().Because("a check that ran out of time is not a pass that failed");
         await Assert.That(rig.Client.Checks).IsEqualTo(2).Because("the next check was due ten minutes after the first began");
-    }
-
-    /// <summary>
-    /// A version the feed offers below the installed one is read as older, so the update
-    /// page and the ready toast can say so; a newer one is not.
-    /// </summary>
-    /// <remarks>
-    /// <b>Q308 a, the maintainer's words of 2026-10-03 verbatim: <i>"Q308 a"</i></b>:
-    /// automatic rollback stays, and the interface says when the offered version is
-    /// older. The update core knew it and only logged it until 2026-10-10.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
-    [Test]
-    public async Task ARollbackOnOfferIsReadAsOlder()
-    {
-        using var rollback = new BackgroundUpdateRig();
-
-        // A hidden session holds each update, so it stays held and is read as such.
-        rollback.Sessions.Open(new ListedSession(@"C:\work\hidden", "reads the docs", Visible: false, rollback.Clock.GetUtcNow() + TimeSpan.FromMinutes(7)));
-
-        var back = rollback.Build();
-
-        rollback.Client.Offer = BackgroundUpdateRig.Candidate("1.0.0") with { IsDowngrade = true };
-        await back.StartAsync();
-        rollback.Settle();
-
-        var held = await back.ReadAsync();
-
-        await Assert.That(held.State).IsEqualTo(UpdateHoldState.Held);
-        await Assert.That(held.Version).IsEqualTo("1.0.0");
-        await Assert.That(held.Older).IsTrue();
-
-        using var forward = new BackgroundUpdateRig();
-
-        forward.Sessions.Open(new ListedSession(@"C:\work\hidden", "reads the docs", Visible: false, forward.Clock.GetUtcNow() + TimeSpan.FromMinutes(7)));
-
-        var ahead = forward.Build();
-
-        forward.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
-        await ahead.StartAsync();
-        forward.Settle();
-
-        await Assert.That((await ahead.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
-        await Assert.That((await ahead.ReadAsync()).Older).IsFalse();
     }
 
     /// <summary>
@@ -1147,20 +1103,17 @@ internal sealed class BackgroundUpdatesTests
         // as the install began taken back.
         await Assert.That(Joined(rig.EventsStartingWith("install"))).IsEqualTo("install begins|install came to nothing");
 
-        // The next check downloads it again, which writes Update.exe anew, and holds it.
+        // The next check downloads it again, which writes Update.exe anew, and the wait after a
+        // first try is over by then.
         rig.Client.ApplyFailure = null;
-        rig.Clock.Advance(BackgroundUpdates.CheckInterval);
-
-        await Assert.That(rig.Client.Checks).IsEqualTo(2);
-        await Assert.That(rig.Client.Downloads).IsEqualTo(2);
-        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
-
-        rig.Clock.Advance(UpdateBudgets.FailedUpdateFirstWait - BackgroundUpdates.CheckInterval - OneTick);
+        rig.Clock.Advance(BackgroundUpdates.CheckInterval - OneTick);
 
         await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
 
         rig.Clock.Advance(OneTick);
 
+        await Assert.That(rig.Client.Checks).IsEqualTo(2);
+        await Assert.That(rig.Client.Downloads).IsEqualTo(2);
         await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
         await Assert.That(rig.ExitRequests).IsEqualTo(1);
     }

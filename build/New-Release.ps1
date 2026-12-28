@@ -34,16 +34,12 @@
       2. THE VERSION IS DERIVED, NEVER TYPED. MinVer reads the git tag; this
          script asks the build what it derived and refuses `0.0.0` and,
          unless -AllowPreRelease, anything carrying a suffix. A release cut
-         from an untagged build is one that can never be rolled back to.
+         from an untagged build is one nothing can say the content of.
 
-      3. RELEASE VALIDATION: MONOTONIC OR AN EXPLICIT ROLLBACK REPUBLISH.
-         This is the pipeline half of rollback, and it only works paired with
-         `AllowVersionDowngrade` on the client (VelopackUpdateClient sets it).
-         Turn on one without the other and the runtime accepts a rollback the
-         build refuses to emit, which is the state a shipping product this
-         project studied is in today.
-         A republish of an older version is permitted only with
-         -RollbackRepublish, so it is a stated intent and not an accident.
+      3. RELEASE VALIDATION: ALWAYS HIGHER THAN THE NEWEST RELEASE.
+         BrowserAI only goes forward (question 265, 2026-12-28), so a lower
+         version is refused and no switch lets one through; the client has the
+         same rule. A bad release is followed by a repaired, higher one.
 
       4. ILC'S RAW OUTPUT MUST BE EMPTY, and only reading it can establish that.
          `SuppressTrimAnalysisWarnings=false` + `TreatWarningsAsErrors`
@@ -84,13 +80,12 @@
          Program Files and makes the updater self-elevate; a UAC prompt cannot
          be answered by a background MCP server.
 
-      7. ARCHIVE THE FULL .nupkg. Velopack prunes `packages\` to the current
-         full package and deltas are forward-only, so an unarchived release is
-         one that can only be rolled back to by a fresh full download.
+      7. ARCHIVE THE FULL .nupkg, so that what a release held can still be
+         taken apart and compared after a later one has replaced it.
 
       8. RECORD THE RESOLVED SET BESIDE THE ARCHIVE. An artifact that cannot
          state exactly what went into it is not releasable: that is what makes
-         a rollback meaningful and a regression bisectable. The first run of
+         a regression bisectable. The first run of
          the checklist satisfied this item by copying six files BY HAND, and a
          hand-assembled manifest is one nobody assembles twice.
          (TODO.md, "Emit the resolved-set manifest from build/New-Release.ps1".)
@@ -122,10 +117,6 @@
 .PARAMETER PackDir
     The publish output to pack. Defaults to a fresh AOT publish this script
     performs itself.
-
-.PARAMETER RollbackRepublish
-    States that this release is deliberately older than one already in the
-    feed. Without it, a non-monotonic version is refused.
 
 .PARAMETER AllowPreRelease
     Permits packing a version carrying a pre-release suffix. For exercising
@@ -189,7 +180,6 @@ param(
     [string] $OutputDir,
     [string] $ArchiveDir,
     [string] $PackDir,
-    [switch] $RollbackRepublish,
     [switch] $AllowPreRelease,
     [switch] $SkipPublish,
     [string] $PackVersion,
@@ -427,7 +417,7 @@ if (-not $PackVersion) {
 }
 
 if ($PackVersion -match '^0\.0\.0([-+]|$)') {
-    Write-Error "The build derived $PackVersion, which means MinVer found no 'v*' tag. A binary that does not know what it is cannot be rolled back to or bisected against."
+    Write-Error "The build derived $PackVersion, which means MinVer found no 'v*' tag. A binary that does not know what it is cannot be updated or bisected against."
     exit 1
 }
 
@@ -446,12 +436,10 @@ if (($PackVersion -match '-') -and -not $AllowPreRelease -and -not $TestPackOnly
 
 Write-Host "Packing version $PackVersion on channel $Channel."
 
-# --- 3. Monotonic, or an explicit rollback republish ---------------------------
+# --- 3. Always higher than the newest release ----------------------------------
 # The rule lives in its own script so THE SUITE CAN DRIVE IT. A rule that only
 # exists inside a release script is one nobody exercises until the day it
-# matters, and this one has to agree with a setting on the other side of the
-# wire (AllowVersionDowngrade, in VelopackUpdateClient). One implementation, two
-# callers: here, and ReleaseScriptTests.
+# matters. One implementation, two callers: here, and ReleaseScriptTests.
 #
 # ⚠️ NOT FOR A TEST PACK, which must not so much as read the shipping feed: Q287
 # says "never touching the real release artifacts or feed".
@@ -461,15 +449,11 @@ if ($TestPackOnly) {
 else {
     $feedManifest = Join-Path $OutputDir "releases.$Channel.json"
     $decision = & (Join-Path $PSScriptRoot 'Test-ReleaseVersion.ps1') `
-        -Manifest $feedManifest -Version $PackVersion -RollbackRepublish:$RollbackRepublish
+        -Manifest $feedManifest -Version $PackVersion
 
     if ($LASTEXITCODE -ne 0) { exit 1 }
 
-    if ($decision -eq 'rollback') {
-        Write-Warning "ROLLBACK REPUBLISH: $PackVersion is older than what is published on channel '$Channel', and -RollbackRepublish was given."
-    } else {
-        Write-Host "Release validation: $decision."
-    }
+    Write-Host "Release validation: $decision."
 }
 
 if ($FromReleasePublish -and -not $TestPackOnly) {
@@ -1026,7 +1010,7 @@ $full = Join-Path $OutputDir "$packId-$PackVersion-full.nupkg"
 $delta = Join-Path $OutputDir "$packId-$PackVersion-delta.nupkg"
 
 if (-not (Test-Path -LiteralPath $full)) {
-    Write-Error "vpk did not produce $full, so there is nothing to archive and no rollback target for this release."
+    Write-Error "vpk did not produce $full, so there is nothing to archive and nothing to publish for this release."
     exit 1
 }
 
@@ -1108,9 +1092,8 @@ else {
 #
 # WHY EACH ONE IS HERE:
 #   - the installer, because it is what a person downloads and runs;
-#   - the full package, because it is what every update and every rollback
-#     fetches -- and since the full-packages-only decision it is the ONLY package
-#     a feed ever names;
+#   - the full package, because it is what every update fetches -- and since the
+#     full-packages-only decision it is the ONLY package a feed ever names;
 #   - `releases.<channel>.json`, because it is the feed, and it is the one file
 #     a Velopack client reads.
 #

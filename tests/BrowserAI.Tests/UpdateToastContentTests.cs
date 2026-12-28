@@ -49,7 +49,7 @@ internal sealed partial class UpdateToastContentTests
     [Test]
     public async Task TheReadyToastIsAReminderWithInstallNowAndWaitForInactivity()
     {
-        var toast = Load(UpdateToastContent.Ready("1.2.0", Holds(), "1.1.0"));
+        var toast = Load(UpdateToastContent.Ready("1.2.0", Holds()));
 
         await AssertReminder(toast);
         await Assert.That(Joined(Texts(toast))).IsEqualTo(Joined(
@@ -75,36 +75,9 @@ internal sealed partial class UpdateToastContentTests
 
         // With no relay that will need a reconnect, the toast makes no claim about
         // reconnects at all: a later client could make any such sentence false.
-        var quiet = Load(UpdateToastContent.Ready("1.2.0", new UpdateHoldSnapshot(T0, UpdateHoldState.Held, "1.2.0", [], [], []), "1.1.0"));
+        var quiet = Load(UpdateToastContent.Ready("1.2.0", new UpdateHoldSnapshot(T0, UpdateHoldState.Held, "1.2.0", [], [], [])));
 
         await Assert.That(Joined(Texts(quiet))).IsEqualTo(Joined(["BrowserAI 1.2.0 is ready to install", "It installs by itself once BrowserAI has been idle."]));
-    }
-
-    /// <summary>
-    /// A version older than the one installed says so in the ready toast's title, and
-    /// a newer one's title says nothing of the kind.
-    /// </summary>
-    /// <remarks>
-    /// <b>Q308 a, the maintainer's words of 2026-10-03 verbatim: <i>"Q308 a"</i></b>:
-    /// automatic rollback stays, and the interface says when the offered version is
-    /// older. Built again 2026-10-10, after the page's own check, which said it, was
-    /// deleted under his "9 a".
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
-    [Test]
-    public async Task AnOlderVersionsReadyToastSaysItIsOlderThanTheInstalledOne()
-    {
-        var older = Texts(Load(UpdateToastContent.Ready("1.1.0", Holds() with { Version = "1.1.0", Older = true }, "1.2.0")));
-
-        // ⚠️ On the second line since the on-screen check of 2026-10-10: in the title the
-        // banner ended a line inside the installed version, at its hyphen (previously
-        // "BrowserAI 1.1.0, older than 1.2.0, is ready to install" and the usual second line).
-        await Assert.That(older[0]).IsEqualTo("BrowserAI 1.1.0 is ready to install");
-        await Assert.That(older[1]).IsEqualTo("It is older than 1.2.0.");
-
-        var newer = Texts(Load(UpdateToastContent.Ready("1.2.0", Holds(), "1.1.0")));
-
-        await Assert.That(newer[0]).IsEqualTo("BrowserAI 1.2.0 is ready to install");
     }
 
     /// <summary>
@@ -117,7 +90,7 @@ internal sealed partial class UpdateToastContentTests
     [Test]
     public async Task EveryFieldTheReadyToastBindsIsAProgressFieldItsDataSupplies()
     {
-        var xml = UpdateToastContent.Ready("1.2.0", Holds(), "1.1.0");
+        var xml = UpdateToastContent.Ready("1.2.0", Holds());
         var bound = Placeholder().Matches(xml).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal).ToList();
         var (values, _) = UpdateToastContent.ReadyData(Holds(), T0, TimeZoneInfo.Utc, default);
 
@@ -177,7 +150,7 @@ internal sealed partial class UpdateToastContentTests
     {
         const string Odd = "1.2.0-a&b<c>\"d'e f=g%h";
 
-        var ready = Load(UpdateToastContent.Ready(Odd, Holds(), "1.1.0"));
+        var ready = Load(UpdateToastContent.Ready(Odd, Holds()));
 
         await Assert.That(Texts(ready)[0]).IsEqualTo($"BrowserAI {Odd} is ready to install");
         await Assert.That(Clicks(ready)[0]).IsEqualTo(new ToastClick(ToastAction.UpdatePage, Odd));
@@ -261,6 +234,25 @@ internal sealed partial class UpdateToastContentTests
         var (zoned, _) = UpdateToastContent.ReadyData(moved, T0.AddMinutes(10), plusTwo, next);
 
         await Assert.That(zoned["progressValueString"]).IsEqualTo("at 15:10");
+    }
+
+    /// <summary>
+    /// A ready toast that stands while another program is in the way of the update counts down to
+    /// the moment BrowserAI looks again, and says so on one line of the banner.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AProgramInTheWayCountsDownToTheNextLook()
+    {
+        var blocked = new UpdateHoldSnapshot(T0, UpdateHoldState.Held, "1.2.0", [], [], []) { InTheWay = new UpdateObstacle(new ProgramInTheWay("cmd.exe", @"C:\app\current"), T0.AddMinutes(10)) };
+        var (values, track) = UpdateToastContent.ReadyData(blocked, T0, TimeZoneInfo.Utc, default);
+
+        await Assert.That(blocked.WaitAt(T0)).IsEqualTo(new UpdateWaitReading(UpdateWait.ProgramInTheWay, T0.AddMinutes(10)));
+        await Assert.That(values["progressTitle"]).IsEqualTo("Nothing uses BrowserAI now");
+        await Assert.That(values["progressStatus"]).IsEqualTo("Looks again in 10:00: a program is in the way");
+        await Assert.That(BannerText.Width(values["progressStatus"])).IsLessThanOrEqualTo(BannerText.LinePixels);
+        await Assert.That(values["progressValueString"]).IsEqualTo("at " + T0.AddMinutes(10).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        await Assert.That(track).IsEqualTo(new CountdownTrack(T0.AddMinutes(10), TimeSpan.FromMinutes(10)));
     }
 
     /// <summary>
@@ -419,7 +411,7 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(UpdateToastContent.Reconnects(one)).IsEqualTo("After the update: run /mcp, BrowserAI, Reconnect in \"Fix the login bug\".");
 
         // The ready toast carries the line as its third.
-        await Assert.That(Texts(Load(UpdateToastContent.Ready("1.2.0", one, "1.1.0")))[2]).IsEqualTo("After the update: run /mcp, BrowserAI, Reconnect in \"Fix the login bug\".");
+        await Assert.That(Texts(Load(UpdateToastContent.Ready("1.2.0", one)))[2]).IsEqualTo("After the update: run /mcp, BrowserAI, Reconnect in \"Fix the login bug\".");
 
         // A cut never leaves half a surrogate pair.
         await Assert.That(ConversationName.Cut(new string('a', 23) + "\U0001F600" + "bbb")).IsEqualTo(new string('a', 23) + "...");
@@ -504,8 +496,7 @@ internal sealed partial class UpdateToastContentTests
     /// reconnect, counted or carrying names, a title a tab cuts or BrowserAI's own words
     /// with a folder in them; the installing, installed and failed toasts of a
     /// seven-character version with the default install's two log folders; and the broken
-    /// install's toast. <i>Added 2026-10-10</i>: an older version's ready toast (Q308 a),
-    /// whose title names both versions, beside the longest reconnect line.
+    /// install's toast.
     /// </para>
     /// <para>
     /// <b>Planted red 2026-10-10</b> against the wording before it, which counted five
@@ -533,18 +524,10 @@ internal sealed partial class UpdateToastContentTests
             await Assert.That(BannerText.Lines(text).Count).IsGreaterThanOrEqualTo(lines).Because($"the banner took {lines} lines for '{text}'");
         }
 
-        // The reconnect line has what the second line leaves of the four, and an older
-        // version's second line leaves the same, at a version of 17 characters and one of 22.
+        // The reconnect line has what the second line leaves of the four.
         await Assert.That(BannerText.DescriptionLines - BannerText.Lines(UpdateToastContent.InstallsWhenIdle).Count).IsEqualTo(UpdateToastContent.ReconnectLines);
 
-        foreach (var installed in new[] { "1.1.1-alpha.0.325", "10.10.10-alpha.10.1001" })
-        {
-            await Assert.That(BannerText.DescriptionLines - BannerText.Lines(UpdateToastContent.OlderThan(installed)).Count)
-                .IsEqualTo(UpdateToastContent.ReconnectLines)
-                .Because($"an older version's second line beside {installed} takes one line of the four");
-        }
-
-        var toasts = EveryToast("1.10.10", "1.10.9", "1.10.11");
+        var toasts = EveryToast("1.10.10", "1.10.9");
         var over = new List<string>();
         var named = 0;
 
@@ -566,10 +549,10 @@ internal sealed partial class UpdateToastContentTests
             }
         }
 
-        // Every ready toast, five others, and since 52 b the installed toast at every count.
+        // Every ready toast, four others, and since 52 b the installed toast at every count.
         var counted = States.Count(state => !state.Named);
 
-        await Assert.That(toasts.Count).IsEqualTo((States.Length * States.Length * States.Length) + 5 + (counted * counted * counted));
+        await Assert.That(toasts.Count).IsEqualTo((States.Length * States.Length * States.Length) + 4 + (counted * counted * counted));
         await Assert.That(named).IsGreaterThan(0).Because("a line with room for names spells them out");
         await Assert.That(string.Join(Environment.NewLine, over)).IsEmpty();
     }
@@ -615,13 +598,13 @@ internal sealed partial class UpdateToastContentTests
         var split = new List<string>();
         var looked = 0;
 
-        foreach (var (version, earlier, later) in new[] { ("1.1.1-alpha.0.323", "1.1.1-alpha.0.322", "1.1.1-alpha.0.325"), ("10.10.10-alpha.10.1000", "10.10.10-alpha.10.999", "10.10.10-alpha.10.1001") })
+        foreach (var (version, earlier) in new[] { ("1.1.1-alpha.0.323", "1.1.1-alpha.0.322"), ("10.10.10-alpha.10.1000", "10.10.10-alpha.10.999") })
         {
-            foreach (var (what, xml) in EveryToast(version, earlier, later))
+            foreach (var (what, xml) in EveryToast(version, earlier))
             {
                 foreach (var text in Texts(Load(xml)))
                 {
-                    string[] pieces = [.. Commands, version, earlier, later, .. QuotedName().Matches(text).Select(match => match.Value)];
+                    string[] pieces = [.. Commands, version, earlier, .. QuotedName().Matches(text).Select(match => match.Value)];
 
                     looked++;
                     split.AddRange(BannerText.SplitInside(text, pieces).Select(piece => $"{what}, {version}: {piece} is split in: {text}"));
@@ -763,14 +746,12 @@ internal sealed partial class UpdateToastContentTests
 
     /// <summary>
     /// Every toast BrowserAI raises, at every combination of <see cref="States"/> for the
-    /// three kinds, an older version's beside the longest reconnect line, and the
-    /// installing, installed, failed and broken install's toasts.
+    /// three kinds, and the installing, installed, failed and broken install's toasts.
     /// </summary>
     /// <param name="version">The version a toast is about.</param>
     /// <param name="earlier">The version installed before it, which a failed toast names as still installed.</param>
-    /// <param name="later">A version newer than it, which an older version's ready toast is older than.</param>
     /// <returns>Each toast's description and XML.</returns>
-    private static List<(string What, string Xml)> EveryToast(string version, string earlier, string later)
+    private static List<(string What, string Xml)> EveryToast(string version, string earlier)
     {
         var toasts = new List<(string What, string Xml)>();
 
@@ -789,7 +770,7 @@ internal sealed partial class UpdateToastContentTests
 
                     var holds = new UpdateHoldSnapshot(T0, UpdateHoldState.Held, version, [], [], relays);
 
-                    toasts.Add(($"ready, {terminals}, {codex}, {others}", UpdateToastContent.Ready(version, holds, earlier)));
+                    toasts.Add(($"ready, {terminals}, {codex}, {others}", UpdateToastContent.Ready(version, holds)));
                 }
             }
         }
@@ -797,15 +778,6 @@ internal sealed partial class UpdateToastContentTests
         var velopack = UpdateToasts.VelopackLogFor("velopack.BrowserAI.app");
         var own = UpdateToasts.Shortened(@"C:\Users\someone\AppData\Local\BrowserAI\logs", @"C:\Users\someone\AppData\Local");
 
-        // Q308 a: an older version's title, with the longest reconnect line beside it.
-        List<HoldingRelay> crowded =
-        [
-            .. RelaysOf(Kinds[0], States[^1], Names[0]),
-            .. RelaysOf(Kinds[1], States[^1], Names[1]),
-            .. RelaysOf(Kinds[2], States[^1], Names[2]),
-        ];
-
-        toasts.Add(("ready, older", UpdateToastContent.Ready(version, new UpdateHoldSnapshot(T0, UpdateHoldState.Held, version, [], [], crowded, Older: true), later)));
         toasts.Add(("installing", UpdateToastContent.Installing(version)));
         toasts.Add(("installed", UpdateToastContent.Installed(version)));
 

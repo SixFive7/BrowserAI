@@ -42,8 +42,8 @@ internal static class UpdatePageContent
     /// <remarks>
     /// ⚠️ <b>The last line names the version that installs, since 2026-10-10</b>, round 2
     /// of the texts review, #118 (previously "BrowserAI starts again by itself once the new
-    /// version is installed."): the version waiting can be older than the one installed,
-    /// and the page says so above it (Q308 a). <i>Corrected 2026-10-11 (previously "Every
+    /// version is installed."), when the version waiting could be older than the one installed.
+    /// <i>Corrected 2026-10-11 (previously "Every
     /// browser session is closed cleanly, and each comes back where it was with
     /// browserai_resume.", "Every visible window closes, with what is open in it.", "Every
     /// agent's connection to BrowserAI ends. ..." and "BrowserAI starts again by itself once
@@ -103,6 +103,7 @@ internal static class UpdatePageContent
                 _ = html.Append(PageContent.Title($"Update {version} is ready to install", "It installs by itself once nothing uses BrowserAI, so no agent is cut off in the middle of its work."));
                 PageContent.AppendNote(html, view.Note);
                 AppendFailure(html, holds, now);
+                AppendInTheWay(html, holds, now);
                 AppendHeld(html, view, holds, version, now);
                 break;
 
@@ -140,11 +141,16 @@ internal static class UpdatePageContent
         }
 
         var text = new StringBuilder()
-            .Append(holds.State).Append('|').Append(holds.Version).Append('|').Append(holds.Older).Append('|').Append(holds.WaitAt(now).Wait).Append('|').Append(holds.WaitAt(now).Ends?.ToUnixTimeMilliseconds());
+            .Append(holds.State).Append('|').Append(holds.Version).Append('|').Append(holds.WaitAt(now).Wait).Append('|').Append(holds.WaitAt(now).Ends?.ToUnixTimeMilliseconds());
 
         if (holds.LastFailure is { } failed)
         {
             _ = text.Append("|f:").Append(FailedSentence(failed, now));
+        }
+
+        if (InTheWaySentence(holds, now) is { } inTheWay)
+        {
+            _ = text.Append("|w:").Append(inTheWay);
         }
 
         foreach (var session in holds.HiddenSessions.Concat(holds.VisibleWindows))
@@ -177,12 +183,6 @@ internal static class UpdatePageContent
     /// <param name="clientName">The app's client name, or <see langword="null"/>.</param>
     /// <returns>The sentence.</returns>
     public static string ReconnectSentence(RelayReconnect reconnect, string? clientName) => PageWords.Reconnect(reconnect, clientName);
-
-    /// <summary>What the page says of a version older than the one installed, Q308 a.</summary>
-    /// <param name="installed">The version installed now.</param>
-    /// <returns>The sentences.</returns>
-    public static string OlderSentence(string installed) =>
-        $"It is older than the installed {installed}. Installing it goes back to the earlier version.";
 
     /// <summary>What is said of the last try to install an update, where it installed nothing: when, and why where BrowserAI knows it.</summary>
     /// <remarks>
@@ -225,6 +225,32 @@ internal static class UpdatePageContent
         _ = html.Append("</p>\n");
     }
 
+    /// <summary>What is said of a program that keeps the update from being installed: which one, and what it has open.</summary>
+    /// <remarks><b>Added 2026-12-28</b>, his question 260. When BrowserAI looks again is the wait's own line.</remarks>
+    /// <param name="holds">What holds the update.</param>
+    /// <param name="now">The moment the page is drawn at.</param>
+    /// <returns>The sentence, or <see langword="null"/> when none is in the way as far as BrowserAI knows.</returns>
+    public static string? InTheWaySentence(UpdateHoldSnapshot holds, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(holds);
+
+        return holds.InTheWay is { } obstacle && obstacle.LooksAgainAt > now
+            ? $"{obstacle.By.Program} has {obstacle.By.Held} open, so the update cannot be installed now, and nothing was closed for it. Close it there before BrowserAI looks again."
+            : null;
+    }
+
+    /// <summary>The program in the way, on the update page and in the home's card alike.</summary>
+    /// <param name="html">Where to write.</param>
+    /// <param name="holds">What holds the update.</param>
+    /// <param name="now">The moment the page is drawn at.</param>
+    internal static void AppendInTheWay(StringBuilder html, UpdateHoldSnapshot holds, DateTimeOffset now)
+    {
+        if (InTheWaySentence(holds, now) is { } sentence)
+        {
+            _ = html.Append("<p class=\"warning\" id=\"in-the-way\">").Append(PageContent.Text(sentence)).Append("</p>\n");
+        }
+    }
+
     /// <summary>How the wait for a held update stands, in one sentence, as the home's card says it.</summary>
     /// <param name="wait">How the wait stands.</param>
     /// <param name="now">The moment the page is drawn at.</param>
@@ -236,6 +262,8 @@ internal static class UpdatePageContent
         { Wait: UpdateWait.WindowNeverCloses } => PageContent.Text("A window set never to close by itself holds it. It installs once you close that window and nothing else uses BrowserAI."),
         { Wait: UpdateWait.SessionNeverCloses } => PageContent.Text("A hidden browser set never to close by itself holds it. It installs once an agent closes that session and nothing else uses BrowserAI."),
         { Wait: UpdateWait.SessionWithNoBrowserNeverCloses } => PageContent.Text("A session set never to close holds it. It installs once an agent closes that session and nothing else uses BrowserAI."),
+        { Wait: UpdateWait.ProgramInTheWay, Ends: { } again } =>
+            "BrowserAI looks again in " + PageContent.Countdown(again, now) + ", at about " + PageContent.Text(PageWords.Clock(again)) + ", and installs it then if nothing is in the way and nothing uses BrowserAI.",
         { Wait: UpdateWait.CallRunning } => PageContent.Text("Every countdown has run out, and a call is still running: it installs once that call has finished."),
         { Wait: UpdateWait.Closing } => PageContent.Text("Every countdown has run out: it installs once the last browser has closed."),
         _ => PageContent.Text("Nothing uses BrowserAI now: it installs in a moment."),
@@ -286,11 +314,6 @@ internal static class UpdatePageContent
     {
         var wait = holds.WaitAt(now);
 
-        if (holds.Older)
-        {
-            _ = html.Append("<p class=\"warning\">").Append(PageContent.Text(OlderSentence(view.Facts.Version))).Append("</p>\n");
-        }
-
         var (clock, title, detail) = wait switch
         {
             { Wait: UpdateWait.Counting, Ends: { } ends } => (
@@ -300,6 +323,10 @@ internal static class UpdatePageContent
             { Wait: UpdateWait.WindowNeverCloses } => (PageIcons.Of("window"), "Waiting for a window", "A window set never to close by itself holds the update. It installs once you close that window and nothing else uses BrowserAI."),
             { Wait: UpdateWait.SessionNeverCloses } => (PageIcons.Of("hidden"), "Waiting for a session", "A hidden browser set never to close by itself holds the update. It installs once an agent closes that session and nothing else uses BrowserAI."),
             { Wait: UpdateWait.SessionWithNoBrowserNeverCloses } => (PageIcons.Of("closed"), "Waiting for a session", "A session set never to close holds the update. It installs once an agent closes that session and nothing else uses BrowserAI."),
+            { Wait: UpdateWait.ProgramInTheWay, Ends: { } again } => (
+                PageContent.Countdown(again, now),
+                "Looks again at about " + PageWords.Clock(again),
+                "and installs it then if nothing is in the way and nothing below is used."),
             { Wait: UpdateWait.CallRunning } => (PageIcons.Of("clock"), "Waiting for a call", "Every countdown has run out, and a call is still running: it installs once that call has finished."),
             { Wait: UpdateWait.Closing } => (PageIcons.Of("clock"), "Closing the last browser", "Every countdown has run out: it installs once the last browser has closed."),
             _ => (PageIcons.Of("clock"), "Installing in a moment", "Nothing uses BrowserAI now: it installs in a moment."),

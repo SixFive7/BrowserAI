@@ -266,6 +266,7 @@ internal sealed class BackgroundServerTests
             update.Tries,
             rig.Roster,
             sessions,
+            update.Folder,
             update.Toasts,
             update.Stamp,
             begun =>

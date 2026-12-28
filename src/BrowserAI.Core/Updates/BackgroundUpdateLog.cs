@@ -139,14 +139,13 @@ internal static partial class BackgroundUpdateLog
     /// <param name="logger">Where to write.</param>
     /// <param name="version">The version offered.</param>
     /// <param name="packId">The pack id it was published under.</param>
-    /// <param name="isDowngrade">Whether it is a rollback.</param>
     /// <param name="deltaCount">How many deltas stand between; zero means a full download.</param>
     /// <param name="fullPackageSize">The full package's size in bytes.</param>
     [LoggerMessage(
         EventId = 42,
         Level = LogLevel.Information,
-        Message = "Update {Version} of package '{PackId}' is available. rollback={IsDowngrade} deltas={DeltaCount} fullPackageBytes={FullPackageSize}")]
-    public static partial void Found(ILogger logger, string version, string packId, bool isDowngrade, int deltaCount, long fullPackageSize);
+        Message = "Update {Version} of package '{PackId}' is available. deltas={DeltaCount} fullPackageBytes={FullPackageSize}")]
+    public static partial void Found(ILogger logger, string version, string packId, int deltaCount, long fullPackageSize);
 
     /// <summary>The package belongs to another pack.</summary>
     /// <param name="logger">Where to write.</param>
@@ -475,4 +474,25 @@ internal static partial class BackgroundUpdateLog
         Level = LogLevel.Warning,
         Message = "The package of update {Version} could not be deleted, so the next try is made with the same package and the same Update.exe.")]
     public static partial void PackageNotDropped(ILogger logger, string version, Exception failure);
+
+    /// <summary>Another program would keep the update from installing, so nothing was ended for it.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="version">The version.</param>
+    /// <param name="program">The program's file name.</param>
+    /// <param name="held">What it has open.</param>
+    /// <param name="again">When BrowserAI looks again.</param>
+    [LoggerMessage(
+        EventId = 78,
+        Level = LogLevel.Information,
+        Message = "Update {Version} cannot be installed now, because {Program} has {Held} open. Nothing was closed for it. BrowserAI looks again at {Again:u}.")]
+    public static partial void ProgramInTheWay(ILogger logger, string version, string program, string held, DateTimeOffset again);
+
+    /// <summary>The look for a program in the way took too long, and the update goes on without its answer.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="seconds">The bound.</param>
+    [LoggerMessage(
+        EventId = 79,
+        Level = LogLevel.Warning,
+        Message = "Whether another program has a file of BrowserAI's open was not known within {Seconds} s, so the update goes on without that answer.")]
+    public static partial void InstallFolderLookTooLong(ILogger logger, double seconds);
 }

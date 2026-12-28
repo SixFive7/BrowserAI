@@ -31,8 +31,8 @@ internal sealed class FailedUpdateTests
     private static readonly TimeSpan OneTick = TimeSpan.FromTicks(ManualClock.OneTick);
 
     /// <summary>
-    /// The background that comes after a try that installed nothing holds the package for an
-    /// hour, asks no relay and shows nothing, and then installs it.
+    /// The background that comes after a try that installed nothing holds the package for ten
+    /// minutes, asks no relay and shows nothing, and then installs it.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -53,12 +53,12 @@ internal sealed class FailedUpdateTests
         // The page and the toast count down to the end of the wait.
         var now = rig.Clock.GetUtcNow();
 
-        await Assert.That((await updates.ReadAsync()).WaitAt(now)).IsEqualTo(new UpdateWaitReading(UpdateWait.Counting, now + TimeSpan.FromHours(1)));
+        await Assert.That((await updates.ReadAsync()).WaitAt(now)).IsEqualTo(new UpdateWaitReading(UpdateWait.Counting, now + TimeSpan.FromMinutes(10)));
 
         // An AI app connects and works. It is asked nothing and told nothing while the wait runs.
         rig.Relays.Connect(new RelayState("a", KnownClients.ClaudeCode, "2.1.300", @"C:\project", now - TimeSpan.FromMinutes(1), CallInFlight: false));
         updates.Changed();
-        rig.Clock.Advance(TimeSpan.FromHours(1) - OneTick);
+        rig.Clock.Advance(TimeSpan.FromMinutes(10) - OneTick);
 
         await Assert.That(rig.EventsStartingWith("ask")).IsEmpty();
         await Assert.That(rig.EventsStartingWith("call off")).IsEmpty();
@@ -97,7 +97,7 @@ internal sealed class FailedUpdateTests
 
         var after = await rig.StartAsync(afterAnUpdate: true);
 
-        rig.Clock.Advance(TimeSpan.FromMinutes(20));
+        rig.Clock.Advance(TimeSpan.FromMinutes(5));
 
         await Assert.That((await after.ReadAsync()).LastFailure).IsEqualTo(new FailedUpdateTry("1.2.0", at, null, log));
         await Assert.That(after.ReadCountdown().LastFailure).IsEqualTo(new FailedUpdateTry("1.2.0", at, null, log));
@@ -113,6 +113,14 @@ internal sealed class FailedUpdateTests
         await Assert.That(stayed.ReadCountdown().State).IsEqualTo(UpdateHoldState.None);
         await Assert.That(stayed.ReadCountdown().LastFailure).IsEqualTo(known);
 
+        // That check comes as the wait of ten minutes ends, so the second try is made with it.
+        refused.Clock.Advance(BackgroundUpdates.CheckInterval);
+        known = known with { At = refused.Clock.GetUtcNow() };
+
+        await Assert.That(stayed.ReadCountdown().State).IsEqualTo(UpdateHoldState.None);
+        await Assert.That(stayed.ReadCountdown().LastFailure).IsEqualTo(known);
+
+        // After two tries the wait is twenty minutes, and the next check finds it still running.
         refused.Clock.Advance(BackgroundUpdates.CheckInterval);
 
         await Assert.That(stayed.ReadCountdown().State).IsEqualTo(UpdateHoldState.Held);
@@ -129,7 +137,10 @@ internal sealed class FailedUpdateTests
         await Assert.That(held.ReadCountdown().LastFailure).IsNull();
     }
 
-    /// <summary>The wait is 1, 2, 4 and 8 hours after the first four tries of one version, and 8 after every further one.</summary>
+    /// <summary>
+    /// The wait is ten minutes after the first try of one version and twice as long after every
+    /// further one, up to eight hours, his question 260 of 2026-12-28.
+    /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheWaitGrowsWithEveryFurtherTryOfTheSameVersion()
@@ -140,15 +151,15 @@ internal sealed class FailedUpdateTests
 
         var tries = 1;
 
-        foreach (var hours in (int[])[1, 2, 4, 8, 8])
+        foreach (var minutes in (int[])[10, 20, 40, 80, 160, 320, 480, 480])
         {
             using var updates = await rig.StartAsync(afterAnUpdate: true);
 
-            rig.Clock.Advance(TimeSpan.FromHours(hours) - OneTick);
-            await Assert.That(Applied(rig)).IsEqualTo(tries).Because($"{tries} tries make it wait {hours} h");
+            rig.Clock.Advance(TimeSpan.FromMinutes(minutes) - OneTick);
+            await Assert.That(Applied(rig)).IsEqualTo(tries).Because($"{tries} tries make it wait {minutes} min");
 
             rig.Clock.Advance(OneTick);
-            await Assert.That(Applied(rig)).IsEqualTo(++tries).Because($"the wait of {hours} h has passed");
+            await Assert.That(Applied(rig)).IsEqualTo(++tries).Because($"the wait of {minutes} min has passed");
         }
 
         await Assert.That(UpdateBudgets.FailedUpdateWait(int.MaxValue)).IsEqualTo(UpdateBudgets.FailedUpdateLongestWait);
@@ -161,7 +172,7 @@ internal sealed class FailedUpdateTests
     {
         using var rig = Staged("1.2.0");
 
-        rig.Tries = new MemoryTries { Reading = new UpdateTriesReading(new UpdateTry("1.2.0", 4, rig.Clock.GetUtcNow() - TimeSpan.FromHours(8)), null) };
+        rig.Tries = new MemoryTries { Reading = new UpdateTriesReading(new UpdateTry("1.2.0", 7, rig.Clock.GetUtcNow() - TimeSpan.FromHours(8)), null) };
 
         _ = await rig.StartAsync();
 

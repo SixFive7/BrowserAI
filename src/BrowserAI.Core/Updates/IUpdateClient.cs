@@ -103,8 +103,7 @@ internal interface IBackgroundUpdateClient : IUpdateClient
     /// Velopack 1.2.161 (<c>UpdateManager.cs:39-46</c>): the newest full package
     /// on disk whose version is above the installed one, <b>whatever its pack
     /// id</b>, so a caller compares <see cref="UpdateCandidate.PackId"/> before
-    /// it trusts the answer. A downgrade staged by an earlier run is never
-    /// returned, because its version is below the installed one.
+    /// it trusts the answer. An older version left on disk is never returned.
     /// </remarks>
     /// <returns>The candidate, carrying Velopack's own asset.</returns>
     UpdateCandidate? Staged();
@@ -172,31 +171,13 @@ internal sealed record UpdateCandidate
     /// <summary>The version being offered.</summary>
     public required string Version { get; init; }
 
-    /// <summary>Whether this is a rollback.</summary>
-    /// <remarks>
-    /// Only ever <see langword="true"/> when <c>AllowVersionDowngrade</c> is on,
-    /// which is the client half of rollback and is on by design.
-    /// </remarks>
-    public required bool IsDowngrade { get; init; }
-
     /// <summary>
     /// How many delta packages stand between the installed version and the
     /// target. <b>Zero means a full download.</b>
     /// </summary>
     /// <remarks>
     /// Logged because it is the number that decides whether an update costs
-    /// single-digit MB or the whole payload -- and because a rollback always
-    /// reports zero <b>by construction</b>: read 2026-09-23 from
-    /// velopack/velopack@1.2.158, both downgrade paths in
-    /// <c>UpdateManager.CheckForUpdatesAsync</c> return
-    /// <c>new UpdateInfo(latestRemoteFull, true)</c>, the two-argument
-    /// constructor, and never reach <c>CreateDeltaUpdateStrategy</c>;
-    /// <c>UpdateInfo</c>'s <c>DeltasToTarget</c> then defaults to an empty array.
-    /// *Corrected 2026-09-23 (previously "<c>packages\</c> is pruned to the
-    /// current full package during the forward update and deltas are
-    /// forward-only").* That pruning is real -- <c>CleanPackagesExcept</c>, in
-    /// <c>DownloadUpdatesAsync</c>'s <c>finally</c> -- but it is not what makes
-    /// this number zero, and a rollback would report zero without it.
+    /// single-digit MB or the whole payload.
     /// </remarks>
     public required int DeltaCount { get; init; }
 
@@ -211,11 +192,10 @@ internal sealed record UpdateCandidate
     /// <b>Added 2026-10-08 for the pack-id check of the one-binary build.</b>
     /// Velopack 1.2.161 picks the newest full package in a feed and the newest
     /// one on disk without looking at its pack id
-    /// (<c>UpdateManager.cs:139</c> and <c>VelopackLocator.cs:155-160</c>), and
-    /// BrowserAI allows downgrades, so a feed or a packages directory that holds a
-    /// second pack can offer it. The background downloads and applies only a
-    /// candidate whose pack id is the installed one, and one that carries none is
-    /// refused with the rest. Optional and not <c>required</c>, so the candidates
+    /// (<c>UpdateManager.cs:139</c> and <c>VelopackLocator.cs:155-160</c>), so a feed
+    /// or a packages directory that holds a second pack can offer it. The background
+    /// downloads and applies only a candidate whose pack id is the installed one, and one
+    /// that carries none is refused with the rest. Optional and not <c>required</c>, so the candidates
     /// the per-server update lane and its doubles build stay valid until that update lane goes.
     /// </remarks>
     public string? PackId { get; init; }

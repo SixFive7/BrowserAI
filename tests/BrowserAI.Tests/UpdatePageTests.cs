@@ -500,39 +500,21 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// A version older than the one installed is said to be older, and what installing
-    /// it does, on the update page and on the home alike; a newer one is not.
+    /// What installing now does names the version that installs, beside what each app does.
     /// </summary>
     /// <remarks>
-    /// <b>Q308 a, the maintainer's words of 2026-10-03 verbatim: <i>"Q308 a"</i></b>:
-    /// automatic rollback stays, and the interface says when the offered version is
-    /// older. Built again 2026-10-10 from what the update core reads, after the page's
-    /// own check, which said it, was deleted under his "9 a".
+    /// <b>Round 2 of the texts review, 2026-10-10, #118</b> (previously "once the new version is
+    /// installed"). Planted red against "the new version".
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task AnOlderVersionIsSaidToBeOlderOnTheUpdatePageAndTheHome()
+    public async Task WhatInstallingNowDoesNamesTheVersionThatInstalls()
     {
-        const string Said = "<p class=\"warning\">It is older than the installed 9.0.0. Installing it goes back to the earlier version.</p>";
+        var said = Section(Render(Held()), "install-now");
 
-        var older = Held() with { Version = "8.5.0", Older = true };
-
-        await Assert.That(Render(older)).Contains("<h1 class=\"page-title\">Update 8.5.0 is ready to install</h1>");
-        await Assert.That(Render(older)).Contains(Said);
-        await Assert.That(Home(older)).Contains(Said);
-
-        await Assert.That(Render(Held())).DoesNotContain("older than");
-        await Assert.That(Home(Held())).DoesNotContain("older than");
-
-        // ⚠️ And what installing now does names the version that installs, round 2 of
-        // the texts review, 2026-10-10, #118 (previously "once the new version is
-        // installed", above an older one). Planted red against "the new version".
-        await Assert.That(Section(Render(older), "install-now")).Contains("BrowserAI starts again by itself once 8.5.0 is installed, and a notification says so.");
-        await Assert.That(Section(Render(older), "install-now")).Contains("Claude Code in VS Code reconnects by itself; in a terminal, run /mcp there, choose BrowserAI, then Reconnect.");
-        await Assert.That(Section(Render(older), "install-now")).DoesNotContain("new version");
-
-        // An open tab hears of it: the watch's signature tells the two apart.
-        await Assert.That(UpdatePageContent.Signature(older, Now)).IsNotEqualTo(UpdatePageContent.Signature(older with { Older = false }, Now));
+        await Assert.That(said).Contains("BrowserAI starts again by itself once 1.2.0 is installed, and a notification says so.");
+        await Assert.That(said).Contains("Claude Code in VS Code reconnects by itself; in a terminal, run /mcp there, choose BrowserAI, then Reconnect.");
+        await Assert.That(said).DoesNotContain("new version");
     }
 
     /// <summary>
@@ -580,6 +562,49 @@ internal sealed class UpdatePageTests
         // An open tab hears of it, and its time carries the date once that day has passed.
         await Assert.That(UpdatePageContent.Signature(unexplained, Now)).IsNotEqualTo(UpdatePageContent.Signature(Held(), Now));
         await Assert.That(UpdatePageContent.Signature(explained, Now.AddDays(1))).IsNotEqualTo(UpdatePageContent.Signature(explained, Now));
+    }
+
+    /// <summary>
+    /// The update page and the home name the program that keeps an update from being installed and
+    /// what it has open, and say when BrowserAI looks again; and say nothing of it once that
+    /// moment has come, nor where no program is in the way.
+    /// </summary>
+    /// <remarks>
+    /// <b>His question 260 of 2026-12-28.</b> Red with either call of <c>AppendInTheWay</c> taken
+    /// out, at the assertion on that page, and with the <c>|w:</c> line taken out of
+    /// <c>UpdatePageContent.Signature</c>, at the one on the program that changes.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AProgramInTheWayIsNamedWithWhatItHasOpenAndWhenBrowserAiLooksAgain()
+    {
+        var again = Now.AddMinutes(10);
+        var blocked = new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], []) { InTheWay = new UpdateObstacle(new ProgramInTheWay("cmd.exe", @"C:\app\current\R&D"), again) };
+        const string Said = @"cmd.exe has C:\app\current\R&amp;D open, so the update cannot be installed now, and nothing was closed for it. Close it there before BrowserAI looks again.";
+
+        await Assert.That(Render(blocked)).Contains(Said);
+        await Assert.That(Render(blocked)).Contains("Looks again at about " + PageWords.Clock(again));
+        await Assert.That(Home(blocked)).Contains(Said);
+        await Assert.That(Home(blocked)).Contains("1.2.0 is waiting");
+        await Assert.That(Home(blocked)).Contains("BrowserAI looks again in ");
+
+        // With a holder that counts on for longer, both are said: until when that one holds it,
+        // and which program is in the way.
+        var held = Held() with { InTheWay = blocked.InTheWay };
+
+        await Assert.That(held.WaitAt(Now)).IsEqualTo(new UpdateWaitReading(UpdateWait.Counting, Now.AddMinutes(50)));
+        await Assert.That(Render(held)).Contains(Said);
+
+        await Assert.That(Render(Held())).DoesNotContain("in-the-way");
+        await Assert.That(Home(Held())).DoesNotContain("in-the-way");
+        await Assert.That(UpdatePageContent.InTheWaySentence(blocked, again)).IsNull();
+        await Assert.That(blocked.WaitAt(again)).IsEqualTo(new UpdateWaitReading(UpdateWait.NothingHolds, null));
+
+        // An open tab hears of it, and of another program in its place.
+        var other = blocked with { InTheWay = blocked.InTheWay with { By = new ProgramInTheWay("pwsh.exe", @"C:\app\current") } };
+
+        await Assert.That(UpdatePageContent.Signature(blocked, Now)).IsNotEqualTo(UpdatePageContent.Signature(blocked with { InTheWay = null }, Now));
+        await Assert.That(UpdatePageContent.Signature(blocked, Now)).IsNotEqualTo(UpdatePageContent.Signature(other, Now));
     }
 
     /// <summary>
