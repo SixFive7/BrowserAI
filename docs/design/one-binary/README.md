@@ -329,7 +329,8 @@ Each point is as written on 2026-10-04, with what the decisions made of it.
    **Now:** accepted by no objection ("BrowserAI won't run for agents started over
    SSH or CI without a signed-in desktop", the planning note of 2026-10-08T00:21:41Z).
    A disabled task is named and left disabled (D12 b), a missing one is named and
-   registered again only by the hooks and a person's start, and no relay runs it
+   registered again only by the hooks, a person's start and, since 2026-12-28, the
+   start after an update, and no relay runs it
    (S a). Measured in step 0 on 2026-10-08, with stand-ins: twenty run requests at
    the same moment started exactly one instance under `IgnoreNew`, 10 of 10 rounds,
    and none while one ran, every requester getting `S_OK` either way; a missing task
@@ -1090,7 +1091,8 @@ at.
 2. **Missing**: the relay's answer names it, from a read-only query of the Task
    Scheduler. The task is registered again only by the install and update hooks and
    by a person's start (`SignInTask.DefinitionFor`: the current user's SID,
-   `current\BrowserAI.exe`, the same settings).
+   `current\BrowserAI.exe`, the same settings). ⚠️ *Added 2026-12-28 by addition*: and by
+   the start after an update, which asks the scheduler for the background for a minute.
 3. **Disabled**: D12 b. The answer names the entry and says how to enable it again,
    and BrowserAI leaves it disabled.
 4. **Refused**, by an unavailable service, a denied access or a policy: only the
@@ -1274,7 +1276,7 @@ read at its start and written after each check, so a crash or a restart adds no 
 |---|---|---|---|
 | 1 | Mode choice: a windowless start with no handles reads end of input and exits within 0.1 s | Every mode is an argument; no argument is a person's start; the relay also requires a pipe on stdin | A client that starts the binary without the argument gets a person's start, which the registration prevents |
 | 2 | Environment: a task-started process never sees the client's environment | Settings are arguments; the hooks read the installer's environment once; a scan holds the rule | The proxy variables (weakest point 12), accepted |
-| 3 | The task as a single point of failure, its failures not measured | Every failure is named and none is healed: a missing task is registered again only by the hooks and a person's start, a disabled one is left disabled, nothing serves in-process (S a, D12 b) | An unavailable service, a policy, no interactive session: named, not healed (weakest point 3) |
+| 3 | The task as a single point of failure, its failures not measured | Every failure is named and none is healed: a missing task is registered again only by the hooks, a person's start and, since 2026-12-28, the start after an update, a disabled one is left disabled, nothing serves in-process (S a, D12 b) | An unavailable service, a policy, no interactive session: named, not healed (weakest point 3) |
 | 4 | What ends the task's job besides the coordinator's own exit, not measured | Read: no time limit, no stop on battery, no idle condition. Measured in step 0: End closes the process's top-level windows and terminates it about a second later, touching neither its children nor the job, so BrowserAI never uses it; and the scheduler ends no child the task's process leaves behind | Sign-out, which cannot be measured on this machine |
 | 5 | Every new front's stray sweep warned about 7 or 8 browser processes it could not attribute while a session was kept | Only the background sweeps, once at its own start, before it holds a session; relays never sweep | A second install's background, the suite's, still meets the first install's browsers and leaves them alone as today, because their locks are held |
 | 6 | A tagged test pack could roll itself back to the shipping release (read in code and the feed) | The update client applies no package with another pack id | Not run; a planted-red arm with a feed carrying another pack id |

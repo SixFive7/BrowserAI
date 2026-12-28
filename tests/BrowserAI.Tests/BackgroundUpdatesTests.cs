@@ -1118,9 +1118,15 @@ internal sealed class BackgroundUpdatesTests
     }
 
     /// <summary>
-    /// A hand-over that throws raises the failed toast, asks nothing to exit, and is
-    /// not tried again in the same run.
+    /// A hand-over that throws raises the failed toast, asks nothing to exit and deletes the
+    /// package, so that the next check downloads it again; that one is tried once the first wait
+    /// has passed.
     /// </summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 (previously "... and is not tried again in the same run", with one
+    /// download and event 44)</i>: Velopack writes <c>Update.exe</c> only in a download, so with
+    /// the package left where it was a damaged <c>Update.exe</c> stayed damaged.
+    /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHandOverThatFailsRaisesTheFailedToastAndTheBackgroundStays()
@@ -1135,17 +1141,28 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.ExitRequests).IsEqualTo(0);
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.None);
         await Assert.That(rig.Logged(58)).IsTrue();
+        await Assert.That(Joined(rig.EventsStartingWith("drop"))).IsEqualTo("drop 1.2.0");
 
         // And the background takes relays again, since 2026-12-28, with the word it was given
         // as the install began taken back.
         await Assert.That(Joined(rig.EventsStartingWith("install"))).IsEqualTo("install begins|install came to nothing");
 
-        // The next check offers it again and it is not downloaded or tried again.
+        // The next check downloads it again, which writes Update.exe anew, and holds it.
+        rig.Client.ApplyFailure = null;
         rig.Clock.Advance(BackgroundUpdates.CheckInterval);
 
         await Assert.That(rig.Client.Checks).IsEqualTo(2);
-        await Assert.That(rig.Client.Downloads).IsEqualTo(1);
-        await Assert.That(rig.Logged(44)).IsTrue();
+        await Assert.That(rig.Client.Downloads).IsEqualTo(2);
+        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
+
+        rig.Clock.Advance(UpdateBudgets.FailedUpdateFirstWait - BackgroundUpdates.CheckInterval - OneTick);
+
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+
+        rig.Clock.Advance(OneTick);
+
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
+        await Assert.That(rig.ExitRequests).IsEqualTo(1);
     }
 
     /// <summary>A relay whose countdown has run out and that has no call in flight.</summary>

@@ -314,6 +314,42 @@ internal sealed class LowPriorityTests
     }
 
     /// <summary>
+    /// A program the product hands to the person's shell works in the person's own folder, and
+    /// not in the one BrowserAI was started in.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The Start Menu and the installer start BrowserAI in its program
+    /// folder, a Firefox that opened the page kept that folder for as long as it stayed open, and
+    /// an update has to rename it. The program and the call are those of
+    /// <see cref="AProgramHandedToThePersonsShellKeepsNormal"/>.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AProgramHandedToThePersonsShellWorksInThePersonsOwnFolder()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("shell-folder");
+
+        var program = await WithoutAConsoleAsync(await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "program")));
+        var opened = Path.Combine(scratch.Path, "opened.txt");
+        var report = Path.Combine(scratch.Path, "hand-over.txt");
+        var environment = PublishedSlice.InheritedEnvironment();
+
+        environment[PriorityProbe.ReportVariable] = opened;
+
+        using var job = JobObject.CreateKillOnClose();
+        using var desktop = PrivateDesktop.Create("shell-folder");
+        using var caller = await desktop.LaunchAsync(job, Probe, ["hand-over", program, report], scratch.Path, environment);
+
+        _ = await SaidAsync(caller, report);
+        _ = await SaidAsync(null, opened);
+
+        // The folder is written before the levels, so it is there once they are.
+        await Assert.That(await File.ReadAllTextAsync(opened + PriorityProbe.FolderSuffix))
+            .IsEqualTo(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
+            .Because($"the caller works in {scratch.Path}, as BrowserAI does in its program folder, and what it opens must not hold that");
+    }
+
+    /// <summary>
     /// Velopack's updater runs at Normal, and the background that starts it is low again
     /// afterwards.
     /// </summary>

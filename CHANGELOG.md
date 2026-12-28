@@ -886,6 +886,27 @@ more* link to its detail; nothing else depends on it.
 - 🔧 **The uninstaller's question no longer names the size of an older download.**
   It said that the next install would have to fetch about 768 MB of browsers. No install fetches
   any: each browser is downloaded again the first time a session needs it, and it says that now.
+- 🐛 **When an update cannot be installed, BrowserAI tells you once and tries again an hour later.**
+  A program that had something in BrowserAI's folder open could stop an update, and BrowserAI then
+  tried it again about every fifteen seconds, with a message each time, and was hardly there for
+  an AI app until that program was closed. It works on as usual now and waits an hour, then two,
+  four and at most eight. The home page says when it tries again, and Install now does not wait.
+  A newer version does not wait either. This holds from the first update after this one.
+
+- 🐛 **A Firefox that BrowserAI opened its page in no longer keeps updates away.**
+  When Firefox was closed and you started BrowserAI, the Firefox that came up with the page held
+  BrowserAI's program folder until you closed it, and no update could replace that folder.
+
+- 🐛 **BrowserAI repairs its updater when that was damaged.**
+  A power cut at the wrong moment of a download could leave half of `Update.exe`. Every update then
+  failed until a newer version came out, and so did removing BrowserAI through Windows. BrowserAI
+  now downloads the update again, which writes `Update.exe` anew.
+
+- 🐛 **After an update BrowserAI comes back also when Windows is slow to start it.**
+  It asked Windows' Task Scheduler once. When that did not answer within five seconds, or
+  BrowserAI's own task was missing, you were told that the update was installed and BrowserAI
+  stayed away until you signed in again or opened it. It now asks for a minute, and puts a
+  missing task back.
 
 ## [2.0.0] - 2026-10-13
 

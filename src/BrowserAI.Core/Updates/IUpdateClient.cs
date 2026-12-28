@@ -61,8 +61,8 @@ internal interface IUpdateClient
 
 /// <summary>
 /// What the one resident background asks of Velopack: the four members of
-/// <see cref="IUpdateClient"/>, the package already staged, and an apply that
-/// starts BrowserAI again with arguments of its own.
+/// <see cref="IUpdateClient"/>, the package already staged, an apply that
+/// starts BrowserAI again with arguments of its own, and the end of a package.
 /// <i>Corrected 2026-10-10 by addition: three members of <see cref="IUpdateClient"/>
 /// since that day.</i>
 /// </summary>
@@ -134,6 +134,23 @@ internal interface IBackgroundUpdateClient : IUpdateClient
     /// <param name="candidate">The candidate that was downloaded.</param>
     /// <param name="restartArguments">What BrowserAI is started with afterwards.</param>
     void ApplyAndRestartAfterThisProcessExits(UpdateCandidate candidate, IReadOnlyList<string> restartArguments);
+
+    /// <summary>
+    /// Deletes a downloaded package, so that the next download of the same version is made
+    /// again. One that is not there is no failure.
+    /// </summary>
+    /// <remarks>
+    /// <b>Because only a download writes <c>Update.exe</c>.</b> Velopack puts the finished
+    /// package in place first and then writes <c>Update.exe</c> from it, and a download that
+    /// finds the package there returns before it does either, read at Velopack 1.2.161
+    /// (<c>UpdateManager.cs:254-256</c> and <c>297-305</c>). So an <c>Update.exe</c> that was
+    /// cut off half way stayed as it was, whatever was checked or downloaded afterwards.
+    /// </remarks>
+    /// <param name="candidate">The candidate that was downloaded.</param>
+    /// <returns>The deletion.</returns>
+    /// <exception cref="IOException">The package could not be deleted.</exception>
+    /// <exception cref="UnauthorizedAccessException">The package could not be deleted.</exception>
+    Task DropAsync(UpdateCandidate candidate);
 }
 
 // ⚠️ DELETED 2026-10-10, by the maintainer's decision "9 a": IStagedUpdates, what

@@ -262,6 +262,7 @@ internal sealed class BackgroundServerTests
             update.Install,
             update.Source,
             _ => update.Client,
+            update.Tries,
             rig.Roster,
             sessions,
             update.Toasts,

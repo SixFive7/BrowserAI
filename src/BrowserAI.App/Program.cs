@@ -412,13 +412,92 @@ internal static class Program
     /// <returns>The ask.</returns>
     private static async Task AskTheTaskForTheBackgroundAsync(string startedBy, ILogger logger)
     {
-        if (TaskNameForThisInstall() is not { } name)
+        if (TaskNameForThisInstall() is not { } name || InstallLocation.RootAppDir is not { } installRoot)
         {
             return;
         }
 
-        var run = await ScheduledTasks.Instance.RunAsync(name, startedBy).ConfigureAwait(false);
-        AppLog.TaskAsked(logger, run.Detail);
+        _ = await AskTheTaskForTheBackgroundAsync(
+            ScheduledTasks.Instance,
+            name,
+            () => SignInTask.SavedDefinitionAsync(installRoot),
+            startedBy,
+            ProcessBounds.AfterUpdateAskPause,
+            TimeProvider.System,
+            logger).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asks a Task Scheduler for the background until it has started it, for
+    /// <see cref="ProcessBounds.AfterUpdateAskBound"/> at most, and registers a missing task
+    /// again from its saved copy.
+    /// </summary>
+    /// <remarks>
+    /// <b>Again since 2026-12-28</b> (previously once, and a missing task was a log line). The
+    /// update has ended every BrowserAI, the person has just been told how it went, and nothing
+    /// else starts the background before the next sign-in or a start of their own. A second ask
+    /// after one that answered too late starts no second background: the task ignores a start
+    /// while it runs, and a disabled task stays disabled (D12 b).
+    /// </remarks>
+    /// <param name="tasks">The Task Scheduler.</param>
+    /// <param name="name">The task's name.</param>
+    /// <param name="definition">Reads the saved copy of its definition.</param>
+    /// <param name="startedBy">What <c>$(Arg0)</c> carries.</param>
+    /// <param name="pause">How long it waits between two asks.</param>
+    /// <param name="clock">What the bound and the pause are counted on.</param>
+    /// <param name="logger">Where the outcome is recorded.</param>
+    /// <returns>Whether the task was started.</returns>
+    internal static async Task<bool> AskTheTaskForTheBackgroundAsync(
+        ILogonTasks tasks,
+        string name,
+        Func<Task<string?>> definition,
+        string startedBy,
+        TimeSpan pause,
+        TimeProvider clock,
+        ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(tasks);
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(clock);
+
+        var began = clock.GetTimestamp();
+
+        while (true)
+        {
+            var run = await tasks.RunAsync(name, startedBy).ConfigureAwait(false);
+            AppLog.TaskAsked(logger, run.Detail);
+
+            if (run.Change is TaskChange.NotRegistered)
+            {
+                if (await definition().ConfigureAwait(false) is not { } saved)
+                {
+                    PersonStartLog.NoDefinition(logger, name);
+                    return false;
+                }
+
+                run = await tasks.RegisterAsync(name, saved).ConfigureAwait(false);
+
+                if (run.Change is TaskChange.Registered)
+                {
+                    PersonStartLog.Registered(logger, name);
+                    run = await tasks.RunAsync(name, startedBy).ConfigureAwait(false);
+                    AppLog.TaskAsked(logger, run.Detail);
+                }
+            }
+
+            if (run.Change is TaskChange.Started)
+            {
+                return true;
+            }
+
+            if (clock.GetElapsedTime(began) + pause >= ProcessBounds.AfterUpdateAskBound)
+            {
+                AppLog.BackgroundNotStarted(logger, ProcessBounds.AfterUpdateAskBound.TotalSeconds, run.Detail);
+                return false;
+            }
+
+            await Task.Delay(pause, clock).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -495,6 +574,17 @@ internal static partial class AppLog
         Level = LogLevel.Warning,
         Message = "{Sentence}")]
     public static partial void NotSetUp(ILogger logger, string sentence);
+
+    /// <summary>The start after an update asked for the background as long as it does, and got none.</summary>
+    /// <param name="logger">Where the record goes.</param>
+    /// <param name="seconds">How long it asked.</param>
+    /// <param name="detail">What the Task Scheduler last said.</param>
+    /// <remarks><b>Added 2026-12-28</b>, when that start began to ask again.</remarks>
+    [LoggerMessage(
+        EventId = 6008,
+        Level = LogLevel.Error,
+        Message = "The Task Scheduler did not start BrowserAI's background after the update, in {Seconds} seconds of asking. {Detail} BrowserAI starts at the next sign-in, or when it is opened from the Start Menu.")]
+    public static partial void BackgroundNotStarted(ILogger logger, double seconds, string detail);
 
     // Ids 6001 (the window opening) and 6005 (a click in the window threw) went with
     // the configuration window on 2026-10-03, which the browser tab replaced. A log

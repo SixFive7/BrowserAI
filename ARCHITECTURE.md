@@ -1959,6 +1959,7 @@ addition*: the one resident background checks the source at most every ten minut
 (D9), downloads, waits until nothing holds the update, and installs, and no other
 process does any of it. `src/BrowserAI.Core/Updates/BackgroundUpdates.cs` is that
 core, with `BackgroundUpdateSeams.cs`, `BackgroundUpdateLog.cs`, `UpdateCheckStamp.cs`,
+`UpdateTries.cs`, the record of the last try to install since 2026-12-28,
 `UpdateSource.cs` and `AfterUpdate.cs` beside it; [the background and its relays](#the-background-and-its-relays-s-a) has where it is wired. The rows
 below marked *deleted 2026-10-08* name code that went that day with the per-server
 pipes, the coordinator and the session host, and the three paragraphs after the table

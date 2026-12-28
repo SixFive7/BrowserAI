@@ -83,6 +83,12 @@ internal sealed class BackgroundUpdateRig : IDisposable
     /// <summary>The record of the last check: in memory, unless an arm hands a file.</summary>
     public IUpdateCheckStamp Stamp { get; set; } = new MemoryCheckStamp();
 
+    /// <summary>
+    /// The record of the last try to install: in memory, unless an arm hands a file. Every core
+    /// this rig builds reads it, as every background of one data root does.
+    /// </summary>
+    public IUpdateTries Tries { get; set; } = new MemoryTries();
+
     /// <summary>A candidate of the rig's own pack.</summary>
     /// <param name="version">Its version.</param>
     /// <param name="packId">Its pack id.</param>
@@ -102,11 +108,12 @@ internal sealed class BackgroundUpdateRig : IDisposable
     /// that reads what Windows would have been asked hands the product's own
     /// <see cref="UpdateToasts"/> over a recording surface.
     /// </param>
+    /// <param name="afterAnUpdate">Whether the start Velopack makes after an apply asked for it.</param>
     /// <returns>The core.</returns>
-    public async Task<BackgroundUpdates> StartAsync(IUpdateToasts? toasts = null)
+    public async Task<BackgroundUpdates> StartAsync(IUpdateToasts? toasts = null, bool afterAnUpdate = false)
     {
         var updates = Build(toasts);
-        await updates.StartAsync();
+        await updates.StartAsync(afterAnUpdate);
         Settle();
         return updates;
     }
@@ -124,6 +131,7 @@ internal sealed class BackgroundUpdateRig : IDisposable
                 ClientsBuilt++;
                 return Client;
             },
+            Tries,
             Relays,
             Sessions,
             toasts ?? Toasts,
@@ -187,6 +195,9 @@ internal sealed class ScriptedBackgroundClient(ConcurrentQueue<string> events) :
 
     /// <summary>What a hand-over throws, if anything.</summary>
     public Exception? ApplyFailure { get; set; }
+
+    /// <summary>What the deletion of a package throws, if anything; the package then stays.</summary>
+    public Exception? DropFailure { get; set; }
 
     /// <summary>What a download throws, if anything; a download that throws leaves the packages directory as it was.</summary>
     public Exception? DownloadFailure { get; set; }
@@ -315,6 +326,22 @@ internal sealed class ScriptedBackgroundClient(ConcurrentQueue<string> events) :
         }
 
         events.Enqueue($"apply {candidate.Version} with [{string.Join(' ', restartArguments)}]");
+    }
+
+    /// <inheritdoc />
+    public Task DropAsync(UpdateCandidate candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        events.Enqueue($"drop {candidate.Version}");
+
+        if (DropFailure is { } failure)
+        {
+            return Task.FromException(failure);
+        }
+
+        StagedCandidate = null;
+        return Task.CompletedTask;
     }
 }
 
@@ -529,6 +556,41 @@ internal sealed class MemoryCheckStamp : IUpdateCheckStamp
     public Task WriteAsync(DateTimeOffset at)
     {
         Reading = new UpdateCheckStampReading(at, null);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The record of the last try to install, in memory.</summary>
+internal sealed class MemoryTries : IUpdateTries
+{
+    /// <inheritdoc />
+    public string Where => "memory";
+
+    /// <summary>What a read returns.</summary>
+    public UpdateTriesReading Reading { get; set; }
+
+    /// <summary>What a write throws, if anything; the record then stays as it was.</summary>
+    public Exception? WriteFailure { get; set; }
+
+    /// <inheritdoc />
+    public Task<UpdateTriesReading> ReadAsync() => Task.FromResult(Reading);
+
+    /// <inheritdoc />
+    public Task WriteAsync(UpdateTry made)
+    {
+        if (WriteFailure is { } failure)
+        {
+            return Task.FromException(failure);
+        }
+
+        Reading = new UpdateTriesReading(made, null);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task ForgetAsync()
+    {
+        Reading = default;
         return Task.CompletedTask;
     }
 }

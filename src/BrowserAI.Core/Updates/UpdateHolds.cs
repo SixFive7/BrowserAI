@@ -171,6 +171,17 @@ internal sealed record UpdateHoldSnapshot(
     /// </remarks>
     public IReadOnlyList<HoldingSession> SessionsWithNoBrowser { get; init; } = [];
 
+    /// <summary>
+    /// When the update is installed unasked again after a try that installed nothing, or
+    /// <see langword="null"/> when no such wait runs.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A deadline beside the others, whatever uses BrowserAI:
+    /// <see cref="WaitAt"/> counts down to the last of them. The person's <i>Install now</i>
+    /// does not wait for it.
+    /// </remarks>
+    public DateTimeOffset? NotBefore { get; init; }
+
     /// <summary>No update is waiting.</summary>
     /// <param name="readAt">When that was read.</param>
     /// <returns>The snapshot.</returns>
@@ -198,7 +209,8 @@ internal sealed record UpdateHoldSnapshot(
     /// <b>Otherwise the wait is the last deadline still ahead</b>, among every listed
     /// session and every relay that holds the update now. A session whose countdown
     /// has run out is closing and still holds it while it is listed; a relay whose
-    /// countdown has run out holds it only while a call runs.
+    /// countdown has run out holds it only while a call runs. <see cref="NotBefore"/> is one of
+    /// those deadlines since 2026-12-28.
     /// </para>
     /// </remarks>
     public UpdateWaitReading WaitAt(DateTimeOffset now)
@@ -223,6 +235,11 @@ internal sealed record UpdateHoldSnapshot(
             .Select(session => session.ClosesAt!.Value)
             .Concat(holding.Select(relay => relay.IdleAt))
             .ToList();
+
+        if (NotBefore is { } notBefore)
+        {
+            deadlines.Add(notBefore);
+        }
 
         if (deadlines.Count > 0 && deadlines.Max() is var last && last > now)
         {

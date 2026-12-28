@@ -167,10 +167,21 @@ internal static partial class PriorityProbe
     /// </summary>
     public const string ReportVariable = "PRIORITY_PROBE_REPORT";
 
-    /// <summary>Writes this process's levels to a file, for whoever opened it to read.</summary>
+    /// <summary>
+    /// Writes this process's levels to a file, for whoever opened it to read, and before that
+    /// the folder it works in to a file beside it, its name with <see cref="FolderSuffix"/>.
+    /// </summary>
     /// <param name="reportPath">Where they go.</param>
     /// <returns>Zero.</returns>
-    public static Task<int> TellAsync(string reportPath) => ReportAsync(reportPath, Own().ToString());
+    public static async Task<int> TellAsync(string reportPath)
+    {
+        _ = await ReportAsync(reportPath + FolderSuffix, Environment.CurrentDirectory);
+
+        return await ReportAsync(reportPath, Own().ToString());
+    }
+
+    /// <summary>What the name of the file with the working folder ends in.</summary>
+    public const string FolderSuffix = ".folder";
 
     /// <summary>
     /// From Normal in both, starts <see cref="RaiseAsync"/> in a job through the product's

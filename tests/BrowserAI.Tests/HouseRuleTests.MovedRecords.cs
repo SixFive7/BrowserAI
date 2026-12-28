@@ -61,6 +61,7 @@ internal sealed partial class HouseRuleTests
         new(@"BrowserAI.App\Page\UpdateNotice.cs", "UpdateNoticeFile.ReadAsync", ["UpdateNoticeFile.FileName", "update-notice.txt"], Keeps: null),
         new(@"BrowserAI.App\Page\PageListenerMemory.cs", "PageListenerMemoryFile.ReadAsync", ["PageListenerMemoryFile.FileName", "page-listener.txt"], Keeps: null),
         new(@"BrowserAI.Core\Updates\UpdateCheckStamp.cs", "UpdateCheckStampFile.ReadAsync", ["UpdateCheckStampFile.FileName", "last-update-check.txt"], Keeps: null),
+        new(@"BrowserAI.Core\Updates\UpdateTries.cs", "UpdateTriesFile.ReadAsync", ["UpdateTriesFile.FileName", "update-tries.txt"], Keeps: null),
         new(@"BrowserAI\Storage\LockFile.cs", "LockFile.ReadAsync", ["LockFile.FileName", "SessionLayout.LockFileName", ".LockFile", "browserai.lock"], Keeps: null),
         new(@"BrowserAI\Runtime\HeadedUserAgent.cs", "HeadedUserAgent.ForAsync", ["HeadedUserAgent.CacheFileName", "browserai-user-agent.txt"], Keeps: null),
         new(@"BrowserAI.Core\Coordination\BackgroundRecord.cs", "BackgroundRecord.ReadAsync", ["BackgroundRecord.PathFor", "BackgroundRecord.DirectoryName"], Keeps: "a loop of its own, bounded by BackgroundRecord.WriteBound"),

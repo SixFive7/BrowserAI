@@ -140,6 +140,22 @@ internal static class ProcessBounds
     public static TimeSpan ScheduledTasksCallBound { get; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// How long the start after an update goes on asking the Task Scheduler for the background
+    /// before it gives up: 60 s. Read by the configuration app's <c>Program</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> (previously it asked once). Every BrowserAI has ended by then and
+    /// nothing else brings it back before the next sign-in or a person's start.
+    /// </remarks>
+    public static TimeSpan AfterUpdateAskBound { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long that start waits after an ask that did not start the background: 5 s. Read by
+    /// the configuration app's <c>Program</c>.
+    /// </summary>
+    public static TimeSpan AfterUpdateAskPause { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// The budget RegisterAI is handed for one run where nothing outside BrowserAI limits
     /// the wait, as its <c>--timeout</c>: 30 s, RegisterAI's own default. The page's
     /// buttons, the status read and the pass every start of the background runs use it. The value of <c>McpRegistrar.ToolTimeout</c>.

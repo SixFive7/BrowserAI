@@ -13,8 +13,10 @@ namespace BrowserAI.Updates;
 /// <b>Event ids from 30 up, and that is the whole of the numbering rule here.</b>
 /// The background logs updates under the category <c>BrowserAI.Updates</c>, where
 /// <c>UpdateLog</c> already holds 1 to 21 and <c>UpdateConfigurationLog</c> held 1 to 3 until 2026-10-08,
-/// so an id below 30 would answer a saved query written for one of theirs. None is
-/// retired here yet.
+/// so an id below 30 would answer a saved query written for one of theirs. <b>44 is
+/// retired</b> since 2026-12-28 and does not come back: it said that a version whose hand-over
+/// failed was not tried again in that run, and such a version waits now as every version does
+/// that did not install (72). <i>Corrected that day (previously "None is retired here yet.").</i>
 /// </remarks>
 internal static partial class BackgroundUpdateLog
 {
@@ -156,15 +158,6 @@ internal static partial class BackgroundUpdateLog
         Level = LogLevel.Warning,
         Message = "The update source offers {Version} of package '{Offered}' and this install is package '{Installed}', so it is neither downloaded nor applied.")]
     public static partial void ForeignPackage(ILogger logger, string version, string offered, string installed);
-
-    /// <summary>The version failed to hand over earlier in this run.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="version">The version.</param>
-    [LoggerMessage(
-        EventId = 44,
-        Level = LogLevel.Information,
-        Message = "Update {Version} could not be handed to the installer earlier in this run, so it is not tried again until BrowserAI starts anew.")]
-    public static partial void FailedBefore(ILogger logger, string version);
 
     /// <summary>A new version turned up while the relays were asked or the update installed.</summary>
     /// <param name="logger">Where to write.</param>
@@ -422,4 +415,64 @@ internal static partial class BackgroundUpdateLog
         Level = LogLevel.Warning,
         Message = "The background went down before update {Version} was handed to the installer, so nothing was installed.")]
     public static partial void InstallAbandoned(ILogger logger, string version);
+
+    /// <summary>The version held did not install before, so it waits.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="version">The version.</param>
+    /// <param name="tries">How many tries of it there have been.</param>
+    /// <param name="until">When it is installed unasked again.</param>
+    [LoggerMessage(
+        EventId = 72,
+        Level = LogLevel.Information,
+        Message = "Update {Version} was tried before and did not install. Tries so far: {Tries}. It does not install by itself before {Until:u}, and Install now on the page does not wait for that.")]
+    public static partial void TriedBefore(ILogger logger, string version, int tries, DateTimeOffset until);
+
+    /// <summary>The record of the last try could not be used.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="where">The record's path.</param>
+    /// <param name="why">Why.</param>
+    [LoggerMessage(
+        EventId = 73,
+        Level = LogLevel.Warning,
+        Message = "The record of the last try to install an update, {Where}, cannot be used, so no update waits because of it: {Why}")]
+    public static partial void LastTryUnreadable(ILogger logger, string where, string why);
+
+    /// <summary>The record of the last try could not be written.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="where">The record's path.</param>
+    /// <param name="why">Why.</param>
+    [LoggerMessage(
+        EventId = 74,
+        Level = LogLevel.Warning,
+        Message = "The try to install an update could not be recorded in {Where}. If the update does not install, the next try comes after the shortest wait. {Why}")]
+    public static partial void LastTryUnwritable(ILogger logger, string where, string why);
+
+    /// <summary>The record of a version that installed could not be removed.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="where">The record's path.</param>
+    /// <param name="why">Why.</param>
+    [LoggerMessage(
+        EventId = 75,
+        Level = LogLevel.Information,
+        Message = "The record of the last try to install an update, {Where}, is about the version that runs now and could not be removed: {Why}")]
+    public static partial void LastTryNotRemoved(ILogger logger, string where, string why);
+
+    /// <summary>The package that could not be handed over was deleted.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="version">The version.</param>
+    [LoggerMessage(
+        EventId = 76,
+        Level = LogLevel.Information,
+        Message = "The package of update {Version} was deleted, so that the next check downloads it again and Update.exe is written anew.")]
+    public static partial void PackageDropped(ILogger logger, string version);
+
+    /// <summary>The package that could not be handed over could not be deleted.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="version">The version.</param>
+    /// <param name="failure">Why.</param>
+    [LoggerMessage(
+        EventId = 77,
+        Level = LogLevel.Warning,
+        Message = "The package of update {Version} could not be deleted, so the next try is made with the same package and the same Update.exe.")]
+    public static partial void PackageNotDropped(ILogger logger, string version, Exception failure);
 }

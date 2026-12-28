@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using BrowserAI.Interop;
+using BrowserAI.Runtime;
 using Velopack;
 using Velopack.Locators;
 
@@ -45,6 +46,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
 {
     private readonly UpdateManager _manager;
     private readonly UpdateFeed _feed;
+    private readonly IVelopackLocator? _locator;
 
     /// <summary>Builds a client against a feed.</summary>
     /// <param name="feed">The feed, already validated.</param>
@@ -54,6 +56,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
         ArgumentNullException.ThrowIfNull(feed);
 
         _feed = feed;
+        _locator = locator;
         _manager = new UpdateManager(
             feed.BaseUrl,
             new UpdateOptions
@@ -149,12 +152,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(restartArguments);
 
-        var asset = candidate.Native switch
-        {
-            UpdateInfo info => info.TargetFullRelease,
-            VelopackAsset staged => staged,
-            _ => throw new InvalidOperationException("This candidate did not come from the Velopack client and cannot be applied by it."),
-        };
+        var asset = AssetOf(candidate) ?? throw new InvalidOperationException("This candidate did not come from the Velopack client and cannot be applied by it.");
 
         // silent: no window and no dialog, the background has nobody at a
         // keyboard. restart: true, so Velopack starts BrowserAI again after the
@@ -171,4 +169,32 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
             return true;
         });
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <b>Its file name and nothing in front of it</b>, in the folder Velopack put it in
+    /// (<c>VelopackLocatorExtensions.GetLocalPackagePath</c>, 1.2.161), so a name a feed made up
+    /// deletes nothing anywhere else.
+    /// </remarks>
+    public Task DropAsync(UpdateCandidate candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        var asset = AssetOf(candidate) ?? throw new InvalidOperationException("This candidate did not come from the Velopack client and cannot be deleted by it.");
+
+        return (_locator is null ? InstallLocation.PackagesDir : _locator.PackagesDir) is { Length: > 0 } packages
+            && Path.GetFileName(asset.FileName) is { Length: > 0 } file
+            ? FileSystemThread.DeleteFileAsync(Path.Combine(packages, file))
+            : Task.CompletedTask;
+    }
+
+    /// <summary>Velopack's own description of a candidate's package.</summary>
+    /// <param name="candidate">The candidate.</param>
+    /// <returns>It, or <see langword="null"/> for a candidate this client did not make.</returns>
+    private static VelopackAsset? AssetOf(UpdateCandidate candidate) => candidate.Native switch
+    {
+        UpdateInfo info => info.TargetFullRelease,
+        VelopackAsset staged => staged,
+        _ => null,
+    };
 }

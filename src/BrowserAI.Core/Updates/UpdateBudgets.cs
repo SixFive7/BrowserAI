@@ -211,6 +211,18 @@ internal sealed record UpdateBudgets
     public static TimeSpan ReadyToEndBound => TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long after a try that installed nothing the same version is installed unasked
+    /// again: 1 h, and twice as long after every further one (<see cref="FailedUpdateWait"/>).
+    /// </summary>
+    public static TimeSpan FailedUpdateFirstWait => TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// The longest that wait gets: 8 h, so that a program that blocked an update and is closed
+    /// in the evening has let it through by the next morning.
+    /// </summary>
+    public static TimeSpan FailedUpdateLongestWait => TimeSpan.FromHours(8);
+
+    /// <summary>
     /// How long the toast's activator waits for COM to hand it the click: 10 s. The
     /// value of <c>ToastActivation.ActivationBound</c>.
     /// </summary>
@@ -236,6 +248,24 @@ internal sealed record UpdateBudgets
         Stall = StallBudget,
         Tripwire = CrashTripwire,
     };
+
+    /// <summary>
+    /// How long a version waits after a number of tries that installed nothing: 1, 2, 4 and 8
+    /// hours, and 8 from then on.
+    /// </summary>
+    /// <param name="tries">How many tries there have been, one or more.</param>
+    /// <returns>The wait, counted from the last try.</returns>
+    public static TimeSpan FailedUpdateWait(int tries)
+    {
+        var wait = FailedUpdateFirstWait;
+
+        for (var counted = 1; counted < tries && wait < FailedUpdateLongestWait; counted++)
+        {
+            wait *= 2;
+        }
+
+        return wait < FailedUpdateLongestWait ? wait : FailedUpdateLongestWait;
+    }
 
     /// <summary>The same four, divided by one factor.</summary>
     /// <param name="factor">What to divide by. Greater than zero.</param>

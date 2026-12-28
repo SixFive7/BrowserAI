@@ -54,6 +54,20 @@ namespace BrowserAI.Updates;
 /// hand-over, so an update nothing held put three banners up in six seconds.
 /// </para>
 /// <para>
+/// ⚠️ <b>A version that did not install is not installed unasked again until a wait has
+/// passed</b>, since 2026-12-28: an hour, and twice as long after every further try of that
+/// version, up to <see cref="UpdateBudgets.FailedUpdateLongestWait"/>. Every hand-over is
+/// recorded in the data root before it is made (<see cref="IUpdateTries"/>), because it ends
+/// this process, and the old version that Velopack starts after a failure asks for a new
+/// background, which finds the same package. <i>Previously</i> that background handed it over
+/// at once, so an update that a program outside BrowserAI blocked was tried again about every
+/// fifteen seconds, with a message each time, for as long as that program stayed open. While
+/// the wait runs BrowserAI serves as always, no toast is raised, so that the failed one
+/// stands, and the page and the toast count down to its end with every other deadline
+/// (<see cref="UpdateHoldSnapshot.NotBefore"/>). The person's <i>Install now</i> does not wait,
+/// and neither does another version.
+/// </para>
+/// <para>
 /// <b>The core runs on its own clock.</b> <see cref="Changed"/> and
 /// <see cref="RelayWithdrew"/> record what they were told and return; the work
 /// they cause, and every timer, runs as a callback of the
@@ -67,6 +81,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     private readonly UpdateInstall _install;
     private readonly UpdateSourceReading _source;
     private readonly Func<UpdateFeed, IBackgroundUpdateClient> _clientFor;
+    private readonly IUpdateTries _tries;
     private readonly IUpdateRelays _relays;
     private readonly IUpdateSessions _sessions;
     private readonly IUpdateToasts _toasts;
@@ -83,7 +98,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     private readonly ITimer _checkTimer;
     private readonly ITimer _holdTimer;
     private readonly HashSet<string> _toasted = [with(StringComparer.OrdinalIgnoreCase)];
-    private readonly HashSet<string> _failed = [with(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The last try to install an update, of this run or of one before it, as far as it is known.</summary>
+    private UpdateTry? _lastTry;
 
     private IBackgroundUpdateClient? _client;
     private Phase _phase;
@@ -104,6 +121,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <param name="install">What this build is and where it was installed from.</param>
     /// <param name="source">What the background's arguments said about the update source.</param>
     /// <param name="clientFor">Builds the Velopack client for a feed; called once, and only when this build may check.</param>
+    /// <param name="tries">The record of the last try to install an update.</param>
     /// <param name="relays">The relays the background serves.</param>
     /// <param name="sessions">The background's sessions.</param>
     /// <param name="toasts">The update toasts.</param>
@@ -129,6 +147,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         UpdateInstall install,
         UpdateSourceReading source,
         Func<UpdateFeed, IBackgroundUpdateClient> clientFor,
+        IUpdateTries tries,
         IUpdateRelays relays,
         IUpdateSessions sessions,
         IUpdateToasts toasts,
@@ -142,6 +161,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(clientFor);
+        ArgumentNullException.ThrowIfNull(tries);
         ArgumentNullException.ThrowIfNull(relays);
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(toasts);
@@ -154,6 +174,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         _install = install;
         _source = source;
         _clientFor = clientFor;
+        _tries = tries;
         _relays = relays;
         _sessions = sessions;
         _toasts = toasts;
@@ -251,8 +272,13 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// this build refused, and a pre-release build whose source is a URL. A
     /// pre-release build checks a folder (H2, decided 2026-10-08).
     /// </remarks>
+    /// <param name="afterAnUpdate">
+    /// Whether the start Velopack makes after an apply asked for this background. A package
+    /// that is still there then did not install a moment ago, whatever the record of the last
+    /// try says or fails to say.
+    /// </param>
     /// <returns>The start, once the first check is armed.</returns>
-    public async Task StartAsync()
+    public async Task StartAsync(bool afterAnUpdate = false)
     {
         lock (_gate)
         {
@@ -279,7 +305,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
 
         BackgroundUpdateLog.Watching(_logger, client.ManifestUrl, CheckInterval.TotalMinutes);
-        HoldWhatIsOnDisk(client, atStart: true);
+        await ReadTheLastTryAsync().ConfigureAwait(false);
+        HoldWhatIsOnDisk(client, atStart: true, afterAnUpdate);
         ArmCheck(await FirstCheckDueAsync().ConfigureAwait(false));
     }
 
@@ -406,10 +433,12 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         Phase phase;
         string? version;
         bool older;
+        DateTimeOffset? notBefore;
 
         lock (_gate)
         {
             phase = _phase;
+            notBefore = phase is Phase.Installing ? null : WaitAfterTheLastTry(now);
             version = _held?.Version;
 
             // Q308 a: a rollback the feed offers is said to be older, by the update page
@@ -457,6 +486,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             older)
         {
             SessionsWithNoBrowser = withNoBrowser,
+            NotBefore = notBefore,
         };
     }
 
@@ -899,8 +929,13 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
     /// <summary>
     /// Whether a candidate may be downloaded, held or applied: <b>only the
-    /// installed pack</b>, and never a version whose hand-over failed in this run.
+    /// installed pack</b>.
     /// </summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 (previously "..., and never a version whose hand-over failed in
+    /// this run")</i>: such a version is downloaded again, which writes <c>Update.exe</c> anew,
+    /// and waits as every version does that did not install (<see cref="WaitAfterTheLastTry"/>).
+    /// </remarks>
     /// <param name="candidate">What a source or the packages directory offered.</param>
     /// <returns>Whether it is admitted; a refusal is a log line.</returns>
     private bool Admit(UpdateCandidate candidate)
@@ -913,20 +948,104 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             return false;
         }
 
-        bool failedBefore;
+        return true;
+    }
+
+    /// <summary>
+    /// Until when the held version is not installed unasked, because its last try installed
+    /// nothing, or <see langword="null"/>. Under <see cref="_gate"/>.
+    /// </summary>
+    /// <param name="now">The moment.</param>
+    /// <returns>The end of the wait, or <see langword="null"/> when none runs.</returns>
+    private DateTimeOffset? WaitAfterTheLastTry(DateTimeOffset now) =>
+        _held is { } held && _lastTry is { } last && last.IsOf(held.Version) ? last.WaitsUntil(now) : null;
+
+    /// <summary>
+    /// Reads the last try an earlier run recorded, and removes the record of the version that
+    /// runs now: that one installed.
+    /// </summary>
+    /// <remarks>
+    /// <b>A record that cannot be read makes nothing wait</b>, so it can never keep an update
+    /// away for good. What that costs is one try too soon, and a failure of that one is known to
+    /// the next background without any record
+    /// (<see cref="HoldWhatIsOnDisk"/>).
+    /// </remarks>
+    /// <returns>The reading, which never faults on the record.</returns>
+    private async Task ReadTheLastTryAsync()
+    {
+        var reading = await _tries.ReadAsync().ConfigureAwait(false);
+
+        if (reading.Unreadable is { } why)
+        {
+            BackgroundUpdateLog.LastTryUnreadable(_logger, _tries.Where, why);
+            return;
+        }
+
+        if (reading.Last is not { } last)
+        {
+            return;
+        }
+
+        if (AfterUpdate.Judge(last.Version, _install.Version) is not AfterUpdateOutcome.Installed)
+        {
+            lock (_gate)
+            {
+                _lastTry = last;
+            }
+
+            return;
+        }
+
+        try
+        {
+            await _tries.ForgetAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // A record that stays is about the version that runs now, which nothing holds; it is a log line.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            BackgroundUpdateLog.LastTryNotRemoved(_logger, _tries.Where, failure.Message);
+        }
+    }
+
+    /// <summary>Counts a try of a version now, in memory.</summary>
+    /// <param name="version">The version.</param>
+    /// <returns>The try.</returns>
+    private UpdateTry CountATry(string version)
+    {
+        var now = _clock.GetUtcNow();
 
         lock (_gate)
         {
-            failedBefore = _failed.Contains(candidate.Version);
+            _lastTry = UpdateTry.After(_lastTry, version, now);
+            return _lastTry;
         }
+    }
 
-        if (failedBefore)
+    /// <summary>
+    /// Records a try <b>before</b> the package is handed over, because the hand-over ends this
+    /// process and nothing else may come back from it.
+    /// </summary>
+    /// <remarks>
+    /// A record that cannot be written stops nothing: the update installs, and when it does not,
+    /// the background that comes after it waits the first wait from its own start.
+    /// </remarks>
+    /// <param name="version">The version that is handed over.</param>
+    /// <returns>The write, which never faults on a record that cannot be written.</returns>
+    private async Task RecordATryAsync(string version)
+    {
+        var made = CountATry(version);
+
+        try
         {
-            BackgroundUpdateLog.FailedBefore(_logger, candidate.Version);
-            return false;
+            await _tries.WriteAsync(made).ConfigureAwait(false);
         }
-
-        return true;
+#pragma warning disable CA1031 // The relays have ended by now, so whatever keeps the record from being written must not keep the update from its hand-over.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            BackgroundUpdateLog.LastTryUnwritable(_logger, _tries.Where, failure.Message);
+        }
     }
 
     /// <summary>Holds a staged package, and looks at once at whether it has to wait.</summary>
@@ -939,6 +1058,10 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <param name="candidate">The package.</param>
     private void Hold(UpdateCandidate candidate)
     {
+        var now = _clock.GetUtcNow();
+        DateTimeOffset? notBefore;
+        int tries;
+
         lock (_gate)
         {
             if (_disposed || _phase is Phase.Asking or Phase.Installing)
@@ -950,9 +1073,17 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             _phase = Phase.Held;
             _retryAt = null;
             _silent = false;
+            notBefore = WaitAfterTheLastTry(now);
+            tries = _lastTry?.Count ?? 0;
         }
 
         BackgroundUpdateLog.Held(_logger, candidate.Version);
+
+        if (notBefore is { } until)
+        {
+            BackgroundUpdateLog.TriedBefore(_logger, candidate.Version, tries, until);
+        }
+
         ScheduleTick();
     }
 
@@ -1038,7 +1169,12 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// </remarks>
     /// <param name="client">The Velopack client.</param>
     /// <param name="atStart">Whether this is the first look of the run.</param>
-    private void HoldWhatIsOnDisk(IBackgroundUpdateClient client, bool atStart)
+    /// <param name="afterAnUpdate">
+    /// Whether an apply has just run. What is staged then is the package it did not install, so
+    /// where the record of that try makes nothing wait, because it could not be written or read,
+    /// the try is counted now.
+    /// </param>
+    private void HoldWhatIsOnDisk(IBackgroundUpdateClient client, bool atStart, bool afterAnUpdate = false)
     {
         UpdateCandidate? staged;
 
@@ -1061,6 +1197,11 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                 BackgroundUpdateLog.StagedAtStart(_logger, staged.Version);
             }
 
+            if (afterAnUpdate && !WaitsAlready(staged.Version))
+            {
+                _ = CountATry(staged.Version);
+            }
+
             Hold(staged);
             return;
         }
@@ -1080,6 +1221,19 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         if (dropped is not null)
         {
             BackgroundUpdateLog.HeldPackageGone(_logger, dropped.Version);
+        }
+    }
+
+    /// <summary>Whether the last try that is known makes a version wait now.</summary>
+    /// <param name="version">The version.</param>
+    /// <returns>Whether it does.</returns>
+    private bool WaitsAlready(string version)
+    {
+        var now = _clock.GetUtcNow();
+
+        lock (_gate)
+        {
+            return _lastTry is { } last && last.IsOf(version) && last.WaitsUntil(now) is not null;
         }
     }
 
@@ -1285,6 +1439,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// running, or a relay did not answer. A look that asks the relays raises nothing
     /// yet, because their agreement installs at once, and a no comes back to a look
     /// that finds the update waiting.
+    /// <b>And neither does one that finds the wait after a failed try still running</b>
+    /// (2026-12-28): the ready toast takes the failed one's place, and one failed try is one
+    /// message.
     /// </remarks>
     private void Evaluate()
     {
@@ -1318,7 +1475,11 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             }
             else if (_phase is Phase.Held && _held is not null && _downloading is null)
             {
-                if (holding.Any)
+                if (WaitAfterTheLastTry(now) is { } notBefore)
+                {
+                    lookAgain = notBefore - now;
+                }
+                else if (holding.Any)
                 {
                     lookAgain = holding.Deadline is { } deadline ? deadline - now : CheckInterval;
                     waiting = _held.Version;
@@ -1705,6 +1866,14 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Hands the package to <c>Update.exe</c> and asks the background to exit.</summary>
+    /// <remarks>
+    /// <b>A hand-over that throws deletes the package</b>, since 2026-12-28, so that the next
+    /// check downloads it again and Velopack writes <c>Update.exe</c> anew
+    /// (<see cref="IBackgroundUpdateClient.DropAsync"/>). <i>Previously the package stayed</i>,
+    /// every later download found it and wrote nothing, and an <c>Update.exe</c> that was cut
+    /// off half way stopped every update until a newer version came. The package goes while the
+    /// core still counts as installing, so no download meets the deletion.
+    /// </remarks>
     /// <param name="candidate">The package.</param>
     /// <param name="client">The Velopack client.</param>
     /// <returns><see langword="null"/> once handed over, and otherwise why it was not.</returns>
@@ -1712,6 +1881,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     {
         var version = candidate.Version;
         var arguments = AfterUpdate.RestartArguments(version);
+
+        await RecordATryAsync(version).ConfigureAwait(false);
 
         try
         {
@@ -1722,10 +1893,10 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 #pragma warning restore CA1031
         {
             BackgroundUpdateLog.HandOverFailed(_logger, version, failure);
+            await DropAsync(candidate, client).ConfigureAwait(false);
 
             lock (_gate)
             {
-                _ = _failed.Add(version);
                 _held = null;
                 _phase = Phase.Idle;
             }
@@ -1756,6 +1927,25 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
 
         return null;
+    }
+
+    /// <summary>Deletes a package that could not be handed over; one that cannot be deleted is a log line.</summary>
+    /// <param name="candidate">The package.</param>
+    /// <param name="client">The Velopack client.</param>
+    /// <returns>The deletion, which never faults.</returns>
+    private async Task DropAsync(UpdateCandidate candidate, IBackgroundUpdateClient client)
+    {
+        try
+        {
+            await client.DropAsync(candidate).ConfigureAwait(false);
+            BackgroundUpdateLog.PackageDropped(_logger, candidate.Version);
+        }
+#pragma warning disable CA1031 // A package that cannot be deleted is tried as it is, once the wait has passed; a log line says why.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            BackgroundUpdateLog.PackageNotDropped(_logger, candidate.Version, failure);
+        }
     }
 
     /// <summary>What holds the update at one moment.</summary>

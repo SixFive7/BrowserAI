@@ -365,6 +365,7 @@ internal static partial class Program
             UpdateInstall.OfThisProcess(),
             UpdateSource.Read(args),
             static feed => new VelopackUpdateClient(feed),
+            UpdateTriesFile.In(paths.RootAppDir),
             roster,
             new BackgroundSessions(host),
             UpdateToasts.ForThisProcess(holds, paths, backgroundLogger),
@@ -458,7 +459,7 @@ internal static partial class Program
         roster.TellUpdatesThrough(updates.Changed, updates.RelayWithdrew);
 
         server.Start();
-        await updates.StartAsync().ConfigureAwait(false);
+        await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);
 
         // ⚠️ THE START'S PASS RUNS ONCE THE BACKGROUND SERVES, and nothing waits for it: a
         // client that hangs costs a line in the log and a sentence on the setup page, never a

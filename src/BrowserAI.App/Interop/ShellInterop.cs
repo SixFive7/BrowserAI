@@ -81,6 +81,13 @@ internal static partial class ShellInterop
     /// since 2026-12-28, for as long as they leave it open. <c>ShellExecuteW</c> returns once
     /// the shell has started what it starts, so the child has its levels before this process
     /// goes back down.
+    /// <para>
+    /// ⚠️ <b>And it works in the person's own folder, since 2026-12-28</b> (previously in none
+    /// that was named, which gives it this process's). BrowserAI itself is started in its
+    /// program folder, by the Start Menu shortcut and by the installer, and Windows renames no
+    /// folder a process works in. A Firefox that opened the page kept that folder for as long as
+    /// it stayed open, and no update could replace it.
+    /// </para>
     /// </remarks>
     /// <param name="verb">The verb.</param>
     /// <param name="what">The address or the path.</param>
@@ -88,7 +95,10 @@ internal static partial class ShellInterop
     internal static bool HandOver(string verb, string what) =>
         // Anything above 32 is success, which is this API's own convention and
         // is the reason the return value is not a BOOL.
-        ProcessPriority.AtNormal(() => ShellExecuteW(0, verb, what, null, null, ShowNormal) > 32);
+        ProcessPriority.AtNormal(() => ShellExecuteW(0, verb, what, null, PersonsFolder, ShowNormal) > 32);
+
+    /// <summary>The folder what opens for the person works in: their own, which no update replaces.</summary>
+    private static string PersonsFolder { get; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>
     /// Runs one shell call on a thread of its own, in a single-threaded apartment, and

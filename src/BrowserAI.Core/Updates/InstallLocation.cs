@@ -126,6 +126,16 @@ internal static class InstallLocation
     /// </remarks>
     public static string? AppId => Resolved.Value.AppId;
 
+    /// <summary>
+    /// The folder Velopack keeps downloaded packages in, or <see langword="null"/> when this
+    /// process is not an installed one.
+    /// </summary>
+    /// <remarks>
+    /// <b>Read for one deletion since 2026-12-28</b>: the package whose hand-over to the
+    /// installer failed (<see cref="IBackgroundUpdateClient.DropAsync"/>).
+    /// </remarks>
+    public static string? PackagesDir => Resolved.Value.PackagesDir;
+
     private static Located Locate()
     {
         // ⚠️ THE ONE EXCEPTION THAT IS CAUGHT HERE, AND IT IS NOT
@@ -145,14 +155,14 @@ internal static class InstallLocation
             var version = locator.CurrentlyInstalledVersion;
 
             return version is null
-                ? new Located(false, null, null, null, null)
-                : new Located(true, locator.RootAppDir, locator.Channel, version.ToFullString(), locator.AppId);
+                ? new Located(false, null, null, null, null, null)
+                : new Located(true, locator.RootAppDir, locator.Channel, version.ToFullString(), locator.AppId, locator.PackagesDir);
         }
         catch (InvalidOperationException)
         {
-            return new Located(false, null, null, null, null);
+            return new Located(false, null, null, null, null, null);
         }
     }
 
-    private readonly record struct Located(bool IsInstalled, string? RootAppDir, string? Channel, string? Version, string? AppId);
+    private readonly record struct Located(bool IsInstalled, string? RootAppDir, string? Channel, string? Version, string? AppId, string? PackagesDir);
 }
