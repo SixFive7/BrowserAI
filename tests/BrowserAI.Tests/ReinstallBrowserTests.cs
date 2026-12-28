@@ -755,7 +755,7 @@ internal sealed class ReinstallBrowserTests
         // nothing is running out of those trees, and the tool refused anyway. Corrected
         // 2026-12-28 (previously "shared for its whole life"): in the words a caller can
         // act on.
-        await Assert.That(text).Contains($"A session of either browser holds these installs until {SessionToolSurface.Destroy} deletes it");
+        await Assert.That(text).Contains($"A session of either browser holds these installs until its browser is closed. Call {SessionToolSurface.Close} on each of them");
 
         // The shared trees are untouched, which is what "nothing was changed"
         // has to mean. Corrected 2026-12-28 (previously that neither was there, because

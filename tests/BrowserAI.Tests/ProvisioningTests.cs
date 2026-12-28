@@ -1301,6 +1301,7 @@ internal sealed partial class ProvisioningTests
             {
                 ["directory"] = directory,
                 ["purpose"] = "meets a browser that is being installed",
+                ["browser"] = status.Browser,
                 ["headed"] = false,
                 ["transcript"] = false,
                 ["captureNetwork"] = false,

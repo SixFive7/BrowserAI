@@ -1976,6 +1976,16 @@ Testing 155.0.8059.12, headless, over one trace of a click on a button:
   `SameSite=Strict` cookie both times. The viewer's worker passes its page on the same way, so
   a gate that asks for `document` refuses every opening of a folder's traces after the first
   one, which the product's did until that day. Firefox was not read by this rig.
+- *Added 2026-12-28.* **Firefox calls it `cross-site` when a page on one port of `127.0.0.1`
+  reloads itself with `<meta http-equiv="refresh">` and that reload is answered with a 303 to
+  another port**, measured in Firefox 156.0, headless, with two listeners of a script that
+  wrote down each request: the reload itself said `same-origin`, the address on the other port
+  said `cross-site`, `navigate` and `document` with no `Sec-Fetch-User`, and so did the 303 from
+  there to its own plain address, which carried the `SameSite=Strict` cookie. The same 303
+  after a click on a link with `rel=noopener` said `none`. In Firefox 162.0 the suite's arm,
+  whose first opening goes through that reload, found the viewer's tab blank until the gate let
+  a tab's own navigation through with that word. Chromium's answer to the reload was not
+  written down; its arm passed with the gate as it was.
 - *Added 2026-12-26.* **Where an action has no picture of the page the viewer shows a blank
   page of its own, a `data:text/html;base64,` address in the replay frame, and a policy of
   `frame-src 'self'` blocks it.** Read in the viewer's `workbench` script of the same build

@@ -511,7 +511,8 @@ internal sealed class PagePatienceTests
 
         holds.Hold = hold;
 
-        using var again = await rig.StreamAsync(rig.Gate.Root, 1, "update");
+        // Not awaited: the first bytes of a stream are its first state, which waits for the names.
+        var connecting = rig.StreamAsync(rig.Gate.Root, 1, "update");
 
         await Assert.That(await WaitForAsync(() => holds.Named > named)).IsTrue();
 
@@ -520,6 +521,9 @@ internal sealed class PagePatienceTests
         holds.Snapshot = Held() with { Version = "9.9.10" };
         rig.Clock.Advance(untilTheWatch);
 
+        await Assert.That(await PastThePatienceAsync(rig.Clock, connecting)).IsTrue();
+
+        using var again = await connecting;
         var sent = again.NextNamedAsync(PageEvents.State);
 
         await Assert.That(await PastThePatienceAsync(rig.Clock, sent)).IsTrue();

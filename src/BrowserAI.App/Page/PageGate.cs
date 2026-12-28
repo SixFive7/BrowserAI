@@ -190,6 +190,13 @@ internal sealed class PageGate
     /// <c>frame-ancestors</c> keep it out of another origin's page either way
     /// ([kb](../../../kb/playwright/tools-and-artifacts.md#the-viewers-own-files-and-one-file-route-replay-a-trace-named-as-json----measured-2026-12-25)).
     /// </para>
+    /// <para>
+    /// ⚠️ <b>And <c>cross-site</c> since 2026-12-28</b> (previously refused): a tab that says
+    /// BrowserAI is busy asks for its trace again by itself, and Firefox calls the step from there
+    /// to this port <c>cross-site</c>, so the tab stayed blank. What another site gains by it is
+    /// nothing: it has no token, and no browser sends it the cookie, which is
+    /// <c>SameSite=Strict</c>.
+    /// </para>
     /// </remarks>
     public bool OpensFromAnotherPort { get; init; }
 
@@ -235,7 +242,7 @@ internal sealed class PageGate
 
         if (request.FetchSite.Count > 1
             || (site is not null && site is not ("same-origin" or "none")
-                && !(OpensFromAnotherPort && !post && site is "same-site" && OpensATab(request))))
+                && !(OpensFromAnotherPort && !post && (site is "same-site" or "cross-site") && OpensATab(request))))
         {
             return PageRefusal.FetchSite;
         }

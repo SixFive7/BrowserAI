@@ -229,6 +229,11 @@ internal sealed class TraceViewerTests
         await Assert.That((await SendAsync(
             address, "/" + address.Segments[2] + "index.html", "Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: empty", $"Cookie: browserai-{address.Port}={address.Segments[1].TrimEnd('/')}")).Status).IsEqualTo(200);
 
+        // The tab that waited because BrowserAI was busy, in Firefox: it went on by itself, and
+        // Firefox calls that step from another site (2026-12-28).
+        await Assert.That((await SendAsync(
+            address, "/" + address.Segments[2] + "index.html", "Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document", $"Cookie: browserai-{address.Port}={address.Segments[1].TrimEnd('/')}")).Status).IsEqualTo(200);
+
         foreach (var (target, headers) in new (string, string[])[]
         {
             ("/", []),
@@ -238,7 +243,8 @@ internal sealed class TraceViewerTests
             ("/" + address.Segments[2] + "file?path=trace-1.trace", [$"Cookie: browserai-{rig.Gate.Port}={rig.Gate.Token}"]),
             ("/" + address.Segments[1] + "file?path=trace-1.trace", []),
             ($"/{rig.Gate.Token}/{address.Segments[2]}index.html", []),
-            (root + "index.html", ["Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"]),
+            ("/" + address.Segments[2] + "index.html", ["Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"]),
+            (root + "index.html", ["Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: iframe"]),
             (root + "file?path=trace-1.trace", ["Sec-Fetch-Site: cross-site", "Sec-Fetch-Dest: empty"]),
 
             // Another port of this PC may open the viewer, as the page's link does, and read nothing.
@@ -495,7 +501,9 @@ internal sealed class TraceViewerTests
 
         var busy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await using var served = await ServedAsync(RepositoryPayload.Layout.TraceViewer, busy.Task);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var served = await ServedAsync(RepositoryPayload.Layout.TraceViewer, busy.Task, asked);
 
         var rig = await RigAsync(served);
 
@@ -567,11 +575,18 @@ internal sealed class TraceViewerTests
                 var clicked = callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
 
                 // The first time BrowserAI is busy with other files: the tab says so, and goes on
-                // to the viewer by itself once it is not (2026-12-28).
+                // to the viewer by itself once it is not (2026-12-28). The clock stands still until
+                // the tab has asked, because a page whose clock runs is drawn again under the click.
                 if (!busy.Task.IsCompleted)
                 {
+                    await Assert.That(await WaitForAsync(() => asked.Task.IsCompleted || clicked.IsFaulted)).IsTrue();
                     await Assert.That(await WaitForAsync(async () =>
                     {
+                        if (clicked.IsFaulted)
+                        {
+                            _ = await clicked;
+                        }
+
                         rig.Page.Clock.Advance(ProcessBounds.PageReadPatience);
 
                         return clicked.IsCompleted
@@ -669,11 +684,13 @@ internal sealed class TraceViewerTests
     /// <summary>The page with the trace viewer of a folder, which is made in the rig's own unless it is another's.</summary>
     /// <param name="viewer">The folder; <c>viewer</c> is the one <see cref="RigAsync"/> makes.</param>
     /// <param name="busyWith">What every opening waits for first, as it waits for the file-system thread's other work, or <see langword="null"/> for nothing.</param>
-    private static Task<PageRig> ServedAsync(string viewer = "viewer", Task? busyWith = null) =>
+    /// <param name="asked">Set once a tab has asked for a trace, or <see langword="null"/>.</param>
+    private static Task<PageRig> ServedAsync(string viewer = "viewer", Task? busyWith = null, TaskCompletionSource? asked = null) =>
         PageRig.CreateAsync(
             traces: page => new TraceViewers(Path.Combine(page.Folder, viewer), page.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance),
             opensTrace: busyWith is null ? null : async (page, trace) =>
             {
+                _ = asked?.TrySetResult();
                 await busyWith;
                 return await page.Page.Traces.AddressOfAsync(trace);
             });
