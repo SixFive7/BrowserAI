@@ -194,6 +194,12 @@ BrowserAI open.
   once, where it was held back once like any other changed setting. One that asks for more than the
   ten minutes a hidden browser usually has is still held back once.
 
+- 🔧 **An agent that starts a session in a folder that already holds files is stopped once first.**
+  Such a folder becomes the session, and `browserai_destroy`, which an agent calls when its work is
+  done, deletes it with everything in it, your own files too. Now `browserai_init` answers with how
+  many files and folders are there and what the destroy will take, and opens the session only if the
+  agent sends the same call again.
+
 - 🔧 **A page in a Chromium session may now replace what is on your clipboard, and do six things more.**
   An AI that presses a Copy button is the case it is for. The six are keeping the screen on, reading
   each of three motion sensors, background sync and a payment handler of its own. A normal Chromium

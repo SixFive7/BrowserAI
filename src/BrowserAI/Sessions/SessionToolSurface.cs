@@ -997,9 +997,11 @@ internal static class SessionToolSurface
             // then drives its live cookies and logins, as can any agent given the path."): the
             // hidden window goes through at once with the usual idle time or less and no
             // other, and a folder that already held a person's files loses them at the destroy,
-            // which no text said.
+            // which no text said. ⚠️ And the maintainer's 258 a (previously "What a directory
+            // already holds is not checked: a browser profile in it ... becomes this session's"):
+            // such a folder is held back once.
             + $"A resume that changes a setting is held back once, and the same call sent again goes through; one that only hides the window, with {IdleSetting.ParameterName} {SessionTimes.HiddenIdleMinutes.ToString(CultureInfo.InvariantCulture)} or less, goes through at once. "
-            + $"Name a new directory. What a directory already holds is not checked: a browser profile in it -- the user's real Chrome profile, or a copy -- becomes this session's, with its live cookies and logins, and {Destroy} deletes every other file in it too. "
+            + $"Name a new directory. One that already holds files is held back once, and the same call sent again goes through: a browser profile in it -- the user's real Chrome profile, or a copy -- becomes this session's, with its live cookies and logins, and {Destroy} deletes every other file in it too. "
             + $"Nothing here expires and BrowserAI never deletes a session directory on its own, so destroying it is your job: the agent that made a session destroys it when the work is done, and promptly when it held a login, because the cookies and logins are in the profile on disk until then. {Destroy} takes the whole directory, screenshots and downloads included, so move out what you want to keep first; {List} shows what has accumulated, and its size.",
             new JsonObject
             {
@@ -1012,7 +1014,7 @@ internal static class SessionToolSurface
                 // LOCAL drive. It is created if it does not exist. This is also the
                 // session's name, so make it say what the session is for --
                 // 'checkout-flow-bug' beats a timestamp. ..."
-                ["directory"] = Property("string", "Absolute path of the session directory, on a LOCAL drive. The directory IS the session -- its profile, screenshots, downloads and log live there -- so name it for the work: 'checkout-flow-bug' beats a timestamp. It is created if it does not exist. Name one that is new or empty: everything in it belongs to the session, and browserai_destroy deletes all of it. A network path or a mapped network drive is refused, because one unreachable share stalls every session sharing that directory. Any other spelling of a local directory is taken as the directory it names, and the answer tells you the name BrowserAI recorded."),
+                ["directory"] = Property("string", "Absolute path of the session directory, on a LOCAL drive. The directory IS the session -- its profile, screenshots, downloads and log live there -- so name it for the work: 'checkout-flow-bug' beats a timestamp. It is created if it does not exist. Name one that is new or empty: everything in it belongs to the session, and browserai_destroy deletes all of it, so one that already holds files is held back once. A network path or a mapped network drive is refused, because one unreachable share stalls every session sharing that directory. Any other spelling of a local directory is taken as the directory it names, and the answer tells you the name BrowserAI recorded."),
                 // ⚠️ 2026-10-04, the purpose half of the same paragraph. Previously:
                 // "The session's STANDING description: one sentence saying what this
                 // directory is for, which browserai_list shows six weeks from now and

@@ -1852,6 +1852,34 @@ internal static class SessionErrors
             + $"If you meant it, send exactly the same call again and it will go through. Otherwise send it with {IdleSetting.ParameterName}: {IdleSetting.DefaultFor(asked.Headed)} or less.";
     }
 
+    /// <summary>
+    /// An <c>init</c> in a folder that already holds files, held back once.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's 258 a.</b> A session is its whole folder, so the
+    /// <c>browserai_destroy</c> that ends the work takes a person's files with it when they
+    /// were there first, and only the tools' descriptions said so. The count is there because
+    /// it is what tells a project folder from a stray file.
+    /// </remarks>
+    /// <param name="directory">The folder.</param>
+    /// <param name="holds">What it holds.</param>
+    /// <param name="longerIdle">The call's settings when its idle time is longer than its mode's default, or <see langword="null"/>.</param>
+    /// <returns>The answer.</returns>
+    public static string FolderWithFilesHeldBack(string directory, FolderContents holds, SessionRunSettings? longerIdle)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(holds);
+
+        var updates = longerIdle is null
+            ? string.Empty
+            : $"It also sets a longer idle time than the default. {SettingsHoldBack.UpdatesWait(longerIdle)}\n";
+
+        return $"{SettingsHoldBack.HeldBackOnce} '{directory}' already holds {holds.Describe()}, and BrowserAI holds that back so that it is a choice and not an accident.\n"
+            + $"A session is its whole folder, so {SessionToolSurface.Destroy} deletes what is in it now as well. A new folder keeps the two apart.\n"
+            + updates
+            + "If you meant this folder, send exactly the same call again and it will go through.";
+    }
+
     /// <summary>A reason as one sentence: with a full stop at its end unless it already ends one.</summary>
     /// <remarks>
     /// <b>Added 2026-10-10, from the texts review</b>: a reason read off an exception may

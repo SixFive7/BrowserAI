@@ -181,6 +181,7 @@ internal sealed class DedicatedThreadTests
         await Assert.That(FileSystemThread.IsCurrent).IsFalse();
         _ = Assert.Throws<InvalidOperationException>(() => _ = FileSystemThread.Here.CreateDirectory(directory));
         await Assert.That(Directory.Exists(directory)).IsFalse();
+        _ = Assert.Throws<InvalidOperationException>(() => _ = FileSystemThread.Here.Entries(scratch.Path, 1));
 
         var (onTheThread, exists) = await FileSystemThread.RunAsync(() => (FileSystemThread.IsCurrent, FileSystemThread.Here.CreateDirectory(directory).Exists))
             .WaitAsync(TestDefaults.InProcessHang);
@@ -206,6 +207,7 @@ internal sealed class DedicatedThreadTests
         var listed = await FileSystemThread.RunAsync(() => FileSystemThread.Here.Files(renamed)).WaitAsync(TestDefaults.InProcessHang);
 
         await Assert.That(listed).IsEquivalentTo([moved]);
+        await Assert.That(await FileSystemThread.RunAsync(() => FileSystemThread.Here.Entries(scratch.Path, 1).Single().FullName).WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(renamed);
 
         await FileSystemThread.DeleteFileAsync(moved).WaitAsync(TestDefaults.InProcessHang);
         await FileSystemThread.DeleteEmptyDirectoryAsync(renamed).WaitAsync(TestDefaults.InProcessHang);

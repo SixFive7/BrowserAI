@@ -350,6 +350,7 @@ internal sealed class HeldBackCalls
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, SessionRunSettings> _held = [with(StringComparer.Ordinal)];
+    private readonly HashSet<string> _foldersToldOf = [with(StringComparer.Ordinal)];
 
     /// <summary>
     /// Whether this call is the one held back just before for the same tool and
@@ -376,6 +377,49 @@ internal sealed class HeldBackCalls
 
             _held[key] = asked;
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether an <c>init</c> is held back for what its folder holds, which it is until this
+    /// connection has been told of that folder once.
+    /// </summary>
+    /// <remarks>
+    /// <b>The maintainer's 258 a.</b> Kept by the folder and not by the call's settings: what
+    /// the caller was told is what the folder holds, and another idle time does not change
+    /// that. <see cref="ForgetTheFolder"/> ends it, at the call that goes through.
+    /// </remarks>
+    /// <param name="folder">The folder's session key.</param>
+    /// <param name="alsoHeld">
+    /// The call's settings when the answer says of its idle time as well that updates wait,
+    /// so the same call sent again goes through for both, or <see langword="null"/>.
+    /// </param>
+    /// <returns>Whether the call is held back.</returns>
+    public bool HoldsTheFolder(string folder, SessionRunSettings? alsoHeld)
+    {
+        lock (_gate)
+        {
+            if (!_foldersToldOf.Add(folder))
+            {
+                return false;
+            }
+
+            if (alsoHeld is not null)
+            {
+                _held[Key(SessionToolSurface.Init, folder)] = alsoHeld;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Forgets that this connection was told what a folder holds, because an <c>init</c> of it goes through.</summary>
+    /// <param name="folder">The folder's session key.</param>
+    public void ForgetTheFolder(string folder)
+    {
+        lock (_gate)
+        {
+            _ = _foldersToldOf.Remove(folder);
         }
     }
 

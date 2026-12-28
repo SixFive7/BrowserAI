@@ -216,7 +216,10 @@ internal sealed class ModelSurfaceTests
         // ⚠️ Corrected 2026-12-28 (previously "nothing else about it is checked"): the same
         // fact again, said of what the directory holds, and with it what no text said: that
         // the files a person already had there go with the session.
-        "What a directory already holds is not checked",
+        //
+        // ⚠️ Corrected 2026-12-28 with the maintainer's 258 a (previously "What a directory
+        // already holds is not checked"): it is counted now, and held back once.
+        "One that already holds files is held back once",
         "live cookies and logins",
         SessionToolSurface.Destroy + " deletes every other file in it too",
 
@@ -626,6 +629,7 @@ internal sealed class ModelSurfaceTests
             (SessionToolSurface.Init, "directory", "The directory IS the session"),
             (SessionToolSurface.Init, "directory", "name it for the work"),
             (SessionToolSurface.Init, "directory", "Name one that is new or empty"),
+            (SessionToolSurface.Init, "directory", "one that already holds files is held back once"),
             (SessionToolSurface.Init, "purpose", "One sentence"),
             (SessionToolSurface.Init, "purpose", "the next agent that meets it"),
             (SessionToolSurface.Resume, "purpose", "the next agent that meets it"),

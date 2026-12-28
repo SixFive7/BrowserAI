@@ -1496,6 +1496,40 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// The maintainer's 258 a -- an <c>init</c> in a folder that already holds files, held
+    /// back once with their number. <c>FolderHoldBackTests</c> has the rest of it.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheFolderWithFilesHeldBackRowIsEmittedByAnInitInAFolderThatHoldsAFile()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "somebody-elses-folder");
+
+        _ = Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, "letter.txt"), "written by a person");
+
+        var answer = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "an init in a folder that holds a file",
+            [RunSettingNames.Headed] = false,
+            [RunSettingNames.Transcript] = false,
+            [RunSettingNames.CaptureNetwork] = false,
+            [IdleSetting.ParameterName] = 10,
+        });
+
+        await Assert.That((bool?)answer["isError"]).IsTrue();
+
+        Match(
+            TextOf(answer),
+            nameof(SessionErrors.FolderWithFilesHeldBack),
+            SessionErrors.FolderWithFilesHeldBack(directory, new FolderContents(Files: 1, Folders: 0, More: false), longerIdle: null));
+    }
+
+    /// <summary>
     /// Row 7 again, for a session child that does not answer the tools/list BrowserAI asks
     /// right after its handshake: the reason ends a sentence, and the cause carries no
     /// .NET type name.
@@ -2483,6 +2517,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(TheSettingsNotStatedRowIsEmittedByAnInitThatLeavesTwoOut))]
     [DependsOn(nameof(TheSettingsHeldBackRowIsEmittedByAResumeThatAsksForAWindow))]
     [DependsOn(nameof(TheLongerIdleHeldBackRowIsEmittedByAnInitThatSetsNever))]
+    [DependsOn(nameof(TheFolderWithFilesHeldBackRowIsEmittedByAnInitInAFolderThatHoldsAFile))]
     [DependsOn(nameof(TheHeldByAnotherBrowserAiRowIsEmittedByACloseOfASessionAnotherHolderHas))]
     [DependsOn(nameof(APurposeIsCappedStrippedAndFramedAsRecordedData))]
     [DependsOn(nameof(TheFirefoxProfileLockRowIsEmittedByAProfileSomethingElseHasOpen))]
@@ -2795,7 +2830,11 @@ internal sealed partial class ErrorCatalogueTests
         // ⚠️ **And to 50 the same day**, his 250 and 269. `NoResultUnderThatCall` arrived: a
         // request for the result of a call, under a value BrowserAI does not know or no longer
         // knows.
-        await Assert.That(rows.Count).IsEqualTo(50);
+        //
+        // ⚠️ **And to 51 the same day**, his 258 a. `FolderWithFilesHeldBack` arrived: an init
+        // in a folder that already holds files is held back once, because the destroy that ends
+        // the work deletes them too.
+        await Assert.That(rows.Count).IsEqualTo(51);
     }
 
     /// <summary>

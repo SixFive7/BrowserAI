@@ -1491,12 +1491,25 @@ internal sealed class SessionManager : IAsyncDisposable
                 return new ToolOutcome(existing, IsError: true);
             }
 
+            // ⚠️ The maintainer's 258 a: a folder that holds anything already is held back
+            // once, because the browserai_destroy that ends the work deletes the folder
+            // whole. Asked before anything is created, like the idle time below, whose
+            // warning is in the same answer when both apply: the same call sent again goes
+            // through, and it could not if each had an answer of its own.
+            var holds = await FolderContents.OfAsync(location).ConfigureAwait(false);
+            var longerIdle = asked.Idle.IsLongerThanTheDefaultFor(asked.Headed) ? asked : null;
+
+            if (!holds.IsEmpty && connection.HeldBack.HoldsTheFolder(location.Key, longerIdle))
+            {
+                return new ToolOutcome(SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle), IsError: true);
+            }
+
             // ⚠️ F2 d and E2, 2026-10-08. At init there is no last run to compare with,
-            // so the one thing held back is an idle time longer than the mode's default:
+            // so of the settings the one held back is an idle time longer than the mode's default:
             // once, with the warning that updates wait, and the same call sent again on
             // this connection goes through. Asked before anything is created, so a call
             // held back leaves nothing behind.
-            if (asked.Idle.IsLongerThanTheDefaultFor(asked.Headed))
+            if (longerIdle is not null)
             {
                 if (!connection.HeldBack.GoesThrough(SessionToolSurface.Init, location.Key, asked))
                 {
@@ -1507,6 +1520,8 @@ internal sealed class SessionManager : IAsyncDisposable
             {
                 connection.HeldBack.Forget(SessionToolSurface.Init, location.Key);
             }
+
+            connection.HeldBack.ForgetTheFolder(location.Key);
 
             try
             {

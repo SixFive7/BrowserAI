@@ -676,7 +676,13 @@ default, with `SessionErrors.LongerIdleHeldBack`. An answer that opens a visible
 window ends with `SettingsHoldBack.HeadedHint`, F5 a. `SettingsHoldBackTests` drives
 each branch. ⚠️ *Added 2026-12-28 by addition, 255:* a resume that only takes the
 window away, the idle time beside it at most the usual one, goes through at once
-(`SettingsHoldBack.OnlyHidesTheWindow`). ⚠️ *Added 2026-10-10 by addition, the maintainer's 23.2 c:* a resume held
+(`SettingsHoldBack.OnlyHidesTheWindow`). ⚠️ *Added 2026-12-28 by addition, the maintainer's 258 a:*
+an `init` in a folder that already holds files is held back once too, with
+`SessionErrors.FolderWithFilesHeldBack`, before anything is made in it: `FolderContents`
+counts what is there, up to 1,000, and leaves out the empty folders and the lock an earlier
+`init` left when it ended before its record. `HeldBackCalls.HoldsTheFolder` remembers for the
+connection that it was told of that folder, and a longer idle time is said in the same
+answer. `FolderHoldBackTests` drives each branch. ⚠️ *Added 2026-10-10 by addition, the maintainer's 23.2 c:* a resume held
 back on a session this process holds writes its row and settles it
 `SessionStore.HeldBack`, and `browserai_catch_up` lists that row as *HELD BACK* with
 what the client was told, where it was settled `failed` until then; the client is told

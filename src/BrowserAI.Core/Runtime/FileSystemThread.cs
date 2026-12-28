@@ -329,6 +329,21 @@ internal static class FileSystemThread
 #pragma warning restore RS0030
         }
 
+        /// <summary>
+        /// The first files and directories directly in a directory, hidden ones too, with the
+        /// listing stopped at a number, so a folder of a million files costs no more than that.
+        /// </summary>
+        /// <param name="directory">The directory.</param>
+        /// <param name="most">How many at the most.</param>
+        /// <returns>The entries, in the order the file system has them.</returns>
+        public static IReadOnlyList<FileSystemInfo> Entries(string directory, int most)
+        {
+            Require();
+#pragma warning disable RS0030 // Kept at the maintainer's 80 b: the file-system thread is the one place the product lists a directory.
+            return [.. new DirectoryInfo(directory).EnumerateFileSystemInfos().Take(most)];
+#pragma warning restore RS0030
+        }
+
         private static void Require()
         {
             if (!IsCurrent)

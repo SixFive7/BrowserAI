@@ -587,6 +587,9 @@ internal sealed class SessionDestroyTests
     /// Documents": it refuses a folder without a session's record, and
     /// <c>browserai_init</c> puts that record into any local folder it is handed. This holds
     /// the behaviour the sentences describe, so that they are changed on the day it is.
+    /// ⚠️ <i>Corrected 2026-12-28 with the maintainer's 258 a by addition</i>: the first init is
+    /// held back and says it, which <c>FolderHoldBackTests</c> holds, and the same call sent
+    /// again is what makes the session here.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -601,7 +604,7 @@ internal sealed class SessionDestroyTests
         _ = Directory.CreateDirectory(Path.GetDirectoryName(theirs)!);
         await File.WriteAllTextAsync(theirs, "written by a person, and not by a browser");
 
-        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        JsonObject arguments() => new()
         {
             ["directory"] = directory,
             ["purpose"] = "a session made in a folder that was not empty",
@@ -609,7 +612,11 @@ internal sealed class SessionDestroyTests
             ["transcript"] = false,
             ["captureNetwork"] = false,
             ["idleMinutes"] = 10,
-        });
+        };
+
+        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Init, arguments()))["isError"]).IsTrue();
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, arguments());
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
