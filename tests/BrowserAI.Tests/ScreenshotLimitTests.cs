@@ -268,6 +268,18 @@ internal sealed class ScreenshotLimitTests
     }
 
     /// <summary>
+    /// A real browser's screenshot, asked for again while upstream answers its own action timeout
+    /// (<see cref="AskedAgain"/>), since 2026-12-28, when a full run met it here a second time.
+    /// </summary>
+    /// <param name="rig">The rig, its sessions' children real.</param>
+    /// <param name="arguments">The call's arguments.</param>
+    /// <returns>The last answer's result.</returns>
+    private static async Task<JsonObject> ScreenshotAsync(McpTestHarness rig, JsonObject arguments) =>
+        (await AskedAgain.WhileUpstreamsTimeRunsOutAsync(
+            ScreenshotLimit.ScreenshotTool,
+            async () => new JsonObject { ["result"] = (await CallAsync(rig, ScreenshotLimit.ScreenshotTool, arguments.DeepClone().AsObject())).DeepClone() })).Envelope["result"]!.AsObject();
+
+    /// <summary>
     /// The real Chromium arm's two pages, each taken whole inline and into a file, and what
     /// each answer must be.
     /// </summary>
@@ -289,7 +301,7 @@ internal sealed class ScreenshotLimitTests
 
             await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
 
-            var inline = await CallAsync(rig, ScreenshotLimit.ScreenshotTool, new JsonObject
+            var inline = await ScreenshotAsync(rig, new JsonObject
             {
                 [SessionToolSurface.SessionParameter] = directory,
                 [SessionToolSurface.WhyParameter] = "the suite taking the page whole, inline",
@@ -298,7 +310,7 @@ internal sealed class ScreenshotLimitTests
 
             var named = $"page-{height}.png";
 
-            var filed = await CallAsync(rig, ScreenshotLimit.ScreenshotTool, new JsonObject
+            var filed = await ScreenshotAsync(rig, new JsonObject
             {
                 [SessionToolSurface.SessionParameter] = directory,
                 [SessionToolSurface.WhyParameter] = "the suite taking the page whole, into a file",
