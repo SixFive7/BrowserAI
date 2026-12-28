@@ -168,7 +168,11 @@ before the gate is asked.** Measured from raw sockets against
   percent-encoded; an absolute-form target; `Host: localhost`; an attacker's
   `Host`; HTTP/1.0 with no `Host`; another `Origin` on a read or a write; a write
   with no `Origin`; a form content type; a body one byte over 64 KB; a chunked
-  body; a preflight; `PUT`; a route that does not exist.
+  body; a preflight; `PUT`; a route that does not exist. *Added 2026-12-28 by
+  addition, when a tab's stream became a WebSocket:* and a WebSocket that names
+  another port's origin, another site's, `null` or none, with our cookie along.
+  One that names our own `Origin` is answered `101`, and the same address asked
+  for without the upgrade `426`.
 - ⚠️ **The body one byte over 64 KB is declared and not sent since 2026-10-13**,
   *added that day by addition*, because sent with the request its `404` did not
   always reach the client. The gate refuses that request on its `Content-Length`
@@ -247,6 +251,19 @@ exact `Origin`, `Sec-Fetch-Site: same-origin` and `Content-Type: application/jso
 - A new blank tab whose one entry a script replaced with the address never
   connected in either engine within the minute that run waited. The gate's
   answer to it was not read, so why is not established.
+- *Added 2026-12-28 by addition @ Chrome for Testing 160.0.8195.19 (`chromium-1259`) and
+  Firefox 162.0 (`firefox-1588`).* **Both engines open the page's stream as a WebSocket**,
+  which it is since that day, under the page's own content security policy, whose
+  `connect-src 'self'` covers it, with our cookie and our exact `Origin`: the gate admits no
+  other. How many tabs stay connected so is held by
+  `PageBrowserTests.InARealBrowserEightCopiesOfOneTabStayConnectedAndAButtonWorksInEach`.
+- *Added 2026-12-28 by addition.* **A WebSocket whose pending read is cancelled resets its
+  connection, and what was sent just before is lost**: ASP.NET Core ends the request of a
+  WebSocket that was aborted, and .NET aborts one whose read is cancelled, both read in the
+  source at 11.0.1. With the read let go of right after the last event, the first tab told that
+  BrowserAI stops heard nothing, and nor did a tab that a newer one replaced. The page says
+  goodbye and waits for the tab's own since. **Re-establish** by taking both out of
+  `PageService.SendUntilItGoesAsync` and running `PageServiceTests`.
 - **A tab the shell opens for a person's start was not measured**: the suite
   cannot open one. Whether Chromium closes the tab a real start opened is for a
   person's own browser to show. *Corrected 2026-12-26 by addition: the hand-over such a

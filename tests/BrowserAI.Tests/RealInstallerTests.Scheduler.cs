@@ -190,7 +190,7 @@ internal sealed partial class RealInstallerTests
         // A tab connects and closes: the listener's minute starts here.
         using (var tab = await RawEventStream.OpenAsync(uri.Port, uri.AbsolutePath.Trim('/'), tab: 1))
         {
-            await Assert.That(tab.Status).IsEqualTo(200);
+            await Assert.That(tab.Status).IsEqualTo(101);
             await Assert.That(await tab.NextNamedAsync(PageEvents.State)).IsNotNull();
         }
 

@@ -38,6 +38,11 @@ internal interface IPageRegistration
     /// <returns>What the pass concluded.</returns>
     Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken);
 
+    /// <summary>Puts settings that cannot be read back to their defaults, keeps the old file, and makes every app's entry follow.</summary>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>What it came to.</returns>
+    Task<SettingsReset> ResetSettingsAsync(CancellationToken cancellationToken);
+
     /// <summary>
     /// Sets one app up for all the person's projects, rewriting an entry of ours, and turns
     /// its switch on.
@@ -125,6 +130,13 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
     {
         cancellationToken.ThrowIfCancellationRequested();
         return await following.ChangeAsync(change).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<SettingsReset> ResetSettingsAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await following.ResetAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -279,10 +291,58 @@ internal static class RegistrationNotes
 
         _ = sentence.Append(" Each app's card says what holds there now.");
 
-        var details = string.Join("\n", outcome.Clients.Select(static client => client.Report.Detail).Append(outcome.Problem ?? string.Empty).Where(static detail => detail.Length > 0));
-
-        return new PageNote(sentence.ToString(), details.Length > 0 ? details : null);
+        return new PageNote(sentence.ToString(), DetailsOf(outcome));
     }
+
+    /// <summary>The note after <i>Reset to defaults</i>: what happened, where the old file is, and what holds in the apps now.</summary>
+    /// <param name="reset">What the reset came to.</param>
+    /// <returns>The note.</returns>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, the build's wording, for the maintainer's review. A reset that did
+    /// not happen says so first, because the person has just been told what one does.
+    /// </remarks>
+    public static PageNote ForReset(SettingsReset reset)
+    {
+        ArgumentNullException.ThrowIfNull(reset);
+
+        if (reset.KeptAs is not { } kept || reset.Followed is not { } outcome)
+        {
+            return reset switch
+            {
+                { Refused: { } why } => new PageNote("BrowserAI could not reset its settings now, so nothing has changed.", why),
+                { NotMoved: { } why } => new PageNote($"BrowserAI could not move the file {RegistrationSettingsFile.FileName} out of the way, so nothing was reset. Another program may have it open, or your Windows account may not move it.", why),
+                _ => new PageNote("BrowserAI can read its settings again, so it reset nothing. What you chose still holds."),
+            };
+        }
+
+        var sentence = new StringBuilder($"BrowserAI's settings are back to their defaults. The file it could not read is kept as {kept}.");
+
+        if (outcome.Clients.Count is 0)
+        {
+            _ = sentence.Append(outcome.NotFollowed is null
+                ? " BrowserAI got no answer about your apps, so it cannot say whether their setup changed."
+                : " It has not changed any app's setup yet.");
+
+            return new PageNote(sentence.ToString(), outcome.NotFollowed ?? outcome.Problem);
+        }
+
+        var there = outcome.Clients.Where(static client => client.Report.Status is not RegistrationStatus.ClientNotFound).ToLookup(static client => client.Report.IsWhatWasAskedFor, static client => client.DisplayName);
+
+        _ = sentence.Append(there.Count is 0 ? " It found no AI app on this PC to set itself up in." : string.Empty)
+            .Append(there[true].ToList() is { Count: > 0 } done ? $" BrowserAI is set up in {PageParts.Listed(done)}." : string.Empty)
+            .Append(there[false].ToList() is { Count: > 0 } failed ? $" Not everything is as asked in {PageParts.Listed(failed)}: each app's card says what." : string.Empty);
+
+        if (outcome.Clients.Where(static client => client.Report.NeedsANewConversation).Select(static client => client.DisplayName).ToList() is { Count: > 0 } apps)
+        {
+            _ = sentence.Append(' ').Append(ConversationHint(apps));
+        }
+
+        return new PageNote(sentence.ToString(), DetailsOf(outcome));
+    }
+
+    /// <summary>What a pass concluded for each app, a line each, and what it could not say; or <see langword="null"/>.</summary>
+    private static string? DetailsOf(FollowOutcome outcome) =>
+        string.Join("\n", outcome.Clients.Select(static client => client.Report.Detail).Append(outcome.Problem ?? string.Empty).Where(static detail => detail.Length > 0)) is { Length: > 0 } details ? details : null;
 
     /// <summary>When a change is seen, for the apps RegisterAI says it of.</summary>
     /// <remarks>

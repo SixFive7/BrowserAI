@@ -241,6 +241,13 @@ internal static class ProcessBounds
     public static TimeSpan RegisterAiOutputDrain { get; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// How long the page's <i>Reset to defaults</i> waits for a program that holds BrowserAI's
+    /// settings file open, before the page says that nothing was reset: 2 s.
+    /// Read by <c>SettingsFollower.ResetAsync</c>.
+    /// </summary>
+    public static TimeSpan SettingsResetPatience { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// How long the page's listener is given to stop and close its connections, and how long
     /// the page's end waits for the last of its own records to be written: 5 s.
     /// Read by <c>PageListener.DisposeAsync</c> and <c>PageService.DisposeAsync</c>.
@@ -259,6 +266,13 @@ internal static class ProcessBounds
     /// before it goes on: 500 ms. Read by <c>PageService</c>.
     /// </summary>
     public static TimeSpan PageReadPatience { get; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// How long an open tab of BrowserAI's page waits between two tries to open its stream again
+    /// after it ended without a word: 3 s, which is what Chromium waited itself while the stream
+    /// was an event stream. Written into the page's script by <c>PageAssets.Script</c>.
+    /// </summary>
+    public static TimeSpan PageStreamRetry { get; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// How long BrowserAI's page waits for the click that follows a finger's or a pen's release,

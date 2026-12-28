@@ -86,7 +86,8 @@ internal sealed class PageServiceTests
 
         await Assert.That(script.Status).IsEqualTo(200);
         await Assert.That(script.Header("Content-Type")).IsEqualTo("text/javascript; charset=utf-8");
-        await Assert.That(script.Body).Contains("new EventSource('events?tab='");
+        await Assert.That(script.Body).Contains("new URL('events?tab='");
+        await Assert.That(script.Body).Contains("new WebSocket(address)");
 
         // ⚠️ What the banner says once BrowserAI stops answering is the page's, since the
         // texts polish of 2026-10-10 (previously the script's own sentence, with the Start
@@ -581,7 +582,7 @@ internal sealed class PageServiceTests
 
         using (var stream = await RawEventStream.OpenThroughTheCookieAsync(port, token, 1, "sessions"))
         {
-            await Assert.That(stream.Status).IsEqualTo(200);
+            await Assert.That(stream.Status).IsEqualTo(101);
             await Assert.That(await stream.NextNamedAsync(PageEvents.State)).IsNotNull();
         }
 
@@ -614,39 +615,184 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
-    /// Of more than four copies of one tab the oldest is told it was replaced, so a browser
-    /// always has a connection left to ask the page for something.
+    /// Any number of copies of one tab stay connected, more than the listener takes in ordinary
+    /// connections, a button's request is still answered beside them, and a tab opened newer
+    /// replaces every one of them.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>A link opened in a new tab keeps the number of the tab it was opened from</b>, and only
-    /// a higher number replaced a tab. A browser opens six connections to one address at most and
-    /// every open tab holds one for its events, so with six copies the seventh page, and every
-    /// button on the others, waited without end.
+    /// <b>Added 2026-12-28</b>, the maintainer's words of that day, verbatim: <i>"260.7 what lines?
+    /// why is ther a limit on six such lines? why not a unique session per tab with unlimiited
+    /// tabs?"</i> A link opened in a new tab keeps the number of the tab it was opened from.
+    /// <i>Previously <c>TheOldestOfMoreThanFourCopiesOfOneTabIsToldItWasReplaced</c></i>, for the
+    /// one morning on which the oldest of more than four was replaced, because each held one of
+    /// the six connections a browser opens to one address. What a browser does with eight is
+    /// <c>PageBrowserTests.InARealBrowserEightCopiesOfOneTabStayConnectedAndAButtonWorksInEach</c>'s.
     /// </para>
     /// <para>
-    /// <b>Red with the <c>else</c> of <see cref="PageTabs.Connect"/> taken out</b>: no copy is
-    /// replaced, and the first assertion reads seven tabs connected.
+    /// <b>More than <see cref="PageListener.MaximumConnections"/></b>, which is what the listener
+    /// took of them while a stream was an ordinary answer: red with the limit of four copies put
+    /// back, and with the streams counted as connections the first copy past the limit is refused.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task TheOldestOfMoreThanFourCopiesOfOneTabIsToldItWasReplaced()
+    public async Task AnyNumberOfCopiesOfOneTabStayConnectedUntilANewerTabReplacesThemAll()
     {
-        using var tabs = new PageTabs(new ManualClock(), PageTabs.ProductLinger, static () => { });
+        const int Copies = PageListener.MaximumConnections + 6;
 
-        var tab = tabs.HandOut()!.Value;
-        var copies = Enumerable.Range(0, 7).Select(_ => tabs.Connect(tab, PageKind.Status)!).ToList();
+        await using var rig = await PageRig.CreateAsync();
 
-        await Assert.That(tabs.Connected).IsEqualTo(PageTabs.CopiesOfOneTab);
-        await Assert.That(string.Join(",", copies.Select(static copy => copy.Superseded))).IsEqualTo("True,True,True,False,False,False,False")
-            .Because("the copies opened last are the ones the person has just opened");
+        var address = await rig.HandOutAsync();
+        var copies = new List<RawEventStream>();
 
-        // A higher number still replaces every one of them.
-        var newer = tabs.Connect(tabs.HandOut()!.Value, PageKind.Status)!;
+        try
+        {
+            for (var copy = 0; copy < Copies; copy++)
+            {
+                copies.Add(await rig.StreamAsync(address, 1));
+            }
 
-        await Assert.That(newer.Superseded).IsFalse();
-        await Assert.That(tabs.Connected).IsEqualTo(1);
+            await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(Copies);
+
+            foreach (var copy in copies)
+            {
+                await Assert.That(await copy.NextNamedAsync(PageEvents.State)).IsNotNull();
+            }
+
+            await Assert.That((await rig.ActAsync("""{"action":"read-registration"}""")).Status).IsEqualTo(204);
+
+            // A higher number still replaces every one of them (Q337 a).
+            using var newer = await rig.StreamAsync(await rig.HandOutAsync(), 2);
+
+            foreach (var copy in copies)
+            {
+                await Assert.That(await copy.NextNamedAsync(PageEvents.Superseded)).IsNotNull();
+                await Assert.That(await copy.EndAsync()).IsTrue();
+            }
+
+            await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(1);
+        }
+        finally
+        {
+            foreach (var copy in copies)
+            {
+                copy.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// A tab's stream is opened by BrowserAI's own page and by nobody else: a WebSocket that
+    /// another origin's page asks for, one with no origin and one without the token are each a bare
+    /// 404 and no tab, and the same address asked for without the upgrade says to make it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with the WebSocket.</b> A browser lets any page open one to this address
+    /// and read it, and sends our cookie along for a page on another port of this PC, so the gate's
+    /// own look at <c>Origin</c> is all that keeps what the page shows from it. The gate's rules one
+    /// by one are <c>PageListenerTests</c>'s; this holds that the stream itself is behind them.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATabsStreamOpensForOurOwnPageAndForNobodyElse()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        _ = await rig.HandOutAsync();
+
+        var port = rig.Gate.Port;
+        var host = $"Host: {rig.Gate.Host}";
+        var ours = $"Origin: {rig.Gate.Origin}";
+        var cookie = $"Cookie: {rig.Gate.CookieName}={rig.Gate.Token}";
+
+        const string Target = "/events?tab=1&page=status";
+
+        foreach (var (shape, headers) in new (string, string[])[]
+        {
+            ("another port's page, whose browser sends our cookie", [host, cookie, $"Origin: http://127.0.0.1:{port + 1}"]),
+            ("another site's page", [host, cookie, "Origin: https://attacker.example"]),
+            ("a page with no origin of its own", [host, cookie, "Origin: null"]),
+            ("a program that names no origin", [host, cookie]),
+            ("our own page with no token", [host, ours]),
+            ("a rebound name", [$"Host: attacker.example:{port}", cookie, $"Origin: http://attacker.example:{port}"]),
+        })
+        {
+            var refused = await RawHttp.SendAsync(port, RawHttp.Get(port, Target, [.. headers, .. RawEventStream.UpgradeHeaders]));
+
+            await Assert.That(refused.Status).IsEqualTo(404).Because(shape);
+            await Assert.That(refused.Body).IsEmpty().Because(shape);
+            await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(0).Because(shape);
+        }
+
+        var plain = await RawHttp.SendAsync(port, RawHttp.Get(port, Target, host, cookie, "Sec-Fetch-Site: same-origin"));
+
+        await Assert.That(plain.Status).IsEqualTo(426).Because(plain.Raw);
+        await Assert.That(plain.Header("Upgrade")).IsEqualTo("websocket");
+        await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(0);
+
+        using var stream = await RawEventStream.OpenThroughTheCookieAsync(port, rig.Gate.Token, 1);
+
+        await Assert.That(stream.Status).IsEqualTo(101);
+        await Assert.That(await stream.NextNamedAsync(PageEvents.State)).IsNotNull();
+        await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// When BrowserAI stops, every open tab is told why before its stream ends, and the stream is
+    /// closed as a stream that is done.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with the WebSocket.</b> A tab whose stream is cut before the sentence
+    /// says that BrowserAI does not answer, where it was to say why. Red that day with the stream
+    /// let go as soon as the sentence was sent: a WebSocket let go of while it reads resets its
+    /// connection, and the first tab heard nothing. Many tabs, because the sentence and the end
+    /// race; and each is read while BrowserAI stops, as a browser reads it.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryOpenTabIsToldWhyBrowserAIStopsBeforeItsStreamIsClosed()
+    {
+        const string Why = "BrowserAI's background has stopped, so this page has stopped.";
+
+        await using var rig = await PageRig.CreateAsync();
+
+        var address = await rig.HandOutAsync();
+        var tabs = new List<RawEventStream>();
+
+        try
+        {
+            for (var tab = 0; tab < 32; tab++)
+            {
+                tabs.Add(await rig.StreamAsync(address, 1));
+                await Assert.That(await tabs[^1].NextNamedAsync(PageEvents.State)).IsNotNull();
+            }
+
+            var heard = tabs.Select(static async tab =>
+            {
+                var said = await tab.NextNamedAsync(PageEvents.Closing);
+
+                return (Said: said?.Member("sentence"), Ended: await tab.EndAsync(), tab.Farewell);
+            }).ToList();
+
+            // As the background ends: the sentence, and then the page.
+            rig.Page.Tell(Why);
+            await rig.Page.DisposeAsync();
+
+            foreach (var (said, ended, farewell) in await Task.WhenAll(heard))
+            {
+                await Assert.That(said).IsEqualTo(Why);
+                await Assert.That(ended).IsTrue();
+                await Assert.That(farewell).IsEqualTo(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure);
+            }
+        }
+        finally
+        {
+            foreach (var tab in tabs)
+            {
+                tab.Dispose();
+            }
+        }
     }
 
     /// <summary>

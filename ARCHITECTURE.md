@@ -2048,6 +2048,17 @@ address is answered `303 See Other` with that cookie and the address without the
 What it rests on:
 [kb](kb/windows/loopback-page.md#a-folder-link-comes-to-the-front-when-the-process-the-link-starts-opens-it----measured-2026-10-11).
 
+*Added 2026-12-28 by addition, the maintainer's 260.7 and 260.5:* **a tab's events travel over a
+WebSocket, and settings that cannot be read have a way back.** `PageService.StreamAsync` accepts one
+for each tab and sends it a text message for each event; it was an event stream, of which a browser
+opens six to one address. `PageGate.Admit` asks our own `Origin` of every request that carries an
+`Upgrade`, since a browser holds a WebSocket to no origin itself. The page's script opens the stream
+again after it ended without a word: it asks for the same address over HTTP first, and is told 426 by a
+listener that takes the tab, 404 by one that does not know it, and nothing by one that is gone. On the
+setup page *Reset to defaults* goes through `SettingsFollower.ResetAsync`, under the gate and the lock
+of every other change there: `RegistrationSettingsFile.SetAsideAsync` renames the file that cannot be
+read, and the pass that follows sets every app up by the defaults.
+
 *Added 2026-10-12 by addition, the maintainer's 59 b, 61, 62 a, 65 a, 66 a, 67 and 57 a:* **the home
 counts and measures, and says an update once.** The home is the side column of
 [the decisions](DECISIONS.md#the-home-its-cpu-and-memory-and-the-after-update-notice-decided-2026-10-11):

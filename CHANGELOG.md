@@ -68,7 +68,8 @@ BrowserAI open.
   An install, an update and each start of BrowserAI look at its own entry in every app and change it
   only where it differs from the settings on that page. Switch an app off there and BrowserAI takes
   its entry out, with the approval of its tools, and no start puts it back. An entry that another
-  install of BrowserAI wrote is never touched.
+  install of BrowserAI wrote is never touched. If BrowserAI ever cannot read those settings, the page
+  has a button that puts them back to the defaults, and the old file is kept.
 
   The switch takes the place of the button that removed BrowserAI from all of an app's projects.
   **If you had used that button, the first start of this version sets the app up again**, with the
@@ -307,8 +308,8 @@ BrowserAI open.
   you changed something on it. An update held back by a session with no browser open no longer asks
   you to close a window. A message about a failed read or an earlier change goes away again, and an
   older view no longer follows a newer one. A Claude Code conversation you renamed keeps its new
-  name during a long turn. A seventh copy of one tab no longer stays blank, and "Windows on your
-  screen" fits its tile on the home page.
+  name during a long turn. You can have as many tabs of the page open as you like: from six on, the
+  next one stayed blank and no button worked. "Windows on your screen" fits its tile on the home page.
 
   Times on the page, and on the notice that an update is ready, follow your PC to another time
   zone, where they went on naming the old hours. A trace you open while BrowserAI is busy with large

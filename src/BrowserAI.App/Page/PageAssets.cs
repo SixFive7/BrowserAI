@@ -22,7 +22,8 @@ namespace BrowserAI.App.Page;
 /// dark setting through the browser, <c>prefers-color-scheme</c>, and stores nothing.
 /// </para>
 /// <para>
-/// <b>The script does ten things and no more</b>: it keeps one event stream open and
+/// <b>The script does ten things and no more</b>: it keeps one event stream open, over a
+/// WebSocket since 2026-12-28 and opened again by the script itself when it ends, and
 /// replaces the page's main part with each state it is sent, and gives the keyboard focus
 /// back to the control that had it, keeps open the folds that were open and the card chosen
 /// on the map (46 a); it closes the tab when a newer one has replaced it (Q337 a), falling
@@ -638,7 +639,8 @@ internal static class PageAssets
           const say = (text) => { banner.textContent = text; banner.hidden = false; };
           const unanswered = body.dataset.unanswered;
           const subject = body.dataset.subject ? '&id=' + encodeURIComponent(body.dataset.subject) : '';
-          const events = new EventSource('events?tab=' + encodeURIComponent(body.dataset.tab) + '&page=' + encodeURIComponent(body.dataset.page) + subject);
+          const stream = new URL('events?tab=' + encodeURIComponent(body.dataset.tab) + '&page=' + encodeURIComponent(body.dataset.page) + subject, location.href);
+          const on = {};
           const svg = 'http://www.w3.org/2000/svg';
           let finished = false;
           let chosen = null;
@@ -866,8 +868,7 @@ internal static class PageAssets
             return true;
           };
 
-          const draw = (data) => {
-            const state = JSON.parse(data);
+          const draw = (state) => {
             const running = document.getElementById('running');
             if (running && state.running) { running.textContent = state.running; }
             if (!moveEnds(state.html)) { drawAll(state.html); }
@@ -912,15 +913,15 @@ internal static class PageAssets
           // the newest one held is drawn once neither is so.
           const release = () => {
             if (folding || pressing || heldBack === null) { return; }
-            const data = heldBack;
+            const state = heldBack;
             heldBack = null;
-            draw(data);
+            draw(state);
           };
 
-          events.addEventListener('state', (event) => {
-            heldBack = event.data;
+          on.state = (state) => {
+            heldBack = state;
             release();
-          });
+          };
 
           // 2026-12-28: a click counts only where the press and the release meet the same
           // element, and a state replaces them all, so a button pressed on one state and let go
@@ -954,8 +955,7 @@ internal static class PageAssets
           document.addEventListener('keyup', (event) => { if (event.key === ' ') { letGo(); } });
           window.addEventListener('blur', letGo);
 
-          events.addEventListener('usage', (event) => {
-            const usage = JSON.parse(event.data);
+          on.usage = (usage) => {
             for (const element of main.querySelectorAll('[data-usage]')) {
               const words = usage.text[element.dataset.usage];
               if (words !== undefined) { element.textContent = words; }
@@ -964,7 +964,7 @@ internal static class PageAssets
               const chart = usage.charts[element.dataset.usageChart];
               if (chart !== undefined) { element.innerHTML = chart; }
             }
-          });
+          };
 
           const fold = (button) => {
             const notice = button.closest('.fold');
@@ -977,23 +977,43 @@ internal static class PageAssets
             });
           };
 
-          events.addEventListener('superseded', () => {
+          on.superseded = () => {
             finished = true;
-            events.close();
             window.close();
             say('A newer BrowserAI tab replaced this one, and this one has stopped. You can close it.');
-          });
-
-          events.addEventListener('closing', (event) => {
-            finished = true;
-            events.close();
-            say(JSON.parse(event.data).sentence);
-          });
-
-          events.onerror = () => {
-            if (!finished) { say(unanswered); }
           };
 
+          on.closing = (last) => {
+            finished = true;
+            say(last.sentence);
+          };
+
+          // The stream is a WebSocket since 2026-12-28: a browser gives every tab one of its own,
+          // where it opened six event streams to one address over all its tabs.
+          let tried = Date.now();
+          const connect = () => {
+            const address = new URL(stream);
+            address.protocol = 'ws:';
+            const socket = new WebSocket(address);
+            socket.onmessage = (message) => {
+              const { event, data } = JSON.parse(message.data);
+              on[event](data);
+            };
+            socket.onclose = () => { if (!finished) { setTimeout(again, Math.max(0, tried + {{RETRY}} - Date.now())); } };
+          };
+
+          // Asked over HTTP first, because a WebSocket that fails does not say why. No answer means
+          // that BrowserAI is gone, and is asked again; 426 means that it takes the WebSocket;
+          // any other answer means that it runs and does not know this tab, which ends the asking.
+          const again = async () => {
+            tried = Date.now();
+            const answer = await fetch(stream, { cache: 'no-store' }).catch(() => null);
+            if (answer?.status === 426) { connect(); return; }
+            say(unanswered);
+            if (answer === null) { setTimeout(again, {{RETRY}}); }
+          };
+
+          connect();
           setInterval(tick, 1000);
 
           document.addEventListener('click', async (event) => {
@@ -1050,6 +1070,7 @@ internal static class PageAssets
           if (row && row.offsetParent !== null) { row.scrollIntoView({ block: 'nearest' }); }
         })();
         """.Replace("{{GLYPHS}}", Glyphs(), StringComparison.Ordinal)
+        .Replace("{{RETRY}}", ((long)ProcessBounds.PageStreamRetry.TotalMilliseconds).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
         .Replace("{{TAP}}", ((long)ProcessBounds.PageTapPatience.TotalMilliseconds).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     /// <summary>The glyphs the map's line words carry, as one JavaScript object: each one's inside, by its icon's name.</summary>

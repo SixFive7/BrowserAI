@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Net.WebSockets;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BrowserAI.App;
@@ -9,6 +10,9 @@ using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 
 namespace BrowserAI.Tests;
 
@@ -197,6 +201,247 @@ internal sealed class PageBrowserTests
 
             await SelectAsync(client, session, IndexOf(await TabsAsync(client, session), PlainAddressOf(second))!.Value);
             await Assert.That(await evaluateAsync("() => document.body.dataset.tab")).Contains("2");
+        }
+        finally
+        {
+            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
+            {
+                ["directory"] = session,
+                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
+            });
+        }
+    }
+
+    /// <summary>
+    /// In a real browser eight copies of one tab are connected at once, a button works in every
+    /// one of them, what it changes reaches all eight, and a copy that is closed is gone.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28</b>, the maintainer's words of that day, verbatim: <i>"260.7 what lines?
+    /// why is ther a limit on six such lines? why not a unique session per tab with unlimiited
+    /// tabs?"</i> Two more than the six connections a browser opens to one address, all of which
+    /// the tabs' event streams took: the seventh page then waited without end, and so did every
+    /// button in the six. A WebSocket is counted apart in both engines.
+    /// </para>
+    /// <para>
+    /// <b>That the page's content security policy lets its own WebSocket through is held here
+    /// too</b>, since a tab that could not open one is never connected.
+    /// </para>
+    /// </remarks>
+    /// <param name="browser">The provisioned family.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserEightCopiesOfOneTabStayConnectedAndAButtonWorksInEach(string browser)
+    {
+        const int Copies = 8;
+        const string ReadAt = "() => 'at=' + (document.querySelector('.read-at')?.firstChild.textContent ?? '')";
+
+        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        {
+            var registration = (FakeRegistration)rig.Registration;
+
+            registration.State = new AppState
+            {
+                Version = "9.0.0",
+                InstallRoot = null,
+                DataRoot = rig.Facts.DataRoot,
+                ServerCommand = null,
+                ServerRefusal = null,
+                Clients = [],
+            };
+
+            var first = await rig.HandOutAsync(PageKind.Setup);
+
+            _ = await CallAsync(client, "browser_navigate", new JsonObject
+            {
+                ["url"] = first,
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
+            });
+
+            // A link of the page opened in a new tab is the plain address with the same number.
+            for (var copy = 1; copy < Copies; copy++)
+            {
+                _ = await CallAsync(client, "browser_tabs", new JsonObject
+                {
+                    ["action"] = "new",
+                    ["url"] = PlainAddressOf(first),
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "the suite opening one more copy of BrowserAI's own page",
+                });
+            }
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is Copies)).IsTrue()
+                .Because($"{rig.Page.Tabs?.Connected} of {Copies} copies are connected");
+
+            for (var copy = 0; copy < Copies; copy++)
+            {
+                await SelectAsync(client, session, copy);
+
+                var reads = registration.Reads;
+
+                // Clicked again while a read is under way, since one asked for then starts none.
+                await Assert.That(await WaitForAsync(async () =>
+                {
+                    _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]')?.click(); return 'clicked'; }");
+                    return registration.Reads > reads;
+                })).IsTrue().Because($"the button of copy {copy} asks for a read");
+
+                await Assert.That(await evaluateAsync("() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)")).Contains("banner=hidden");
+            }
+
+            // One more read, at a time of its own, asked for in the last copy and shown in each.
+            rig.Clock.Advance(TimeSpan.FromMinutes(5));
+
+            var before = await evaluateAsync(ReadAt);
+
+            await Assert.That(await WaitForAsync(async () =>
+            {
+                _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]')?.click(); return 'clicked'; }");
+                return await evaluateAsync(ReadAt) != before;
+            })).IsTrue();
+
+            var after = await evaluateAsync(ReadAt);
+
+            await Assert.That(after).Contains("at=Read at ");
+
+            for (var copy = 0; copy < Copies; copy++)
+            {
+                await SelectAsync(client, session, copy);
+                await Assert.That(await WaitForAsync(async () => await evaluateAsync(ReadAt) == after)).IsTrue().Because($"copy {copy} is sent what the last one asked for");
+            }
+
+            _ = await CallAsync(client, "browser_tabs", new JsonObject
+            {
+                ["action"] = "close",
+                ["index"] = Copies - 1,
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite closing one copy of BrowserAI's own page",
+            });
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is Copies - 1)).IsTrue();
+        });
+    }
+
+    /// <summary>
+    /// In a real browser a tab whose BrowserAI went away without a word says so, keeps asking, and
+    /// opens its stream again as soon as something on its address takes it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with the WebSocket</b>, which a browser does not open again by itself as
+    /// it did an event stream: the page's script does, and this holds that it does.
+    /// The listener that comes back is a stand-in, because a real one has a token of its own, and
+    /// an old tab is let in again only once this browser has been handed that one. It answers the
+    /// script's question as the page does, 426, takes the WebSocket that follows, and says one
+    /// thing on it, which the tab then shows.
+    /// </remarks>
+    /// <param name="browser">The provisioned family.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserATabSaysThatBrowserAIIsGoneAndIsConnectedAgainOnceItIsBack(string browser)
+    {
+        const string Banner = "() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)";
+        const string Said = "The stream is open again.";
+
+        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        {
+            _ = await CallAsync(client, "browser_navigate", new JsonObject
+            {
+                ["url"] = await rig.HandOutAsync(),
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
+            });
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+            await Assert.That(await evaluateAsync(Banner)).Contains("banner=hidden");
+
+            var port = rig.Gate.Port;
+
+            // With nothing said to the tab first, as when the background was ended.
+            await rig.Page.DisposeAsync();
+
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("BrowserAI is not answering this page.", StringComparison.Ordinal))).IsTrue();
+
+            var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+
+            _ = builder.WebHost.UseKestrelCore().ConfigureKestrel(options => options.Listen(System.Net.IPAddress.Loopback, port));
+
+            await using var back = builder.Build();
+
+            _ = back.UseWebSockets();
+            back.Run(async context =>
+            {
+                if (!context.WebSockets.IsWebSocketRequest)
+                {
+                    context.Response.StatusCode = context.Request.Path == "/events" ? StatusCodes.Status426UpgradeRequired : StatusCodes.Status404NotFound;
+                    return;
+                }
+
+                using var socket = await context.WebSockets.AcceptWebSocketAsync();
+
+                await socket.SendAsync(System.Text.Encoding.UTF8.GetBytes($"{{\"event\":\"closing\",\"data\":{{\"sentence\":\"{Said}\"}}}}"), WebSocketMessageType.Text, endOfMessage: true, context.RequestAborted);
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, context.RequestAborted);
+            });
+
+            await back.StartAsync();
+
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Said, StringComparison.Ordinal))).IsTrue();
+        });
+    }
+
+    /// <summary>Runs an arm against a page of its own in a headless browser of its own, and ends the browser's session after it.</summary>
+    /// <param name="browser">The provisioned family.</param>
+    /// <param name="act">The arm, handed the page, the session's client, the session, and what runs a function in the tab chosen.</param>
+    /// <returns>The arm.</returns>
+    private static async Task InABrowserAsync(string browser, Func<PageRig, RawStdioClient, string, Func<string, Task<string>>, Task> act)
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+
+        if (browser is ProvisionedBrowsers.Firefox)
+        {
+            await SuiteEnvironment.RequireProvisionedFirefoxAsync();
+        }
+        else
+        {
+            await SuiteEnvironment.RequireProvisionedChromiumAsync();
+        }
+
+        PublishedSlice.EnsureFresh();
+
+        await using var rig = await PageRig.CreateAsync();
+        using var scratch = await ScratchDirectory.CreateAsync($"page-tabs-{browser}");
+
+        var session = Path.Combine(scratch.Path, "page-session");
+
+        await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
+
+        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = session,
+            ["purpose"] = "the suite opening BrowserAI's own page in a headless browser",
+            ["browser"] = browser,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        try
+        {
+            await act(rig, client, session, async function =>
+                TextOf(await CallAsync(client, "browser_evaluate", new JsonObject
+                {
+                    ["function"] = function,
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own page shows",
+                })));
         }
         finally
         {

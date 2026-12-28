@@ -118,11 +118,13 @@ internal static class FileSystemThread
     /// task, and every pause between two is awaited, so no thread waits in it.
     /// </remarks>
     /// <param name="move">One try of the move.</param>
+    /// <param name="budget">How long a holder is waited out, or <see langword="null"/> for the rename window's own.</param>
     /// <returns>The move, once a try has gone through.</returns>
-    internal static async Task WaitOutABusyDestinationAsync(Func<Task> move)
+    internal static async Task WaitOutABusyDestinationAsync(Func<Task> move, TimeSpan? budget = null)
     {
         ArgumentNullException.ThrowIfNull(move);
 
+        var patience = budget ?? SessionTimes.RenameBudget;
         var clock = Stopwatch.StartNew();
         var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
 
@@ -133,10 +135,10 @@ internal static class FileSystemThread
                 await move().ConfigureAwait(false);
                 return;
             }
-            catch (UnauthorizedAccessException) when (clock.Elapsed < SessionTimes.RenameBudget)
+            catch (UnauthorizedAccessException) when (clock.Elapsed < patience)
             {
             }
-            catch (IOException failure) when (IsSharingViolation(failure) && clock.Elapsed < SessionTimes.RenameBudget)
+            catch (IOException failure) when (IsSharingViolation(failure) && clock.Elapsed < patience)
             {
             }
 

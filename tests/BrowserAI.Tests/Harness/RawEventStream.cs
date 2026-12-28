@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 
@@ -25,8 +26,8 @@ internal sealed record RawEvent(string Name, string Data)
 }
 
 /// <summary>
-/// A tab's event stream as a socket sees it: the request a page's
-/// <c>EventSource</c> makes, and the events read off the answer one at a time.
+/// A tab's event stream as a socket sees it: the request a page's <c>WebSocket</c> makes, and
+/// the events read off it one message at a time.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,23 +35,34 @@ internal sealed record RawEvent(string Name, string Data)
 /// stream end, which is the whole of how the coordinator learns a tab has left.
 /// </para>
 /// <para>
-/// <b>The answer is chunked</b>, because an event stream has no length, so the
-/// body is decoded chunk by chunk before the events are split out of it. Every
-/// read is bounded by <see cref="TestDefaults.InProcessHang"/>, a hang detector.
+/// <b>The request is written by hand and its answer read by hand</b>, so an arm can be refused
+/// and read the refusal; .NET's own WebSocket takes over at the first byte after the answer's
+/// head. Every read is bounded by <see cref="TestDefaults.InProcessHang"/>, a hang detector.
 /// </para>
 /// </remarks>
 internal sealed class RawEventStream : IDisposable
 {
     private readonly Socket _socket;
-    private readonly List<byte> _wire = [];
-    private readonly StringBuilder _events = new();
     private readonly byte[] _buffer = new byte[16 * 1024];
+    private WebSocket? _webSocket;
     private bool _ended;
 
     private RawEventStream(Socket socket) => _socket = socket;
 
-    /// <summary>The status line's code.</summary>
+    /// <summary>The status line's code: 101 for a stream that is open.</summary>
     public int Status { get; private set; }
+
+    /// <summary>What BrowserAI closed the stream with, or <see langword="null"/> while it is open and where the connection just went.</summary>
+    public WebSocketCloseStatus? Farewell => _webSocket?.CloseStatus;
+
+    /// <summary>The headers a browser's WebSocket sends beside its <c>Host</c> and its <c>Origin</c>, for an arm that writes the request itself.</summary>
+    public static IReadOnlyList<string> UpgradeHeaders { get; } =
+    [
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        "Sec-WebSocket-Version: 13",
+        "Sec-WebSocket-Key: " + Convert.ToBase64String(Encoding.ASCII.GetBytes("BrowserAI's test")),
+    ];
 
     /// <summary>Opens a tab's stream.</summary>
     /// <param name="port">The listener's port.</param>
@@ -87,15 +99,35 @@ internal sealed class RawEventStream : IDisposable
             await stream._socket.ConnectAsync(IPAddress.Loopback, port, bound.Token);
 
             var more = extra is null ? string.Empty : "&" + extra;
-            var request = throughTheCookie
-                ? $"GET /events?tab={tab}&page={page}{more} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/event-stream\r\nSec-Fetch-Site: same-origin\r\nCookie: browserai-{port}={token}\r\n\r\n"
-                : $"GET /{token}/events?tab={tab}&page={page}{more} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/event-stream\r\nSec-Fetch-Site: same-origin\r\n\r\n";
+            var target = throughTheCookie ? "/events" : $"/{token}/events";
+
+            List<string> headers =
+            [
+                $"Host: 127.0.0.1:{port}",
+                $"Origin: http://127.0.0.1:{port}",
+                "Sec-Fetch-Site: same-origin",
+                .. UpgradeHeaders,
+            ];
+
+            if (throughTheCookie)
+            {
+                headers.Add($"Cookie: browserai-{port}={token}");
+            }
+
+            var request = $"GET {target}?tab={tab}&page={page}{more} HTTP/1.1\r\n{string.Concat(headers.Select(header => header + "\r\n"))}\r\n";
 
             _ = await stream._socket.SendAsync(Encoding.ASCII.GetBytes(request), SocketFlags.None, bound.Token);
 
             var head = await stream.ReadHeadAsync(bound.Token);
 
             stream.Status = head.Split(' ') is [_, var code, ..] && int.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+
+            if (stream.Status is 101)
+            {
+                stream._webSocket = WebSocket.CreateFromStream(
+                    new NetworkStream(stream._socket, ownsSocket: true),
+                    new WebSocketCreationOptions { IsServer = false, KeepAliveInterval = Timeout.InfiniteTimeSpan });
+            }
 
             var opened = stream;
 
@@ -114,40 +146,52 @@ internal sealed class RawEventStream : IDisposable
     /// <returns>The event.</returns>
     public async Task<RawEvent?> NextAsync()
     {
-        using var bound = new CancellationTokenSource(TestDefaults.InProcessHang);
-
-        while (true)
+        if (_ended || _webSocket is not { } socket)
         {
-            var text = _events.ToString();
-            var end = text.IndexOf("\n\n", StringComparison.Ordinal);
+            return null;
+        }
 
-            if (end >= 0)
+        using var bound = new CancellationTokenSource(TestDefaults.InProcessHang);
+        var message = new List<byte>();
+
+        try
+        {
+            while (true)
             {
-                _ = _events.Remove(0, end + 2);
+                var read = await socket.ReceiveAsync(_buffer.AsMemory(), bound.Token);
 
-                var name = "message";
-                var data = new StringBuilder();
-
-                foreach (var line in text[..end].Split('\n'))
+                if (read.MessageType is WebSocketMessageType.Close)
                 {
-                    if (line.StartsWith("event: ", StringComparison.Ordinal))
-                    {
-                        name = line["event: ".Length..];
-                    }
-                    else if (line.StartsWith("data: ", StringComparison.Ordinal))
-                    {
-                        _ = data.Append(line["data: ".Length..]);
-                    }
+                    // Answered, as a browser does.
+                    _ended = true;
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, bound.Token);
+                    return null;
                 }
 
-                return new RawEvent(name, data.ToString());
-            }
+                message.AddRange(_buffer.AsSpan(0, read.Count));
 
-            if (_ended || !await DecodeChunkAsync(bound.Token))
-            {
-                return null;
+                if (read.EndOfMessage)
+                {
+                    break;
+                }
             }
         }
+        catch (WebSocketException)
+        {
+            // The connection went with no word.
+            _ended = true;
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            // A hang detector that ran out leaves the stream not ended, so the arm fails on
+            // its own assertion with its own message and not on a cancellation.
+            return null;
+        }
+
+        using var document = JsonDocument.Parse((byte[])[.. message]);
+
+        return new RawEvent(document.RootElement.GetProperty("event").GetString()!, document.RootElement.GetProperty("data").GetRawText());
     }
 
     /// <summary>Reads events until one of the name arrives, or the stream ends.</summary>
@@ -178,108 +222,29 @@ internal sealed class RawEventStream : IDisposable
     }
 
     /// <summary>Closes the stream, the way a tab closing does.</summary>
-    public void Dispose() => _socket.Dispose();
+    public void Dispose()
+    {
+        _webSocket?.Dispose();
+        _socket.Dispose();
+    }
 
+    /// <summary>Reads the answer's head and not one byte more, since what follows it is the WebSocket's.</summary>
+    /// <returns>The head, or an empty string when the connection ended first.</returns>
     private async Task<string> ReadHeadAsync(CancellationToken cancellationToken)
     {
-        while (true)
+        var head = new StringBuilder();
+        var one = new byte[1];
+
+        while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
         {
-            var at = IndexOf(_wire, "\r\n\r\n"u8);
-
-            if (at >= 0)
-            {
-                var head = Encoding.ASCII.GetString([.. _wire.Take(at)]);
-
-                _wire.RemoveRange(0, at + 4);
-                return head;
-            }
-
-            if (!await ReceiveAsync(cancellationToken))
+            if (await _socket.ReceiveAsync(one, SocketFlags.None, cancellationToken) is 0)
             {
                 return string.Empty;
             }
-        }
-    }
 
-    /// <summary>Decodes one chunk into the event text.</summary>
-    /// <returns>Whether a chunk with content arrived; <see langword="false"/> when the stream ended.</returns>
-    private async Task<bool> DecodeChunkAsync(CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            var line = IndexOf(_wire, "\r\n"u8);
-
-            if (line >= 0)
-            {
-                var size = int.Parse(Encoding.ASCII.GetString([.. _wire.Take(line)]).Trim(), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-
-                if (size is 0)
-                {
-                    _ended = true;
-                    return false;
-                }
-
-                if (_wire.Count >= line + 2 + size + 2)
-                {
-                    _ = _events.Append(Encoding.UTF8.GetString([.. _wire.Skip(line + 2).Take(size)]));
-                    _wire.RemoveRange(0, line + 2 + size + 2);
-                    return true;
-                }
-            }
-
-            if (!await ReceiveAsync(cancellationToken))
-            {
-                _ended = true;
-                return false;
-            }
-        }
-    }
-
-    private async Task<bool> ReceiveAsync(CancellationToken cancellationToken)
-    {
-        int read;
-
-        try
-        {
-            read = await _socket.ReceiveAsync(_buffer, SocketFlags.None, cancellationToken);
-        }
-        catch (Exception failure) when (failure is SocketException or OperationCanceledException)
-        {
-            // A hang detector that ran out ends the stream here, so the arm fails on
-            // its own assertion with its own message and not on a cancellation.
-            return false;
+            _ = head.Append((char)one[0]);
         }
 
-        if (read is 0)
-        {
-            return false;
-        }
-
-        _wire.AddRange(_buffer.AsSpan(0, read));
-        return true;
-    }
-
-    private static int IndexOf(List<byte> haystack, ReadOnlySpan<byte> needle)
-    {
-        for (var start = 0; start <= haystack.Count - needle.Length; start++)
-        {
-            var found = true;
-
-            for (var offset = 0; offset < needle.Length; offset++)
-            {
-                if (haystack[start + offset] != needle[offset])
-                {
-                    found = false;
-                    break;
-                }
-            }
-
-            if (found)
-            {
-                return start;
-            }
-        }
-
-        return -1;
+        return head.ToString();
     }
 }

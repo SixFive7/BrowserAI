@@ -186,7 +186,7 @@ internal sealed class PageRig : IAsyncDisposable
         var uri = new Uri(address);
         var stream = await RawEventStream.OpenAsync(uri.Port, Gate.Token, tab, page, extra);
 
-        await Assert.That(stream.Status).IsEqualTo(200);
+        await Assert.That(stream.Status).IsEqualTo(101);
         return stream;
     }
 
@@ -417,6 +417,23 @@ internal sealed class FakeRegistration : IPageRegistration
 
         RaiseFollowed(outcome);
         return Task.FromResult(outcome);
+    }
+
+    /// <summary>Settings that could not be read are the defaults again, and every app follows them; ones that can be read stay.</summary>
+    public Task<SettingsReset> ResetSettingsAsync(CancellationToken cancellationToken)
+    {
+        if (Settings.Settings is not null)
+        {
+            return Task.FromResult(new SettingsReset());
+        }
+
+        Settings = new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
+        Actions.Enqueue(("reset", string.Empty));
+
+        var outcome = Follow(RegistrationSettings.Defaults);
+
+        RaiseFollowed(outcome);
+        return Task.FromResult(new SettingsReset { KeptAs = "settings-unreadable.json", Followed = outcome });
     }
 
     /// <summary>What a whole action answers, where one report for the app is not the case an arm is about.</summary>

@@ -5,6 +5,22 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Registration;
 
+/// <summary>What asking for BrowserAI's settings to go back to their defaults came to; with nothing set, the settings could be read and stayed.</summary>
+internal sealed record SettingsReset
+{
+    /// <summary>Where the file that could not be read is now, or <see langword="null"/> when it was not moved.</summary>
+    public string? KeptAs { get; init; }
+
+    /// <summary>Why the file could not be moved, or <see langword="null"/>.</summary>
+    public string? NotMoved { get; init; }
+
+    /// <summary>Why nothing was tried, or <see langword="null"/>: BrowserAI is stopping, or a hook's pass did not end in time.</summary>
+    public string? Refused { get; init; }
+
+    /// <summary>What the pass that followed the defaults concluded, or <see langword="null"/> when nothing was reset.</summary>
+    public FollowOutcome? Followed { get; init; }
+}
+
 /// <summary>
 /// The background's one place that makes the clients' entries follow BrowserAI's settings: once
 /// after every start, and each time a person changes a setting on the page.
@@ -204,6 +220,61 @@ internal sealed class SettingsFollower : IAsyncDisposable
         {
             RegistrationLog.PassFailed(_logger, failure);
             return Publish(new FollowOutcome(RegistrationIntent.Settings, _clock.GetLocalNow(), $"The settings could not be changed: {failure.Message}", [], Wrote: false));
+        }
+        finally
+        {
+            await LeaveAsync(entry).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Puts settings that cannot be read back to their defaults and makes the entries follow them
+    /// at once: the file is kept under another name, and then no file says anything else.
+    /// </summary>
+    /// <returns>What it came to. A file that could not be moved is one of the answers.</returns>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, the maintainer's words verbatim: <i>"260.5 would it not be better to
+    /// offer the user to reset to defaults?"</i> Through the same gate and lock as a switch, and with
+    /// the same pass after it: without one the apps stayed as they were until the next start of
+    /// BrowserAI, which can be days. Settings that can be read by then are left alone
+    /// (<see cref="RegistrationSettingsFile.SetAsideAsync"/>).
+    /// </remarks>
+    public async Task<SettingsReset> ResetAsync()
+    {
+        var entry = await EnterAsync(RegistrationIntent.Settings).ConfigureAwait(false);
+
+        if (entry.Refused is { } refused)
+        {
+            return new SettingsReset { Refused = refused };
+        }
+
+        try
+        {
+            var file = Settings;
+            string? kept;
+
+            try
+            {
+                kept = await file.SetAsideAsync(_clock.GetLocalNow(), ProcessBounds.SettingsResetPatience).ConfigureAwait(false);
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                RegistrationLog.SettingsNotReset(_logger, file.Where, failure);
+                return new SettingsReset { NotMoved = $"'{file.Where}' could not be moved: {failure.Message}" };
+            }
+
+            if (kept is null)
+            {
+                return new SettingsReset();
+            }
+
+            RegistrationLog.SettingsReset(_logger, file.Where, kept);
+
+            return new SettingsReset
+            {
+                KeptAs = kept,
+                Followed = Publish(await SettingsRegistration.FollowAsync(RegistrationIntent.Settings, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false)),
+            };
         }
         finally
         {

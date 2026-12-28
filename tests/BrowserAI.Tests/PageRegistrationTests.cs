@@ -1374,14 +1374,16 @@ internal sealed partial class PageRegistrationTests
     }
 
     /// <summary>
-    /// Settings that cannot be read are said on the setup page with the way out: which file to
-    /// delete, what that does, and the folder it is in; and settings that can be read bring none
-    /// of it.
+    /// Settings that cannot be read are said on the setup page with the way out: a button that puts
+    /// them back to their defaults, what the defaults are, that the file is kept, and the folder it
+    /// is in; and settings that can be read bring none of it.
     /// </summary>
     /// <remarks>
     /// <b>Added 2026-12-28.</b> No start writes over such a file and the page offers no switch
     /// while it stands, so a page that named no way out left the apps as they were for good. Red
-    /// against that page: it named neither the file nor its folder.
+    /// against that page: it named neither the file nor its folder. <i>Corrected the same day
+    /// (previously the page said which file to delete, and had no button)</i>, by the maintainer's
+    /// words on <see cref="SetupContent.StartOver"/>.
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -1389,25 +1391,186 @@ internal sealed partial class PageRegistrationTests
     {
         const string Why = @"'C:\data\settings.json' cannot be used as BrowserAI's settings: it is not JSON.";
         const string Folder = " data-action=\"open-folder\" data-folder=\"data\">";
+        const string Reset = " data-action=\"reset-settings\">Reset to defaults</button>";
 
         var at = new DateTimeOffset(2026, 12, 28, 9, 30, 0, TimeSpan.Zero);
         var client = ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent);
+        var unread = ViewOf(client, new RegistrationSettingsReading(null, Why), at);
 
-        var broken = PageContent.Fragment(ViewOf(client, new RegistrationSettingsReading(null, Why), at), PageKind.Setup, 1, Occasion.Ordinary, at);
+        var broken = PageContent.Fragment(unread, PageKind.Setup, 1, Occasion.Ordinary, at);
 
         await Assert.That(broken).Contains(PageContent.Text(Why));
         await Assert.That(broken).DoesNotContain("data-action=\"tools-without-asking\"");
         await Assert.That(broken).Contains(PageContent.Text(SetupContent.StartOver));
         await Assert.That(broken).Contains(Folder);
+        await Assert.That(broken).Contains(Reset);
 
-        // The words themselves: the file by the name it has, and what deleting it costs.
-        await Assert.That(SetupContent.StartOver).Contains($"delete the file {RegistrationSettingsFile.FileName} in BrowserAI's data folder");
-        await Assert.That(SetupContent.StartOver).Contains("sets it up in every AI app it finds, also one you had switched off, and lets them use its tools without asking");
+        // The words themselves, read before the click: what the defaults are, and what becomes of the file.
+        await Assert.That(SetupContent.StartOver).Contains("sets itself up right away in every AI app it finds, also one you had switched off, and those apps may use its tools without asking you");
+        await Assert.That(SetupContent.StartOver).Contains("The file it cannot read is kept");
+
+        // One change at a time, as with every other control of the page.
+        await Assert.That(PageContent.Fragment(unread with { Registering = "Setting BrowserAI up." }, PageKind.Setup, 1, Occasion.Ordinary, at)).DoesNotContain(Reset);
 
         var well = PageContent.Fragment(ViewOf(client, new RegistrationSettingsReading(RegistrationSettings.Defaults, null), at), PageKind.Setup, 1, Occasion.Ordinary, at);
 
         await Assert.That(well).DoesNotContain(PageContent.Text(SetupContent.StartOver));
         await Assert.That(well).DoesNotContain(Folder);
+        await Assert.That(well).DoesNotContain(Reset);
+    }
+
+    /// <summary>
+    /// A click on <i>Reset to defaults</i> keeps the file that could not be read under a name with
+    /// the date and time, sets every app up at once by the defaults, and says what happened and
+    /// where the file is; and with settings that can be read there is no reset to ask for.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, the maintainer's words verbatim: <i>"260.5 would it not be better to
+    /// offer the user to reset to defaults? we are talking about browserai settings right? what
+    /// settings even are there?"</i> Red without the pass that follows the reset: no RegisterAI ran,
+    /// and the apps stayed as they were until BrowserAI's next start.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AResetKeepsTheUnreadableFileAndSetsEveryAppUpAtOnce()
+    {
+        const string Broken = "{ \"schemaVersion\": 1, \"toolsWithoutAsking\": \"off\", \"setUpIn\": { \"codex\": \"off\"";
+
+        using var install = await ScratchDirectory.CreateAsync("page-registration-reset");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-reset-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+
+        tool.Register("claude-code", server);
+
+        var state = StateFor(
+            install.Path,
+            server,
+            [
+                ClientFor(TestApps.ClaudeCode, server, RegistrationOwnership.OursAndPresent),
+                ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent),
+            ]);
+
+        await using var following = FollowerFor(tool, image, data.Path);
+
+        await File.WriteAllTextAsync(following.Settings.Where, Broken);
+
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, SetupContent.StartOver)).IsNotNull();
+        await Assert.That(Changes(tool)).IsEmpty();
+
+        await Assert.That((await rig.ActAsync("""{"action":"reset-settings"}""")).Status).IsEqualTo(204);
+
+        var html = await StateContainingAsync(stream, "BrowserAI's settings are back to their defaults.");
+
+        await Assert.That(html).IsNotNull();
+
+        // Kept, whole, under a name that says what it is and when; and nothing in its old place.
+        var kept = Directory.GetFiles(data.Path, "settings*");
+
+        await Assert.That(kept.Length).IsEqualTo(1);
+        await Assert.That(KeptName().IsMatch(Path.GetFileName(kept[0]))).IsTrue().Because(kept[0]);
+        await Assert.That(await File.ReadAllTextAsync(kept[0])).IsEqualTo(Broken);
+        await Assert.That(html!).Contains(PageContent.Text($"The file it could not read is kept as {kept[0]}."));
+
+        // Every app, the one the file had switched off as well, in one run and with the approval.
+        var changes = Changes(tool);
+
+        await Assert.That(changes.Count).IsEqualTo(1);
+        await Assert.That(changes[0][0]).IsEqualTo("register");
+        await Assert.That(FakeRegisterAi.Named(changes[0])).IsEmpty();
+        await Assert.That(FakeRegisterAi.LeftOutOf(changes[0])).IsEmpty();
+        await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        await Assert.That(tool.Approvals.GetValueOrDefault("codex")).IsEqualTo(ApprovalWords.Approve);
+        await Assert.That(html!).Contains(PageContent.Text("BrowserAI is set up in Claude Code, Codex and DeepSeek Harness."));
+
+        // The switches are back, on, and the way out is gone.
+        await Assert.That(html!).Contains(SwitchOf("tools-without-asking", "Let apps use every BrowserAI tool without asking", on: true, client: null));
+        await Assert.That(html!).DoesNotContain("data-action=\"reset-settings\"");
+
+        await Assert.That((await rig.ActAsync("""{"action":"reset-settings"}""")).Status).IsEqualTo(404)
+            .Because("settings that can be read are changed by their switches");
+        await Assert.That(Directory.GetFiles(data.Path, "settings*").Length).IsEqualTo(1);
+        await Assert.That(Changes(tool).Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A file that a program holds open, or that this account may not move, stays where it is with
+    /// a sentence on the page that says so and no app changed; and one that can be read again by
+    /// the time of the click is a person's settings, and stays theirs.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Red for the second half against a reset that did not read the file
+    /// again: it moved settings that were good and set up the app they switch off.
+    /// </remarks>
+    /// <param name="stopped">What keeps the file from being moved: <c>held</c> or <c>denied</c>.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments("held")]
+    [Arguments("denied")]
+    public async Task AResetThatCannotMoveTheFileSaysSoAndOneThatCanBeReadAgainIsLeftAlone(string stopped)
+    {
+        const string Broken = "{ \"schemaVersion\": 1, \"setUpIn\": { \"codex\": \"maybe\" } }\n";
+
+        using var install = await ScratchDirectory.CreateAsync("page-registration-no-reset");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-no-reset-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+        var state = StateFor(install.Path, server, [ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent)]);
+
+        await using var following = FollowerFor(tool, image, data.Path);
+
+        var settings = following.Settings;
+
+        await File.WriteAllTextAsync(settings.Where, Broken);
+
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, SetupContent.StartOver)).IsNotNull();
+
+        using (stopped is "held"
+            ? (IDisposable)new FileStream(settings.Where, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 0, FileOptions.Asynchronous)
+            : DirectoryDenial.Apply(data.Path, System.Security.AccessControl.FileSystemRights.CreateFiles, System.Security.AccessControl.InheritanceFlags.None, System.Security.AccessControl.PropagationFlags.None))
+        {
+            await Assert.That((await rig.ActAsync("""{"action":"reset-settings"}""")).Status).IsEqualTo(204);
+
+            var html = await StateContainingAsync(stream, "BrowserAI could not move the file settings.json out of the way, so nothing was reset. Another program may have it open, or your Windows account may not move it.");
+
+            await Assert.That(html).IsNotNull();
+            await Assert.That(html!).Contains("data-action=\"reset-settings\"").Because("it can be tried again");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(settings.Where)).IsEqualTo(Broken);
+        await Assert.That(Directory.GetFiles(data.Path, "settings*").Length).IsEqualTo(1);
+        await Assert.That(Changes(tool)).IsEmpty();
+
+        // Put right by hand, with the page still showing the read before that.
+        await settings.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
+
+        await Assert.That((await rig.ActAsync("""{"action":"reset-settings"}""")).Status).IsEqualTo(204);
+
+        var readable = await StateContainingAsync(stream, "BrowserAI can read its settings again, so it reset nothing. What you chose still holds.");
+
+        await Assert.That(readable).IsNotNull();
+        await Assert.That(readable!).DoesNotContain("data-action=\"reset-settings\"");
+        await Assert.That((await settings.ReadAsync()).Settings?.IsSetUpIn("codex")).IsFalse();
+        await Assert.That(Directory.GetFiles(data.Path, "settings*").Length).IsEqualTo(1);
+        await Assert.That(Changes(tool)).IsEmpty();
     }
 
     /// <summary>
@@ -1995,6 +2158,10 @@ internal sealed partial class PageRegistrationTests
 
         return true;
     }
+
+    /// <summary>The name a reset keeps the old file under.</summary>
+    [GeneratedRegex(@"^settings-unreadable-\d{4}-\d{2}-\d{2}-\d{6}\.json$", RegexOptions.CultureInvariant)]
+    private static partial Regex KeptName();
 
     [GeneratedRegex("<details.*?</details>", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex WithoutDetails();

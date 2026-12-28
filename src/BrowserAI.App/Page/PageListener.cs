@@ -75,7 +75,13 @@ internal interface IPageRoutes
 /// </remarks>
 internal sealed partial class PageListener : IAsyncDisposable
 {
-    /// <summary>How many connections the listener holds at once, every open tab's event stream included.</summary>
+    /// <summary>How many connections the listener holds at once, for everything but the open tabs' streams.</summary>
+    /// <remarks>
+    /// <b>A tab's stream is not among them</b> since 2026-12-28, when it became a WebSocket: Kestrel
+    /// counts an upgraded connection apart, and nothing here limits those
+    /// (<c>KestrelServerLimits.MaxConcurrentUpgradedConnections</c>). <i>Previously every open tab
+    /// took one of the 64 for as long as it was open.</i>
+    /// </remarks>
     public const int MaximumConnections = 64;
 
     /// <summary>How large a request's header block may be.</summary>
@@ -183,6 +189,10 @@ internal sealed partial class PageListener : IAsyncDisposable
 
         try
         {
+            // A tab's stream, since 2026-12-28. The middleware offers every request the upgrade and
+            // makes none by itself: ServeAsync has asked the gate before anything accepts one. No
+            // ping, because the kernel ends the connection of a tab or a browser that is gone.
+            _ = listener._application.UseWebSockets(new WebSocketOptions { KeepAliveInterval = Timeout.InfiniteTimeSpan });
             listener._application.Run(listener.ServeAsync);
             await listener._application.StartAsync(CancellationToken.None).ConfigureAwait(false);
             listener._gate = new PageGate(port, PageGate.NewToken()) { OpensFromAnotherPort = routes.OpensFromAnotherPort, CookiePath = routes.CookiePath };
@@ -272,6 +282,7 @@ internal sealed partial class PageListener : IAsyncDisposable
             Cookie = Values(request.Headers.Cookie),
             FetchDest = Values(request.Headers["Sec-Fetch-Dest"]),
             FetchMode = Values(request.Headers["Sec-Fetch-Mode"]),
+            Upgrade = Values(request.Headers.Upgrade),
         };
     }
 

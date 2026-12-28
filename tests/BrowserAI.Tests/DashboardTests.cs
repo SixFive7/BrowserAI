@@ -63,6 +63,9 @@ internal sealed class DashboardTests
         // all of an app's projects is its switch.
         "set-up-in",
         "tools-without-asking",
+
+        // Settings that cannot be read, since 2026-12-28 (260.5): the old file is kept.
+        "reset-settings",
     ];
 
     /// <summary>

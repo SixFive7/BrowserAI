@@ -956,6 +956,26 @@ internal static partial class RegistrationLog
         Message = "BrowserAI could not write into '{Path}' which apps it still has to be taken out of. The next start looks again in those the file names.")]
     public static partial void NotSettled(ILogger logger, string path, Exception failure);
 
+    /// <summary>A person reset settings that could not be read.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="path">The settings file.</param>
+    /// <param name="kept">Where it is now.</param>
+    [LoggerMessage(
+        EventId = 41,
+        Level = LogLevel.Information,
+        Message = "BrowserAI's settings in '{Path}' could not be read and were reset to the defaults on the page. The old file is kept as '{Kept}'.")]
+    public static partial void SettingsReset(ILogger logger, string path, string kept);
+
+    /// <summary>A person asked for a reset, and the file could not be moved.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="path">The settings file.</param>
+    /// <param name="failure">Why.</param>
+    [LoggerMessage(
+        EventId = 42,
+        Level = LogLevel.Warning,
+        Message = "BrowserAI's settings in '{Path}' could not be reset, because the file could not be moved. Nothing has changed.")]
+    public static partial void SettingsNotReset(ILogger logger, string path, Exception failure);
+
     /// <summary>One app is not on this machine.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="app">The app.</param>

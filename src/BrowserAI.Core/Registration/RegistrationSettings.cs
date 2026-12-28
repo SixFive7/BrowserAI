@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using BrowserAI.Runtime;
@@ -321,6 +322,47 @@ internal sealed class RegistrationSettingsFile(string path)
         }
 
         await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Moves a file that cannot be read out of the way, so that the defaults hold again; one that
+    /// can be read stays where it is.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28 for the page's reset</b>, the maintainer's words verbatim: <i>"260.5
+    /// would it not be better to offer the user to reset to defaults?"</i> The file is renamed,
+    /// never written over and never deleted, so whatever a person can still read in it is theirs.
+    /// </para>
+    /// <para>
+    /// <b>Read again before each try</b>: the page can be older than the file, and a file that was
+    /// unreadable because a program held it open is a person's settings once it is let go. A holder
+    /// is waited out for <paramref name="patience"/>, and then it is an answer of its own.
+    /// </para>
+    /// </remarks>
+    /// <param name="at">The moment, which the kept file's name carries.</param>
+    /// <param name="patience">How long a program that holds the file is waited out.</param>
+    /// <returns>Where the old file is now, or <see langword="null"/> when the settings can be read and nothing was moved.</returns>
+    /// <exception cref="IOException">The file could not be moved.</exception>
+    /// <exception cref="UnauthorizedAccessException">This account may not move the file.</exception>
+    public async Task<string?> SetAsideAsync(DateTimeOffset at, TimeSpan patience)
+    {
+        var name = string.Create(CultureInfo.InvariantCulture, $"settings-unreadable-{at:yyyy-MM-dd-HHmmss}.json");
+        var aside = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, name);
+        var moved = false;
+
+        await FileSystemThread.WaitOutABusyDestinationAsync(
+            async () =>
+            {
+                if ((await ReadAsync().ConfigureAwait(false)).Settings is null)
+                {
+                    await FileSystemThread.MoveFileAsync(path, aside, overwrite: false).ConfigureAwait(false);
+                    moved = true;
+                }
+            },
+            patience).ConfigureAwait(false);
+
+        return moved ? aside : null;
     }
 
     /// <summary>The settings as the file holds them.</summary>

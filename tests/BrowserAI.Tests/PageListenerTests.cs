@@ -51,6 +51,7 @@ internal sealed class PageListenerTests
         var write = new PageRequest("POST", page + "action", ["127.0.0.1:54321"], ["http://127.0.0.1:54321"], ["same-origin"], ["application/json"], 2, false);
         var cookie = $"browserai-54321={token}";
         var plain = read with { RawTarget = "/", Cookie = [cookie] };
+        var stream = plain with { RawTarget = "/events?tab=3", Origin = ["http://127.0.0.1:54321"], FetchSite = ["same-origin"], Upgrade = ["websocket"] };
 
         (string Shape, PageRequest Request, PageRefusal Expected)[] table =
         [
@@ -105,6 +106,22 @@ internal sealed class PageListenerTests
             ("the cookie from another site", plain with { FetchSite = ["cross-site"] }, PageRefusal.FetchSite),
             ("the cookie from another port's page", plain with { FetchSite = ["same-site"] }, PageRefusal.FetchSite),
             ("a plain write with the cookie and no Origin", write with { RawTarget = "/action", Cookie = [cookie], Origin = [] }, PageRefusal.Origin),
+
+            // 2026-12-28: a tab's WebSocket, which a browser lets any page ask for and read.
+            ("a tab's WebSocket", stream, PageRefusal.None),
+            ("a WebSocket by the token's address", stream with { RawTarget = page + "events?tab=3", Cookie = [] }, PageRefusal.None),
+            ("a WebSocket with no Sec-Fetch-Site", stream with { FetchSite = [] }, PageRefusal.None),
+            ("a WebSocket with no Origin", stream with { Origin = [] }, PageRefusal.Origin),
+            ("a WebSocket of another port's page, whose browser sends our cookie", stream with { Origin = ["http://127.0.0.1:54322"], FetchSite = [] }, PageRefusal.Origin),
+            ("a WebSocket of another port's page whose browser says so", stream with { Origin = ["http://127.0.0.1:54322"], FetchSite = ["same-site"] }, PageRefusal.FetchSite),
+            ("a WebSocket of localhost's page", stream with { Origin = ["http://localhost:54321"], FetchSite = [] }, PageRefusal.Origin),
+            ("a WebSocket of another site's page", stream with { Origin = ["https://attacker.example"], FetchSite = [] }, PageRefusal.Origin),
+            ("a WebSocket with the null Origin", stream with { Origin = ["null"] }, PageRefusal.Origin),
+            ("a WebSocket with two Origins", stream with { Origin = ["http://127.0.0.1:54321", "http://127.0.0.1:54321"] }, PageRefusal.Origin),
+            ("a WebSocket from outside the browser", stream with { FetchSite = ["none"] }, PageRefusal.Origin),
+            ("a WebSocket with no token", stream with { Cookie = [] }, PageRefusal.Token),
+            ("a WebSocket from a rebound name", stream with { Host = ["attacker.example:54321"] }, PageRefusal.Host),
+            ("any other upgrade with no Origin", stream with { Upgrade = ["h2c"], Origin = [] }, PageRefusal.Origin),
         ];
 
         var wrong = table
@@ -232,6 +249,10 @@ internal sealed class PageListenerTests
             RawHttp.Get(port, "/?tab=4", $"Host: attacker.example:{port}", cookie),
             RawHttp.Post("/action", "{}", host, cookie, "Content-Type: application/json"),
             RawHttp.Get(port, "/no-such-route", host, cookie),
+
+            // 2026-12-28: a WebSocket that is not our own page's, with our cookie along.
+            RawHttp.Get(port, "/events?tab=4", [host, cookie, $"Origin: http://127.0.0.1:{port + 1}", .. RawEventStream.UpgradeHeaders]),
+            RawHttp.Get(port, "/events?tab=4", [host, cookie, .. RawEventStream.UpgradeHeaders]),
         ];
 
         var wrong = new List<string>();

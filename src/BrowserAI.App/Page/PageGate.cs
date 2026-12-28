@@ -30,7 +30,7 @@ internal enum PageRefusal
     /// <summary><c>Sec-Fetch-Site</c> says the request came from another site.</summary>
     FetchSite,
 
-    /// <summary>A write without our <c>Origin</c>, or a read carrying somebody else's.</summary>
+    /// <summary>A write or a WebSocket without our <c>Origin</c>, or a read carrying somebody else's.</summary>
     Origin,
 
     /// <summary>A write whose body is not JSON.</summary>
@@ -64,6 +64,9 @@ internal sealed record PageRequest(
     /// <summary>Every <c>Cookie</c> value, as sent.</summary>
     /// <remarks><b>Added 2026-10-12 for the maintainer's 74 a</b>: a page whose address carries no token is admitted by its cookie.</remarks>
     public IReadOnlyList<string> Cookie { get; init; } = [];
+
+    /// <summary>Every <c>Upgrade</c> value: <c>websocket</c> where a tab opens its stream.</summary>
+    public IReadOnlyList<string> Upgrade { get; init; } = [];
 
     /// <summary>Every <c>Sec-Fetch-Dest</c> value: what the browser wants the answer for, <c>document</c> for a tab.</summary>
     public IReadOnlyList<string> FetchDest { get; init; } = [];
@@ -109,6 +112,13 @@ internal sealed record PageRequest(
 /// in constant time; <c>Sec-Fetch-Site</c>, when a browser sends it, same-origin or
 /// none; and on a POST our exact <c>Origin</c>, a JSON content type and a declared
 /// body of at most 64 KB. A GET that carries an <c>Origin</c> must carry ours.
+/// </para>
+/// <para>
+/// <b>A GET that asks for a WebSocket must carry our <c>Origin</c> too</b>, since 2026-12-28, when a
+/// tab's stream became one. A browser does not hold a WebSocket to the same origin: any page may
+/// open one here and read what comes back, and a page on another port of this PC is on the same
+/// site, so its browser sends our cookie along. The browser names the page that asked in
+/// <c>Origin</c>, on every WebSocket it opens, so a request without one is no browser's.
 /// </para>
 /// <para>
 /// <b>Pure, so that the table of rules is asserted without a socket</b>, and the
@@ -247,7 +257,7 @@ internal sealed class PageGate
             return PageRefusal.FetchSite;
         }
 
-        if (post)
+        if (post || request.Upgrade.Count > 0)
         {
             if (Single(request.Origin) is not { } origin
                 || !string.Equals(origin, Origin, StringComparison.Ordinal)
@@ -255,7 +265,10 @@ internal sealed class PageGate
             {
                 return PageRefusal.Origin;
             }
+        }
 
+        if (post)
+        {
             if (Single(request.ContentType) is not "application/json")
             {
                 return PageRefusal.ContentType;
@@ -267,7 +280,7 @@ internal sealed class PageGate
             }
         }
         else if (request.Origin.Count > 0
-            && (Single(request.Origin) is not { } origin || !string.Equals(origin, Origin, StringComparison.Ordinal)))
+            && (Single(request.Origin) is not { } from || !string.Equals(from, Origin, StringComparison.Ordinal)))
         {
             return PageRefusal.Origin;
         }

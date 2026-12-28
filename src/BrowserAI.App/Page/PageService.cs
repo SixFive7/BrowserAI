@@ -4,13 +4,13 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
 using BrowserAI.Updates;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.App.Page;
@@ -1080,8 +1080,36 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// One tab's stream: a WebSocket that carries what the page shows, for as long as the tab is open.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A WebSocket since 2026-12-28</b>, the maintainer's words verbatim: <i>"260.7 what lines? why
+    /// is ther a limit on six such lines? why not a unique session per tab with unlimiited
+    /// tabs?"</i> <i>Previously an event stream over HTTP/1.1</i>, of which a browser opens six to one
+    /// address over all its tabs, so six open tabs left none for a button. It counts WebSockets
+    /// apart: 255 to one address in Chromium, 200 over all in Firefox.
+    /// </para>
+    /// <para>
+    /// <b>One text message for each event</b>, an object with the event's name and its data.
+    /// BrowserAI reads nothing out of what a tab sends: it reads so that it learns that the tab went.
+    /// </para>
+    /// <para>
+    /// <b>A tab that asks without the upgrade is told to make it</b>, 426: the page's script asks so
+    /// before it opens its stream again, because a WebSocket that fails does not say whether
+    /// BrowserAI is gone or does not know the tab any more, which is the gate's 404.
+    /// </para>
+    /// </remarks>
     private async Task StreamAsync(HttpContext context, string query)
     {
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
+            context.Response.Headers.Upgrade = "websocket";
+            return;
+        }
+
         var tabs = Tabs;
         var page = PageNames.Parse(PageGate.QueryValue(query, "page"));
 
@@ -1100,11 +1128,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             await EnsureNoticeAsync().ConfigureAwait(false);
 
-            context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
-            context.Response.StatusCode = StatusCodes.Status200OK;
-            context.Response.ContentType = "text/event-stream";
-
-            await context.Response.StartAsync(context.RequestAborted).ConfigureAwait(false);
+            using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
 
             // A stream's first state reads what holds the update for itself, as a draw does:
             // a tab whose stream opens with no draw before it, the reconnect after the
@@ -1117,14 +1141,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             }
 
             await SendFirstStateAsync(stream).ConfigureAwait(false);
-
-            await foreach (var @event in stream.Events.ReadAllAsync(context.RequestAborted).ConfigureAwait(false))
-            {
-                var frame = Encoding.UTF8.GetBytes($"event: {@event.Name}\ndata: {@event.Data}\n\n");
-
-                await context.Response.Body.WriteAsync(frame, context.RequestAborted).ConfigureAwait(false);
-                await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
-            }
+            await SendUntilItGoesAsync(socket, stream, context.RequestAborted).ConfigureAwait(false);
         }
         finally
         {
@@ -1136,6 +1153,70 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             tabs.Disconnect(stream);
         }
+    }
+
+    /// <summary>Sends a tab its events until the tab goes or the last one is sent, and then says that this was all.</summary>
+    /// <param name="socket">The tab's WebSocket.</param>
+    /// <param name="stream">The tab's events.</param>
+    /// <param name="aborted">Set when the connection is gone.</param>
+    /// <returns>The end of the stream. A tab that went is no failure.</returns>
+    private static async Task SendUntilItGoesAsync(WebSocket socket, TabStream stream, CancellationToken aborted)
+    {
+        using var gone = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+
+        var reading = ReadUntilItGoesAsync(socket, gone.CancelAsync, gone.Token);
+
+        try
+        {
+            await foreach (var @event in stream.Events.ReadAllAsync(gone.Token).ConfigureAwait(false))
+            {
+                await socket.SendAsync(Encoding.UTF8.GetBytes($"{{\"event\":\"{@event.Name}\",\"data\":{@event.Data}}}"), WebSocketMessageType.Text, endOfMessage: true, gone.Token).ConfigureAwait(false);
+            }
+
+            // The tab's own goodbye, or its end, is waited for: a read that is let go of resets the
+            // connection, and what the tab was told last is lost with it. A tab that answers nothing
+            // holds up BrowserAI's end no longer than the listener's stop takes (ProcessBounds.PageListenerStopBound).
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, gone.Token).ConfigureAwait(false);
+            await reading.ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is OperationCanceledException or WebSocketException)
+        {
+            // The tab went, which is how nearly every stream ends.
+        }
+        finally
+        {
+            await gone.CancelAsync().ConfigureAwait(false);
+            await reading.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Reads what a tab sends, and drops it, until the tab closes its end or is gone.</summary>
+    /// <remarks>
+    /// <b>A tab that is there and takes nothing in is not seen here</b>: Kestrel cuts a connection
+    /// whose answer goes out slower than its least rate, a WebSocket's as well, and the read ends
+    /// with it. Kestrel's stop ends no read of a WebSocket, so what a tab is told last still goes out.
+    /// Both read on 2026-12-28 in the source of ASP.NET Core 11.0.1.
+    /// </remarks>
+    /// <param name="socket">The tab's WebSocket.</param>
+    /// <param name="gone">Ends the sending, once the tab has gone.</param>
+    /// <param name="ended">Set when the sending has ended.</param>
+    /// <returns>The reading, which never faults.</returns>
+    private static async Task ReadUntilItGoesAsync(WebSocket socket, Func<Task> gone, CancellationToken ended)
+    {
+        var dropped = new byte[128];
+
+        try
+        {
+            while ((await socket.ReceiveAsync(dropped.AsMemory(), ended).ConfigureAwait(false)).MessageType is not WebSocketMessageType.Close)
+            {
+            }
+        }
+        catch (Exception failure) when (failure is OperationCanceledException or WebSocketException)
+        {
+            // Gone without a word, or this stream has ended already.
+        }
+
+        await gone().ConfigureAwait(false);
     }
 
     /// <summary>Sends a stream its first state, in turn with every push.</summary>
@@ -1207,6 +1288,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             "register" => StartRegistration(String(request, "client")),
             "set-up-in" => StartSettingChange(String(request, "client"), String(request, "on")),
             "tools-without-asking" => StartSettingChange(null, String(request, "on")),
+            "reset-settings" => StartSettingsReset(),
             _ => false,
         };
 
@@ -2101,6 +2183,64 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             note = new PageNote("BrowserAI could not change its settings.", failure.Message);
         }
 
+        await SettingsChangedAsync(note).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Starts the reset of settings that cannot be read, when the page offered it: it says so with
+    /// a button that is there only while they cannot be.
+    /// </summary>
+    /// <remarks>
+    /// <b>The page's last read decides whether it was offered, and the file itself whether anything
+    /// is moved</b>: one that became readable since is left alone
+    /// (<see cref="SettingsFollower.ResetAsync"/>). Added 2026-12-28.
+    /// </remarks>
+    /// <returns>Whether the request was taken.</returns>
+    private bool StartSettingsReset()
+    {
+        lock (_gate)
+        {
+            if (_registration is not { State: not null, Settings: { Settings: null, Unreadable: not null } })
+            {
+                return false;
+            }
+
+            if (_registering is not null)
+            {
+                return true;
+            }
+
+            _registering = "Resetting BrowserAI's settings to the defaults.";
+        }
+
+        Push();
+        _ = Task.Run(ResetSettingsAsync, CancellationToken.None);
+        return true;
+    }
+
+    private async Task ResetSettingsAsync()
+    {
+        PageNote note;
+
+        try
+        {
+            note = RegistrationNotes.ForReset(await _registrar.ResetSettingsAsync(CancellationToken.None).ConfigureAwait(false));
+        }
+#pragma warning disable CA1031 // A reset that threw is a sentence on the page; the background keeps running.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            note = new PageNote("BrowserAI could not reset its settings.", failure.Message);
+        }
+
+        await SettingsChangedAsync(note).ConfigureAwait(false);
+    }
+
+    /// <summary>Shows what a change of the settings came to, with the settings as they are after it, and reads the apps again.</summary>
+    /// <param name="note">What it came to.</param>
+    /// <returns>The read of the settings.</returns>
+    private async Task SettingsChangedAsync(PageNote note)
+    {
         // The sentence and the switch it speaks of reach the page in one state: the settings are a
         // file, read again here without starting anything, and the entries follow in the read below.
         var settings = await _registrar.ReadSettingsAsync(CancellationToken.None).ConfigureAwait(false);

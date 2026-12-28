@@ -167,14 +167,18 @@ internal static class SetupContent
     public const string ApprovalCovers =
         "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects. A rule of your own in an app's settings can still refuse them or make the app ask. Switched off, BrowserAI takes the approval out of each app's settings, also one you wrote there.";
 
-    /// <summary>What a person can do about settings that stay unreadable, and what it costs them.</summary>
+    /// <summary>What resetting settings that stay unreadable does, said before the click.</summary>
     /// <remarks>
-    /// <b>Words and the folder, and no button that deletes</b>, the build's choice of 2026-12-28,
-    /// for the maintainer's review: BrowserAI does not write over the file, so a choice in it that
-    /// a person can still read is theirs to keep, and what deleting it does is said before it is done.
+    /// <b>A button that resets and keeps the file</b>, the maintainer's words of 2026-12-28, verbatim:
+    /// <i>"260.5 would it not be better to offer the user to reset to defaults? we are talking about
+    /// browserai settings right? what settings even are there?"</i> <i>Corrected that day (previously
+    /// "Words and the folder, and no button that deletes", the build's choice of the same day, whose
+    /// text sent the person to the folder to delete the file)</i>. The defaults are said in full,
+    /// because they undo what a person had switched off. The button is there only while the file
+    /// cannot be read; settings that can be read have their switches.
     /// </remarks>
     public const string StartOver =
-        "If reading them again does not help, delete the file settings.json in BrowserAI's data folder. BrowserAI then forgets what you chose here. Its next start, or the next switch you use here, sets it up in every AI app it finds, also one you had switched off, and lets them use its tools without asking. Read the setup again after you delete the file, and you can switch off here what you do not want.";
+        "If reading them again does not help, reset them to the defaults. BrowserAI then sets itself up right away in every AI app it finds, also one you had switched off, and those apps may use its tools without asking you. The file it cannot read is kept: it stays in BrowserAI's data folder under a new name with the date and time. After that you can switch off here what you do not want.";
 
     /// <summary>What an app's entry reads about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no entry of this install's.</summary>
     /// <param name="client">The app's state.</param>
@@ -407,12 +411,13 @@ internal static class SetupContent
             PageContent.AppendDetails(html, "d-settings", reading?.Unreadable);
 
             // The way out, since 2026-12-28 (previously the page named none): no start writes over
-            // a file that cannot be read and the page offers no switch, so without a word here the
-            // apps stayed as they were for good.
+            // a file that cannot be read and the page offers no switch, so without it the apps
+            // stayed as they were for good.
             if (reading is { Unreadable: not null })
             {
-                _ = html.Append("<p>").Append(PageContent.Text(StartOver)).Append("</p>\n<p>")
-                    .Append(PageContent.Button("b-open-folder-data", "open-folder", "Open the data folder", "btn", "folder", ("folder", "data"))).Append("</p>\n");
+                _ = html.Append("<p>").Append(PageContent.Text(StartOver)).Append("</p>\n<div class=\"btn-row\">")
+                    .Append(offerActions ? PageContent.Button("b-reset-settings", "reset-settings", "Reset to defaults", "btn primary") : string.Empty)
+                    .Append(PageContent.Button("b-open-folder-data", "open-folder", "Open the data folder", "btn", "folder", ("folder", "data"))).Append("</div>\n");
             }
         }
 
