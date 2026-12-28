@@ -483,6 +483,26 @@ internal sealed class ConversationsMapTests
     }
 
     /// <summary>
+    /// BrowserAI's own card on the map names the program that keeps an update from being installed
+    /// and counts down to the next look.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, after a reading of the code: it said that the update "waits for what
+    /// holds it", where the home, the update page and the toast named the program.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheMapsOwnCardNamesTheProgramInTheWayOfAnUpdate()
+    {
+        var again = Now.AddMinutes(10);
+        var blocked = new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], []) { InTheWay = new UpdateObstacle(new ProgramInTheWay("cmd.exe", @"C:\app\current"), again) };
+        var html = ConversationsContent.Render(new PageView(Facts(), Mixed(), null, Holds: blocked) { Tab = 1, Now = Now });
+
+        await Assert.That(html).Contains("<b>Update 1.2.0 ready</b>cmd.exe is in the way; looks again in <span class=\"countdown\"");
+        await Assert.That(html).DoesNotContain("waits for what holds it");
+    }
+
+    /// <summary>
     /// A session's panel says what its own processes use, its CPU and its own memory, right
     /// under its browser, and its shared memory is the one figure for all of BrowserAI,
     /// linked to where the home says it.
