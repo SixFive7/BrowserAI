@@ -86,8 +86,9 @@ internal sealed class SessionHostRig : IAsyncDisposable
     /// <summary>A new client connection, handshaken and, unless asked not to, listed.</summary>
     /// <param name="clientName">What the client calls itself.</param>
     /// <param name="listTools">Whether it asks for the tool list after the handshake, as a first connect does.</param>
+    /// <param name="folder">The folder the client runs in, as its relay's greeting gives it, or <see langword="null"/>.</param>
     /// <returns>The connection.</returns>
-    public async Task<HostConnection> ConnectAsync(string? clientName = null, bool listTools = true)
+    public async Task<HostConnection> ConnectAsync(string? clientName = null, bool listTools = true, string? folder = null)
     {
         var number = Interlocked.Increment(ref _clients);
         var hop = new PipeDuplex($"caller hop {number} (test client ↔ session host)");
@@ -99,7 +100,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
 
         // A pid of its own per connection, so a refusal naming the client that
         // drives a session can be told apart from one naming another.
-        var connection = new CallerConnection(clientProcessId: 70000 + number);
+        var connection = new CallerConnection(clientProcessId: 70000 + number) { Folder = folder };
         var proxy = Host.Accept(connection);
         var server = McpServer.Create(transport, proxy.ServerOptions(), _loggerFactory);
         var serving = server.RunAsync(CancellationToken.None);

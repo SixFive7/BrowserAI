@@ -425,6 +425,19 @@ internal static class SessionTimes
     /// </summary>
     public static TimeSpan PerDirectoryGate { get; } = TimeSpan.FromSeconds(120);
 
+    /// <summary>
+    /// How long the row of a look waits for another writer of the session's record before
+    /// the look is answered without it: 5 s. Read by <c>SessionStore.RecordLookAsync</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Chosen 2026-12-28 against a measurement</b>, the maintainer's 239.2: two programs
+    /// that each added 1,000 lines to one store waited 50 ms at the longest, and this is a
+    /// hundred times that. The answer waits for the row, so the bound is what a look can cost
+    /// a caller when some program keeps the record locked; the process log then has the row's
+    /// why in the record's place.
+    /// </remarks>
+    public static TimeSpan LookRecordPatience { get; } = TimeSpan.FromSeconds(5);
+
     // ⚠️ DELETED 2026-10-10, by the maintainer's decision "9 a": LiveInstanceGate,
     // 5 s, the value of LockScopes.LiveInstanceGate, the bounded wait on the
     // live-instance set's own gate. LiveInstances.Join and LiveInstances.Census took

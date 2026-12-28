@@ -94,8 +94,10 @@ internal sealed class CatchUpTests
         await Assert.That(text).Contains("CREDENTIALS");
         await Assert.That(text).Contains("cookies arrive from navigation");
 
-        // The HAR, named, with what it is and not only that it exists.
-        await Assert.That(text).Contains("network-2026-08-20.har");
+        // The HAR, with its folder and what it is and not only that it exists. Its own name is
+        // not given since the maintainer's 239.3 of 2026-12-28.
+        await Assert.That(text).Contains($"1 HTTP Archive (.har, 22 B) in the folder '{SessionLayout.OutputFolderName}'. It holds every request and response");
+        await Assert.That(text).DoesNotContain("network-2026-08-20.har");
         await Assert.That(text).Contains("PLAINTEXT CREDENTIALS");
         await Assert.That(text).Contains("in clear text");
 
@@ -123,9 +125,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// Every file that holds login data in clear text is named: the saved login
-    /// <c>browser_storage_state</c> writes, a Playwright trace, and a transcript --
-    /// and a file that only looks like one of them is not.
+    /// Every file that holds login data in clear text is spoken of: the saved login
+    /// <c>browser_storage_state</c> writes by its path, a Playwright trace and a transcript
+    /// by their folder -- and a file that only looks like one of them is not.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -134,7 +136,9 @@ internal sealed class CatchUpTests
     /// the profile's cookie store and any HTTP Archive, and nothing else -- while a
     /// saved login holds the cookie values, a trace's network log holds every
     /// header, and a transcript holds every argument a call was given, so a typed
-    /// password. The three lines are his approved wording, asserted whole.
+    /// password. The three lines are asserted whole. ⚠️ <i>Corrected 2026-12-28 (previously
+    /// "are his approved wording"): since that day they say how many files of a kind there
+    /// are and where, the maintainer's 239.3, and the saved login alone keeps its name.</i>
     /// </para>
     /// <para>
     /// <b>The saved login is recognised by what it holds and not by its
@@ -196,36 +200,37 @@ internal sealed class CatchUpTests
         var traceBytes = Directory.EnumerateFiles(traces, "*", SearchOption.AllDirectories).Sum(sizeOf);
 
         await Assert.That(text).Contains(
-            $"  ⚠️ PLAINTEXT CREDENTIALS: '{Path.Combine(SessionLayout.OutputFolderName, "login-state.json")}' is a saved login written by browser_storage_state ({Sizes.Describe(sizeOf(saved))}). "
-            + "It holds the cookies and site storage needed to sign in as this session, in clear text. Treat the file as a secret and delete it when you are done.\n");
+            $"  ⚠️ PLAINTEXT CREDENTIALS: 1 saved login written by browser_storage_state (.json, {Sizes.Describe(sizeOf(saved))}): '{Path.Combine(SessionLayout.OutputFolderName, "login-state.json")}'. "
+            + "It holds the cookies and site storage needed to sign in as this session, in clear text. Treat it as a secret and delete it when you are done.\n");
 
         // ⚠️ The trace's line names its action log since 2026-10-04, 4 a
         // (previously "Its network log holds every request and response with their
         // headers, so session cookies and tokens are in it in clear text."): the
         // action log held the typed password in both families' runs that day.
         await Assert.That(text).Contains(
-            $"  ⚠️ PLAINTEXT CREDENTIALS: '{Path.Combine(SessionLayout.OutputFolderName, "traces")}' is a Playwright trace ({Sizes.Describe(traceBytes)}). "
-            + TraceHolds + " Treat it as a secret and delete it when you are done.\n");
+            $"  ⚠️ PLAINTEXT CREDENTIALS: 1 Playwright trace ({Sizes.Describe(traceBytes)} with all that belongs to it) in the folder '{Path.Combine(SessionLayout.OutputFolderName, "traces")}', named 'trace-*.trace'. "
+            + TraceHolds + " Treat it as a secret and delete the whole folder when you are done.\n");
 
         await Assert.That(text).Contains(
-            $"  ⚠️ PLAINTEXT CREDENTIALS: '{Path.Combine(SessionLayout.OutputFolderName, "session-1791000000000", "session.md")}' is a transcript ({Sizes.Describe(sizeOf(transcript))}). "
-            + "It holds every call's arguments, so text typed into the page, passwords included, is in it in clear text. Treat it as a secret and delete it when you are done.\n");
+            $"  ⚠️ PLAINTEXT CREDENTIALS: 1 transcript (.md, {Sizes.Describe(sizeOf(transcript))}) in the folder '{SessionLayout.OutputFolderName}', named '{Path.Combine("session-*", "session.md")}'. "
+            + "It holds every call's arguments, so text typed into the page, passwords included, in clear text. Treat it as a secret and delete it when you are done.\n");
 
         // ⚠️ THE CONTROLS: a JSON of another shape is not a saved login and a
         // session.md outside a transcript folder is not a transcript, and the trace
-        // is named once and not once per file in it. *Since 2026-10-04 both
-        // controls are named (previously "are not named"), as files saved under a
+        // is spoken of once and not once per file in it. *Since 2026-10-04 both
+        // controls are counted (previously "are not named"), as files saved under a
         // name a call chose, which is what 4 a asks: every file that can hold
         // something sensitive.*
-        await Assert.That(text).DoesNotContain("report.json' is a saved login");
-        await Assert.That(text).DoesNotContain($"'{Path.Combine(SessionLayout.OutputFolderName, "notes", "session.md")}' is a transcript");
-        await Assert.That(text).Contains($"'{Path.Combine(SessionLayout.OutputFolderName, "notes", "session.md")}' and '{Path.Combine(SessionLayout.OutputFolderName, "report.json")}' are files saved under names a call or a page chose");
-        await Assert.That(text.Split("is a Playwright trace").Length - 1).IsEqualTo(1);
+        await Assert.That(text).DoesNotContain("report.json");
+        await Assert.That(text).Contains(
+            $"2 files under names a call or a page chose (.json and .md, {Sizes.Describe(sizeOf(Path.Combine(output, "report.json")) + sizeOf(Path.Combine(output, "notes", "session.md")))}) "
+            + $"in the folders '{SessionLayout.OutputFolderName}' (1) and '{Path.Combine(SessionLayout.OutputFolderName, "notes")}' (1).");
+        await Assert.That(text.Split("Playwright trace").Length - 1).IsEqualTo(1);
     }
 
     /// <summary>
-    /// Every file in a session that can hold something sensitive is named, one line
-    /// per kind, with what that kind holds.
+    /// Every kind of file in a session that can hold something sensitive is one line: how
+    /// many there are, where, and what can be in them.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -246,10 +251,14 @@ internal sealed class CatchUpTests
     /// read as a file saved under a name of the caller's choosing until that day.
     /// </para>
     /// <para>
-    /// <b>Twelve screenshots, because ten are named by path</b> and the rest by
-    /// count, so a session holding hundreds does not make the answer longer than a
-    /// client hands a model whole. The lock file is the control: it holds a process
-    /// id and nothing a page wrote, and it is not named.
+    /// ⚠️ <b>The files' names are gone since 2026-12-28</b>, the maintainer's 239.3, in his
+    /// words verbatim: <i>"239.3 can we also just name the container folder? or something
+    /// else generic? thoughts?"</i> and then <i>"239.3*"</i>: one line per kind with the
+    /// folder, how many there are and what can be in them, and a name for a saved login
+    /// alone, because it looks like any other <c>.json</c> file. His <i>"239.4*"</i> of the
+    /// same day keeps the two labels. <i>Corrected that day (previously "Twelve screenshots,
+    /// because ten are named by path and the rest by count").</i> The lock file is the
+    /// control: it holds a process id and nothing a page wrote, and it is not named.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
@@ -331,18 +340,20 @@ internal sealed class CatchUpTests
         expect($"⚠️ CREDENTIALS: '{SessionLayout.ProfileFolderName}' is the browser profile ({Sizes.Describe(folder(SessionLayout.ProfileFolderName))}). It holds the cookie store at '{cookies}', "
             + "so this session may be signed in to something, whether or not any cookie tool appears above -- cookies arrive from navigation -- "
             + $"and the sites' stored data, the history of the pages visited, the cache of what they served, and the tabs that were open with what was typed into their fields, passwords left out. {SessionToolSurface.Destroy} is what removes it.");
-        expect($"⚠️ PLAINTEXT CREDENTIALS: '{har}' is an HTTP Archive ({Sizes.Describe(sizeOf(har))}). A HAR records every request and response including headers, so every bearer token and session cookie that crossed the wire is in it in clear text. Treat the file as a secret and delete it when you are done.");
-        expect($"⚠️ PLAINTEXT CREDENTIALS: '{saved}' is a saved login written by browser_storage_state ({Sizes.Describe(sizeOf(saved))}). It holds the cookies and site storage needed to sign in as this session, in clear text. Treat the file as a secret and delete it when you are done.");
-        expect($"⚠️ PLAINTEXT CREDENTIALS: '{Path.Combine(SessionLayout.OutputFolderName, "traces")}' is a Playwright trace ({Sizes.Describe(folder(Path.Combine(SessionLayout.OutputFolderName, "traces")))}). {TraceHolds} Treat it as a secret and delete it when you are done.");
-        expect($"⚠️ PLAINTEXT CREDENTIALS: '{transcript}' is a transcript ({Sizes.Describe(sizeOf(transcript))}). It holds every call's arguments, so text typed into the page, passwords included, is in it in clear text. Treat it as a secret and delete it when you are done.");
-        expect($"⚠️ PLAINTEXT CREDENTIALS: '{request}' is a request or a response saved by browser_network_request ({Sizes.Describe(sizeOf(request))}). It holds headers or a body as they crossed the wire, so cookies, tokens and what the server sent back are in it in clear text. Treat the file as a secret and delete it when you are done.");
-        expect($"⚠️ PLAINTEXT CREDENTIALS: '{snapshot}' and '{named}' are page snapshots ({Sizes.Describe(sizeOf(snapshot) + sizeOf(named))}). They hold the text of the pages and what was typed into their fields, passwords included, in clear text. Treat the files as secrets and delete them when you are done.");
-        expect($"⚠️ SENSITIVE: '{console}' is a log a browser tool wrote ({Sizes.Describe(sizeOf(console))}). It holds what the pages wrote to their console, or the addresses they requested, with any token in them, in clear text. Treat the file as a secret and delete it when you are done.");
-        expect($"⚠️ SENSITIVE: {string.Join(", ", images.Take(10).Select(image => $"'{image}'"))} and 2 more are images: screenshots, or pictures a page served ({Sizes.Describe(images.Sum(sizeOf))}). They show whatever was on the pages. Treat the files as secrets and delete them when you are done.");
-        expect($"⚠️ SENSITIVE: '{pdf}' is a PDF: a page saved as one, or one a page served ({Sizes.Describe(sizeOf(pdf))}). It holds the page as printed. Treat the file as a secret and delete it when you are done.");
-        expect($"⚠️ SENSITIVE: '{video}' and '{chromiumVideo}' are videos the browser recorded ({Sizes.Describe(sizeOf(video) + sizeOf(chromiumVideo))}). They show everything the pages showed while they recorded. Treat the files as secrets and delete them when you are done.");
-        expect($"⚠️ SENSITIVE: '{evaluation}' and '{download}' are files saved under names a call or a page chose: downloads, or tools' answers saved with 'filename' ({Sizes.Describe(sizeOf(evaluation) + sizeOf(download))}). They hold whatever the pages served or the tools returned, and a saved request holds its headers, cookies and tokens included, in clear text. Treat the files as secrets and delete them when you are done.");
-        expect($"⚠️ SENSITIVE: '{inFlight}' is a file the browser downloaded ({Sizes.Describe(sizeOf(inFlight))}). It holds whatever the page served. Treat the file as a secret and delete it when you are done.");
+        const string InOutput = $"in the folder '{SessionLayout.OutputFolderName}'";
+
+        expect($"⚠️ PLAINTEXT CREDENTIALS: 1 HTTP Archive (.har, {Sizes.Describe(sizeOf(har))}) {InOutput}. It holds every request and response with its headers, so every bearer token and session cookie that crossed the wire, in clear text. Treat it as a secret and delete it when you are done.");
+        expect($"⚠️ PLAINTEXT CREDENTIALS: 1 saved login written by browser_storage_state (.json, {Sizes.Describe(sizeOf(saved))}): '{saved}'. It holds the cookies and site storage needed to sign in as this session, in clear text. Treat it as a secret and delete it when you are done.");
+        expect($"⚠️ PLAINTEXT CREDENTIALS: 1 Playwright trace ({Sizes.Describe(folder(Path.Combine(SessionLayout.OutputFolderName, "traces")))} with all that belongs to it) in the folder '{Path.Combine(SessionLayout.OutputFolderName, "traces")}', named 'trace-*.trace'. {TraceHolds} Treat it as a secret and delete the whole folder when you are done.");
+        expect($"⚠️ PLAINTEXT CREDENTIALS: 1 transcript (.md, {Sizes.Describe(sizeOf(transcript))}) {InOutput}, named '{Path.Combine("session-*", "session.md")}'. It holds every call's arguments, so text typed into the page, passwords included, in clear text. Treat it as a secret and delete it when you are done.");
+        expect($"⚠️ PLAINTEXT CREDENTIALS: 1 request or response saved by browser_network_request (.txt, {Sizes.Describe(sizeOf(request))}) {InOutput}. It can hold headers or a body as they crossed the wire, so cookies, tokens and what the server sent back, in clear text. Treat it as a secret and delete it when you are done.");
+        expect($"⚠️ PLAINTEXT CREDENTIALS: 2 page snapshots (.yml, {Sizes.Describe(sizeOf(snapshot) + sizeOf(named))}) {InOutput}. They can hold the text of the pages and what was typed into their fields, passwords included, in clear text. Treat them as secrets and delete them when you are done.");
+        expect($"⚠️ SENSITIVE: 1 log a browser tool wrote (.log, {Sizes.Describe(sizeOf(console))}) {InOutput}. It can hold what the pages wrote to their console, or the addresses they requested, with any token in them, in clear text. Treat it as a secret and delete it when you are done.");
+        expect($"⚠️ SENSITIVE: 12 images (.png, {Sizes.Describe(images.Sum(sizeOf))}) {InOutput}. They are screenshots, or pictures a page served, and show whatever was on the pages. Treat them as secrets and delete them when you are done.");
+        expect($"⚠️ SENSITIVE: 1 PDF (.pdf, {Sizes.Describe(sizeOf(pdf))}) {InOutput}. It is a page saved as one, or one a page served, and holds the page as printed. Treat it as a secret and delete it when you are done.");
+        expect($"⚠️ SENSITIVE: 2 videos the browser recorded (.mp4 and .webm, {Sizes.Describe(sizeOf(video) + sizeOf(chromiumVideo))}) {InOutput}. They show everything the pages showed while they recorded. Treat them as secrets and delete them when you are done.");
+        expect($"⚠️ SENSITIVE: 2 files under names a call or a page chose (.json and .txt, {Sizes.Describe(sizeOf(evaluation) + sizeOf(download))}) {InOutput}. They are downloads, or tools' answers saved with 'filename', and can hold whatever the pages served or the tools returned; a saved request holds its headers, cookies and tokens included, in clear text. Treat them as secrets and delete them when you are done.");
+        expect($"⚠️ SENSITIVE: 1 file the browser downloaded (no ending, {Sizes.Describe(sizeOf(inFlight))}) in the folder '{SessionLayout.DownloadsFolderName}'. It can hold whatever the page served. Treat it as a secret and delete it when you are done.");
 
         await Assert.That(string.Join(Environment.NewLine, missing)).IsEmpty();
 
@@ -356,6 +367,153 @@ internal sealed class CatchUpTests
         await Assert.That(record!).EndsWith(
             $"). It holds every call's 'why', the session's purposes and the text of every failure, which can quote a page, in clear text. {SessionToolSurface.Destroy} is what removes it.");
         await Assert.That(text).DoesNotContain($"'{SessionLayout.LockFileName}'");
+    }
+
+    /// <summary>
+    /// Hundreds of files of every kind are still one line per kind, with their folders and
+    /// not their names, and only a saved login is named, up to a bound of its own.
+    /// </summary>
+    /// <remarks>
+    /// <b>239.3, 2026-12-28, the maintainer's words on
+    /// <see cref="EveryFileThatCanHoldSomethingSensitiveIsNamedKindByKind"/>.</b> What the
+    /// lines must stay under is what Codex hands its model of one tool result, about 12,000
+    /// characters measured 2026-10-03 (<c>kb/mcp/protocol.md</c>), with a page of the log and
+    /// the rest of the answer beside them.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task HundredsOfFilesOfEveryKindAreOneLineEachWithTheirFoldersAndNoNames()
+    {
+        const int OfEach = 300;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "hundreds-of-every-kind");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "holds hundreds of files of every kind",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var output = SessionLayout.OutputFolderName;
+        var shots = Path.Combine(output, "shots");
+
+        async Task write(string relative, string content)
+        {
+            var path = Path.Combine(directory, relative);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, content);
+        }
+
+        for (var index = 0; index < OfEach; index++)
+        {
+            var number = $"{index:D3}";
+
+            await write(Path.Combine(output, $"unlisted-{number}.har"), "{}");
+            await write(Path.Combine(output, $"login-{number}.json"), "{\"cookies\":[],\"origins\":[]}");
+            await write(Path.Combine(output, "traces", $"trace-1791122541{number}.trace"), "{}");
+            await write(Path.Combine(output, "traces", $"trace-1791122541{number}.network"), "{}");
+            await write(Path.Combine(output, $"session-1791122540{number}", "session.md"), "### Tool call\n");
+            await write(Path.Combine(output, $"request-2026-10-04T14-02-24-{number}Z.txt"), "authorization: x");
+            await write(Path.Combine(output, $"unlisted-{number}.log"), "x");
+
+            // Snapshots in two folders, two thirds of them in the first; and images in five.
+            await write(Path.Combine(index % 3 is 0 ? shots : output, $"unlisted-{number}.yml"), "- text: x");
+            await write(Path.Combine(output, $"round-{(index < 200 ? 0 : 1 + (index % 4))}", $"unlisted-{number}.png"), "png");
+            await write(Path.Combine(output, $"unlisted-{number}.pdf"), "%PDF");
+            await write(Path.Combine(output, $"unlisted-{number}.webm"), "webm");
+            await write(Path.Combine(output, $"unlisted-{number}.x{index % 5}"), "x");
+            await write(Path.Combine(SessionLayout.DownloadsFolderName, $"unlisted-{number}.zip"), "zip");
+        }
+
+        var text = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["why"] = "the suite reading back hundreds of files of every kind",
+            ["session"] = directory,
+        }));
+
+        var lines = text.Split('\n').Where(line => line.StartsWith("  ⚠️ PLAINTEXT CREDENTIALS: ", StringComparison.Ordinal) || line.StartsWith("  ⚠️ SENSITIVE: ", StringComparison.Ordinal)).ToList();
+        var logins = lines.Where(line => line.Contains($"{OfEach} saved logins", StringComparison.Ordinal)).ToList();
+
+        // Twelve kinds and the session's own record, and not one name of a file but the logins'.
+        await Assert.That(lines.Count).IsEqualTo(13).Because(string.Join(Environment.NewLine, lines));
+        await Assert.That(text).DoesNotContain("unlisted-");
+        await Assert.That(text).DoesNotContain("trace-1791122541");
+        await Assert.That(text).DoesNotContain("session-1791122540");
+        await Assert.That(text).DoesNotContain("request-2026");
+
+        // Two folders, and more than are named.
+        await Assert.That(text).Contains($"{OfEach} page snapshots (.yml, {Sizes.Describe(OfEach * 9)}) in the folders '{output}' (200) and '{shots}' (100). They");
+        await Assert.That(text).Contains(
+            $"{OfEach} images (.png, {Sizes.Describe(OfEach * 3)}) in the folders '{Path.Combine(output, "round-0")}' (200), '{Path.Combine(output, "round-1")}' (25), '{Path.Combine(output, "round-2")}' (25) and 2 more folders (50). They");
+
+        // The endings a call chose, the first of them and a count of the rest.
+        await Assert.That(text).Contains($"{OfEach} files under names a call or a page chose (.x0, .x1, .x2 and 2 more endings, ");
+
+        // The saved logins are named one by one until their bound, and the rest are counted.
+        await Assert.That(logins.Count).IsEqualTo(1).Because(string.Join(Environment.NewLine, lines));
+
+        var named = logins[0].Split($"'{output}").Length - 1;
+
+        await Assert.That(logins[0]).Contains($"'{Path.Combine(output, "login-000.json")}', '{Path.Combine(output, "login-001.json")}'");
+        await Assert.That(logins[0]).Contains($" and {OfEach - named} more. They hold the cookies");
+        await Assert.That(named).IsGreaterThan(10);
+
+        // Every kind at once leaves half of what Codex passes on to the log above it.
+        var here = text[text.IndexOf("WHAT IS HERE NOW", StringComparison.Ordinal)..];
+
+        await Assert.That(here.Length).IsLessThan(CodexPassesOn / 2).Because($"what is here takes {here.Length} characters of an answer of {text.Length}");
+    }
+
+    /// <summary>
+    /// A trace somebody saved in <c>output\</c> itself is one line, and the files beside it
+    /// keep theirs.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 with the maintainer's 239.3</b>: a trace takes its whole folder,
+    /// so one in <c>output\</c> took every file of the session with it, and a saved login
+    /// beside it was not spoken of at all.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ATraceInTheOutputFolderItselfHidesNothingBesideIt()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "trace-in-output");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "a trace saved beside a saved login",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var output = Path.Combine(directory, SessionLayout.OutputFolderName);
+
+        await File.WriteAllTextAsync(Path.Combine(output, "mine.trace"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(output, "login.json"), "{\"cookies\":[],\"origins\":[]}");
+        await File.WriteAllTextAsync(Path.Combine(output, "page.yml"), "- text: x");
+
+        var text = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["why"] = "the suite reading back a trace beside a saved login",
+            ["session"] = directory,
+        }));
+
+        await Assert.That(text).Contains($"1 saved login written by browser_storage_state (.json, 27 B): '{Path.Combine(SessionLayout.OutputFolderName, "login.json")}'.");
+        await Assert.That(text).Contains($"1 page snapshot (.yml, 9 B) in the folder '{SessionLayout.OutputFolderName}'.");
+        await Assert.That(text).Contains($"1 Playwright trace (2 B with all that belongs to it) in the folder '{SessionLayout.OutputFolderName}', named '*.trace'. {TraceHolds} Treat it as a secret and delete it when you are done.\n");
     }
 
     /// <summary>
@@ -513,9 +671,10 @@ internal sealed class CatchUpTests
     /// What the trace's line says it holds, since 4 a named its action log.
     /// </summary>
     private const string TraceHolds =
-        "Its action log holds every action with the text it typed, passwords included, and what the pages showed and logged; "
-        + "its network log holds every request with its headers, cookies included; and its saved resources hold what the pages served. "
-        + "So typed text and session cookies and tokens are in it in clear text.";
+        "It holds every action with the text it typed, passwords included, what the pages showed and logged, every request with its headers, cookies included, and what the pages served, in clear text.";
+
+    /// <summary>How much of one tool result Codex hands its model, in characters, measured 2026-10-03 (<c>kb/mcp/protocol.md</c>).</summary>
+    private const int CodexPassesOn = 12_000;
 
     /// <summary>
     /// It changes nothing -- not the record, not the log -- and works on a session
@@ -581,8 +740,8 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// <c>browserai_catch_up</c> refuses a call with no <c>why</c>, and a session
-    /// this BrowserAI does not hold is read without a row being written to it.
+    /// <c>browserai_catch_up</c> refuses a call with no <c>why</c>, and a call with one
+    /// leaves its row also in a session this BrowserAI does not hold.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -592,15 +751,16 @@ internal sealed class CatchUpTests
     /// names a session, and recorded on the session the way every call is.
     /// </para>
     /// <para>
-    /// <b>Only the holder writes a session's record</b>, so a session nobody in
-    /// this process holds is read and not written: the <c>why</c> goes to this
-    /// BrowserAI's own log instead. A decision of 2026-10-04 for the maintainer's
-    /// review.
+    /// ⚠️ <b>The row is in the session's own record whoever holds it, since 2026-12-28</b>,
+    /// the maintainer's 239.2, whose words are on <see cref="SessionLookTests"/>.
+    /// <i>Corrected that day (previously "Only the holder writes a session's record, so a
+    /// session nobody in this process holds is read and not written: the why goes to this
+    /// BrowserAI's own log instead").</i>
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ItTakesARequiredWhyAndWritesNoRowToASessionItDoesNotHold()
+    public async Task ItTakesARequiredWhyAndRecordsItInASessionItDoesNotHold()
     {
         var root = Path.Combine(await ScratchRoot.PathAsync(), $"catch-up-why-{Guid.NewGuid():N}");
         var directory = Path.Combine(root, "held-elsewhere-then-released");
@@ -638,7 +798,11 @@ internal sealed class CatchUpTests
 
         await Assert.That((bool?)read["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(read)).Contains("a session read by a BrowserAI that does not hold it");
-        await Assert.That((await RecordedSession.LogOfAsync(directory)).Count).IsEqualTo(before);
+
+        var log = await RecordedSession.LogOfAsync(directory);
+
+        await Assert.That(log.Count).IsEqualTo(before + 1);
+        await Assert.That(log[^1].Why).IsEqualTo("the suite reading a session this BrowserAI does not hold");
     }
 
     /// <summary>

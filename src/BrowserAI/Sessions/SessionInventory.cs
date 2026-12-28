@@ -104,12 +104,18 @@ internal static partial class SessionInventory
             var temporaryFiles = 0;
             var touched = DateTimeOffset.MinValue;
 
-            // A trace is named as the folder that holds it, because that folder is
-            // what has to go, so the folders are known before any file is sorted.
-            var traceFolders = files
-                .Where(file => IsUnder(output, file) && IsTraceFile(file) && file.DirectoryName is not null)
+            // A trace is the folder that holds it with everything in it, because that folder
+            // is what has to go, so the folders are known before any file is sorted.
+            //
+            // ⚠️ But never output\ itself, since 2026-12-28 (previously output\ as well): a
+            // trace somebody saved there would take every other file of the session with it,
+            // and a saved login beside it would go unsaid.
+            var traceFiles = files.Where(file => IsUnder(output, file) && IsTraceFile(file)).ToList();
+            var traceFolders = traceFiles
                 .Select(file => file.DirectoryName!)
+                .Where(folder => !string.Equals(folder, output, StringComparison.OrdinalIgnoreCase))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            long traceBytes = 0;
 
             foreach (var file in files)
             {
@@ -152,8 +158,9 @@ internal static partial class SessionInventory
                     continue;
                 }
 
-                if (traceFolders.Any(folder => IsUnder(folder, file)))
+                if (traceFolders.Any(folder => IsUnder(folder, file)) || (IsUnder(output, file) && IsTraceFile(file)))
                 {
+                    traceBytes += file.Length;
                     continue;
                 }
 
@@ -174,14 +181,13 @@ internal static partial class SessionInventory
                 sensitive[SensitiveKind.Temporary] = [new SessionFile(SessionLayout.TemporaryFolderName, temporaryBytes)];
             }
 
-            if (traceFolders.Count is not 0)
+            if (traceFiles.Count is not 0)
             {
+                // One action log is one trace; a network log alone is what is left of one.
+                var actions = traceFiles.Where(IsActionLog).ToList();
+
                 sensitive[SensitiveKind.Trace] =
-                [
-                    .. traceFolders.Select(folder => new SessionFile(
-                        Path.GetRelativePath(session.FullPath, folder),
-                        files.Where(file => IsUnder(folder, file)).Sum(file => file.Length))),
-                ];
+                    [.. (actions.Count is 0 ? traceFiles : actions).Select(file => new SessionFile(Path.GetRelativePath(session.FullPath, file.FullName), file.Length))];
             }
 
             return new SessionContents
@@ -196,7 +202,8 @@ internal static partial class SessionInventory
                         .OrderBy(group => group.Key)
                         .Select(group => new SensitiveFiles(
                             group.Key,
-                            [.. group.Value.OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)])),
+                            [.. group.Value.OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)],
+                            group.Key is SensitiveKind.Trace ? traceBytes : group.Value.Sum(file => file.Bytes))),
                 ],
                 Profile = profileFiles is 0 ? null : new SessionFile(SessionLayout.ProfileFolderName, profileBytes),
                 CookieStore = await FileSystemThread.RunAsync(() => CookieStoreIn(session)).ConfigureAwait(false),
@@ -328,14 +335,19 @@ internal static partial class SessionInventory
     /// <c>browser_start_tracing</c> writes <c>trace-&lt;milliseconds&gt;.trace</c>
     /// and <c>.network</c> into <c>output\traces</c>, with the resources and the
     /// screencast in folders beside them -- read in <c>@playwright/mcp</c> 0.0.83 and
-    /// seen on disk 2026-10-03 and 2026-10-04. The trace is named as the folder
+    /// seen on disk 2026-10-03 and 2026-10-04. The trace is spoken of with the folder
     /// that holds them, because that folder is what has to go.
     /// </remarks>
     /// <param name="file">One file.</param>
     /// <returns>Whether it belongs to a trace.</returns>
     private static bool IsTraceFile(FileInfo file) =>
-        string.Equals(file.Extension, ".trace", StringComparison.OrdinalIgnoreCase)
+        IsActionLog(file)
         || string.Equals(file.Extension, ".network", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a file is a trace's action log, which every trace has one of.</summary>
+    /// <param name="file">One file.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsActionLog(FileInfo file) => string.Equals(file.Extension, ".trace", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether a file is a transcript: <c>session.md</c> in a
@@ -353,10 +365,16 @@ internal static partial class SessionInventory
     private static bool IsTranscript(string output, FileInfo file) =>
         string.Equals(file.Name, "session.md", StringComparison.OrdinalIgnoreCase)
         && file.Directory is { } folder
-        && folder.Name.StartsWith("session-", StringComparison.OrdinalIgnoreCase)
-        && folder.Name.Length > "session-".Length
-        && folder.Name["session-".Length..].All(char.IsAsciiDigit)
+        && IsATranscriptsFolder(folder.Name)
         && string.Equals(folder.Parent?.FullName, output, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a folder is named as upstream names the one it writes a transcript into.</summary>
+    /// <param name="name">The folder's own name.</param>
+    /// <returns>Whether it is <c>session-</c> and a number.</returns>
+    private static bool IsATranscriptsFolder(string name) =>
+        name.StartsWith("session-", StringComparison.OrdinalIgnoreCase)
+        && name.Length > "session-".Length
+        && name["session-".Length..].All(char.IsAsciiDigit);
 
     /// <summary>Whether a file is inside a folder, at any depth.</summary>
     /// <param name="folder">The folder.</param>
@@ -429,7 +447,10 @@ internal static partial class SessionInventory
     /// any more, so there is no competing answer: the folders under
     /// <c>output\</c> are upstream's own (<c>traces\</c>,
     /// <c>session-&lt;stamp&gt;\</c>) and everything else is loose beside them,
-    /// which is what <c>output (unfiled)</c> counts.
+    /// which is what <c>output (unfiled)</c> counts. ⚠️ <i>Added 2026-12-28 by addition</i>:
+    /// the transcripts' folders are one bucket, <c>output\session-*</c>, because upstream
+    /// makes one for every start of a session's browser server, and a session with hundreds
+    /// of them got a line for each.
     /// </remarks>
     /// <param name="root">The session directory.</param>
     /// <param name="file">One file inside it.</param>
@@ -456,7 +477,7 @@ internal static partial class SessionInventory
 
         return nested < 0
             ? $"{SessionLayout.OutputFolderName} (unfiled)"
-            : $"{SessionLayout.OutputFolderName}\\{rest[..nested]}";
+            : $"{SessionLayout.OutputFolderName}\\{(IsATranscriptsFolder(rest[..nested]) ? "session-*" : rest[..nested])}";
     }
 
     /// <summary>
@@ -536,8 +557,9 @@ internal sealed record SessionContents
     /// </summary>
     /// <remarks>
     /// <i>Since 2026-10-04 (previously four lists: <c>Archives</c>,
-    /// <c>SavedLogins</c>, <c>Traces</c> and <c>Transcripts</c>).</i> A trace is its
-    /// folder, with the size of everything in it.
+    /// <c>SavedLogins</c>, <c>Traces</c> and <c>Transcripts</c>).</i> A trace is its action
+    /// log, with the size of everything in the folder that holds it. <i>Corrected 2026-12-28
+    /// (previously "is its folder"), so that the traces of a session can be counted.</i>
     /// </remarks>
     public IReadOnlyList<SensitiveFiles> Sensitive { get; init; } = [];
 
@@ -585,7 +607,7 @@ internal enum SensitiveKind
     /// <summary>A saved login, <c>browser_storage_state</c>'s, told by its contents.</summary>
     SavedLogin,
 
-    /// <summary>A Playwright trace, named as its folder.</summary>
+    /// <summary>A Playwright trace, counted by its action log.</summary>
     Trace,
 
     /// <summary>A transcript, the <c>session.md</c> of a <c>session-&lt;milliseconds&gt;</c> folder.</summary>
@@ -634,11 +656,8 @@ internal enum SensitiveKind
 /// <summary>Every file of one sensitive kind.</summary>
 /// <param name="Kind">The kind.</param>
 /// <param name="Files">The files, by their path in the session, each with its size.</param>
-internal sealed record SensitiveFiles(SensitiveKind Kind, IReadOnlyList<SessionFile> Files)
-{
-    /// <summary>How many bytes they come to.</summary>
-    public long Bytes => Files.Sum(file => file.Bytes);
-}
+/// <param name="Bytes">How many bytes they come to, with everything that belongs to them.</param>
+internal sealed record SensitiveFiles(SensitiveKind Kind, IReadOnlyList<SessionFile> Files, long Bytes);
 
 /// <summary>One bucket of a session's contents.</summary>
 /// <param name="Name">The bucket, as it is printed.</param>

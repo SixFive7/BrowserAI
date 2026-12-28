@@ -491,6 +491,26 @@ more* link to its detail; nothing else depends on it.
 - ✨ **The conversations page now says when each browser session was last used.**
   **Last used** stands in a session's panel and, in the list, under the fold that names it: the
   time of the last call that named the session or, for one with a window, of the last key or click in it.
+- ✨ **A session's log now shows every chat that read it back, when, why, and who had it open.**
+  `browserai_catch_up` leaves a line in the session it read, whoever has that session open: *LOOKED
+  AT by Codex in OutlookAI while another chat, Claude Code in BrowserAI, had it open (page 1,
+  entries 1 to 40)*, with the reason that chat gave under it. Until now only a session open in the
+  same BrowserAI got a line, without a name, and for every other the reason went to BrowserAI's own
+  log. A look at a closed session, one another copy of BrowserAI has open, and a refused look are
+  recorded as well. A look that cannot be recorded, because the record may only be read or is
+  locked, is answered all the same, and BrowserAI's own log keeps who looked and why.
+  Looking no longer counts as using: *last touched* and the *last used* of `browserai_list` stay
+  where the last real use left them. BrowserAI 2.0.0 still opens such a session; it shows a look
+  as a call of `browserai_catch_up` with its reason, without the name.
+
+- 🔧 **`browserai_catch_up` says which folder holds which sensitive files, and how many, not their names.**
+  A session with hundreds of page snapshots gave ten paths and a count for each kind of file. Each
+  kind is one line now: *212 page snapshots (.yml, 1.2 MiB) in the folder 'output'. They can hold
+  the text of the pages and what was typed into their fields, passwords included, in clear text.*
+  A saved login alone keeps its name, because it looks like any other `.json` file. Traces are
+  counted one by one, the folders of transcripts are one line of the breakdown by folder, and a
+  trace saved in `output` itself no longer hides the files beside it.
+
 - 🔧 **BrowserAI and every browser it drives now run at low priority, on every machine.**
   Processor priority is Below Normal and disk priority is Low, so a person's own programs go
   first whenever both want a processor or the disk. It holds for the background, the server of

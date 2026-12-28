@@ -191,13 +191,22 @@ internal sealed class SessionRecord
     public required DateTimeOffset Created { get; init; }
 
     /// <summary>
-    /// When anything last happened here: the newest of every statement and the
-    /// newest log row.
+    /// When the session was last used: the newest of every statement and the
+    /// newest log row that is no look.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <b>The log half is what makes this move during a session.</b> Before the
     /// log existed, an hour of driving a browser moved no timestamp at all,
     /// because nothing but an acquisition wrote a statement.
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>Reading a session back is no use of it</b>, since 2026-12-28, the maintainer's
+    /// 239.2: every call of <c>browserai_catch_up</c> leaves a row since that day, and none of
+    /// them moves this. <i>Corrected that day (previously "When anything last happened here:
+    /// the newest of every statement and the newest log row", which a look at a session this
+    /// BrowserAI holds moved).</i>
+    /// </para>
     /// </remarks>
     public required DateTimeOffset LastUsed { get; init; }
 
@@ -268,6 +277,7 @@ internal sealed class SessionRecord
 /// <param name="Outcome">One of the three <see cref="SessionStore"/> spells.</param>
 /// <param name="SettledAt">When the answer arrived, or <see langword="null"/> while it has not.</param>
 /// <param name="Failure">Why it failed, or <see langword="null"/>.</param>
+/// <param name="Look">For a look into the session, who looked and what they read; <see langword="null"/> for every other call, and for a look BrowserAI 2.0.0 recorded.</param>
 internal sealed record SessionLogRow(
     long Id,
     DateTimeOffset At,
@@ -275,7 +285,175 @@ internal sealed record SessionLogRow(
     string Why,
     string Outcome,
     DateTimeOffset? SettledAt,
-    string? Failure);
+    string? Failure,
+    SessionLook? Look = null);
+
+/// <summary>Who had a session open at the moment somebody looked into it.</summary>
+/// <remarks><b>The names are stored</b>, in the JSON of <see cref="SessionLook"/>, so renaming one turns every row that carries it into <see cref="Unknown"/>.</remarks>
+internal enum SessionLookState
+{
+    /// <summary>BrowserAI could not tell.</summary>
+    Unknown,
+
+    /// <summary>Nobody: the session was closed.</summary>
+    Closed,
+
+    /// <summary>The chat that looked.</summary>
+    SameChat,
+
+    /// <summary>Another chat of the same BrowserAI.</summary>
+    AnotherChat,
+
+    /// <summary>No chat: the session was open and the chat that opened it had gone.</summary>
+    NoChat,
+
+    /// <summary>Another BrowserAI process.</summary>
+    AnotherBrowserAi,
+
+    /// <summary>This BrowserAI, which was opening or closing it.</summary>
+    OpeningOrClosing,
+}
+
+/// <summary>
+/// One look into a session, as its record keeps it: who called
+/// <c>browserai_catch_up</c>, who had the session open, and what the call read.
+/// </summary>
+/// <remarks>
+/// <b>239.2 a, decided 2026-12-28 by the maintainer, in his words verbatim:</b> <i>"should
+/// the running session not also know. Maybe enter it in the record as another session whilst
+/// it was running to make clear it was not the main session running changing its
+/// purpose?"</i>, <i>"239 I would like to retain the reason so we have a full record of what
+/// agent tried to read what when why. But how do we do this if the session is open by another
+/// agent and we cannot write from 2 writers at the same time?"</i> and <i>"239.2*"</i>. When
+/// it was and why it was made are the log row's own columns; the rest is the JSON
+/// <see cref="Write"/> makes, in the row's <c>look</c> column.
+/// </remarks>
+/// <param name="By">Who looked, as BrowserAI names a chat.</param>
+/// <param name="State">Who had the session open.</param>
+/// <param name="HeldBy">For <see cref="SessionLookState.AnotherChat"/>, that chat; <see langword="null"/> when its app gave no name.</param>
+/// <param name="Page">The page that was asked for, or <see langword="null"/> when what was asked for was no page number.</param>
+/// <param name="From">The first entry the answer held, or <see langword="null"/> for a refused call.</param>
+/// <param name="To">The last entry the answer held, which is below <paramref name="From"/> when it held none.</param>
+internal sealed record SessionLook(string By, SessionLookState State, string? HeldBy = null, long? Page = null, long? From = null, long? To = null)
+{
+    /// <summary>What a chat whose app gave no name is called.</summary>
+    private const string Nameless = "whose app gave no name";
+
+    /// <summary>A chat, as a look names it: its app and its folder, and plainly when its app gave no name.</summary>
+    /// <remarks>
+    /// <b>On one line, whatever it calls itself.</b> The name comes from the client, and a
+    /// line break in it would put a line of its own into a log another model reads.
+    /// </remarks>
+    /// <param name="chat">The connection.</param>
+    /// <returns>For example <c>Codex in OutlookAI</c>, or <c>a chat in OutlookAI whose app gave no name</c>.</returns>
+    public static string Naming(Proxy.CallerConnection chat)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
+
+        return NameOf(chat)
+            ?? (Updates.ClientFolder.NameOf(chat.Folder) is { } folder ? OneLine($"a chat in {folder} {Nameless}") : $"a chat {Nameless}");
+    }
+
+    /// <summary>A chat's app and folder, or <see langword="null"/> when its app gave no name.</summary>
+    /// <param name="chat">The connection.</param>
+    /// <returns>The words.</returns>
+    public static string? NameOf(Proxy.CallerConnection chat)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
+
+        return chat.ClientName is { Length: > 0 } ? OneLine(chat.Conversation()) : null;
+    }
+
+    /// <summary>The JSON one row's <c>look</c> column carries.</summary>
+    /// <returns>The value.</returns>
+    public string Write()
+    {
+        var value = new System.Text.Json.Nodes.JsonObject { ["by"] = By, ["state"] = State.ToString() };
+
+        if (HeldBy is not null)
+        {
+            value["heldBy"] = HeldBy;
+        }
+
+        if (Page is { } page)
+        {
+            value["page"] = page;
+        }
+
+        if ((From, To) is ({ } from, { } to))
+        {
+            value["from"] = from;
+            value["to"] = to;
+        }
+
+        return value.ToJsonString();
+    }
+
+    /// <summary>A look back out of its row.</summary>
+    /// <remarks>
+    /// <b>Unreadable is a look by nobody this build can name and never a refusal</b>, the
+    /// rule <see cref="RecordedClose.Read"/> keeps.
+    /// </remarks>
+    /// <param name="value">The stored text.</param>
+    /// <returns>The look, or <see langword="null"/> when the text names nobody.</returns>
+    public static SessionLook? Read(string value)
+    {
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(value) is not System.Text.Json.Nodes.JsonObject read || textOf(read, "by") is not { } by)
+            {
+                return null;
+            }
+
+            var state = Enum.TryParse<SessionLookState>(textOf(read, "state"), ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
+                ? parsed
+                : SessionLookState.Unknown;
+
+            return new SessionLook(by, state, textOf(read, "heldBy"), numberOf(read, "page"), numberOf(read, "from"), numberOf(read, "to"));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        static string? textOf(System.Text.Json.Nodes.JsonObject node, string name) =>
+            node[name] is System.Text.Json.Nodes.JsonValue text && text.TryGetValue<string>(out var said) ? said : null;
+
+        static long? numberOf(System.Text.Json.Nodes.JsonObject node, string name) =>
+            node[name] is System.Text.Json.Nodes.JsonValue number && number.TryGetValue<long>(out var said) ? said : null;
+    }
+
+    /// <summary>The look as a reader of the log meets it, after <i>LOOKED AT</i>.</summary>
+    /// <returns>For example <c>by Codex in OutlookAI while it was closed (page 1, entries 1 to 40)</c>.</returns>
+    public string Describe()
+    {
+        var state = State switch
+        {
+            SessionLookState.Closed => " while it was closed",
+            SessionLookState.SameChat => ", the chat that had it open",
+            SessionLookState.AnotherChat => $" while another chat, {HeldBy ?? Nameless}, had it open",
+            SessionLookState.NoChat => " while it was open with no chat using it",
+            SessionLookState.AnotherBrowserAi => " while another copy of BrowserAI had it open",
+            SessionLookState.OpeningOrClosing => " while BrowserAI was opening or closing it",
+            _ => "; BrowserAI could not tell whether anybody had it open",
+        };
+
+        var page = Page?.ToString(CultureInfo.InvariantCulture);
+
+        var read = (page, From, To) switch
+        {
+            (null, _, _) => "refused",
+            (_, null, _) or (_, _, null) => $"asked for page {page} and was refused",
+            (_, { } from, { } to) when from > to => $"page {page}, no entries",
+            (_, { } from, { } to) when from == to => string.Create(CultureInfo.InvariantCulture, $"page {page}, entry {from}"),
+            (_, { } from, { } to) => string.Create(CultureInfo.InvariantCulture, $"page {page}, entries {from} to {to}"),
+        };
+
+        return $"by {By}{state} ({read})";
+    }
+
+    private static string OneLine(string text) => RecordText.Sanitise(text).Replace('\n', ' ');
+}
 
 /// <summary>
 /// One close of a session's browser, as the record keeps it: why it was closed,
@@ -502,7 +680,7 @@ internal static class SessionRecordReader
             }
         }
 
-        var newestCall = Moment(store.NewestLogAt());
+        var newestCall = Moment(store.NewestUseAt());
 
         if (newestCall > newest)
         {
@@ -546,7 +724,8 @@ internal static class SessionRecordReader
                 row.Why,
                 row.Outcome,
                 row.SettledAt is null ? null : Moment(row.SettledAt),
-                row.Failure is null ? null : Encoding.UTF8.GetString(row.Failure)));
+                row.Failure is null ? null : Encoding.UTF8.GetString(row.Failure),
+                row.Look is null ? null : SessionLook.Read(row.Look)));
         }
 
         return rows;

@@ -711,7 +711,9 @@ browser tool, plus `browserai_resume`, `browserai_destroy`,
 `browserai_reinstall_browser`, which is machine-scoped: neither has a session
 record to write into. Not `browserai_init`, which asks for `purpose` instead --
 two mandatory free-text fields on one call gets one thoughtful answer and one
-restatement. **And not `browserai_catch_up`, which names a session and is the one
+restatement. ⚠️ *The rest of this paragraph is history: since 2026-10-04
+`browserai_catch_up` takes a `why`, and since 2026-12-28 every look is a row in the
+session's own record, below.* **And not `browserai_catch_up`, which names a session and is the one
 exception**: a tool whose whole purpose is to tell you what happened must not
 itself become the most recent thing that happened, and writing an entry means
 writing to `browserai.data` -- which only the directory's holder may do, and the
@@ -740,6 +742,22 @@ hold credentials*, which the file's existence settles. ⚠️ *Added 2026-10-10 
 addition, 4.1 a:* the browser's temporary folder is one of the kinds the answer
 names, whole and with its size, the way a trace is named as its folder, because a
 picture a page served was found in it (`SessionInventory`, `SensitiveKind.Temporary`).
+⚠️ *Corrected 2026-12-28 (previously "each of them named by path, ten of a kind and then a
+count"), the maintainer's 239.3:* a kind is one line with its folder, how many files and
+what can be in them, and a saved login alone is named (`SessionManager.Sensitive`).
+
+**Every look leaves one row in the record of the session it read**, the maintainer's
+239.2 of 2026-12-28. `SessionManager.CatchUpAsync` asks who has the session open before it
+reads, and writes the row after the answer was read, through `SessionStore.RecordLookAsync`:
+an open of the store that never makes one, one `INSERT`, and the close, without the
+session's lock and whoever holds it. SQLite takes that writer and the holder in turn. Who
+looked, who had it open and which entries were read are the JSON of `SessionLook` in the
+`look` column, which a record made by 2.0.0 gets with the first look at it; `user_version`
+stays 1, because 2.0.0 names every column it uses and refuses any other version.
+`SessionStoreConnection.NewestUseAt` passes the rows of looks over, so none of them moves
+when the session was last used. A row that cannot be written costs the caller nothing:
+`SessionToolLog.LookNotRecorded` puts who, why and the reason in the process log.
+`SessionLookTests` drives each case.
 
 ⚠️ ***Corrected 2026-08-26 (previously "the record is read the way
 `browserai_list` reads one -- which since 2026-08-24 means under that directory's
@@ -803,7 +821,8 @@ loop"* is a `why`; *"tracking the checkout redirect loop on staging"* is a
 **One time-ordered log, inside the record.** `browserai_init`'s purpose, every
 purpose change, and every browser call the session forwarded **and every call it
 refused** are rows in one ordered table in `browserai.data`, written by the
-directory's holder -- so a reader sees *the human changed the purpose here*
+directory's holder, but for the row of a look, which whoever answered it writes
+(239.2, 2026-12-28) -- so a reader sees *the human changed the purpose here*
 between the calls it explains, instead of merging two streams by timestamp. **A
 call whose row cannot be written is refused, not forwarded**, and
 `SessionLock.AppendAsync` throws instead of swallowing.

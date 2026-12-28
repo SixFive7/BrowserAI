@@ -1034,7 +1034,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 SessionToolSurface.Init => await InitAsync(connection, arguments, cancellationToken).ConfigureAwait(false),
                 SessionToolSurface.Resume => await ResumeAsync(connection, arguments, cancellationToken).ConfigureAwait(false),
                 SessionToolSurface.Close => await CloseAsync(connection, arguments, cancellationToken).ConfigureAwait(false),
-                SessionToolSurface.CatchUp => await CatchUpAsync(arguments).ConfigureAwait(false),
+                SessionToolSurface.CatchUp => await CatchUpAsync(connection, arguments).ConfigureAwait(false),
                 SessionToolSurface.List => await ListAsync(arguments).ConfigureAwait(false),
                 SessionToolSurface.Destroy => await DestroyAsync(connection, arguments).ConfigureAwait(false),
                 SessionToolSurface.ChangePurpose => await ChangePurposeAsync(connection, arguments).ConfigureAwait(false),
@@ -2153,6 +2153,18 @@ internal sealed class SessionManager : IAsyncDisposable
     /// directory walk opens no file inside it.
     /// </para>
     /// <para>
+    /// ⚠️ <b>Read-only but for one row, since 2026-12-28</b>, the maintainer's 239.2, in his
+    /// words verbatim: <i>"239 I would like to retain the reason so we have a full record of
+    /// what agent tried to read what when why."</i> Every look at a session that was found,
+    /// answered or refused, leaves a row in that session's own log saying who looked, when,
+    /// why, what the call read and who had the session open. The row is written after the
+    /// answer was read, so no answer lists its own look; it moves neither when the session was
+    /// last used nor anything the record says the session is; and a look that cannot be
+    /// recorded is answered all the same, with its why in the process log. <i>Corrected that
+    /// day by addition (previously the why went into the log of a session this BrowserAI held
+    /// and into the process log for every other, and nothing said who had looked).</i>
+    /// </para>
+    /// <para>
     /// ⚠️ ***Corrected 2026-08-26 (previously "It now takes one, briefly:
     /// `InUse` goes through `SessionLock.ProbeLivenessUnderTheGate`, which
     /// acquires this directory's own gate at a zero timeout").*** It takes
@@ -2190,37 +2202,145 @@ internal sealed class SessionManager : IAsyncDisposable
     /// renumber every page on every call.
     /// </para>
     /// </remarks>
+    /// <param name="connection">The connection the call arrived on: who looks.</param>
     /// <param name="arguments">The call's arguments.</param>
     /// <returns>What to tell the caller.</returns>
-    private async Task<ToolOutcome> CatchUpAsync(JsonObject? arguments)
+    private async Task<ToolOutcome> CatchUpAsync(CallerConnection connection, JsonObject? arguments)
     {
         var location = Resolve(Required(arguments, SessionToolSurface.SessionParameter), SessionToolSurface.SessionParameter);
         var why = Why(arguments, SessionToolSurface.CatchUp);
-        var answer = await ReadBackAsync(location, arguments).ConfigureAwait(false);
+        var at = DateTimeOffset.Now;
+        SessionRecord record;
 
-        // ⚠️ THE WHY IS RECORDED SINCE 2026-10-04, the maintainer's words of
-        // 2026-10-03: "browserai_catch_up should take a why." Written AFTER the
-        // answer was read, so the answer reports what was done before the caller
-        // arrived and not the caller's own read. Only on a session this process
-        // holds: the holder is the one writer of a session's record, and this tool
-        // still takes no lock it can be refused by -- a session another BrowserAI
-        // drives, or nobody does, gets the why in this BrowserAI's own log, the
-        // way a change of purpose on a closed session does. That split is a
-        // decision of 2026-10-04 for the maintainer's review.
+        try
+        {
+            record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false)
+                ?? throw new SessionToolException(
+                    $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and there is nothing to catch up on. "
+                    + $"Call {SessionToolSurface.List} with a directory to see the sessions beneath it, or {SessionToolSurface.Init} to create one here.");
+        }
+        catch (SessionRecordException unreadable)
+        {
+            // A record this build cannot read is one it cannot write a row into either.
+            SessionToolLog.LookNotRecorded(_logger, SessionLook.Naming(connection), location.FullPath, why, unreadable.Message);
+            throw;
+        }
+
+        // The why of every call goes into the session's own log file while this process has
+        // one open, a look's included.
         if (_live.TryGetValue(location.Key, out var held))
         {
             SessionToolLog.Why(held.Logger, SessionToolSurface.CatchUp, why);
-
-            var row = await held.Lock.AppendAsync(SessionToolSurface.CatchUp, why).ConfigureAwait(false);
-
-            await held.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
         }
-        else
+
+        // Asked before the answer is read, because it says how things stood when somebody came
+        // to look and not how they stand once a long log has been read.
+        var look = await LookByAsync(connection, location).ConfigureAwait(false);
+
+        try
         {
-            SessionToolLog.WhyForClosedSession(_logger, SessionToolSurface.CatchUp, location.FullPath, why);
+            var (answer, page, from, to) = await ReadBackAsync(location, record, arguments).ConfigureAwait(false);
+
+            await recordAsync(SessionStore.Successful, look with { Page = page, From = from, To = to }, refusal: null).ConfigureAwait(false);
+
+            return answer;
+        }
+        catch (SessionToolException refused)
+        {
+            await recordAsync(SessionStore.Failed, look with { Page = PageAskedFor(arguments) }, refused.Message).ConfigureAwait(false);
+            throw;
         }
 
-        return answer;
+        async Task recordAsync(string outcome, SessionLook looked, string? refusal)
+        {
+            var row = new StoredLook(
+                SessionRecordReader.Stamp(at),
+                RecordText.Sanitise(why),
+                outcome,
+                SessionRecordReader.Stamp(DateTimeOffset.Now),
+                refusal is null ? null : Encoding.UTF8.GetBytes(refusal),
+                looked.Write());
+
+            try
+            {
+                await SessionStore.RecordLookAsync(location.DataFile, row).ConfigureAwait(false);
+            }
+            catch (SqliteException unwritten)
+            {
+                // The caller has asked to read and has been read to, so nothing here is
+                // theirs to act on: the why goes where somebody can still find it.
+                SessionToolLog.LookNotRecorded(_logger, looked.By, location.FullPath, why, unwritten.Message);
+            }
+        }
+    }
+
+    /// <summary>Who is looking into a session, and who has it open at this moment.</summary>
+    /// <param name="connection">The connection the call arrived on.</param>
+    /// <param name="location">The session directory.</param>
+    /// <returns>The look, without what it read.</returns>
+    private async Task<SessionLook> LookByAsync(CallerConnection connection, SessionPath location)
+    {
+        var by = SessionLook.Naming(connection);
+
+        if (_live.TryGetValue(location.Key, out var live))
+        {
+            // Closed by its chat or by the idle countdown: its directory is still this
+            // process's, and nobody uses it until a resume.
+            if (live.Closed is not null)
+            {
+                return new SessionLook(by, SessionLookState.Closed);
+            }
+
+            return live.AttachedTo switch
+            {
+                null => new SessionLook(by, SessionLookState.NoChat),
+                { } holder when ReferenceEquals(holder, connection) => new SessionLook(by, SessionLookState.SameChat),
+                { } holder => new SessionLook(by, SessionLookState.AnotherChat, SessionLook.NameOf(holder)),
+            };
+        }
+
+        switch (SessionLock.ProbeLiveness(location).State)
+        {
+            case SessionLiveness.NotHeld:
+                return new SessionLook(by, SessionLookState.Closed);
+
+            case SessionLiveness.Held:
+                break;
+
+            default:
+                return new SessionLook(by, SessionLookState.Unknown);
+        }
+
+        // Held, and not by a session this process has open: another process's, or one this
+        // process is in the middle of taking or letting go, which the guard's own pid tells.
+        try
+        {
+            return await LockFile.ReadAsync(location.LockFile).ConfigureAwait(false) switch
+            {
+                null => new SessionLook(by, SessionLookState.Unknown),
+                { ProcessId: var holder } when holder == Environment.ProcessId => new SessionLook(by, SessionLookState.OpeningOrClosing),
+                _ => new SessionLook(by, SessionLookState.AnotherBrowserAi),
+            };
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return new SessionLook(by, SessionLookState.Unknown);
+        }
+    }
+
+    /// <summary>The page a refused look asked for, or <see langword="null"/> when what it asked for was no page number.</summary>
+    /// <param name="arguments">The call's arguments.</param>
+    /// <returns>The page.</returns>
+    private static long? PageAskedFor(JsonObject? arguments)
+    {
+        try
+        {
+            return Number(arguments, SessionToolSurface.PageParameter) ?? 1;
+        }
+        catch (SessionToolException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -2228,16 +2348,12 @@ internal sealed class SessionManager : IAsyncDisposable
     /// page 1 the directory as it is now.
     /// </summary>
     /// <param name="location">The session directory.</param>
+    /// <param name="record">Its record, as it was read for this call.</param>
     /// <param name="arguments">The call's arguments, for the page.</param>
-    /// <returns>The answer.</returns>
-    private async Task<ToolOutcome> ReadBackAsync(SessionPath location, JsonObject? arguments)
+    /// <returns>The answer, the page it is, and the first and the last entry on it.</returns>
+    private async Task<(ToolOutcome Answer, int Page, long From, long To)> ReadBackAsync(SessionPath location, SessionRecord record, JsonObject? arguments)
     {
         var asked = Number(arguments, SessionToolSurface.PageParameter);
-
-        var record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false)
-            ?? throw new SessionToolException(
-                $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and there is nothing to catch up on. "
-                + $"Call {SessionToolSurface.List} with a directory to see the sessions beneath it, or {SessionToolSurface.Init} to create one here.");
 
         var total = record.LogLength;
         var pages = total is 0 ? 1 : (total + PageSize - 1) / PageSize;
@@ -2316,8 +2432,8 @@ internal sealed class SessionManager : IAsyncDisposable
             // Q261 (b). On page 1 only, with the rest of the header: it is a fact
             // about the SERVER and not about the page being fetched, and repeating
             // it on every page of a long log would be a line nobody reads. This
-            // tool writes nothing, so nothing here stamps the record -- the note
-            // is the whole of what a read can do.
+            // tool writes nothing but the row of its look, so nothing here stamps the
+            // record -- the note is the whole of what a read can do.
             if (record.BrowserAiVersion is { Length: > 0 } stamped
                 && !string.Equals(stamped, BuildVersion.Current, StringComparison.Ordinal))
             {
@@ -2332,6 +2448,14 @@ internal sealed class SessionManager : IAsyncDisposable
             .Append(", entries ").Append((total is 0 ? 0 : skip + 1).ToString(CultureInfo.InvariantCulture))
             .Append('-').Append((skip + rows.Count).ToString(CultureInfo.InvariantCulture))
             .Append(" of ").Append(total.ToString(CultureInfo.InvariantCulture)).Append('\n');
+
+        // Said once and above the rows, for the reader who would otherwise take a look for
+        // work of the chat that had the session, or for a change of what it is for (239.2).
+        if (rows.Any(IsALook))
+        {
+            _ = text.Append("  LOOKED AT marks somebody reading this session with ").Append(SessionToolSurface.CatchUp)
+                .Append(": no work was done in it, and what it is for did not change.\n");
+        }
 
         if (rows.Count is 0)
         {
@@ -2366,7 +2490,7 @@ internal sealed class SessionManager : IAsyncDisposable
             _ = text.Append(HowItGotHere(record));
         }
 
-        return new ToolOutcome(text.ToString(), IsError: false);
+        return (new ToolOutcome(text.ToString(), IsError: false), page, skip + 1, skip + rows.Count);
     }
 
     /// <summary>
@@ -2441,10 +2565,13 @@ internal sealed class SessionManager : IAsyncDisposable
     private static void Render(StringBuilder text, long number, SessionLogRow row)
     {
         _ = text.Append("  ").Append(number.ToString(CultureInfo.InvariantCulture)).Append(". ")
-            .Append(Stamp(row.At)).Append("  ").Append(row.Tool);
+            .Append(Stamp(row.At)).Append("  ").Append(IsALook(row) ? "LOOKED AT" : row.Tool);
 
         _ = row.Outcome switch
         {
+            // Who looked, who had the session and what was read, or that nobody wrote it down:
+            // BrowserAI 2.0.0 recorded a look at a session it held as a call like any other.
+            _ when IsALook(row) => row.Look is { } look ? text.Append(' ').Append(look.Describe()) : text.Append("; who looked was not recorded"),
             SessionStore.Successful => text.Append("   ✓").Append(Took(row)),
             SessionStore.Failed => text.Append("   ✗ FAILED").Append(Took(row)),
 
@@ -2463,6 +2590,11 @@ internal sealed class SessionManager : IAsyncDisposable
             Indented(text, row.Outcome is SessionStore.HeldBack ? "      it was held back with: " : "      it failed with: ", failure);
         }
     }
+
+    /// <summary>Whether a row is somebody reading the session back, and not something done in it.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>Whether it is a look.</returns>
+    private static bool IsALook(SessionLogRow row) => string.Equals(row.Tool, SessionToolSurface.CatchUp, StringComparison.Ordinal);
 
     /// <summary>How long a settled call took, as a clause, or nothing.</summary>
     /// <param name="row">The row.</param>
@@ -2554,11 +2686,9 @@ internal sealed class SessionManager : IAsyncDisposable
 
         // ⚠️ ONE LINE PER KIND, since 2026-10-04, the maintainer's words
         // verbatim: "1 a / 2 b / 3 a / 4 a - is there not also sessions.md or other
-        // logs? Name everythign sensitive." Q365.4's lines for a saved login and a
-        // transcript, and the HTTP Archive's, are kept word for word for one file of
-        // their kind; the trace's gained its action log; and a kind with more than
-        // one file is named in one line. See Sensitive for every kind and what each
-        // was measured to hold.
+        // logs? Name everythign sensitive." And since 2026-12-28 the line says how many
+        // there are and where, and names a saved login alone. See Sensitive for every kind
+        // and what each was measured to hold.
         foreach (var group in contents.Sensitive)
         {
             _ = text.Append("  ").Append(Sensitive(group)).Append('\n');
@@ -2566,17 +2696,24 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// The line that names every file of one sensitive kind, and what it holds.
+    /// The line about every file of one sensitive kind: how many there are, where, and what
+    /// can be in them.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>In the style the maintainer approved for Q365.4, 2026-10-03</b>: what the
-    /// file is, its size, what it holds, and to treat it as a secret. One file of a
-    /// kind reads as his lines do; more than one are named in one line, the first
-    /// <see cref="NamedPerKind"/> of them by path and the rest by count.
+    /// ⚠️ <b>The folder and not the files' names, since 2026-12-28</b>, the maintainer's
+    /// 239.3, in his words verbatim: <i>"239.3 can we also just name the container folder? or
+    /// something else generic? thoughts?"</i>, and <i>"239.3*"</i> to one line per kind with
+    /// the folder, how many there are and what can be in them. A session holds hundreds of
+    /// page snapshots, and their names say nothing their folder and their ending do not.
+    /// <b>A saved login keeps its name</b>, because it looks like any other <c>.json</c>
+    /// file and is told by its contents. <i>Corrected that day (previously "In the style the
+    /// maintainer approved for Q365.4, 2026-10-03 ... more than one are named in one line,
+    /// the first ten of them by path and the rest by count").</i>
     /// </para>
     /// <para>
-    /// <b>The two labels say which kind holds what.</b> <i>PLAINTEXT
+    /// <b>The two labels say which kind holds what</b>, kept by the maintainer on 2026-12-28,
+    /// 239.4 a, in his words <i>"239.4*"</i>. <i>PLAINTEXT
     /// CREDENTIALS</i> is a kind that holds what the session typed or sent, a typed
     /// password, a cookie or an authorisation header, measured on 2026-10-04 in
     /// headless Chromium 1247 and Firefox 1553 against a local page with sample
@@ -2629,129 +2766,221 @@ internal sealed class SessionManager : IAsyncDisposable
         }
 
         var one = group.Files.Count is 1;
-        var names = Named(group.Files);
 
         // Every kind's words, singular and plural, in one place.
         var (label, what, whats, holds, hold) = group.Kind switch
         {
             SensitiveKind.HttpArchive => (
                 "PLAINTEXT CREDENTIALS",
-                "an HTTP Archive",
+                "HTTP Archive",
                 "HTTP Archives",
-                "A HAR records every request and response including headers, so every bearer token and session cookie that crossed the wire is in it in clear text.",
-                "A HAR records every request and response including headers, so every bearer token and session cookie that crossed the wire is in them in clear text."),
+                "It holds every request and response with its headers, so every bearer token and session cookie that crossed the wire, in clear text.",
+                "They hold every request and response with its headers, so every bearer token and session cookie that crossed the wire, in clear text."),
             SensitiveKind.SavedLogin => (
                 "PLAINTEXT CREDENTIALS",
-                "a saved login written by browser_storage_state",
+                "saved login written by browser_storage_state",
                 "saved logins written by browser_storage_state",
                 "It holds the cookies and site storage needed to sign in as this session, in clear text.",
                 "They hold the cookies and site storage needed to sign in as this session, in clear text."),
             SensitiveKind.Trace => (
                 "PLAINTEXT CREDENTIALS",
-                "a Playwright trace",
+                "Playwright trace",
                 "Playwright traces",
-                "Its action log holds every action with the text it typed, passwords included, and what the pages showed and logged; its network log holds every request with its headers, cookies included; and its saved resources hold what the pages served. So typed text and session cookies and tokens are in it in clear text.",
-                "Each one's action log holds every action with the text it typed, passwords included, and what the pages showed and logged; its network log holds every request with its headers, cookies included; and its saved resources hold what the pages served. So typed text and session cookies and tokens are in them in clear text."),
+                "It holds every action with the text it typed, passwords included, what the pages showed and logged, every request with its headers, cookies included, and what the pages served, in clear text.",
+                "They hold every action with the text it typed, passwords included, what the pages showed and logged, every request with its headers, cookies included, and what the pages served, in clear text."),
             SensitiveKind.Transcript => (
                 "PLAINTEXT CREDENTIALS",
-                "a transcript",
+                "transcript",
                 "transcripts",
-                "It holds every call's arguments, so text typed into the page, passwords included, is in it in clear text.",
-                "They hold every call's arguments, so text typed into the page, passwords included, is in them in clear text."),
+                "It holds every call's arguments, so text typed into the page, passwords included, in clear text.",
+                "They hold every call's arguments, so text typed into the page, passwords included, in clear text."),
             SensitiveKind.NetworkCapture => (
                 "PLAINTEXT CREDENTIALS",
-                "a request or a response saved by browser_network_request",
+                "request or response saved by browser_network_request",
                 "requests and responses saved by browser_network_request",
-                "It holds headers or a body as they crossed the wire, so cookies, tokens and what the server sent back are in it in clear text.",
-                "They hold headers or bodies as they crossed the wire, so cookies, tokens and what the server sent back are in them in clear text."),
+                "It can hold headers or a body as they crossed the wire, so cookies, tokens and what the server sent back, in clear text.",
+                "They can hold headers or bodies as they crossed the wire, so cookies, tokens and what the server sent back, in clear text."),
             SensitiveKind.Log => (
                 "SENSITIVE",
-                "a log a browser tool wrote",
+                "log a browser tool wrote",
                 "logs the browser tools wrote",
-                "It holds what the pages wrote to their console, or the addresses they requested, with any token in them, in clear text.",
-                "They hold what the pages wrote to their console, or the addresses they requested, with any token in them, in clear text."),
+                "It can hold what the pages wrote to their console, or the addresses they requested, with any token in them, in clear text.",
+                "They can hold what the pages wrote to their console, or the addresses they requested, with any token in them, in clear text."),
             SensitiveKind.PageSnapshot => (
                 "PLAINTEXT CREDENTIALS",
-                "a page snapshot",
+                "page snapshot",
                 "page snapshots",
-                "It holds the text of the page and what was typed into its fields, passwords included, in clear text.",
-                "They hold the text of the pages and what was typed into their fields, passwords included, in clear text."),
+                "It can hold the text of the page and what was typed into its fields, passwords included, in clear text.",
+                "They can hold the text of the pages and what was typed into their fields, passwords included, in clear text."),
             SensitiveKind.Image => (
                 "SENSITIVE",
-                "an image: a screenshot, or a picture a page served",
-                "images: screenshots, or pictures a page served",
-                "It shows whatever was on the page.",
-                "They show whatever was on the pages."),
+                "image",
+                "images",
+                "It is a screenshot, or a picture a page served, and shows whatever was on the page.",
+                "They are screenshots, or pictures a page served, and show whatever was on the pages."),
             SensitiveKind.Pdf => (
                 "SENSITIVE",
-                "a PDF: a page saved as one, or one a page served",
-                "PDFs: pages saved as one, or ones a page served",
-                "It holds the page as printed.",
-                "They hold the pages as printed."),
+                "PDF",
+                "PDFs",
+                "It is a page saved as one, or one a page served, and holds the page as printed.",
+                "They are pages saved as PDFs, or PDFs a page served, and hold the pages as printed."),
             SensitiveKind.Video => (
                 "SENSITIVE",
-                "a video the browser recorded",
+                "video the browser recorded",
                 "videos the browser recorded",
                 "It shows everything the pages showed while it recorded.",
                 "They show everything the pages showed while they recorded."),
             SensitiveKind.OtherOutput => (
                 "SENSITIVE",
-                "a file saved under a name a call or a page chose: a download, or a tool's answer saved with 'filename'",
-                "files saved under names a call or a page chose: downloads, or tools' answers saved with 'filename'",
-                "It holds whatever the page served or the tool returned, and a saved request holds its headers, cookies and tokens included, in clear text.",
-                "They hold whatever the pages served or the tools returned, and a saved request holds its headers, cookies and tokens included, in clear text."),
+                "file under a name a call or a page chose",
+                "files under names a call or a page chose",
+                "It is a download, or a tool's answer saved with 'filename', and can hold whatever the page served or the tool returned; a saved request holds its headers, cookies and tokens included, in clear text.",
+                "They are downloads, or tools' answers saved with 'filename', and can hold whatever the pages served or the tools returned; a saved request holds its headers, cookies and tokens included, in clear text."),
             SensitiveKind.Download => (
                 "SENSITIVE",
-                "a file the browser downloaded",
+                "file the browser downloaded",
                 "files the browser downloaded",
-                "It holds whatever the page served.",
-                "They hold whatever the pages served."),
+                "It can hold whatever the page served.",
+                "They can hold whatever the pages served."),
             _ => throw new System.Diagnostics.UnreachableException($"No words for {group.Kind}."),
         };
 
-        // Anything under output\ and downloads\ can be deleted by the caller, and
-        // the approved lines say so; the record above cannot, and destroy removes it.
-        var ending = group.Kind switch
+        // Where to find them. What a trace and a transcript are made of has names of
+        // upstream's own, so those two say the pattern; every other file is told by its
+        // folder and its ending; and a saved login by nothing but its contents, so it is
+        // named.
+        var where = group.Kind switch
         {
-            SensitiveKind.Trace or SensitiveKind.Transcript => one
-                ? "Treat it as a secret and delete it when you are done."
-                : "Treat them as secrets and delete them when you are done.",
-            _ => one
-                ? "Treat the file as a secret and delete it when you are done."
-                : "Treat the files as secrets and delete them when you are done.",
+            SensitiveKind.SavedLogin => $" ({Endings(group.Files)}, {size}): {Named(group.Files)}",
+            SensitiveKind.Trace => $" ({size} with all that belongs to {(one ? "it" : "them")}) {InFolders(group.Files, file => FolderOf(file.RelativePath))}, named '{PatternOfTraces(group.Files)}'",
+            SensitiveKind.Transcript => $" ({Endings(group.Files)}, {size}) {InFolders(group.Files, file => FolderOf(FolderOf(file.RelativePath)))}, named '{Path.Combine("session-*", "session.md")}'",
+            _ => $" ({Endings(group.Files)}, {size}) {InFolders(group.Files, file => FolderOf(file.RelativePath))}",
         };
 
-        return one
-            ? $"⚠️ {label}: {names} is {what} ({size}). {holds} {ending}"
-            : $"⚠️ {label}: {names} are {whats} ({size}). {hold} {ending}";
+        // Anything under output\ and downloads\ can be deleted by the caller; the record
+        // above cannot, and destroy removes it. A trace's folder goes whole, because the
+        // network log and the saved pages beside it are part of it.
+        var ending = group.Kind is SensitiveKind.Trace && group.Files.All(file => !string.Equals(FolderOf(file.RelativePath), SessionLayout.OutputFolderName, StringComparison.OrdinalIgnoreCase))
+            ? $"Treat {(one ? "it as a secret" : "them as secrets")} and delete the whole folder when you are done."
+            : one
+                ? "Treat it as a secret and delete it when you are done."
+                : "Treat them as secrets and delete them when you are done.";
+
+        return $"⚠️ {label}: {group.Files.Count.ToString(CultureInfo.InvariantCulture)} {(one ? what : whats)}{where}. {(one ? holds : hold)} {ending}";
     }
 
-    /// <summary>How many files of one kind are named by path before the rest are counted.</summary>
+    /// <summary>How many folders, and how many file endings, a line about one kind of file names before it counts the rest.</summary>
     /// <remarks>
-    /// <b>Ten, so that a session holding hundreds of screenshots does not make the
-    /// answer longer than a client hands a model whole</b> -- measured 2026-10-03,
-    /// Codex cuts any tool result above about 12,000 characters. The count, the size
-    /// and the folder still say how much there is. A decision of 2026-10-04 for the
-    /// maintainer's review.
+    /// <b>Three, chosen 2026-12-28 with the maintainer's 239.3</b>: BrowserAI's tools write one
+    /// kind into one folder, so a second and a third are folders a call named, and a session
+    /// whose calls named dozens still gets one line somebody reads.
     /// </remarks>
-    private const int NamedPerKind = 10;
+    internal const int FoldersNamedPerKind = 3;
 
-    /// <summary>The files of one kind, as a line names them.</summary>
+    /// <summary>How many characters one answer spends on naming saved logins before it counts the rest.</summary>
+    /// <remarks>
+    /// <b>1,000, chosen 2026-12-28 with the maintainer's 239.3</b> against what Codex hands its
+    /// model of one tool result, about 12,000 characters measured 2026-10-03: some twenty names
+    /// of the length <c>browser_storage_state</c> gives, a twelfth of that room.
+    /// </remarks>
+    internal const int SavedLoginNamesLength = 1_000;
+
+    /// <summary>The saved logins by path, until their names fill <see cref="SavedLoginNamesLength"/>.</summary>
     /// <param name="files">The files.</param>
-    /// <returns>"'a'", "'a' and 'b'", "'a', 'b' and 'c'", or the first ten and a count.</returns>
+    /// <returns>"'a'", "'a' and 'b'", or the first of them and "and 12 more".</returns>
     private static string Named(IReadOnlyList<SessionFile> files)
     {
-        var quoted = files.Take(NamedPerKind).Select(file => $"'{file.RelativePath}'").ToList();
-        var rest = files.Count - quoted.Count;
+        var quoted = new List<string>();
+        var length = 0;
 
-        if (rest > 0)
+        foreach (var file in files)
         {
-            return $"{string.Join(", ", quoted)} and {rest.ToString(CultureInfo.InvariantCulture)} more";
+            var name = $"'{file.RelativePath}'";
+
+            // The comma and the space after it are part of what a name costs.
+            length += name.Length + 2;
+
+            if (quoted.Count > 0 && length > SavedLoginNamesLength)
+            {
+                break;
+            }
+
+            quoted.Add(name);
         }
 
-        return quoted.Count is 1
-            ? quoted[0]
-            : $"{string.Join(", ", quoted.Take(quoted.Count - 1))} and {quoted[^1]}";
+        return Listed(quoted, files.Count - quoted.Count, "more");
+    }
+
+    /// <summary>The folders the files of one kind are in, the fullest first, each with how many when there is more than one.</summary>
+    /// <param name="files">The files.</param>
+    /// <param name="folderOf">The folder a file is found by.</param>
+    /// <returns>"in the folder 'output'", or "in the folders 'output' (200), 'output\shots' (12) and 2 more folders (9)".</returns>
+    private static string InFolders(IReadOnlyList<SessionFile> files, Func<SessionFile, string> folderOf)
+    {
+        var folders = files
+            .CountBy(folderOf, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(folder => folder.Value)
+            .ThenBy(folder => folder.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (folders.Count is 1)
+        {
+            return $"in the folder '{folders[0].Key}'";
+        }
+
+        var named = folders.Take(FoldersNamedPerKind).ToList();
+        var rest = files.Count - named.Sum(folder => folder.Value);
+        var more = folders.Count - named.Count;
+
+        return "in the folders " + Listed(
+            [.. named.Select(folder => $"'{folder.Key}' ({folder.Value.ToString(CultureInfo.InvariantCulture)})")],
+            more,
+            $"{(more is 1 ? "more folder" : "more folders")} ({rest.ToString(CultureInfo.InvariantCulture)})");
+    }
+
+    /// <summary>The endings the files of one kind have, the commonest first.</summary>
+    /// <param name="files">The files.</param>
+    /// <returns>".yml", ".json and .txt", "no ending", or the first three and "2 more endings".</returns>
+    private static string Endings(IReadOnlyList<SessionFile> files)
+    {
+        var endings = files
+            .CountBy(file => Path.GetExtension(file.RelativePath) is { Length: > 1 } ending ? ending : "no ending", StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(ending => ending.Value)
+            .ThenBy(ending => ending.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(ending => ending.Key)
+            .ToList();
+        var more = endings.Count - FoldersNamedPerKind;
+
+        return Listed([.. endings.Take(FoldersNamedPerKind)], Math.Max(0, more), more is 1 ? "more ending" : "more endings");
+    }
+
+    /// <summary>The names a session's traces share.</summary>
+    /// <param name="traces">The files each of them is counted by.</param>
+    /// <returns>Upstream's own <c>trace-*.trace</c> where every one has it, and the ending alone where a call chose a name.</returns>
+    private static string PatternOfTraces(IReadOnlyList<SessionFile> traces)
+    {
+        var ending = Path.GetExtension(traces[0].RelativePath);
+
+        return traces.All(trace => Path.GetFileName(trace.RelativePath).StartsWith("trace-", StringComparison.OrdinalIgnoreCase))
+            ? $"trace-*{ending}"
+            : $"*{ending}";
+    }
+
+    /// <summary>The folder a path in the session is in.</summary>
+    /// <param name="path">The path, relative to the session.</param>
+    /// <returns>The folder, relative to the session.</returns>
+    private static string FolderOf(string path) => Path.GetDirectoryName(path) ?? string.Empty;
+
+    /// <summary>A few things in a sentence, and how many more there are.</summary>
+    /// <param name="named">The ones that are named.</param>
+    /// <param name="more">How many are not.</param>
+    /// <param name="mores">What those are called.</param>
+    /// <returns>"a", "a and b", "a, b and c", or "a, b, c and 4 more".</returns>
+    private static string Listed(IReadOnlyList<string> named, int more, string mores)
+    {
+        var all = more > 0 ? (IReadOnlyList<string>)[.. named, $"{more.ToString(CultureInfo.InvariantCulture)} {mores}"] : named;
+
+        return all.Count is 1 ? all[0] : $"{string.Join(", ", all.Take(all.Count - 1))} and {all[^1]}";
     }
 
     /// <summary>
@@ -5199,6 +5428,22 @@ internal static partial class SessionToolLog
         Level = LogLevel.Error,
         Message = "Releasing the session at {Directory}, which no client drove, failed. Its child's job still ends its browser when this process ends.")]
     public static partial void ReleaseFailed(ILogger logger, string directory, Exception failure);
+
+    /// <summary>A look into a session was answered, or refused, and its row is not in that session's record.</summary>
+    /// <remarks>
+    /// <b>The one place the look is kept then</b>, so it carries who looked and why, which is
+    /// what the row would have said (the maintainer's 239.2, 2026-12-28).
+    /// </remarks>
+    /// <param name="logger">The process log.</param>
+    /// <param name="by">Who looked.</param>
+    /// <param name="directory">The session directory.</param>
+    /// <param name="why">What they said it was for.</param>
+    /// <param name="reason">Why the row could not be written.</param>
+    [LoggerMessage(
+        EventId = 55,
+        Level = LogLevel.Warning,
+        Message = "{By} looked at the session at {Directory}, and the look could not be written into the session's record. Their why: {Why} The reason: {Reason}")]
+    public static partial void LookNotRecorded(ILogger logger, string by, string directory, string why, string reason);
 
     // Ids 49 and 50 were `ChildRelaunched` and `ChildNotRelaunched`, written by
     // the in-place relaunch a resume made from 2026-09-17 when it met a dead

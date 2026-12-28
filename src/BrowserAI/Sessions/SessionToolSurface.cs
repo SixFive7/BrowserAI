@@ -1133,11 +1133,16 @@ internal static class SessionToolSurface
             // which no model can do, and "One caveat: reading a session whose holder died
             // recovers its write-ahead log, which can leave a small '-shm' file beside the
             // record.").
+            // ⚠️ 2026-12-28, the maintainer's 239.2 and 239.3 (previously "every file in the
+            // session that can hold something sensitive, with what each holds" and "so it
+            // works on a session another BrowserAI is driving; its 'why' is written to the
+            // session's log when this BrowserAI holds the session."): every look leaves a row
+            // in the session's own record, and the files are named by kind and folder.
             $"Reads back what was done in a session and what is in its directory now. What was done comes from the session's own ordered log: every call, with what the caller said it was for and whether it worked. What is there now comes from walking the directory: its age, its size, the size of its output, and a breakdown by kind. "
             + $"Call it when you arrive at a session you did not create or another agent was driving, and after {Resume}: the recorded 'purpose' says what the session was for, and this says what was done. Call it before {Destroy} too, for the sizes of what you are about to delete. "
-            + "The two routinely disagree: cookies arrive by navigation, not by a tool, so a session whose log shows no cookie call can hold a signed-in profile. This names the profile and its cookie store, and every file in the session that can hold something sensitive, with what each holds, the browser's temporary files and BrowserAI's own record included. "
+            + "The two routinely disagree: cookies arrive by navigation, not by a tool, so a session whose log shows no cookie call can hold a signed-in profile. This names the profile and its cookie store, and every kind of file in the session that can hold something sensitive: where, how many, and what can be in them, the browser's temporary files and BrowserAI's own record included. "
             + $"The log is paged and nothing is left out: {SessionManager.PageSize.ToString(CultureInfo.InvariantCulture)} entries a page, numbered from the oldest, each page saying which it is, how many there are and the call that fetches the next; page 1 also carries what is there now. "
-            + "It takes no lock it can be refused by, so it works on a session another BrowserAI is driving; its 'why' is written to the session's log when this BrowserAI holds the session.",
+            + "It takes no lock it can be refused by, so it works on a session somebody else is driving. Every look is recorded in the session it read: who looked, when, why, and who had it open.",
             new JsonObject
             {
                 [SessionParameter] = Property("string", "Absolute path of the session directory to read. It need not be a session this BrowserAI opened, and it need not be closed."),
@@ -1145,7 +1150,7 @@ internal static class SessionToolSurface
 
                 // ⚠️ ADDED 2026-10-04, the maintainer's words of 2026-10-03:
                 // "browserai_catch_up should take a why."
-                [WhyParameter] = Property("string", "Why you are catching up on this session -- not what catch_up does. One short clause: \"picking up the checkout bug another agent left\" beats \"reading the log\". It goes in this session's log after this answer, when this BrowserAI holds the session."),
+                [WhyParameter] = Property("string", "Why you are catching up on this session -- not what catch_up does. One short clause: \"picking up the checkout bug another agent left\" beats \"reading the log\". It goes in the session's record, so whoever uses the session can see that you looked, and why."),
             },
             [SessionParameter, WhyParameter]);
 

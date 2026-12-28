@@ -1378,6 +1378,32 @@ this loses one.
 
 *Moved 2026-09-23 from the desktop-heap section, where it was filed by accident and had no honest anchor: nothing in it is about desktop heap, and two comments in `src/` cite this section for exactly this claim.*
 
+### Two writers in one session's record -- measured 2026-12-28
+
+**Two programs that add rows to one `browserai.data` at the same moment are taken in turn, and
+neither is refused.** `[MACHINE]`, measured for the maintainer's 239.2, whose question was how a
+look can be recorded *"if the session is open by another agent and we cannot write from 2 writers
+at the same time"*. In write-ahead-log mode SQLite has one writer at a time and lets a second wait
+for it, up to the connection's busy timeout.
+
+| Run | Rows asked for | Rows found | Refused | Longest |
+|---|---|---|---|---|
+| Two Python programs, 1,000 rows each, one file, a busy timeout of 5 s | 2,000 | **2,000** | 0 | a wait of 50 ms |
+| BrowserAI's own code: 60 processes, one after another, each opening the session, writing 40 statements and closing it, beside three chats of a second process that called `browserai_catch_up` without a pause | 2,400 statements and 1,482 looks | **1,482 rows of looks**; every process reported its 40 | 0 openings, 0 looks | a whole call of `browserai_catch_up` 3.3 s; a process start with its opening 3.0 s |
+
+`PRAGMA integrity_check` answered `ok` after both. The first run used Python's `sqlite3`, the
+second the SQLite 3.55.0 the binary carries, on a machine in ordinary use. The 3.3 s is one call
+from end to end, with two reads of a log that had grown to hundreds of rows, a walk of the folder
+and the row; how much of it was a wait for the other writer was not taken apart.
+
+**How to re-establish it:** start two programs that each add 1,000 rows to one file with
+`journal_mode=WAL` and a busy timeout, then count the rows. For the product's own code
+`SessionLookTests.ALookAtASessionAnotherBrowserAiHasOpenIsWrittenBesideWhatItsHolderWrites`,
+`.LooksAtTheSameMomentEachLeaveTheirOwnRow` and
+`.ASessionIsOpenedBesideLooksAndNeitherRefusesTheOther` hold it on every run, in two copies of
+BrowserAI in one process and in two processes; the probe's `session-rewrite` is the second process
+of the run above.
+
 ## Saturation: the 100-process design point
 
 **80 concurrent headless Chromium instances start cleanly on this machine, and

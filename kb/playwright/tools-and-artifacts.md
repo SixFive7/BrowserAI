@@ -378,7 +378,12 @@ per kind in the style he approved for Q365.4, each saying what the kind holds;
 the profile and a trace are named whole, the profile with its cookie store or
 without one, ten files of a kind by path and the rest by count. For one file the saved login's, the transcript's and the archive's lines
 read as before; the trace's now names its action log, and the cookie store's line
-became the profile's. Row 193 carries it. `[FLOATS]`
+became the profile's. Row 193 carries it. `[FLOATS]` ⚠️ *Corrected 2026-12-28 by addition,
+the maintainer's 239.3:* a kind's line now says how many files there are, their ending, their
+size, their folder and what can be in them, and names no file but a saved login; the folder
+of the traces and the pattern of upstream's own names for traces and transcripts,
+`trace-*.trace` and `session-*\session.md`, stand in for theirs. Read *names* above and in
+the run below as *has a line for*.
 
 *Run again 2026-12-26 @ `@playwright/mcp` 0.0.88 / `playwright-core`
 1.67.0-alpha-2026-12-17 / Chrome for Testing 160.0.8195.19 / Firefox 162.0,

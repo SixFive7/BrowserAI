@@ -66,6 +66,20 @@ internal sealed class SqliteDatabase : IDisposable
         Open(path, Sqlite.OpenReadWrite | Sqlite.OpenCreate);
 
     /// <summary>
+    /// Opens a database for reading and writing where there is one, and never makes one.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28 for the row a look leaves in a session's record</b>, the
+    /// maintainer's 239.2: a session that <c>browserai_destroy</c> removed while somebody
+    /// read it must not come back as an empty database.
+    /// </remarks>
+    /// <param name="path">The file.</param>
+    /// <returns>The connection.</returns>
+    /// <exception cref="SqliteException">SQLite refused, or there is no such file.</exception>
+    public static SqliteDatabase OpenExistingForWriting(string path) =>
+        Open(path, Sqlite.OpenReadWrite);
+
+    /// <summary>
     /// Opens an existing database for reading and nothing else.
     /// </summary>
     /// <remarks>

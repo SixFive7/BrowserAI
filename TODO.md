@@ -225,10 +225,10 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
 
 ### Still open, and the maintainer's to choose
 
-- [ ] **The Q371 work's choices inside his rules, for his review.** *Narrowed
-      2026-12-28: the first was put to him as 239.1 and stands
-      ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)); what a
-      catch_up on a session leaves in its record is 239.2, still his to choose.* A bare resume
+- [x] **The Q371 work's choices inside his rules, for his review.** *Closed 2026-12-28: he
+      decided all of them as 239.1 to 239.4
+      ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)), and what
+      239.2 and 239.3 changed is built. What follows is the box as it stood.* A bare resume
       with no browser up is now the no-op; a `purpose` passed with a no-op resume
       is still appended; a catch_up `why` on a session another BrowserAI holds
       goes to this BrowserAI's own log; catch_up names ten files of a kind by
