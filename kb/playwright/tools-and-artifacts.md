@@ -2746,6 +2746,35 @@ the registry through the tool registry, and the wire set out of
 which floats**, and the per-option verdicts move with this repository, so the
 column that ages first is the one naming files and line numbers in `src/`.
 
+## Steering a browser the person has open themselves -- read 2026-12-28
+
+`[FLOATS]` `playwright-core` **1.67.0-alpha-2026-12-17**, Playwright's extension at the commit that
+version was built from (microsoft/playwright `d4b2d941`, `packages/extension`), Firefox's source at
+`FIREFOX_162_0_2_RELEASE`, Chromium's at `159.0.8154.113`, and the vendors' pages of that day.
+⚠️ **Read and not tried**: no route was run against any browser. BrowserAI offers none of them, by
+[decision](../../DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28).
+
+| Route | An open Chrome | An open Firefox | Who picks the tab | What it opens up |
+|---|---|---|---|---|
+| Playwright's extension, `--extension` | Yes, without a restart | No: closed as out of scope, microsoft/playwright-mcp#1028 | The person, in a list with titles and addresses, at every connection; a token takes that away | The picked tabs. Its own warning says the whole browser: a lent tab can go to any site the person is signed in to, and a client can read the profile's cookies |
+| The browser's own switch, `chrome://inspect/#remote-debugging`, since Chrome 144 | Yes, with a question per connection | Firefox 162 holds the code, off, with its panel on Nightly only; Mozilla puts such a session in a container of its own | Nobody | Every tab of every open profile |
+| A port given at the start | Not for the normal profile since Chrome 136 | Yes, after a restart, with no password on it; `playwright-core` cannot connect to it, Mozilla's own tool can and warns against the regular profile | Nobody | Everything, and pages see `navigator.webdriver` in Firefox |
+| An add-on that steers the tab | Adds nothing over Playwright's | The only way to an open tab: Firefox has no `debugger` interface for add-ons, so clicks and keys are a script's and some sites refuse them | The person | The tab |
+| An add-on that hands the page over | The page is opened again in a session with that site's cookies | The same | The person, by the add-on's button | One site's login, in a copy: what was typed on the page stays behind |
+
+- **What `playwright-core` says of Firefox**: its connect call throws *"CDP connections are only
+  supported by Chromium"*, and there is none over WebDriver BiDi.
+- **For an add-on**, MDN: reading cookies takes the `cookies` permission and a permission for the site,
+  and a click on its button gives it the page and not the cookies. Mozilla signs every add-on, one
+  that is not listed as well.
+- **A Chrome that is not running** would be started by Playwright inside BrowserAI's own job, at its
+  priority, and end with the session; whoever builds the extension's route has to refuse that.
+
+**Re-establish it** by reading the same four sources at the versions of the day: the extension's
+`design.md` and `manifest.json`, `connectOverCDP` in `coreBundle.js`, Firefox's
+`remote.experimental.dynamicstart.enabled` in `modules/libpref/init/all.js`, and Chrome's page on
+remote debugging. **What would change the answer is Firefox's switch leaving Nightly.**
+
 ## What a snapshot and a click cost through BrowserAI's configuration -- measured 2026-09-25
 
 `[FLOATS]` `@playwright/mcp` **0.0.82** with `playwright-core`

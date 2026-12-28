@@ -625,8 +625,8 @@ is named as candidates and says so.
 - [ ] **Candidates from the feature catalogue, and none of them is a commitment.** *Answered
       2026-12-28, 241: `--device` is to be built and the others are declined
       ([decided](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28)). **Done when**
-      a session can be started as a phone or a tablet; `attach`, one of the 102 commands, is a
-      question of its own.*
+      a session can be started as a phone or a tablet; `attach`, one of the 102 commands, was a
+      question of its own and is not built, 254.*
       The catalogue is [kb](kb/playwright/tools-and-artifacts.md#the-surface-browserai-does-not-use----read-2026-09-24)
       and the dumps are
       [here](docs/evidence/2026-09-24-playwright-surface/README.md). These five are
