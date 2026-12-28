@@ -38,904 +38,371 @@ more* link to its detail; nothing else depends on it.
 
 ## [Unreleased]
 
+This version does a few things on your PC without your doing anything.
+
+**It sets itself up in your AI apps**, DeepSeek Harness now among them, and those apps may use its
+tools without asking you each time. The setup page, *Your AI apps*, has a switch for each app and
+one that takes that approval back. If you had removed BrowserAI from an app with the button on that
+page, it is set up there again: switch the app off to keep it out.
+
+**Chromium and Firefox are newer, and each is downloaded again** the first time a session needs it:
+Chromium 331.1 MB, Firefox 136.4 MB. Your sessions keep their logins.
+
+**Sites see your real screen size and your light or dark theme.** If your Windows is dark, an AI's
+screenshots are dark too, on every site that has a dark version.
+
+**BrowserAI and its browsers give way to your own programs.** They run at low priority now.
+
+If 2.0.0 keeps telling you that this update failed, close Firefox, or whatever else has a folder of
+BrowserAI open.
+
 ### Added
 
-- ✨ **A session can act as a phone or a tablet.**
-  `browserai_init` and `browserai_resume` take a new setting, `device`, with the device's name as
-  Playwright has it: 'Pixel 7', 'iPhone 15', 'iPad Mini', and some two hundred more, most of them
-  upright and on their side. Pages then get the device's size, sharpness, touch and user agent, in the
-  session's own Chromium or Firefox. It is not the device's own browser: an iPhone here is a Chromium
-  or a Firefox that says it is an iPhone, and a page that works in it can still fail in Safari. A name
-  Playwright does not have is refused with the nearest ones it has. The device brings its own page
-  size, so `viewport` cannot be given with it. It is recorded with the session's other settings, and a
-  resume that leaves it out or names another is held back once, like every changed setting. A session
-  you have can become a phone and an ordinary one again, and its tabs come back each time. Playwright
-  itself closes the first page a Chromium phone starts with, which at a resume is one of the session's
-  tabs. BrowserAI gives it an empty page to close and has Chromium's own "Continue where you left off"
-  bring the tabs back. The first resume of a session as a phone takes a few seconds longer for it, and
-  such a resume starts the browser itself, as a Firefox session's does.
+- ✨ **BrowserAI sets itself up in every AI app it knows, and a switch for each app keeps it out.**
+  DeepSeek Harness is new beside Claude Code and Codex. The page *Your AI apps* has a card for each
+  app: how it is set up, why a change failed and, where there is one, the command that makes the
+  change by hand. When BrowserAI could not set itself up in an app, the home page says so too. After
+  an update of BrowserAI, DeepSeek Harness tries to reconnect for about two and a half minutes and
+  has to be restarted after that.
 
-### Changed
+  An install, an update and each start of BrowserAI look at its own entry in every app and change it
+  only where it differs from the settings on that page. Switch an app off there and BrowserAI takes
+  its entry out, with the approval of its tools, and no start puts it back. An entry that another
+  install of BrowserAI wrote is never touched.
 
-- 🔧 **While a browser window is visible, every answer reminds the agent to go on without it.**
-  An agent opens a window so that a person can sign in, and used to stay in it afterwards: the one
-  hint stood in the answer that opened the window. Now each answer about that session ends with
-  "Window visible. Resume with headed: false unless the user must act in it or asked to keep it."
-  A resume that only takes the window away also goes through at once, where it was held back once
-  like any other changed setting.
-
-- ⬆️ **`@playwright/mcp` moves to 0.0.88 with Chromium 160 and Firefox 162, and its Node to 26.**
-  Chromium is 160.0.8195.19 and Firefox is Playwright's build 1588 of 162.0, so every machine
-  downloads Chromium once more, 331.1 MB, and one that uses Firefox downloads it again, 136.4 MB.
-  A rollback to 2.0.0 downloads Chromium 155 again, 208.8 MB, and Firefox build 1553 on a machine
-  that uses it, 130.9 MB. The Node that runs Playwright is v26.15.1, the new long-term line.
-  Among upstream's changes: a new tab can open in a named context of its own, whose cookies and
-  storage stay out of the session's profile; a cookie can be deleted for one domain or path;
-  `browser_find` can stop after a number of matches, `browser_network_requests` can list the
-  requests of earlier pages as well, the last 1,000 of them, and `browser_wait_for` can bound a
-  wait for text with a time; `browser_route` can fail a request, answer it with a file from the
-  session's output folder or fetch the answer from another server; a screenshot can leave out the
-  browser's white background, except in Firefox; and a Chromium video is an `.mp4` file, which
-  `browserai_catch_up` names as a video.
-  A page's own tools keep working: Playwright now offers them only from a browser with WebMCP
-  switched on, so BrowserAI starts Chromium with it, beside Playwright's own features, and Firefox
-  with its two WebMCP preferences, one of which lets a page's scripts list and call every tool the
-  page registered. A page has to register its tools through the browser's own WebMCP now: one that
-  offers them through a script object of its own is no longer seen.
-
-- ⬆️ **BrowserAI is built with .NET 11, up from .NET 10.0.12.**
-  The maintainer moved the whole tree to the new major on 2026-11-17. The executable carries the
-  11.0.1 runtime, compiled in ahead of time as before, so nothing has to be installed beside it,
-  and the logging libraries it links are at 11.0.1 with it. The suite's own TUnit is at 1.95.10
-  and its CsWin32 at 0.3.382, and neither reaches an installed BrowserAI.
-
-- ⬆️ **BrowserAI carries RegisterAI 1.0.1, up from 0.3.0.**
-  It is the small program that writes BrowserAI's entry into each AI app. This version knows
-  DeepSeek Harness, approves BrowserAI's tools in Claude Code as well as in Codex, can leave an
-  app out that you switched off, and reads every change back before it reports it as made.
-
-- 🔧 **Claude Code and Codex use BrowserAI at the newest MCP revision, 2026-07-28.**
-  MCP is the protocol an app and BrowserAI speak. Since 2026-10-08 BrowserAI refused this revision,
-  because it could not answer at it yet, and both apps open with it by themselves now: Claude Code
-  went back to the older one on the same connection, and Codex ended the BrowserAI it had started
-  and started another. BrowserAI answers at both since this release, so Codex starts it once. An app
-  that opens the older way, at 2025-11-25, reads the answers it read before, and the tools, their
-  answers and what a model is handed are the same at both.
-
-- 🔧 **A call made while BrowserAI is still starting goes on sooner once it is up.**
-  The first call after a sign-in waits for BrowserAI's background program, and BrowserAI looked
-  for it every half second. The program was up after 0.14 seconds, and the call then waited
-  another 0.42 to 0.47 seconds for the next look. It looks every tenth of a second now.
-
-- ⬆️ **BrowserAI speaks MCP through ModelContextProtocol 2.5.0, up from 2.2.0.**
-  When a client cancels a browser call, the SDK now tells the browser's server itself. Until this
-  release it never did, because of a defect upstream fixed in 2.4.0, and BrowserAI sent that
-  notification on its own; that send is gone, so the browser's server still hears of a
-  cancellation exactly once. The SDK is built for .NET 11 since 2.5.0, and BrowserAI links that
-  build. Two rare answers change shape, read in the source and reached by no test: a request sent
-  ahead of the handshake whose text is not valid UTF-8 is no longer answered with an internal
-  error, and a null result now goes out as one in the one place BrowserAI can write it. The rest
-  of the five releases between is OAuth, HTTP transports and a new skills extension, which
-  BrowserAI does not use.
-
-- ⬆️ **SQLite 3.55.0 is compiled into BrowserAI, up from 3.54.0.**
-  Its source was checked against the hash sqlite.org publishes. The 3.54.1 point release fixed a
-  possible heap-buffer overflow in 32-bit builds, which BrowserAI is not, and other problems
-  reported against 3.54.0. 3.55.0 changes how the write-ahead log every session record is kept in
-  writes a page and recovers after a crash, and none of the other changes its release log names
-  reaches a statement BrowserAI makes.
-
-- ✅ **The suite's hand-moved clock no longer throws, moves back or drops a re-arm during a step.**
-  Tests move this clock in steps while the code they test arms its timers on threads of its own.
-  Such a thread could disarm a timer the clock had just chosen to fire, which ended the step with
-  an error; arm a timer for a moment the step had already passed, which the clock fired by going
-  back to that moment; or arm the chosen timer again, which the clock forgot once the chosen tick
-  ran. The clock now keeps the moment it chose a timer by, fires a timer whose moment has passed
-  at its own reading, late, as a real timer does, only moves forward, and keeps a re-arm made
-  after its choice. The three other places that take a timer's delay from one reading of the
-  clock and arm it at another were read for the same gap, and no test of theirs depends on it.
-  Four tests of the idle countdown that hold a close to its deadline now also wait until no
-  browser call holds the session before they step to it, because a call lets go of the countdown
-  only after its answer is sent.
-
-- ✅ **A test that ends a background waits until every process it started is gone.**
-  The test that reads the priority of every process around a browser ended a background, waited for
-  the one process it had started itself, and opened the same sessions again. Files that only the
-  ended browser had written could then still not be deleted, and the destroy at the end of the test
-  was refused. It now holds every process of that background before it ends it, waits for all of
-  them, and names what is left. Each run's coverage block has an `ended trees` row with how long
-  the slowest took.
-
-- ✅ **Two tests no longer go red because a busy machine takes a moment longer.**
-  A full run was red on a report the test's own helper had just moved into place and that could not
-  be opened yet, and on a second process of an ended tree that was still ending beside the one the
-  test had asked for. The first test waits until the report can be read, and the second looks for
-  its processes among all that are named.
-
-- ✅ **A test that puts a task into the Task Scheduler asks again when Windows does not answer.**
-  BrowserAI gives the scheduler 5 seconds, so that an installer's hook ends in time, and one full
-  run in which a test put its own task there took longer. Only the tests ask again. In an install a
-  start from the Start Menu still registers a task that is missing.
-
-- ✅ **Two tests no longer fail because the computer is busy or because another BrowserAI runs.**
-  Claude Code waits 3 seconds for BrowserAI's first answer and then goes on at the older revision of
-  the protocol, and in one full run both happened within a millisecond. The test accepts that now,
-  but only when the same client took the same answer on its other connection. The test that a
-  sweep goes on after an earlier one died holding the lock uses a lock of its own, because any
-  BrowserAI on the computer could take the shared one first.
-
-- ✅ **A gate sees a line about BrowserAI left in DeepSeek Harness's own settings, or taken away.**
-  The snapshot either side of every gate run reads the lines that name BrowserAI in
-  `~/.dsh/cordis.patch.yml` and in the desktop profile's file of the same name, and nothing else
-  of them, and a difference stops the gate.
-
-- ✅ **A gate sees a rule about BrowserAI left in Claude Code's own settings, or taken away.**
-  From 1.0.0 on RegisterAI writes that rule itself, in the folder `CLAUDE_CONFIG_DIR` names, else
-  in the person's own. The snapshot either side of every gate run lists the `allow`, `ask` and `deny`
-  rules of `~/.claude/settings.json` that name BrowserAI, and nothing else of that file, and a
-  difference stops the gate. A test holds every RegisterAI the suite or a build script starts to
-  scratch folders for every app, and for the user profile the apps themselves look in; one arm and
-  the payload's build script named none.
-
-- ✅ **The RegisterAI payload arm signs its one GitHub API read in with the token `gh` holds.**
-  Unsigned, the read counted against the 60 calls an hour GitHub gives one address, and in one
-  gate run that hour was spent before the arm's call. The arm asks `gh auth token` and hands the
-  token to the payload script in a variable `gh` does not read, so `gh` itself is still signed in
-  to nothing and the two downloads are still unsigned. With no token the read is unsigned, which
-  is the read a payload build there makes, and the script now names its read and the hourly limit
-  GitHub answered it with.
-
-- ✅ **The Codex arm gives RegisterAI's own budget the suite's hang detector, as it gives its wait.**
-  The arm's own `register --replace` passed no `--timeout`, so RegisterAI gave the whole run its
-  default 30 seconds while the arm would wait ten minutes, and a replace is four runs of Codex. In
-  one gate run RegisterAI answered "failed" 46.8 seconds into the arm. The arm now passes the same
-  ten minutes, and quotes RegisterAI's document when it is red.
-
-- ✅ **A test run asks again which clients are installed when the first question runs out of time.**
-  The suite asks RegisterAI which clients are installed, and until now a question that ran out of
-  time read as "not installed": on 2026-11-18 that skipped the four real-client arms in both
-  halves of a gate. Such a question is now asked once more with a longer limit, and
-  a run that still gets no answer fails the arms that need a client and the run as a whole, and
-  its coverage block reads UNKNOWN. A client RegisterAI looks for and does not find still reads
-  as absent, and its arms skip.
-
-- ✅ **The real Claude Code arm's failure message quotes what Claude Code said.**
-  The message looked for Claude Code's output one folder above the folder it is kept in, so it
-  said there was none whatever Claude Code had written, and a red of 2026-11-18 could not be
-  explained. The run that starts a client now names the files it keeps the client's output in,
-  and the message reads those.
-
-- ✅ **The real Claude Code arm allows the tool list Claude Code 2.1.353 asks for after the notification.**
-  The arm held that a Claude Code whose BrowserAI was replaced mid-session never asks the new one
-  for its tool list. Claude Code 2.1.353 asks for it within two milliseconds of the list-changed
-  notification BrowserAI sends with its refusal, so the arm went red. It now holds that no tool
-  list is asked for before the first call, which is the case the refusal exists for, and allows
-  any that follow. The refusal still reaches the model once, and the retry still goes through.
-
-- ✅ **The Codex registration arm waits past the limit it gives RegisterAI.**
-  It gave RegisterAI ten minutes and waited the same ten minutes for it, so the two limits could
-  end in the same instant, and a RegisterAI stopped by that wait while it starts Codex leaves Codex
-  suspended. The arm now waits thirty seconds longer, the product's own limit for a RegisterAI
-  run, and checks that margin before it starts anything.
-
-- ✅ **The suite waits for a published background's record as well as its pipe before it starts a relay.**
-  A background takes its pipe a moment before it writes its record. A relay whose first call came
-  before its first look had connected read no record and answered at once that no background ran
-  for the build, and one gate run's kill arm went red on it. The harness now waits until the record
-  names the background it started, read the way a relay reads it.
-
-- ✅ **The stop arm of the published background waits with the suite's hang detector, not the hook's 45 s.**
-  The uninstall hook moves on after 45 seconds by design while each session's close gives its
-  browser a minute, so a background still closing at 45 seconds is an outcome BrowserAI allows. In
-  one gate run the session with a browser took 42 seconds to close and the arm went red. The arm
-  still stops the background through the hook's own code and still reads both sessions' records,
-  and a stop that outlasts 45 seconds now keeps the arm's folder with what the background wrote to
-  its standard error, each line stamped with when it came, so the next slow close says what it
-  waited on.
-
-- ✅ **The Firefox front-door arm takes upstream's screenshot timeout for an answer and asks again.**
-  Upstream gives a screenshot five seconds, which BrowserAI does not change, and one gate run's
-  load spent them: the arm's screenshot was answered with upstream's TimeoutError and the arm went
-  red. It now says that answer and asks for the screenshot again, until another answer comes or
-  its hang detector runs out. A new arm holds the screenshot's Firefox suspended on every run, so
-  the timeout's text the first arm waits for is held to upstream's, and that session's next
-  screenshot must be whole.
-
-- ✅ **The arm that writes files inside and outside a session asks for its screenshot again as well.**
-  The same five seconds ran out on a Chromium's screenshot in a full run on 2026-12-26, and the arm
-  that checks where a session may write went red. It takes that one answer the way the Firefox arm
-  does, and every other refusal still fails it.
-
-- ✅ **The dashboard's wording arm no longer reads the folder it runs from as words of the page.**
-  The arm refuses words such as relay, client and pid anywhere a page shows them, and the page's
-  BrowserAI card names its install and data folders, which in the suite are folders of the copy of
-  the repository being tested. A copy whose path held one of those words was red on every run. The
-  arm now takes its own scratch folder out of the page's text before it reads it, and nothing
-  else.
-
-- ✅ **The containment arm counts a browser process that exited and that nothing holds as no answer.**
-  The arm asks each process of a browser it walked whether Windows would restart it, after the
-  walk has let its processes go, and a process that exited in between could not be opened at all,
-  which the arm's reader took for a failure: one gate run went red on it. Such a process now counts
-  as gone, as one that exited while something still held it already did, and a process that is
-  there and refuses to be opened still fails the arm.
-
-- ✅ **The relay's tests move their clock only while the relay is still.**
-  One relay test waited five minutes in a gate run for an answer due at a held call's 150 second
-  deadline. The relay arms a timer by taking the delay from one reading of its clock, and the
-  suite's clock added that delay to a later reading of its own, so a step the test took between
-  the two readings put the timer a whole step late. The suite now waits for the relay before it
-  moves the clock and after each timer it fires, and a test takes its step at that moment.
-
-- ✅ **The home's browser arm waits for the after-update notice's record the way BrowserAI reads it.**
-  It polled the record with a bare read, and BrowserAI writes the record beside it and moves it
-  into place, so a read that met the move failed the arm with a sharing violation in one gate
-  run. The arm now asks BrowserAI's own reader, which answers that no record is there yet, and
-  waits for the dismissed notice to read as seen.
-
-- ✅ **The conversations page's push arm takes a view sent again for what it is.**
-  It held that the state after a quiet second was the update's, and a change can send the same
-  view twice, the second time after the arm had moved on. It now reads states until the
-  update's and holds each before it to the view it last saw, all but the live CPU and memory
-  figures, which the page writes in place.
-
-- ✅ **The background stop's arm holds the connection it counts open until the stop has counted it.**
-  A connection accepted as the stop began read its first message under the stop's cancelled
-  token and ended at once, so whether the stop still found it open was left to chance, and the
-  arm went red twice. A seam BrowserAI leaves unset holds that connection open for the arm
-  until the stop has taken its list.
-
-- 📦 **A release's six test runs now follow the stamp and the tag, so they test the program that ships.**
-  The release checklist's running order changed. The day's drift check comes first, then the
-  changelog's stamp and its seal in one commit, then the tag on that commit, then the one pack, which
-  is the pack that ships, then the six runs, then the publish. Until now the runs tested a build made
-  before the stamp, whose What is new page showed a development version and the changes not yet
-  released. A release run now fails unless its commit is that tagged stamp, and every binary it tests
-  and ships was built from it and carries the stamped changelog. A red reverts the stamp and the cut
-  is made again, and so does a cut whose runs end after local midnight. The first cut in this order is
-  rehearsed once, in a scratch copy at a version no release carries. The test of the What is new
-  page's list of releases also reads the changelog as a stamp leaves it, on every run.
-
-- ✅ **A published build older than a file it compiles in now reads as stale to the suite.**
-  BrowserAI compiles in three files of this repository: the changelog for the What is new page, and
-  the tool list and the tool verdicts it answers with. The suite drives a published build only when
-  it is newer than everything that goes into it, and those three were not counted, so a build
-  published before an edit to one of them was still driven. The list now comes from the projects'
-  own resources, so a file compiled in later is counted without a change.
-
-- 🔧 **A client that starts BrowserAI again with the same tool list is no longer refused its first call.**
-  2.0.0 refuses, once, the first call of a connection that has not asked for the tool list,
-  because a client that starts a server again calls from the list it took before. Now each
-  BrowserAI a client starts keeps the tool list it answered that client, in
-  `%LocalAppData%\BrowserAI\tool-lists`, one small file per client program and command, and
-  the next one refuses that first call only when its own list is different or no list was kept,
-  in the same words as before. A file is removed after its client program has ended, the
-  next time a client asks BrowserAI for its tools.
-  [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 127 c.
-
-- ✅ **Every test that polls a record BrowserAI moves into place now reads it through BrowserAI.**
-  The in-process home arm polled the after-update notice's record with a bare read, which fails
-  when it meets BrowserAI's move of the record into place, as the browser arm's did in a gate
-  run. It asks BrowserAI's own reader now, and a check over the whole suite refuses a poll that
-  reads such a record any other way, with a positive control for each shape it looks for.
-
-- ✅ **Two real-browser arms wait for the view their change sends before they read what it kept.**
-  The map arm and the home arm marked the page and took the first new view for the one their
-  change sent. The page also sends a view when a folder measurement it started comes in, at a
-  moment no arm chooses, so a late one could stand in for the change's. The map arm now waits
-  for the closed browser in its inspector, and the home arm for the measurement, before either
-  reads anything.
-
-- ✅ **A test run removes the tool-list records its relays wrote, and a gate stops on one left behind.**
-  Every relay the suite starts records the tool list it answered under the data root the suite
-  shares with the installed BrowserAI, keyed by the test host, and a gate had left 29 of them
-  there. The run's end removes every record keyed by its own test host now, and the snapshot a
-  gate takes before and after each run names any such record left behind, which stops the gate.
-
-- ✅ **A gate refuses to start while the user PATH holds an entry under the suite's scratch folder.**
-  A real-installer arm puts its scratch install's folder on the user PATH and takes it off as it
-  ends, so such an entry is one a run cut off in between left behind. The snapshots a gate takes
-  either side of each run compared the PATH before it with the PATH after it, so an entry there
-  both times passed; one was removed on 2026-12-15. Every such entry now reads as one
-  that must be absent, so the four gate drivers stop before the test pack and print, for each
-  entry, a PowerShell line that removes it and leaves the PATH's kind and every other entry as
-  they were.
-
-- 🔧 **The conversations page now draws its map however many conversations there are.**
-  Past eight conversations, or twelve browser sessions, the page used to list them and say
-  there were too many to draw. Now the map is drawn at every count, and the page grows longer
-  for it and never wider. On a map taller than the window, BrowserAI's own card moves to the top
-  of its column and stays in view as you scroll, beside the details of the card you chose, and a
-  step out of BrowserAI's column with the arrow keys comes back to the row you came from. Only a
-  window narrower than 1,200 pixels still shows the list.
-
-- ✅ **The Firefox front-door arm quotes what its calls were answered, and keeps its rig on a red.**
-  Its screenshot was answered with an error once in a gate, and the arm kept only the
-  flag, so what the answer said went with the session's folder. Each answer the arm checks
-  is quoted in its failure now, the screenshot's with how long it took, which the arm also
-  writes to its output on every run, and a red moves the arm's scratch folder under
-  `.work\kept\`, with the session's record, the Firefox profile and what the two BrowserAI
-  processes wrote to their standard error. A screenshot Firefox cannot take within
-  upstream's limit of five seconds, which BrowserAI does not set, is answered with
-  upstream's timeout, and the open row of the hazard index says what else was measured.
-
-- 🔧 **A page's own tool that does not answer is given up after 20 seconds, down from 60.**
-  The Playwright this release carries stops waiting for a page tool after 30 seconds and
-  answers with a bare timeout, and nothing BrowserAI can pass changes that. So BrowserAI now
-  gives up first, and its answer says that the page's code may still be running, that the
-  session still answers, and that navigating the tab away releases it.
-
-- 🔧 **A session that captures network traffic refuses a tab in an isolated context, and points to tracing.**
-  The Playwright this release carries records a tab opened with `browser_tabs`' `isolatedContext`
-  into the session's one HTTP Archive, and the main context's own write erases it there when the
-  browser closes, so a capture would lose that tab's traffic with nothing saying so. In a session
-  with `captureNetwork` on, BrowserAI now refuses such a call and says why and what to do instead,
-  and the tool and the setting both say so; a session that does not capture opens the tab as
-  before. Playwright closed the issue reported upstream as not planned, so the refusal stays, and
-  what it says and the tool's note send the model to `browser_start_tracing`, which gives each
-  isolated context a trace and a network log of its own, measured in Chromium and Firefox.
-  [`TODO.md`](TODO.md) watches for a way to start and stop the archive's recording, which
-  upstream named there. [`DECISIONS.md`](DECISIONS.md) has the decisions, the maintainer's 208
-  and 228.
-
-- 🔧 **`captureNetwork` now says that a browser that is killed loses what it recorded.**
-  Playwright writes the HTTP Archive when the browser closes and at no other moment, so a browser
-  ended by force leaves none. BrowserAI's own closes write it, and the setting's description now
-  says in one sentence that only a proper close does.
-
-- 🔧 **Each start of the background removes the browser copies older than the ones it uses.**
-  BrowserAI removed an old browser copy only right after it had downloaded a new one, so a copy a
-  browser still ran from at that moment, and every old copy on a machine that already had the new
-  browser, stayed until the next new browser came. Now the background also removes them each time
-  it starts, every copy older than its own that no running browser uses. It keeps the copies the
-  installed BrowserAI uses, because a test run and a build of the source share that folder with
-  it, and any copy newer than its own; the removal after a download keeps them too, where it used
-  to remove every copy but its own. While it cannot read which browsers the installed BrowserAI
-  needs, it removes none. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 218.
-
-- ✅ **The gate-driver arms run under the Store's PowerShell, and what it starts stays in their job.**
-  Windows refuses to start a packaged app such as the Store's PowerShell 7.7 inside a job, so
-  the four arms that run the PowerShell gate drivers were red on a machine whose PowerShell came
-  from the Store. BrowserAI's launcher now starts such an app suspended, with the Windows policy
-  that keeps every process it starts inside, puts it in its job and then lets it run. Without
-  that policy what PowerShell started was created outside the job and outlived it. BrowserAI
-  itself starts no packaged app, and its own launches are unchanged.
-
-- ✅ **The stray sweep arm waits out another program's handle on a session's lock file, and names it.**
-  On 2026-11-17 `StraySweepTests.ASweepLeavesABrowserAloneWhileALiveSessionHoldsItsDirectory`
-  went red once at its second pass, which decides whether the session has let its folder go
-  with one open of `browserai.lock`, and nothing it kept said why. Plants on 2026-11-18 showed
-  that any other handle on that file in a mode the open cannot share, from the test's own
-  process or another, makes the pass leave the browser running. The arm now makes the pass again
-  while that refusal is the only reason it spared the browser, for the 30 seconds BrowserAI
-  waits out such a handle on the same file when it takes a folder, counted over its passes
-  and the pauses between them, and puts each refusal it waited out in the machine's process
-  log with the programs the Windows Restart Manager names as holding the file. Any other
-  outcome stops it at once, and its failure says
-  what the pass did. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 207.
-
-- 🔧 **The stray sweep's reason for sparing a browser no longer claims a live session holds its folder.**
-  When the sweep cannot open a session folder's `browserai.lock`, Windows says only that the
-  file is open in a way that excludes the sweep, which is true while the session holds the
-  folder and equally true while another program has the file open. The reason the sweep keeps
-  beside the browser it leaves running now says that, by a session or by another program. It
-  is in the sweep's result, which the suite reads; no log line carries it, before or after.
-
-- 🔧 **An update registers BrowserAI with the clients once it is installed, outside Velopack's 15 seconds.**
-  Velopack stops the program it runs during an update after 15 seconds, and a client slowed by a
-  busy machine could take BrowserAI's registration past that, which cut off the steps after it:
-  the PATH entry, the sign-in task, what a click on a notification opens and the dashboard's folder
-  links. The background now registers when it first starts after the update, with RegisterAI's own
-  30 seconds. An install gives the registration 22 of its 30 seconds, the dashboard's buttons and
-  its status page wait 30 seconds, and an uninstall gives it what stopping the background has left
-  of its 60. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 174.
-
-- ✨ **BrowserAI is set up in every AI app RegisterAI knows, DeepSeek Harness among them.**
-  Until now BrowserAI named Claude Code and Codex when it registered. It names no app any more:
-  RegisterAI, the small program that writes the entries, sets BrowserAI up in every app it knows
-  that is on your PC, today those two and DeepSeek Harness, and an app a later RegisterAI learns
-  needs no change in BrowserAI. The page is called *Your AI apps* and has a card for each of
-  them, with what RegisterAI says of it on the card itself: why a change failed, the command that
-  makes it by hand, where the app has one and it would not write over an entry that is there, and
-  anything you should know. What RegisterAI says there BrowserAI does not repeat in words of its
-  own, and the page says what RegisterAI is. When BrowserAI could not set itself up in an app, the
-  home page says so too, with the way to that card. When RegisterAI gives no answer the page says
-  so once and shows no card. Switch an app off there and BrowserAI asks RegisterAI to leave that
-  one out, then takes its own entry out of it, and the approval of its tools with it, also where
-  only the approval was left. What kept that from happening stands on the app's card, and each
-  start tries again until it is done.
-
-  BrowserAI also knows DeepSeek Harness when it connects. The pages and the messages an agent
-  reads call it by that name, where they would have shown the name and version of a part inside
-  it, and say what it does after an update: it tries to reconnect for about two and a half
-  minutes, and has to be restarted after that. [`DECISIONS.md`](DECISIONS.md) has the decision,
-  the maintainer's of 2026-12-26.
-
-- ✨ **Every start keeps BrowserAI set up in your AI apps the way its settings say.**
-  An install, an update and each start of BrowserAI's background ask RegisterAI to set BrowserAI
-  up for all of a person's projects in each app, and it changes an app's entry only where that
-  differs from BrowserAI's settings. An app is kept set up unless a person switches it off on the setup
-  page; switched off, BrowserAI's own entry there is removed, and no start puts it back. That
-  switch takes the place of the button that removed BrowserAI from all of an app's projects. An
-  entry another install of BrowserAI wrote is never touched. The pass runs after the background
-  has begun to serve, so no agent waits for it, and a start that finds every entry as the
-  settings say writes nothing at all. [`DECISIONS.md`](DECISIONS.md) has the decision, the
-  maintainer's 229.
+  The switch takes the place of the button that removed BrowserAI from all of an app's projects.
+  **If you had used that button, the first start of this version sets the app up again**, with the
+  approval of its tools: switch the app off to keep BrowserAI out.
 
 - ✨ **Your AI apps may use every BrowserAI tool without asking, from the first install on.**
-  An install, an update and each start of BrowserAI give the approval where an app's own settings
-  give none. For Claude Code, BrowserAI writes one rule, `mcp__browserai__*`, under
-  `permissions.allow` in your own `settings.json`, which is in `.claude` in your user folder or in
-  the folder `CLAUDE_CONFIG_DIR` names, and leaves the rest of that file as it was. For Codex it
-  sets one line of BrowserAI's own entry. DeepSeek Harness never asks and has no setting for it.
-  The rule goes out again with BrowserAI's entry, when you switch Claude Code off on the setup
-  page and when you uninstall BrowserAI.
+  BrowserAI gives that approval where an app's own settings give none. For Claude Code it writes one
+  rule, `mcp__browserai__*`, under `permissions.allow` in your own `settings.json`, and leaves the
+  rest of that file as it was. The rule goes by the name `browserai` and not by the program, so it
+  also covers another server of that name that a project sets up. For Codex it sets one line of
+  BrowserAI's own entry. DeepSeek Harness never asks and has no setting for it. The approval goes
+  out again with BrowserAI's entry, when you switch the app off and when you uninstall BrowserAI.
 
   One switch on the setup page, *Let apps use every BrowserAI tool without asking*, takes the
   approval back from Claude Code and Codex while BrowserAI stays set up there, also one you wrote
-  yourself, and gives it again, which takes out an `ask` rule you wrote for BrowserAI alone. Until
-  you use that switch, it counts as on and takes out nothing of yours.
+  yourself. Switched on again, it takes out an `ask` rule you wrote for BrowserAI alone and, in
+  Codex, a stricter setting of yours such as `prompt`. Until you use that switch, it takes out
+  nothing of yours.
 
   A rule of your own that refuses BrowserAI's tools, or that makes Claude Code ask before every
-  server's, wins, and BrowserAI leaves it there. The setup page says for each app what its
-  settings say now. When `settings.json` could not be read or written, or an app does not keep the
-  approval, the page says that with the reason, and each start of BrowserAI tries again.
-  [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 231 b and 232 b.
+  server's, wins, and BrowserAI leaves it there. The setup page says for each app what its settings
+  say now, and why when the approval could not be given.
 
-- 🔧 **A test install sets BrowserAI up only in the settings folders it was given.**
-  The install hook reads one variable, `BROWSERAI_HARNESS_HOMES`, once from the installer's
-  environment, and writes each folder it names into the background's task as
-  `--harness-home <VARIABLE>=<folder>`, because a program the Task Scheduler starts never sees its
-  starter's environment. Only a test install and a build that is not installed honour them. Its
-  RegisterAI then reads and changes the apps' entries there and nowhere else, and handed none it
-  starts no RegisterAI at all, for a start or for a read of the setup page. The shipping install
-  ignores them. The suite asks the RegisterAI in its payload which apps there are and which
-  variable moves each app's settings, hands every program it starts a scratch folder for each,
-  and stops by name at an app it finds no variable for, before it starts anything.
+- ✨ **A session can act as a phone or a tablet.**
+  `browserai_init` and `browserai_resume` take a device's name as Playwright has it, such as 'Pixel
+  7', 'iPhone 15' or 'iPad Mini', in the new setting `device`. Pages then get that device's size,
+  sharpness, touch and user agent. The browser is still the session's own Chromium or Firefox, so a
+  page that works on an iPhone here can fail in Safari.
 
-- ✅ **The repository's two Claude Code hooks are plain ASCII with no byte order mark, held by a test.**
-  Both asked in their headers for a mark and for ASCII text, and nothing read either. Windows
-  PowerShell 5.1, which starts them, reads a script without a mark in the machine's own code page,
-  which changes only what is not ASCII, so in ASCII text the mark does nothing. Both hooks print
-  byte for byte what they printed before.
+  A name Playwright does not have is refused with the nearest ones. `viewport` cannot be given
+  beside it, because a device brings its own page size. A session you have can become a phone and an
+  ordinary one again, and its tabs come back each time. The first resume as a phone takes a few
+  seconds longer.
+
+<!-- GAP, to be filled before this is merged: the entry about calls that take longer than about 45 seconds and the tool browserai_wait_for_result, one entry of its own under Added. -->
+
+- ✨ **An AI gets more from Playwright's tools, such as a tab that does not share the session's logins.**
+  That tab is `isolatedContext` of `browser_tabs`. It has cookies and storage of its own, and
+  nothing of it is kept when the browser closes. While `captureNetwork` is on, BrowserAI refuses it,
+  because Playwright would lose that tab's traffic with nothing saying so, and points to
+  `browser_start_tracing`, which records it.
+
+  An AI can also delete a cookie for one domain or path, stop `browser_find` after a number of
+  matches, list the requests of earlier pages with `browser_network_requests`, the last 200 of them,
+  bound a wait for text with a time, and leave the browser's white background out of a screenshot,
+  except in Firefox. `browser_route` can fail a request, answer it with a file from the session's
+  output folder or fetch the answer from another server. An action's answer can show what changed on
+  the page since the last snapshot, and `browser_evaluate` can return its result as JSON or as text.
+  A Chromium video is an `.mp4` file now.
+
 - ✨ **A trace on the conversations page is now a link that opens it in Playwright's trace viewer.**
-  A trace is what `browser_start_tracing` records in a session. The link opens it in a new tab,
-  with every action the agent took, the page as it was at each one, its console and its requests.
-  BrowserAI serves the viewer and that session's traces to this PC only, apart from its own page,
-  and stops an hour after the last request; the link opens them again. While an agent is still
-  recording, following the link again shows what has come in since. A trace that was deleted or
-  renamed since the page listed it answers with a sentence that says so.
+  An agent records one with `browser_start_tracing`. The link shows every action the agent took, the
+  page as it was at each one, its console and its requests. While an agent is still recording,
+  following the link again shows what has come in since. BrowserAI serves the viewer to this PC
+  only, and stops an hour after the last request; the link starts it again.
+
 - ✨ **The conversations page now says when each browser session was last used.**
-  **Last used** stands in a session's panel and, in the list, under the fold that names it: the
-  time of the last call that named the session or, for one with a window, of the last key or click in it.
+  **Last used** stands in a session's panel and, in the list, under the fold that names it: the time
+  of the last call that named the session or, for one with a window, of the last time you used the
+  keyboard or the mouse in it.
+
 - ✨ **A session's log now shows every chat that read it back, when, why, and who had it open.**
-  `browserai_catch_up` leaves a line in the session it read, whoever has that session open: *LOOKED
-  AT by Codex in OutlookAI while another chat, Claude Code in BrowserAI, had it open (page 1,
-  entries 1 to 40)*, with the reason that chat gave under it. Until now only a session open in the
-  same BrowserAI got a line, without a name, and for every other the reason went to BrowserAI's own
-  log. A look at a closed session, one another copy of BrowserAI has open, and a refused look are
-  recorded as well. A look that cannot be recorded, because the record may only be read or is
-  locked, is answered all the same, and BrowserAI's own log keeps who looked and why.
-  Looking no longer counts as using: *last touched* and the *last used* of `browserai_list` stay
-  where the last real use left them. BrowserAI 2.0.0 still opens such a session; it shows a look
-  as a call of `browserai_catch_up` with its reason, without the name.
+  `browserai_catch_up` leaves a line in the session it read: *LOOKED AT by Codex in OutlookAI while
+  another chat, Claude Code in BrowserAI, had it open (page 1, entries 1 to 40)*, with the reason
+  that chat gave under it. A look at a closed session and a refused look are recorded as well. A
+  look no longer moves the last use that `browserai_list` and `browserai_catch_up` name. In a
+  session that is open it does move *Last used* on BrowserAI's page, and an unused browser then
+  closes later.
 
-- 🔧 **`browserai_catch_up` says which folder holds which sensitive files, and how many, not their names.**
-  A session with hundreds of page snapshots gave ten paths and a count for each kind of file. Each
-  kind is one line now: *212 page snapshots (.yml, 1.2 MiB) in the folder 'output'. They can hold
-  the text of the pages and what was typed into their fields, passwords included, in clear text.*
-  A saved login alone keeps its name, because it looks like any other `.json` file. Traces are
-  counted one by one, the folders of transcripts are one line of the breakdown by folder, and a
-  trace saved in `output` itself no longer hides the files beside it. The breakdown names the ten
-  largest folders an agent made and counts the others in one line with their size, so a session
-  with hundreds of folders is told whole in Codex too, which cuts a long answer.
+  The answer itself is shorter. It gives sensitive files as one line for each kind and folder, such
+  as *212 page snapshots (.yml, 1.2 MiB) in the folder 'output'*, where it gave ten paths and a
+  count, and it names only the ten largest folders an agent made. A saved login keeps its name,
+  because it looks like any other `.json` file.
 
-- 🔧 **BrowserAI and every browser it drives now run at low priority, on every machine.**
-  Processor priority is Below Normal and disk priority is Low, so a person's own programs go
-  first whenever both want a processor or the disk. It holds for the background, the server of
-  every conversation, Node with Playwright, Chromium and Firefox with every process they start, a
-  browser download and its unpacking, and the setup of your AI apps that BrowserAI's page starts,
-  whatever the priority of the program that started them. Until now all of it ran at Normal, with
-  Chromium's graphics process one step above it. On a machine whose processors are all taken
-  BrowserAI waits for one, and what is not in memory yet takes longer to read, because Windows
-  serves such reads between those of other programs. The server of a conversation starts at Normal
-  and gives way only once it has shown its tools, or half a minute after its start, because an app
-  sends its first message without the tools of a server that takes more than a second or two. The
-  installer's own steps, an update's included, keep the priority they had, and so does what
-  BrowserAI only opens for the person, their own browser at the settings page or a folder. The
-  log says which priority the background, each conversation's server and a sweep have, and when a
-  server gave way.
+### Changed
+
+- ⬆️ **Chromium moves to 160 and Firefox to 162, and each is downloaded again at its next use.**
+  Chromium is 160.0.8195.19, 331.1 MB to download, and Firefox is Playwright's build 1588 of 162.0,
+  136.4 MB. They come with Playwright's `@playwright/mcp` 0.0.88, up from 0.0.83, which runs on Node
+  v26.15.1. A rollback to 2.0.0 downloads the older ones again, 208.8 MB and 130.9 MB.
+
+  Each start of BrowserAI now removes the older browser copies it no longer uses. It did so only
+  right after a download, so a copy that a browser still ran from at that moment stayed.
+
 - 🔧 **A site sees your real screen size and your light or dark theme, and pop-ups are blocked.**
-  A page in a Chromium session used to read a screen exactly as large as itself, and one in a hidden
-  Firefox a smaller one. Every page read the light theme, and any page could open a window nobody had
-  clicked for. In a person's browser none of that is so, and a site could tell the difference. Each time a
-  session's browser starts, BrowserAI now reads the size of your main monitor and whether Windows shows
-  apps light or dark, and blocks pop-ups as a normal browser does. **Screenshots are dark if your
-  Windows is dark**, on every site that has a dark version, unless the AI asks for light with
-  `browser_emulate_media`. A window the AI opens still opens, by a click, a link or a script. One a page
-  opens long after a click, or a second one from the same click, is stopped, and nothing says so in the
-  answer, so the description of `browser_tabs` does. The page itself is still 1920 by 1080 unless the
-  session names another size. Where the monitor is not larger than the page, or there is none, as in a
-  remote session, the screen reads the page's size.
-- 🔧 **A page in a Chromium session may now write to the clipboard and do six things more.**
-  The six are keeping the screen on, reading each of three motion sensors, background sync and a
-  payment handler of its own.
-  A normal Chromium allows a page all seven without asking. BrowserAI allows pages to read the clipboard,
-  and Chromium then refuses every permission that is not named beside it, so all seven were refused
-  in a session. An AI that presses a Copy button may now replace what is on your clipboard.
+  Every page used to read the light theme, most read a screen no larger than the page itself, and
+  any page could open a window nobody had clicked for. In your own browser none of that is so, and a
+  site could tell the difference. Now a session's browser takes the size of your main monitor and
+  Windows' light or dark setting each time it starts, and blocks pop-ups as a normal browser does.
+
+  **Screenshots are dark if your Windows is dark**, on every site that has a dark version, unless
+  the AI asks for light with `browser_emulate_media`. A window that a page opens long after a click,
+  or a second one from the same click, is stopped, and no answer says so. The page itself is still
+  1920 by 1080 unless the session names another size.
+
+- 🔧 **BrowserAI and every browser it drives now run at low priority, so your own programs go first.**
+  Processor priority is Below Normal and disk priority is Low, for all of BrowserAI, for Playwright,
+  for Chromium and Firefox, and for a browser download and its unpacking. Until now all of it ran at
+  Normal. On a PC whose processors are all taken BrowserAI waits for one, and what is not in memory
+  yet takes longer to read.
+
+  The part of BrowserAI that an AI app starts gives way only once it has shown its tools, or half a
+  minute after its start, because an app sends its first message without the tools of a server that
+  takes more than a second or two. The installer's own steps keep the priority they had, and so does
+  what BrowserAI opens for you, such as your own browser or a folder.
+
+- 🔧 **While a browser window is visible, every answer reminds the agent to go on without it.**
+  An agent opens a window so that a person can sign in, and used to stay in it afterwards: the only
+  answer that said so was the one that opened the window. Now every later answer about that session,
+  to the chat that uses it, ends with "Window visible. Resume with headed: false unless the user
+  must act in it or asked to keep it." A resume that only takes the window away also goes through at
+  once, where it was held back once like any other changed setting. One that asks for more than the
+  ten minutes a hidden browser usually has is still held back once.
+
+- 🔧 **A page in a Chromium session may now replace what is on your clipboard, and do six things more.**
+  An AI that presses a Copy button is the case it is for. The six are keeping the screen on, reading
+  each of three motion sensors, background sync and a payment handler of its own. A normal Chromium
+  allows a page all seven without asking. BrowserAI allows pages to read the clipboard, and Chromium
+  then refuses every permission that is not named beside it, so all seven were refused in a session.
   Whatever Chromium would ask a person about, such as the camera or the location, stays refused.
-  Three more that it allows without asking stay refused too, because Playwright has no name for
-  them: holding the mouse pointer, catching the keyboard in full screen and downloading in the
-  background. Firefox sessions are as they were. The notes of 1.0.0 say that a page could write to
-  the clipboard already, which was wrong.
+  Firefox sessions are as they were. The notes of 1.0.0 say that a page could write to the clipboard
+  already, which was wrong.
+
+- 🔧 **Claude Code and Codex connect to BrowserAI at the first try, and fewer first calls are refused.**
+  Both open at the newest revision of MCP, the protocol an app and BrowserAI speak: 2026-07-28.
+  BrowserAI 2.0.0 refused it, so Claude Code went back to the older one, and Codex ended the
+  BrowserAI it had started and started another. BrowserAI answers at both now, and the tools are the
+  same at both.
+
+  2.0.0 also refuses, once, the first call of a connection that has not asked for the tool list,
+  because an app that starts a server again calls from the list it took before. Now BrowserAI keeps
+  the list it last gave each app, in `%LocalAppData%\BrowserAI\tool-lists`, and refuses that call
+  only when its own list is different or none was kept. And the first call after a sign-in, which
+  waits until BrowserAI is up, goes on about 0.4 seconds sooner.
+
+- 🔧 **The conversations page now draws its map however many conversations there are.**
+  Past eight conversations, or twelve browser sessions, the page used to list them and say there
+  were too many to draw. Now it grows longer for them and never wider. On a map taller than the
+  window, BrowserAI's own card stays in view as you scroll, beside the details of the card you
+  chose. Only a window narrower than 1,200 pixels still shows the list.
+
+- 🔧 **A tool that a page offers has to be registered with the browser, and is given up after 20 seconds.**
+  It was 60 seconds. Playwright now stops waiting for such a tool after 30 seconds and answers with
+  a bare timeout. BrowserAI gives up first, and its answer says that the page's code may still be
+  running, that the session still answers, and that navigating the tab away releases it. A page that
+  offers tools through a script object of its own, and not through the browser's own WebMCP, is no
+  longer seen.
+
+- 🔧 **`mcp-registration.json` and the file of `BrowserAI.exe --report` have a new shape.**
+  Both have an entry for every app BrowserAI knows, with what its settings say about the approval,
+  and the project fields of the report are gone. Their `schemaVersion` is 4 now.
+
+- ⬆️ **BrowserAI is built with .NET 11.0.1, ModelContextProtocol 2.5.0 and SQLite 3.55.0.**
+  They were .NET 10.0.12, ModelContextProtocol 2.2.0 and SQLite 3.54.0. All three are compiled in,
+  so nothing has to be installed beside BrowserAI. RegisterAI, the small program in it that writes
+  the entries in your AI apps, is at 1.0.1, up from 0.3.0.
 
 ### Removed
 
 - 🗑️ **The setup page no longer sets BrowserAI up in one project: it is set up for all your projects.**
   For Claude Code and for Codex the buttons that wrote a project's `.mcp.json` or
-  `.codex\config.toml` and took BrowserAI out of one are gone, with Windows' folder picker that
-  asked for the folder, what the page said about a project it found, and the project fields of
-  the `--report` file. **A project file you already have keeps working**, because BrowserAI's own
-  folder stays on your PATH, where the app finds the `BrowserAI.exe` that the file names.
-  [README](README.md#project-files-that-already-name-browserai) says how to take BrowserAI out of
-  such a file by hand. [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 235.
-
-- 🗑️ **BrowserAI no longer clears Playwright's list of browsers, because a session's browser is not on it.**
-  Up to `@playwright/mcp` 0.0.85 Playwright wrote a file for every browser it started into a
-  folder of its own under the user's profile, naming the pipe that drives the browser, and
-  Playwright's own dashboard and command line list that folder and can attach to any browser it
-  names. BrowserAI removed the files of browsers that had closed, and could not keep another
-  program from attaching to one that was up. The Playwright this release carries writes the file
-  only when it is asked to, and BrowserAI does not ask, measured with a Chromium and a Firefox
-  session against the release before as the control. The clean-up and its tests came out, and
-  each start of the background removes the files older versions of BrowserAI left there for
-  browsers that have gone, and no other file.
-
-- 🗑️ **BrowserAI no longer sets Firefox's safe-mode variable, because Playwright sets it itself.**
-  A Firefox that starts while Shift is held opens in safe mode and never finishes starting,
-  unless `MOZ_DISABLE_SAFE_MODE_KEY` is set. BrowserAI set it on every launch; the Playwright
-  this release carries sets it for every Firefox it starts, so BrowserAI's copy came out, as the
-  maintainer decided. The suite reads it in a real session's Firefox.
-
-- 🗑️ **BrowserAI no longer adds `--disable-stack-profiler` to Chromium, because Playwright adds it itself.**
-  The switch keeps Chrome for Testing's own stack sampling profiler from starting, whose stack
-  walk could crash the browser during a long full-page screenshot. Playwright passes it on every
-  Chromium launch in the version this release carries, and Chrome for Testing 158 starts that
-  profiler only in Chromium's own browser tests, so BrowserAI's copy came out, as the maintainer
-  decided. The suite still reads a Chromium session's browser for the profiler's thread.
+  `.codex\config.toml`, and took BrowserAI out of one, are gone. **A project file you already have
+  keeps working**, because BrowserAI's own folder stays on your PATH, where the app finds the
+  `BrowserAI.exe` that the file names. [README](README.md#project-files-that-already-name-browserai)
+  says how to take BrowserAI out of such a file by hand.
 
 ### Fixed
 
-- 🐛 **Destroying a session while another chat reads it no longer leaves its folder behind.**
-  Windows does not delete a file that somebody has open, and `browserai_catch_up` and
-  `browserai_list` each open the record of a session for a moment. A destroy at that moment kept
-  the folder with the record in it, answered that the record was gone, and told the agent not to
-  call again. It waits for the reader now, up to 30 seconds, and removes the rest. If the record
-  is still open after that, the answer says that the session is not destroyed yet and that a
-  second call finishes it, and `browserai_list` keeps showing the session until then. A chat whose
-  `browserai_catch_up` meets the destroy is told that the session was removed. It could be told
-  that the record is there and cannot be read.
-- 🐛 **`browserai_destroy` can delete a session on a disk that is full.**
-  It read the session's record and wrote itself into it first, and both need room, so the tool that
-  frees the room deleted nothing. A session that nobody has open and whose record can be read is now
-  deleted without writing to its folder. A destroy that is refused after it had closed the session
-  says so, and a record that cannot be read for want of room names the room.
-
-- 🐛 **`browserai_list` names a session whose record it cannot read, and says why.**
-  Such a session was left out, and a folder with no other session in it was answered with "No
-  BrowserAI sessions", while a profile with logins could be in it.
-
-- 🐛 **A window that a person closes is no longer put down to the agent closing its last tab.**
-  When the agent had closed one tab of several and the person then closed the window, the next call
-  was told that `browser_tabs` had closed the last tab. That is said now only when no tab was left.
-
-- 🐛 **A Firefox session whose resume the client gave up on is now started completely.**
-  Its browser came up all the same, but with an empty page in front, and closing that window did not
-  close the session. BrowserAI now finishes the start whether or not the client still waits.
-
-- 🐛 **A resume says so when the Firefox window is closed while the tabs are still coming back.**
-  It answered that the session was ready and that no tab had come up. It now says that the session
-  was closed again, why, and that another resume opens it.
-
-- 🐛 **`browserai_close` no longer says everything was kept when the browser server ended meanwhile.**
-  Nobody can say then whether the browser had finished writing, so the answer names what may be
-  lost, as it does for a browser that does not finish closing within a minute.
-
-- 🐛 **A resume and a change of purpose say which record could not be written, and why.**
-  On a full disk, for example, both were answered with "An error occurred." and nothing else.
-
-- 🐛 **"Windows on your screen" is no longer cut off on the home page.** In a window of about 1,280
-  pixels the words ran out of their tile. They take a second line now.
-- 🐛 **Opening BrowserAI from the Start Menu no longer closes its browsers when it is only slow.**
-  Such a start gave the background 10 seconds to answer, took silence for a hang and restarted
-  it, and the browser of every session went with it. It now waits up to 150 seconds and opens the
-  page as soon as the answer comes. After 10 seconds a box says that BrowserAI has not answered
-  yet, and what happens if it never does. Only a background that stays silent for the whole 150
-  seconds is restarted. If no page opens after that box, a last one says so and names the log.
-  And a start made while BrowserAI is being updated no longer starts it in the middle of the
-  update.
-- 🐛 **A Firefox session with default settings now opens its pages on a machine in India or Finland.**
-  Every session's browser is started in the machine's own time zone, under the name Windows'
-  conversion gives it, and Playwright's Firefox refuses a name that Firefox itself does not list:
-  `Asia/Calcutta`, where Firefox has `Asia/Kolkata`. Every browser call in such a session failed
-  with *"Invalid timezone ID"* on a machine in one of seven time zones, unless the session was
-  opened with another `timezone`: those of India, Nepal, Myanmar, Argentina, Greenland and
-  Indiana, and the one that Finland, the Baltic states, Ukraine and Bulgaria share. A Firefox
-  session in the machine's own time zone is now started without that name, and Firefox reports the
-  zone under its own. The session's record and the tool's text keep the name. Chromium takes
-  every name the conversion gives.
-
-- 🐛 **A session's default time zone now has the name of the country the machine is in.**
-  Windows has one time zone for many countries, and BrowserAI gave a page the one name that stands
-  for them all: `Europe/Berlin` on a machine in the Netherlands, where a browser left alone says
-  `Europe/Amsterdam`. It now looks at the country set in Windows, as the browsers do. **An existing
-  session whose default changes this way is held back once, at its next resume**: the answer names
-  the old and the new time zone, and the same call sent again goes through.
-
-- 🐛 **After a journey, a new session has the time zone and the language the computer has now.**
-  BrowserAI read both once, when it started, and it can run for weeks. So after a laptop went from
-  Amsterdam to New York, the pages of a new Chromium session were still in Amsterdam. Both are read
-  each time a session is opened now. A session from before the journey is held back once at its next
-  resume, as above, and a browser that is already open keeps what it was opened with.
-
-- 🐛 **A tab that a resume brings back to a Chromium session now asks its site in the session's language.**
-  Chromium reopens its tabs as it starts, before Playwright has passed on the session's `locale`,
-  and so a site was asked in Windows' own language and could answer in it: in 14 of 15 resumes of a
-  session with a locale of its own. BrowserAI now gives Chromium the language when it starts it.
-
-- 🐛 **Destroying a session no longer leaves files behind because its own browser was still ending.**
-  When a browser took longer than five seconds to end, BrowserAI ended it and deleted the session's
-  folder at once, while Windows was still finishing what it had asked of the disk. `browserai_destroy`
-  then answered that a number of items could not be removed because another process had them open.
-  It now waits until every process of the session is gone, for up to 30 seconds, and so do a close,
-  a resume and an update.
-
-- 🐛 **A session whose conversation has just ended is free for the next one at once.**
-  The conversation that ended counted as there until the outcome of its last call was in the
-  session's record, which a busy disk holds up. One that began in that moment and used the same
-  session was refused, in words that said the ended one *is driving it right now*. It is counted as
-  gone from the moment it closes its connection now, unless a call of it is still unanswered.
-
-- 🔧 **Unpacking a downloaded browser may now take an hour, where it was stopped after ten minutes.**
-  The unpacking gives way to every other program that uses the disk, so it can take long on a
-  machine whose disk is busy, and stopping it threw the whole download away. One that writes
-  nothing for ten minutes is still stopped.
-
-- 🐛 **A browser download that failed is now told to the AI, with the reason.**
-  Each browser call after a failure started the next download at once and read that it had started.
-  So on a full disk an AI that kept asking downloaded 331 MB again and again, and never learned why
-  there was no browser. The next call now says what failed. BrowserAI waits five minutes after a
-  failed download before a call starts another, and the answer says how long is left.
-
-- 🐛 **A complete browser is no longer thrown away because a small helper after it did not arrive.**
-  Playwright's installer fetches the browser first and two helpers after it, one of which records
-  videos. When one of those failed, or the install was stopped there, BrowserAI deleted the browser
-  it had just downloaded and downloaded it again. The browser stays now, sessions use it, and only
-  the missing helper is fetched later.
-
-- 🐛 **A browser whose folder was removed is downloaded again by the next call.**
-  When a cleaning program removed it, the BrowserAI that had downloaded it answered that the next
-  browser call starts the download, and no call did until BrowserAI was restarted.
-
-- 🐛 **The hours a computer sleeps no longer count against a browser download.**
-  BrowserAI stops an install that writes nothing for ten minutes or unpacks for an hour. A laptop
-  closed during its first download had passed both when it was opened again, and BrowserAI threw
-  away what was there.
-
-- 🐛 **A slow moment no longer makes every hidden Chromium session name itself HeadlessChrome.**
-  Before the first hidden session BrowserAI asks its Chromium for the user agent a visible window
-  sends, and gave it 30 seconds. When a busy machine needed longer, or a virus scanner held the new
-  browser for the second it was asked in, that session and every hidden one
-  after it, until BrowserAI was restarted, told each site that it was a hidden browser. The ask now
-  has two minutes, one that failed is made again by the next hidden session, up to three times in a
-  row, and sessions opened at the same moment wait for one ask together.
-
-- 🐛 **A missing ffmpeg is now sent to the reinstall that repairs it.**
-  The Playwright this release carries answers a video recording that cannot find ffmpeg, which
-  is a Firefox one or one saved as `.webm`, with its own advice to run an install command, and
-  BrowserAI replaced that advice with a browser's repair, which leaves ffmpeg as it is. It now
-  sends the model to `browserai_reinstall_browser` with `shared`, and that value's own text says
-  which recordings need ffmpeg.
-
-- 🐛 **A resume after a refused one no longer tells the client that created the session that it did not.**
-  When a resume could not open a session, for example because something still held a Firefox
-  session's profile open, the next resume opened it and said *"you are driving a session this
-  connection did not create"*, and that another agent might be using it, to the very client that
-  had made the session with `browserai_init`. BrowserAI now remembers which sessions each
-  client created for as long as that client stays connected, so a resume that fails no longer
-  loses it. A client that did not create the session is still told.
-  [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 169 c.
-
-- 🐛 **A Firefox session resumed after its last page's server stopped no longer waits 3 minutes and fails.**
-  When a Firefox session was resumed and its last page had been on a server that no longer
-  answered, served so that Firefox could not bring it back from its cache, the first browser
-  call waited three minutes and then failed with a timeout. Now `browserai_resume` starts a
-  Firefox session's browser itself, and its answer lists the tabs Firefox reopened, which one
-  browser calls act on, and any tab that shows Firefox's error page because nothing answered
-  at its address. A tab that is only just coming up is waited for, for ten seconds at most, and
-  is not listed before it has an address. A Chromium session is unchanged.
-  [`DECISIONS.md`](DECISIONS.md) has the decision, the maintainer's 161.
-
-- 🐛 **The dashboard no longer shows an older view after a newer one.**
-  When two changes landed at once, such as a browser closing while a folder's size was being
-  measured, a tab could show the view from before the newer change until the next one came.
-  Each tab now receives its views in the order they were drawn.
-
-- 🐛 **The page and a click on BrowserAI answer while it weighs or deletes session folders.**
-  Weighing every session's folder, or deleting a large session, made everything else that BrowserAI
-  does with files wait in line, and the page stood in that line. Its tab stayed blank for as long as
-  that took, a folder button gave up, and a click on BrowserAI in the Start Menu that goes
-  unanswered long enough restarts BrowserAI and closes its browsers. A page now comes within about
-  half a second, from what BrowserAI has in memory, and shows the rest once it is read.
-
-- 🐛 **A click on the page counts while an AI works, and its details panel stays where you read.**
-  Every call an AI makes draws an open page again, up to once a second. A button pressed just
-  before that and let go just after it did nothing, and the panel beside the map of conversations
-  went back to its top. The page now draws nothing new until you let go, and the panel stays where
-  you scrolled it. Text you have selected is still lost when the page is drawn again.
-
-- 🐛 **An open page now keeps its times current, such as when it last checked for an update.**
-  On a quiet PC the last check, the age of the folder sizes and the *Running since* at the top were
-  written once and stood still until something else on the page changed.
-
-- 🐛 **The page no longer says that a browser is open or never closes when that is not so.**
-  A conversation whose browser was closed went on reading *Its browser is open* for ten minutes,
-  and one with a window set never to close read *Idle*. A browser that was closing at that moment
-  was said never to close. The words follow the browser itself now, and one that is closing reads
-  *closing now*.
-
-- 🐛 **An update held back by a session with no browser open no longer asks you to close a window.**
-  The update page and the notification counted such a session as a window or a hidden browser, and
-  there was nothing on the screen to close. It has a place of its own on that page now, which says
-  that an agent can still use it and when it stops holding the update.
-
-- 🐛 **A message about a failed read or about your last change no longer stays on the page for good.**
-  That BrowserAI could not read its conversations and sessions stood above a correct list until
-  BrowserAI ended. It goes with the next read that works, and what the setup page and the update
-  page say of the last thing you did there goes when you load the page again.
-
-- 🐛 **Opening one tab of the page many times no longer leaves the next one blank.**
-  A browser keeps at most six connections to one address, and each copy of a tab held one for as
-  long as it was open, so the seventh never appeared and the buttons of the other six stopped
-  working. With more than four copies the oldest now says that a newer tab replaced it.
-
-- 🔧 **The page says more exactly what an update waits for and when a conversation appears.**
-  With one window set never to close, the home said the update installs once that window is closed,
-  while others could still hold it back. The update page spoke of a *ping*, which it now
-  describes, and a conversation appears as soon as its app connects it, where the page said that it
-  takes a first call. DeepSeek Harness no longer shows a folder beside its name, because its one
-  connection serves every chat in it.
-
-- 🐛 **BrowserAI no longer loses a write when another program has that file open at the same moment.**
-  An antivirus scan, an indexer or a second BrowserAI reading one of BrowserAI's small records
-  at the instant it was replaced made the write fail: an update's notice that had been marked as
-  seen came back after the next start, and opening a session could fail to take its folder.
-  BrowserAI now waits for the other program to let go, for up to 30 seconds, as it already did
-  for its other records.
-
-- 📦 **The release stamp now writes the changelog's new line breaks as line feeds.**
-  `build/Get-ReleaseNotes.ps1 -StampVersion` wrote the two line breaks it adds above a new
-  release's heading as Windows writes them, a carriage return and a line feed, into a file
-  whose every other line ends in a line feed alone. Git took the two carriage returns out on
-  commit, so until the next checkout the changelog BrowserAI compiles in for the What is new
-  page was not the committed one at those two line ends. The stamp writes line feeds now, and
-  a test stamps a copy and refuses a carriage return in it.
-
-- 🔧 **The apps are set up by one program at a time, during an install and an uninstall too.**
-  Every start of BrowserAI makes the apps follow its settings now, and running the installer
-  over a BrowserAI that is already there keeps its sign-in start. Signing in or opening
-  BrowserAI at that moment would have two programs set the apps up at once, and the one that
-  finished last could write an app's entry against a switch changed just before. In an
-  uninstall that could not stop the running BrowserAI, an entry could stay behind the same
-  way. So each waits for the other. An installer that waits 15 seconds in vain sets the apps
-  up all the same, as the settings say, an uninstall removes the entries whatever happens, and
-  a change on the setup page that cannot be made then says so and changes nothing. As its last
-  step an installer or an update ends every running BrowserAI, and one that was setting an app
-  up would leave that app's program hanging, so BrowserAI sets none up in the first 10 seconds
-  after it, and a change on the setup page then takes that much longer. While BrowserAI is
-  being uninstalled, the setup page sets no app up.
-
-- 🐛 **A BrowserAI that is asked to stop now stops, also when the one that asked has gone.**
-  An installer or an uninstaller asks the running BrowserAI to close its browsers and end. When
-  it was ended in that same moment, BrowserAI could not deliver its answer, dropped the request
-  with it and ran on. It stops now whether or not the answer arrives.
-
-- 🐛 **The setup page no longer reads a person's own Codex settings as a project's.**
-  To show how a project was set up, the page looked for each app's project file in the nearest
-  folder at or above the one BrowserAI runs in, and Codex's is `.codex\config.toml`. From a
-  folder under the user profile that walk reached the profile folder itself, whose
-  `.codex\config.toml` is the person's own Codex settings, and RegisterAI's read of that
-  "project" ran Codex in the person's own home; it changed nothing there. The page and
-  `--report` look for no project file any more, because the setup in one project is removed.
-
-- 🐛 **A message with half a character in it no longer ends the connection.**
-  JSON can carry half of a two-part character, which an emoji cut in two leaves behind, and no
-  text can hold one. In a request's method or id, in the call of a tool or in the name an app
-  gives itself, it ended the part of BrowserAI that serves the app, and with it every tool of that
-  conversation. In a cancellation it interrupted every call the app had running. A field written
-  twice did the one in what an app says of itself and the other in a cancellation. Such a message
-  is now answered, with an error where it cannot be served, or passed over where the broken part
-  is the id an answer would need, and the connection goes on. A tool call that holds one, or that
-  gives one name twice, is told so and which argument it is. It was told only that an error
-  occurred, or that its browser server had ended, which was not so.
-
-- 🐛 **BrowserAI no longer starts a file that is not a program in place of RegisterAI, Node or a browser.**
-  Each of them is read first, and a file whose header does not declare a Windows program is
-  refused with its path. Windows answered such a file with its "Unsupported 16-Bit Application"
-  dialog on the screen of the person at the machine, and the start waited until somebody closed
-  it, which held the setup page or the start of the background program for as long. A file of
-  the install that is not a program comes from a download or an update cut short.
-
-- 🐛 **A Claude Code conversation you renamed keeps its new name on the pages during a long turn.**
-  Claude Code writes the new name into the conversation's record again only when a turn ends.
-  Once a long turn had written enough after it, the conversations page and the update notice
-  went back to the title the model had given, or to the first prompt. Claude Code now keeps a
-  renamed conversation's name in a file of its own as well, and BrowserAI reads that file, in the
-  place where the VS Code extension of Claude Code reads it. As in the extension, a title that
-  was made empty no longer hides the next one BrowserAI would show.
-
-- 🐛 **After a power cut, the first call waits for BrowserAI and is not told that it crashed.**
-  The background program cannot record its end when the power goes. A call made after the next
-  sign-in, before Windows had started it again, was told that BrowserAI had crashed and that only
-  you could start it. That call is held now until BrowserAI is up, as after any sign-in.
-
-- 🐛 **An app that connects while an update is being installed is told about the update.**
-  After a click on Install now, BrowserAI still took new apps while it closed the open sessions.
-  A session such an app opened then lost its browser, or its call, when the update took over. It
-  gets the answer now that every other app gets during an update.
-
-- 🐛 **An update that could not be installed no longer leaves BrowserAI half working.**
-  When Install now had closed every session and handing over to the installer then failed, the
-  first call to a window opened after that failed, and the browsers opened after it were cut off
-  at the next stop, where they are otherwise closed. BrowserAI works on in full now.
-
-- 🐛 **Cancelling a call no longer costs you the answer to the next one.**
-  When an app cancelled a call while a long answer to it was being sent, the rest of that answer
-  was dropped, and the next one arrived stuck to it, where no app could read it. An answer that
-  has begun is sent to its end now.
-
-- 🐛 **One failed connection no longer keeps every later app out.**
-  A program that opened BrowserAI's pipe and closed it again at the wrong moment ended the part of
-  BrowserAI that takes connections, and nothing could reach it until it was restarted. BrowserAI
-  goes on taking connections now, and after any other failure it tries again every second.
-
-- 🐛 **Setting the clock of the PC back no longer holds up a waiting call.**
-  A call made while BrowserAI is starting waits for it, and BrowserAI read from the clock when to
-  look again. When Windows set the clock back an hour in that time, the look came an hour late.
-- 🐛 **An uninstall on a busy PC is no longer cut off before BrowserAI is out of your AI apps.**
-  The uninstaller gives BrowserAI 60 seconds to clean up after itself. BrowserAI first waited up to
-  45 seconds for its running program to answer, and then as long again for it to end, so after a
-  late answer an app could keep BrowserAI's entry, and Windows the task that starts it at sign-in.
-  Both waits share the 45 seconds now.
-
-- 🐛 **The setup page no longer keeps showing an app as it was before a change.**
-  An app that was set up or switched while the page was reading how the apps are set up got no new
-  read, so the old state stood there until the page was opened again. It is read once more now.
-
-- 🔧 **The uninstaller's question no longer names the size of an older download.**
-  It said that the next install would have to fetch about 768 MB of browsers. No install fetches
-  any: each browser is downloaded again the first time a session needs it, and it says that now.
 - 🐛 **When an update cannot be installed, BrowserAI tells you once and tries again an hour later.**
-  A program that had something in BrowserAI's folder open could stop an update, and BrowserAI then
-  tried it again about every fifteen seconds, with a message each time, and was hardly there for
-  an AI app until that program was closed. It works on as usual now and waits an hour, then two,
-  four and at most eight. The home page says when it tries again, and Install now does not wait.
-  A newer version does not wait either. This holds from the first update after this one.
+  A program that has a folder of BrowserAI open can stop an update. BrowserAI then tried again about
+  every fifteen seconds, with a message each time, and was hardly there for an AI app until that
+  program was closed. Now it works on as usual and waits an hour, then two, four and at most eight.
+  The home page counts down to the next try. *Install now* does not wait, and neither does a newer
+  version.
 
-- 🐛 **A Firefox that BrowserAI opened its page in no longer keeps updates away.**
-  When Firefox was closed and you started BrowserAI, the Firefox that came up with the page held
-  BrowserAI's program folder until you closed it, and no update could replace that folder.
+  **The step from 2.0.0 to this version still runs the old way.** If the message that the update
+  failed keeps coming back, close Firefox, or whatever else has a folder in
+  `%LocalAppData%\BrowserAI.app` open, such as an Explorer window, a terminal or an editor. Firefox
+  can be the one because BrowserAI opened its page in it: a Firefox that was closed until then held
+  the program folder for as long as it ran. This version opens the page without that.
 
-- 🐛 **BrowserAI repairs its updater when that was damaged.**
-  A power cut at the wrong moment of a download could leave half of `Update.exe`. Every update then
-  failed until a newer version came out, and so did removing BrowserAI through Windows. BrowserAI
-  now downloads the update again, which writes `Update.exe` anew.
+  Two rarer faults are gone as well. When a power cut had left half of `Update.exe`, no update could
+  be installed and BrowserAI could not be removed; it now downloads the update again, which writes
+  that file anew. And when an update could not be handed to the installer after *Install now* had
+  closed every session, BrowserAI worked on by halves.
 
 - 🐛 **After an update BrowserAI comes back also when Windows is slow to start it.**
   It asked Windows' Task Scheduler once. When that did not answer within five seconds, or
-  BrowserAI's own task was missing, you were told that the update was installed and BrowserAI
-  stayed away until you signed in again or opened it. It now asks for a minute, and puts a
-  missing task back.
+  BrowserAI's own task was missing, BrowserAI stayed away until you signed in again or opened it. It
+  now asks for a minute, and puts a missing task back. An app that connects while an update is being
+  installed is told so, where a session it opened then lost its browser.
+
+- 🐛 **Opening BrowserAI from the Start Menu no longer closes its browsers when it is only slow.**
+  Such a start gave the running BrowserAI 10 seconds to answer, took silence for a hang and
+  restarted it, and the browser of every session went with it. It now waits up to 150 seconds and
+  opens the page as soon as the answer comes. After 10 seconds a box says that BrowserAI has not
+  answered yet, and what happens if it never does. A start made while BrowserAI is being updated
+  waits up to 30 seconds for the update to end; if that takes longer, no page opens, and BrowserAI
+  starts again by itself.
+
+  BrowserAI is slow less often too. The page and such a start waited in line while it weighed every
+  session's folder or deleted a large session. A page now comes within about half a second, and
+  shows the rest once it is read.
+
+- 🐛 **A click on BrowserAI's page counts while an AI works, and what the page says stays true.**
+  Every call an AI makes draws an open page again, up to once a second. A button pressed just before
+  that and let go just after it did nothing, and the panel beside the map went back to its top. The
+  page now waits until you let go, and the panel stays where you scrolled it.
+
+  What the page says follows what is so: the time of the last update check, the age of the folder
+  sizes, whether a conversation's browser is open, closing or closed, and an app's card right after
+  you changed something on it. An update held back by a session with no browser open no longer asks
+  you to close a window. A message about a failed read or an earlier change goes away again, and an
+  older view no longer follows a newer one. A Claude Code conversation you renamed keeps its new
+  name during a long turn. A seventh copy of one tab no longer stays blank, and "Windows on your
+  screen" fits its tile on the home page.
+
+- 🐛 **One bad message, cancelled call or failed connection no longer cuts an app off from BrowserAI.**
+  An emoji cut in two leaves half a character behind. In some places of a message that ended the
+  connection, with every BrowserAI tool of the conversation, or interrupted every call the app had
+  running. Such a message is now answered, with an error where it cannot be served, and a tool call
+  is told which argument holds it.
+
+  When an app cancelled a call while a long answer to it was being sent, the rest of that answer was
+  dropped and the next one arrived stuck to it, where no app could read it. An answer that has begun
+  is sent to its end now. And a program that opened a connection to BrowserAI and closed it again at
+  the wrong moment could keep every later app out until BrowserAI was restarted.
+
+- 🐛 **After a power cut, the first call waits for BrowserAI and is not told that it crashed.**
+  A call made after the next sign-in, before Windows had started BrowserAI again, was told that it
+  had crashed and that only you could start it. That call is held now until BrowserAI is up, as
+  after any sign-in. If Windows sets the clock back an hour meanwhile, the call no longer waits an
+  hour too long.
+
+- 🐛 **Destroying a session no longer leaves files behind, and it works on a disk that is full.**
+  Windows does not delete a file that something has open: the session's own browser that was still
+  ending, or another chat that read the session's record at that moment. `browserai_destroy` then
+  left the folder behind, and in the second case said that the record was gone and not to call
+  again. It now waits for each, up to 30 seconds. If the record is still open after that, the answer
+  says that the session is not destroyed yet and that a second call finishes it. A close, a resume
+  and an update wait for the browser's end as well.
+
+  On a full disk it deleted nothing, because it first wrote to the session's folder. A session that
+  nobody has open and whose record can be read is now deleted without that.
+
+- 🐛 **BrowserAI no longer tells an AI something untrue about a session it closed, lists or could not save.**
+  `browserai_list` left out a session whose record it could not read, and could answer that there
+  were no sessions while a profile with logins was there; it now names the session and says why. A
+  window that you close is no longer put down to the agent closing its last tab. `browserai_close`
+  no longer says that everything was kept when the browser server ended meanwhile. A resume and a
+  change of purpose say which record could not be written, on a full disk for example, where they
+  said only "An error occurred."
+
+- 🐛 **A session is free as soon as its conversation ends, and a chat keeps the sessions it made.**
+  The ended conversation counted as there until the outcome of its last call was in the session's
+  record, which a busy disk holds up. One that began in that moment and used the same session was
+  refused, in words that said the ended one *is driving it right now*. And when a resume could not
+  open a session, the next one told the very chat that had made it *"you are driving a session this
+  connection did not create"*. A chat that did not make the session is still told.
+
+- 🐛 **A Firefox session with default settings now opens its pages on a PC in India or Finland.**
+  Every browser call in such a session failed with *"Invalid timezone ID"* on a PC in one of seven
+  time zones, unless the session was opened with another `timezone`: those of India, Nepal, Myanmar,
+  Argentina, Greenland and Indiana, and the one that Finland, the Baltic states, Ukraine and
+  Bulgaria share. Windows' name for them is one that Firefox does not know. A Firefox session in the
+  PC's own time zone is now started without that name.
+
+- 🐛 **A session has the time zone of the country your PC is in, and of where it is after a journey.**
+  Windows has one time zone for many countries, and BrowserAI gave a page the one name that stands
+  for them all: `Europe/Berlin` on a PC in the Netherlands, where a browser left alone says
+  `Europe/Amsterdam`. It now looks at the country set in Windows, as the browsers do.
+
+  BrowserAI also read the time zone and the language only when it started, which can be weeks ago,
+  so after a laptop went from Amsterdam to New York a new Chromium session was still in Amsterdam.
+  Both are read each time a session is opened now. **A session whose default changes in one of these
+  ways is held back once, at its next resume**: the answer names the old and the new value, and the
+  same call sent again goes through.
+
+  A tab that a resume brings back in Chromium now asks its site in the session's own `locale`. It
+  asked in Windows' language, and a site could answer in that.
+
+- 🐛 **A Firefox session resumed after its last page's server stopped no longer waits 3 minutes and fails.**
+  The first browser call waited three minutes and then failed with a timeout. Now `browserai_resume`
+  starts a Firefox session's browser itself, and its answer lists the tabs Firefox reopened, which
+  one browser calls act on, and any tab that shows Firefox's error page because nothing answered at
+  its address. A tab that is only just coming up is waited for, for ten seconds at most. A Chromium
+  session is unchanged.
+
+- 🐛 **A slow moment no longer makes every hidden Chromium session name itself HeadlessChrome.**
+  Before the first hidden session BrowserAI asks its Chromium for the name a visible window gives to
+  sites. When a busy PC took longer than 30 seconds, or a virus scanner held the new browser for the
+  second it was asked in, that session and every hidden one after it, until BrowserAI was restarted,
+  told each site that it was a hidden browser. The ask now has two minutes, and one that failed is
+  made again by the next hidden session. After three in a row BrowserAI asks no more until it is
+  restarted.
+
+- 🐛 **A browser download that fails now says why, and a browser that did arrive is kept.**
+  After a failure each browser call started the next download at once and read only that it had
+  started. So on a full disk an AI that kept asking downloaded 331 MB again and again, and never
+  learned why there was no browser. The next call now says what failed, and BrowserAI waits five
+  minutes before a call starts another.
+
+  BrowserAI also threw away a complete browser when one of the two small programs that come after it
+  did not arrive, and a download that had stood still while a laptop slept. Neither happens now.
+  Unpacking may take an hour, where it was stopped after ten minutes, because it gives way to your
+  own programs; one that writes nothing for ten minutes is still stopped. A browser whose folder was
+  removed, by a cleaning program for example, is downloaded again by the next call.
+
+  A video recording that cannot find ffmpeg is now answered with the reinstall that repairs it,
+  `browserai_reinstall_browser` with `shared`. The answer was Playwright's own advice, a command
+  that puts it where BrowserAI does not look.
+
+- 🐛 **Setting BrowserAI up in your AI apps, or taking it out, is no longer cut short on a busy PC.**
+  The program that installs an update stops BrowserAI's part after 15 seconds. Setting up the apps
+  could take longer, and the steps after it were lost: the PATH entry, the start at sign-in, and
+  what a click on a notification or a folder link opens. An update now sets up the apps after it is
+  installed.
+
+  An uninstall has 60 seconds, and waiting for the running BrowserAI to end could use them up, so an
+  app could keep BrowserAI's entry and Windows the task that starts it at sign-in. That wait is
+  shorter now, and a BrowserAI that was asked to end does so also when the uninstaller itself was
+  ended. The uninstaller no longer says that the next install has to fetch 768 MB of browsers: each
+  is downloaded the first time a session needs it.
+
+- 🐛 **BrowserAI no longer loses a write to a virus scan, or starts a file that is not a program.**
+  An antivirus scan or an indexer reading one of BrowserAI's small records at the instant it was
+  replaced made the write fail: an update's notice that had been marked as seen came back after the
+  next start, and opening a session could fail to take its folder. BrowserAI now waits for the other
+  program to let go, for up to 30 seconds.
+
+  A download or an update that was cut short can leave a file that is not a program where RegisterAI
+  or Node should be. Windows can answer the start of one with its "Unsupported 16-Bit Application"
+  dialog on your screen, and the setup page or the opening of a session waited until somebody closed
+  it. BrowserAI reads both first now, and refuses such a file with its path.
 
 ## [2.0.0] - 2026-10-13
 
