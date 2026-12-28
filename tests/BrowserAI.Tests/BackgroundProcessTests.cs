@@ -45,6 +45,12 @@ internal sealed class BackgroundProcessTests
     /// <summary>The file in a kept rig that holds what the background wrote to its standard error.</summary>
     private const string BackgroundStandardErrorFile = "background-stderr.txt";
 
+    /// <summary>
+    /// The file in a kept rig that holds what the background wrote to the shared log, its
+    /// sessions' lines among them.
+    /// </summary>
+    private const string BackgroundLogFile = "background-log.txt";
+
     /// <summary>The file in a kept rig that says when the stop was asked, how it came out and how long it took.</summary>
     private const string StopFile = "stop.txt";
 
@@ -614,6 +620,12 @@ internal sealed class BackgroundProcessTests
     /// no browser let go 30 ms later, and nothing more until its browser server's exit at
     /// 07:18:48.783Z, the end of the 50 s hold.
     /// </para>
+    /// <para>
+    /// ⚠️ <i>Corrected 2026-12-28 with the maintainer's 256 a by addition</i>: a session's lines
+    /// go to the shared log and no longer to the background's standard error, and below a
+    /// warning only with <c>debug</c> on. So both sessions are opened with it, and a kept rig
+    /// has the background's lines of that log beside the capture.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -639,6 +651,7 @@ internal sealed class BackgroundProcessTests
             {
                 ["directory"] = session,
                 ["purpose"] = "the background arm's session, which a stop through the pipe closes",
+                ["debug"] = true,
                 ["headed"] = false,
                 ["transcript"] = false,
                 ["captureNetwork"] = false,
@@ -715,6 +728,7 @@ internal sealed class BackgroundProcessTests
         await relay.DisposeAsync();
 
         await File.WriteAllTextAsync(Path.Combine(rig, BackgroundStandardErrorFile), await background.EndAsync());
+        await File.WriteAllTextAsync(Path.Combine(rig, BackgroundLogFile), await background.LoggedAsync());
         await File.WriteAllTextAsync(Path.Combine(rig, StopFile), stop.Sentence + Environment.NewLine);
 
         return rig;
@@ -804,9 +818,10 @@ internal sealed class BackgroundProcessTests
         /// <summary>Starts one and waits for its pipe and its record.</summary>
         /// <remarks>
         /// What it writes to its standard error is kept, each line with the moment it was
-        /// read: a session's own log has no other destination, and a kept rig carries it
-        /// (<see cref="EndAsync"/>). <i>Added 2026-10-14 with the maintainer's 171; previously
-        /// dropped.</i>
+        /// read, and a kept rig carries it (<see cref="EndAsync"/>). <i>Added 2026-10-14 with the
+        /// maintainer's 171; previously dropped.</i> <i>Corrected 2026-12-28 with the maintainer's
+        /// 256 a (previously "a session's own log has no other destination")</i>: that is in the
+        /// shared log, <see cref="LoggedAsync"/>.
         /// </remarks>
         /// <param name="workingDirectory">Its working directory.</param>
         /// <returns>The run.</returns>
@@ -863,6 +878,10 @@ internal sealed class BackgroundProcessTests
                     + $"<its tree: {ended}>{Environment.NewLine}";
             }
         }
+
+        /// <summary>What the background wrote to the shared log, whole once it has ended.</summary>
+        /// <returns>Its records.</returns>
+        public async Task<string> LoggedAsync() => await ProcessLogRecords.SinceItsCreationAsync(_process.Id, _created);
 
         /// <summary>Starts a relay to this background, in a job of its own.</summary>
         /// <param name="workingDirectory">Its working directory.</param>

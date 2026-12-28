@@ -47,14 +47,27 @@ namespace BrowserAI.Logging;
 /// failure -- and it is spelled instead of thrown because a logger that cannot
 /// construct itself takes the process with it.
 /// </para>
+/// <para>
+/// <b>A provider made for one session names it on every record</b>, since the maintainer's
+/// 256 a brought a session's lines into the shared log. The scope a session's lock begins is
+/// not enough: it lives in the flow that took the lock, and what a timer, the browser's end or
+/// the browser server's standard error writes comes from another. Such a record also loses what
+/// <see cref="SessionLogText"/> takes out, and its later lines are indented as an exception's
+/// are, because a <c>why</c> is an agent's free text and may not begin a line that reads as a
+/// record of its own.
+/// </para>
 /// </remarks>
 /// <param name="sink">Where records go.</param>
-internal sealed class FileLoggerProvider(ILogSink sink) : ILoggerProvider, ISupportExternalScope
+/// <param name="session">The session directory every record is about, or <see langword="null"/> for the process's own provider.</param>
+internal sealed class FileLoggerProvider(ILogSink sink, string? session = null) : ILoggerProvider, ISupportExternalScope
 {
+    /// <summary>What a session's records carry, spelled as the scope its lock begins.</summary>
+    private readonly string? _about = session is null ? null : $"session={session}";
+
     private IExternalScopeProvider? _scopes;
 
     /// <inheritdoc />
-    public ILogger CreateLogger(string categoryName) => new FileLogger(sink, categoryName, () => _scopes);
+    public ILogger CreateLogger(string categoryName) => new FileLogger(sink, categoryName, _about, () => _scopes);
 
     /// <inheritdoc />
     public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopes = scopeProvider;
@@ -81,7 +94,7 @@ internal sealed class FileLoggerProvider(ILogSink sink) : ILoggerProvider, ISupp
         }
     }
 
-    private sealed class FileLogger(ILogSink sink, string category, Func<IExternalScopeProvider?> scopes) : ILogger
+    private sealed class FileLogger(ILogSink sink, string category, string? about, Func<IExternalScopeProvider?> scopes) : ILogger
     {
         private static readonly int ProcessId = Environment.ProcessId;
         private static readonly long ProcessCreatedFileTime = ReadOwnCreationTime();
@@ -123,22 +136,41 @@ internal sealed class FileLoggerProvider(ILogSink sink) : ILoggerProvider, ISupp
                 record.Append('[').Append(eventId.Id.ToString(CultureInfo.InvariantCulture)).Append(']');
             }
 
-            scopes()?.ForEachScope(
-                static (scope, builder) => builder.Append("  {").Append(scope).Append('}'),
-                record);
+            if (about is not null)
+            {
+                record.Append("  {").Append(about).Append('}');
+            }
 
-            record.Append("  ").Append(formatter(state, exception));
+            // The scope a session's lock begins says what the line above said already.
+            scopes()?.ForEachScope(
+                static (scope, written) =>
+                {
+                    if (scope is not string text || !string.Equals(text, written.about, StringComparison.Ordinal))
+                    {
+                        written.record.Append("  {").Append(scope).Append('}');
+                    }
+                },
+                (record, about));
+
+            var message = formatter(state, exception);
+
+            record.Append("  ").Append(about is null ? message : Indented(SessionLogText.WithoutSecrets(message)));
 
             if (exception is not null)
             {
                 // The whole exception, indented, on following lines. A log that
                 // records only the message of an exception has recorded the
                 // half that is easiest to guess.
-                record.Append('\n').Append("    ").Append(exception.ToString().Replace("\n", "\n    ", StringComparison.Ordinal));
+                var said = exception.ToString();
+
+                record.Append('\n').Append("    ").Append(Indented(about is null ? said : SessionLogText.WithoutSecrets(said)));
             }
 
             sink.Write(record.ToString());
         }
+
+        /// <summary>The text with every line after its first moved in, so none of them reads as a record.</summary>
+        private static string Indented(string text) => text.Replace("\n", "\n    ", StringComparison.Ordinal);
 
         /// <summary>Fixed-width level names, so the columns line up in a text editor.</summary>
         private static string Abbreviate(LogLevel level) => level switch

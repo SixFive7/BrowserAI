@@ -1044,7 +1044,7 @@ internal static class SessionToolSurface
                 ["locale"] = Property("string", $"The BCP-47 locale the browser reports and formats dates and numbers with -- 'en-GB', 'de-DE'. Defaults to this machine's, which is '{BrowserConfiguration.HostLocale}'. Set it only when you are deliberately testing another market: left alone, the page sees what a person at this keyboard would see, and changing it changes what a site serves."),
                 ["timezone"] = Property("string", $"The IANA time zone the browser reports -- 'Europe/Amsterdam', 'America/New_York'. Defaults to this machine's{(BrowserConfiguration.HostTimeZone is { } zone ? $", which is '{zone}'" : ", which could not be determined on this machine, so the browser's own default applies")}. Set it only when a page's behaviour depends on the clock and you are testing another region."),
                 ["ignoreHTTPSErrors"] = Property("boolean", "Continue past TLS certificate errors instead of failing the navigation. Defaults to false. Turn it on for a staging site with a self-signed certificate; leave it off for anything else, because the error it suppresses is the one that tells you the connection is not what it claims to be."),
-                ["debug"] = Property("boolean", "Raise this session's own log level for this run. Per session, so turning it on for the one misbehaving does not drown the others. Defaults to false."),
+                ["debug"] = Property("boolean", "Write everything this session logs in this run to BrowserAI's log, a file per day in %LOCALAPPDATA%\\BrowserAI\\logs, which the person can open. Its warnings are always written there. Defaults to false."),
 
                 // ⚠️ ADDED 2026-10-08, E2. See IdleDescription.
                 [IdleSetting.ParameterName] = IdleProperty(IdleDescription),
@@ -1112,7 +1112,7 @@ internal static class SessionToolSurface
                 // ⚠️ F1 a, 2026-10-08: previously "... Defaults to false. Like every
                 // per-run argument it takes effect when a browser starts, so on a session
                 // whose browser is up it needs browserai_close first."
-                ["debug"] = Property("boolean", "Raise this session's own log level for this run. Defaults to false."),
+                ["debug"] = Property("boolean", "Write everything this session logs in this run to BrowserAI's log, a file per day in %LOCALAPPDATA%\\BrowserAI\\logs, which the person can open. Its warnings are always written there. Defaults to false."),
                 // ⚠️ Q371 c, 2026-10-04, as on init.
                 ["transcript"] = Property("boolean", TranscriptDescription),
                 ["captureNetwork"] = Property("boolean", CaptureNetworkDescription),

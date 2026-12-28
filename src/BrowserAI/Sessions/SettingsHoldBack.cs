@@ -44,7 +44,7 @@ internal static class RunSettingNames
     /// <summary>Whether TLS errors are passed over.</summary>
     public const string IgnoreHttpsErrors = "ignoreHTTPSErrors";
 
-    /// <summary>Whether the session's own log is at debug level.</summary>
+    /// <summary>Whether every line of the session's log is written, and not only its warnings.</summary>
     public const string Debug = "debug";
 
     /// <summary>

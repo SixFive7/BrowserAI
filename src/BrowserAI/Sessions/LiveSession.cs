@@ -2195,7 +2195,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 /// <i>Renamed 2026-10-04 (previously <c>Tracing</c>, "Whether upstream records
 /// the run")</i>, with the argument it carries, Q371 c.
 /// </param>
-/// <param name="Debug">Whether this session's own log is at debug level.</param>
+/// <param name="Debug">Whether every line of this session's log is written to the shared log, and not only its warnings.</param>
 /// <param name="Run">Everything else a caller can set per run.</param>
 /// <param name="Idle">
 /// How long the browser may sit unused before BrowserAI closes it, minutes or never.

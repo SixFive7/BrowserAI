@@ -41,7 +41,9 @@ namespace BrowserAI.Sessions;
 /// to reach only the file. What the layout still provides is the half that is
 /// real from the moment a directory is claimed: every log record written while a
 /// lock is held carries the session, through <c>SessionLock</c>'s logging
-/// scope.
+/// scope. ⚠️ <i>Corrected 2026-12-28 with the maintainer's 256 a (previously, as above, on stderr at
+/// every level):</i> a session's warnings go to the shared process log, and with its
+/// <c>debug</c> on every line of its log does; stderr has none.
 /// </para>
 /// </remarks>
 internal static class SessionLayout

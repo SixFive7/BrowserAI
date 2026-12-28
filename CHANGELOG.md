@@ -418,6 +418,14 @@ BrowserAI open.
   dialog on your screen, and the setup page or the opening of a session waited until somebody closed
   it. BrowserAI reads both first now, and refuses such a file with its path.
 
+- 🐛 **What goes wrong in a browser session can be found afterwards, in BrowserAI's log.**
+  Since 2.0.0 BrowserAI runs in the background, and a session's lines went to a console that is not
+  there. Its warnings now always go to the log, each with the session's folder named: a file per day
+  in `%LocalAppData%\BrowserAI\logs`. When an AI opens a session with `debug` on, everything that
+  session logs goes there. Of a web address the log keeps the site alone, and typed text, cookies
+  and the headers of a request are left out. A file goes after 30 days, and not when its sessions
+  are destroyed.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

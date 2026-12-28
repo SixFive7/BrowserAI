@@ -762,16 +762,13 @@ internal sealed partial class ProcessLogTests
         await Assert.That(consoleCallSites).IsGreaterThan(0);
         await Assert.That(pinned).IsEqualTo(consoleCallSites);
 
-        // ⚠️ THE SECOND CLAIM NARROWED WITH THE THING IT WAS ABOUT (2026-08-26,
-        // previously `fileProviders >= consoleCallSites` over the whole file).
-        // There are two stacks in here and only one of them still owns a file.
-        // The PROCESS stack pairs its console with a FileLoggerProvider over
-        // RollingFileWriter, so no machine-wide record exists only in a queue
-        // whose drain nobody measured -- that is unchanged and is asserted
-        // below. The SESSION stack has no file at all since `browserai.log` was
-        // deleted, and it does not need one: what a session did is in
-        // `browserai.data`, an INSERT per call, which is durable in a way a log
-        // file never was and which `browserai_catch_up` can read back.
+        // ⚠️ THE SECOND CLAIM IS ABOUT TWO STACKS. The PROCESS stack pairs its
+        // console with a FileLoggerProvider over RollingFileWriter, so no
+        // machine-wide record exists only in a queue whose drain nobody measured.
+        // *Corrected 2026-12-28 with the maintainer's 256 a (previously the SESSION stack had
+        // a console and no file, from 2026-08-26 on):* a session's stack is the
+        // file alone, the process's own writer, because the background's stderr
+        // is read by nobody.
         var split = source.IndexOf("SessionLogging OpenSessionLog", StringComparison.Ordinal);
 
         // Not vacuous: a scan that failed to find the second stack would report
@@ -784,8 +781,8 @@ internal sealed partial class ProcessLogTests
         await Assert.That(CountOf(processStack, "AddConsole(")).IsEqualTo(1);
         await Assert.That(CountOf(processStack, "new FileLoggerProvider(")).IsEqualTo(1);
 
-        await Assert.That(CountOf(sessionStack, "AddConsole(")).IsEqualTo(1);
-        await Assert.That(CountOf(sessionStack, "new FileLoggerProvider(")).IsEqualTo(0);
+        await Assert.That(CountOf(sessionStack, "AddConsole(")).IsEqualTo(0);
+        await Assert.That(CountOf(sessionStack, "new FileLoggerProvider(")).IsEqualTo(1);
 
         // And nowhere else in the product builds a logging stack, so counting
         // one file is counting all of them.
@@ -954,67 +951,94 @@ internal sealed partial class ProcessLogTests
     }
 
     /// <summary>
-    /// A session's records go to that session's own log and to nothing else.
+    /// A session's warnings are in the shared log whether or not its <c>debug</c> is on, each
+    /// naming the session, and its lines below a warning are there only when it is on.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The rule taken 2026-08-24: anything attributable to a session goes to
-    /// that session's own log; the central log keeps only what has none.</b>
-    /// Until then <c>OpenSessionLog</c> added a second provider over the
-    /// machine-wide <see cref="RollingFileWriter"/>, so every session record was
-    /// written twice - and with ~100 processes each running N sessions, that
-    /// duplicate was the bulk of the shared file's traffic.
+    /// <b>The maintainer's 256 a.</b> One background serves every client since 2.0.0, started by
+    /// Windows with no console, so the stderr a session's stack wrote to until this was built
+    /// was read by nobody: a session's warnings were lost, and <c>debug</c> showed nothing.
     /// </para>
     /// <para>
-    /// <b>Planted red by putting that provider back</b>, which is a one-line
-    /// revert in <c>ProcessLog.OpenSessionLog</c>: the marker then appears in
-    /// both files and the second assertion fails.
+    /// ⚠️ <b>Corrected 2026-12-28 with it (previously <c>ASessionsRecordsGoToItsOwnLogAndNotToTheSharedOne</c>,
+    /// the rule of 2026-08-24 that no record of a session goes to the machine-wide log).</b> That
+    /// rule was about traffic: about a hundred processes each wrote every record of every
+    /// session there a second time. What is left of it is asserted here as the half that keeps
+    /// the file small, <b>without <c>debug</c> nothing below a warning is written</b>.
+    /// </para>
+    /// <para>
+    /// <b>Planted red</b> by leaving the provider out of <c>ProcessLog.OpenSessionLog</c>, and
+    /// apart from that by opening every session at Debug.
     /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task ASessionsRecordsGoToItsOwnLogAndNotToTheSharedOne()
+    public async Task ASessionsWarningsAreInTheSharedLogAndItsOtherLinesOnlyWithDebugOn()
     {
         using var scratch = await ScratchDirectory.CreateAsync("processlog-session-scope");
 
-        var session = Path.Combine(scratch.Path, "session");
-        _ = Directory.CreateDirectory(session);
-
-        var marker = $"session-scope-{Guid.NewGuid():N}";
+        var quiet = Path.Combine(scratch.Path, "quiet");
+        var loud = Path.Combine(scratch.Path, "loud");
+        _ = Directory.CreateDirectory(quiet);
+        _ = Directory.CreateDirectory(loud);
 
         using (var log = ProcessLog.Create(new LocalAppDataPaths(scratch.Path), LogLevel.Information))
         {
-            // The shared file has to be open and working, or "it is not in
-            // there" is answerable by a writer that never wrote anything.
-            var machine = log.Factory.CreateLogger("BrowserAI.Startup");
+            using var quietLog = log.OpenSessionLog(quiet, LogLevel.Warning);
+            using var loudLog = log.OpenSessionLog(loud, LogLevel.Debug);
 
-            ProcessLogProbe.Wrote(machine, "the machine's own record");
+            foreach (var (logging, name, directory) in new[] { (quietLog, "quiet", quiet), (loudLog, "loud", loud) })
+            {
+                var logger = logging.Factory.CreateLogger("BrowserAI.Tests.Session");
+                var information = $"{name} information";
+                var detail = $"{name} detail";
 
-            using var sessionLog = ProcessLog.OpenSessionLog(session, LogLevel.Information);
-            var mine = sessionLog.Factory.CreateLogger("BrowserAI.Tests.Session");
+                // The scope a session's lock begins, which names the session a second time.
+                using (logger.BeginScope($"session={directory}"))
+                {
+                    ProcessLogProbe.Warned(logger, name, new InvalidOperationException($"{name} exception for https://shop.example/reset?token=hunter2"));
+                }
 
-            ProcessLogProbe.Wrote(mine, marker);
+                ProcessLogProbe.Wrote(logger, information);
+                ProcessLogProbe.Detailed(logger, detail);
+            }
+
+            // What keeps the lower levels cheap: a line that is not written is not composed.
+            await Assert.That(quietLog.Factory.CreateLogger("BrowserAI.Tests.Session").IsEnabled(LogLevel.Information)).IsFalse();
+            await Assert.That(loudLog.Factory.CreateLogger("BrowserAI.Tests.Session").IsEnabled(LogLevel.Trace)).IsFalse();
+
+            // Closing one session closes nothing of the file the process and the others write to.
+            loudLog.Dispose();
+            ProcessLogProbe.Warned(quietLog.Factory.CreateLogger("BrowserAI.Tests.Session"), "quiet afterwards", exception: null);
         }
 
-        var shared = await ProbeProcess.ReadProcessLogAsync(scratch.Path);
+        var lines = (await ProbeProcess.ReadProcessLogAsync(scratch.Path)).Split('\n');
 
-        // The positive control for the line below: the shared file exists, is
-        // readable, and holds this run's records.
-        await Assert.That(shared).Contains("the machine's own record", StringComparison.Ordinal);
+        string lineWith(string text) => lines.Single(line => line.Contains(text, StringComparison.Ordinal));
 
-        // ⚠️ THE CLAIM, AND IT IS NOW THE WHOLE OF THE TEST (2026-08-26,
-        // previously the marker was also required to be in
-        // `<session-dir>\browserai.log`). There is no such file: a session's
-        // stack is stderr alone. What has not changed, and is the reason the
-        // duplicate was removed in the first place, is that a session's records
-        // must not go to the file every BrowserAI on the machine queues at --
-        // that duplicate was the bulk of the shared file's traffic, from ~100
-        // processes at once.
-        await Assert.That(shared).DoesNotContain(marker, StringComparison.Ordinal);
+        foreach (var (name, directory) in new[] { ("quiet", quiet), ("loud", loud) })
+        {
+            var warning = lineWith($"{name} warned.");
 
-        // And the session directory gained no file for it, which is what makes
-        // the deletion real and not a rename.
-        await Assert.That(Directory.EnumerateFiles(session).Select(Path.GetFileName).ToArray()).IsEmpty();
+            await Assert.That(warning).Contains("  WARN   pid=");
+            await Assert.That(warning.Split($"{{session={directory}}}").Length - 1).IsEqualTo(1);
+
+            // An exception is written whole, and without what its message must not bring here.
+            await Assert.That(lineWith($"{name} exception for")).Contains("https://shop.example/...");
+        }
+
+        await Assert.That(lineWith("quiet afterwards warned.")).Contains($"{{session={quiet}}}");
+        await Assert.That(string.Join('\n', lines)).DoesNotContain("hunter2", StringComparison.Ordinal);
+
+        await Assert.That(lineWith("loud information")).Contains("  INFO   pid=").And.Contains($"{{session={loud}}}");
+        await Assert.That(lineWith("loud detail")).Contains("  DEBUG  pid=").And.Contains($"{{session={loud}}}");
+
+        await Assert.That(lines.Where(line => line.Contains("quiet information", StringComparison.Ordinal) || line.Contains("quiet detail", StringComparison.Ordinal))).IsEmpty();
+
+        // And neither session's folder gained a file for it.
+        await Assert.That(Directory.EnumerateFileSystemEntries(quiet)).IsEmpty();
+        await Assert.That(Directory.EnumerateFileSystemEntries(loud)).IsEmpty();
     }
 
     /// <summary>
@@ -1276,4 +1300,17 @@ internal static partial class ProcessLogProbe
     /// <param name="test">The test that wrote it.</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "{Test} wrote this record.")]
     public static partial void Wrote(ILogger logger, string test);
+
+    /// <summary>Writes one record that is wrong with something.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="what">What warned.</param>
+    /// <param name="exception">What went wrong, or <see langword="null"/>.</param>
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "{What} warned.")]
+    public static partial void Warned(ILogger logger, string what, Exception? exception);
+
+    /// <summary>Writes one record nobody reads unless they asked for it.</summary>
+    /// <param name="logger">Where to write.</param>
+    /// <param name="what">What said it.</param>
+    [LoggerMessage(EventId = 3, Level = LogLevel.Debug, Message = "{What} said this.")]
+    public static partial void Detailed(ILogger logger, string what);
 }

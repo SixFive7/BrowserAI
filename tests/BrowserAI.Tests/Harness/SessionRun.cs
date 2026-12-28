@@ -43,18 +43,18 @@ internal sealed record SessionRun
     public required bool ProfileWasUsed { get; init; }
 
     /// <summary>
-    /// Everything the first BrowserAI wrote to stderr while its first session
-    /// was open.
+    /// Everything the first BrowserAI's background wrote to the shared log.
     /// </summary>
     /// <remarks>
-    /// ⚠️ <b>Corrected 2026-08-26 (previously "everything the first session's
-    /// own <c>browserai.log</c> held").</b> There is no such file: a session's
-    /// logging stack is stderr at the level the call asked for, and everything
-    /// about the session's own calls is in <c>browserai.data</c> instead. Both
-    /// halves of what that file used to prove are still asserted -- the scope on
-    /// stderr, and the calls in the record.
+    /// ⚠️ <b>Corrected 2026-12-28 with the maintainer's 256 a (previously what that background wrote to
+    /// its stderr).</b> A session writes no stderr any more: its warnings go to the shared log,
+    /// and with its <c>debug</c> on every line of it does. Everything about the session's own
+    /// calls is in <c>browserai.data</c>.
     /// </remarks>
     public required string SessionLog { get; init; }
+
+    /// <summary>Everything the second BrowserAI's background, which resumed the moved session, wrote to the shared log.</summary>
+    public required string SecondSessionLog { get; init; }
 
     /// <summary>Whether the destroyed session's <c>browserai.lock</c> is gone.</summary>
     public required bool DestroyedLockFileIsGone { get; init; }
@@ -106,6 +106,8 @@ internal sealed record SessionRun
             PublishedSlice.Mcp,
             root,
             PublishedSlice.InheritedEnvironment());
+
+        var (background, backgroundCreated) = BackgroundOf(client);
 
         {
             _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion).ConfigureAwait(false);
@@ -398,28 +400,11 @@ internal sealed record SessionRun
             _ = await client.CloseAndWaitForExitAsync(TestDefaults.ProcessHang).ConfigureAwait(false);
             await client.DisposeAsync().ConfigureAwait(false);
 
-            // ⚠️ DRAINED, AND AFTER THE CLOSE. *Corrected 2026-08-26 (previously
-            // `client.StandardErrorSoFar()` taken mid-run, with the comment "Read
-            // here rather than at the end, so that what is captured is what the
-            // session's own records looked like WHILE it was open -- which is the
-            // window the scope assertion is about".)* **It flaked**: the snapshot
-            // came back EMPTY on one full run of 604 and the assertion named the
-            // product for the harness's own starvation. The stderr pump is a pool
-            // work item and this suite runs ~600 tests over it, so a snapshot is a
-            // read of however much happened to have been scheduled -- which is the
-            // defect `RawStdioClient.DrainedStandardErrorAsync`'s own remarks were
-            // written about, after the same shape put CI red on 2026-08-18.
-            //
-            // **The window the old comment defended is not lost.** Every assertion
-            // over this text is a `Contains`, and end-of-file gives a SUPERSET of
-            // any mid-run snapshot: what was true of the open window is still in
-            // it. What is gained is that the read is an event and not a
-            // duration -- everything holding the write end has exited by this
-            // line, so there is nothing left to arrive.
-            //
-            // ⚠️ THE BACKGROUND'S STDERR SINCE 2026-10-09 (previously the client's
-            // own peer's, which is the relay now and writes no session record).
-            var sessionLog = await client.DrainedBackgroundStandardErrorAsync().ConfigureAwait(false);
+            // ⚠️ THE SHARED LOG, AND AFTER THE CLOSE. *Corrected 2026-12-28 with the maintainer's
+            // 256 a (previously the background's stderr, drained):* a session's lines go to
+            // the file and nowhere else, and every record in it is one unbuffered write, so
+            // a background that has ended has written all of them.
+            var sessionLog = await ProcessLogRecords.SinceItsCreationAsync(background, backgroundCreated).ConfigureAwait(false);
 
             return new FirstProcess
             {
@@ -472,6 +457,17 @@ internal sealed record SessionRun
         }
     }
 
+    /// <summary>Which process holds a client's sessions, read while it lives so its records can be found by its whole identity.</summary>
+    /// <param name="client">The client.</param>
+    /// <returns>The background's pid and creation time.</returns>
+    private static (int ProcessId, long CreatedFileTime) BackgroundOf(RawStdioClient client)
+    {
+        var background = client.BackgroundProcessId
+            ?? throw new InvalidOperationException("The published relay was started with no background beside it.");
+
+        return (background, ProcessIdentity.CreationTimeOf(background));
+    }
+
     private static async Task<SessionRun> SecondProcessAsync(string root, FirstProcess first)
     {
         var answers = new Dictionary<string, JsonObject>(first.Answers, StringComparer.Ordinal);
@@ -498,6 +494,8 @@ internal sealed record SessionRun
             PublishedSlice.Mcp,
             root,
             PublishedSlice.InheritedEnvironment());
+
+        var (background, backgroundCreated) = BackgroundOf(client);
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion).ConfigureAwait(false);
 
@@ -556,6 +554,7 @@ internal sealed record SessionRun
             Answers = answers,
             ProfileWasUsed = first.ProfileWasUsed,
             SessionLog = first.SessionLog,
+            SecondSessionLog = await ProcessLogRecords.SinceItsCreationAsync(background, backgroundCreated).ConfigureAwait(false),
             DestroyedLockFileIsGone = first.DestroyedLockFileIsGone,
             HeldFileSurvivedTheDestroy = first.HeldFileSurvivedTheDestroy,
         };

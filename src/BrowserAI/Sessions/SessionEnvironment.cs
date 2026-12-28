@@ -87,7 +87,11 @@ internal sealed record SessionEnvironment
     /// </remarks>
     public required string InstanceDirectory { get; init; }
 
-    /// <summary>Opens one session's logging stack: its own file, plus the process log and stderr.</summary>
+    /// <summary>Opens one session's logging stack, over the process log's own file.</summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 with the maintainer's 256 a (previously "its own file, plus the process log and
+    /// stderr").</i> See <c>ProcessLog.OpenSessionLog</c>.
+    /// </remarks>
     public required Func<string, LogLevel, SessionLogging> OpenSessionLog { get; init; }
 
     /// <summary>

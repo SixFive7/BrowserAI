@@ -683,7 +683,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// <b>It is not a way around the scoping rule and cannot become one.</b> This
     /// captures in memory; what the rule is about is which <i>file</i> a record
     /// lands in, and that is asserted directly against the two files by
-    /// <c>ProcessLogTests.ASessionsRecordsGoToItsOwnLogAndNotToTheSharedOne</c>.
+    /// <c>ProcessLogTests.ASessionsWarningsAreInTheSharedLogAndItsOtherLinesOnlyWithDebugOn</c>.
     /// </para>
     /// </remarks>
     /// <param name="records">The rig's capturing provider.</param>
@@ -710,10 +710,16 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         // adds the suite's two providers on top of it. What used to be asserted
         // by reading that file is asserted from `browserai.data` now, which is
         // where every refusal and every call the session made actually lands.
+        //
+        // ⚠️ INFORMATION AT THE LEAST, whatever the session asked for, since the
+        // maintainer's 256 a. The product writes nothing below a warning of a
+        // session whose `debug` is off, and what goes where is
+        // ProcessLogTests' and SessionToolTests' question. An arm here asserts
+        // that the product said something at all.
 #pragma warning disable CA2000 // Ownership moves into the SessionLogging below, which this rig disposes; the rule's dataflow does not follow the transfer.
         var logging = new SessionLogging(LoggerFactory.Create(builder =>
         {
-            _ = builder.SetMinimumLevel(minimumLevel);
+            _ = builder.SetMinimumLevel(minimumLevel < LogLevel.Information ? minimumLevel : LogLevel.Information);
             _ = builder.AddProvider(new TUnitLoggerProvider());
 
             if (_sessionRecords is { } records)

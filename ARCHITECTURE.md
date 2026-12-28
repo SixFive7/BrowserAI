@@ -1818,6 +1818,17 @@ is ever refused -- and the length read, the write stamp and the bytes all happen
 inside it. Write order and timestamp order therefore coincide, the file is sorted
 by construction, and rotation happens exactly at the cap, not near it.
 
+⚠️ *Corrected 2026-12-28 by addition, the maintainer's 256 a:* **a session's warnings are in
+that machine-wide log, and with its `debug` on every line of it is; stderr has none of them.**
+One background holds every session since 2026-10-08 and Windows starts it with no console, so
+what a session wrote to stderr was read by nobody. `ProcessLog.OpenSessionLog` now makes the
+session's factory over the process's own writer, at Warning, or at Debug with `debug` on, and
+its `FileLoggerProvider` writes `session=` on every record itself, because the scope a lock
+begins does not reach a timer or the reader of the browser server's stderr.
+`src/BrowserAI.Core/Logging/SessionLogText.cs` leaves out what the session's own record does
+not hold either: the path of an address, typed text, and the headers of a request, which only
+upstream's words can bring.
+
 ⚠️ *Corrected 2026-12-21 by addition:* **that launch went that day.** `@playwright/mcp`
 0.0.88 writes no descriptor for a browser BrowserAI starts, so there is nothing to reap after
 a close; `ServerRegistryReap` and `JobLauncher.StartDetached` were deleted, and what older

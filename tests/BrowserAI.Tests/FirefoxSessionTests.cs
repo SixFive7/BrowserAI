@@ -71,10 +71,19 @@ internal sealed partial class FirefoxSessionTests
     private const string RelayStandardErrorFile = "relay-stderr.txt";
 
     /// <summary>
-    /// The file a red writes the background's standard error to, in the kept rig: the
-    /// session's own log, which reaches nothing else.
+    /// The file a red writes the background's standard error to, in the kept rig.
     /// </summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 with the maintainer's 256 a (previously "the session's own log,
+    /// which reaches nothing else")</i>: that is in <see cref="BackgroundLogFile"/>.
+    /// </remarks>
     private const string BackgroundStandardErrorFile = "background-stderr.txt";
+
+    /// <summary>
+    /// The file a red writes the background's lines of the shared log to, in the kept rig: the
+    /// session's own among them, every one, because the arms open it with <c>debug</c> on.
+    /// </summary>
+    private const string BackgroundLogFile = "background-log.txt";
 
     /// <summary>
     /// The front door, end to end, against a real Firefox: create, navigate,
@@ -199,6 +208,7 @@ internal sealed partial class FirefoxSessionTests
         {
             ["directory"] = session,
             ["purpose"] = "the first session anybody ever asked Firefox for",
+            ["debug"] = true,
             ["browser"] = ProvisionedBrowsers.Firefox,
             ["headed"] = false,
             ["transcript"] = false,
@@ -381,6 +391,7 @@ internal sealed partial class FirefoxSessionTests
         {
             ["directory"] = session,
             ["purpose"] = "the suite's Firefox session whose screenshot meets a browser that does not run",
+            ["debug"] = true,
             ["browser"] = ProvisionedBrowsers.Firefox,
             ["headed"] = false,
             ["transcript"] = false,
@@ -471,10 +482,16 @@ internal sealed partial class FirefoxSessionTests
     /// <returns>The failure to throw.</returns>
     private static async Task<Exception> KeepTheRigAsync(RawStdioClient client, string rig, Exception failure, string arm = "firefox-front-door")
     {
+        // Before the disposal: the shared log names a process by its pid and its creation
+        // time, and both are asked of the process.
+        var background = client.BackgroundProcessId!.Value;
+        var created = ProcessIdentity.CreationTimeOf(background);
+
         await client.DisposeAsync();
 
         await File.WriteAllTextAsync(Path.Combine(rig, RelayStandardErrorFile), await client.DrainedStandardErrorAsync());
         await File.WriteAllTextAsync(Path.Combine(rig, BackgroundStandardErrorFile), await client.DrainedBackgroundStandardErrorAsync());
+        await File.WriteAllTextAsync(Path.Combine(rig, BackgroundLogFile), await ProcessLogRecords.SinceItsCreationAsync(background, created));
 
         return await KeptOnRed.KeepAsync(rig, failure, arm);
     }

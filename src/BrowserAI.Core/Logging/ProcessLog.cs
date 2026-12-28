@@ -9,7 +9,7 @@ namespace BrowserAI.Logging;
 /// <summary>
 /// The process-wide logging stack: an <see cref="ILoggerFactory"/> whose every
 /// record reaches stderr and a rolling file, and neither of which can reach
-/// stdout.
+/// stdout; and each session's own stack over the same file.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -108,10 +108,28 @@ internal sealed class ProcessLog : IDisposable
     }
 
     /// <summary>
-    /// Builds one session's logging stack: stderr, at a level this session
-    /// chose.
+    /// Builds one session's logging stack: this process's own log file, at a level
+    /// this session chose, with the session named on every record.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// ⚠️ <b>Corrected 2026-12-28 with the maintainer's 256 a (previously "Builds one session's logging
+    /// stack: stderr, at a level this session chose").</b> Since 2.0.0 one background serves
+    /// every client. Windows' Task Scheduler starts it with no console, so its stderr goes
+    /// nowhere: a session's warnings were lost, and <c>debug</c> on <c>browserai_init</c> and
+    /// <c>browserai_resume</c> showed nobody anything. A session's records at Warning and above
+    /// now always go to the shared log, and with <c>debug</c> on all of them at Debug and above
+    /// do. Without it nothing below Warning is written anywhere, and no such record is even
+    /// formatted, because its logger says that the level is off.
+    /// </para>
+    /// <para>
+    /// <b>What the two corrections below decided about the shared log is narrowed and not
+    /// undone.</b> They took a session's records out of it because every session's every record
+    /// went there from about a hundred processes at once. One process writes them now, and only
+    /// what is wrong with a session, or what somebody asked for. stderr is no destination of a
+    /// session any more: nobody reads it, and each console provider starts a thread of its own.
+    /// <see cref="SessionLogText"/> has what is left out of a session's record.
+    /// </para>
     /// <para>
     /// ⚠️ <b>Corrected 2026-08-24 (previously "Three destinations rather than a
     /// redirect ... a session's records belong in the session directory ... and
@@ -155,9 +173,9 @@ internal sealed class ProcessLog : IDisposable
     /// </para>
     /// </remarks>
     /// <param name="sessionDirectory">The session directory these records are about.</param>
-    /// <param name="minimumLevel">The level for this session alone.</param>
+    /// <param name="minimumLevel">The level for this session alone: Debug when its <c>debug</c> is on, and Warning otherwise.</param>
     /// <returns>The session's logging stack. Dispose it when the session ends.</returns>
-    public static SessionLogging OpenSessionLog(string sessionDirectory, LogLevel minimumLevel)
+    public SessionLogging OpenSessionLog(string sessionDirectory, LogLevel minimumLevel)
     {
         ArgumentNullException.ThrowIfNull(sessionDirectory);
 
@@ -172,15 +190,10 @@ internal sealed class ProcessLog : IDisposable
         {
             _ = builder.SetMinimumLevel(minimumLevel);
 
-            // ⚠️ SCOPES ON, AND THIS IS WHAT THE DELETED FILE USED TO CARRY.
-            // The scope is `session=<directory>` and it is what makes ~100
-            // interleaved processes readable at all; it reached the old
-            // `browserai.log` through `FileLoggerProvider`, which implements
-            // `ISupportExternalScope`. With that file gone, stderr is the only
-            // destination a session's diagnostics have, and the console
-            // formatter drops scopes unless it is told not to.
-            _ = builder.AddSimpleConsole(options => options.IncludeScopes = true);
-            _ = builder.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+            // This process's own writer, so a session opens no second handle on the
+            // file. The writer outlives the session: a container never disposes a
+            // provider it did not create, which Dispose below measured.
+            _ = builder.AddProvider(new FileLoggerProvider(_writer, sessionDirectory));
         }));
 #pragma warning restore CA2000
     }
@@ -230,7 +243,8 @@ internal sealed class ProcessLog : IDisposable
 /// type survives the deletion because what it really carries is *a factory
 /// scoped to one session at one level*, which is what the <c>debug</c> argument
 /// on <c>browserai_init</c> buys and what a bare <c>ILoggerFactory</c> would
-/// not say.
+/// not say. The file its records go to since the maintainer's 256 a is the
+/// process's, and stays open when this is disposed.
 /// </remarks>
 internal sealed class SessionLogging(ILoggerFactory factory) : IDisposable
 {

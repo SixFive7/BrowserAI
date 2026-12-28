@@ -4401,7 +4401,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // this call asked for. An earlier version acquired first and logged
             // the acquisition at the process-wide level, which left a `debug`
             // session's records starting mid-story.
-            logging = _environment.OpenSessionLog(location.FullPath, settings.Debug ? LogLevel.Debug : LogLevel.Information);
+            logging = _environment.OpenSessionLog(location.FullPath, settings.Debug ? LogLevel.Debug : LogLevel.Warning);
             var sessionLogger = logging.Factory.CreateLogger<SessionManager>();
 
             if (movedFrom is not null)
@@ -5792,7 +5792,10 @@ internal static partial class SessionToolLog
     /// <b>Information and not Debug, and it goes to the SESSION's own log
     /// and not to the process log.</b> The audience is whoever opens this
     /// directory next, and a level a caller has to turn on is a level that was
-    /// off when the interesting call happened.
+    /// off when the interesting call happened. ⚠️ <i>Corrected 2026-12-28 with the maintainer's
+    /// 256 a by addition</i>: that reader has the session's record, which keeps every
+    /// <c>why</c>. This line reaches the shared log, and only with the session's
+    /// <c>debug</c> on.
     /// </para>
     /// <para>
     /// <b>The text is the caller's, unmodified.</b> It is free text from a model

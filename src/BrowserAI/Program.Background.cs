@@ -129,7 +129,7 @@ internal static partial class Program
                 UpstreamTools = UpstreamToolList.Compiled,
                 Provisioner = provisioner,
                 InstanceDirectory = instance,
-                OpenSessionLog = ProcessLog.OpenSessionLog,
+                OpenSessionLog = log.OpenSessionLog,
                 InstallHealth = install,
             };
 

@@ -428,18 +428,22 @@ internal sealed class SessionToolTests
     }
 
     /// <summary>
-    /// A session's diagnostics carry the session on stderr, and what the session
-    /// <b>did</b> is in its own record beside the guard.
+    /// A session's diagnostics are in the shared log and carry the session, its warnings always
+    /// and the rest with its <c>debug</c> on, and what the session <b>did</b> is in its own
+    /// record beside the guard.
     /// </summary>
     /// <remarks>
-    /// ⚠️ <b>Corrected 2026-08-26 (previously
-    /// <c>ASessionWritesItsOwnLogBesideItsLockFile</c>, reading
-    /// <c>&lt;session-dir&gt;\browserai.log</c>).</b> That file is gone. Both
-    /// halves of what it proved are still here and are now in two places: the
-    /// scope, which is what makes ~100 interleaved processes readable, is on
-    /// stderr where the console provider always also wrote it; and the calls
-    /// themselves are in <c>browserai.data</c>, which outlives the process the
-    /// way a log file did and which <c>browserai_catch_up</c> can read.
+    /// <para>
+    /// ⚠️ <b>Corrected 2026-12-28 with the maintainer's 256 a (previously the diagnostics were read off
+    /// stderr, where the published background's reach nobody).</b> Three sessions of the
+    /// published BrowserAI, read out of the machine's own log by the identity of the process
+    /// that wrote them: <c>beta</c> was opened with <c>debug</c>, <c>alpha</c> without, and
+    /// <c>gamma</c> without and in a folder that had been moved, which is a warning.
+    /// </para>
+    /// <para>
+    /// <b>Planted red</b> with <c>ProcessLog.OpenSessionLog</c> writing every session at
+    /// Debug, which put alpha's lines in the log, and with no session's line in it.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -449,17 +453,20 @@ internal sealed class SessionToolTests
 
         var run = await SessionRun.SharedAsync();
         var alpha = Path.Combine(run.Root, "alpha");
+        var beta = Path.Combine(run.Root, "beta");
+        var moved = Path.Combine(run.Root, "gamma-moved");
 
-        await Assert.That(run.SessionLog).Contains("Session lock acquired");
-        await Assert.That(run.SessionLog).Contains(alpha);
+        var debugged = LinesOf(run.SessionLog, beta);
 
-        // ⚠️ The scope is what makes ~100 interleaved processes readable, and it
-        // is rendered by whatever sink carries it: the deleted
-        // `FileLoggerProvider` wrote it as `{session=...}`, and the console
-        // formatter writes `=> session=...` once `IncludeScopes` is on. What is
-        // asserted is the scope, not either spelling of it.
-        await Assert.That(run.SessionLog).Contains("session=");
-        await Assert.That(run.SessionLog).Contains($"session={alpha}");
+        await Assert.That(debugged.Where(line => line.Contains("Session lock acquired", StringComparison.Ordinal))).IsNotEmpty()
+            .Because("a session with 'debug' on wrote nothing below a warning to the shared log");
+        await Assert.That(debugged.Where(line => line.Contains("  DEBUG  pid=", StringComparison.Ordinal))).IsNotEmpty();
+
+        await Assert.That(LinesOf(run.SessionLog, alpha).Where(line => !line.Contains("  WARN   pid=", StringComparison.Ordinal))).IsEmpty()
+            .Because("a session without 'debug' wrote a line below a warning to the shared log");
+
+        await Assert.That(LinesOf(run.SecondSessionLog, moved).Where(line => line.Contains("  WARN   pid=", StringComparison.Ordinal) && line.Contains("Session directory moved", StringComparison.Ordinal))).HasSingleItem()
+            .Because("a warning of a session without 'debug' is not in the shared log");
 
         // And the durable half: the session's own calls, in its own record, in
         // order -- which is what a log file used to be opened for.
@@ -469,4 +476,11 @@ internal sealed class SessionToolTests
         await Assert.That(log[0].Tool).IsEqualTo(SessionToolSurface.Init);
         await Assert.That(log[0].Why).IsEqualTo("the first session's purpose");
     }
+
+    /// <summary>The records of a process that name one session.</summary>
+    /// <param name="log">The process's records.</param>
+    /// <param name="directory">The session directory.</param>
+    /// <returns>Its lines.</returns>
+    private static IReadOnlyList<string> LinesOf(string log, string directory) =>
+        [.. log.Split('\n').Where(line => line.Contains($"{{session={directory}}}", StringComparison.Ordinal))];
 }
