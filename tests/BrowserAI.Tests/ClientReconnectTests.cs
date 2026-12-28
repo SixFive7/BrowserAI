@@ -602,7 +602,12 @@ internal sealed class ClientReconnectTests
         // 2026-12-26 of every app the payload's RegisterAI knows. The arm asks nothing of
         // the others, and every start of RegisterAI in this suite is handed the whole set
         // anyway, so that no release of it can reach the person's own files.
-        var tool = homes.Tool(RegisterAiTool.Beside(image).Executable);
+        //
+        // ⚠️ AND EVERY RUN OF THE ARM HAS THE SUITE'S HANG DETECTOR, since 2026-12-28
+        // (previously the one that rewrites the entry alone, below). The product's own 30 s
+        // are what a person waits, and how fast RegisterAI is under a full suite's load is not
+        // what the arm asks: the registration ran past them in two full runs of that day.
+        var tool = new PatientRegisterAi(homes.Tool(RegisterAiTool.Beside(image).Executable));
 
         // ⚠️ THE HOME IS PROVEN BEFORE ANYTHING IS WRITTEN: RegisterAI names the
         // configuration it reads, and a variable that did not reach it would name
@@ -1268,6 +1273,28 @@ internal sealed class ClientReconnectTests
             throw new TimeoutException(
                 $"{what} had not exited after {TestDefaults.RealClientHang.TotalMinutes.ToString("F0", CultureInfo.InvariantCulture)} minutes. "
                 + "That bound is a hang detector and not a promptness claim: these runs take seconds. Something is waiting for input, or the stub never answered.");
+        }
+    }
+
+    /// <summary>RegisterAI with <see cref="SandboxTimeout"/> for every run in place of the product's own time.</summary>
+    /// <param name="inner">The real tool.</param>
+    private sealed class PatientRegisterAi(IRegisterAi inner) : IRegisterAi
+    {
+        /// <inheritdoc />
+        public string Executable => inner.Executable;
+
+        /// <inheritdoc />
+        public Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
+        {
+            string[] patient = [.. arguments];
+            var timeout = Array.IndexOf(patient, "--timeout");
+
+            if (timeout >= 0)
+            {
+                patient[timeout + 1] = SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture);
+            }
+
+            return inner.RunAsync(patient, SandboxWait);
         }
     }
 }

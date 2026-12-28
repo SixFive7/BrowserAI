@@ -333,11 +333,12 @@ site's whole folder, in which its local storage and its IndexedDB stand as well
 for, in all ten runs with four sites in which the new one had been closed. IndexedDB went from 26 to 27, which 156
 refuses and leaves alone. The cookies' schema is 17 in both.
 
-**What would keep the logins, and is not built** on 2026-12-28, because it waits for the maintainer:
+**What would keep the logins, and is not built**, by the maintainer's 257 c of 2026-12-28: BrowserAI does
+not go back to an older version.
 
 - **Chromium**: `--user-data-migrated` among BrowserAI's own arguments, and `Snapshots` deleted from the
   profile before each start. The two together lost no login in any run. They belong in the newer
-  build, 2.1.0. By the source they also save a profile that 160 opened without them, from its next start
+  of the two builds. By the source they also save a profile that 160 opened without them, from its next start
   on; that was not run.
 - **Firefox**: `compatibility.ini` deleted once the browser is up. The old browser then has the cookies, and
   deletes the storage of every site that uses the Cache API for good, so a step back

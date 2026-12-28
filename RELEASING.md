@@ -664,8 +664,8 @@ opened. From 2.1.0 back to 2.0.0, measured that day: on a PC that Chromium count
 managed, one with a work account added to Windows among them, a Chromium session is signed out
 everywhere for good, and a Firefox session does not open until the newer Firefox is back
 ([kb](kb/chromium/profiles.md#what-a-step-back-to-an-older-browser-does-to-a-profile----measured-2026-12-28)).
-The notes of a release that moves `browsers.json` say so beside the download, which is the
-build's advice until the maintainer has decided his 257; [item 12](#12-the-rollback-path-is-publishable)
+The notes of a release that moves `browsers.json` say so beside the download, and BrowserAI
+itself does not go back, by the maintainer's 257 c: [item 12](#12-the-rollback-path-is-publishable)
 has the way that costs nothing.
 
 ⚠️ **AND A MODEL-FACING TOOL NAME MAY NOT BE RENAMED OR REMOVED IN A RELEASE A LIVE SESSION CAN CROSS.** *Added 2026-09-24.* Measured that day at Claude Code **2.1.281** and codex-cli **0.155.0-alpha.9.2**, 3/3 each: a Claude Code session whose server exits is served by a re-launched one that receives `initialize` and `tools/call` and **no `tools/list`**, so the tool list the client cached before the update stands for the rest of that session; a Codex thread's list is frozen at first connect and Codex ignores `notifications/tools/list_changed` outright. An update applied under a live session therefore leaves a model calling a name that is no longer there, and what comes back is an error the model reads as its own mistake. **Adding a tool is safe; renaming one and removing one are not**, and the way through is a release that keeps the old name forwarding while the new one appears. **Evidence:** for every name `tools-list.json` or [`tool-verdicts.json`](tool-verdicts.json) removed or renamed, the statement that it moved and the forwarding decision taken for it -- and *none* where nothing moved, which is the usual answer. The behaviour is [a hazard row](HAZARDS.md#hazard-index); how a re-connected session learns anything at all was settled by [the maintainer's Q261 b](DECISIONS.md#the-update-lane-the-sessions-that-hold-it-and-the-second-client): it is told once that its tool list is stale. *Corrected 2026-10-12 (previously "is open with the maintainer", a link to "Still open", which no longer carries it).* ⚠️ *Added 2026-12-21 @ Claude Code 2.1.353 by addition, the 2.1.281 reading above kept as measured:* the re-launched server is still sent `initialize` and `tools/call` and no `tools/list` before that call, 6/6 through `claude -p`, so the first call after an update still goes out against the list the client cached before it; after BrowserAI's refusal and its notification the client asks for the list within 2 ms, 6/6. Whether the model is then shown the new list was not measured, because both servers were the same build. The rule of this item is unchanged by it. Evidence: [`docs/evidence/2026-12-21-q261-redial`](docs/evidence/2026-12-21-q261-redial/README.md).
@@ -1603,14 +1603,15 @@ live **outside** a test run, and both must be true at release time:
   *Added 2026-10-13 by addition: since the maintainer's 103 e it bites at step 4 of a
   cut made again after a red, which deletes the four files first.*
 
-⚠️ *Added 2026-12-28 by addition, the build's advice until the maintainer has decided
-his 257:* **repair forward across a browser move, and do not go back.** A rollback republish
-stays possible, and it costs sessions: from 2.1.0 to 2.0.0 it signs people out of every
-Chromium session for good on a PC that counts as managed, and leaves every Firefox session
-closed ([kb](kb/chromium/profiles.md#what-a-step-back-to-an-older-browser-does-to-a-profile----measured-2026-12-28)).
+⚠️ *Added 2026-12-28 by addition, the maintainer's [257 c](DECISIONS.md#the-builds-older-choices-put-to-him-decided-2026-12-28), in
+his words verbatim: "257c":* **a release that turns out badly is followed by a repaired one under a
+higher number, and never by an older one.** So `gh release edit <older> --latest` and
+`-RollbackRepublish` are not used, although both still work. What they would cost: from 2.1.0 to 2.0.0
+every Chromium session is signed out for good on a PC that counts as managed, and every Firefox
+session stays closed ([kb](kb/chromium/profiles.md#what-a-step-back-to-an-older-browser-does-to-a-profile----measured-2026-12-28)).
 What loses nothing is the older code released under a higher version number with the newer
 browsers in it, because then no profile meets a browser older than the one that opened it
-last. A release that moves no browser can go back as before.
+last.
 
 **Evidence:** the archived package path, and the validation rule's text.
 

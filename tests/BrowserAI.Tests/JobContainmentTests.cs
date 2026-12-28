@@ -373,6 +373,12 @@ internal sealed class JobContainmentTests
     /// the 3 s, and both arms were watched red against it.
     /// </para>
     /// <para>
+    /// <b>It writes with <c>WriteAllText</c> since 2026-12-28</b> (<i>previously
+    /// <c>Set-Content</c></i>), which writes beside a reader that shares the file for writing, as
+    /// the launcher's does. <c>Set-Content</c> is refused beside any reader, and two full runs of
+    /// that day waited ten minutes on a report the launcher's own look had kept from being written.
+    /// </para>
+    /// <para>
     /// <b>Whatever PowerShell the search path names</b>, the way <c>GateDriverTests</c> runs
     /// the drivers: where that PowerShell is not packaged the launch is an ordinary one, held
     /// to the same claim.
@@ -395,7 +401,7 @@ internal sealed class JobContainmentTests
         var start = how is "process-start"
             ? $"$psi = [System.Diagnostics.ProcessStartInfo]::new('{ProbePath}'); $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.ArgumentList.Add('registerai-holder'); $psi.ArgumentList.Add('{hold}'); $p = [System.Diagnostics.Process]::Start($psi)"
             : $"$p = Start-Process -FilePath '{ProbePath}' -ArgumentList 'registerai-holder','{hold}' -NoNewWindow -PassThru";
-        var script = $"[System.IO.File]::WriteAllText('{{ready}}', ''); {start}; Start-Sleep -Seconds 3; @{{ pwshPid = $PID; childPid = $p.Id }} | ConvertTo-Json -Compress | Set-Content -LiteralPath '{{ready}}' -NoNewline; $p.WaitForExit()";
+        var script = $"[System.IO.File]::WriteAllText('{{ready}}', ''); {start}; Start-Sleep -Seconds 3; [System.IO.File]::WriteAllText('{{ready}}', (@{{ pwshPid = $PID; childPid = $p.Id }} | ConvertTo-Json -Compress)); $p.WaitForExit()";
 
         var report = await RunAsync($"job-pwsh-{how}", shell!, ["-NoProfile", "-NonInteractive", "-Command", script], expectedMinimumProcesses: 3);
         var child = report["childReport"]!;

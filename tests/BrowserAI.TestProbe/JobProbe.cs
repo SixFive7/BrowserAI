@@ -634,6 +634,7 @@ internal static partial class JobProbe
     /// <i>Corrected 2026-12-28 (previously read with <c>File.ReadAllTextAsync</c>, which shares a
     /// file for reading only)</i>, when a full run waited ten minutes on the same arm: this looks
     /// every 25 ms, <c>Set-Content</c> met one of those looks, was refused, and the child never wrote.
+    /// <c>Set-Content</c> is refused beside any reader, so the child writes another way as well.
     /// </para>
     /// </remarks>
     /// <param name="path">The file the child writes.</param>
