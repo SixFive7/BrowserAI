@@ -30,7 +30,9 @@ namespace BrowserAI.Sessions;
 /// session TTL and no reclaim window -- <b>reclaim is forever</b>, because the
 /// durable thing is the profile and not the process: a resume after killing
 /// the node child preserves cookies, localStorage, IndexedDB, service workers and
-/// CacheStorage, losing only <c>sessionStorage</c>, in ~515 ms
+/// CacheStorage, losing only <c>sessionStorage</c>, in less than half a second: 375 and
+/// 379 ms on Chromium and 389 ms on Firefox, measured 2026-09-17 <i>(corrected 2026-12-28,
+/// previously "in ~515 ms", the figure of 2026-08-14)</i>
 /// ([kb](../../../kb/playwright/provisioning-and-timings.md#timings-spawn-resume-idle-close-proxy-overhead)).
 /// Every expiry timer that was considered was a cliff that deleted work in
 /// exchange for nothing: an agent thinking for 61 minutes came back to a dead

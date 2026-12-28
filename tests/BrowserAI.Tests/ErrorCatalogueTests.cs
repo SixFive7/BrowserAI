@@ -1861,6 +1861,22 @@ internal sealed partial class ErrorCatalogueTests
                 BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser))
                 .Split("Nothing has been sampled yet")[0]);
 
+        // ⚠️ Added 2026-12-28 (previously "this is the first use of {browser} on this
+        // machine"): every install meets this row again after an update that brings a newer
+        // browser, and the unpacking may take up to an hour on a busy disk.
+        await Assert.That(text).DoesNotContain("first use");
+
+        var unpacking = SessionErrors.ProvisioningInProgress(
+            "browser_navigate",
+            SessionManager.DefaultBrowser,
+            sessions.Environment.Paths.BrowsersDirectory,
+            BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser),
+            new ProvisioningProgress(Written: 400_000_000, DownloadBytes: 331_000_000, Elapsed: TimeSpan.FromMinutes(2), Extracting: true));
+
+        await Assert.That(unpacking).Contains("the download has landed and is being unpacked");
+        await Assert.That(unpacking).Contains("can take much longer on a slow disk or while other programs use it");
+        await Assert.That(unpacking).DoesNotContain("seconds, not minutes");
+
         // The half a recomposition cannot cover: either a sample had been taken
         // by the time this call landed, or it had not, and both spellings are the
         // row and not an absence of one.
@@ -3160,8 +3176,10 @@ internal sealed partial class ErrorCatalogueTests
         // side. File.ReadAllText asks for FileShare.Read and fails here.
         var guard = await ReadWhileHeldAsync(Path.Combine(real, SessionLayout.LockFileName));
 
-        // 1 -- no record at all. The check that makes it safe to hand a model a
-        // tool that deletes trees: it cannot be aimed at Documents.
+        // 1 -- no record at all. The check that keeps the tool that deletes trees off a
+        // directory that is no session (corrected 2026-12-28, previously "The check that
+        // makes it safe to hand a model a tool that deletes trees: it cannot be aimed at
+        // Documents.": a Documents that was made a session is one).
         var documents = Path.Combine(sessions.Root, "not-a-session-at-all");
         Directory.CreateDirectory(documents);
         await File.WriteAllTextAsync(Path.Combine(documents, "something-precious.txt"), "keep me");

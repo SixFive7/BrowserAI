@@ -187,7 +187,11 @@ internal static class SessionErrors
     /// refusal; this is the recovery clause inside it, and three rows would be
     /// three sentences to keep in step about one state -- the shape
     /// <see cref="BrowsersAreBeingReinstalled"/>'s own note argues against. The
-    /// names are <see cref="KnownClients"/>' and were read off the wire.
+    /// names are <see cref="KnownClients"/>' and were read off the wire. <i>Corrected
+    /// 2026-12-28 for Codex, here and in <see cref="RemedyWithNoNotification"/> (previously
+    /// "it does not re-launch a server that has gone -- so a retry has nothing to
+    /// reach")</i>: whoever reads this is on a live connection, and the answer itself says
+    /// that the same call goes through when it is made again.
     /// </remarks>
     /// <param name="clientName">What the client called itself.</param>
     /// <returns>One sentence naming the fix.</returns>
@@ -195,7 +199,7 @@ internal static class SessionErrors
         KnownClients.Matches(clientName, KnownClients.ClaudeCode)
             ? "RETRY this call and it will go through: your client re-dialled BrowserAI on its own, this refusal is made once per connection, and the connection is live. BrowserAI has also sent a tools/list_changed notification; do not assume it refreshed anything -- if a tool you expected is missing, or a name is not one this server just confirmed, ask for the tool list before you call it."
             : KnownClients.Matches(clientName, KnownClients.Codex)
-                ? "START A NEW THREAD: your client takes its tool list once per thread, it does not act on the tools/list_changed notification BrowserAI has just sent, and it does not re-launch a server that has gone -- so a retry has nothing to reach. A new thread lists fresh and every name in it is this server's. Until then, treat any missing tool as gone and not as a mistake of yours."
+                ? "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread and does not act on the tools/list_changed notification BrowserAI has just sent, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours. This connection is live, so a call to a tool this server has goes through."
                 : "Ask BrowserAI for its tool list before calling again -- BrowserAI has also sent a tools/list_changed notification, in case your client acts on one -- and call from the list that comes back and not from the one you are holding.";
 
     /// <summary>
@@ -215,7 +219,7 @@ internal static class SessionErrors
         KnownClients.Matches(clientName, KnownClients.ClaudeCode)
             ? "RETRY this call and it will go through: your client re-dialled BrowserAI on its own, this refusal is made once per connection, and the connection is live. Do not assume the retry refreshed your list -- if a tool you expected is missing, or a name is not one this server just confirmed, ask for the tool list before you call it."
             : KnownClients.Matches(clientName, KnownClients.Codex)
-                ? "START A NEW THREAD: your client takes its tool list once per thread, and it does not re-launch a server that has gone -- so a retry has nothing to reach. A new thread lists fresh and every name in it is this server's. Until then, treat any missing tool as gone and not as a mistake of yours."
+                ? "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours. This connection is live, so a call to a tool this server has goes through."
                 : "Ask BrowserAI for its tool list before calling again, and call from the list that comes back and not from the one you are holding.";
 
     // ⚠️ DELETED 2026-10-10, by the maintainer's decision "9 a": Row 0's two
@@ -262,8 +266,8 @@ internal static class SessionErrors
     /// <returns>The refusal.</returns>
     public static string WhyMissing(string tool) =>
         $"'{tool}' needs a '{SessionToolSurface.WhyParameter}'. Every call that names a session takes one, and it is not optional. Nothing was forwarded to the browser and nothing was changed, so calling again with it is safe. "
-        + "Write why you are making the call, not what it does -- the tool name already says that. One short clause: \"checking whether the login survived the redirect\" beats \"clicking the submit button\". "
-        + "It goes in the session's log, which is what lets whoever opens this directory next read back what was being attempted, not only which tools ran.";
+        + "Write why you are making the call, not what it does: \"checking whether the login survived the redirect\", not \"clicking the submit button\". One short clause. "
+        + "It is kept in the session's log, where whoever opens this directory next reads it back.";
 
     /// <summary>
     /// Row 1's second companion -- the call was not forwarded because its log
@@ -914,12 +918,14 @@ internal static class SessionErrors
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The abandoned call is still on the tab and the refusal says so.</b> The
-    /// browser server does not bound a page-tool call at all -- it awaits the
-    /// page's own handler with nothing behind it -- so cancelling BrowserAI's
-    /// request does not stop the page's code. Measured 2026-09-21: a
-    /// never-settling page tool was still pending at 61 s, and navigating away or
-    /// closing the tab released it in 7-13 ms.
+    /// <b>The abandoned call is still on the tab and the refusal says so.</b>
+    /// Cancelling BrowserAI's request does not stop the page's code. <i>Corrected
+    /// 2026-12-28 (previously "The browser server does not bound a page-tool call at all
+    /// -- it awaits the page's own handler with nothing behind it", which the refusal
+    /// repeated)</i>: Playwright gives the call up after 30 s since 1.66, ten seconds
+    /// after <see cref="SessionToolSurface.PageToolBudget"/>. Measured 2026-09-21,
+    /// before it did: a never-settling page tool was still pending at 61 s, and
+    /// navigating away or closing the tab released it in 7-13 ms.
     /// </para>
     /// <para>
     /// <b>And the session is still usable, which is why this reads as a recovery
@@ -933,7 +939,7 @@ internal static class SessionErrors
     /// <param name="budget">How long BrowserAI waited.</param>
     /// <returns>The refusal.</returns>
     public static string PageToolDidNotAnswer(string name, string wireName, TimeSpan budget) =>
-        $"'{name}' did not answer within {Elapsed(budget)}, so BrowserAI stopped waiting for it. It was forwarded as '{wireName}' and it may still be running: the browser server puts no limit of its own on a page tool, so the page's code is not stopped by this. "
+        $"'{name}' did not answer within {Elapsed(budget)}, so BrowserAI stopped waiting for it. It was forwarded as '{wireName}' and it may still be running: the page's code is not stopped by this. "
         + "The rest of the session is unaffected and still answers -- a snapshot, a click, another page tool. "
         + "Navigating the tab elsewhere or closing it releases the abandoned call; until then it stays on the page. "
         + "Do not simply retry it: a tool that did not answer once is a tool the page did not finish, and a second copy will sit beside the first. Read the page with browser_snapshot to see what state it is in, and if you need the result, say to whoever is reading that this page's tool did not return.";
@@ -1019,6 +1025,12 @@ internal static class SessionErrors
     /// re-verification row 104), so there is nothing to relay and this refusal is
     /// the whole mechanism.
     /// </para>
+    /// <para>
+    /// ⚠️ <b>Corrected 2026-12-28 (previously "needs a browser, and this is the first use
+    /// of {browser} on this machine")</b>: every install meets this again after an update
+    /// that brings a newer browser, and that is not a first use. What went with it is
+    /// how the session goes on inside BrowserAI, which a caller does nothing with.
+    /// </para>
     /// </remarks>
     /// <param name="tool">The tool that was called.</param>
     /// <param name="browser">What is being downloaded, with its revision.</param>
@@ -1032,10 +1044,10 @@ internal static class SessionErrors
         string directory,
         string megabytes,
         ProvisioningProgress? progress = null) =>
-        $"'{tool}' needs a browser, and this is the first use of {browser} on this machine. The download has started ({megabytes}) into '{directory}' and BrowserAI did not wait for it -- nothing was changed and no browser was launched. "
+        $"'{tool}' needs {browser}, and this version of BrowserAI has to download its own copy first ({megabytes}, into '{directory}'). The download has started. Nothing was changed and no browser was launched. "
         + $"{Progress(progress, megabytes)} "
-        + "Nothing has to change to recover: call the same tool again on the same session, because the session and its child are already running, so nothing has to be re-created and there is nothing to restart. "
-        + $"Every browser tool is refused until it lands, including 'browser_get_config' -- it reads the browser's own resolved configuration and cannot answer before the browser exists. {SessionToolSurface.List}, {SessionToolSurface.Resume} and {SessionToolSurface.ChangePurpose} all work meanwhile.";
+        + "When it is done, call the same tool again on the same session: the session stays as it is. "
+        + $"Every browser tool is refused until then, 'browser_get_config' too; {SessionToolSurface.List}, {SessionToolSurface.Resume} and {SessionToolSurface.ChangePurpose} work meanwhile.";
 
     /// <summary>
     /// The progress clause, which is the whole of what a caller has to decide on.
@@ -1074,7 +1086,10 @@ internal static class SessionErrors
 
         if (sample.Extracting)
         {
-            return $"Progress: the download has landed and it is now unzipping; {written} written under the browsers root in {elapsed}. Extraction is local and takes seconds, not minutes.";
+            // ⚠️ 2026-12-28 (previously "it is now unzipping" and "Extraction is local and
+            // takes seconds, not minutes."): BrowserAI writes at Low disk priority since
+            // 2026-12-26 and an unpacking may take up to `ProvisioningExtractionCap`, an hour.
+            return $"Progress: the download has landed and is being unpacked; {written} written under the browsers root in {elapsed}. That usually takes less than a minute, and can take much longer on a slow disk or while other programs use it.";
         }
 
         var rate = sample.Written * 8d / sample.Elapsed.TotalSeconds / 1_000_000d;
@@ -1687,7 +1702,7 @@ internal static class SessionErrors
         // rule are the descriptions'.
         return $"{tool} requires {listed(RunSettingNames.Stated)} on every call, and this one left out {listed(missing)}. Nothing was done. "
             + $"Send it again with all four: true or false for the first three, and for {IdleSetting.ParameterName} a whole number of minutes or \"{IdleSetting.NeverWord}\", "
-            + $"where {SessionTimes.HiddenIdleMinutes.ToString(CultureInfo.InvariantCulture)} without a window and {SessionTimes.VisibleIdleMinutes.ToString(CultureInfo.InvariantCulture)} with one are the defaults.";
+            + $"where {SessionTimes.HiddenIdleMinutes.ToString(CultureInfo.InvariantCulture)} without a window and {SessionTimes.VisibleIdleMinutes.ToString(CultureInfo.InvariantCulture)} with one are the usual values.";
 
         static string listed(IReadOnlyList<string> names)
         {

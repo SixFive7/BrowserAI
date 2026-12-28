@@ -1345,6 +1345,9 @@ internal sealed class CatchUpTests
         // ⚠️ THE CLAIM. Not "false", not "true", and not a blank: the true
         // statement about a call whose answer nobody recorded.
         await Assert.That(text).Contains("no answer was recorded");
+
+        // Added 2026-12-28: a session another conversation drives is read while it works.
+        await Assert.That(text).Contains("the call is still running");
         await Assert.That(text).Contains("loading the page the process died on");
 
         // The failure beside it, with what failed and not a summary.

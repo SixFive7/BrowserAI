@@ -569,7 +569,7 @@ internal sealed class SettingsHoldBackTests
 
             var idle = (string)schema["properties"]![IdleSetting.ParameterName]!["description"]!;
 
-            await Assert.That(idle).Contains("The defaults are 10 minutes without a window and 60 with one.");
+            await Assert.That(idle).Contains("The usual values are 10 minutes without a window and 60 with one.");
             await Assert.That(idle).Contains("unless the person chooses Install now, which closes it.");
             await Assert.That(idle).Contains("A call that sets a longer time is held back once with a warning, unless it is a resume that repeats its last run's time and mode.");
 

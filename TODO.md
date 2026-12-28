@@ -465,6 +465,19 @@ record is its [ledger](docs/ledger/2026-09-24-development-session.md).
       end, and whoever takes the lock waits for a RegisterAI that a pass before it left
       running.*
 
+- [ ] **A session whose browser is closed still stops a browser from being reinstalled.** Every
+      open session holds a claim on the installed browsers, `LiveSession.BrowsersClaim`, and lets it
+      go in its teardown alone: when `browserai_destroy` deletes it, or when its browser is closed
+      and the conversation that has it open has ended. `browserai_close` ends the browser and keeps
+      the session, so a person whose browser is damaged has to end conversations, or delete a
+      session that holds a login, to repair it. Since 2026-12-28 the refusal and the tool's
+      description say so; before that they advised a close, which never helped. **What to do:** let a
+      session give its claim up once its browser is closed, by the tool, by its idle time or by the
+      person, and take it again at the resume that opens it, which a reinstall that runs then refuses
+      the way it refuses one today. The refusal, the descriptions of `browserai_reinstall_browser` and
+      the text for a damaged browser (`ProvisioningRemediation`) then go back to *close them*, and
+      `ReinstallBrowserTests.TheStepsARefusedReinstallNamesFreeTheBrowsers` holds the new step.
+
 ### Research that exists only under `.work`, owed to `docs/evidence/` and `kb/` before the session closes
 
 - [x] **`.work/firefox-launch/`**, behind Q302 and Q312.

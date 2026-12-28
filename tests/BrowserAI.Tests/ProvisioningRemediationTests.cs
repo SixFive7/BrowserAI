@@ -66,12 +66,15 @@ internal sealed class ProvisioningRemediationTests
         await Assert.That(rewritten).Contains("chrome-for-testing");
         await Assert.That(rewritten).Contains(@"chromium-1237\chrome-win64\chrome.exe");
 
-        // Replaced with two routes, because the two failures behind this message
-        // have different recoveries: a tree that was never downloaded, and one
-        // that was downloaded and then corrupted -- which init cannot fix,
-        // because the marker short-circuits every check.
-        await Assert.That(rewritten).Contains(SessionToolSurface.Init);
+        // Replaced with the one route that repairs it. ⚠️ Corrected 2026-12-28 (previously
+        // two routes, browserai_init first): BrowserAI starts a download itself whenever the
+        // completion marker is missing, so this sentence reaches a caller only when the
+        // marker is there and the program is gone, which init cannot fix.
         await Assert.That(rewritten).Contains(SessionToolSurface.ReinstallBrowser);
+        await Assert.That(rewritten).DoesNotContain(SessionToolSurface.Init);
+
+        // And what the caller meets there, its own session being open.
+        await Assert.That(rewritten).Contains("while any session is open, this one included");
         await Assert.That(rewritten).Contains(@"C:\browsers");
     }
 
@@ -107,6 +110,7 @@ internal sealed class ProvisioningRemediationTests
         await Assert.That(rewritten).Contains($"'{ProvisionedBrowsers.Shared}'");
         await Assert.That(rewritten).DoesNotContain("naming the session's own browser family");
         await Assert.That(rewritten).DoesNotContain(SessionToolSurface.Init);
+        await Assert.That(rewritten).Contains("while any session is open, this one included");
     }
 
     [Test]

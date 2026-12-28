@@ -3172,6 +3172,15 @@ internal sealed partial class HouseRuleTests
         await Assert.That(TellOffences("kb/mcp/sdk.md", QuotedLive[0].Phrase)).IsEmpty();
         await Assert.That(TellOffences("kb/mcp/protocol.md", QuotedLive[0].Phrase)).IsNotEmpty();
 
+        // The one name that is upstream's own: let through as that literal in that file, and
+        // refused in any other sentence there, in any other file, and in a comment.
+        var (named, literalOfIt, word) = UpstreamNames[0];
+
+        await Assert.That(Voiced(named, $"const string Turned = \"{literalOfIt}\";")).IsEmpty();
+        await Assert.That(Voiced(named, $"var s = \"the {word} of browsers\";")).IsNotEmpty();
+        await Assert.That(Voiced("src/BrowserAI/Sessions/SessionErrors.cs", $"const string Turned = \"{literalOfIt}\";")).IsNotEmpty();
+        await Assert.That(TellOffences(named, $"// the {word} of browsers")).IsNotEmpty();
+
         // ⚠️ THE BUILD'S OWN WORKFLOW, one control per shape and each built from
         // halves, in commentary and in a literal the product says.
         await Assert.That(TellOffences("HAZARDS.md", $"found by {WorkUnit} SESS on the day")).IsNotEmpty();
@@ -3288,6 +3297,9 @@ internal sealed partial class HouseRuleTests
     /// <summary>One stock intensifier, in halves.</summary>
     private const string Stock = "essent" + "ially";
 
+    /// <summary>What Playwright adds to the name of a device turned on its side, in halves.</summary>
+    private const string OnItsSide = "land" + "scape";
+
     /// <summary>The noun a part of a parallel build was called by, in halves.</summary>
     private const string WorkUnit = "la" + "ne";
 
@@ -3333,7 +3345,7 @@ internal sealed partial class HouseRuleTests
         "seam" + "less",
         "lever" + "age",
         "del" + "ve",
-        "land" + "scape",
+        OnItsSide,
         "a testament" + " to",
         "stream" + "lined",
         "game-" + "changer",
@@ -3366,6 +3378,23 @@ internal sealed partial class HouseRuleTests
     [
         ("kb/mcp/sdk.md", "an error " + Frame + " a hang"),
         ("tests/BrowserAI.Tests/BrowserIdleTimerTests.cs", "by construction " + Frame + " by timing"),
+    ];
+
+    /// <summary>
+    /// Words that are an upstream's own name for a thing, each in the one literal that
+    /// carries it.
+    /// </summary>
+    /// <remarks>
+    /// <b>One, and it is named so that it stays one.</b> Playwright calls a phone or a
+    /// tablet that is turned on its side by the upright one's name and this word, and
+    /// BrowserAI hands that name over unchanged, so the product cannot say it another way.
+    /// The literal has to be this one whole: the word in any other sentence, in that file
+    /// too, is refused. Added 2026-12-28; until then the constant was written in two halves,
+    /// which hid it from the scan in place of answering it. A second would be a new decision.
+    /// </remarks>
+    private static (string File, string Literal, string Word)[] UpstreamNames { get; } =
+    [
+        ("src/BrowserAI/Runtime/DeviceCatalogue.cs", " " + OnItsSide, OnItsSide),
     ];
 
     /// <summary>Every tell in one file's commentary.</summary>
@@ -3427,7 +3456,11 @@ internal sealed partial class HouseRuleTests
         QuotedLive.Any(allowed =>
             name == allowed.File
             && body.Contains(allowed.Phrase, StringComparison.OrdinalIgnoreCase)
-            && offence.Contains(Frame, StringComparison.OrdinalIgnoreCase));
+            && offence.Contains(Frame, StringComparison.OrdinalIgnoreCase))
+        || UpstreamNames.Any(named =>
+            name == named.File
+            && string.Equals(body, named.Literal, StringComparison.Ordinal)
+            && offence.Contains(named.Word, StringComparison.Ordinal));
 
     /// <summary>Where a phrase occurs, optionally only on word boundaries.</summary>
     /// <param name="body">The text.</param>

@@ -2655,7 +2655,10 @@ internal sealed class SessionManager : IAsyncDisposable
     /// forwarded; if nothing settled it, the call hung, the child died or the
     /// process was killed -- and a reader that saw a bare tool name with no
     /// outcome would have to guess which. A <c>false</c> there would be a lie
-    /// and a <c>true</c> would be worse.
+    /// and a <c>true</c> would be worse. ⚠️ <i>Corrected 2026-12-28 (previously "so the
+    /// call hung, the child died, or the process ended first")</i>: a session another
+    /// conversation is driving is read while it works, and then the call is simply still
+    /// running.
     /// </para>
     /// <para>
     /// <b>Only a failure carries a payload, and it is printed.</b> A successful
@@ -2683,7 +2686,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // 23.2 c, 2026-10-10: a call the hold-back held is a valid call held once, not a
             // failure.
             SessionStore.HeldBack => text.Append("   HELD BACK").Append(Took(row)),
-            _ => text.Append("   -- no answer was recorded: the row was written before the call was forwarded and nothing settled it, so the call hung, the child died, or the process ended first"),
+            _ => text.Append("   -- no answer was recorded: the call is still running, or it hung, or the browser server or BrowserAI ended before it answered"),
         };
 
         _ = text.Append('\n');
@@ -3293,7 +3296,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         return found is 0
             ? new ToolOutcome(
-                $"No BrowserAI sessions under '{root}'. That is an answer, not an error: sessions live wherever a caller put them, and this tool only reports what is under the path you named.",
+                $"No BrowserAI sessions under '{root}'. Sessions live wherever a caller put them, and this tool reports only what is under the path you named.",
                 IsError: false)
             : new ToolOutcome(
                 $"{found.ToString(CultureInfo.InvariantCulture)} session(s) under '{root}':\n{sizesAre}\n" + string.Join("\n\n", lines),
@@ -3552,8 +3555,11 @@ internal sealed class SessionManager : IAsyncDisposable
             }
         }
 
-        // The single check that makes it safe to hand a model a tool that
-        // deletes trees: it cannot be aimed at Documents\.
+        // The check that keeps this tool, which deletes trees, off a directory that is
+        // no session. ⚠️ Corrected 2026-12-28 (previously "The single check that makes it
+        // safe to hand a model a tool that deletes trees: it cannot be aimed at
+        // Documents\."): init takes any local directory, whatever it holds, and one it
+        // took passes this check, a person's own files in it included.
         // ⚠️ BEFORE THE READ, BECAUSE THE READ CANNOT ANSWER IT. A directory
         // holding the old record is intact and is a session -- just not one this
         // build can open -- so the honest answer is neither "not a session" nor
@@ -4052,6 +4058,15 @@ internal sealed class SessionManager : IAsyncDisposable
     /// drain/preventstart process of sorts. Keep it simple. Let the user solve the
     /// open sessions block."</i>
     /// </para>
+    /// <para>
+    /// ⚠️ <b>It names the steps that free the claim, since 2026-12-28 (previously "Close
+    /// them, or wait for them to end, and call browserai_reinstall_browser again.")</b>. A
+    /// session lets its claim go in its teardown and nowhere else
+    /// (<see cref="LiveSession.TearDownAsync"/>), and a <c>browserai_close</c> ends the
+    /// browser and not the session, so a caller that did as it was told was refused in the
+    /// same words every time after it. <c>TODO.md</c> has the repair that would make the
+    /// old advice work.
+    /// </para>
     /// </remarks>
     /// <returns>The whole refusal.</returns>
     private async Task<string> TheRootIsBusyAsync(MaintenanceDenial denial, string detail)
@@ -4082,9 +4097,10 @@ internal sealed class SessionManager : IAsyncDisposable
 
         return $"{SessionToolSurface.ReinstallBrowser} was not run: it needs this machine's browsers root to itself, and {claimants.Count.ToString(CultureInfo.InvariantCulture)} session(s) are holding it:\n"
             + Listing(claimants)
-            + $"\nEvery open session holds '{Path.Combine(root, MaintenanceLock.FileName)}' shared for its whole life, whatever browser family it uses, so a live {ProvisionedBrowsers.Firefox} session blocks a {ProvisionedBrowsers.Chromium} reinstall as surely as a {ProvisionedBrowsers.Chromium} one does -- nothing runs out of this root while it is being replaced. "
-            + "Nothing was changed and nothing was terminated. This call did not wait for those sessions and never will, because waiting on a browser a human may not close is not a thing a tool call may do, and it published no intent that would stop new sessions starting meanwhile. "
-            + $"Close them, or wait for them to end, and call {SessionToolSurface.ReinstallBrowser} again. There is deliberately no force option -- forcing here means killing browsers other agents are driving.";
+            + "\nNothing was changed and nothing was terminated. "
+            + $"A session of either browser holds these installs until {SessionToolSurface.Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {SessionToolSurface.Close} alone is not enough. "
+            + $"Destroy the sessions you no longer need. For one that has to stay, its browser has to be closed and the person has to end the conversation that has it open, which may be this one. Then call {SessionToolSurface.ReinstallBrowser} again. "
+            + "There is no force option, because it would end browsers other agents are driving.";
     }
 
     /// <summary>
@@ -4126,7 +4142,9 @@ internal sealed class SessionManager : IAsyncDisposable
     /// narrowed to one thing: WHICH sessions count.</b> Both now refuse on an
     /// open session unconditionally; this one counts every family and a family
     /// reinstall counts its own. What was described above as "stricter" is now
-    /// only <i>wider</i>.
+    /// only <i>wider</i>. ⚠️ <i>Corrected 2026-12-28 by addition</i>: nothing is left of
+    /// the gap. Since the claim of 2026-08-20 knows no family, an open session of either
+    /// one refuses each of the three.
     /// </para>
     /// <para>
     /// <b>Still no force flag</b>, for the same reason the family path has none.
@@ -4989,19 +5007,23 @@ internal sealed class SessionManager : IAsyncDisposable
             .Append('\n')
             .Append("  profile: ").Append(Path.Combine(session.Location.FullPath, SessionLayout.ProfileFolderName)).Append('\n')
             .Append("  output: ").Append(Path.Combine(session.Location.FullPath, SessionLayout.OutputFolderName))
-            .Append(" -- every file a tool writes lands here, flat, under whatever name the tool was given. Pass a plain 'filename' such as login.png; an absolute one, or one that climbs out of this directory, is refused by the browser server itself. A name that already exists is OVERWRITTEN.\n")
+            .Append(" -- the files the tools write land here, a trace and a transcript in folders of their own. Pass a plain 'filename' such as login.png: a path outside this directory is refused by the browser server. A name that already exists is OVERWRITTEN.\n")
             .Append("  downloads: ").Append(Path.Combine(session.Location.FullPath, SessionLayout.DownloadsFolderName)).Append('\n')
             .Append("  purpose: ").Append(record.Purpose).Append('\n')
             .Append("  created: ").Append(Stamp(record.Created)).Append("   last used: ").Append(Stamp(record.LastUsed)).Append('\n')
             .Append(Size(session))
-            .Append("  child protocol: ").Append(session.Child.NegotiatedProtocolVersion ?? "<none>").Append('\n')
             .Append("  browserProvisioning: ").Append(await ProvisioningAsync(record.Browser).ConfigureAwait(false)).Append('\n');
 
         if (session.Config.HarPath is { } har)
         {
             _ = text
                 .Append("  ⚠️ NETWORK CAPTURE IS ON for this run: '").Append(har)
-                .Append("'. Every request and response, headers included, is being written there in clear text -- every bearer token and session cookie that crosses the wire. Service workers are BLOCKED while it is on, so the site may behave differently from an ordinary run. Delete the file when you are done with it.\n");
+
+                // ⚠️ 2026-12-28 (previously "is being written there in clear text -- every
+                // bearer token and session cookie that crosses the wire"): the browser writes
+                // the file when it closes, so a caller that read it before found nothing.
+                .Append("'. Every request and response, headers included, is recorded, and that file is written in clear text when the browser closes properly, with every bearer token and session cookie that crossed the wire. ")
+                .Append("Close with ").Append(SessionToolSurface.Close).Append(" before you read it: a browser that is killed loses the recording. Service workers are BLOCKED while it is on, so the site may behave differently from an ordinary run. Delete the file when you are done with it.\n");
         }
 
         _ = text.Append(HowItGotHere(record));

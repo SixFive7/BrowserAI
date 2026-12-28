@@ -101,21 +101,22 @@ internal static partial class ProvisioningRemediation
 
     /// <summary>What BrowserAI says instead.</summary>
     /// <remarks>
-    /// Two routes and not one, because the two failures behind this message
-    /// have different recoveries. A tree that was never downloaded is fixed by
-    /// <c>browserai_init</c>, which starts the download and returns immediately.
-    /// A tree that was downloaded and then corrupted -- a quarantined DLL, a
-    /// half-restored backup -- is <b>not</b>, because
-    /// <c>INSTALLATION_COMPLETE</c> is still sitting in it and every check short-
-    /// circuits on that marker without validating anything. Only deleting the
-    /// directory, which is what <c>browserai_reinstall_browser</c> does, gets out
-    /// of that state.
+    /// ⚠️ <b>One route, since 2026-12-28 (previously two: "Call browserai_init again to
+    /// re-provision it", and the reinstall for a tree that "was already downloaded and is
+    /// damaged").</b> The first could not work. BrowserAI looks for a browser's completion
+    /// marker before every browser call and starts the download itself when there is none,
+    /// so upstream's sentence reaches a caller only when the marker is there and the
+    /// program is gone: a quarantined file, a half-restored backup. Every check short-
+    /// circuits on that marker without validating anything, <c>browserai_init</c>'s too,
+    /// and only deleting the directory, which is what <c>browserai_reinstall_browser</c>
+    /// does, gets out of that state. That one is refused while a session is open, the
+    /// caller's own included, and its refusal says what to do.
     /// </remarks>
     /// <param name="browsersDirectory">The browsers root.</param>
     /// <returns>The replacement clause.</returns>
     public static string Replacement(string browsersDirectory) =>
-        $"Call browserai_init again to re-provision it -- BrowserAI downloads the exact revision it pins, into '{browsersDirectory}', and returns immediately while that happens. "
-        + "If it was already downloaded and is damaged, call browserai_reinstall_browser naming the session's own browser family: an install that completed once is never re-downloaded on its own, because the marker upstream writes short-circuits the check without validating anything. "
+        $"Its files in '{browsersDirectory}' are damaged. Call browserai_reinstall_browser naming the session's own browser family: it deletes that browser and downloads the exact revision this build pins. "
+        + "It refuses while any session is open, this one included, and says what to do. "
         + "Do NOT run npx or npm: BrowserAI ships neither, and that command would fetch a different revision into a directory BrowserAI never launches from.";
 
     /// <summary>What BrowserAI says instead when the missing executable is ffmpeg.</summary>
@@ -131,7 +132,7 @@ internal static partial class ProvisioningRemediation
     /// <param name="browsersDirectory">The browsers root.</param>
     /// <returns>The replacement clause.</returns>
     public static string SharedReplacement(string browsersDirectory) =>
-        $"Call browserai_reinstall_browser with browser '{ProvisionedBrowsers.Shared}': it deletes {string.Join(" and ", ProvisionedBrowsers.SharedComponents)} in '{browsersDirectory}' and downloads the exact revisions this build pins, and it refuses while any session is open, naming them. "
+        $"Call browserai_reinstall_browser with browser '{ProvisionedBrowsers.Shared}': it deletes {string.Join(" and ", ProvisionedBrowsers.SharedComponents)} in '{browsersDirectory}' and downloads the exact revisions this build pins, and it refuses while any session is open, this one included, naming them. "
         + "Do NOT run npx or npm: BrowserAI ships neither, and that command would fetch a different revision into a directory BrowserAI never launches from.";
 
     /// <summary>

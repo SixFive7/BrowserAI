@@ -234,6 +234,9 @@ internal sealed class PageToolTests
         // stopped, the session still works, and navigating or closing the tab is
         // what releases it.
         await Assert.That(run.Text("hang")).Contains("may still be running");
+
+        // Added 2026-12-28: Playwright ends the call itself after 30 s since 1.66.
+        await Assert.That(run.Text("hang")).DoesNotContain("no limit of its own");
         await Assert.That(run.Text("hang")).Contains("still answers");
         await Assert.That(run.Text("hang")).Contains("Navigating the tab elsewhere or closing it releases");
 

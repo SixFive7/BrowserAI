@@ -793,10 +793,12 @@ internal static class SessionToolSurface
     // clicks in it; every call that names the session starts the countdown again,
     // whatever its answer, and so does the person's input in its window.", "A LONGER TIME
     // IS NOT FREE:", "for as long as this browser stays open" and "with that warning").
+    // ⚠️ 2026-12-28 (previously "The defaults are 10 minutes without a window and 60 with
+    // one."): the setting is required, so no call gets a value it did not name.
     private static string IdleDescription { get; } =
         "How long this session's browser may go unused before BrowserAI closes it: a whole number of minutes, or \"never\", required on every call. "
         + "Every call that names the session starts the countdown again, whatever its answer, and in a visible window so does the person's input in it. "
-        + $"The defaults are {SessionTimes.HiddenIdleMinutes.ToString(CultureInfo.InvariantCulture)} minutes without a window and {SessionTimes.VisibleIdleMinutes.ToString(CultureInfo.InvariantCulture)} with one. The close keeps the session, and browserai_resume opens it again. "
+        + $"The usual values are {SessionTimes.HiddenIdleMinutes.ToString(CultureInfo.InvariantCulture)} minutes without a window and {SessionTimes.VisibleIdleMinutes.ToString(CultureInfo.InvariantCulture)} with one. The close keeps the session, and browserai_resume opens it again. "
         + "BrowserAI installs an update on its own only once every session's browser has closed, so a longer time, or never, keeps updates waiting while this browser is open, unless the person chooses Install now, which closes it. "
         + "A call that sets a longer time is held back once with a warning, unless it is a resume that repeats its last run's time and mode.";
 
@@ -810,12 +812,15 @@ internal static class SessionToolSurface
     /// <c>browser_click</c> is noise. What no one can reconstruct afterwards is
     /// the intent: what was being established, checked or ruled out. The
     /// examples are in the string because a model given only the instruction
-    /// writes the restatement.
+    /// writes the restatement. <b>Short, since 2026-12-28</b>, because it stands once in
+    /// every browser tool of the list <i>(previously "-- not what it does; the tool name
+    /// already says that", "... beats ..." and "It goes in this session's log, which is what
+    /// lets the next agent to open the directory -- or you, tomorrow -- read back what was
+    /// being attempted, not only which tools ran.")</i>.
     /// </remarks>
     private const string WhyDescription =
-        "Why you are making this call -- not what it does; the tool name already says that. "
-        + "One short clause: \"checking whether the login survived the redirect\" beats \"clicking the submit button\". "
-        + "It goes in this session's log, which is what lets the next agent to open the directory -- or you, tomorrow -- read back what was being attempted, not only which tools ran.";
+        "Why you are making this call, not what it does: \"checking whether the login survived the redirect\", not \"clicking the submit button\". "
+        + "One short clause. It is kept in the session's log, where the next agent reads it back.";
 
     private const string NameMember = "name";
 
@@ -966,8 +971,17 @@ internal static class SessionToolSurface
             // is recorded, and the same arguments are accepted again on browserai_resume."
             + $"Every setting below but 'browser' is per-run, and {Resume} takes them again. "
             + "'headed', 'transcript', 'captureNetwork' and 'idleMinutes' are required, because a person notices each; the rest have the defaults their descriptions name. "
-            + "A resume that changes a setting, unless it only hides the window, is held back once, and the same call sent again goes through. "
-            + "Name a new directory: a path on a network drive is refused and nothing else about it is checked, so a directory that already holds a browser profile -- the user's real Chrome profile, or a copy -- becomes this session's, and the session then drives its live cookies and logins, as can any agent given the path. "
+            // ⚠️ 2026-12-28 (previously "A resume that changes a setting, unless it only hides
+            // the window, is held back once, and the same call sent again goes through." and
+            // "Name a new directory: a path on a network drive is refused and nothing else
+            // about it is checked, so a directory that already holds a browser profile -- the
+            // user's real Chrome profile, or a copy -- becomes this session's, and the session
+            // then drives its live cookies and logins, as can any agent given the path."): the
+            // hidden window goes through at once with the usual idle time or less and no
+            // other, and a folder that already held a person's files loses them at the destroy,
+            // which no text said.
+            + $"A resume that changes a setting is held back once, and the same call sent again goes through; one that only hides the window, with {IdleSetting.ParameterName} {SessionTimes.HiddenIdleMinutes.ToString(CultureInfo.InvariantCulture)} or less, goes through at once. "
+            + $"Name a new directory. What a directory already holds is not checked: a browser profile in it -- the user's real Chrome profile, or a copy -- becomes this session's, with its live cookies and logins, and {Destroy} deletes every other file in it too. "
             + $"Nothing here expires and BrowserAI never deletes a session directory on its own, so destroying it is your job: the agent that made a session destroys it when the work is done, and promptly when it held a login, because the cookies and logins are in the profile on disk until then. {Destroy} takes the whole directory, screenshots and downloads included, so move out what you want to keep first; {List} shows what has accumulated, and its size.",
             new JsonObject
             {
@@ -980,7 +994,7 @@ internal static class SessionToolSurface
                 // LOCAL drive. It is created if it does not exist. This is also the
                 // session's name, so make it say what the session is for --
                 // 'checkout-flow-bug' beats a timestamp. ..."
-                ["directory"] = Property("string", "Absolute path of the session directory, on a LOCAL drive. The directory IS the session -- its profile, screenshots, downloads and log live there -- so name it for the work: 'checkout-flow-bug' beats a timestamp. It is created if it does not exist. A network path or a mapped network drive is refused, because one unreachable share stalls every session sharing that directory. Any other spelling of a local directory is taken as the directory it names, and the answer tells you the name BrowserAI recorded."),
+                ["directory"] = Property("string", "Absolute path of the session directory, on a LOCAL drive. The directory IS the session -- its profile, screenshots, downloads and log live there -- so name it for the work: 'checkout-flow-bug' beats a timestamp. It is created if it does not exist. Name one that is new or empty: everything in it belongs to the session, and browserai_destroy deletes all of it. A network path or a mapped network drive is refused, because one unreachable share stalls every session sharing that directory. Any other spelling of a local directory is taken as the directory it names, and the answer tells you the name BrowserAI recorded."),
                 // ⚠️ 2026-10-04, the purpose half of the same paragraph. Previously:
                 // "The session's STANDING description: one sentence saying what this
                 // directory is for, which browserai_list shows six weeks from now and
@@ -998,12 +1012,16 @@ internal static class SessionToolSurface
                 // makes no claim that it is -- every session gets every tool, headed or not.",
                 // which answered a question from the days of the capability modes).
                 ["headed"] = Property("boolean", $"Whether this run's browser has a visible window: true or false, required on every call. {VisibleWindowCost}, so a session can show a window only for the part that needs the person, to watch, sign in, or clear something the agent cannot, and be resumed with headed: false straight after."),
-                ["browser"] = Enumerated($"The browser family, permanent for the directory's life -- a profile belongs to the browser that made it, so this cannot be changed on resume. Defaults to '{SessionManager.DefaultBrowser}'. Each family is downloaded once per machine on first use ({string.Join(", ", ProvisionedBrowsers.Families.Select(family => $"{family} {BrowserProvisioner.DownloadSizeFor(family)}"))}), so naming the other one for the first time starts a download and the first browser call is refused until it lands.", ProvisionedBrowsers.Families),
+                // ⚠️ 2026-12-28 (previously "Each family is downloaded once per machine on first
+                // use (...), so naming the other one for the first time starts a download and the
+                // first browser call is refused until it lands."): an update that brings a newer
+                // browser downloads it again.
+                ["browser"] = Enumerated($"The browser family, permanent for the directory's life -- a profile belongs to the browser that made it, so this cannot be changed on resume. Defaults to '{SessionManager.DefaultBrowser}'. Each family is downloaded when a session first needs it, and again after an update that brings a newer one ({string.Join(", ", ProvisionedBrowsers.Families.Select(family => $"{family} {BrowserProvisioner.DownloadSizeFor(family)}"))}); browser calls are refused until the download is done.", ProvisionedBrowsers.Families),
                 // ⚠️ Q371 c, 2026-10-04: `tracing` is `transcript`. See
                 // TranscriptDescription for what both descriptions said before.
                 ["transcript"] = Property("boolean", TranscriptDescription),
                 ["captureNetwork"] = Property("boolean", CaptureNetworkDescription),
-                ["viewport"] = Property("string", $"The browser window's size in CSS pixels, written WIDTHxHEIGHT. Defaults to '{BrowserConfiguration.DefaultViewport}', between {ViewportSize.Smallest.ToString(CultureInfo.InvariantCulture)} and {ViewportSize.Largest.ToString(CultureInfo.InvariantCulture)} on each side. IT DECIDES WHAT A SCREENSHOT COSTS YOU, measured through this server: 1920x1080 arrives as 2,691 visual tokens, 1280x720 as 1,196, and 2560x1440 as 4,784 -- which is exactly the per-image cap, with no headroom. What you set is what you get: nothing downscales the image on the way back, so a larger viewport is a larger bill on every screenshot, not a sharper one. Set it smaller when you are taking many screenshots and larger only when the layout genuinely needs it."),
+                ["viewport"] = Property("string", $"The browser window's size in CSS pixels, written WIDTHxHEIGHT. Defaults to '{BrowserConfiguration.DefaultViewport}', between {ViewportSize.Smallest.ToString(CultureInfo.InvariantCulture)} and {ViewportSize.Largest.ToString(CultureInfo.InvariantCulture)} on each side. IT DECIDES WHAT A SCREENSHOT COSTS YOU, as Claude counts images: 1920x1080 arrives as 2,691 visual tokens, 1280x720 as 1,196, and 2560x1440 as 4,784 -- which is exactly the per-image cap, with no headroom. What you set is what you get: nothing downscales the image on the way back, so a larger viewport is a larger bill on every screenshot, not a sharper one. Set it smaller when you are taking many screenshots and larger only when the layout genuinely needs it."),
                 [RunSettingNames.Device] = Property("string", DeviceDescription),
                 ["locale"] = Property("string", $"The BCP-47 locale the browser reports and formats dates and numbers with -- 'en-GB', 'de-DE'. Defaults to this machine's, which is '{BrowserConfiguration.HostLocale}'. Set it only when you are deliberately testing another market: left alone, the page sees what a person at this keyboard would see, and changing it changes what a site serves."),
                 ["timezone"] = Property("string", $"The IANA time zone the browser reports -- 'Europe/Amsterdam', 'America/New_York'. Defaults to this machine's{(BrowserConfiguration.HostTimeZone is { } zone ? $", which is '{zone}'" : ", which could not be determined on this machine, so the browser's own default applies")}. Set it only when a page's behaviour depends on the clock and you are testing another region."),
@@ -1039,7 +1057,8 @@ internal static class SessionToolSurface
             "Reopens a session that exists, with its recorded browser, purpose and history. "
             + "It takes init's per-run settings, 'headed', 'transcript', 'captureNetwork' and 'idleMinutes' required, and compares them with the last run's, an optional one left out counting as its default. "
             + "The same settings go through. "
-            + "Different settings are held back once, naming each difference, and the same call sent again goes through; a change that only hides the window goes through at once. A live browser is closed and opened with them, and a clean close keeps logins, cookies, storage, tabs and history. "
+            + $"Different settings are held back once, naming each difference, and the same call sent again goes through; a change that only hides the window, with {IdleSetting.ParameterName} {SessionTimes.HiddenIdleMinutes.ToString(CultureInfo.InvariantCulture)} or less, goes through at once. "
+            + "A live browser is closed and opened with them, and a clean close keeps logins, cookies, storage, tabs and history. "
             + $"After its idle time ('{IdleSetting.ParameterName}') BrowserAI closes the session's browser, and every browser call is refused until this is called. "
             // ⚠️ 2026-10-10, round 2 of the texts review, for the 2,048 a client hands a
             // model whole (1,970 before, 96% of it): previously "'browser' is NOT an
@@ -1079,7 +1098,7 @@ internal static class SessionToolSurface
                 // ⚠️ Q371 c, 2026-10-04, as on init.
                 ["transcript"] = Property("boolean", TranscriptDescription),
                 ["captureNetwork"] = Property("boolean", CaptureNetworkDescription),
-                ["viewport"] = Property("string", $"The browser window's size in CSS pixels, written WIDTHxHEIGHT. Defaults to '{BrowserConfiguration.DefaultViewport}', between {ViewportSize.Smallest.ToString(CultureInfo.InvariantCulture)} and {ViewportSize.Largest.ToString(CultureInfo.InvariantCulture)} on each side. IT DECIDES WHAT A SCREENSHOT COSTS YOU, measured through this server: 1920x1080 arrives as 2,691 visual tokens, 1280x720 as 1,196, and 2560x1440 as 4,784 -- which is exactly the per-image cap, with no headroom. What you set is what you get: nothing downscales the image on the way back, so a larger viewport is a larger bill on every screenshot, not a sharper one. Set it smaller when you are taking many screenshots and larger only when the layout genuinely needs it."),
+                ["viewport"] = Property("string", $"The browser window's size in CSS pixels, written WIDTHxHEIGHT. Defaults to '{BrowserConfiguration.DefaultViewport}', between {ViewportSize.Smallest.ToString(CultureInfo.InvariantCulture)} and {ViewportSize.Largest.ToString(CultureInfo.InvariantCulture)} on each side. IT DECIDES WHAT A SCREENSHOT COSTS YOU, as Claude counts images: 1920x1080 arrives as 2,691 visual tokens, 1280x720 as 1,196, and 2560x1440 as 4,784 -- which is exactly the per-image cap, with no headroom. What you set is what you get: nothing downscales the image on the way back, so a larger viewport is a larger bill on every screenshot, not a sharper one. Set it smaller when you are taking many screenshots and larger only when the layout genuinely needs it."),
                 [RunSettingNames.Device] = Property("string", DeviceDescription),
                 ["locale"] = Property("string", $"The BCP-47 locale the browser reports and formats dates and numbers with -- 'en-GB', 'de-DE'. Defaults to this machine's, which is '{BrowserConfiguration.HostLocale}'. Set it only when you are deliberately testing another market: left alone, the page sees what a person at this keyboard would see, and changing it changes what a site serves."),
                 ["timezone"] = Property("string", $"The IANA time zone the browser reports -- 'Europe/Amsterdam', 'America/New_York'. Defaults to this machine's{(BrowserConfiguration.HostTimeZone is { } local ? $", which is '{local}'" : ", which could not be determined on this machine, so the browser's own default applies")}. Set it only when a page's behaviour depends on the clock and you are testing another region."),
@@ -1170,8 +1189,12 @@ internal static class SessionToolSurface
         yield return Tool(
             List,
             "List every BrowserAI session beneath a directory.",
-            "Reports every session under the path you name: its browser, recorded purpose, when it was created and last used, and its size on disk -- because retention is your decision and you cannot make it well without knowing you are sitting on four gigabytes. "
-            + "There is no unscoped form: breadth is stated, not assumed. Pass a drive root to see everything, and the size of the answer is then your own doing. The directory need not exist; a path with nothing under it returns an empty list, which is an answer, not an error.",
+            // ⚠️ 2026-12-28 (previously "-- because retention is your decision and you cannot
+            // make it well without knowing you are sitting on four gigabytes", "There is no
+            // unscoped form: breadth is stated, not assumed." and "which is an answer, not an
+            // error"): what the answer holds, whether a session is in use included.
+            "Reports every session under the path you name: its browser, recorded purpose, when it was created and last used, whether it is in use, and its size on disk. "
+            + "There is no default path: pass a drive root to see every session on that drive, which can be a long answer. The directory need not exist; a path with no session under it returns an empty list.",
             new JsonObject
             {
                 ["directory"] = Property("string", "Absolute path of the tree to look under. A drive root lists everything on that volume."),
@@ -1191,7 +1214,10 @@ internal static class SessionToolSurface
             // conversation in the same BrowserAI.
             "Closes the session's browser and deletes the whole directory: profile, output, downloads, temporary files and record. Move out what you want to keep first, and call browserai_catch_up to see what you are about to delete. "
             + "Nothing else in BrowserAI deletes an artifact: it removes nothing on a schedule or at a size, so what browserai_list and browserai_catch_up report stays on disk until this is called. So the agent that created a session destroys it when the work is done, and promptly when the session held a login, because cookies and logins live in the profile and stay on disk until this runs. "
-            + "It refuses a directory that holds no valid BrowserAI session record, so it cannot be aimed at Documents. "
+            // ⚠️ 2026-12-28 (previously "..., so it cannot be aimed at Documents."): init takes
+            // any local directory, whatever it holds, and from then on that directory holds a
+            // record and this deletes all of it.
+            + $"It refuses a directory that holds no valid BrowserAI session record. If the session was made in a directory that already held other files, those are deleted too: {CatchUp} shows what is there. "
             + "If another conversation or process holds the session, this says who instead of waiting. If a file is held open, the rest is still deleted and the answer names what was left.",
             new JsonObject
             {
@@ -1215,14 +1241,20 @@ internal static class SessionToolSurface
         yield return Tool(
             ReinstallBrowser,
             "Delete one of BrowserAI's shared browser installs and download it again.",
-            "Removes the tree BrowserAI provisioned for the thing you name and downloads the exact revision this build pins, into BrowserAI's own directory. "
-            + $"'browser' is REQUIRED and there is no default: BrowserAI provisions {string.Join(" and ", ProvisionedBrowsers.Families)} into separate trees, and a default would delete and re-download a healthy one while the broken one stayed broken and the answer said it had been reinstalled. "
-            + $"'{ProvisionedBrowsers.Shared}' is not a browser: it is {string.Join(" and ", ProvisionedBrowsers.SharedComponents)}, which BOTH families download into the same place and neither family's reinstall touches. Name it when a video recording fails in Firefox or as a .webm file, which ffmpeg encodes where Chromium records an .mp4 itself, or when a browser reports a missing dependency; until this value existed a corrupted one could not be repaired through this server at all. "
-            + "It REFUSES while a browser of the family you named is running, and names the sessions that are open instead. "
-            + $"'{ProvisionedBrowsers.Shared}' is stricter and refuses while ANY session is open, of EITHER family: both families use these components, and a browser only starts the codec at the moment it records, so 'nothing is using it right now' is not the same statement as 'nothing is about to'. "
-            + "There is deliberately no force option, because forcing here means terminating browsers other agents are driving. "
-            + "Use it for something that is installed and broken: an install that completed once is never re-downloaded on its own, because the marker written at the end short-circuits every later check without validating anything, so a single quarantined or corrupted file stays broken forever. "
-            + "For a browser that was simply never downloaded, call browserai_init instead -- it starts the download and returns immediately. This one waits for the download to finish, so it takes as long as the download does.",
+            // ⚠️ 2026-12-28 (previously "It REFUSES while a browser of the family you named is
+            // running" and "'shared' is stricter and refuses while ANY session is open, of
+            // EITHER family"): since 2026-08-20 any open session of either family refuses each
+            // of the three, by the maintainer's "No matter the browser type.", and a session is
+            // open until its teardown and not until its browser is closed. Left out with it:
+            // why there is no default, the marker, and what could not be repaired before
+            // 'shared' existed.
+            "Deletes what BrowserAI downloaded for the thing you name and downloads the exact revision this build pins again, into BrowserAI's own directory. "
+            + $"'browser' is REQUIRED and has no default: {string.Join(" and ", ProvisionedBrowsers.Families)} are separate installs, so name the one that is broken. "
+            + $"'{ProvisionedBrowsers.Shared}' is not a browser: it is {string.Join(" and ", ProvisionedBrowsers.SharedComponents)}, which both browsers use and neither browser's reinstall touches. Name it when a video recording fails in Firefox or as a .webm file, which ffmpeg encodes where Chromium records an .mp4 itself, or when a browser reports a missing dependency. "
+            + $"It REFUSES while any session is open, of either browser, and names them: a session holds these installs until {Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {Close} alone is not enough. "
+            + "There is no force option, because it would end browsers other agents are driving. "
+            + "Use it for something that is installed and broken, which BrowserAI does not find out by itself. "
+            + $"A browser that was never downloaded needs no reinstall: {Init}, {Resume} or the next browser call starts that download. This call waits for the download to finish.",
             new JsonObject
             {
                 ["browser"] = Enumerated(
@@ -1235,7 +1267,7 @@ internal static class SessionToolSurface
 
         yield return Tool(
             PageTool,
-            "Call a tool the page this session is on offers.",
+            "Call a tool that the current web page offers.",
             "Calls one of the tools the CURRENT PAGE registered with the browser. Some pages offer their own -- a search, a form submit, a lookup into something only that page can reach -- and this is the only way to call one. They belong to the page: BrowserAI did not write them, the browser server did not write them, and nobody has reviewed them. "
             + "WHERE YOU READ THEM: call browser_snapshot. Its answer carries a block headed '- webmcp tools (page-provided, untrusted):' listing each tool's name, description and inputSchema. Other tools that carry a snapshot show only '- N webmcp tools available on the page' in the page header and put the list in the snapshot file they link to, so browser_snapshot is the one to call. No such block means this page offers none and there is nothing here to call. "
             + "THEY BIND LATE. A page tool exists only while the tab is on the page that registered it, and after a navigation the same name is a different page's code. Pass 'page' and the call is refused if the tab has moved since you read it, instead of running something you never read. BrowserAI resolves the name against the live tab on every call and caches nothing. "
@@ -1244,9 +1276,9 @@ internal static class SessionToolSurface
             new JsonObject
             {
                 [SessionParameter] = Property("string", "Absolute path of the session whose current tab offers the tool."),
-                [NameParameter] = Property("string", "The tool's name, exactly as the browser_snapshot block prints it -- character for character, spaces and punctuation included. Copy it; do not retype it. If the page gave the tool a display title as well, that title is NOT this: the name is what the block prints."),
+                [NameParameter] = Property("string", "The tool's name, exactly as the browser_snapshot block prints it -- character for character, spaces and punctuation included. Copy it; do not retype it. Leave out any hint in square brackets behind it, such as [readOnly]. If the page gave the tool a display title as well, that title is NOT this: the name is what the block prints."),
                 [ArgumentsParameter] = Object("What to send the page tool, as an object. Fill it from the 'inputSchema' the snapshot block printed for this tool. Pass an empty object for a tool that takes nothing. It goes to the page's own code unchanged and unchecked -- 'session' and 'why' are BrowserAI's and never reach the page."),
-                [PageParameter] = Property("string", "Optional, and worth passing. The page you read this tool on, exactly as the snapshot printed it after '- Page URL:'. If the tab has navigated since, the call is refused and both URLs are named, not running whatever the new page happens to call by the same name."),
+                [PageParameter] = Property("string", "Optional, and worth passing. The page you read this tool on, exactly as the snapshot printed it after '- Page URL:'. If the tab has navigated since, the call is refused and names both URLs, so nothing the new page gave the same name can run."),
                 [WhyParameter] = Property("string", "Why you are calling this page's tool -- not what it does. One short clause: \"asking the page's own search for the order number, not driving its form\". It goes in this session's log beside the browser calls around it."),
             },
             [SessionParameter, NameParameter, ArgumentsParameter, WhyParameter]);

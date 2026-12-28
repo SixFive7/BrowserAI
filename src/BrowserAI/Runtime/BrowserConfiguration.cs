@@ -1528,9 +1528,10 @@ internal static class BrowserConfiguration
             // ⚠️ FALSE, UPSTREAM'S OWN DEFAULT, WRITTEN AND NOT OMITTED -- Q322 a,
             // decided 2026-10-03 by the maintainer, in his words: "Q322 a". A
             // model that needs coordinates asks for them on the one call:
-            // browser_snapshot takes a per-call `boxes`, and the server
-            // instructions tell a model to pass `boxes: true` before it uses a
-            // browser_mouse_*_xy tool. Written for the reason
+            // browser_snapshot takes a per-call `boxes`, and a note of BrowserAI's on
+            // each browser_mouse_*_xy tool that takes coordinates tells a model to pass
+            // `boxes: true` (corrected 2026-12-28, previously "the server instructions
+            // tell a model to"; it moved to the notes on 2026-10-04). Written for the reason
             // `allowUnrestrictedFileAccess` is: an omission records no decision,
             // and browser_get_config cannot read back a key the file never
             // carried.
@@ -1553,7 +1554,7 @@ internal static class BrowserConfiguration
             // research, track D). And `vision` grants six tools of which THREE
             // take coordinates, the three the glob names; the other three press,
             // release and scroll. What the old sentence feared is answered by
-            // the per-call parameter and the instructions line, so the tools are
+            // the per-call parameter and the notes on those tools, so the tools are
             // still usable and nothing is withheld.
             writer.WriteStartObject("snapshot");
             writer.WriteBoolean("boxes", false);

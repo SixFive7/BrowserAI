@@ -210,8 +210,13 @@ internal sealed class ModelSurfaceTests
         // ⚠️ Corrected 2026-10-10, the texts polish, page #1 (previously "nothing else
         // about it is validated" and "nothing here expires"): the same facts, in the
         // description's words since that day.
-        "nothing else about it is checked",
+        //
+        // ⚠️ Corrected 2026-12-28 (previously "nothing else about it is checked"): the same
+        // fact again, said of what the directory holds, and with it what no text said: that
+        // the files a person already had there go with the session.
+        "What a directory already holds is not checked",
         "live cookies and logins",
+        SessionToolSurface.Destroy + " deletes every other file in it too",
 
         // The retention policy, stated where the session is created and not
         // only where one is resumed or listed. The tool name is part of the
@@ -618,6 +623,7 @@ internal sealed class ModelSurfaceTests
             (SessionToolSurface.Init, "directory", "Absolute path"),
             (SessionToolSurface.Init, "directory", "The directory IS the session"),
             (SessionToolSurface.Init, "directory", "name it for the work"),
+            (SessionToolSurface.Init, "directory", "Name one that is new or empty"),
             (SessionToolSurface.Init, "purpose", "One sentence"),
             (SessionToolSurface.Init, "purpose", "the next agent that meets it"),
             (SessionToolSurface.Resume, "purpose", "the next agent that meets it"),
@@ -1359,6 +1365,11 @@ internal sealed class ModelSurfaceTests
         (SessionToolSurface.Destroy, "deletes the whole directory: profile, output, downloads"),
         (SessionToolSurface.Destroy, "Move out what you want to keep first"),
 
+        // And that it is the whole directory, whoever made what is in it (added
+        // 2026-12-28; until then the description said that it "cannot be aimed at
+        // Documents").
+        (SessionToolSurface.Destroy, "If the session was made in a directory that already held other files, those are deleted too"),
+
         // Unchanged and asserted here so a rewrite of the paragraph around it
         // cannot quietly drop it: reading the sizes before deleting them was
         // already the instruction.
@@ -2034,6 +2045,100 @@ internal sealed class ModelSurfaceTests
         await Assert.That(TheAuthoredSignatures.Select(signature => signature.Tool).Order(StringComparer.Ordinal))
             .IsEquivalentTo(SessionToolSurface.Names.Order(StringComparer.Ordinal).ToArray());
     }
+
+    /// <summary>
+    /// Every number and every condition a description names is the one the code works by.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28</b>, when a reading of the texts found that both descriptions told
+    /// a model that a resume which only hides the window goes through at once, and left out
+    /// that its idle time has to be the usual one or less, so a caller that repeated the
+    /// window's own was held back against what it had read. Nothing held a sentence like that
+    /// to the code it speaks of.
+    /// </para>
+    /// <para>
+    /// <b>The number is taken from the code and looked for in the text</b>, so a constant that
+    /// moves under a typed number is red here, and the condition is asked of the product's own
+    /// judgement on both sides of the number.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task EveryNumberADescriptionNamesIsTheOneTheCodeWorksBy()
+    {
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(
+            toolsList: await UpstreamSurface.SnapshotToolsListResultAsync());
+
+        var advertised = Advertised(rig.ToolsList);
+        var hidden = InvariantText(SessionTimes.HiddenIdleMinutes);
+        var visible = InvariantText(SessionTimes.VisibleIdleMinutes);
+        var missing = new List<string>();
+
+        foreach (var (tool, argument, phrase) in new (string Tool, string? Argument, string Phrase)[]
+        {
+            (SessionToolSurface.Init, null, $"one that only hides the window, with idleMinutes {hidden} or less, goes through at once"),
+            (SessionToolSurface.Resume, null, $"a change that only hides the window, with idleMinutes {hidden} or less, goes through at once"),
+            (SessionToolSurface.Init, "idleMinutes", $"The usual values are {hidden} minutes without a window and {visible} with one."),
+            (SessionToolSurface.Resume, "idleMinutes", $"The usual values are {hidden} minutes without a window and {visible} with one."),
+            (SessionToolSurface.Init, "viewport", $"between {InvariantText(ViewportSize.Smallest)} and {InvariantText(ViewportSize.Largest)} on each side"),
+            (SessionToolSurface.Resume, "viewport", $"between {InvariantText(ViewportSize.Smallest)} and {InvariantText(ViewportSize.Largest)} on each side"),
+            (SessionToolSurface.CatchUp, null, $"{InvariantText(SessionManager.PageSize)} entries a page"),
+            (SessionToolSurface.PageTool, null, $"does not answer within {InvariantText((int)SessionToolSurface.PageToolBudget.TotalSeconds)} seconds"),
+            (SessionToolSurface.Close, null, "given up to a minute to write"),
+        })
+        {
+            var described = argument is null
+                ? (string?)advertised[tool]?["description"]
+                : (string?)advertised[tool]?["inputSchema"]?["properties"]?[argument]?["description"];
+
+            if (described?.Contains(phrase, StringComparison.Ordinal) != true)
+            {
+                missing.Add($"{tool}{(argument is null ? string.Empty : $"'s '{argument}'")} does not say '{phrase}'");
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, missing)).IsEmpty();
+
+        // The minute, which the text writes out.
+        await Assert.That(SessionTimes.BrowserCloseCap).IsEqualTo(TimeSpan.FromMinutes(1));
+
+        // And the condition, on both sides of the number the two descriptions name.
+        var window = new SessionRunSettings(Headed: true, Transcript: false, Debug: false, RunOptions.Default, IdleSetting.DefaultFor(headed: true));
+
+        bool goesThroughAtOnce(IdleSetting idle) =>
+            SettingsHoldBack.OnlyHidesTheWindow(window, window with { Headed = false, Idle = idle }, []);
+
+        await Assert.That(goesThroughAtOnce(IdleSetting.Of(SessionTimes.HiddenIdleMinutes))).IsTrue();
+        await Assert.That(goesThroughAtOnce(IdleSetting.Of(SessionTimes.HiddenIdleMinutes + 1))).IsFalse();
+        await Assert.That(goesThroughAtOnce(IdleSetting.Never)).IsFalse();
+    }
+
+    /// <summary>
+    /// What the two reinstall texts say of who holds the browsers agrees, and neither says
+    /// that a close frees them.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The description said that a reinstall refuses "while a browser of
+    /// the family you named is running" and that <c>shared</c> alone refuses for either family,
+    /// where any open session of either family has refused all three since 2026-08-20.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheReinstallDescriptionSaysThatAnyOpenSessionRefusesItAndWhatFreesIt()
+    {
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(
+            toolsList: await UpstreamSurface.SnapshotToolsListResultAsync());
+
+        var description = (string?)Advertised(rig.ToolsList)[SessionToolSurface.ReinstallBrowser]?["description"] ?? string.Empty;
+
+        await Assert.That(description).Contains("REFUSES while any session is open, of either browser");
+        await Assert.That(description).Contains($"until {SessionToolSurface.Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {SessionToolSurface.Close} alone is not enough");
+        await Assert.That(description).DoesNotContain("of the family you named is running");
+        await Assert.That(description).DoesNotContain("is stricter");
+    }
+
+    private static string InvariantText(int number) => number.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Every schema in the surface says it takes nothing it does not list, which

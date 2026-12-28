@@ -352,9 +352,14 @@ internal sealed class ReinstallBrowserTests
         // sentence was true only of the design where the reinstall took the
         // claim first and counted afterwards.
         await Assert.That(text.Contains("no new session can start meanwhile", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(text).Contains("did not wait for those sessions and never will");
-        await Assert.That(text).Contains("shared for its whole life");
-        await Assert.That(text).Contains("published no intent");
+
+        // Corrected 2026-12-28 (previously three assertions on what the call had not done:
+        // "did not wait for those sessions and never will", "shared for its whole life" and
+        // "published no intent"): what a caller needs is what holds the browsers and what
+        // frees them, and TheStepsARefusedReinstallNamesFreeTheBrowsers follows it.
+        await Assert.That(text).Contains("Nothing was changed and nothing was terminated.");
+        await Assert.That(text).Contains($"A session of either browser holds these installs until {SessionToolSurface.Destroy} deletes it");
+        await Assert.That(text).Contains($"{SessionToolSurface.Close} alone is not enough");
     }
 
     /// <summary>
@@ -745,8 +750,10 @@ internal sealed class ReinstallBrowserTests
 
         // ⚠️ AND IT SAYS WHY A SESSION THAT IS NOT RUNNING ANYTHING BLOCKS IT.
         // Without that sentence the refusal reads as a bug to whoever meets it:
-        // nothing is running out of those trees, and the tool refused anyway.
-        await Assert.That(text).Contains("shared for its whole life");
+        // nothing is running out of those trees, and the tool refused anyway. Corrected
+        // 2026-12-28 (previously "shared for its whole life"): in the words a caller can
+        // act on.
+        await Assert.That(text).Contains($"A session of either browser holds these installs until {SessionToolSurface.Destroy} deletes it");
 
         // The shared trees are untouched, which is what "nothing was changed"
         // has to mean. Corrected 2026-12-28 (previously that neither was there, because
@@ -886,6 +893,69 @@ internal sealed class ReinstallBrowserTests
 
         await Assert.That((bool?)invented["isError"]).IsTrue();
         await Assert.That(TextOf(invented)).IsEqualTo(SessionErrors.ToolDoesNotExist("browserai_do_something_nobody_built", await rig.ListedToolsAsync()));
+    }
+
+    /// <summary>
+    /// The refusal's own advice, followed: a session whose browser was closed still refuses
+    /// the reinstall, in words that say so, and the step the refusal names lets it through.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The refusal said <i>"Close them, or wait for them to end"</i>,
+    /// and a caller that did close them was refused in the same words for as long as it kept
+    /// its session: a session lets its claim go in its teardown, which a close is not. Every
+    /// arm before this one held the refusal's words and none did what they say. The other step
+    /// it names, a closed browser and a conversation that has ended, is
+    /// <c>SessionHostTests.ASessionTheCallerClosedIsLetGoWhenItsClientGoes</c>.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheStepsARefusedReinstallNamesFreeTheBrowsers()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            opensDefaultSession: false,
+            installer: (_, root) => FakeInstaller.Succeeding(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), TimeSpan.Zero),
+            timers: new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) });
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        _ = await sessions.Environment.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
+        await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
+
+        var session = Path.Combine(sessions.Root, "closed-and-still-in-the-way");
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = session,
+            ["purpose"] = "the session a caller closes because a reinstall was refused",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = session, ["why"] = "a reinstall was refused while it was open" });
+
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+
+        // Closed, and in the way as before: the refusal has to say that, and to name what helps.
+        var refused = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
+        var text = TextOf(refused);
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(text);
+        await Assert.That(text).Contains(session);
+        await Assert.That(text).Contains($"until {SessionToolSurface.Destroy} deletes it, or until its browser is closed and the conversation that has it open has ended; {SessionToolSurface.Close} alone is not enough");
+        await Assert.That(text).DoesNotContain("Close them, or wait");
+
+        // And the step it names is the one that lets the reinstall through.
+        var destroyed = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject { ["directory"] = session, ["why"] = "the refused reinstall named this" });
+
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+
+        var reinstalled = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
+
+        await Assert.That((bool?)reinstalled["isError"]).IsNotEqualTo(true).Because(TextOf(reinstalled));
+        await Assert.That(TextOf(reinstalled)).Contains("Re-provisioned");
     }
 
     /// <summary>

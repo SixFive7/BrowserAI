@@ -271,7 +271,8 @@ internal sealed partial class RunOptionTests
         // Snapshot boxes: OFF, upstream's own default, written and not omitted --
         // Q322 a, the maintainer's words verbatim: "Q322 a". A model that needs
         // coordinates for a browser_mouse_*_xy tool asks browser_snapshot for
-        // `boxes: true` on that one call, and the server instructions say so.
+        // `boxes: true` on that one call, and a note on each of those tools says so
+        // (corrected 2026-12-28, previously "the server instructions say so").
         // Corrected 2026-10-03 (previously "Snapshot boxes: on. The cost is
         // deferred -- a response carries a link and not the snapshot -- and
         // every session is granted `vision`, whose six coordinate tools are
@@ -333,6 +334,11 @@ internal sealed partial class RunOptionTests
         // caller has just chosen and neither is visible anywhere else.
         await Assert.That(text).Contains("viewport: 1280x720");
         await Assert.That(text).Contains("NETWORK CAPTURE IS ON");
+
+        // Added 2026-12-28 (previously "is being written there in clear text"): the browser
+        // writes the file as it closes.
+        await Assert.That(text).Contains("that file is written in clear text when the browser closes properly");
+        await Assert.That(text).Contains($"Close with {SessionToolSurface.Close} before you read it");
         await Assert.That(text).Contains("Service workers are BLOCKED");
 
         var config = await ConfigOfAsync(sessions, directory);

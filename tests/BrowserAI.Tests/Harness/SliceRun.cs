@@ -72,9 +72,10 @@ internal sealed record ObservedProcess(int ProcessId, long CreatedFileTime, stri
 /// </param>
 /// <param name="SessionDirectory">The session this run's browser belongs to.</param>
 /// <param name="InitText">
-/// Every text block of the <c>browserai_init</c> answer that opened the session,
-/// which names the revision its child negotiated. Added 2026-10-08, when that
-/// child became the only one whose negotiation a run can show.
+/// Every text block of the <c>browserai_init</c> answer that opened the session.
+/// <i>Corrected 2026-12-28 (previously "which names the revision its child negotiated.
+/// Added 2026-10-08, when that child became the only one whose negotiation a run can
+/// show.")</i>: the answer names no revision since that day.
 /// </param>
 internal sealed record SliceRun(
     JsonObject InitializeResult,

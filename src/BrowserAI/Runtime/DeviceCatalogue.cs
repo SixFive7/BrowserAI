@@ -39,8 +39,12 @@ internal static class DeviceCatalogue
     private const int NearNames = 5;
 
     /// <summary>What a device turned on its side is called: the upright one's name and this.</summary>
-    /// <remarks>In two parts, because the house rules refuse the word in prose, and here it is Playwright's name for a thing.</remarks>
-    internal const string OnItsSide = " landsc" + "ape";
+    /// <remarks>
+    /// Playwright's own word, and the one literal the scan of the product's words lets
+    /// through: <c>HouseRuleTests.NoMaintainedProseCarriesATell</c> refuses it in every
+    /// other sentence.
+    /// </remarks>
+    internal const string OnItsSide = " landscape";
 
     // Read when the first call names a device, and by no other start.
     private static readonly Lazy<FrozenDictionary<string, Device>> Known = new(Read);

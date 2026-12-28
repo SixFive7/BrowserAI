@@ -578,15 +578,65 @@ internal sealed class SessionDestroyTests
     }
 
     /// <summary>
+    /// A session made in a folder that already held a person's files takes those files with
+    /// it, which is what both tools say before it happens.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, with the sentences that say it, which
+    /// <c>ModelSurfaceTests</c> holds. The tool said until that day that it "cannot be aimed at
+    /// Documents": it refuses a folder without a session's record, and
+    /// <c>browserai_init</c> puts that record into any local folder it is handed. This holds
+    /// the behaviour the sentences describe, so that they are changed on the day it is.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionMadeInAFolderThatHeldOtherFilesTakesThemWithIt()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "a-folder-somebody-already-used");
+        var theirs = Path.Combine(directory, "letters", "to the bank.txt");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(theirs)!);
+        await File.WriteAllTextAsync(theirs, "written by a person, and not by a browser");
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "a session made in a folder that was not empty",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        // Making the session left it alone.
+        await Assert.That(File.Exists(theirs)).IsTrue();
+
+        var destroyed = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite deleting a session whose folder held something else",
+        });
+
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+    }
+
+    /// <summary>
     /// A directory holding the record format this build does not read is
     /// refused by <c>browserai_destroy</c>, in the maintainer's own words.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>The tool that deletes trees must not delete one whose contents it
-    /// cannot recognise.</b> <c>browserai_destroy</c> is safe because it refuses
-    /// any directory that is not a BrowserAI session -- that is the whole of what
-    /// stops it being aimed at <c>Documents\</c> -- and a directory holding a
+    /// cannot recognise.</b> <c>browserai_destroy</c> refuses any directory that is not a
+    /// BrowserAI session <i>(corrected 2026-12-28, previously "is safe because it refuses"
+    /// and "that is the whole of what stops it being aimed at <c>Documents\</c>": a
+    /// <c>Documents\</c> that was made a session is one)</i>, and a directory holding a
     /// <c>browserai.json</c> is a BrowserAI session, just not one this build can
     /// open. Neither <i>not a session</i> nor <i>damaged</i> is true of it.
     /// </para>

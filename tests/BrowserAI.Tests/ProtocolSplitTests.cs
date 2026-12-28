@@ -4,7 +4,10 @@
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
+using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -98,7 +101,7 @@ internal sealed class ProtocolSplitTests
 
         var call = new JsonObject
         {
-            ["name"] = BrowserAI.Sessions.SessionToolSurface.List,
+            ["name"] = SessionToolSurface.List,
             ["arguments"] = new JsonObject { ["directory"] = scratch.Path },
         };
 
@@ -141,8 +144,8 @@ internal sealed class ProtocolSplitTests
 
             var names = (newList["tools"]?.AsArray() ?? []).Select(tool => (string?)tool?["name"]).ToList();
 
-            await Assert.That(names.Count).IsGreaterThan(BrowserAI.Sessions.SessionToolSurface.Names.Count);
-            await Assert.That(names).Contains(BrowserAI.Sessions.SessionToolSurface.Init);
+            await Assert.That(names.Count).IsGreaterThan(SessionToolSurface.Names.Count);
+            await Assert.That(names).Contains(SessionToolSurface.Init);
             await Assert.That(names).Contains("browser_navigate");
 
             var newAnswer = await client.RoundTripAsync("tools/call", AtTheNewRevision(call));
@@ -178,23 +181,20 @@ internal sealed class ProtocolSplitTests
         await Assert.That((string?)run.InitializeResult["protocolVersion"])
             .IsEqualTo(SliceRun.OfferedProtocolVersion);
 
-        // The child half. It is not visible on the wire at all -- the caller
-        // sees only its own negotiation -- so the product reports it, and this
-        // is the assertion the kb's protocol row has been owed since it was
-        // written.
+        // The child half. It is not visible on the wire at all: the caller sees only its
+        // own negotiation.
         //
-        // ⚠️ READ FROM THE SESSION'S OWN ANSWER since 2026-10-08. Corrected
-        // (previously asserted on the process log, "requested=... negotiated=...",
-        // the record the run's own child left there at startup -- and on the
-        // process log and not on stderr because stderr's tail is lost when
-        // `SliceRun` kills BrowserAI on purpose). That child is gone with the
-        // tool list compiled into the binary, and a session's child records its
-        // negotiation in the session's own stack, which is stderr. The init
-        // answer is on the wire and names the revision the session's child
-        // negotiated, so it is the durable reading.
-        await Assert.That(run.InitText)
-            .Contains($"child protocol: {BrowserProxy.ChildProtocolVersion}")
-            .Because(run.InitText);
+        // ⚠️ READ FROM A CONNECTION OF THE TEST'S OWN since 2026-12-28. Corrected
+        // (previously read from the line "child protocol:" of the init answer, and until
+        // 2026-10-08 from the process log): that line told a model nothing and is gone. So
+        // the payload's own child is connected to through the product's connection, which
+        // keeps the revision the handshake ended at and gives up on any other.
+        await Assert.That(await NegotiatedWithTheChildAsync()).IsEqualTo(BrowserProxy.ChildProtocolVersion);
+
+        // And the published binary got past that same check with its own child: a session
+        // whose child negotiated anything else is not opened.
+        await Assert.That(run.InitText).Contains("Session ready.");
+        await Assert.That(run.InitText).DoesNotContain("child protocol");
 
         // And the pin itself is the child's measured ceiling and not a
         // number somebody liked: the same value the snapshot generator recorded
@@ -206,6 +206,41 @@ internal sealed class ProtocolSplitTests
         // pipe open, and the run waited out the hang detector, 5 minutes, for a text no
         // arm reads.
         await Assert.That(run.StandardError).DoesNotContain("INCOMPLETE CAPTURE");
+    }
+
+    /// <summary>Starts the payload's child through the product's connection, with no browser, and reads what it negotiated.</summary>
+    /// <returns>The revision.</returns>
+    private static async Task<string?> NegotiatedWithTheChildAsync()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var scratch = await ScratchDirectory.CreateAsync("child-revision");
+        var work = Path.Combine(scratch.Path, "work");
+        _ = Directory.CreateDirectory(work);
+
+        var options = await ChildLaunch.CreateAsync(
+            RepositoryPayload.Layout,
+            BrowserAiPaths.BrowsersDirectory,
+            work,
+            Path.Combine(work, "playwright-mcp.config.json"),
+            BrowserConfiguration.Generate(new BrowserConfigurationRequest
+            {
+                Browser = ProvisionedBrowsers.Chromium,
+                Headless = true,
+                UserDataDirectory = Path.Combine(work, SessionLayout.ProfileFolderName),
+                OutputDirectory = Path.Combine(work, SessionLayout.OutputFolderName),
+                DownloadsDirectory = Path.Combine(work, SessionLayout.DownloadsFolderName),
+                Capabilities = BrowserConfiguration.GrantedCapabilities,
+            }),
+            name: "playwright-mcp[child-revision]");
+
+        await using var child = await ChildConnection.ConnectAsync(
+            new DirectStdioClientTransport(options, NullLoggerFactory.Instance),
+            NullLoggerFactory.Instance,
+            "child-revision/",
+            (_, _) => ValueTask.CompletedTask);
+
+        return child.NegotiatedProtocolVersion;
     }
 
     /// <summary>
