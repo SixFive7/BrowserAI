@@ -93,6 +93,8 @@ Before working in a subfolder, read any AGENTS.md from that folder up to the rep
 
 **Only stamp `lastChecked` after a lookup actually returned a version** -- a date written from intent reads identically to a real one and silences the next check for a day. **Never block work on it:** drift is information, report it, offer [the review procedure](UPSTREAM-REVIEW.md), and carry on with what was asked. **Drift is not a bump** -- finding a newer version does not license editing the marker. A confirmed move puts the [re-verification index](kb/re-verification.md) in play, which is the half of a review the golden snapshot cannot do. Why a directive instead of a CI poller: `_why_this_is_enough`, in the same file.
 
+⚠️ **A newer Chromium is proposed as a release within a week.** *Added 2026-12-28, the maintainer's 266 a, verbatim "266\*".* A user gets a newer browser only with a new BrowserAI, and an AI visits sites with it that nobody chose. So when the check finds that `playwright-core` brings a newer Chromium than the last release carries, adopt it through [the review](UPSTREAM-REVIEW.md) and put a small release to the maintainer within a week of that day, as a question that holds everything he needs. Every go stays his. Nobody looks on a day without work here, which he accepted; what the last release carries is in its section of [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Scratch work
 
 Agent-produced temporary files go in `.work/` at the repository root -- gitignored, created on demand, and nowhere else on the machine. This supersedes any user-global temp-directory convention while working in this repository. Nothing enforces it but `.gitignore`, which keeps the residue out of the tree and does not stop it being written somewhere worse.

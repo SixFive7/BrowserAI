@@ -617,6 +617,10 @@ the release script into it, both planted red. **What it cannot see** is whether 
 lookups behind a stamp were taken: a file stamped today by somebody who looked at
 nothing passes, which is why the [honesty rule](drift-check.json) stands beside it.
 
+*Added 2026-12-28, the maintainer's 266 a:* a newer Chromium is a reason for a release
+of its own, proposed to him within a week of the day the check found it, as
+[the daily drift check](AGENTS.md#the-daily-drift-check) says.
+
 ### 4. The four snapshots and the verdict file adjudicated
 
 `tools-list.json`, `cli-help.txt`, `config-schema.d.ts`, `browsers.json` --
