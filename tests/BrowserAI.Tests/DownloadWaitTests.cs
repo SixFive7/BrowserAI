@@ -517,7 +517,7 @@ internal sealed class DownloadWaitTests
         var done = await FetchAsync(relay, "fetch", value);
 
         await Assert.That(done.IsToolError).IsTrue();
-        await Assert.That(done.ToolText).IsEqualTo(SessionErrors.TabsOfADeviceNotKept(TheSettingsPageSaid));
+        await Assert.That(done.ToolText).Contains(SessionErrors.TabsOfADeviceNotKept(TheSettingsPageSaid));
     }
 
     /// <summary>

@@ -825,7 +825,8 @@ internal sealed class SessionCloseTests
         await Assert.That(text).Contains("- headed: the last run had false, this call asks for true\n");
         await Assert.That(text).Contains("- transcript: the last run had false, this call asks for true\n");
         await Assert.That(text).Contains($"- viewport: the last run had '{BrowserConfiguration.DefaultViewport}', this call asks for '1280x720'\n");
-        await Assert.That(text).Contains("If you meant it, send exactly the same call again and it will go through: the session's browser then closes and opens again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n");
+        await Assert.That(text).Contains("The call closes the session's browser and opens it again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n");
+        await Assert.That(text).EndsWith("If you meant it, send exactly the same call again and it will go through.");
         await Assert.That(text).Contains("To keep the last run's settings, send them instead: headed: false, transcript: false, captureNetwork: false, idleMinutes: 10.");
 
         // Nothing changed: no new child, and the purpose the held call carried is not
@@ -909,7 +910,7 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)held["isError"]).IsTrue();
         await Assert.That(TextOf(held)).Contains($"- viewport: the last run had '1280x720', this call asks for '{BrowserConfiguration.DefaultViewport}' (the default, because the call left it out)\n");
-        await Assert.That(TextOf(held)).Contains("the session's browser has not started yet, so it starts with these settings at that call in a Firefox session, and at the first browser call after it in a Chromium one.");
+        await Assert.That(TextOf(held)).Contains("The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session, and at the first browser call after it in a Chromium one.");
 
         // Nothing was started, and the one child there is keeps the config it was
         // launched with: the viewport and the transcript the init asked for.

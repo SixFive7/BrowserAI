@@ -2090,7 +2090,7 @@ internal sealed partial class ErrorCatalogueTests
         });
 
         await BackgroundServerRig.WaitUntilAsync(
-            () => rig.Logs.Records.Any(record => record.Message.Contains(" waits until ", StringComparison.Ordinal)),
+            () => rig.Logs.Records.Any(IsAWait),
             "the call never waited for the browser");
         clock.Advance(RelayConstants.AnswerWithin);
 
@@ -2145,7 +2145,7 @@ internal sealed partial class ErrorCatalogueTests
         });
 
         await BackgroundServerRig.WaitUntilAsync(
-            () => rig.Logs.Records.Count(record => record.Message.Contains(" waits until ", StringComparison.Ordinal)) is 2,
+            () => rig.Logs.Records.Count(IsAWait) is 2,
             "the second call never waited for the browser");
 
         var destroy = await rig.Client.BeginAsync("tools/call", new JsonObject
@@ -3904,6 +3904,13 @@ internal sealed partial class ErrorCatalogueTests
 
         await Assert.That((bool?)ordinary["isError"]).IsNotEqualTo(true);
     }
+
+    /// <summary>
+    /// Whether a line of the log says that a navigation waits for its browser. By how it begins,
+    /// because the answer to an init says "waits until" as well, and is logged whole.
+    /// </summary>
+    private static bool IsAWait(LogRecord record) =>
+        record.Message.StartsWith("'browser_navigate' on the session at ", StringComparison.Ordinal) && record.Message.Contains(" waits until ", StringComparison.Ordinal);
 
     private static void Match(string observed, string row, string expected)
     {

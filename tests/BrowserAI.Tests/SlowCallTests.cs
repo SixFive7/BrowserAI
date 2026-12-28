@@ -345,9 +345,8 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// A repeat whose first call is forgotten while it waits, because its session was destroyed,
-    /// is made like any other call and told what is true then; and one the client cancels has
-    /// taken nothing.
+    /// A repeat that waits in a session somebody destroys hears that its call did not get
+    /// through, and nothing runs twice; and one the client cancels has taken nothing.
     /// </summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -383,9 +382,15 @@ internal sealed partial class SlowCallTests
         var gone = before.SingleOrDefault(static frame => frame.IdText is "destroy") ?? (await relay.AnswerToAsync("destroy")).Answer;
 
         await Assert.That(gone.IsToolError).IsFalse().Because(gone.ToolText);
-        await Assert.That(told.IsToolError).IsTrue();
-        await Assert.That(told.ToolText).Contains(directory);
-        await Assert.That(told.Text).DoesNotContain(CallAnswer.OfTheCallBefore);
+
+        // The destroy ends the browser server, and with it the first call, before it forgets that
+        // call. So the repeat hears how the first one ended; and where the forgetting came first,
+        // what any call is told on a session that is gone. Both name the session.
+        var said = told.Error is { } error ? (string?)error["message"] : told.IsToolError ? told.ToolText : null;
+
+        await Assert.That(said).IsNotNull().Because(told.Text);
+        await Assert.That(said!).Contains(directory);
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
         await Assert.That(rig.Slow.Count).IsEqualTo(0);
     }
 
