@@ -225,13 +225,10 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         }
         finally
         {
-            // Belt and braces: if shutdown threw before caching, this is the
-            // last moment the handle is still valid.
+            // Belt and braces, for a shutdown that threw before caching.
             CacheExitCode();
 
             await DrainStandardErrorAsync().ConfigureAwait(false);
-
-            _process.Dispose();
 
             // What was started since the teardown began, held before the job can no
             // longer be asked.
@@ -241,9 +238,20 @@ internal sealed class ChildProcessSession : JsonLinesTransport
             // terminates anything still alive in the job.
             Job.Dispose();
 
-            // Last: ended is not gone, and the caller is about to use what the tree
-            // held.
-            await WaitForTheTreeToBeGoneAsync().ConfigureAwait(false);
+            try
+            {
+                // Ended is not gone, and the caller is about to use what the tree held.
+                await WaitForTheTreeToBeGoneAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                // Last, because a child that took longer than the shutdown gave it has an
+                // exit code only now, and the handle is what it is read through.
+                // Corrected 2026-12-28 (previously the handle was let go before the tree was
+                // waited for, and such a child's code was never read).
+                CacheExitCode();
+                _process.Dispose();
+            }
         }
     }
 
@@ -282,11 +290,6 @@ internal sealed class ChildProcessSession : JsonLinesTransport
 
         CacheExitCode();
 
-        if (_logger is not null && ExitCode is { } exitCode)
-        {
-            TransportLog.ChildExited(_logger, Name, ProcessId, exitCode);
-        }
-
         // The child is gone either way by this point -- gracefully above, or
         // through its job -- so its end of the pipe is closed and the read loop
         // is on its way out of its own accord.
@@ -320,7 +323,8 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         // for the stand-in the hard-kill research of 2026-10-03 terminated -- so
         // this is a hang detector, and one named bound serves both waits. It is the
         // child's own exit code this waits for; the rest of its tree, which took up
-        // to 2.3 s on 2026-12-26, is waited for at the end of DisposeAsync.
+        // to 2.3 s on 2026-12-26, is waited for at the end of DisposeAsync, and so is
+        // a child slower than this.
         _ = await _process.WaitForExitAsync(_shutdownTimeout).ConfigureAwait(false);
     }
 
@@ -355,8 +359,8 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     }
 
     /// <summary>
-    /// Waits until every held process is gone, for <see cref="_treeEndTimeout"/> in all, and
-    /// lets the handles go.
+    /// Waits until the child and every held process are gone, for <see cref="_treeEndTimeout"/>
+    /// in all, and lets the handles of the held ones go.
     /// </summary>
     /// <returns>The wait.</returns>
     private async Task WaitForTheTreeToBeGoneAsync()
@@ -364,8 +368,21 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         var waited = Stopwatch.StartNew();
         List<int> left = [];
 
+        // The child by the handle this object owns, because a job may no longer list a process
+        // that was ending when the teardown began.
+        if (!await _process.WaitForExitAsync(_treeEndTimeout).ConfigureAwait(false))
+        {
+            left.Add(ProcessId);
+        }
+
         foreach (var member in _tree)
         {
+            if (member.ProcessId == ProcessId)
+            {
+                member.Dispose();
+                continue;
+            }
+
             var patience = _treeEndTimeout - waited.Elapsed;
 
             if (!await HandleWaits.WhenSignaledAsync(member, patience > TimeSpan.Zero ? patience : TimeSpan.Zero).ConfigureAwait(false))
@@ -397,6 +414,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         }
     }
 
+    /// <summary>Reads the child's exit code the first time there is one, and logs it.</summary>
     private void CacheExitCode()
     {
         if (ExitCode is not null)
@@ -407,6 +425,11 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         try
         {
             ExitCode = _process.TryReadExitCode();
+
+            if (_logger is not null && ExitCode is { } exitCode)
+            {
+                TransportLog.ChildExited(_logger, Name, ProcessId, exitCode);
+            }
         }
 #pragma warning disable CA1031 // A process that cannot report an exit code leaves this null, which is the honest answer.
         catch (Exception)

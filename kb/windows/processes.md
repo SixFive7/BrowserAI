@@ -3602,7 +3602,12 @@ The seven full runs after those, the same day at `f1fa2f36`, `9a34109a` and `7a0
 17.77 s, a `chrome.exe` the last again, and the two after them, at `c310b11e`, 37.50 s from
 PowerShell and 16.44 s from Git Bash, the last a `chrome.exe` as well. The next two, that evening at
 `28bf8a7a`, read 1.20 s from PowerShell, a `firefox.exe` the last, and 43.39 s from Git Bash, a
-`chrome.exe`, the longest so far: over all twenty-one, three were past 30 s.
+`chrome.exe`, the longest until then: over all twenty-one, three were past 30 s.
+On 2026-12-28, at `b1bdca6c`, on a machine whose committed memory stood at 98.9% of its limit as the PowerShell half
+began, that half read **66.17 s** and the Git Bash half 26.14 s, a `chrome.exe` the last both times. In
+the same PowerShell half one probe process, killed by the arm that started it, was not gone after more
+than 10 s, although `Process.WaitForExitAsync` had returned: that reads an exit code, which a killed
+process has at once, and not the handle's signal.
 All of them ran at low priority. How long the same end takes at Normal in a full run was not measured.
 ⚠️ **The longest is past the 30 s a teardown of the product waits for one session's tree**
 (`SessionTimes.ChildTreeEnd`). This was a whole background's tree, a Chromium and a Firefox at once,

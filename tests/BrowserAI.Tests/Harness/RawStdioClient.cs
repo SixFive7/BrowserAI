@@ -7,6 +7,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
+using BrowserAI.Proxy;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -333,6 +335,14 @@ internal sealed class RawStdioClient : IAsyncDisposable
     /// Sends a request and returns the whole response envelope, so a test can
     /// assert on a JSON-RPC <c>error</c> without it being thrown.
     /// </summary>
+    /// <remarks>
+    /// <b>A tool call that answers <c>still_running</c> is followed to its own result</b>, the way
+    /// that answer asks a client to, since 2026-12-28: a real browser on a busy machine can take
+    /// longer than the 45 seconds a call is answered in, and an arm asks about the result. The
+    /// first full run after that bound arrived was red on it, at a refusal that had to look at
+    /// every session of a machine whose memory was nearly full. What the bound itself does is
+    /// <c>SlowCallTests</c>' subject, which does not use this client.
+    /// </remarks>
     /// <param name="method">The JSON-RPC method.</param>
     /// <param name="parameters">Its parameters, or <see langword="null"/> for none.</param>
     /// <returns>The response envelope.</returns>
@@ -377,7 +387,30 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
         try
         {
-            return await ExchangeAsync(method, request, id, deadline.Token).ConfigureAwait(false);
+            var envelope = await ExchangeAsync(method, request, id, deadline.Token).ConfigureAwait(false);
+
+            while (method is "tools/call" && StillRunningUnder(envelope) is { } call)
+            {
+                var next = Interlocked.Increment(ref _nextId);
+
+                envelope = await ExchangeAsync(
+                    method,
+                    new JsonObject
+                    {
+                        ["jsonrpc"] = "2.0",
+                        ["id"] = next,
+                        ["method"] = method,
+                        ["params"] = new JsonObject
+                        {
+                            ["name"] = SessionToolSurface.WaitForResult,
+                            ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
+                        },
+                    },
+                    next,
+                    deadline.Token).ConfigureAwait(false);
+            }
+
+            return envelope;
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
@@ -392,6 +425,21 @@ internal sealed class RawStdioClient : IAsyncDisposable
                     + "That is a hang detector with more than a hundred times the cost of a cold browser launch in it, so a busy machine cannot reach it: the peer is alive and has stopped answering.")
                     .ConfigureAwait(false));
         }
+    }
+
+    /// <summary>The value a <c>still_running</c> answer's result is fetched under.</summary>
+    /// <param name="envelope">The answer to a tool call.</param>
+    /// <returns>The value, or <see langword="null"/> for any other answer.</returns>
+    private static string? StillRunningUnder(JsonObject envelope)
+    {
+        if (envelope["result"]?["content"] is not JsonArray { Count: 1 } content
+            || (string?)content[0]?["text"] is not { } text
+            || !text.StartsWith($$"""{"status":"{{StillRunningText.Status}}",""", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return (string?)JsonNode.Parse(text)?[SessionToolSurface.CallParameter];
     }
 
     private async Task<JsonObject> ExchangeAsync(string method, JsonObject request, int id, CancellationToken cancellationToken)

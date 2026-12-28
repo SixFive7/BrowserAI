@@ -187,9 +187,18 @@ internal sealed class RegistrationBudgetTests
     /// 60 s, never less than the least budget and never more than RegisterAI's own.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// With no background to stop, the stop takes nothing and the run gets RegisterAI's own
     /// budget. Red against a fixed budget, which gave <c>--timeout 12</c> whatever the stop
     /// took.
+    /// </para>
+    /// <para>
+    /// <i>Corrected 2026-12-28 (previously RegisterAI's own 30 s and 32 s to the second)</i>, when a
+    /// full run on a machine whose memory was nearly full was red on 29 for 30: the hook had taken 21 s to reach
+    /// its registration, and what it gave was right. The hook is timed, so the run gets at least
+    /// what is left after all of it, which is RegisterAI's own budget for any hook that takes less
+    /// than 20 s, and at most RegisterAI's own.
+    /// </para>
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -200,6 +209,7 @@ internal sealed class RegistrationBudgetTests
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi();
+        var hook = Stopwatch.StartNew();
 
         _ = await HookRegistration.RunAsync(
             RegistrationIntent.Uninstall,
@@ -211,8 +221,11 @@ internal sealed class RegistrationBudgetTests
             new ScratchLogonTasks(),
             ScratchLogonTasks.AppId);
 
-        await Assert.That(FakeRegisterAi.Option(tool.Calls.Single(), "--timeout")).IsEqualTo(Seconds(ProcessBounds.RegisterAiTimeout));
-        await Assert.That(tool.Waits.Single()).IsEqualTo(ProcessBounds.RegisterAiBudget);
+        var least = RegistrationBudget.ForUninstallAfter(hook.Elapsed);
+        var timeout = TimeSpan.FromSeconds(int.Parse(FakeRegisterAi.Option(tool.Calls.Single(), "--timeout")!, CultureInfo.InvariantCulture));
+
+        await Assert.That(timeout).IsBetween(least.Timeout, ProcessBounds.RegisterAiTimeout);
+        await Assert.That(tool.Waits.Single()).IsBetween(least.Wait, ProcessBounds.RegisterAiBudget);
 
         // What is left once the stop has taken some of the 60 s, at three points: none, a
         // stop that leaves exactly the install's wait, and the whole bound and past it.

@@ -630,6 +630,11 @@ internal static partial class JobProbe
     /// day the arm over the gate drivers' PowerShell got no report that way and failed on the
     /// missing value with no reason said. A file that never reads as a report runs the patience
     /// out, and what the last read said is in the message.
+    /// <para>
+    /// <i>Corrected 2026-12-28 (previously read with <c>File.ReadAllTextAsync</c>, which shares a
+    /// file for reading only)</i>, when a full run waited ten minutes on the same arm: this looks
+    /// every 25 ms, <c>Set-Content</c> met one of those looks, was refused, and the child never wrote.
+    /// </para>
     /// </remarks>
     /// <param name="path">The file the child writes.</param>
     /// <param name="patience">How long the child gets.</param>
@@ -646,7 +651,11 @@ internal static partial class JobProbe
             {
                 try
                 {
-                    if (JsonNode.Parse(await File.ReadAllTextAsync(path)) is { } report)
+                    // Shared for writing, because the child may be about to write it.
+                    await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
+                    using var reader = new StreamReader(stream);
+
+                    if (JsonNode.Parse(await reader.ReadToEndAsync()) is { } report)
                     {
                         return report;
                     }

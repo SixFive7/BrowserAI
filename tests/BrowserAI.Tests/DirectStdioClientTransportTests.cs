@@ -279,7 +279,42 @@ internal sealed class DirectStdioClientTransportTests
         // Cached as an int the moment it existed. Read from the Process object
         // instead, this is the point at which the answer becomes an exception
         // -- see the test below, which proves that and does not assume it.
-        await Assert.That(child.Session.ExitCode).IsNotNull();
+        await Assert.That(child.Session.ExitCode.HasValue).IsTrue();
+    }
+
+    /// <summary>
+    /// The exit code of a child that takes longer to end than its teardown waits for it is read
+    /// once it is gone, and logged.
+    /// </summary>
+    /// <remarks>
+    /// <b>The defect</b>, 2026-12-28: a full run on a machine whose memory was nearly full was red on the arm
+    /// above. A process that was told to end has its exit code at once and is gone later, the
+    /// teardown asked for the code after two waits of five seconds, and it let the handle go before
+    /// it waited for the rest of the tree, so the code of a child slower than that was never read.
+    /// The child is held at its end here (<see cref="HeldAtItsEnd"/>). Watched red against that
+    /// order.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheExitCodeOfAChildSlowerThanItsTeardownIsReadOnceItIsGone()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("slow-end");
+        using var log = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(log));
+        await using var child = await ProbeChild.StartAsync("client-slow-end", loggerFactory: loggers, shutdownTimeout: TimeSpan.FromMilliseconds(100));
+        using var held = await HeldAtItsEnd.AttachAsync(child.Session.ProcessId, scratch.Path);
+
+        var teardown = child.Session.DisposeAsync().AsTask();
+        await held.IsEndingAsync();
+
+        var letGo = held.LetGoInAMomentAsync();
+        await teardown;
+        await letGo;
+
+        await Assert.That(child.Session.ExitCode.HasValue).IsTrue().Because("the teardown waited until the child was gone, and its exit code is why it ended");
+        await Assert.That(log.Records.Count(record => record.Message.EndsWith(
+            string.Create(CultureInfo.InvariantCulture, $"pid {child.Session.ProcessId} exited with code {child.Session.ExitCode}."),
+            StringComparison.Ordinal))).IsEqualTo(1);
     }
 
     /// <summary>

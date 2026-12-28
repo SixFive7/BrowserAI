@@ -69,6 +69,7 @@ internal sealed class ProbeChild : IAsyncDisposable
     /// <param name="additionalEnvironment">Variables this child needs beyond the allowlist.</param>
     /// <param name="treeEndTimeout">How long its teardown waits for its tree to be gone, or <see langword="null"/> for the product's own.</param>
     /// <param name="loggerFactory">Where the transport logs.</param>
+    /// <param name="shutdownTimeout">How long the child gets to exit on its own, or <see langword="null"/> for five seconds.</param>
     /// <returns>The running child.</returns>
     public static async Task<ProbeChild> StartAsync(
         string label,
@@ -76,7 +77,8 @@ internal sealed class ProbeChild : IAsyncDisposable
         Action<string>? standardErrorLines = null,
         IEnumerable<KeyValuePair<string, string>>? additionalEnvironment = null,
         TimeSpan? treeEndTimeout = null,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        TimeSpan? shutdownTimeout = null)
     {
         var scratch = await ScratchDirectory.CreateAsync(label);
 
@@ -98,7 +100,7 @@ internal sealed class ProbeChild : IAsyncDisposable
                     framePath,
                 ],
                 StandardErrorLines = standardErrorLines,
-                ShutdownTimeout = TimeSpan.FromSeconds(5),
+                ShutdownTimeout = shutdownTimeout ?? TimeSpan.FromSeconds(5),
                 TreeEndTimeout = treeEndTimeout ?? ChildProcessOptions.DefaultTreeEndTimeout,
             }, loggerFactory);
 

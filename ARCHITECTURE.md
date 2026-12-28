@@ -1862,7 +1862,8 @@ UTF-8, LF, no BOM.
 
 **A child's exit code is cached as an `int` the moment it is available**, because
 `Process.ExitCode` throws after `Dispose()` -- and its stderr handler is wired
-before `Start()`, not after.
+before `Start()`, not after. A child that is told to end can be gone much later, so
+the teardown keeps its handle until the whole tree is gone and reads the code then.
 
 **The stderr classifier is a pinned port.** The two regexes are carried verbatim
 from the launcher this project replaces, with those two lines committed beside the
