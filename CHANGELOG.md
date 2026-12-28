@@ -488,6 +488,11 @@ BrowserAI open.
   and the headers of a request are left out. A file goes after 30 days, and not when its sessions
   are destroyed.
 
+- 🐛 **Two answers to the agent say what they left out.**
+  `browser_storage_state` says that its file leaves a site's IndexedDB out, which the session's own
+  folder keeps. The refusal of a Chromium screenshot past 16,384 px says that the picture can repeat
+  itself, where it said that it does.
+
 ## [2.0.0] - 2026-10-13
 
 BrowserAI gives an AI agent a real browser on Windows. It is one program now, and

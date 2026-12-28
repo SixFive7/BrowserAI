@@ -447,9 +447,14 @@ internal sealed class ToolVerdictTests
                 "browser_mouse_move_xy",
                 "browser_network_state_set",
                 "browser_route",
+                "browser_storage_state",
                 "browser_tabs",
                 "browser_take_screenshot",
             ]);
+
+        // A saved login that leaves IndexedDB out reads like a whole one, 2026-12-28: upstream's
+        // description names what the file holds and never what it does not.
+        await Assert.That(RepositoryVerdicts.Committed.Find("browser_storage_state")!.Note!).Contains("leaves IndexedDB out").And.Contains("the session's own folder keeps it");
 
         // 253 a, 2026-12-28: what a session answers like a person's browser and an AI would not
         // expect is told on the tool that changes it, or that gets round it.

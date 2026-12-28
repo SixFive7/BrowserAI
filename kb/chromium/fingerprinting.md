@@ -651,6 +651,34 @@ and `PST8PDT` among them, and no `Area/City` one.
   and loads at the second. With `--disable-field-trial-config` it loaded at the first, one of one.
   The rig starts it again; no session showed it.
 
+### Codecs and protected video, out of the same readings
+
+*Added 2026-12-28.* The page asked every browser what it plays, with `canPlayType`, and which
+protection it has, with `requestMediaKeySystemAccess` for a protected H.264 video, and nobody had read
+the answers out. In [the same evidence](../../docs/evidence/2026-12-25-browser-parity/README.md), all
+23 files of Chromium alike, plain and session, with a window and hidden, and all 13 of Firefox alike:
+
+| Asked | Chromium | Firefox |
+|---|---|---|
+| H.264 (`avc1.42E01E`), HEVC (`hvc1.1.6.L93.B0`), AV1, VP9 | `probably` | `probably` |
+| AAC (`mp4a.40.2`), Opus | `probably` | `probably` |
+| FLAC | `probably` | `maybe` |
+| Dolby Digital Plus (`ec-3`) | no | no |
+| Widevine | refused, `NotSupportedError` | no answer within 4 s |
+| PlayReady | refused, `NotSupportedError` | refused, `NotSupportedError` |
+| Clear Key, the control | granted | granted |
+
+⭐ **So the browser BrowserAI brings has the licensed codecs, and what it lacks is protected video.**
+It is Chrome for Testing, whose builds
+[turn them on](https://chromium.googlesource.com/chromium/src/+/refs/tags/160.0.8195.19/build/config/features.gni)
+as Google Chrome's do, read at the tag of this version (`proprietary_codecs`). Chromium's code for
+Widevine is in the build, and the module that plays the video is not in the download: Google Chrome
+159.0.8154.113 on the same PC has a folder `WidevineCdm` beside its program, and `chromium-1247` and
+`chromium-1259` have none.
+
+**Not measured:** that a video plays. `canPlayType` is the browser's own word, and a page that asks
+Playwright's Firefox for Widevine was not watched for longer than those 4 s.
+
 ### What this could not show
 
 - **WebGL in a Firefox with a window**: on a desktop that is never on a screen it has none, in all

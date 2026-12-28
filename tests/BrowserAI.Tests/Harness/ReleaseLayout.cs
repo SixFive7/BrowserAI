@@ -457,6 +457,43 @@ internal static partial class ReleaseLayout
     }
 
     /// <summary>
+    /// Whether this run removed an entry a stopped run left, asked once and before the entry is
+    /// judged, so an entry this run's own arms leave behind is still seen.
+    /// </summary>
+    private static readonly Lazy<bool> StoppedRunsEntryRemoved = new(static () => RemoveAStoppedRunsEntry(TestUninstallKey, ScratchRoot.ProfileScratchAsComposed));
+
+    /// <summary>
+    /// Removes an uninstall entry whose install lay under the suite's scratch root and is gone,
+    /// and leaves every other entry alone.
+    /// </summary>
+    /// <remarks>
+    /// <b>What a test host leaves that is stopped between an install and its uninstall</b>: the
+    /// entry stands, the folder it names is removed with the scratch, and until 2026-12-28 the
+    /// next run skipped its installer arms over it and passed. Nothing answers to such an entry,
+    /// and no install of a person's can lie under that root. A folder that still exists may be
+    /// an install under way, and an entry without a location says nothing about whose it is, so
+    /// both are left for a person to judge, with the command beside them.
+    /// </remarks>
+    /// <param name="keyPath">The entry, under the user's own hive.</param>
+    /// <param name="scratchRoot">The root the suite's real installs lie under.</param>
+    /// <returns>Whether it was removed.</returns>
+    internal static bool RemoveAStoppedRunsEntry(string keyPath, string scratchRoot)
+    {
+        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath))
+        {
+            if (key?.GetValue("InstallLocation") is not string { Length: > 0 } location
+                || System.IO.Directory.Exists(location)
+                || !Path.GetFullPath(location).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(scratchRoot)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+        return true;
+    }
+
+    /// <summary>
     /// Whether the installer beside the feed manifest was packed with the pack
     /// id this tree uses.
     /// </summary>
@@ -469,6 +506,8 @@ internal static partial class ReleaseLayout
     /// </remarks>
     public static async Task<bool> HasCurrentInstallerAsync()
     {
+        _ = StoppedRunsEntryRemoved.Value;
+
         if (!File.Exists(TestSetupExecutable) || !File.Exists(TestFeedManifest) || LeftoverTestInstallLocation() is not null)
         {
             return false;
@@ -510,7 +549,7 @@ internal static partial class ReleaseLayout
                     + "Every key under the TEST id is one this suite wrote, so one that outlived a run is a run that did not clean up -- and Settings is showing an uninstall entry for something that is not there. "
                     + $"Clear it with: {ClearTheLeftoverKey}"
                 : await HasCurrentInstallerAsync()
-                    ? TestSetupExecutable
+                    ? TestSetupExecutable + (StoppedRunsEntryRemoved.Value ? $" (HKCU\\{TestUninstallKey}, which a stopped run left, was removed first)" : string.Empty)
                     : $"{TestSetupExecutable} exists but {Path.GetFileName(TestFeedManifest)} names no package with the id '{TestPackId}', so it was packed under a different layout";
 
     /// <summary>

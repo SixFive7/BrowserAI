@@ -1471,6 +1471,26 @@ the three files and open the store beside it. For the product's own code `Destro
 holds it on every run: a reader and a writer standing in the record while a destroy deletes it, a
 deletion's handle on the `-shm`, and looks of two BrowserAIs beside whole destroys.
 
+### A session on a full volume -- measured 2026-12-28
+
+`[MACHINE]` On an NTFS virtual disk of 100 MB, filled until a file of 32 KB was refused with
+0x80070070 while one of 200 bytes, which NTFS keeps in the file's own record, was still written.
+Through the product's own server, in two rounds, on Windows 10.0.26300:
+
+| What | Result |
+|---|---|
+| The ordinary take of a closed session, which a resume makes too | refused after 30.8 and 31.2 s |
+| `browserai_destroy` of a session that was closed | all of it gone after 0.1 and 1.1 s |
+| `browserai_destroy` of a session that was open while the volume filled, in the second round | closed, and all of it gone after 1.1 s |
+| `browserai_destroy` of a session with an unread write-ahead log, as a killed BrowserAI leaves it | refused after 0.6 and 1.1 s: SQLite cannot make its 32 KB file beside the record, and the answer says to check the volume's space |
+| The same, once there was room | all of it gone after 1.2 and 2.8 s |
+
+The refusal of the unread log is meant: what it holds cannot be read without that file, and a session
+that cannot be read whole is not destroyed.
+
+**How to re-establish it:** the rig
+[`docs/probes/2026-12-28-full-disk`](../../docs/probes/2026-12-28-full-disk/README.md).
+
 ## Saturation: the 100-process design point
 
 **80 concurrent headless Chromium instances start cleanly on this machine, and

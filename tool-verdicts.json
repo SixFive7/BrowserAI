@@ -174,7 +174,8 @@
       "since": "2026-10-03"
     },
     "browser_storage_state": {
-      "verdict": "allow"
+      "verdict": "allow",
+      "note": "The file leaves IndexedDB out; the session's own folder keeps it."
     },
     "browser_set_storage_state": {
       "verdict": "deny",

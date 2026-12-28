@@ -241,6 +241,17 @@ separate from .NET's**, and can fail *before* the managed app exists: before
 > `IsWow64Process2` is now dynamically loaded with an error path. Shipped binaries
 > are MinOS 6.0, 32-bit PE32 GUI; no `vpk pack` option sets `os_min_version`.
 
+*Read again 2026-12-28 @ Velopack and `vpk` 1.2.161, out of the files' own headers and import
+tables:* BrowserAI's installer of 2.0.0 is a 64-bit program now, `Update.exe` and the installer that
+`vpk` carries for 32-bit packs are 32-bit, and all three name Windows 6.0 as the oldest they start on.
+What they are bound to at their start sets the real floor. The newest function of the two installers
+is `GetDpiForSystem`, which Windows has [since Windows 10 version
+1607](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getdpiforsystem); `Update.exe`
+does not use it. None of the three names `IsWow64Process2` there. **So the installer starts on every
+Windows that BrowserAI is for, which is Windows 11.** To read it again: the optional header's
+`MajorOperatingSystemVersion` and the import directory of `Releases\BrowserAI.exe` and of the
+`setup.exe` and `update.exe` in `vpk`'s `vendor` folder.
+
 ## A hook that refuses does not stop an install, and a refused folder takes the shared entry -- measured 2026-10-10
 
 `[FLOATS]` **Measured 2026-10-10 @ Velopack 1.2.161**, with the suite's test pack built
@@ -1458,6 +1469,48 @@ installer lock; the hold is `rig/holder.ps1.txt`, and `rig/report.ps1.txt` write
 round tables the reports in the batch are. It installs and uninstalls the stand-in
 under `%LOCALAPPDATA%\BrowserAI.Measure` and touches nothing of BrowserAI's own.
 
+### An update on a disk without room leaves the old version -- measured 2026-12-28
+
+Under the marker of the section above, on Velopack **1.2.161**, Windows 11 Pro 10.0.26300 and
+NTFS. The suite's test pack `2.0.1-alpha.0.292` was installed on a virtual disk of 1000 MB and
+updated to `0.367`, 215 files in a package of 61,722,055 bytes. Before each step a file took all the
+room but the amount named. Only
+`BrowserAI.app.test` was installed, and it was removed. The rig:
+[`docs/probes/2026-12-28-full-disk`](../../docs/probes/2026-12-28-full-disk/README.md).
+
+| Step | Free | What happened |
+|---|---|---|
+| Download | 30 MB | `IOException` 0x80070070 after 0.5 and 2.1 s, on the package's `.partial` file; no partial file left, nothing staged |
+| Download | nothing | the same, after 0.03 and 0.4 s |
+| Download | all of it | staged after 1.3 and 0.8 s |
+| Apply | 80 MB | exit 1 after 1.1 and 3.7 s, while it unpacked; `current\` the same to the byte; what was unpacked and the package both deleted |
+| Apply | 159,279,360 bytes | the same after 12 s: the most that was too little, after eight halvings |
+| Apply | 159,304,272 bytes | the new version, exit 0 after 23 s: the least that was enough |
+| Apply | nothing | exit 1 after 1.5 s, `current\` the same to the byte, the package kept, and **the updater started itself again as administrator** |
+
+- **The unpacking takes the room, and it comes first.** The hook, the end of the
+  running copies and the two renames follow it (`apply_windows_impl.rs`), so a disk that is too
+  small never meets a half-made swap. Eleven applies in two rounds had between 80 MB and 163.7 MB
+  free. Four left the whole old version and seven the whole new one, read by a digest over all
+  files, and six of the seven had less than 1.2 MB to spare.
+- **The package goes with a failed unpacking**, "to prevent update loop" in Velopack's words, so it
+  is downloaded again. BrowserAI waits an hour before it tries a version again that failed, then
+  twice as long each time, up to eight (`UpdateBudgets.FailedUpdateFirstWait`, `FailedUpdateTests`),
+  and looks for
+  an update again in ten minutes where the download failed. Both were read and not run here.
+- ⚠️ **With nothing free, not one file, the updater asks for administrator rights.** Before it
+  unpacks, it makes the file `.velopack_dir_test` in the install folder and takes any failure for a
+  folder it may not write to (`is_directory_writable`, `windows/util.rs`), here "There is not enough
+  space on the disk. (os error 112)". It starts itself again as administrator, `--silent` or not. The
+  second one stops at the same test, "The root directory is not writable & process is already
+  admin". The PC of this run gives those rights without a question, so Windows' question itself was
+  not seen. It takes a package that was downloaded while there was room and a disk that is full to the
+  last file when it is applied. The first one also leaves a copy of `Update.exe` and an empty
+  `packages\` in `%LOCALAPPDATA%\<pack id>`, which for BrowserAI is the install folder itself.
+
+**Re-establish it** with the rig, whose README says how, on the day Velopack changes what it does
+before or while it unpacks, or what it takes for a folder it may not write to.
+
 ### The update hook has 15 s, and what it starts under the root is ended
 
 `--veloapp-updated` runs after the swap with a limit of 15 s
@@ -2510,9 +2563,16 @@ reply from OpenAI, and five more users added reports from Windows 10 and 11 betw
 or left half-registered; #63397 was closed as not planned by the stale bot
 on 2026-05-31, labelled `invalid`, and is locked, with no fix linked.
 
-**Every unsigned `Setup.exe` is a new file to SmartScreen.** Azure Artifact
-Signing at roughly **$10/mo** buys instant reputation. `[UNVERIFIED]` price -- a
-list figure, not a quote obtained.
+**Every unsigned `Setup.exe` is a new file to SmartScreen, and a signed one starts without a
+reputation as well.** Azure Artifact Signing starts at **$9.99/mo**. It buys a verified publisher's name
+and a certificate that a reputation can build up on, and none on the first day: *"reputation
+accumulates over time based on download volume and behavior"*, and *"it can take several weeks and
+hundreds of clean installs from a wide audience"*. A dearer certificate does not change that: *"EV
+certificates no longer bypass SmartScreen"*. Cited 2026-09-23 @ Microsoft Learn, *SmartScreen reputation
+for Windows app developers*. *Corrected 2026-12-28 (previously "Azure Artifact Signing at roughly
+**$10/mo** buys instant reputation. `[UNVERIFIED]` price -- a list figure, not a quote obtained."), with
+what [the hazard index](../../HAZARDS.md#hazard-index) had carried since 2026-09-23.* BrowserAI is not
+signed, by [the maintainer's decision](../../DECISIONS.md#shape-and-packaging) of 2026-12-28.
 
 ## Prior art: one shipping Velopack deployment
 

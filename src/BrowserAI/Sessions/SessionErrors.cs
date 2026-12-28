@@ -962,7 +962,7 @@ internal static class SessionErrors
 
     /// <summary>
     /// A Chromium screenshot came back larger than Chromium captures faithfully,
-    /// so the image repeats itself, and BrowserAI did not hand it over.
+    /// so the image can repeat itself, and BrowserAI did not hand it over.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -980,9 +980,15 @@ internal static class SessionErrors
     /// one 32,768 px tall with its own error. See <see cref="Proxy.ScreenshotLimit"/>.
     /// </para>
     /// <para>
+    /// <b>It says <i>can</i> since 2026-12-28</b> (previously <i>"captures at most"</i> and
+    /// <i>"starts again"</i>): a Chromium that draws without a graphics card gave a page of
+    /// 50,000 px whole on 2026-12-21, and BrowserAI judges the size and never the picture, so it
+    /// cannot say of this one that it repeats itself.
+    /// </para>
+    /// <para>
     /// <b>The file stays where it is.</b> Nothing in BrowserAI deletes an artifact,
     /// the maintainer's decision of 2026-08-25, so the refusal names the file and
-    /// says it holds the repeated image.
+    /// says not to use it.
     /// </para>
     /// </remarks>
     /// <param name="width">The image's width, as its header states it.</param>
@@ -1000,7 +1006,7 @@ internal static class SessionErrors
             _ => "top",
         };
 
-        return $"The screenshot was not returned. It is {size} px, and Chromium captures at most {limit} px in either direction: past that line the image starts again from its own {edge}, while the call still reports success. "
+        return $"The screenshot was not returned. It is {size} px, and Chromium is sure to capture at most {limit} px in either direction: past that line the image can start again from its own {edge}, while the call still reports success. "
             + $"This is a Chromium bug, tracked at {Proxy.ScreenshotLimit.ChromiumIssue}. "
             + (file is null ? string.Empty : $"The file '{file}' holds that image, so do not use it. ")
             + "Instead, take screenshots of the viewport, without 'fullPage', and scroll the page between them; or use a Firefox session, which takes a full-page screenshot up to 32,767 px.";

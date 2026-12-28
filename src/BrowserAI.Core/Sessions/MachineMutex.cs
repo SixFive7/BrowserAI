@@ -269,11 +269,18 @@ internal sealed class MutexHold : IAsyncDisposable
 #pragma warning disable RS0030 // Kept at the maintainer's 76 b: only the thread that took the mutex can release it, so it waits for the hold to end.
                 _ = release.WaitOne();
 #pragma warning restore RS0030
-            }
-            finally
-            {
+
                 mutex.ReleaseMutex();
                 _ = released.TrySetResult();
+            }
+#pragma warning disable CA1031 // The owner thread's boundary: the failure goes to whoever ends the hold, who awaits it.
+            catch (Exception failure)
+#pragma warning restore CA1031
+            {
+                // A mutex disposed under its hold refuses the release. Until 2026-12-28 that
+                // ended the process, because nothing on this thread caught it. The thread ends
+                // here, and Windows hands the mutex to the next waiter as abandoned.
+                _ = released.TrySetException(failure);
             }
         })
         {
@@ -303,6 +310,11 @@ internal sealed class MutexHold : IAsyncDisposable
     }
 
     /// <summary>Asks the owner thread to release the mutex, and returns once it has.</summary>
+    /// <remarks>
+    /// <b>A release the mutex refused is thrown here</b>, since 2026-12-28: a
+    /// <see cref="MachineMutex"/> disposed before its hold is the caller's mistake, and it
+    /// reads as that and not as the end of the process.
+    /// </remarks>
     /// <returns>The release.</returns>
     public async ValueTask DisposeAsync()
     {
@@ -312,7 +324,14 @@ internal sealed class MutexHold : IAsyncDisposable
         }
 
         _ = _release.Set();
-        await _released.ConfigureAwait(false);
-        _release.Dispose();
+
+        try
+        {
+            await _released.ConfigureAwait(false);
+        }
+        finally
+        {
+            _release.Dispose();
+        }
     }
 }

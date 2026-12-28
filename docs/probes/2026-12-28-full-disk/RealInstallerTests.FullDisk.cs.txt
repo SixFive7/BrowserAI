@@ -1,0 +1,328 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+#pragma warning disable
+
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using BrowserAI.Hosting;
+using BrowserAI.Registration;
+using BrowserAI.Sessions;
+using BrowserAI.Storage;
+using BrowserAI.Tests.Harness;
+using BrowserAI.Updates;
+using Microsoft.Extensions.Logging.Abstractions;
+using Velopack.Locators;
+
+namespace BrowserAI.Tests;
+
+// 2026-12-28: what a full volume does to a destroy and to an update. As text, never in the tree:
+// put it in tests/BrowserAI.Tests for the run and take it out again. The three folders are yours to fill in.
+internal sealed partial class RealInstallerTests
+{
+    private const string Disk = @"<the folder of disk.ps1, under your profile>";
+    private const string OldPack = @"<a clone>\Releases\test-pack";
+    private const string NewPack = @"<a clone at a later commit>\Releases\test-pack";
+    private const string OldVersion = "2.0.1-alpha.0.292";
+    private const string NewVersion = "2.0.1-alpha.0.367";
+    private const int Cluster = 4096;
+
+    private static async Task Say(string file, string line)
+    {
+        await File.AppendAllTextAsync(Path.Combine(Disk, file), $"{DateTime.UtcNow:HH:mm:ss.fff}Z {line}{Environment.NewLine}");
+    }
+
+    /// <summary>Takes every free cluster, then gives <paramref name="leave"/> bytes back.</summary>
+    private static async Task<long> Fill(string mount, long leave)
+    {
+        await using var filler = new FileStream(Path.Combine(mount, "filler.bin"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 1, FileOptions.Asynchronous);
+        var length = filler.Length;
+
+        for (var step = 1L << 32; step >= Cluster;)
+        {
+            try
+            {
+                filler.SetLength(length + step);
+                length += step;
+            }
+            catch (IOException)
+            {
+                step /= 2;
+            }
+        }
+
+        if (leave > 0)
+        {
+            length = Math.Max(0, length - leave);
+        }
+
+        filler.SetLength(length);
+        return length;
+    }
+
+    private static async Task<string> TryWrite(string path, int bytes)
+    {
+        try
+        {
+            await File.WriteAllBytesAsync(path, new byte[bytes]);
+            File.Delete(path);
+            return "written";
+        }
+        catch (Exception failure)
+        {
+            try { File.Delete(path); } catch (Exception) { }
+            return $"{failure.GetType().Name} 0x{failure.HResult:X8} {failure.Message}";
+        }
+    }
+
+    [Test]
+    public async Task ProbeDestroyOnAFullVolume()
+    {
+        const string Log = "destroy.txt";
+        var mount = Path.Combine(Disk, "mnt-session");
+        var home = Directory.CreateDirectory(Path.Combine(mount, "sessions")).FullName;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        async Task<(bool Error, string Text, long Ms)> Call(string tool, JsonObject arguments)
+        {
+            var clock = Stopwatch.StartNew();
+            var answer = await rig.Client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
+            var text = string.Join("\n", (answer["content"]?.AsArray() ?? []).Select(block => (string?)block!["text"] ?? string.Empty));
+            return ((bool?)answer["isError"] is true, text, clock.ElapsedMilliseconds);
+        }
+
+        string Listing(string folder) => Directory.Exists(folder)
+            ? string.Join(", ", Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(file => $"{Path.GetRelativePath(folder, file)}={new FileInfo(file).Length}"))
+            : "<gone>";
+
+        async Task Destroy(string what, SessionPath location)
+        {
+            var filler = await Fill(mount, 0);
+            await Say(Log, $"[{what}] filler {filler} b; a file of 32 KB: {await TryWrite(Path.Combine(mount, "control.bin"), 32768)}; one of 200 b: {await TryWrite(Path.Combine(mount, "control2.bin"), 200)}");
+            await Say(Log, $"[{what}] before: {Listing(location.FullPath)}");
+            var (error, text, ms) = await Call(SessionToolSurface.Destroy, new JsonObject { ["why"] = "making room on a full volume", ["directory"] = location.FullPath });
+            await Say(Log, $"[{what}] destroy: isError={error} after {ms} ms: {text.ReplaceLineEndings(" / ")}");
+            await Say(Log, $"[{what}] after: {Listing(location.FullPath)}");
+        }
+
+        await Say(Log, $"==== start; the mount reads as {SessionPath.For(Path.Combine(mount, "x")).FullPath}");
+
+        try { File.Delete(Path.Combine(mount, "filler.bin")); } catch (Exception) { }
+
+        // a: closed cleanly.
+        var closed = SessionPath.For(Path.Combine(home, "closed"));
+        SessionFolders.Create(closed);
+        var planted = await SessionLock.TryAcquireAsync(closed, new SessionLockRequest { Browser = "chromium", Purpose = "closed cleanly" }, NullLogger.Instance);
+        await planted.Acquired!.DisposeAsync();
+        await File.WriteAllBytesAsync(Path.Combine(closed.FullPath, SessionLayout.OutputFolderName, "download.bin"), new byte[300_000]);
+
+        // The control: what an ordinary take meets, on a session of its own.
+        var taken = SessionPath.For(Path.Combine(home, "taken"));
+        SessionFolders.Create(taken);
+        var first = await SessionLock.TryAcquireAsync(taken, new SessionLockRequest { Browser = "chromium", Purpose = "the control" }, NullLogger.Instance);
+        await first.Acquired!.DisposeAsync();
+
+        _ = await Fill(mount, 0);
+        var clock = Stopwatch.StartNew();
+
+        try
+        {
+            var refused = await SessionLock.TryAcquireAsync(taken, new SessionLockRequest { Browser = "chromium", Purpose = "the control" }, NullLogger.Instance);
+            await Say(Log, $"[control] the ordinary take: acquired={refused.Acquired is not null} after {clock.ElapsedMilliseconds} ms: {refused}");
+            if (refused.Acquired is { } got) { await got.DisposeAsync(); }
+        }
+        catch (Exception failure)
+        {
+            await Say(Log, $"[control] the ordinary take after {clock.ElapsedMilliseconds} ms: {failure.GetType().Name}: {failure.Message}");
+        }
+
+        await Destroy("closed cleanly", closed);
+
+        // b: open while the volume fills. c: a copy of it as a killed BrowserAI leaves it.
+        File.Delete(Path.Combine(mount, "filler.bin"));
+        var open = SessionPath.For(Path.Combine(home, "open"));
+        var (initError, initText, _) = await Call(SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = open.FullPath,
+            ["purpose"] = "open while the volume fills",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+        await Say(Log, $"[open] init isError={initError}: {initText.ReplaceLineEndings(" / ")[..Math.Min(200, initText.Length)]}");
+
+        var killed = SessionPath.For(Path.Combine(home, "killed"));
+        SessionFolders.Create(killed);
+
+        foreach (var file in Directory.EnumerateFiles(open.FullPath))
+        {
+            if (file.EndsWith("-shm", StringComparison.Ordinal)) { continue; }
+            await using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.Asynchronous);
+            await using var to = new FileStream(Path.Combine(killed.FullPath, Path.GetFileName(file)), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+            await from.CopyToAsync(to);
+        }
+
+        await Destroy("open", open);
+        await Destroy("killed, its log unread", killed);
+
+        // The same with room again.
+        File.Delete(Path.Combine(mount, "filler.bin"));
+        var again = await Call(SessionToolSurface.Destroy, new JsonObject { ["why"] = "with room again", ["directory"] = killed.FullPath });
+        await Say(Log, $"[killed, with room again] isError={again.Error} after {again.Ms} ms: {again.Text.ReplaceLineEndings(" / ")}; {Listing(killed.FullPath)}");
+    }
+
+    [Test]
+    public async Task ProbeUpdateOnAFullVolume()
+    {
+        const string Log = "update.txt";
+        var mount = Path.Combine(Disk, "mnt-app");
+        var root = Path.Combine(mount, "app");
+        var current = Path.Combine(root, RegistrationTarget.CurrentDirectoryName);
+        var packages = Path.Combine(root, "packages");
+        var name = $"BrowserAI.app.test-{NewVersion}-full.nupkg";
+
+        await Assert.That(ReadUninstallKey(ReleaseLayout.TestUninstallKey)).IsEqualTo("<absent>");
+
+        using var dataRoot = await ScratchDirectory.CreateUnderProfileAsync("full-disk-data");
+        using var clientConfig = await ScratchDirectory.CreateAsync("full-disk-client");
+        using var logs = await ScratchDirectory.CreateAsync("full-disk-logs");
+        using var feed = await ScratchDirectory.CreateAsync("full-disk-feed");
+        var homes = await ScratchHomes.CreateAsync(clientConfig.Path);
+
+        using var sandbox = new EnvironmentScope(new Dictionary<string, string?>
+        {
+            [HarnessHomes.InstallerVariable] = homes.Homes.InstallerValue,
+            [BrowserAiPaths.AppRootOverride] = dataRoot.Path,
+            [UpdateConfiguration.FeedVariable] = feed.Path,
+        });
+
+        var realKeyBefore = ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}");
+        var startMenuBefore = await ReadStartMenuShortcutsAsync();
+        var pathBefore = RegistryUserPathStore.User.Read();
+
+        async Task<string> Digest(string folder)
+        {
+            if (!Directory.Exists(folder)) { return "<no current>"; }
+            var all = new StringBuilder();
+            var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToList();
+            foreach (var file in files) { _ = all.Append(Path.GetRelativePath(folder, file)).Append(await HashAsync(file)); }
+            return $"{files.Count} files {Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString())))[..16]}";
+        }
+
+        async Task<string> Version()
+        {
+            var file = Path.Combine(current, "sq.version");
+            if (!File.Exists(file)) { return "<none>"; }
+            var text = await File.ReadAllTextAsync(file);
+            var at = text.IndexOf("<version>", StringComparison.Ordinal);
+            return at < 0 ? $"{text.Length} b without a version" : text[(at + 9)..text.IndexOf("</version>", at, StringComparison.Ordinal)];
+        }
+
+        string Listing() => string.Join(", ", Directory.EnumerateFileSystemEntries(root).Concat(Directory.Exists(packages) ? Directory.EnumerateFileSystemEntries(packages, "*", SearchOption.TopDirectoryOnly) : [])
+            .Select(entry => $"{Path.GetRelativePath(root, entry)}{(File.Exists(entry) ? $"={new FileInfo(entry).Length}" : @"\")}"));
+
+        async Task<int> Apply(string what)
+        {
+            var log = (await VelopackLogOfAsync(ReleaseLayout.TestPackId)).Length;
+            await Say(Log, $"[{what}] before: version {await Version()}, {await Digest(current)}; {Listing()}");
+            var clock = Stopwatch.StartNew();
+            var code = await RunAsync(Path.Combine(root, "Update.exe"), ["--silent", "apply", "--norestart", "--package", Path.Combine(packages, name)]);
+            await Say(Log, $"[{what}] Update.exe exit {code} after {clock.ElapsedMilliseconds} ms");
+            var said = await VelopackLogOfAsync(ReleaseLayout.TestPackId);
+            await File.WriteAllTextAsync(Path.Combine(Disk, $"velopack-{what.Replace(' ', '-').Replace(',', '-')}.log"), said.Length >= log ? said[log..] : said);
+            await Say(Log, $"[{what}] after: version {await Version()}, {await Digest(current)}; {Listing()}; a file of 4 KB beside: {await TryWrite(Path.Combine(mount, "control.bin"), 4096)}");
+            return code;
+        }
+
+        async Task PutThePackage()
+        {
+            var to = Path.Combine(packages, name);
+            if (!File.Exists(to)) { await TestFiles.CopyAsync(Path.Combine(NewPack, name), to); }
+        }
+
+        async Task Download(string what)
+        {
+            var client = new VelopackUpdateClient(UpdateFeed.Create(NewPack), new TestVelopackLocator(ReleaseLayout.TestPackId, OldVersion, packages, current, root, Path.Combine(root, "Update.exe"), "win"));
+            var clock = Stopwatch.StartNew();
+            try
+            {
+                var offer = await client.CheckAsync(CancellationToken.None);
+                await Say(Log, $"[{what}] offered {offer?.Version ?? "<nothing>"}, {offer?.FullPackageSize} b");
+                await client.DownloadAsync(offer!, static _ => { }, CancellationToken.None);
+                await Say(Log, $"[{what}] downloaded after {clock.ElapsedMilliseconds} ms; staged {client.Staged()?.Version ?? "<nothing>"}; {Listing()}");
+            }
+            catch (Exception failure)
+            {
+                await Say(Log, $"[{what}] after {clock.ElapsedMilliseconds} ms {failure.GetType().Name} 0x{failure.HResult:X8}: {failure.Message}; staged {client.Staged()?.Version ?? "<nothing>"}; {Listing()}");
+            }
+        }
+
+        try
+        {
+            await Say(Log, "==== start");
+            await Say(Log, $"install: exit {await RunAsync(Path.Combine(OldPack, "BrowserAI.test-installer.exe"), ["--silent", "--log", Path.Combine(logs.Path, "setup.log"), "--installto", root])}; version {await Version()}; {Listing()}");
+
+            // The download, with half of the package's room and then with all of it.
+            _ = await Fill(mount, 30L << 20);
+            await Download("download, 30 MB free");
+            _ = await Fill(mount, 0);
+            await Download("download, nothing free");
+            File.Delete(Path.Combine(mount, "filler.bin"));
+            await Download("download, with room again");
+            await PutThePackage();
+
+            _ = await Fill(mount, 80L << 20);
+            _ = await Apply("apply, 80 MB free");
+            await PutThePackageWithRoom();
+
+            // How little room the swap itself is left with: halve between an amount that fails and one
+            // that is enough, and put the old version back with room after each that went through.
+            long fails = 150L << 20, enough = 163_663_872;
+
+            while (enough - fails > 32 << 10)
+            {
+                var room = (fails + enough) / 2;
+                _ = await Fill(mount, room);
+                _ = await Apply($"apply, {room} b free");
+
+                if (await Version() == NewVersion) { enough = room; } else { fails = room; }
+
+                await Say(Log, $"[halving] {fails} b fails, {enough} b is enough; Update.exe there: {File.Exists(Path.Combine(root, "Update.exe"))}; BrowserAI.exe there: {File.Exists(Path.Combine(current, RegistrationTarget.AppFileName))}");
+                File.Delete(Path.Combine(mount, "filler.bin"));
+
+                if (await Version() != OldVersion)
+                {
+                    var old = Path.Combine(packages, $"BrowserAI.app.test-{OldVersion}-full.nupkg");
+                    if (!File.Exists(old)) { await TestFiles.CopyAsync(Path.Combine(OldPack, Path.GetFileName(old)), old); }
+                    await Say(Log, $"back to the old one: exit {await RunAsync(Path.Combine(root, "Update.exe"), ["--silent", "apply", "--norestart", "--package", old])}; version {await Version()}");
+                    if (File.Exists(old)) { File.Delete(old); }
+                }
+
+                await PutThePackage();
+            }
+
+            File.Delete(Path.Combine(mount, "filler.bin"));
+            _ = await Apply("apply, with room again");
+
+            await Say(Log, $"uninstall: exit {await RunAsync(Path.Combine(root, "Update.exe"), ["--uninstall", "--silent"])}");
+            await WaitOutTheDeferredRemoval(current);
+        }
+        finally
+        {
+            try { File.Delete(Path.Combine(mount, "filler.bin")); } catch (Exception) { }
+            await ReclaimAsync(root);
+            await Say(Log, $"reclaimed; the test key {ReadUninstallKey(ReleaseLayout.TestUninstallKey)}; the real key as before: {ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}") == realKeyBefore}; Start Menu as before: {Describe(await ReadStartMenuShortcutsAsync()) == Describe(startMenuBefore)}; PATH as before: {Equals(RegistryUserPathStore.User.Read(), pathBefore)}; root still there: {Directory.Exists(root)}");
+        }
+
+        async Task PutThePackageWithRoom()
+        {
+            File.Delete(Path.Combine(mount, "filler.bin"));
+            await PutThePackage();
+        }
+    }
+}

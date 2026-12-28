@@ -134,6 +134,22 @@ internal sealed class ScreenshotLimitTests
     }
 
     /// <summary>
+    /// The refusal says what Chromium can do past the line and not what this picture is: a
+    /// Chromium that draws without a graphics card gives the page whole, and BrowserAI judges
+    /// the size alone.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheRefusalClaimsNoMoreThanTheSizeShows()
+    {
+        var refusal = SessionErrors.ScreenshotPastChromiumsLimit(1920, 20000, file: null);
+
+        await Assert.That(refusal).Contains("the image can start again from its own top");
+        await Assert.That(refusal).DoesNotContain("the image starts again");
+        await Assert.That(refusal).DoesNotContain("Chromium captures at most");
+    }
+
+    /// <summary>
     /// A screenshot written to a <c>filename</c> is judged by the file its answer
     /// names, and the refusal names that file, which stays where it is.
     /// </summary>
