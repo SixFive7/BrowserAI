@@ -51,7 +51,9 @@ internal enum SessionEndNotice
 /// <b>Its own thread, with its own message loop</b>, because a window's messages are
 /// delivered to the thread that created it. The callback is started on that thread and
 /// must finish quickly: Windows waits on the window procedure, and a sign-out gives it
-/// five seconds in all.
+/// five seconds in all. ⚠️ <i>Since 2026-12-28 the background spends them</i>: at a sign-out
+/// it closes every session's browser before the callback ends, and what is not closed when
+/// Windows ends the process dies with the jobs, as every browser did before that day.
 /// </para>
 /// <para>
 /// ⚠️ <b>The window procedure waits for the callback's task, dispatching messages while
@@ -90,7 +92,8 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
     /// <summary><c>ERROR_CLASS_ALREADY_EXISTS</c>.</summary>
     private const int ErrorClassAlreadyExists = 1410;
 
-    private const string ClassName = "BrowserAI.Background.SessionEnd";
+    /// <summary>The window's class, by which the suite finds the window of a background it started.</summary>
+    internal const string ClassName = "BrowserAI.Background.SessionEnd";
 
     /// <summary>The one window of the process; the window procedure finds its owner through it.</summary>
     private static SessionEndWindow? _current;

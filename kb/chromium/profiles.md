@@ -165,6 +165,10 @@ posting `WM_CLOSE`: **10 processes and registration**. `[FLOATS]`
   headed window on the fallback profile.
 - The dialog is class `#32770` and owned by a known PID, so it is findable and
   dismissable -- a usable mitigation, though prevention is better.
+- *Added 2026-12-28 by addition:* **BrowserAI prevents it since that day.** Before each browser
+  server it makes the profile folder where it is missing and a file in it, and refuses in words when
+  Windows does not let it, which takes the box, the fall-back and the exit with code 21 away for a
+  session's own folder (`ProfileFolder.WhyUnusableAsync`).
 
 **This is the third native-dialog trap found this week**, after Firefox's
 profile-lock modal (blocking up to 180 s;

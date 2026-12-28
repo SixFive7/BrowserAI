@@ -2009,6 +2009,45 @@ internal static class SessionErrors
             + $"Wait for that browser to close and call the same tool again on the same session, or call {SessionToolSurface.Init} on a different directory to run a second one beside it. A '{FirefoxProfile.LockFileName}' left behind by a crashed Firefox is not a lock -- Firefox never deletes the file, and this check reads the live handle, not the file's existence, so a stale one costs nothing.";
     }
 
+    /// <summary>
+    /// A session whose profile folder no browser can use, so none was started: the folder
+    /// refuses this account, or a file stands in its place.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> Until then the caller read Playwright's <i>Browser is already in
+    /// use, use --isolated</i>, which names the wrong cause and an option BrowserAI does not have,
+    /// or waited three minutes behind a box nobody saw. See <see cref="ProfileFolder"/>.
+    /// </remarks>
+    /// <param name="profileDirectory">The profile folder.</param>
+    /// <param name="why">What Windows said.</param>
+    /// <returns>The refusal.</returns>
+    public static string ProfileCannotBeUsed(string profileDirectory, string why) =>
+        $"No browser was started, because BrowserAI cannot write to this session's profile folder, '{profileDirectory}'. {Sentence(why)} "
+        + "It holds the session's logins and cookies, so do not delete it. Tell the user: the Windows account BrowserAI runs in needs full control of that folder, and a file of that name has to make way for it. "
+        + $"Then call {SessionToolSurface.Resume} on the session.";
+
+    /// <summary>
+    /// A Chromium that runs on another folder than its session's own profile, so nothing it
+    /// answers is handed over and nothing more is sent to it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> A Windows policy named <c>UserDataDir</c> does it for every
+    /// session at once, which then share one profile, and so does Chromium's own fall-back once
+    /// somebody closed its box. Nothing in the browser's answers shows it. See
+    /// <see cref="LiveSession.ProfileElsewhere"/>.
+    /// </remarks>
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="path">The session directory.</param>
+    /// <param name="folder">The folder the browser runs on.</param>
+    /// <param name="reached">Whether the call reached the browser before this was known.</param>
+    /// <returns>The refusal.</returns>
+    public static string BrowserRunsOnAnotherProfile(string tool, string path, string folder, bool reached) =>
+        (reached ? $"'{tool}' ran, and its answer is not given: " : $"'{tool}' was not run: ")
+        + $"the browser of '{path}' keeps its profile in '{folder}' and not in the session's own folder. "
+        + "So its logins, cookies and tabs are not this session's, and other browsers can share them. "
+        + "A Windows policy named UserDataDir for Chrome for Testing does that. Tell the user. "
+        + $"Once it is gone, call {SessionToolSurface.Close} on this session and then {SessionToolSurface.Resume}.";
+
     /// <summary>Row 11's holder clause, when Windows would name one.</summary>
     /// <remarks>
     /// <b>The pid is quoted with its start time because a pid alone identifies

@@ -942,6 +942,12 @@ profile isolation collapses silently. Measured absent everywhere on this machine
 that the resolved user-data-dir is what we passed.** `[MACHINE]` for the absence,
 `[FLOATS]` for the mechanism.
 
+⚠️ *Added 2026-12-28 by addition.* **BrowserAI looks, after the first call that leaves a Chromium
+up**: Chromium holds its `lockfile` in the folder it settled on, and where that is not the session's,
+the title of its message window says which one it is. The answer is then withheld and every later call
+refused (`LiveSession.ProfileElsewhere`, `ProfileFolder`). The command line was no way to see it,
+because the policy leaves it as it was. **No run under a real policy was made.**
+
 ## The password-save prompt, and what actually suppresses it -- measured 2026-09-23
 
 `[FLOATS]` chromium 1246 (154.0.8037.0), chromium-headless-shell 1246, firefox

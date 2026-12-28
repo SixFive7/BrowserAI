@@ -702,6 +702,94 @@ internal sealed class BackgroundProcessTests
         }
     }
 
+    /// <summary>
+    /// A background that Windows tells of a sign-out closes the browser of every session it
+    /// holds before it lets go of the message, and each session says why it was closed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> Until then the background marked its own record as a clean end
+    /// and returned, Windows ended it, and its jobs killed every browser: a cookie younger than
+    /// about 30 s was lost, and the session's record named no close.
+    /// </para>
+    /// <para>
+    /// <b>The message is posted to this arm's own background and to no other window</b>, found
+    /// by its class among the windows of the arm's job. Nobody ends the process here, which is
+    /// what makes the arm say something: the job still stands and the background still runs, so
+    /// the only thing that can have ended the browser is its own close. How far a real sign-out
+    /// lets it come within Windows' five seconds is not what this holds.
+    /// </para>
+    /// <para>
+    /// Without the repair, the call of <see cref="SessionManager.CloseEverySessionAsync"/> in the
+    /// window's callback, the background's record says that the session is ending and the wait
+    /// for the browser to end runs out.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABackgroundToldOfASignOutClosesEveryBrowserBeforeWindowsEndsIt()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+        await SuiteEnvironment.RequireProvisionedChromiumAsync();
+        PublishedSlice.EnsureFresh();
+
+        using var scratch = await ScratchDirectory.CreateAsync("background-signed-out");
+        await using var background = await BackgroundRun.StartAsync(scratch.Path);
+
+        var session = Path.Combine(scratch.Path, "signed-out-with-a-browser");
+
+        await using var relay = await background.StartRelayAsync(scratch.Path);
+
+        _ = await relay.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        await CallOkAsync(relay, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = session,
+            ["purpose"] = "the background arm's session, which a sign-out closes",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await CallOkAsync(relay, "browser_navigate", new JsonObject
+        {
+            ["url"] = SliceRun.TargetUrl,
+            ["session"] = session,
+            ["why"] = "the suite bringing a browser up for the sign-out to close",
+        });
+
+        var browser = background.BrowserProcess();
+        var members = background.JobProcessIds();
+        var window = TopLevelWindows.All().Single(candidate =>
+            members.Contains(TopLevelWindows.ProcessIdOf(candidate))
+            && TopLevelWindows.ClassNameOf(candidate) is SessionEndWindow.ClassName);
+
+        await Assert.That(TopLevelWindows.SayTheSessionIsEnding(window)).IsTrue();
+
+        var waited = Stopwatch.StartNew();
+
+        while (background.JobProcessIds().Contains(browser.ProcessId))
+        {
+            if (waited.Elapsed > TestDefaults.ProcessHang)
+            {
+                var told = (await BackgroundRecord.ReadAsync(background.Record))?.Ended;
+
+                throw new TimeoutException($"The background was told of a sign-out and its browser still ran after {waited.Elapsed}; its record says its end was: {told?.ToString() ?? "nothing"}.");
+            }
+
+            await Task.Delay(50);
+        }
+
+        await Assert.That(background.JobProcessIds()).Contains(TopLevelWindows.ProcessIdOf(window)).Because("the background still runs, so nothing but its own close ended the browser");
+        await Assert.That((await BackgroundRecord.ReadAsync(background.Record))!.Ended).IsEqualTo(BackgroundEnd.SessionEnding);
+
+        var close = (await SessionLock.ReadRecordAsync(SessionPath.For(session)))!.LastClose!;
+
+        await Assert.That(close.Value.Cause).IsEqualTo(SessionCloseCause.SignOut).Because(CloseReasons.Of(close));
+        await Assert.That(CloseReasons.Of(close)).IsEqualTo($"BrowserAI closed this session at {SessionErrors.When(close.At)} because Windows was signing out or shutting down.");
+    }
+
     /// <summary>Writes a line to the arm's own output, which a gate's report carries on a green run too.</summary>
     /// <param name="line">The line.</param>
     /// <returns>The write.</returns>

@@ -89,7 +89,8 @@ internal static class CloseReasons
     /// <returns>Whether it was clean.</returns>
     public static bool WasACleanClose(SessionCloseCause cause) =>
         cause is SessionCloseCause.Idle or SessionCloseCause.Caller or SessionCloseCause.SettingsChanged
-            or SessionCloseCause.Stopped or SessionCloseCause.Updating or SessionCloseCause.Failed or SessionCloseCause.ServerShutDown;
+            or SessionCloseCause.Stopped or SessionCloseCause.Updating or SessionCloseCause.Failed or SessionCloseCause.ServerShutDown
+            or SessionCloseCause.SignOut;
 
     private static string Of(RecordedClose close, DateTimeOffset at, TimeSpan? idlePeriod, string? client)
     {
@@ -179,6 +180,11 @@ internal static class CloseReasons
 
             SessionCloseCause.Failed =>
                 $"BrowserAI closed this session at {when} because it ended on a failure, which its log names.",
+
+            // Added 2026-12-28: until then a sign-out closed nothing and was read back as
+            // Unrecorded.
+            SessionCloseCause.SignOut =>
+                $"BrowserAI closed this session at {when} because Windows was signing out or shutting down.",
 
             // Since 2026-10-08 only a host a client's own server owns records this, and
             // the product starts no such server: the suite's in-process rig does.

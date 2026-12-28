@@ -1757,6 +1757,184 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// The row about a browser on another profile folder than its session's, provoked by a
+    /// stand-in that makes the window a Chromium makes, with another folder as its title.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> The call that starts the browser finds it and its answer is kept
+    /// back; the call after it does not reach the browser. Without <c>LiveSession.ProfileElsewhere</c>
+    /// both are answered as if nothing were wrong.
+    /// </para>
+    /// <para>
+    /// <b>The control is the lock file</b>: with one in the session's own profile the same window
+    /// refuses nothing.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheOtherProfileRowIsEmittedByAChromiumThatNamesAnotherFolder()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("other-profile");
+        using var scope = new JobObjectScope();
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour(),
+            opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        // The folder a policy would name, as the title of a window of the browser's own process.
+        var shared = Path.Combine(scratch.Path, "one profile for every session");
+        var report = await PlantedProbe.PublishWindowAsync(
+            scope,
+            Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe"),
+            scratch.Path,
+            MessageWindows.ChromiumSingletonClass,
+            shared);
+
+        var elsewhere = await openedAsync("on-another-profile");
+        var refused = await navigatedAsync(elsewhere);
+        var path = SessionPath.For(elsewhere).FullPath;
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        Match(
+            TextOf(refused),
+            nameof(SessionErrors.BrowserRunsOnAnotherProfile),
+            SessionErrors.BrowserRunsOnAnotherProfile("browser_navigate", path, shared, reached: true));
+
+        await Assert.That(TextOf(await navigatedAsync(elsewhere)))
+            .IsEqualTo(SessionErrors.BrowserRunsOnAnotherProfile("browser_navigate", path, shared, reached: false));
+        await Assert.That(sessions.SessionChildren[^1].ToolCallsReceived.Count(tool => tool is "browser_navigate"))
+            .IsEqualTo(1)
+            .Because("no second call may reach a browser on another profile");
+
+        var own = await openedAsync("on-its-own-profile");
+
+        await File.WriteAllTextAsync(Path.Combine(own, SessionLayout.ProfileFolderName, ProfileFolder.ChromiumLockFileName), string.Empty);
+        await Assert.That((bool?)(await navigatedAsync(own))["isError"]).IsNotEqualTo(true);
+
+        async Task<string> openedAsync(string name)
+        {
+            var directory = Path.Combine(sessions.Root, name);
+
+            var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+            {
+                ["directory"] = directory,
+                ["purpose"] = "a session whose browser names the folder it runs on",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            });
+
+            await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+            sessions.SessionChildren[^1].BrowserProcessId = (int)report["pid"]!;
+
+            return directory;
+        }
+
+        Task<JsonObject> navigatedAsync(string directory) => CallAsync(rig, "browser_navigate", new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = directory,
+            [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+            ["url"] = "data:text/html,x",
+        });
+    }
+
+    /// <summary>
+    /// The row about a profile folder no browser can use, provoked by a resume over a real folder
+    /// that refuses this account and over a file that stands in the folder's place.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> Chromium ends with exit code 21 on the first, which Playwright
+    /// calls <i>Browser is already in use</i>, and waits behind a box nobody sees on the second.
+    /// Without <c>ProfileFolder.WhyUnusableAsync</c> in <c>ChildLaunch.CreateAsync</c> the resume
+    /// succeeds here, because the double starts no browser, and the first browser call would be
+    /// the one that meets it.
+    /// </para>
+    /// <para>
+    /// Once the folder can be written to again the same resume opens the session.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheUnusableProfileRowIsEmittedByAResumeWhoseProfileFolderRefusesTheAccount()
+    {
+        await ResumeIsRefusedAsync(occupied: false);
+        await ResumeIsRefusedAsync(occupied: true);
+    }
+
+    /// <summary>One half of the arm above, over a rig of its own.</summary>
+    /// <param name="occupied">Whether a file stands in the folder's place, or the folder refuses the account.</param>
+    /// <returns>The assertion task.</returns>
+    private static async Task ResumeIsRefusedAsync(bool occupied)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "profile-refuses");
+        var profile = Path.Combine(directory, SessionLayout.ProfileFolderName);
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "a session whose profile folder is about to refuse this account",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        _ = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite closing the session before its profile is taken away",
+        });
+
+        JsonObject refused;
+
+        if (occupied)
+        {
+            Directory.Delete(profile);
+            await File.WriteAllTextAsync(profile, "no folder");
+
+            refused = await resumedAsync();
+
+            File.Delete(profile);
+        }
+        else
+        {
+            using (DirectoryDenial.Apply(profile, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None))
+            {
+                refused = await resumedAsync();
+            }
+        }
+
+        // Compared up to Windows' own words, which are not this repository's to predict.
+        var reference = SessionErrors.ProfileCannotBeUsed(Path.Combine(SessionPath.For(directory).FullPath, SessionLayout.ProfileFolderName), "x");
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        Match(TextOf(refused), nameof(SessionErrors.ProfileCannotBeUsed), reference[..reference.IndexOf("x. It holds", StringComparison.Ordinal)]);
+        await Assert.That(TextOf(refused)).Contains("do not delete it");
+
+        var again = await resumedAsync();
+
+        await Assert.That((bool?)again["isError"]).IsNotEqualTo(true).Because(TextOf(again));
+
+        Task<JsonObject> resumedAsync() => CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite resuming over a profile folder",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+    }
+
+    /// <summary>
     /// Waits until the session child's transport has reported end-of-stream.
     /// </summary>
     /// <remarks>
@@ -2545,6 +2723,8 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(ARefusalEchoesNoControlCharacterAndNamesNoCSharpParameter))]
     [DependsOn(nameof(ADirectoryWithNoRoomLeftForItsOutputFolderIsRefusedAtTheDoorRatherThanAtLaunch))]
     [DependsOn(nameof(TheDeviceRowsAreEmittedByCallsThatNameOne))]
+    [DependsOn(nameof(TheOtherProfileRowIsEmittedByAChromiumThatNamesAnotherFolder))]
+    [DependsOn(nameof(TheUnusableProfileRowIsEmittedByAResumeWhoseProfileFolderRefusesTheAccount))]
     public async Task EveryRowInTheCatalogueWasTriggeredBySomethingAbove()
     {
         // The census, and the reason the catalogue is a type and not a set of
@@ -2834,7 +3014,11 @@ internal sealed partial class ErrorCatalogueTests
         // ⚠️ **And to 51 the same day**, his 258 a. `FolderWithFilesHeldBack` arrived: an init
         // in a folder that already holds files is held back once, because the destroy that ends
         // the work deletes them too.
-        await Assert.That(rows.Count).IsEqualTo(51);
+        //
+        // ⚠️ **And to 53 the same day**, with the repairs before 2.1.0. `ProfileCannotBeUsed` and
+        // `BrowserRunsOnAnotherProfile` arrived: a profile folder no browser can use, and a
+        // Chromium a Windows policy moved to a folder of its own.
+        await Assert.That(rows.Count).IsEqualTo(53);
     }
 
     /// <summary>

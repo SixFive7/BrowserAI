@@ -391,6 +391,27 @@ BrowserAI open.
   made again by the next hidden session. After three in a row BrowserAI asks no more until it is
   restarted.
 
+- 🐛 **The first hidden session on a new PC no longer names itself HeadlessChrome either.**
+  A session that was opened while Chromium was still being downloaded had no browser to ask for that
+  name, and told every site that it was a hidden one until it was resumed. The same held for a session
+  opened during the download of a new Chromium after an update. It now has the name of a visible window
+  from its first page on.
+
+- 🐛 **When a session's profile folder cannot be used, the answer says so.**
+  With no rights on that folder an AI read that the browser was already in use, and was advised an
+  option BrowserAI does not have. With a file in the folder's place it waited three minutes and read of
+  a timeout. Now no browser is started, and the answer has what Windows said and what you can do.
+
+- 🐛 **A Windows policy that moves the browser to another profile no longer goes unnoticed.**
+  An administrator can set a folder for Chrome for Testing, `UserDataDir`, which counts for every
+  session at once: they would all share one set of logins, and none would have its own. BrowserAI now
+  gives no answer from such a browser and names the folder and the policy.
+
+- 🐛 **Signing out of Windows now closes the browsers and no longer cuts them off.**
+  A sign-in of the last half minute could be lost, because a browser keeps new cookies in memory for
+  that long. BrowserAI now has every open browser close itself in the five seconds Windows allows, and
+  the session says afterwards that Windows was signing out.
+
 - 🐛 **A browser download that fails now says why, and a browser that did arrive is kept.**
   After a failure each browser call started the next download at once and read only that it had
   started. So on a full disk an AI that kept asking downloaded 331 MB again and again, and never

@@ -333,6 +333,103 @@ internal sealed class HeadedUserAgentTests
         await Assert.That(TextOf(read)).Contains(sent);
     }
 
+    /// <summary>
+    /// What a hidden launch sends when its browser cannot be asked is Playwright's own user agent
+    /// for a Chromium on a desktop computer, with the version cut as Chromium cuts it, and it
+    /// names the Chromium this build provisions.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheExpectedUserAgentIsPlaywrightsForADesktopWithItsVersionCut()
+    {
+        var major = BrowserAiPaths.BrowserVersionOf(ProvisionedBrowsers.Chromium).Split('.')[0];
+
+        await Assert.That(HeadedUserAgent.Expected())
+            .IsEqualTo($"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36");
+
+        // Cut already, a hidden one, a Firefox string, and a version that is none.
+        await Assert.That(HeadedUserAgent.Reduced(HeadedUserAgent.Expected()!)).IsEqualTo(HeadedUserAgent.Expected());
+        await Assert.That(HeadedUserAgent.Reduced(Hidden)).IsNull();
+        await Assert.That(HeadedUserAgent.Reduced("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:156.0) Gecko/20100101 Firefox/156.0")).IsNull();
+        await Assert.That(HeadedUserAgent.Reduced("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/next.0 Safari/537.36")).IsNull();
+        await Assert.That(HeadedUserAgent.Reduced("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0.8195.19")).IsNull();
+    }
+
+    /// <summary>
+    /// A hidden session opened while its Chromium is still being downloaded, and one whose
+    /// Chromium cannot be asked, starts it with the user agent a visible one is expected to send,
+    /// and never with the browser's own, which names HeadlessChrome.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> The browser server reads its configuration once, when the session
+    /// opens, so what is written then is what the first browser runs with, however long the
+    /// download takes. The first session on every new PC is opened that way, and so is the first
+    /// after an update that brings another Chromium.
+    /// </para>
+    /// <para>
+    /// Without <c>HeadedUserAgent.Expected()</c> in <c>SessionManager.HiddenUserAgentAsync</c> the
+    /// launch carries no <c>--user-agent</c> at all.
+    /// </para>
+    /// </remarks>
+    /// <param name="installed">Whether the browser counts as installed; its program is no file in the rig, so it cannot be asked.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AHiddenSessionWhoseChromiumCannotBeAskedSendsTheExpectedUserAgent(bool installed)
+    {
+        var neverReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            installer: installed ? null : (_, root) => FakeInstaller.SucceedingWhenReleased(
+                Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName),
+                neverReleased.Task),
+            opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = Path.Combine(sessions.Root, "cannot-be-asked"),
+            ["purpose"] = "a hidden session whose browser cannot be asked for its user agent",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        var launched = sessions.Launches.Single().Arguments.ToList();
+        var config = JsonNode.Parse(await File.ReadAllTextAsync(launched[launched.IndexOf("--config") + 1]))!;
+        var switches = config["browser"]!["launchOptions"]!["args"]!.AsArray()
+            .Select(node => (string)node!)
+            .Where(argument => argument.StartsWith(HeadedUserAgent.Switch, StringComparison.Ordinal))
+            .ToArray();
+
+        await Assert.That(switches).IsEquivalentTo([$"{HeadedUserAgent.Switch}{HeadedUserAgent.Expected()}"]);
+    }
+
+    /// <summary>
+    /// Against a <b>real</b> Chromium: what a hidden launch sends when the browser cannot be asked
+    /// is what the browser says when it can.
+    /// </summary>
+    /// <remarks>
+    /// <b>The one arm that can tell</b> that a Chromium words its user agent in another way than
+    /// Playwright's list and its cut version do. Red then, and the fall-back needs another look.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AgainstARealChromiumTheExpectedUserAgentIsTheOneItSends()
+    {
+        await SuiteEnvironment.RequireProvisionedChromiumAsync();
+
+        var asked = await HeadedUserAgent.ForAsync(BrowserAiPaths.ExpectedChromiumExecutable, await ScratchRoot.PathAsync(), NullLogger.Instance, CancellationToken.None);
+
+        await Assert.That(asked).IsNotNull().Because("the provisioned Chromium has to answer for this arm to compare anything");
+        await Assert.That(HeadedUserAgent.Expected()).IsEqualTo(asked);
+    }
+
     private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
         await rig.Client.RoundTripAsync("tools/call", new JsonObject
         {

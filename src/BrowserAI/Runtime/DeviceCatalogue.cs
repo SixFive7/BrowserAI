@@ -46,7 +46,8 @@ internal static class DeviceCatalogue
     /// </remarks>
     internal const string OnItsSide = " landscape";
 
-    // Read when the first call names a device, and by no other start.
+    // Read when the first call names a device, and since 2026-12-28 when a hidden Chromium could
+    // not be asked for its user agent (HeadedUserAgent.Expected); by no other start.
     private static readonly Lazy<FrozenDictionary<string, Device>> Known = new(Read);
 
     /// <summary>Every device, by Playwright's name.</summary>

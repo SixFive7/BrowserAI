@@ -328,9 +328,9 @@ internal static partial class Program
 
         var window = await SessionEndWindow.CreateAsync(async notice =>
         {
-            // Windows waits on this: mark the record and return. The process ends
-            // either way, by Windows at a sign-out and by the Task Scheduler about
-            // a second after its End.
+            // Windows waits on this: mark the record first. The process ends either
+            // way, by Windows at a sign-out and by the Task Scheduler about a second
+            // after its End.
             var how = notice is SessionEndNotice.SessionEnding ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand;
             _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, how, clock.GetUtcNow()).ConfigureAwait(false);
 
@@ -341,6 +341,17 @@ internal static partial class Program
                 how is BackgroundEnd.SessionEnding
                     ? "the session is ending, for a sign-out or a shutdown"
                     : "the Task Scheduler's End command, or schtasks /end, closed its window");
+
+            // ⚠️ AND AT A SIGN-OUT EVERY BROWSER CLOSES ITSELF BEFORE THIS RETURNS, since
+            // 2026-12-28. Until then this returned, the process ended and its kill-on-close
+            // jobs killed every browser with it, which can take a cookie up to 30 s old.
+            // Windows allows this process 5 s, which is the bound: a browser that has not
+            // closed by then ends as all of them did before. The Task Scheduler's End leaves
+            // one second and nobody signs out with it, so that one closes nothing.
+            if (how is BackgroundEnd.SessionEnding)
+            {
+                await host.Sessions.CloseEverySessionAsync(SessionCloseCause.SignOut).ConfigureAwait(false);
+            }
         }).ConfigureAwait(false);
 
         await using var windowScope = window.ConfigureAwait(false);

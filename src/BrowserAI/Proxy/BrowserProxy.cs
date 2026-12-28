@@ -1276,6 +1276,19 @@ internal sealed class BrowserProxy : IAsyncDisposable
             return;
         }
 
+        // ⚠️ NOTHING MORE GOES TO A CHROMIUM THAT RUNS ON ANOTHER PROFILE THAN ITS SESSION'S,
+        // since 2026-12-28. See LiveSession.ProfileElsewhere, and below, where the answer of
+        // the call that found it is withheld.
+        if (live.ProfileElsewhere() is { } folder)
+        {
+            var other = SessionErrors.BrowserRunsOnAnotherProfile(tool, live.Location.FullPath, folder, reached: false);
+
+            ProxyLog.BrowserRunsOnAnotherProfile(live.Logger, tool, live.Location.FullPath, folder);
+            await RefusedAsync(live, tool, why, other).ConfigureAwait(false);
+            await RefuseAsync(live, call, other).ConfigureAwait(false);
+            return;
+        }
+
         // ⚠️ REQUIRED, and refused here and not left to the child. `why` is
         // injected into every upstream schema beside `session`, so a caller that
         // omits it is not following a schema it was given -- and the child has
@@ -1510,6 +1523,22 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // call met upstream starting a new browser. Found on 2026-10-04 by the
             // double's crash arm, which lost that race in its second iteration.
             live.WatchTheBrowser();
+
+            // ⚠️ A browser on another profile than the session's: the answer comes from a page
+            // with other logins than the session's, so it is not handed over. A browser on the
+            // session's own folder costs one look at one file name, once.
+            if (live.ProfileElsewhere() is { } elsewhere)
+            {
+                var other = SessionErrors.BrowserRunsOnAnotherProfile(tool, live.Location.FullPath, elsewhere, reached: true);
+
+                ProxyLog.BrowserRunsOnAnotherProfile(live.Logger, tool, live.Location.FullPath, elsewhere);
+
+                outcome = SessionStore.Failed;
+                payload = Encoding.UTF8.GetBytes(other);
+
+                await RefuseAsync(live, call, other).ConfigureAwait(false);
+                return;
+            }
 
             // ⚠️ THE ONE SUCCESSFUL ANSWER BROWSERAI READS, Q380, decided
             // 2026-10-04 by the maintainer, in his words verbatim: "9 d - and add a
@@ -2236,6 +2265,21 @@ internal static partial class ProxyLog
         Level = LogLevel.Warning,
         Message = "'{Tool}' on the session at {Session} returned a screenshot larger than Chromium captures faithfully, so it was refused and not handed over. Chromium's issue: https://issues.chromium.org/issues/41347676")]
     public static partial void ScreenshotPastChromiumsLimit(ILogger logger, string tool, string session);
+
+    /// <summary>A session's Chromium keeps its profile in another folder than the session's, and the call was refused.</summary>
+    /// <remarks>
+    /// Warning: every session of this machine may be sharing one profile, and only the person
+    /// can take the policy away that does it.
+    /// </remarks>
+    /// <param name="logger">The session's own logger.</param>
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="session">The session directory named.</param>
+    /// <param name="folder">The folder the browser runs on.</param>
+    [LoggerMessage(
+        EventId = 32,
+        Level = LogLevel.Warning,
+        Message = "'{Tool}' on the session at {Session} was refused: its browser keeps its profile in {Folder} and not in the session's own folder, which a Windows policy named UserDataDir does.")]
+    public static partial void BrowserRunsOnAnotherProfile(ILogger logger, string tool, string session, string folder);
 
     /// <summary>
     /// A call named a Firefox session whose resume is still starting its browser, and waits

@@ -422,9 +422,10 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     /// <summary>
     /// The pid the double's browser answers to, for the visible-input check: a number
     /// no real process has, so the rig's desktop can put this browser's window in front
-    /// and nothing else's. Added 2026-10-08 with F4.
+    /// and nothing else's. Added 2026-10-08 with F4. An arm about what the browser's own windows
+    /// say puts the pid of a stand-in here (2026-12-28).
     /// </summary>
-    public int BrowserProcessId { get; } = Interlocked.Increment(ref _nextBrowserProcessId);
+    public int BrowserProcessId { get; set; } = Interlocked.Increment(ref _nextBrowserProcessId);
 
     private sealed class Unwatch(FakePlaywrightChild child, Action<int?> ended) : IDisposable, BrowserAI.Sessions.IWatchedBrowser
     {

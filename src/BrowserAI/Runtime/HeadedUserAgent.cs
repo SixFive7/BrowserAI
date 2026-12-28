@@ -57,10 +57,13 @@ namespace BrowserAI.Runtime;
 /// unchanged. See <see href="../../../kb/chromium/fingerprinting.md">kb</see>.
 /// </para>
 /// <para>
-/// <b>When it cannot be asked, the hidden browser keeps its own user agent</b>:
+/// <b>When it cannot be asked, the hidden browser sends <see cref="Expected"/></b>:
 /// a browser that is not installed yet, an ask that fails or answers something
-/// that is not a Chromium user agent. That is what every hidden launch sent before
-/// this, and the session's log says why. <b>An ask that failed is asked again by the
+/// that is not a Chromium user agent. The session's log says why. ⚠️ <i>Corrected
+/// 2026-12-28 (previously "the hidden browser keeps its own user agent")</i>: the
+/// configuration is written when the session opens and the browser server reads it once, so
+/// a session opened while Chromium was still being downloaded, the first one on a new PC,
+/// told every site HeadlessChrome until its next resume. <b>An ask that failed is asked again by the
 /// next hidden launch</b>: one that ran out of time since 2026-12-26, and one that could
 /// not start or gave no user agent since 2026-12-28. A slow moment of the machine, or a
 /// virus scanner that holds a new <c>chrome.exe</c> for a second, says nothing about the
@@ -85,7 +88,7 @@ internal static class HeadedUserAgent
 
     /// <summary>
     /// How long the ask may take before BrowserAI stops waiting and launches the
-    /// browser with its own user agent: a hang detector, never a promptness claim.
+    /// browser with <see cref="Expected"/>: a hang detector, never a promptness claim.
     /// </summary>
     /// <remarks>
     /// The ask is spent once per browser build, because the answer is kept, and it is
@@ -95,8 +98,8 @@ internal static class HeadedUserAgent
     /// reading every file")</i>: on a loaded machine the ask was measured at 8.1, 16.4 and
     /// 21.5 s at Normal priority, and since that day it runs at Low disk priority, at which
     /// it took up to 15.4 s with the browser's files out of memory on a machine in ordinary
-    /// use. Waiting costs one call its time; giving up sends every site the name
-    /// HeadlessChrome, which is what 6 b is there to prevent.
+    /// use. Waiting costs one call its time; giving up sends what the browser is expected to
+    /// say and not what it says, <i>since 2026-12-28 (previously the name HeadlessChrome)</i>.
     /// </remarks>
     public static TimeSpan AskBound { get; } = SessionTimes.HeadedUserAgentAskBound;
 
@@ -264,6 +267,51 @@ internal static class HeadedUserAgent
         var headed = string.Concat(headless.AsSpan(0, at), HeadedProduct, headless.AsSpan(at + HeadlessProduct.Length));
 
         return IsPlausible(headed) ? headed : null;
+    }
+
+    /// <summary>
+    /// The user agent a visible Chromium of this build's revision is expected to send, for a
+    /// hidden launch whose browser cannot be asked.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28, the build's choice, for the maintainer's review</b> beside his 6 b.
+    /// It is what the Playwright of the same payload sends for its device <i>Desktop Chrome</i>,
+    /// with the version cut to the major number as Chromium cuts it, so no version is written
+    /// down here and an update of the payload moves it. It is read from the tool list compiled
+    /// in, so it needs no browser.
+    /// </para>
+    /// <para>
+    /// <b>The browser's own answer comes first</b> whenever it can be had
+    /// (<see cref="ForAsync"/>). <c>HeadedUserAgentTests.AgainstARealChromiumTheExpectedUserAgentIsTheOneItSends</c>
+    /// holds the two equal, so a Chromium that words its user agent in another way is a red run.
+    /// </para>
+    /// </remarks>
+    /// <returns>The user agent, or <see langword="null"/> when Playwright's list has none that reads as one.</returns>
+    public static string? Expected() => DeviceCatalogue.Find(DesktopDevice) is { } desktop ? Reduced(desktop.UserAgent) : null;
+
+    /// <summary>Playwright's name for a Chromium on a desktop computer.</summary>
+    internal const string DesktopDevice = "Desktop Chrome";
+
+    /// <summary>A Chromium user agent with its version cut as Chromium cuts it: the major number, and three zeros.</summary>
+    /// <param name="userAgent">A user agent that names a full version, <c>Chrome/160.0.8195.19</c>.</param>
+    /// <returns>The same with <c>Chrome/160.0.0.0</c>, or <see langword="null"/> when it is not a visible Chromium's.</returns>
+    internal static string? Reduced(string userAgent)
+    {
+        ArgumentNullException.ThrowIfNull(userAgent);
+
+        if (!IsPlausible(userAgent) || userAgent.Contains(HeadlessProduct, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var version = userAgent.IndexOf(HeadedProduct, StringComparison.Ordinal) + HeadedProduct.Length;
+        var end = userAgent.IndexOf(' ', version, StringComparison.Ordinal);
+        var dot = userAgent.IndexOf('.', version, StringComparison.Ordinal);
+
+        return dot > version && dot < end && !userAgent.AsSpan(version, dot - version).ContainsAnyExceptInRange('0', '9')
+            ? string.Concat(userAgent.AsSpan(0, dot), ".0.0.0", userAgent.AsSpan(end))
+            : null;
     }
 
     /// <summary>The body text of a page <c>--dump-dom</c> wrote to standard output.</summary>
@@ -449,7 +497,7 @@ internal static partial class UserAgentLog
     /// <param name="executable">The browser.</param>
     /// <param name="answer">What it answered.</param>
     /// <param name="next">Whether the next launch asks again.</param>
-    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Asked {Executable} for the user agent it sends hidden and could not read one from its answer ({Answer}), so this hidden launch keeps the browser's own user agent, which names HeadlessChrome. {Next}")]
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Asked {Executable} for the user agent it sends hidden and could not read one from its answer ({Answer}), so this hidden launch sends the one Playwright has for a visible Chromium. {Next}")]
     public static partial void NotDerived(ILogger logger, string executable, string answer, string next);
 
     /// <summary>The ask did not finish inside its bound.</summary>
@@ -457,7 +505,7 @@ internal static partial class UserAgentLog
     /// <param name="executable">The browser.</param>
     /// <param name="bound">The bound.</param>
     /// <param name="next">Whether the next launch asks again.</param>
-    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent did not finish in {Bound}, so it was ended and this hidden launch keeps the browser's own user agent, which names HeadlessChrome. {Next}")]
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent did not finish in {Bound}, so it was ended and this hidden launch sends the one Playwright has for a visible Chromium. {Next}")]
     public static partial void AskHung(ILogger logger, string executable, TimeSpan bound, string next);
 
     /// <summary>The ask could not be started or read.</summary>
@@ -465,7 +513,7 @@ internal static partial class UserAgentLog
     /// <param name="executable">The browser.</param>
     /// <param name="reason">What failed.</param>
     /// <param name="next">Whether the next launch asks again.</param>
-    [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent failed ({Reason}), so this hidden launch keeps the browser's own user agent, which names HeadlessChrome. {Next}")]
+    [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Asking {Executable} for its user agent failed ({Reason}), so this hidden launch sends the one Playwright has for a visible Chromium. {Next}")]
     public static partial void AskFailed(ILogger logger, string executable, string reason, string next);
 
     /// <summary>The answer could not be kept beside the browser.</summary>
@@ -478,12 +526,12 @@ internal static partial class UserAgentLog
     /// <summary>The ask of another launch, which this one waited for, gave nothing.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="executable">The browser.</param>
-    [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "Another session was asking {Executable} for its user agent, and this launch waited for it. No user agent came of it, so this hidden launch keeps the browser's own, which names HeadlessChrome.")]
+    [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "Another session was asking {Executable} for its user agent, and this launch waited for it. No user agent came of it, so this hidden launch sends the one Playwright has for a visible Chromium.")]
     public static partial void AnothersAskFailed(ILogger logger, string executable);
 
     /// <summary>The browser is not installed yet, so there is nothing to ask.</summary>
     /// <param name="logger">Where to write.</param>
     /// <param name="browser">The family.</param>
-    [LoggerMessage(EventId = 6, Level = LogLevel.Information, Message = "{Browser} is not installed yet, so this hidden launch keeps the browser's own user agent, which names HeadlessChrome; a resume once it is installed sends the headed one.")]
+    [LoggerMessage(EventId = 6, Level = LogLevel.Information, Message = "{Browser} is not installed yet and cannot be asked for its user agent, so this hidden launch sends the one Playwright has for a visible Chromium; a resume once it is installed asks the browser.")]
     public static partial void NotInstalledYet(ILogger logger, string browser);
 }

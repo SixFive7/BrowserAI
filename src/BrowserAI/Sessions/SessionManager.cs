@@ -4683,14 +4683,15 @@ internal sealed class SessionManager : IAsyncDisposable
 
             return new ToolOutcome(broken.Message, IsError: true);
         }
-        catch (FirefoxProfileLockedException collision)
+        catch (Exception collision) when (collision is FirefoxProfileLockedException or ProfileUnusableException)
         {
             // Row 11 and not row 7, because it is not a runtime that failed
             // to start: nothing was started, deliberately, and the sentence
             // already names the recovery. Reachable from `init` as well as
             // `resume` since 2026-08-19 -- previously only from `resume`, which
             // reads the family out of browserai.data, because `init` could not record
-            // Firefox at all.
+            // Firefox at all. ⚠️ And since 2026-12-28 for a profile folder no browser can use,
+            // which is a sentence of its own for the same reason.
             SessionToolLog.CouldNotOpen(_logger, location.FullPath, collision);
             await FailedAsync(acquired, collision).ConfigureAwait(false);
 
@@ -4893,16 +4894,17 @@ internal sealed class SessionManager : IAsyncDisposable
 
     /// <summary>
     /// The user agent a hidden Chromium launch sends in place of its own, or
-    /// <see langword="null"/> for a headed launch, a Firefox one, or a browser that
-    /// is not installed yet.
+    /// <see langword="null"/> for a headed launch or a Firefox one.
     /// </summary>
     /// <remarks>
     /// <b>6 b, decided 2026-10-04 by the maintainer, in his words verbatim:
     /// <i>"6 b"</i></b>: a hidden Chromium sends what a headed one sends, read off the
-    /// browser itself. ⚠️ <b>A session opened while its browser is still being
-    /// provisioned launches with the browser's own user agent</b>: the config is
-    /// written when the session opens and there is no browser to ask yet. The
-    /// session's log says so, and the next resume asks.
+    /// browser itself. ⚠️ <b>Where the browser cannot be asked, it sends what this build's
+    /// Playwright gives a visible Chromium</b> (<see cref="HeadedUserAgent.Expected"/>), since
+    /// 2026-12-28. <i>Previously such a launch kept the browser's own user agent</i>: the config
+    /// is written when the session opens, and a session opened while its browser is still being
+    /// provisioned, the first one on a new PC, has no browser to ask. The session's log says
+    /// so, and the next resume asks.
     /// </remarks>
     /// <param name="browser">The session's family.</param>
     /// <param name="headed">Whether this launch has a window.</param>
@@ -4925,14 +4927,14 @@ internal sealed class SessionManager : IAsyncDisposable
             || ProvisionedBrowsers.ExecutableWithin(browser) is not { } within)
         {
             UserAgentLog.NotInstalledYet(logger, browser);
-            return null;
+            return HeadedUserAgent.Expected();
         }
 
         return await HeadedUserAgent.ForAsync(
             Path.Combine(await _environment.Provisioner.DirectoryForAsync(browser).ConfigureAwait(false), within),
             _environment.InstanceDirectory,
             logger,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false) ?? HeadedUserAgent.Expected();
     }
 
     /// <summary>

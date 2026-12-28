@@ -102,8 +102,19 @@ internal static partial class TopLevelWindows
     /// </remarks>
     public static bool Close(nint window) => PostMessageW(window, WmClose, nint.Zero, nint.Zero);
 
+    /// <summary>
+    /// Tells one window that the person is signing out, as Windows tells every window at a
+    /// sign-out, without waiting for it.
+    /// </summary>
+    /// <param name="window">The window of a process the arm started, and no other.</param>
+    /// <returns>Whether the message was posted.</returns>
+    public static bool SayTheSessionIsEnding(nint window) => PostMessageW(window, WmEndSession, 1, nint.Zero);
+
     /// <summary><c>WM_CLOSE</c>.</summary>
     private const uint WmClose = 0x0010;
+
+    /// <summary><c>WM_ENDSESSION</c>.</summary>
+    private const uint WmEndSession = 0x0016;
 
     [UnmanagedCallersOnly]
     private static int Collect(nint window, nint parameter)

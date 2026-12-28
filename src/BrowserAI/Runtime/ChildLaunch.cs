@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using BrowserAI.Protocol;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Runtime;
 
@@ -168,6 +169,14 @@ internal static class ChildLaunch
         if (FirefoxProfileLockedException.For(config) is { } collision)
         {
             throw collision;
+        }
+
+        // ⚠️ And a folder no browser can use, of either family, since 2026-12-28. Chromium
+        // answers one with a box on the desktop it waits behind, or with an exit code Playwright
+        // calls a browser in use. See ProfileFolder.
+        if (await ProfileFolder.WhyUnusableAsync(config.ProfileDirectory).ConfigureAwait(false) is { } why)
+        {
+            throw new ProfileUnusableException(SessionErrors.ProfileCannotBeUsed(config.ProfileDirectory, why));
         }
 
         await BrowserConfiguration.WriteToAsync(configFile, config).ConfigureAwait(false);

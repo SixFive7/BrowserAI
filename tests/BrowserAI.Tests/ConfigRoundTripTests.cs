@@ -46,10 +46,10 @@ internal sealed class ConfigRoundTripTests
         // which the published server read off the provisioned browser and kept
         // beside it. Asked the same way here, so the expectation is the browser's
         // own and not a string written into this file; with no browser provisioned
-        // it is null on both sides.
-        var hiddenUserAgent = File.Exists(BrowserAiPaths.ExpectedChromiumExecutable)
+        // it is the expected one on both sides, since 2026-12-28 (previously null).
+        var hiddenUserAgent = (File.Exists(BrowserAiPaths.ExpectedChromiumExecutable)
             ? await HeadedUserAgent.ForAsync(BrowserAiPaths.ExpectedChromiumExecutable, await ScratchRoot.PathAsync(), NullLogger.Instance, CancellationToken.None)
-            : null;
+            : null) ?? HeadedUserAgent.Expected();
 
         foreach (var opinion in Expected(run, hiddenUserAgent).Opinions)
         {

@@ -526,6 +526,12 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// <summary>1 once a forwarded call has left a browser up in this session.</summary>
     private int _browserSeenUp;
 
+    /// <summary>1 once this session's Chromium was seen on the session's own profile folder.</summary>
+    private int _profileIsOurs;
+
+    /// <summary>The folder this session's Chromium keeps its profile in, once it is known to be another one.</summary>
+    private string? _profileElsewhere;
+
     /// <summary>1 while the last forwarded call was a <c>browser_tabs</c> close whose answer listed no open tab.</summary>
     private int _lastCallLeftNoTab;
 
@@ -1471,7 +1477,9 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// was told: <see cref="SessionCloseCause.Updating"/>,
     /// <see cref="SessionCloseCause.Stopped"/> or <see cref="SessionCloseCause.Failed"/>
     /// for the background, and <see cref="SessionCloseCause.ServerShutDown"/> for a host a
-    /// client's own server owns.
+    /// client's own server owns. The background's window hands
+    /// <see cref="SessionCloseCause.SignOut"/> to
+    /// <see cref="SessionManager.CloseEverySessionAsync"/> itself.
     /// </param>
     /// <returns>A task that completes once the close has answered or the cap has run out.</returns>
     public async Task CloseTheBrowserForShutdownAsync(SessionCloseCause cause = SessionCloseCause.ServerShutDown)
@@ -1789,6 +1797,56 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
                 registration.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// The folder this session's Chromium keeps its profile in when it is not the session's own,
+    /// or <see langword="null"/> when it is, or when nothing shows either.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Asked after a call has left a browser up, and before the next is sent</b>, since
+    /// 2026-12-28. The browser's command line cannot say it: a Windows policy named
+    /// <c>UserDataDir</c> takes the place of the folder that stands there. What the browser
+    /// wrote can: a Chromium on the session's folder holds its lock file there, which is one
+    /// look at one name, and once it was seen it is not looked for again.
+    /// </para>
+    /// <para>
+    /// <b>Only the browser's own word makes a refusal.</b> Where the lock file is not there, the
+    /// browser's own process has to name another folder (<see cref="ProfileFolder.OfTheChromium"/>);
+    /// one that names none is asked again at the next call. A Firefox makes no such window and
+    /// is not asked.
+    /// </para>
+    /// </remarks>
+    /// <returns>The other folder, or <see langword="null"/>.</returns>
+    public string? ProfileElsewhere()
+    {
+        if (Volatile.Read(ref _profileElsewhere) is { } known)
+        {
+            return known;
+        }
+
+        if (Volatile.Read(ref _profileIsOurs) is 1
+            || BrowserConfiguration.IsFirefox(Config.Browser)
+            || Volatile.Read(ref _browserWatch) is not IWatchedBrowser watched)
+        {
+            return null;
+        }
+
+        if (ProfileFolder.HoldsAChromium(Config.ProfileDirectory))
+        {
+            Volatile.Write(ref _profileIsOurs, 1);
+            return null;
+        }
+
+        if (ProfileFolder.OfTheChromium(watched.ProcessId) is not { } folder
+            || string.Equals(folder, Config.ProfileDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        Volatile.Write(ref _profileElsewhere, folder);
+        return folder;
     }
 
     /// <summary>
@@ -2436,6 +2494,13 @@ internal enum SessionCloseCause
     /// recorded as a client that went away.
     /// </summary>
     Failed,
+
+    /// <summary>
+    /// Windows said that the person is signing out or that it is shutting down, and the
+    /// background closed every browser before Windows ended it. Added 2026-12-28; before,
+    /// a sign-out recorded no close and killed every browser.
+    /// </summary>
+    SignOut,
 
     /// <summary>Read back, never recorded: an opening no close followed.</summary>
     Unrecorded,

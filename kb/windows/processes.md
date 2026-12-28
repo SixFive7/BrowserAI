@@ -2524,6 +2524,13 @@ and such a process "cannot cancel shutdown" and is ended if it has not answered 
 `WM_QUERYENDSESSION` never arrived in the measurement above, because nothing signed
 out.
 
+*Added 2026-12-28 by addition.* The background uses those seconds since that day: at
+`WM_ENDSESSION` it marks its record and then has every session's browser close itself, and it holds
+the message until they have (`Program.ServeTheBackgroundAsync`,
+`BackgroundProcessTests.ABackgroundToldOfASignOutClosesEveryBrowserBeforeWindowsEndsIt`, which sends
+the message itself). **Still not measured**: a real sign-out, and what a browser does that Windows
+tells before the background.
+
 **Re-establish it** with the batch's `tasks/src/` (the stand-in and the driver, both
 as `.txt`), which registers each task, runs each case and removes the task whatever
 happens; take the measurement of End only behind the same gate, because the job it

@@ -265,6 +265,9 @@ the first and filled ones from the second, where before it got the same values
 from both and a different user agent. And a hidden session opened while
 Chromium is still being provisioned has no browser to ask, so it launches with
 the browser's own user agent until its next launch; the session's log says so.
+⚠️ *Corrected 2026-12-28 by addition:* it launches with what this build's Playwright has for a visible
+Chromium since that day, its device *Desktop Chrome* with the version cut to the major number
+(`HeadedUserAgent.Expected`), and so does a launch whose ask failed.
 `HeadedUserAgentTests` holds the derivation, the kept answer and the switch, and
 one arm reads a real hidden Chromium's requests.
 
@@ -318,6 +321,8 @@ waited while another asked take its outcome, so that several sessions opened at 
 ask. The ask stays at low priority. **Not measured**: a spinning disk, and an ask while the machine's disk is busy for
 minutes. *Added 2026-12-28 by addition:* an ask that fails in any other way, because the browser could
 not be started or gave no answer, is asked again by the same rule, and the three in a row count both.
+A launch whose ask failed, the first of them included, sends what this build's Playwright has for a
+visible Chromium since the same day, and no longer HeadlessChrome.
 
 `ask_rig.py` in [`docs/probes/2026-12-26-low-priority`](../../docs/probes/2026-12-26-low-priority/README.md)
 re-establishes the table, and

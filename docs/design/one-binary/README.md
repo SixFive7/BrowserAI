@@ -1142,7 +1142,8 @@ without one. And a reboot. Each ends every browser with the background, through 
 jobs. *Changed 2026-10-08 by addition (previously "how it stops one, and whether that
 is a hard kill, is not measured. Sign-out, since an interactive-token task lives in
 the user's session; not measurable on this machine, where signing out is not allowed
-while other agents run.").*
+while other agents run.").* ⚠️ *Changed 2026-12-28 by addition:* at a sign-out the background has every
+browser close itself within those 5 s, and only what is not closed by then ends through the jobs.
 
 **The task's settings, read in `SignInTask.DefinitionFor`**: instances run in
 parallel; it starts and keeps running on battery; no execution time limit (`PT0S`);
