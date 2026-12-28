@@ -439,6 +439,14 @@ internal sealed class IdleCountdownTests
         await Assert.That(n.ClosesAt).IsNull();
         await Assert.That(h.BrowserIsOpen).IsFalse();
 
+        // What the page is told, since 2026-12-28: which session is set never to close, because an
+        // empty countdown says it as little of one that is closing or used right now.
+        var held = harness.HeldSessions().ToDictionary(session => Path.GetFileName(session.Directory), StringComparer.OrdinalIgnoreCase);
+
+        await Assert.That(held["seam-never"].NeverCloses).IsTrue();
+        await Assert.That(held["seam-hidden"].NeverCloses).IsFalse();
+        await Assert.That(held["seam-visible"].NeverCloses).IsFalse();
+
         // A call that names the session moves its deadline, refused or not.
         clock.Advance(OneMinute * 4);
 

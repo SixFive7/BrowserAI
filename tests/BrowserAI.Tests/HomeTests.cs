@@ -102,6 +102,19 @@ internal sealed class HomeTests
         await Assert.That(home.Body).Contains("<h1>2 conversations are using BrowserAI</h1><p class=\"lede\">None of them has a browser window open on your screen.</p>");
         await Assert.That(home.Body).DoesNotContain("Each is listed below");
 
+        // One of them is called it, since 2026-12-28 (previously "None of them" of one).
+        rig.Sessions.Snapshot = CensusPageSessions.Compose(
+            Now,
+            [
+                ("background", DashboardTests.Description(900, ServerDescription.Roles.Host, [])),
+                ("relay:a", DashboardTests.Description(301, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\acme-shop")),
+            ],
+            []);
+
+        var one = await PageRig.GetAsync(await rig.HandOutAsync());
+
+        await Assert.That(one.Body).Contains("<h1>1 conversation is using BrowserAI</h1><p class=\"lede\">It has no browser window open on your screen.</p>");
+
         rig.Sessions.Snapshot = DashboardTests.Busy();
 
         var busy = await PageRig.GetAsync(await rig.HandOutAsync());

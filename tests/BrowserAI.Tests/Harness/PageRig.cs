@@ -224,16 +224,35 @@ internal sealed class FakeSessions : IPageSessions
     /// <summary>How many named reads were asked for.</summary>
     public int Reads => Volatile.Read(ref _reads);
 
-    private int _reads;
+    /// <summary>How many peeks were asked for.</summary>
+    public int Peeks => Volatile.Read(ref _peeks);
 
-    public Task<SessionsSnapshot> ReadAsync(CancellationToken cancellationToken)
+    /// <summary>A named read nobody has let finish yet: while it is set, every named read waits on it. A peek never does.</summary>
+    public TaskCompletionSource? Hold { get; set; }
+
+    /// <summary>What a named read throws, or <see langword="null"/> for <see cref="Snapshot"/>.</summary>
+    public Exception? Failure { get; set; }
+
+    private int _reads;
+    private int _peeks;
+
+    public async Task<SessionsSnapshot> ReadAsync(CancellationToken cancellationToken)
     {
         _ = Interlocked.Increment(ref _reads);
-        return Task.FromResult(Snapshot);
+
+        if (Hold is { } hold)
+        {
+            await hold.Task;
+        }
+
+        return Failure is { } failure ? throw failure : Snapshot;
     }
 
-    public Task<SessionsSnapshot> PeekAsync() =>
-        Task.FromResult(Snapshot with { Servers = [.. Snapshot.Servers.Select(static server => server with { Conversation = null })] });
+    public Task<SessionsSnapshot> PeekAsync()
+    {
+        _ = Interlocked.Increment(ref _peeks);
+        return Task.FromResult(Snapshot with { Servers = [.. Snapshot.Servers.Select(static server => server with { Conversation = null })] });
+    }
 }
 
 /// <summary>The session folders, scripted, and how many measurements were asked for.</summary>

@@ -47,30 +47,78 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
     /// <summary>What every relay entry's marker begins with.</summary>
     public const string RelayMarkerPrefix = "relay:";
 
+    /// <summary>Each session's traces as they were last listed, which a peek answers with.</summary>
+    private IReadOnlyDictionary<string, IReadOnlyList<TraceEntry>> _traces = new Dictionary<string, IReadOnlyList<TraceEntry>>(StringComparer.Ordinal);
+
+    /// <summary>Whether a listing a peek asked for runs.</summary>
+    private int _listing;
+
     /// <inheritdoc />
-    public async Task<SessionsSnapshot> ReadAsync(CancellationToken cancellationToken) =>
+    public async Task<SessionsSnapshot> ReadAsync(CancellationToken cancellationToken)
+    {
         // Named, so the page shows each conversation as the person sees it, read from the
         // client's records now (1.2 a, 1.3 c, 2026-10-10).
-        await ComposeAsync([.. (await roster.NamedAsync().ConfigureAwait(false)).Select(static relay => (relay.Greeting, relay.CallInFlight, (ConversationName?)relay.Reading.Name))]).ConfigureAwait(false);
+        var named = await roster.NamedAsync().ConfigureAwait(false);
+        var held = host.Sessions.Held();
+
+        // Each held session's traces, listed on the file-system thread (80 b).
+        await ListTracesAsync(held).ConfigureAwait(false);
+
+        return Compose(held, [.. named.Select(static relay => (relay.Greeting, relay.CallInFlight, (ConversationName?)relay.Reading.Name))]);
+    }
 
     /// <inheritdoc />
     /// <remarks>
     /// <b>Reads no client's records</b>, 46 a, 2026-10-11: the watch asks this once a
     /// second while a tab is open, and a conversation's name is read when a state is drawn.
+    /// <b>And waits for no listing</b>, since 2026-12-28 (previously it listed every held
+    /// session's traces first, on the file-system thread, where a walk over every session folder
+    /// or the delete of a large one can be ahead of it): it answers with the traces last listed
+    /// and has them listed again behind it, so a new trace is seen a peek later.
     /// </remarks>
-    public Task<SessionsSnapshot> PeekAsync() =>
-        ComposeAsync([.. roster.Read().Select(static relay => (relay.Greeting, relay.CallInFlight, (ConversationName?)null))]);
-
-    /// <summary>The page's snapshot from the sessions held now and the relays given.</summary>
-    /// <param name="relays">Each relay's greeting, whether a call of its client runs, and its conversation's name when it was read.</param>
-    /// <returns>The snapshot.</returns>
-    private async Task<SessionsSnapshot> ComposeAsync(IReadOnlyList<(RelayGreeting Greeting, bool CallInFlight, ConversationName? Name)> relays)
+    public Task<SessionsSnapshot> PeekAsync()
     {
         var held = host.Sessions.Held();
+        var peeked = Compose(held, [.. roster.Read().Select(static relay => (relay.Greeting, relay.CallInFlight, (ConversationName?)null))]);
 
-        // Each held session's traces, listed on the file-system thread (80 b).
-        var traces = await CensusPageSessions.TracesOfAsync([.. held.Select(static session => session.Directory)]).ConfigureAwait(false);
+        if (Interlocked.Exchange(ref _listing, 1) is 0)
+        {
+            _ = ListBehindAsync(held);
+        }
 
+        return Task.FromResult(peeked);
+    }
+
+    private async Task ListBehindAsync(IReadOnlyList<HeldSession> held)
+    {
+        try
+        {
+            await ListTracesAsync(held).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // A listing that failed leaves the last one standing, and the next peek asks for another.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+        finally
+        {
+            Volatile.Write(ref _listing, 0);
+        }
+    }
+
+    private async Task ListTracesAsync(IReadOnlyList<HeldSession> held)
+    {
+        var listed = await CensusPageSessions.TracesOfAsync([.. held.Select(static session => session.Directory)]).ConfigureAwait(false);
+
+        Volatile.Write(ref _traces, listed);
+    }
+
+    /// <summary>The page's snapshot from the sessions and the relays given, and the traces last listed.</summary>
+    /// <param name="held">The sessions held.</param>
+    /// <param name="relays">Each relay's greeting, whether a call of its client runs, and its conversation's name when it was read.</param>
+    /// <returns>The snapshot.</returns>
+    private SessionsSnapshot Compose(IReadOnlyList<HeldSession> held, IReadOnlyList<(RelayGreeting Greeting, bool CallInFlight, ConversationName? Name)> relays)
+    {
         var background = new ServerDescription(
             Environment.ProcessId,
             ProcessLiveness.CreationTimeOfThisProcess(),
@@ -97,7 +145,7 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
         }
 
         var byMarker = relays.ToDictionary(relay => RelayMarkerPrefix + relay.Greeting.Id, StringComparer.Ordinal);
-        var composed = CensusPageSessions.Compose(clock.GetUtcNow(), answered, [], traces);
+        var composed = CensusPageSessions.Compose(clock.GetUtcNow(), answered, [], Volatile.Read(ref _traces));
 
         return composed with
         {

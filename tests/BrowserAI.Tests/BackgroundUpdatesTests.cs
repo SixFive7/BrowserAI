@@ -920,6 +920,50 @@ internal sealed class BackgroundUpdatesTests
     // ---- What the toast and the dashboard read ----------------------------------
 
     /// <summary>
+    /// A session with no browser up is listed apart from the windows and the hidden browsers for
+    /// as long as it holds the update, and not at all once its countdown has run out.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> A session holds the update from the call that opened it, before its
+    /// first browser call and after its browser ended, until its countdown runs out
+    /// (<c>Holding.Of</c>); the snapshot put it among the windows or the hidden browsers by how it
+    /// was opened, and kept it there after it held nothing.
+    /// </para>
+    /// <para>
+    /// <b>Red with <c>!session.BrowserIsOpen ? withNoBrowser :</c> taken out of
+    /// <c>BackgroundUpdates.Snapshot</c></b>: the two stand among the windows and the hidden
+    /// browsers. <b>And with the <c>if</c> around it taken out</b>: the third is listed.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ReadListsASessionWithNoBrowserUpApartAndOnlyWhileItHoldsTheUpdate()
+    {
+        using var rig = new BackgroundUpdateRig();
+        var now = rig.Clock.GetUtcNow();
+
+        rig.Sessions.Open(new ListedSession(@"C:\work\never", "fills in a form", Visible: true, ClosesAt: null, BrowserIsOpen: false));
+        rig.Sessions.Open(new ListedSession(@"C:\work\counting", null, Visible: false, now + TimeSpan.FromMinutes(7), BrowserIsOpen: false));
+        rig.Sessions.Open(new ListedSession(@"C:\work\run-out", null, Visible: false, now - TimeSpan.FromMinutes(1), BrowserIsOpen: false));
+        rig.Sessions.Open(new ListedSession(@"C:\work\closing", null, Visible: false, now - TimeSpan.FromMinutes(1)));
+
+        var updates = rig.Build();
+
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+        await updates.StartAsync();
+        rig.Settle();
+
+        var snapshot = await updates.ReadAsync();
+
+        await Assert.That(snapshot.State).IsEqualTo(UpdateHoldState.Held);
+        await Assert.That(string.Join(" ", snapshot.SessionsWithNoBrowser.Select(static session => session.Directory))).IsEqualTo(@"C:\work\never C:\work\counting");
+        await Assert.That(snapshot.VisibleWindows).IsEmpty();
+        await Assert.That(string.Join(" ", snapshot.HiddenSessions.Select(static session => session.Directory))).IsEqualTo(@"C:\work\closing")
+            .Because("a browser that is closing is still up, and one that is not there closes nothing");
+    }
+
+    /// <summary>
     /// <see cref="IUpdateHoldsReader.ReadAsync"/> splits the sessions by visibility and lists
     /// every connected relay, holding or not, with what its client needs afterwards.
     /// </summary>

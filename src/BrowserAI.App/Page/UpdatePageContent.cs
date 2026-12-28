@@ -145,6 +145,11 @@ internal static class UpdatePageContent
             _ = text.Append("|s:").Append(session.Directory).Append(';').Append(session.Purpose).Append(';').Append(session.ClosesAt?.ToUnixTimeMilliseconds());
         }
 
+        foreach (var session in holds.SessionsWithNoBrowser)
+        {
+            _ = text.Append("|n:").Append(session.Directory).Append(';').Append(session.Purpose).Append(';').Append(session.ClosesAt?.ToUnixTimeMilliseconds());
+        }
+
         foreach (var relay in holds.Relays)
         {
             _ = text.Append("|r:").Append(relay.Client).Append(';').Append(relay.ProjectFolder).Append(';').Append(relay.IdleAt.ToUnixTimeMilliseconds())
@@ -182,6 +187,7 @@ internal static class UpdatePageContent
             "It installs by itself in " + PageContent.Countdown(ends, now) + ", at about " + PageContent.Text(PageWords.Clock(ends)) + ", if nothing uses BrowserAI before then.",
         { Wait: UpdateWait.WindowNeverCloses } => PageContent.Text("A window set never to close by itself holds it. It installs once you close that window and nothing else uses BrowserAI."),
         { Wait: UpdateWait.SessionNeverCloses } => PageContent.Text("A hidden browser set never to close by itself holds it. It installs once an agent closes that session and nothing else uses BrowserAI."),
+        { Wait: UpdateWait.SessionWithNoBrowserNeverCloses } => PageContent.Text("A session set never to close holds it. It installs once an agent closes that session and nothing else uses BrowserAI."),
         { Wait: UpdateWait.CallRunning } => PageContent.Text("Every countdown has run out, and a call is still running: it installs once that call has finished."),
         { Wait: UpdateWait.Closing } => PageContent.Text("Every countdown has run out: it installs once the last browser has closed."),
         _ => PageContent.Text("Nothing uses BrowserAI now: it installs in a moment."),
@@ -245,6 +251,7 @@ internal static class UpdatePageContent
                 "if nothing below is used before then. Using anything below starts its countdown again."),
             { Wait: UpdateWait.WindowNeverCloses } => (PageIcons.Of("window"), "Waiting for a window", "A window set never to close by itself holds the update. It installs once you close that window and nothing else uses BrowserAI."),
             { Wait: UpdateWait.SessionNeverCloses } => (PageIcons.Of("hidden"), "Waiting for a session", "A hidden browser set never to close by itself holds the update. It installs once an agent closes that session and nothing else uses BrowserAI."),
+            { Wait: UpdateWait.SessionWithNoBrowserNeverCloses } => (PageIcons.Of("closed"), "Waiting for a session", "A session set never to close holds the update. It installs once an agent closes that session and nothing else uses BrowserAI."),
             { Wait: UpdateWait.CallRunning } => (PageIcons.Of("clock"), "Waiting for a call", "Every countdown has run out, and a call is still running: it installs once that call has finished."),
             { Wait: UpdateWait.Closing } => (PageIcons.Of("clock"), "Closing the last browser", "Every countdown has run out: it installs once the last browser has closed."),
             _ => (PageIcons.Of("clock"), "Installing in a moment", "Nothing uses BrowserAI now: it installs in a moment."),
@@ -259,6 +266,7 @@ internal static class UpdatePageContent
         AppendSessions(html, "windows", "window", "Windows on your screen", "Each one closes by itself after its idle time, if nobody uses it, unless it is set never to close.", "No window is open.", holds.VisibleWindows, now, visible: true);
         AppendSessions(html, "hidden", "hidden", "Hidden browsers", "Each one closes by itself after its idle time, if no call uses it, unless it is set never to close.", "No hidden browser is open.", holds.HiddenSessions, now, visible: false);
         AppendConversations(html, holds.Relays, now, view.Facts.RelayHold);
+        AppendSessionsWithNoBrowser(html, holds.SessionsWithNoBrowser, now);
 
         _ = html.Append("<section id=\"install-now\" class=\"card span-12\">").Append(PageContent.CardHead("bolt", "If you install it now"))
             .Append("<p>").Append(PageContent.Text("Installing now does not wait for any of the above:")).Append("</p>\n<ul class=\"effects\">\n");
@@ -305,6 +313,36 @@ internal static class UpdatePageContent
         _ = html.Append("</div>\n</section>\n");
     }
 
+    /// <summary>The sessions that hold the update with no browser open, where there is one.</summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> (previously each was listed as a window to close or as a hidden
+    /// browser): there is nothing on the screen a person could close. The build's wording, for the
+    /// maintainer's review.
+    /// </remarks>
+    private static void AppendSessionsWithNoBrowser(StringBuilder html, IReadOnlyList<HoldingSession> sessions, DateTimeOffset now)
+    {
+        if (sessions.Count is 0)
+        {
+            return;
+        }
+
+        _ = html.Append("<section id=\"no-browser\" class=\"card span-12\">").Append(PageContent.CardHead("closed", "Sessions with no browser open"))
+            .Append("<p class=\"caption\">").Append(PageContent.Text("An agent opened each one and can still use it.")).Append("</p>\n<div class=\"hold-list\">\n");
+
+        foreach (var session in sessions)
+        {
+            _ = html.Append("<div class=\"hold-item\"><span class=\"sess-ic c\">").Append(PageIcons.Of("closed")).Append("</span><div>")
+                .Append("<b>").Append(PageContent.Text(PageWords.NameOf(session.Directory))).Append("</b>")
+                .Append("<p class=\"sub\">").Append(PageContent.Text(session.Purpose is { Length: > 0 } purpose ? purpose : "No purpose recorded")).Append("</p>")
+                .Append("<p class=\"sub\">").Append(PageContent.Text(session.ClosesAt is null
+                    ? "No browser is open in it, and it is set never to close: an agent has to close it."
+                    : "No browser is open in it. It stops holding the update when its countdown runs out, if no call names it."))
+                .Append("</p></div><span class=\"chip\">").Append(session.ClosesAt is { } closes ? PageContent.Countdown(closes, now) : "Never closes").Append("</span></div>\n");
+        }
+
+        _ = html.Append("</div>\n</section>\n");
+    }
+
     /// <summary>The conversations that hold the update, each with how long it holds it.</summary>
     /// <remarks>
     /// <b>The caption says the relay's countdown from <paramref name="relayHold"/></b> since
@@ -317,7 +355,7 @@ internal static class UpdatePageContent
     private static void AppendConversations(StringBuilder html, IReadOnlyList<HoldingRelay> relays, DateTimeOffset now, TimeSpan relayHold)
     {
         _ = html.Append("<section id=\"conversations\" class=\"card span-4\">").Append(PageContent.CardHead("chat", "Conversations"))
-            .Append("<p class=\"caption\">").Append(PageContent.Text($"Each holds the update for {PageWords.Minutes(relayHold)} after its app last sent BrowserAI anything but a ping. Every conversation loses BrowserAI when the update installs, whether it holds the update or not.")).Append("</p>\n");
+            .Append("<p class=\"caption\">").Append(PageContent.Text($"Each holds the update for {PageWords.Minutes(relayHold)} after its app last sent BrowserAI a message. An app's automatic check of the connection does not count. Every conversation loses BrowserAI when the update installs, whether it holds the update or not.")).Append("</p>\n");
 
         if (relays.Count is 0)
         {
@@ -355,7 +393,7 @@ internal static class UpdatePageContent
             ? "<span class=\"chip live\"><span class=\"pulse\" aria-hidden=\"true\"></span>Working</span>"
             : relay.IdleAt > now ? "<span class=\"chip\">" + PageContent.Countdown(relay.IdleAt, now) + "</span>" : "<span class=\"chip\">Idle</span>";
         var holding = relay.CallInFlight ? "A call is running now, so it holds the update."
-            : relay.IdleAt > now ? "Holds the update until its countdown runs out, if its app sends nothing but pings."
+            : relay.IdleAt > now ? "Holds the update until its countdown runs out. A message from its app starts the countdown again."
             : "Idle: it no longer holds the update.";
 
         _ = html.Append("<div class=\"hold-item\"><span class=\"sess-ic\">").Append(PageIcons.Of(relay.Window is not null ? "code" : relay.Reconnect is RelayReconnect.McpReconnect ? "terminal" : "chat")).Append("</span><div>")

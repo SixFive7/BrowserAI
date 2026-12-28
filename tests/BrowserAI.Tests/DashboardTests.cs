@@ -393,7 +393,7 @@ internal sealed class DashboardTests
 
         var update = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Update));
 
-        await Assert.That(update.Body).Contains("Each holds the update for 7 min after its app last sent BrowserAI anything but a ping.");
+        await Assert.That(update.Body).Contains("Each holds the update for 7 min after its app last sent BrowserAI a message.");
         await Assert.That(update.Body).DoesNotContain("ten minutes");
     }
 
@@ -517,7 +517,7 @@ internal sealed class DashboardTests
             rig.Sessions.Snapshot = Busy(checkoutOpen: false);
             rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
-            var closed = await StateContainingAsync(conversations, "No browser open. A call that names the session opens it again.");
+            var closed = await StateContainingAsync(conversations, "No browser open. An agent can open it again.");
 
             await Assert.That(closed).IsNotNull();
 

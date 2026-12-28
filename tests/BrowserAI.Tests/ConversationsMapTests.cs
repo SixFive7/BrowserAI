@@ -247,7 +247,7 @@ internal sealed class ConversationsMapTests
         await Assert.That(pricing).Contains("<p class=\"keep-note\">BrowserAI never deletes a session folder on its own, and this page deletes nothing. The agent that made this one can delete it, and so can you: open its folder and delete it in Explorer.</p>");
         await Assert.That(pricing).Contains("<button type=\"button\" class=\"pick inline\" id=\"iu-s-" + CensusPageSessions.IdOf(Pricing) + "\" data-inspect=\"c-401-0\">");
         await Assert.That(pricing).Contains("This window is on your screen. While it is open, it holds back any update. Closing it ends the browser and keeps the session.");
-        await Assert.That(history).Contains("No browser open. A call that names the session opens it again.");
+        await Assert.That(history).Contains("No browser open. An agent can open it again.");
 
         // The conversation lists its sessions as cards to choose.
         var conversation = PanelOf(html!, "c-401-0");
@@ -387,6 +387,82 @@ internal sealed class ConversationsMapTests
 
         await Assert.That(ConversationsContent.Signature(usedAt(Now), Now)).IsNotEqualTo(ConversationsContent.Signature(usedAt(recent), Now));
         await Assert.That(ConversationsContent.Signature(usedAt(recent), Now)).IsEqualTo(ConversationsContent.Signature(usedAt(recent), Now));
+    }
+
+    /// <summary>
+    /// A browser with no countdown and no call is said to be closing now, and never to close only
+    /// where an agent set that.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The countdown is empty as well while the idle close runs, which can
+    /// take the best part of a minute, and the page said the browser never closes at the moment it
+    /// closed. Red with <c>session.NeverCloses</c> replaced by <c>true</c> in
+    /// <c>PageParts.Short</c> and <c>PageParts.Line</c>.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ABrowserWithNoCountdownIsClosingNowUnlessAnAgentSetItNeverToClose()
+    {
+        (bool Headed, bool Never, bool Working, string Short, string Line)[] cases =
+        [
+            (true, false, false, "Window on your screen, closing now", "A window on your screen, closing now."),
+            (true, true, false, "Window on your screen, never closes", "A window on your screen, set never to close by itself."),
+            (true, false, true, "Window on your screen, in use", "A window on your screen, in use now."),
+            (false, false, false, "Hidden, closing now", "A hidden browser, closing now."),
+            (false, true, false, "Hidden, never closes", "A hidden browser, set never to close by itself."),
+            (false, true, true, "Hidden, in use", "A hidden browser, in use now."),
+        ];
+
+        foreach (var (headed, never, working, brief, line) in cases)
+        {
+            var session = CensusPageSessions.Compose(
+                Now,
+                [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, [new HeldSession(Pricing, null, BrowserOpen: true, Headed: headed, NeverCloses: never)]))],
+                []).Servers.Single().Sessions.Single();
+
+            await Assert.That(PageParts.Short(session, working, Now)).IsEqualTo(brief);
+            await Assert.That(PageParts.Line(session, working, Now)).IsEqualTo(line);
+        }
+    }
+
+    /// <summary>
+    /// A conversation's card says its browser is open when a browser of its sessions is, whatever
+    /// their countdowns say, and that it is idle when none is.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28.</b> The words were taken from the sessions' countdowns: a session whose
+    /// browser an agent had closed read <i>Its browser is open</i> above <i>No browser open</i> for
+    /// ten minutes, and one set never to close read <i>Idle</i> beside its window. Red with
+    /// <c>conversation.Relay.RecentlyActive ? 1 : 0</c> as what the <c>switch</c> in
+    /// <c>ConversationsContent.ConversationCard</c> reads.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AConversationsCardSaysWhetherABrowserOfItsIsOpen()
+    {
+        static string cardWith(params HeldSession[] sessions)
+        {
+            var snapshot = CensusPageSessions.Compose(
+                Now,
+                [
+                    ("background", DashboardTests.Description(900, ServerDescription.Roles.Host, sessions)),
+                    ("relay:a", DashboardTests.Description(401, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes")),
+                ],
+                []);
+
+            var html = ConversationsContent.Render(new PageView(Facts(), snapshot, null) { Tab = 1, Now = Now });
+            var card = html[html.IndexOf("<article class=\"card convo\" id=\"convo-", StringComparison.Ordinal)..];
+
+            return card[..card.IndexOf("</article>", StringComparison.Ordinal)];
+        }
+
+        var closed = new HeldSession(Pricing, null, BrowserOpen: false, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(9));
+        var window = new HeldSession(Archive, null, BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, NeverCloses: true);
+        var hidden = new HeldSession(History, null, BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(9));
+
+        await Assert.That(cardWith(closed)).Contains("<span class=\"chip\">Idle</span>");
+        await Assert.That(cardWith(closed, window)).Contains("<span class=\"chip\">Its browser is open</span>");
+        await Assert.That(cardWith(closed, window, hidden)).Contains("<span class=\"chip\">Its browsers are open</span>");
     }
 
     /// <summary>

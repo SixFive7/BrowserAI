@@ -610,7 +610,7 @@ internal static class UpdateToastContent
                 (status, when, value) = ("Waits for you to close the window", "no countdown", 0);
                 break;
 
-            case { Wait: UpdateWait.SessionNeverCloses }:
+            case { Wait: UpdateWait.SessionNeverCloses or UpdateWait.SessionWithNoBrowserNeverCloses }:
                 (status, when, value) = ("Waits for an agent to close its session", "no countdown", 0);
                 break;
 
@@ -737,6 +737,16 @@ internal static class UpdateToastContent
         if (holds.VisibleWindows.Count > 0)
         {
             parts.Add(holds.VisibleWindows.Count is 1 ? "1 window" : $"{holds.VisibleWindows.Count} windows");
+        }
+
+        // One with no browser up, which is neither of the two above it (2026-12-28): in the
+        // page's words where the line holds them, and in the count alone where it does not.
+        if (holds.SessionsWithNoBrowser.Count is > 0 and var idle)
+        {
+            var counted = idle is 1 ? "1 session" : $"{idle} sessions";
+            var whole = counted + " with no browser open";
+
+            parts.Add(string.Join(", ", [.. parts, whole]).Length <= HoldersLineCharacters ? whole : counted);
         }
 
         return parts.Count is 0 ? "Nothing uses BrowserAI now" : string.Join(", ", parts);

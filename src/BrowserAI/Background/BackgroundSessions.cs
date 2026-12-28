@@ -22,7 +22,7 @@ internal sealed class BackgroundSessions(SessionHost host) : IUpdateSessions
 {
     /// <inheritdoc />
     public IReadOnlyList<ListedSession> Countdowns() =>
-        [.. host.Sessions.Countdowns().Select(static countdown => new ListedSession(countdown.Directory, countdown.Purpose, countdown.Visible, countdown.ClosesAt))];
+        [.. host.Sessions.Countdowns().Select(static countdown => new ListedSession(countdown.Directory, countdown.Purpose, countdown.Visible, countdown.ClosesAt, countdown.BrowserIsOpen))];
 
     /// <inheritdoc />
     /// <remarks>

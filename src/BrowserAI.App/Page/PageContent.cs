@@ -88,7 +88,6 @@ internal static class PageContent
         var facts = view.Facts;
         var page = PageNames.Of(kind);
         var tabText = tab.ToString(CultureInfo.InvariantCulture);
-        var running = facts.StartedAt is { } started ? $"Running since {PageWords.When(started, now)}" : "Running";
         var subject = view.Subject is { Length: > 0 } named ? $" data-subject=\"{Text(named)}\"" : string.Empty;
 
         // 73 b, 2026-10-11: one line under the page's first folder link, which the script puts there.
@@ -109,7 +108,7 @@ internal static class PageContent
             <header class="top"><div class="top-in">
             <a class="brand" id="l-brand" href="{Home(tab)}">{PageIcons.Brand("top")}<span>BrowserAI</span> <span class="version">{Text(facts.Version)}</span></a>
             <span class="top-gap"></span>
-            <span class="running"><span class="dot" aria-hidden="true"></span>{Text(running)}</span>
+            <span class="running"><span class="dot" aria-hidden="true"></span><span id="running">{Text(RunningWords(facts, now))}</span></span>
             <a class="help" id="l-help" href="{GuideUrl}" target="_blank" rel="noopener noreferrer">{PageIcons.Of("question")}<span>How BrowserAI works</span></a>
             </div></header>
             <p id="banner" class="banner" role="status" hidden></p>
@@ -121,6 +120,17 @@ internal static class PageContent
             </html>
 
             """;
+    }
+
+    /// <summary>What the bar at the top says of BrowserAI itself: that it runs, and since when.</summary>
+    /// <param name="facts">What does not change.</param>
+    /// <param name="now">The moment the words are written at.</param>
+    /// <returns>The words.</returns>
+    internal static string RunningWords(PageFacts facts, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+
+        return facts.StartedAt is { } started ? $"Running since {PageWords.When(started, now)}" : "Running";
     }
 
     /// <summary>What the page's banner says once BrowserAI stops answering it.</summary>

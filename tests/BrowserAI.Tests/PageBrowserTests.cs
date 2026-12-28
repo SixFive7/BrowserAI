@@ -357,6 +357,173 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
+    /// In a real browser a button pressed on one state and let go after the next still does what it
+    /// says, and the inspector stays where it was scrolled to.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> A new state replaces the page's main part, so the button a person
+    /// was pressing was gone when they let go: the browser gives the click to what the two elements
+    /// have in common, which is no button, and nothing happened. The inspector is a new element
+    /// with every state as well, and stood at its top again. While agents work a state comes every
+    /// second or so.
+    /// </para>
+    /// <para>
+    /// <b>The mouse is the browser's own</b>, moved, pressed and let go through the tools, because
+    /// a click made by a script has no press to lose. A state sent while the button is held is
+    /// known to have arrived by the figures sent after it, which are drawn at once.
+    /// </para>
+    /// <para>
+    /// <b>Red with the <c>pointerdown</c> listener taken out of <see cref="PageAssets.Script"/></b>:
+    /// the state is drawn under the held mouse, and the click lands on no button. <b>And with the
+    /// two lines that put <c>scrollTop</c> back taken out of its <c>draw</c></b>: the inspector
+    /// reads zero.
+    /// </para>
+    /// </remarks>
+    /// <param name="browser">The provisioned family.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserAPressOutlivesANewStateAndTheInspectorStaysWhereItWasScrolled(string browser)
+    {
+        const long MiB = 1024 * 1024;
+
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+
+        if (browser is ProvisionedBrowsers.Firefox)
+        {
+            await SuiteEnvironment.RequireProvisionedFirefoxAsync();
+        }
+        else
+        {
+            await SuiteEnvironment.RequireProvisionedChromiumAsync();
+        }
+
+        PublishedSlice.EnsureFresh();
+
+        await using var rig = await PageRig.CreateAsync();
+        using var scratch = await ScratchDirectory.CreateAsync($"page-press-{browser}");
+
+        var checkout = BrowserAI.App.Page.CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
+        var button = "ib-open-session-" + checkout;
+
+        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 400 * MiB, 100 * MiB, 141 * MiB)], 4);
+
+        var address = await rig.HandOutAsync(PageKind.Sessions);
+        var session = Path.Combine(scratch.Path, "press-session");
+
+        await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
+
+        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = session,
+            ["purpose"] = "the suite pressing a button of BrowserAI's own page in a headless browser",
+            ["browser"] = browser,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        try
+        {
+            async Task<string> evaluateAsync(string function) =>
+                TextOf(await CallAsync(client, "browser_evaluate", new JsonObject
+                {
+                    ["function"] = function,
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own page shows",
+                }));
+
+            async Task mouseAsync(string tool, JsonObject arguments)
+            {
+                arguments[SessionToolSurface.SessionParameter] = session;
+                arguments[SessionToolSurface.WhyParameter] = "the suite pressing a button the way a hand does, held for a while";
+
+                _ = await CallAsync(client, tool, arguments);
+            }
+
+            // Wide enough for the map, and low enough that the inspector has to be scrolled.
+            _ = await CallAsync(client, "browser_resize", new JsonObject
+            {
+                ["width"] = 1440,
+                ["height"] = 420,
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite giving the page a low window",
+            });
+
+            _ = await CallAsync(client, "browser_navigate", new JsonObject
+            {
+                ["url"] = address,
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's conversations page the way --sessions does",
+            });
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+            await Assert.That(await WaitForAsync(async () =>
+                (await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=7", StringComparison.Ordinal))).IsTrue();
+
+            // The first seconds of the watch are over before anything is pressed: what they find
+            // new, and the measurement they start, send states of their own.
+            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            await Assert.That(await WaitForAsync(() => rig.Folders.Measured >= 2)).IsTrue();
+
+            // The button at the foot of the inspector, scrolled into sight, and where it stands.
+            var read = await evaluateAsync(
+                $"() => {{ document.getElementById('n-s-{checkout}').click(); const box = document.getElementById('inspector'); const pressed = document.getElementById('{button}'); pressed.scrollIntoView({{ block: 'center' }});"
+                + " const at = pressed.getBoundingClientRect(); window.clicked = 'nothing yet';"
+                + " document.addEventListener('click', (event) => { const hit = event.target.closest('button'); window.clicked = hit ? hit.id : 'no button'; }, true);"
+                + " document.querySelector('#main > *').dataset.old = 'yes';"
+                + " return 'x=' + Math.round(at.left + at.width / 2) + ' y=' + Math.round(at.top + at.height / 2) + ' scrolled=' + Math.round(box.scrollTop); }");
+
+            await Assert.That(MeasureOf(read, "scrolled")).IsGreaterThan(0).Because("an inspector that is not scrolled would stay where it is by itself: " + read);
+
+            await mouseAsync("browser_mouse_move_xy", new JsonObject { ["x"] = MeasureOf(read, "x"), ["y"] = MeasureOf(read, "y") });
+            await mouseAsync("browser_mouse_down", []);
+
+            // Held: the session's browser closes, and figures read after that follow it.
+            rig.Sessions.Snapshot = DashboardTests.Busy(checkoutOpen: false);
+            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 700 * MiB, 77 * MiB, 141 * MiB)], 4);
+            rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+
+            await Assert.That(await WaitForAsync(async () =>
+                (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains("own=777 MB", StringComparison.Ordinal))).IsTrue();
+
+            await mouseAsync("browser_mouse_up", []);
+
+            await Assert.That(await evaluateAsync("() => 'clicked=' + window.clicked")).Contains("clicked=" + button);
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Contains(DashboardTests.CheckoutRounding))).IsTrue();
+
+            // Let go, the state that waited is drawn, and the inspector is where it was.
+            await Assert.That(await WaitForAsync(async () =>
+            {
+                var drawn = await evaluateAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' ' + document.getElementById('inspect-s-{checkout}').textContent");
+
+                return drawn.Contains("mark=gone", StringComparison.Ordinal) && drawn.Contains("No browser open", StringComparison.Ordinal);
+            })).IsTrue();
+
+            var after = await evaluateAsync("() => { const box = document.getElementById('inspector'); return 'scrolled=' + Math.round(box.scrollTop) + ' end=' + Math.round(box.scrollHeight - box.clientHeight); }");
+
+            // The panel says other words now, so its foot can be a line higher than it was, and an
+            // engine may stand half a pixel off either.
+            await Assert.That(Math.Abs(MeasureOf(after, "scrolled") - Math.Min(MeasureOf(read, "scrolled"), MeasureOf(after, "end")))).IsLessThanOrEqualTo(1).Because($"{read}, and after it {after}");
+        }
+        finally
+        {
+            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
+            {
+                ["directory"] = session,
+                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
+            });
+        }
+    }
+
+    /// <summary>
     /// In a real browser the home's folder buttons are links of the install's scheme carrying
     /// the page's token, and the line about the browser's question sits under the first of
     /// them, put there by the page's script.

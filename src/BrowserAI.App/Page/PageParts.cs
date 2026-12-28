@@ -42,6 +42,12 @@ internal static class PageParts
     };
 
     /// <summary>A session's browser in a few words, as the map's card says it.</summary>
+    /// <remarks>
+    /// <b>With no countdown and no call it is closing now</b>, unless the agent set it never to
+    /// close, since 2026-12-28 (previously every one without a countdown was said never to
+    /// close): the countdown is empty while the idle close runs, too
+    /// (<see cref="SessionEntry.NeverCloses"/>).
+    /// </remarks>
     /// <param name="session">The session.</param>
     /// <param name="working">Whether a call of the conversation that uses it runs now.</param>
     /// <param name="now">The moment the page is drawn at.</param>
@@ -52,8 +58,8 @@ internal static class PageParts
 
         return PageBoard.StateOf(session) switch
         {
-            BrowserState.Window => "Window on your screen, " + (countdown is { } left ? "closes in " + left : working ? "in use" : "never closes"),
-            BrowserState.Hidden => countdown is { } left ? "Hidden, closes in " + left : working ? "Hidden, in use" : "Hidden, never closes",
+            BrowserState.Window => "Window on your screen, " + (countdown is { } left ? "closes in " + left : working ? "in use" : session.NeverCloses ? "never closes" : "closing now"),
+            BrowserState.Hidden => countdown is { } left ? "Hidden, closes in " + left : working ? "Hidden, in use" : session.NeverCloses ? "Hidden, never closes" : "Hidden, closing now",
             _ => "No browser open",
         };
     }
@@ -71,11 +77,13 @@ internal static class PageParts
         {
             BrowserState.Window => countdown is { } left
                 ? "A window on your screen. It closes by itself in " + left + " if nobody uses it."
-                : working ? "A window on your screen, in use now." : "A window on your screen, set never to close by itself.",
+                : working ? "A window on your screen, in use now."
+                : session.NeverCloses ? "A window on your screen, set never to close by itself." : "A window on your screen, closing now.",
             BrowserState.Hidden => countdown is { } left
                 ? "A hidden browser. It closes in " + left + " if no call uses it."
-                : working ? "A hidden browser, in use now." : "A hidden browser, set never to close by itself.",
-            _ => "No browser open. A call that names the session opens it again.",
+                : working ? "A hidden browser, in use now."
+                : session.NeverCloses ? "A hidden browser, set never to close by itself." : "A hidden browser, closing now.",
+            _ => "No browser open. An agent can open it again.",
         };
     }
 

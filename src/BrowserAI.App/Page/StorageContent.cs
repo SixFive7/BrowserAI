@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text;
 
 namespace BrowserAI.App.Page;
@@ -28,6 +29,25 @@ namespace BrowserAI.App.Page;
 /// </remarks>
 internal static class StorageContent
 {
+    /// <summary>When the sizes were measured, and how old that is once it is not fresh (80 c, 2026-10-12).</summary>
+    /// <remarks>
+    /// <b>The page's script counts the age on</b>, since 2026-12-28, as it counts a countdown down
+    /// (previously the page went on saying the age it was drawn with): the element carries the
+    /// moment, what is fresh, and the words before the age.
+    /// </remarks>
+    /// <param name="at">When they were measured.</param>
+    /// <param name="now">The moment the page is drawn at.</param>
+    /// <returns>The HTML.</returns>
+    private static string MeasuredAt(DateTimeOffset at, DateTimeOffset now)
+    {
+        var fresh = BrowserAI.Sessions.SessionTimes.FolderSizesFreshFor;
+        var words = $"Measured at {PageWords.ClockToTheSecond(at)}";
+        var age = now - at;
+
+        return string.Create(CultureInfo.InvariantCulture, $"<span data-measured-at=\"{at.ToUnixTimeMilliseconds()}\" data-fresh-for=\"{(long)fresh.TotalMilliseconds}\" data-words=\"{PageContent.Text(words)}\">")
+            + PageContent.Text(age > fresh ? $"{words}, {PageWords.Minutes(age)} ago." : words + ".") + "</span>";
+    }
+
     /// <summary>The storage page's main part.</summary>
     /// <param name="view">What is true now.</param>
     /// <returns>The HTML.</returns>
@@ -48,14 +68,8 @@ internal static class StorageContent
             return html.Append("<p class=\"small\">Measuring the session folders.</p>\n").ToString();
         }
 
-        // 80 c, 2026-10-12: how old the measurement is, once it is not fresh.
-        var age = view.Now - measured.MeasuredAt;
-        var measuredAt = age > BrowserAI.Sessions.SessionTimes.FolderSizesFreshFor
-            ? $"Measured at {PageWords.ClockToTheSecond(measured.MeasuredAt)}, {PageWords.Minutes(age)} ago."
-            : $"Measured at {PageWords.ClockToTheSecond(measured.MeasuredAt)}.";
-
         _ = html.Append("<p class=\"small read-at\">")
-            .Append(PageContent.Text(view.Measuring ? "Measuring again." : measuredAt))
+            .Append(view.Measuring ? "Measuring again." : MeasuredAt(measured.MeasuredAt, view.Now))
             .Append(' ').Append(PageContent.Button("b-measure-sessions", "measure-sessions", "Measure again", "btn quiet", "refresh")).Append("</p>\n");
 
         if (measured.Folders.Count is 0)

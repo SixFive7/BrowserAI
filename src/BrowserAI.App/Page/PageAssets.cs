@@ -636,6 +636,7 @@ internal static class PageAssets
           let finished = false;
           let chosen = null;
           let folding = null;
+          let pressing = false;
           let heldBack = null;
 
           const pad = (value) => String(value).padStart(2, '0');
@@ -648,6 +649,10 @@ internal static class PageAssets
           const tick = () => {
             for (const element of main.querySelectorAll('[data-ends-at]')) {
               element.textContent = left(Number(element.dataset.endsAt) - Date.now());
+            }
+            for (const element of main.querySelectorAll('[data-measured-at]')) {
+              const age = Date.now() - Number(element.dataset.measuredAt);
+              element.textContent = element.dataset.words + (age > Number(element.dataset.freshFor) ? ', ' + Math.floor(age / 60000) + ' min ago.' : '.');
             }
           };
 
@@ -818,7 +823,11 @@ internal static class PageAssets
             const active = document.activeElement;
             const focused = active && active !== main && main.contains(active) ? active.id : '';
             const open = [...main.querySelectorAll('details[open]')].map((element) => element.id).filter((id) => id);
-            main.innerHTML = JSON.parse(data).html;
+            const scrolled = document.getElementById('inspector') ? document.getElementById('inspector').scrollTop : 0;
+            const state = JSON.parse(data);
+            main.innerHTML = state.html;
+            const running = document.getElementById('running');
+            if (running && state.running) { running.textContent = state.running; }
             for (const id of open) {
               const element = document.getElementById(id);
               if (element && element.tagName === 'DETAILS') { element.open = true; }
@@ -829,6 +838,10 @@ internal static class PageAssets
             // moves BrowserAI's card, and the inspector points at a card where it is.
             wires();
             inspect(chosen);
+            // The inspector is a new element with every state, so it is put back where it was
+            // scrolled to (2026-12-28).
+            const box = document.getElementById('inspector');
+            if (box) { box.scrollTop = scrolled; }
             hint();
             if (focused) {
               const again = document.getElementById(focused);
@@ -840,10 +853,36 @@ internal static class PageAssets
             if (!finished) { banner.hidden = true; }
           };
 
+          // A state is held back while a notice folds away and while something is pressed, and
+          // the newest one held is drawn once neither is so.
+          const release = () => {
+            if (folding || pressing || heldBack === null) { return; }
+            const data = heldBack;
+            heldBack = null;
+            draw(data);
+          };
+
           events.addEventListener('state', (event) => {
-            if (folding) { heldBack = event.data; return; }
-            draw(event.data);
+            heldBack = event.data;
+            release();
           });
+
+          // 2026-12-28: a click counts only where the press and the release meet the same
+          // element, and a state replaces them all, so a button pressed on one state and let go
+          // on the next did nothing. The click follows the release within the same task, so the
+          // state waits for the task after it. A release this page is not told of ends with the
+          // next move of a pointer that holds nothing, or when the window loses the keyboard.
+          const letGo = () => {
+            if (!pressing) { return; }
+            pressing = false;
+            setTimeout(release, 0);
+          };
+          document.addEventListener('pointerdown', (event) => { if (event.button === 0) { pressing = true; } });
+          document.addEventListener('pointerup', letGo);
+          document.addEventListener('pointercancel', letGo);
+          document.addEventListener('pointermove', (event) => { if (event.buttons === 0) { letGo(); } }, { passive: true });
+          document.addEventListener('keyup', (event) => { if (event.key === ' ') { letGo(); } });
+          window.addEventListener('blur', letGo);
 
           events.addEventListener('usage', (event) => {
             const usage = JSON.parse(event.data);
@@ -864,7 +903,7 @@ internal static class PageAssets
             void getComputedStyle(notice).opacity;
             folding = Promise.allSettled(notice.getAnimations().map((animation) => animation.finished)).then(() => {
               folding = null;
-              if (heldBack !== null) { const data = heldBack; heldBack = null; draw(data); }
+              release();
             });
           };
 
@@ -915,6 +954,8 @@ internal static class PageAssets
           document.addEventListener('focusin', () => { cameFrom = ''; });
 
           document.addEventListener('keydown', (event) => {
+            // The space bar presses a button until it is let go, as a pointer does.
+            if (event.key === ' ' && event.target.closest && event.target.closest('button, summary')) { pressing = true; }
             if (event.key === 'Escape' && chosen !== null) { inspect(null); return; }
             const node = event.target.closest ? event.target.closest('#map .node') : null;
             if (!node || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) { return; }

@@ -231,6 +231,13 @@ internal sealed class PageTabs : IDisposable
     /// <summary>How long the coordinator waits after the last tab leaves: one minute, Q336 a.</summary>
     public static readonly TimeSpan ProductLinger = ProcessBounds.PageTabsLinger;
 
+    /// <summary>
+    /// How many copies of one tab stay connected: a link opened in a new tab keeps the number of
+    /// the tab it was opened from, and each copy holds one of the few connections a browser
+    /// allows itself to one address.
+    /// </summary>
+    internal const int CopiesOfOneTab = 4;
+
     private readonly Lock _gate = new();
     private readonly List<TabStream> _streams = [];
     private readonly Action _changed;
@@ -340,6 +347,12 @@ internal sealed class PageTabs : IDisposable
     }
 
     /// <summary>Registers one tab's stream as it opens.</summary>
+    /// <remarks>
+    /// <b>The oldest of more than <see cref="CopiesOfOneTab"/> copies of one tab is told it was
+    /// replaced</b>, since 2026-12-28 (previously a copy was replaced only by a higher number, and
+    /// kept its connection for good): with a browser's every connection to the page taken by a
+    /// copy's stream, the next page and every action wait without end.
+    /// </remarks>
     /// <param name="tab">The number its address carried, zero for none.</param>
     /// <param name="page">Which page it shows.</param>
     /// <param name="subject">What the page is about, as its address names it, or <see langword="null"/>.</param>
@@ -366,6 +379,13 @@ internal sealed class PageTabs : IDisposable
             else if (tab < _newest)
             {
                 replaced.Add(stream);
+            }
+            else
+            {
+                // In the order they connected, this one the last.
+                var copies = _streams.Where(other => other.Tab == tab && !other.Superseded).ToList();
+
+                replaced.AddRange(copies.Take(copies.Count - CopiesOfOneTab));
             }
 
             foreach (var old in replaced)

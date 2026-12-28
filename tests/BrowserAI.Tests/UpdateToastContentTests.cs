@@ -280,6 +280,12 @@ internal sealed partial class UpdateToastContentTests
         var session = empty with { HiddenSessions = [new HoldingSession(@"C:\h", null, null), new HoldingSession(@"C:\i", null, T0.AddMinutes(3))] };
         await AssertWait(session, UpdateWait.SessionNeverCloses, "Waits for an agent to close its session", "no countdown", "0.0000");
 
+        // One with no browser up, since 2026-12-28 (previously "1 window" or "1 hidden browser",
+        // for a window that was not there).
+        var closed = empty with { SessionsWithNoBrowser = [new HoldingSession(@"C:\w", null, null)] };
+        await AssertWait(closed, UpdateWait.SessionWithNoBrowserNeverCloses, "Waits for an agent to close its session", "no countdown", "0.0000");
+        await Assert.That(UpdateToastContent.ReadyData(closed, T0, TimeZoneInfo.Utc, default).Values["progressTitle"]).IsEqualTo("1 session with no browser open");
+
         var call = empty with { Relays = [new HoldingRelay("Codex 0.161.0", @"C:\p", T0.AddMinutes(-2), CallInFlight: true, RelayReconnect.NewConversation)] };
         await AssertWait(call, UpdateWait.CallRunning, "Waits for a running call to finish", "no countdown", "1.0000");
         await Assert.That(UpdateToastContent.ReadyData(call, T0, TimeZoneInfo.Utc, default).Values["progressTitle"]).IsEqualTo("1 agent");
@@ -422,7 +428,7 @@ internal sealed partial class UpdateToastContentTests
 
     /// <summary>
     /// The holders line fits the banner at the longest counts a machine realistically
-    /// reaches: up to two digits of each kind, with all three kinds at once.
+    /// reaches: up to two digits of each kind, with all four kinds at once.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -431,6 +437,11 @@ internal sealed partial class UpdateToastContentTests
     /// wording, <i>"for example '3 agents, 2 hidden browsers, 1 window'"</i>. Measured on his screen on 2026-10-08: the line <i>In use by 3
     /// agents, 2 hidden browsers and 1 visible window</i> showed in the 362 px banner
     /// as far as <i>1 visible wi</i>.
+    /// </para>
+    /// <para>
+    /// <b>The fourth kind since 2026-12-28</b>, sessions with no browser open, which the line says
+    /// in full where that fits and as a bare count of sessions where it does not. Red with the
+    /// full words written always: ninety-nine of each are 75 characters.
     /// </para>
     /// <para>
     /// <b>Every combination of 0, 1, 9 and 99 of each kind is asked for</b>, so the
@@ -456,16 +467,19 @@ internal sealed partial class UpdateToastContentTests
             {
                 foreach (var visible in counts)
                 {
-                    var (values, _) = UpdateToastContent.ReadyData(Counted(agents, hidden, visible), T0, TimeZoneInfo.Utc, default);
+                    foreach (var closed in counts)
+                    {
+                        var (values, _) = UpdateToastContent.ReadyData(Counted(agents, hidden, visible, closed), T0, TimeZoneInfo.Utc, default);
 
-                    lines.Add(values[UpdateToastContent.HoldersField]);
+                        lines.Add(values[UpdateToastContent.HoldersField]);
+                    }
                 }
             }
         }
 
         var longest = lines.MaxBy(line => line.Length)!;
 
-        await Assert.That(lines.Count).IsEqualTo(64);
+        await Assert.That(lines.Count).IsEqualTo(256);
         await Assert.That(longest.Length)
             .IsLessThanOrEqualTo(UpdateToastContent.HoldersLineCharacters)
             .Because($"'{longest}' is {longest.Length} characters, and the banner showed {UpdateToastContent.HoldersLineCharacters} of the measured line whole");
@@ -717,14 +731,18 @@ internal sealed partial class UpdateToastContentTests
     /// <param name="agents">How many relays hold it.</param>
     /// <param name="hidden">How many hidden browsers.</param>
     /// <param name="visible">How many visible windows.</param>
+    /// <param name="closed">How many sessions with no browser open.</param>
     /// <returns>The snapshot.</returns>
-    private static UpdateHoldSnapshot Counted(int agents, int hidden, int visible) => new(
+    private static UpdateHoldSnapshot Counted(int agents, int hidden, int visible, int closed = 0) => new(
         T0,
         UpdateHoldState.Held,
         "1.2.0",
         [.. Enumerable.Range(0, hidden).Select(index => new HoldingSession($@"C:\work\hidden-{index}", null, T0.AddMinutes(10)))],
         [.. Enumerable.Range(0, visible).Select(index => new HoldingSession($@"C:\work\window-{index}", null, T0.AddMinutes(10)))],
-        [.. Enumerable.Range(0, agents).Select(index => new HoldingRelay("Claude Code", null, T0.AddMinutes(10), CallInFlight: false, RelayReconnect.None))]);
+        [.. Enumerable.Range(0, agents).Select(index => new HoldingRelay("Claude Code", null, T0.AddMinutes(10), CallInFlight: false, RelayReconnect.None))])
+    {
+        SessionsWithNoBrowser = [.. Enumerable.Range(0, closed).Select(index => new HoldingSession($@"C:\work\closed-{index}", null, T0.AddMinutes(10)))],
+    };
 
     /// <summary>How many of one kind of reconnect a toast is composed with, and whether they carry names: none, 1, 2, 9 or 99, counted or named.</summary>
     private static readonly (int Count, bool Named)[] States = [(0, false), (1, false), (2, false), (9, false), (99, false), (1, true), (2, true), (9, true), (99, true)];

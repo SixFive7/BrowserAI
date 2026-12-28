@@ -196,7 +196,7 @@ internal sealed class PageServiceTests
             [
                 new HeldSession(@"C:\sessions\driven", "reads the docs", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: Now.AddMinutes(9)),
                 new HeldSession(@"C:\sessions\kept", "checks the shop", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(7)),
-                new HeldSession(@"C:\sessions\window", "fills the form", BrowserOpen: true, Headed: true, Kept: true),
+                new HeldSession(@"C:\sessions\window", "fills the form", BrowserOpen: true, Headed: true, Kept: true, NeverCloses: true),
             ]);
 
         rig.Sessions.Snapshot = CensusPageSessions.Compose(
@@ -229,7 +229,7 @@ internal sealed class PageServiceTests
         // The two kept sessions apart, with what keeps them.
         await Assert.That(list).Contains("Kept after their conversation ended");
         await Assert.That(list).Contains("<h3>2 sessions with no conversation</h3>");
-        await Assert.That(list).Contains(PageContent.Text("BrowserAI keeps the browser as it was, so a conversation can pick the session up again. If none does, the browser closes by itself after its idle time."));
+        await Assert.That(list).Contains(PageContent.Text("BrowserAI keeps each browser as it was, so a conversation can pick its session up again. If none does, the browser closes by itself after its idle time, unless it is set never to close."));
         await Assert.That(list).Contains("A window on your screen, set never to close by itself.");
 
         // Each conversation by its app, an app that gave no name as such, and a conversation
@@ -611,6 +611,42 @@ internal sealed class PageServiceTests
         }
 
         await Assert.That((await rig.ActAsync("""{"action":"measure-sessions"}""")).Status).IsEqualTo(204);
+    }
+
+    /// <summary>
+    /// Of more than four copies of one tab the oldest is told it was replaced, so a browser
+    /// always has a connection left to ask the page for something.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A link opened in a new tab keeps the number of the tab it was opened from</b>, and only
+    /// a higher number replaced a tab. A browser opens six connections to one address at most and
+    /// every open tab holds one for its events, so with six copies the seventh page, and every
+    /// button on the others, waited without end.
+    /// </para>
+    /// <para>
+    /// <b>Red with the <c>else</c> of <see cref="PageTabs.Connect"/> taken out</b>: no copy is
+    /// replaced, and the first assertion reads seven tabs connected.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheOldestOfMoreThanFourCopiesOfOneTabIsToldItWasReplaced()
+    {
+        using var tabs = new PageTabs(new ManualClock(), PageTabs.ProductLinger, static () => { });
+
+        var tab = tabs.HandOut()!.Value;
+        var copies = Enumerable.Range(0, 7).Select(_ => tabs.Connect(tab, PageKind.Status)!).ToList();
+
+        await Assert.That(tabs.Connected).IsEqualTo(PageTabs.CopiesOfOneTab);
+        await Assert.That(string.Join(",", copies.Select(static copy => copy.Superseded))).IsEqualTo("True,True,True,False,False,False,False")
+            .Because("the copies opened last are the ones the person has just opened");
+
+        // A higher number still replaces every one of them.
+        var newer = tabs.Connect(tabs.HandOut()!.Value, PageKind.Status)!;
+
+        await Assert.That(newer.Superseded).IsFalse();
+        await Assert.That(tabs.Connected).IsEqualTo(1);
     }
 
     /// <summary>

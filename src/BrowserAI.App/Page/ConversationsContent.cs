@@ -99,7 +99,7 @@ internal static class ConversationsContent
 
         if (board.Conversations.Count is 0 && board.All.Count is 0)
         {
-            return html.Append(PageContent.Empty("chat", "No conversation is using BrowserAI", "Start a conversation in one of your AI apps and ask it to use a browser. It appears here as soon as it calls a BrowserAI tool."))
+            return html.Append(PageContent.Empty("chat", "No conversation is using BrowserAI", "Start a conversation in one of your AI apps and ask it to use a browser. It appears here as soon as its app connects it to BrowserAI."))
                 .ToString();
         }
 
@@ -139,7 +139,7 @@ internal static class ConversationsContent
             foreach (var session in server.Sessions)
             {
                 _ = text.Append("|s:").Append(session.Id).Append(';').Append(session.Purpose).Append(';').Append(session.BrowserOpen).Append(';').Append(session.Headed)
-                    .Append(';').Append(session.Kept).Append(';').Append(session.DrivenThrough).Append(';').Append(session.IdleCloseAt?.ToUnixTimeMilliseconds())
+                    .Append(';').Append(session.Kept).Append(';').Append(session.DrivenThrough).Append(';').Append(session.IdleCloseAt?.ToUnixTimeMilliseconds()).Append(';').Append(session.NeverCloses)
                     .Append(';').Append(session.Traces.Count).Append(';').Append(LastUsed(session, now));
             }
         }
@@ -470,7 +470,7 @@ internal static class ConversationsContent
                 chosen))
             .Append("<dl>")
             .Append("<dt>App</dt><dd>").Append(PageContent.Text(PageWords.AppWithVersion(conversation.ClientName, description.Client?.Version) + Where(conversation))).Append("</dd>")
-            .Append("<dt>Folder</dt><dd><code>").Append(PageContent.Text(description.WorkingDirectory)).Append("</code></dd>")
+            .Append(FolderOf(conversation) is { } folder ? "<dt>Folder</dt><dd><code>" + PageContent.Text(folder) + "</code></dd>" : string.Empty)
             .Append("<dt>Now</dt><dd>").Append(conversation.Working ? "A call is running." : "Idle.").Append("</dd>")
             .Append("<dt>After an update</dt><dd>").Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect, conversation.ClientName))).Append("</dd></dl>");
 
@@ -495,6 +495,15 @@ internal static class ConversationsContent
 
         return html.Append("</section>\n").ToString();
     }
+
+    /// <summary>The folder a conversation runs in, or <see langword="null"/> for an app whose one connection serves every chat in it.</summary>
+    /// <remarks>
+    /// <b>Not named for DeepSeek Harness since 2026-12-28</b> (previously the folder its client
+    /// runs in, which is the app's own and no chat's): the decision of 2026-12-26 calls it by the
+    /// app alone on every page.
+    /// </remarks>
+    private static string? FolderOf(Conversation conversation) =>
+        Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName) ? null : conversation.Relay.Description.WorkingDirectory;
 
     private static string Where(Conversation conversation) =>
         conversation.Relay.Window is not null ? ", in VS Code"
@@ -622,7 +631,7 @@ internal static class ConversationsContent
             _ = html.Append("<section class=\"group\"><div class=\"group-head\">").Append(PageIcons.Of("folder")).Append("Kept after their conversation ended</div>\n")
                 .Append("<article class=\"card convo\"><div class=\"convo-head\"><div><h3>")
                 .Append(PageContent.Text(PageWords.Count(board.Unlinked.Count, "session", "sessions") + " with no conversation"))
-                .Append("</h3><p class=\"row-sub\">BrowserAI keeps the browser as it was, so a conversation can pick the session up again. If none does, the browser closes by itself after its idle time.</p></div></div>\n");
+                .Append("</h3><p class=\"row-sub\">BrowserAI keeps each browser as it was, so a conversation can pick its session up again. If none does, the browser closes by itself after its idle time, unless it is set never to close.</p></div></div>\n");
 
             foreach (var session in board.Unlinked)
             {
@@ -640,12 +649,19 @@ internal static class ConversationsContent
         var description = conversation.Relay.Description;
         var status = conversation.Working
             ? "<span class=\"chip live\"><span class=\"pulse\" aria-hidden=\"true\"></span>Working now</span>"
-            : conversation.Relay.RecentlyActive ? "<span class=\"chip\">Its browser is open</span>" : "<span class=\"chip\">Idle</span>";
+            // The browsers themselves since 2026-12-28 (previously the session's countdown, which
+            // runs for ten minutes with no browser up and not at all in one set never to close).
+            : conversation.Sessions.Count(static session => session.BrowserOpen) switch
+            {
+                0 => "<span class=\"chip\">Idle</span>",
+                1 => "<span class=\"chip\">Its browser is open</span>",
+                _ => "<span class=\"chip\">Its browsers are open</span>",
+            };
         var html = new StringBuilder("<article class=\"card convo\" id=\"convo-").Append(PageContent.Text(conversation.Key)).Append("\"><div class=\"convo-head\">")
             .Append(PageContent.Badge(conversation.ClientName))
             .Append("<div><h3>").Append(PageContent.Text(conversation.Name)).Append("</h3><p class=\"row-sub\">")
             .Append(PageContent.Text(PageWords.AppWithVersion(conversation.ClientName, description.Client?.Version) + Where(conversation)))
-            .Append("<span class=\"sep\" aria-hidden=\"true\"></span><code>").Append(PageContent.Text(description.WorkingDirectory)).Append("</code></p></div>")
+            .Append(FolderOf(conversation) is { } folder ? "<span class=\"sep\" aria-hidden=\"true\"></span><code>" + PageContent.Text(folder) + "</code>" : string.Empty).Append("</p></div>")
             .Append("<div class=\"right\">").Append(status).Append("</div></div>\n");
 
         if (conversation.Sessions.Count is 0)

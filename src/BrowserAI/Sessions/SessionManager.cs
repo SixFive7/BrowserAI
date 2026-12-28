@@ -706,7 +706,8 @@ internal sealed class SessionManager : IAsyncDisposable
                 DrivenBy: driving?.ClientName,
                 DrivenThrough: driving?.ClientProcessId,
                 IdleCloseAt: live.Idle?.ClosesAt,
-                LastUsedAt: live.LastActivity);
+                LastUsedAt: live.LastActivity,
+                NeverCloses: live.Idle is null);
         })];
 
     /// <summary>

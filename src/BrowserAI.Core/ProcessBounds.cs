@@ -224,8 +224,9 @@ internal static class ProcessBounds
     public static TimeSpan RegisterAiOutputDrain { get; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// How long the page's listener is given to stop and close its connections: 5 s.
-    /// Read by <c>PageListener.DisposeAsync</c>.
+    /// How long the page's listener is given to stop and close its connections, and how long
+    /// the page's end waits for the last of its own records to be written: 5 s.
+    /// Read by <c>PageListener.DisposeAsync</c> and <c>PageService.DisposeAsync</c>.
     /// </summary>
     public static TimeSpan PageListenerStopBound { get; } = TimeSpan.FromSeconds(5);
 
@@ -234,6 +235,13 @@ internal static class ProcessBounds
     /// change: 1 s. The value of <c>PageService.HoldsWatchPeriod</c>.
     /// </summary>
     public static TimeSpan PageHoldsWatchPeriod { get; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// How long a draw of the page, or the address handed to a click on BrowserAI, waits for
+    /// work it can do without, a read of the sessions or the write of the page's own record,
+    /// before it goes on: 500 ms. Read by <c>PageService</c>.
+    /// </summary>
+    public static TimeSpan PageReadPatience { get; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
     /// How long the page's listener stays once the last tab has left: 1 minute, Q336 a.

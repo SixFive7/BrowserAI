@@ -160,7 +160,7 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
             }
         }
 
-        var weighed = await FileSystemThread.RunAsync(() => folders.Values.Select(static directory => (Directory: directory, Weight: Weigh(directory))).ToList()).ConfigureAwait(false);
+        var weighed = await WeighEachAsync(folders.Values).ConfigureAwait(false);
 
         return new FolderMeasure(
             clock.GetUtcNow(),
@@ -174,6 +174,28 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
                     .OrderByDescending(static folder => folder.Bytes ?? -1)
                     .ThenBy(static folder => folder.Directory, StringComparer.OrdinalIgnoreCase),
             ]);
+    }
+
+    /// <summary>Weighs folders on the file-system thread, one item for each.</summary>
+    /// <remarks>
+    /// <b>One item for each folder since 2026-12-28</b> (previously one for all of them): the
+    /// thread runs its items in order, so with one item every other creation, rename and listing
+    /// waited until the last folder was weighed, and now it waits for one folder at most.
+    /// </remarks>
+    /// <param name="folders">The folders, each asked for once the one before it is weighed.</param>
+    /// <returns>Each folder with what it weighs.</returns>
+    internal static async Task<IReadOnlyList<(string Directory, (long? Bytes, long OutputBytes, int OutputFiles) Weight)>> WeighEachAsync(IEnumerable<string> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+
+        var weighed = new List<(string Directory, (long? Bytes, long OutputBytes, int OutputFiles) Weight)>();
+
+        foreach (var directory in folders)
+        {
+            weighed.Add((directory, await FileSystemThread.RunAsync(() => Weigh(directory)).ConfigureAwait(false)));
+        }
+
+        return weighed;
     }
 
     /// <summary>A held session's folder as the index spells it, or <see langword="null"/> for one that names no session folder.</summary>

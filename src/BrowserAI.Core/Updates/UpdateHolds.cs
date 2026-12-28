@@ -160,6 +160,17 @@ internal sealed record UpdateHoldSnapshot(
         ? Version
         : throw new ArgumentException("A held or installing update names its version.", nameof(Version));
 
+    /// <summary>
+    /// Every open session with no browser up that holds the update: one an agent opened and made
+    /// no browser call in yet, or whose browser ended, until its countdown runs out.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> (previously each stood among <see cref="HiddenSessions"/> or
+    /// <see cref="VisibleWindows"/>, and the page asked the person to close a window that was not
+    /// there). Only a call to the session, or an agent that closes it, changes how long it holds.
+    /// </remarks>
+    public IReadOnlyList<HoldingSession> SessionsWithNoBrowser { get; init; } = [];
+
     /// <summary>No update is waiting.</summary>
     /// <param name="readAt">When that was read.</param>
     /// <returns>The snapshot.</returns>
@@ -202,8 +213,13 @@ internal sealed record UpdateHoldSnapshot(
             return new UpdateWaitReading(UpdateWait.SessionNeverCloses, null);
         }
 
+        if (SessionsWithNoBrowser.Any(session => session.ClosesAt is null))
+        {
+            return new UpdateWaitReading(UpdateWait.SessionWithNoBrowserNeverCloses, null);
+        }
+
         var holding = HoldingRelaysAt(now).ToList();
-        var deadlines = HiddenSessions.Concat(VisibleWindows)
+        var deadlines = HiddenSessions.Concat(VisibleWindows).Concat(SessionsWithNoBrowser)
             .Select(session => session.ClosesAt!.Value)
             .Concat(holding.Select(relay => relay.IdleAt))
             .ToList();
@@ -235,6 +251,9 @@ internal enum UpdateWait
 
     /// <summary>A hidden session an agent set never to close holds it, so it waits for an agent to close the session.</summary>
     SessionNeverCloses,
+
+    /// <summary>A session with no browser up, which an agent set never to close, holds it, so it waits for an agent to close the session. Added 2026-12-28.</summary>
+    SessionWithNoBrowserNeverCloses,
 
     /// <summary>Every countdown has run out, and a relay is still answering a call.</summary>
     CallRunning,

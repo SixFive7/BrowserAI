@@ -4,6 +4,7 @@
 using BrowserAI.App.Page;
 using BrowserAI.Background;
 using BrowserAI.Hosting;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -74,6 +75,56 @@ internal sealed class BackgroundPageFoldersTests
         await Assert.That(File.Exists(Path.Combine(stranger, "profile.bin"))).IsTrue();
         await Assert.That(Directory.Exists(Path.Combine(second, "link"))).IsTrue();
         await Assert.That(Directory.GetFiles(index.Root).Length).IsEqualTo(entries);
+    }
+
+    /// <summary>
+    /// The file-system thread is free between two folders of a measurement, so a move handed over
+    /// while the first is weighed is made before the second is.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> One item weighed every folder, and whatever else that thread was
+    /// asked for in the meantime, the page and a click on BrowserAI included, waited for all of
+    /// them.
+    /// </para>
+    /// <para>
+    /// <b>Red with one item for all of them</b>, <c>return await FileSystemThread.RunAsync(() =>
+    /// folders.Select(static directory => (directory, Weigh(directory))).ToList())</c> as the whole
+    /// of <c>BackgroundPageFolders.WeighEachAsync</c>: the second folder is asked for on that
+    /// thread itself, in the middle of its item.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheFileSystemThreadIsFreeBetweenTwoFoldersOfAMeasurement()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("page-folders-between");
+
+        var first = await SessionAsync(scratch.Path, "first", 3_000);
+        var second = await SessionAsync(scratch.Path, "second", 5_000);
+        var beside = Path.Combine(scratch.Path, "beside.bin");
+        bool? inTheMiddleOfAnItem = null;
+        var moved = Task.CompletedTask;
+
+        await File.WriteAllBytesAsync(beside, new byte[400]);
+
+        IEnumerable<string> asked()
+        {
+            yield return first;
+
+            inTheMiddleOfAnItem = FileSystemThread.IsCurrent;
+            moved = FileSystemThread.MoveFileAsync(beside, Path.Combine(second, "beside.bin"), overwrite: false);
+
+            yield return second;
+        }
+
+        var weighed = await BackgroundPageFolders.WeighEachAsync(asked());
+
+        await moved;
+
+        await Assert.That(inTheMiddleOfAnItem).IsFalse();
+        await Assert.That(weighed.Select(static folder => folder.Weight.Bytes).ToArray())
+            .IsEquivalentTo(new long?[] { 3_000 + Record.Length, 5_000 + 400 + Record.Length });
     }
 
     /// <summary>What every scratch session's record holds: a stand-in, since only its presence is read.</summary>

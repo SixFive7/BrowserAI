@@ -424,10 +424,16 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
         var hidden = new List<HoldingSession>();
         var visible = new List<HoldingSession>();
+        var withNoBrowser = new List<HoldingSession>();
 
         foreach (var session in _sessions.Countdowns())
         {
-            (session.Visible ? visible : hidden).Add(new HoldingSession(session.Directory, session.Purpose, session.ClosesAt));
+            // With no browser up nothing closes once the countdown has run out, and the session
+            // holds nothing from then on (Holding.Of), so it is not listed.
+            if (session.BrowserIsOpen || session.ClosesAt is not { } closes || closes > now)
+            {
+                (!session.BrowserIsOpen ? withNoBrowser : session.Visible ? visible : hidden).Add(new HoldingSession(session.Directory, session.Purpose, session.ClosesAt));
+            }
         }
 
         var relays = new List<HoldingRelay>();
@@ -448,7 +454,10 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             hidden,
             visible,
             relays,
-            older);
+            older)
+        {
+            SessionsWithNoBrowser = withNoBrowser,
+        };
     }
 
     /// <inheritdoc />

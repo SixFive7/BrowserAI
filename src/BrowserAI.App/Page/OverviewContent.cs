@@ -178,16 +178,16 @@ internal static class OverviewContent
                 notices.Add(PageContent.Notice(
                     "warn",
                     "A window keeps the update waiting",
-                    $"Update {version} installs once that window is closed, because it is set never to close by itself.",
+                    $"Update {version} installs once you close that window and nothing else uses BrowserAI. The window is set never to close by itself.",
                     PageContent.LinkButton("l-notice-update", PageContent.Route(PageKind.Update, view.Tab), "See the update"),
                     alert: true));
             }
-            else if (wait is UpdateWait.SessionNeverCloses)
+            else if (wait is UpdateWait.SessionNeverCloses or UpdateWait.SessionWithNoBrowserNeverCloses)
             {
                 notices.Add(PageContent.Notice(
                     "warn",
                     "A session keeps the update waiting",
-                    $"Update {version} installs once an agent closes that session, because it is set never to close by itself.",
+                    $"Update {version} installs once an agent closes that session and nothing else uses BrowserAI. The session is set never to close by itself.",
                     PageContent.LinkButton("l-notice-update", PageContent.Route(PageKind.Update, view.Tab), "See the update"),
                     alert: true));
             }
@@ -228,6 +228,7 @@ internal static class OverviewContent
         {
             board.OnScreen switch
             {
+                0 when conversations is 1 => "It has no browser window open on your screen.",
                 0 => "None of them has a browser window open on your screen.",
                 1 => "A browser window is open on your screen.",
                 _ => string.Create(CultureInfo.InvariantCulture, $"{board.OnScreen} browser windows are open on your screen."),
@@ -299,7 +300,7 @@ internal static class OverviewContent
             case { State: UpdateHoldState.Held, Version: { } version } holds:
                 var wait = holds.WaitAt(now);
 
-                _ = html.Append("<p class=\"big\">").Append(PageContent.Text(wait.Wait is UpdateWait.WindowNeverCloses or UpdateWait.SessionNeverCloses ? $"{version} is waiting" : $"{version} is ready")).Append("</p>\n");
+                _ = html.Append("<p class=\"big\">").Append(PageContent.Text(wait.Wait is UpdateWait.WindowNeverCloses or UpdateWait.SessionNeverCloses or UpdateWait.SessionWithNoBrowserNeverCloses ? $"{version} is waiting" : $"{version} is ready")).Append("</p>\n");
 
                 if (holds.Older)
                 {
@@ -363,6 +364,11 @@ internal static class OverviewContent
         if (hidden > 0)
         {
             parts.Add(PageWords.Count(hidden, "hidden browser", "hidden browsers"));
+        }
+
+        if (holds.SessionsWithNoBrowser.Count is > 0 and var idle)
+        {
+            parts.Add(PageWords.Count(idle, "session with no browser open", "sessions with no browser open"));
         }
 
         if (active > 0)

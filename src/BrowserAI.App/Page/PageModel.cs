@@ -140,6 +140,7 @@ internal sealed record TraceEntry(string Id, string Name, string Path);
 /// <param name="DrivenThrough">The pid of the server that client relays through.</param>
 /// <param name="IdleCloseAt">When its idle close ends it if no call comes first.</param>
 /// <param name="LastUsedAt">When a call last named it, or the person last used its window.</param>
+/// <param name="NeverCloses">Whether an agent set its browser never to close for being idle, which an empty <paramref name="IdleCloseAt"/> does not say.</param>
 internal sealed record SessionEntry(
     string Id,
     string Directory,
@@ -151,7 +152,8 @@ internal sealed record SessionEntry(
     string? DrivenBy = null,
     int? DrivenThrough = null,
     DateTimeOffset? IdleCloseAt = null,
-    DateTimeOffset? LastUsedAt = null);
+    DateTimeOffset? LastUsedAt = null,
+    bool NeverCloses = false);
 
 /// <summary>Which client a server serves, as far as the page cares.</summary>
 internal enum ClientKind

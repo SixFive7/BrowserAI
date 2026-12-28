@@ -703,6 +703,51 @@ more* link to its detail; nothing else depends on it.
   measured, a tab could show the view from before the newer change until the next one came.
   Each tab now receives its views in the order they were drawn.
 
+- 🐛 **The page and a click on BrowserAI answer while it weighs or deletes session folders.**
+  Weighing every session's folder, or deleting a large session, made everything else that BrowserAI
+  does with files wait in line, and the page stood in that line. Its tab stayed blank for as long as
+  that took, a folder button gave up, and a click on BrowserAI in the Start Menu that goes
+  unanswered long enough restarts BrowserAI and closes its browsers. A page now comes within about
+  half a second, from what BrowserAI has in memory, and shows the rest once it is read.
+
+- 🐛 **A click on the page counts while an AI works, and its details panel stays where you read.**
+  Every call an AI makes draws an open page again, up to once a second. A button pressed just
+  before that and let go just after it did nothing, and the panel beside the map of conversations
+  went back to its top. The page now draws nothing new until you let go, and the panel stays where
+  you scrolled it. Text you have selected is still lost when the page is drawn again.
+
+- 🐛 **An open page now keeps its times current, such as when it last checked for an update.**
+  On a quiet PC the last check, the age of the folder sizes and the *Running since* at the top were
+  written once and stood still until something else on the page changed.
+
+- 🐛 **The page no longer says that a browser is open or never closes when that is not so.**
+  A conversation whose browser was closed went on reading *Its browser is open* for ten minutes,
+  and one with a window set never to close read *Idle*. A browser that was closing at that moment
+  was said never to close. The words follow the browser itself now, and one that is closing reads
+  *closing now*.
+
+- 🐛 **An update held back by a session with no browser open no longer asks you to close a window.**
+  The update page and the notification counted such a session as a window or a hidden browser, and
+  there was nothing on the screen to close. It has a place of its own on that page now, which says
+  that an agent can still use it and when it stops holding the update.
+
+- 🐛 **A message about a failed read or about your last change no longer stays on the page for good.**
+  That BrowserAI could not read its conversations and sessions stood above a correct list until
+  BrowserAI ended. It goes with the next read that works, and what the setup page and the update
+  page say of the last thing you did there goes when you load the page again.
+
+- 🐛 **Opening one tab of the page many times no longer leaves the next one blank.**
+  A browser keeps at most six connections to one address, and each copy of a tab held one for as
+  long as it was open, so the seventh never appeared and the buttons of the other six stopped
+  working. With more than four copies the oldest now says that a newer tab replaced it.
+
+- 🔧 **The page says more exactly what an update waits for and when a conversation appears.**
+  With one window set never to close, the home said the update installs once that window is closed,
+  while others could still hold it back. The update page spoke of a *ping*, which it now
+  describes, and a conversation appears as soon as its app connects it, where the page said that it
+  takes a first call. DeepSeek Harness no longer shows a folder beside its name, because its one
+  connection serves every chat in it.
+
 - 🐛 **BrowserAI no longer loses a write when another program has that file open at the same moment.**
   An antivirus scan, an indexer or a second BrowserAI reading one of BrowserAI's small records
   at the instant it was replaced made the write fail: an update's notice that had been marked as

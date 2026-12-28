@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BrowserAI.App.Page;
 using BrowserAI.Background;
 using BrowserAI.Clients;
 using BrowserAI.Coordination;
@@ -1522,10 +1523,63 @@ internal sealed class BackgroundServerTests
         await Assert.That(relayed.Description.WorkingDirectory).IsEqualTo(BackgroundPipeClient.Folder);
         await Assert.That(relayed.Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1).Because("the session its client drives is not drawn under the relay");
 
+        // The update core is told that no browser is up in it yet, since 2026-12-28.
+        await Assert.That(new BackgroundSessions(rig.Host).Countdowns().Single().BrowserIsOpen).IsFalse();
+
         // Corrected 2026-10-10 (previously a close asked of the page was refused with
         // "ends with the client itself"): the maintainer's 17 a took the page's close
         // away, so the page has nothing to ask, and a relay ends with its client.
         await Assert.That(rig.Roster.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// The page's look at the sessions once a second waits for no listing of a folder: it answers
+    /// at once with the traces listed last, and a trace written since is there a look later.
+    /// </summary>
+    /// <remarks>
+    /// <b>Red with <c>PeekAsync</c> awaiting its listing</b>, <c>await ListTracesAsync(held)</c>
+    /// before the compose: the listing is the file-system thread's, where a walk over every session
+    /// folder or the deletion of a large one can be ahead of it, so the answer is not there as the
+    /// call returns.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ThePagesLookAtTheSessionsWaitsForNoListing()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+        using var relay = await rig.ConnectARelayAsync();
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        var directory = Path.Combine(rig.Sessions.Root, "looked-at");
+        var opened = await relay.RequestAsync("tools/call", Init(directory));
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        var traces = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.OutputFolderName, "traces")).FullName;
+
+        await File.WriteAllTextAsync(Path.Combine(traces, "trace-1.trace"), "a trace", hang.Token);
+
+        var page = new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock);
+
+        static int tracesIn(SessionsSnapshot snapshot) => snapshot.Servers.Single(server => server.IsHost).Sessions.Single().Traces.Count;
+
+        await Assert.That(tracesIn(await page.ReadAsync(hang.Token))).IsEqualTo(1);
+
+        // Twenty looks, because the thread, idle here, could end one listing in time.
+        for (var look = 0; look < 20; look++)
+        {
+            var peeked = page.PeekAsync();
+
+            await Assert.That(peeked.IsCompletedSuccessfully).IsTrue();
+            await Assert.That(tracesIn(await peeked)).IsEqualTo(1);
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(traces, "trace-2.trace"), "a later trace", hang.Token);
+
+        while (tracesIn(await page.PeekAsync()) is not 2)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), hang.Token);
+        }
     }
 
     /// <summary>

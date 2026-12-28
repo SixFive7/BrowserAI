@@ -175,7 +175,11 @@ internal interface IUpdateRelays
 /// When its idle countdown closes it if no call or input comes first, or
 /// <see langword="null"/> when an agent set it never to close for idleness.
 /// </param>
-internal sealed record ListedSession(string Directory, string? Purpose, bool Visible, DateTimeOffset? ClosesAt);
+/// <param name="BrowserIsOpen">
+/// Whether a browser is up. A session holds the update without one, from the call that opened
+/// it until its countdown runs out, and the page says so (2026-12-28).
+/// </param>
+internal sealed record ListedSession(string Directory, string? Purpose, bool Visible, DateTimeOffset? ClosesAt, bool BrowserIsOpen = true);
 
 /// <summary>The background's sessions, as the update core reads and closes them.</summary>
 /// <remarks>

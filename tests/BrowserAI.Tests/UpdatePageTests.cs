@@ -87,9 +87,10 @@ internal sealed class UpdatePageTests
         // #84, 2026-10-10: a client's ping does not start a conversation's ten minutes again.
         // Since 2026-10-12 the length is the relay's countdown, the page facts' 10 min here
         // (previously "for ten minutes", written in the string).
-        await Assert.That(conversations).Contains("Each holds the update for 10 min after its app last sent BrowserAI anything but a ping.");
+        await Assert.That(conversations).Contains("Each holds the update for 10 min after its app last sent BrowserAI a message.");
         await Assert.That(conversations).Contains(Countdown(Now.AddMinutes(8), "8:00"));
-        await Assert.That(conversations).Contains("Holds the update until its countdown runs out, if its app sends nothing but pings.");
+        await Assert.That(conversations).Contains(PageContent.Text("An app's automatic check of the connection does not count."));
+        await Assert.That(conversations).Contains("Holds the update until its countdown runs out. A message from its app starts the countdown again.");
         await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.McpReconnect, KnownClients.ClaudeCode)));
         await Assert.That(conversations).Contains("Idle: it no longer holds the update.");
         await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.NewConversation, KnownClients.Codex)));
@@ -293,6 +294,9 @@ internal sealed class UpdatePageTests
         await Assert.That(html).DoesNotContain(KnownClients.DeepSeekHarness);
         await Assert.That(html).DoesNotContain("0.0.1");
         await Assert.That(html).DoesNotContain("DeepSeek Harness in ");
+        // Added 2026-12-28: the card and the panel named the folder all the same.
+        await Assert.That(html).DoesNotContain(PageContent.Text(Folder));
+        await Assert.That(html).DoesNotContain("<dt>Folder</dt>");
 
         // The toast, which has room for one clause.
         await Assert.That(UpdateToastContent.Reconnects(new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], [relay with { Label = name }])))
@@ -301,6 +305,87 @@ internal sealed class UpdatePageTests
         // And what installing now does.
         await Assert.That(string.Join('\n', UpdatePageContent.InstallNowEffects("1.2.0")))
             .Contains("DeepSeek Harness tries to reconnect by itself for about two and a half minutes; if BrowserAI is not back in it by then, restart it.");
+    }
+
+    /// <summary>
+    /// A session that holds the update with no browser open is called that on the update page and
+    /// on the home, never a window to close and never a hidden browser, and it counts down with
+    /// the rest.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Added 2026-12-28.</b> A session opened with a visible window has no window until its
+    /// first browser call, and none after its browser ended, and the page asked the person to
+    /// close it. Set never to close it held the update for good, with nothing on the screen.
+    /// </para>
+    /// <para>
+    /// <b>Red with <c>SessionsWithNoBrowser</c> taken out of the <c>if</c> and of the deadlines in
+    /// <c>UpdateHoldSnapshot.WaitAt</c></b>: the page says nothing uses BrowserAI and that the
+    /// update installs in a moment. How such a session reaches the snapshot is
+    /// <see cref="BackgroundUpdatesTests"/>'.
+    /// </para>
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ASessionThatHoldsTheUpdateWithNoBrowserOpenIsCalledThat()
+    {
+        var empty = new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], []);
+        var never = empty with { SessionsWithNoBrowser = [new HoldingSession(@"C:\w", "fills in a form", null)] };
+        var page = Render(never);
+
+        await Assert.That(page).Contains("<b>Waiting for a session</b>");
+        await Assert.That(page).Contains(PageContent.Text("A session set never to close holds the update. It installs once an agent closes that session and nothing else uses BrowserAI."));
+        await Assert.That(Section(page, "windows")).Contains("No window is open.");
+        await Assert.That(Section(page, "hidden")).Contains("No hidden browser is open.");
+        await Assert.That(Section(page, "no-browser")).Contains("<b>w</b><p class=\"sub\">fills in a form</p>");
+        await Assert.That(Section(page, "no-browser")).Contains(PageContent.Text("No browser is open in it, and it is set never to close: an agent has to close it."));
+        await Assert.That(Section(page, "no-browser")).Contains("Never closes");
+
+        var home = Home(never);
+
+        await Assert.That(home).Contains("A session keeps the update waiting");
+        await Assert.That(home).Contains(PageContent.Text("Update 1.2.0 installs once an agent closes that session and nothing else uses BrowserAI. The session is set never to close by itself."));
+        await Assert.That(home).Contains("Held by 1 session with no browser open.");
+        await Assert.That(home).Contains("<p class=\"big\">1.2.0 is waiting</p>");
+
+        // Counting down it leads the wait like any other, and needs nobody.
+        var counting = empty with
+        {
+            HiddenSessions = [new HoldingSession(@"C:\h", null, Now.AddMinutes(3))],
+            SessionsWithNoBrowser = [new HoldingSession(@"C:\w", null, Now.AddMinutes(5)), new HoldingSession(@"C:\x", null, Now.AddMinutes(4))],
+        };
+
+        var counted = Render(counting);
+
+        await Assert.That(counted).Contains($"<div class=\"clock\">{Countdown(Now.AddMinutes(5), "5:00")}</div>");
+        await Assert.That(Section(counted, "no-browser")).Contains(PageContent.Text("No browser is open in it. It stops holding the update when its countdown runs out, if no call names it."));
+        await Assert.That(Section(counted, "no-browser")).Contains(Countdown(Now.AddMinutes(4), "4:00"));
+        await Assert.That(Home(counting)).DoesNotContain("keeps the update waiting");
+        await Assert.That(OverviewContent.HeldBy(counting, Now)).IsEqualTo("Held by 1 hidden browser and 2 sessions with no browser open.");
+
+        // A second of the watch sees one come and go, and a page with none has no such card.
+        await Assert.That(UpdatePageContent.Signature(never, Now)).IsNotEqualTo(UpdatePageContent.Signature(empty, Now));
+        await Assert.That(Section(Render(Held()), "no-browser")).IsEmpty();
+    }
+
+    /// <summary>
+    /// The home says of a window or a session set never to close that something else may hold the
+    /// update as well.
+    /// </summary>
+    /// <remarks>
+    /// <b>Corrected 2026-12-28</b> (previously "installs once that window is closed, because it is
+    /// set never to close by itself", with every other holder left out). Red against that sentence.
+    /// </remarks>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task TheHomePromisesNoInstallThatSomethingElseCanStillHoldBack()
+    {
+        var empty = new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], []);
+
+        await Assert.That(Home(empty with { VisibleWindows = [new HoldingSession(@"C:\w", null, null)] }))
+            .Contains(PageContent.Text("Update 1.2.0 installs once you close that window and nothing else uses BrowserAI. The window is set never to close by itself."));
+        await Assert.That(Home(empty with { HiddenSessions = [new HoldingSession(@"C:\h", null, null)] }))
+            .Contains(PageContent.Text("Update 1.2.0 installs once an agent closes that session and nothing else uses BrowserAI. The session is set never to close by itself."));
     }
 
     /// <summary>

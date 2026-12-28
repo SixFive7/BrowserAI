@@ -104,6 +104,10 @@ internal sealed record ClientIdentity(string? Name, string? Title, string? Versi
 /// for a headed session, while a call runs, and once the close has run.
 /// </param>
 /// <param name="LastUsedAt">When a call last named it, or the person last used its window.</param>
+/// <param name="NeverCloses">
+/// Whether an agent set its browser never to close for being idle. <i>Added 2026-12-28</i>:
+/// <paramref name="IdleCloseAt"/> is empty then, and also while a call or the idle close runs.
+/// </param>
 internal sealed record HeldSession(
     string Directory,
     string? Purpose,
@@ -113,4 +117,5 @@ internal sealed record HeldSession(
     string? DrivenBy = null,
     int? DrivenThrough = null,
     DateTimeOffset? IdleCloseAt = null,
-    DateTimeOffset? LastUsedAt = null);
+    DateTimeOffset? LastUsedAt = null,
+    bool NeverCloses = false);

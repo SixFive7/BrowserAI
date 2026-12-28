@@ -168,8 +168,23 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>Whether a second of the watch is running, so a slow one is not overtaken by the next.</summary>
     private int _watching;
 
+    /// <summary>A read of the holds' names that was not in within the page's patience, and has not ended since.</summary>
+    private Task? _lateHolds;
+
     /// <summary>What the watch last saw of the sessions, every name left out (46 a).</summary>
     private string? _sessionsSignature;
+
+    /// <summary>The words the watch last found for the moments a page names, which move with nothing else changing (<see cref="AgingWords"/>).</summary>
+    private string? _agingWords;
+
+    /// <summary>The read of the sessions that runs now, awaited by everyone who asks while it does, or <see langword="null"/>.</summary>
+    private TaskCompletionSource? _sessionsRead;
+
+    /// <summary>Whether the sessions were asked for again while a read of them ran.</summary>
+    private bool _sessionsAgain;
+
+    /// <summary>The last of the page's own records being written, each after the one before it (<see cref="WriteBehind"/>).</summary>
+    private Task _written = Task.CompletedTask;
 
     /// <summary>The folders of the sessions held when the watch last looked, which a measurement follows (43 b).</summary>
     private string? _heldFolders;
@@ -227,8 +242,14 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>What opens a trace in Playwright's own viewer (Q317 c).</summary>
     internal required TraceViewers Traces { get; init; }
 
-    /// <summary>What the tab a trace's link opened says when the trace is not there.</summary>
-    internal const string TraceIsGone = "This trace is not there any more. It was deleted or renamed after BrowserAI's page listed it. You can close this tab.";
+    /// <summary>What the tab a trace's link opened says when the trace cannot be opened.</summary>
+    /// <remarks>
+    /// <i>Corrected 2026-12-28 (previously "This trace is not there any more. It was deleted or
+    /// renamed after BrowserAI's page listed it.")</i>: a trace is opened by the session it is
+    /// listed under, so the link of a session closed since the page listed it opens nothing
+    /// either, and its files are still there.
+    /// </remarks>
+    internal const string TraceIsGone = "BrowserAI cannot open this trace any more. It was deleted or renamed, or its session has closed since the page listed it. A closed session's traces are still in its folder. You can close this tab.";
 
     /// <summary>What that tab says when the viewer is not there, for a page drawn while it was.</summary>
     internal const string ViewerIsMissing = "Playwright's trace viewer is missing from this BrowserAI, so a trace cannot be opened from here. Reinstalling BrowserAI puts it back. You can close this tab.";
@@ -369,8 +390,13 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
                 if (handed is { } given)
                 {
-                    // 69 b: the next background goes on numbering from here.
-                    await RememberAsync(given.Port, given.Tab).ConfigureAwait(false);
+                    // 69 b: the next background goes on numbering from here. Waited for no longer
+                    // than the page's patience since 2026-12-28 (previously until it was written):
+                    // the record is moved into place on the file-system thread, and a click on
+                    // BrowserAI waited there for as long as every session folder was weighed or a
+                    // large session was deleted, and a start left unanswered for
+                    // ProcessBounds.PersonStartHungBound ends the background with every browser.
+                    _ = await InPatienceAsync(WriteBehind(() => RememberAsync(given.Port, given.Tab))).ConfigureAwait(false);
 
                     var route = PageNames.RouteOf(kind);
 
@@ -532,7 +558,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         // page the sessions page's.
         if (get && PageNames.OfRoute(route) is { } kind)
         {
-            await BeforeDrawingAsync(kind, context.RequestAborted).ConfigureAwait(false);
+            await BeforeDrawingAsync(kind).ConfigureAwait(false);
             await WriteAsync(context, "text/html; charset=utf-8", Page(kind, query)).ConfigureAwait(false);
             return true;
         }
@@ -601,6 +627,16 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
 
         await Traces.DisposeAsync().ConfigureAwait(false);
+
+        // The next background reads what was written last: the port, the tab and the notice.
+        Task written;
+
+        lock (_gate)
+        {
+            written = _written;
+        }
+
+        _ = await WithinAsync(written, ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
 
         StopReadingUsage();
         _starting.Dispose();
@@ -724,12 +760,21 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// on the thread pool and the page is drawn without waiting for them, the way the status
     /// page read the registration for every load. The sessions are read before the draw,
     /// because a page without them would say nothing runs.
+    /// <para>
+    /// ⚠️ <b>A draw waits for them no longer than <see cref="ProcessBounds.PageReadPatience"/></b>,
+    /// since 2026-12-28 (previously until they were read): the read lists each session's traces
+    /// on the file-system thread, where one walk over every session folder or the delete of one
+    /// large session is ahead of it for as long as it takes, and the browser's tab stayed blank
+    /// until then. Past the patience the page is drawn from the background's memory, and the
+    /// read's state follows through the stream.
+    /// </para>
     /// </remarks>
     /// <param name="kind">The page about to be drawn.</param>
-    /// <param name="cancellationToken">Ends the read.</param>
     /// <returns>The read.</returns>
-    private async Task BeforeDrawingAsync(PageKind kind, CancellationToken cancellationToken)
+    private async Task BeforeDrawingAsync(PageKind kind)
     {
+        LetGoOfTheLastNote(kind);
+
         if (kind is PageKind.Status or PageKind.Setup)
         {
             _ = StartRegistrationRead(joins: true);
@@ -757,6 +802,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             StartMeasure(asked: false);
         }
 
+        // Both at once, so that a draw waits one patience and never two.
+        var sessions = kind is PageKind.Changelog or PageKind.Setup or PageKind.Update ? Task.CompletedTask : RefreshSessionsAsync();
+
         if (kind is PageKind.Update or PageKind.Status or PageKind.Sessions)
         {
             var holds = await ReadHoldsAsync().ConfigureAwait(false);
@@ -767,9 +815,74 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             }
         }
 
-        if (kind is not (PageKind.Changelog or PageKind.Setup or PageKind.Update))
+        await sessions.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes the sentence about the last change off the setup page, and the one about a refused
+    /// install off the update page, once that page is loaded again.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> (previously each stood on its page until the next one or the
+    /// background's end, which can be weeks, and neither says when it was). A tab that shows it
+    /// keeps it until its next state, and a change or an install still running keeps its own. The
+    /// setup page's card goes on saying what was concluded last for its app, and when.
+    /// </remarks>
+    /// <param name="kind">The page about to be drawn.</param>
+    private void LetGoOfTheLastNote(PageKind kind)
+    {
+        lock (_gate)
         {
-            await RefreshSessionsAsync(cancellationToken).ConfigureAwait(false);
+            if ((kind is PageKind.Setup && _registering is null) || (kind is PageKind.Update && !_installingNow))
+            {
+                _notes[kind] = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Waits for work the page can be drawn or answered without, for no longer than
+    /// <see cref="ProcessBounds.PageReadPatience"/>. The work goes on past that.
+    /// </summary>
+    /// <param name="work">The work.</param>
+    /// <returns>Whether it ended in time.</returns>
+    private Task<bool> InPatienceAsync(Task work) => WithinAsync(work, ProcessBounds.PageReadPatience);
+
+    private async Task<bool> WithinAsync(Task work, TimeSpan bound)
+    {
+        if (!work.IsCompleted)
+        {
+            using var ended = new CancellationTokenSource();
+
+            _ = await Task.WhenAny(work, Task.Delay(bound, _clock, ended.Token)).ConfigureAwait(false);
+            await ended.CancelAsync().ConfigureAwait(false);
+        }
+
+        return work.IsCompleted;
+    }
+
+    /// <summary>
+    /// Writes one of the page's own records once the one before it is written, so that two
+    /// writes of one record never share its temporary file and the newest is the last.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b>, with the patience a hand-out and the changelog page have for the
+    /// write: a write no longer waited for can still run when the next one is asked for.
+    /// </remarks>
+    /// <param name="write">The write.</param>
+    /// <returns>Its end.</returns>
+    private Task WriteBehind(Func<Task> write)
+    {
+        lock (_gate)
+        {
+            return _written = afterAsync(_written, write);
+        }
+
+        // Yields first, so that nothing of a write runs under the lock.
+        static async Task afterAsync(Task before, Func<Task> write)
+        {
+            await before.ConfigureAwait(ConfigureAwaitOptions.ForceYielding | ConfigureAwaitOptions.SuppressThrowing);
+            await write().ConfigureAwait(false);
         }
     }
 
@@ -793,10 +906,18 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    private PageEvent StateFor(TabStream stream) =>
-        new(PageEvents.State, Json(writer => writer.WriteString(
-            "html",
-            PageContent.Fragment(View(stream.Page, stream.Subject), stream.Page, stream.Tab, OccasionFor(stream.Tab), _clock.GetUtcNow()))));
+    /// <summary>What a tab shows now: its main part, and the words of the bar above it, which is no part of what a state replaces.</summary>
+    /// <remarks><b>The bar's words since 2026-12-28</b>: its "Running since" is a bare time on the day BrowserAI started and carries the date from midnight on.</remarks>
+    private PageEvent StateFor(TabStream stream)
+    {
+        var now = _clock.GetUtcNow();
+
+        return new(PageEvents.State, Json(writer =>
+        {
+            writer.WriteString("html", PageContent.Fragment(View(stream.Page, stream.Subject), stream.Page, stream.Tab, OccasionFor(stream.Tab), now));
+            writer.WriteString("running", PageContent.RunningWords(_facts, now));
+        }));
+    }
 
     /// <summary>Sends every tab what it shows now.</summary>
     /// <summary>Sends every tab a state drawn now.</summary>
@@ -810,9 +931,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// tab receives is drawn from the newest model. The lock is the broadcast's, one for all
     /// the tabs, because a broadcast already draws its tabs one after another.
     /// </remarks>
-    private void Push() => _ = DrawAndSendInTurnAsync();
+    /// <param name="only">Which tabs, or <see langword="null"/> for every one.</param>
+    private void Push(Func<TabStream, bool>? only = null) => _ = DrawAndSendInTurnAsync(only);
 
-    private async Task DrawAndSendInTurnAsync()
+    private async Task DrawAndSendInTurnAsync(Func<TabStream, bool>? only)
     {
         try
         {
@@ -826,7 +948,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         try
         {
-            Tabs?.Broadcast(StateFor);
+            Tabs?.Broadcast(stream => only is null || only(stream) ? StateFor(stream) : null);
         }
         finally
         {
@@ -887,10 +1009,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 }
             }
 
-            if (!stream.Superseded)
-            {
-                stream.Send(StateFor(stream));
-            }
+            await SendFirstStateAsync(stream).ConfigureAwait(false);
 
             await foreach (var @event in stream.Events.ReadAllAsync(context.RequestAborted).ConfigureAwait(false))
             {
@@ -909,6 +1028,38 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             }
 
             tabs.Disconnect(stream);
+        }
+    }
+
+    /// <summary>Sends a stream its first state, in turn with every push.</summary>
+    /// <remarks>
+    /// ⚠️ <b>Drawn and sent under <see cref="_pushing"/> since 2026-12-28</b> (previously outside
+    /// it, which the ordering of 2026-10-13 left standing): a push that drew and sent while the
+    /// first state was being drawn put its newer state before the older one, and the tab showed
+    /// the older one until the next change.
+    /// </remarks>
+    private async Task SendFirstStateAsync(TabStream stream)
+    {
+        try
+        {
+            await _pushing.WaitAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The page is gone, and its tabs with it.
+            return;
+        }
+
+        try
+        {
+            if (!stream.Superseded)
+            {
+                stream.Send(StateFor(stream));
+            }
+        }
+        finally
+        {
+            ReleasePushing();
         }
     }
 
@@ -942,7 +1093,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             "install-now" => StartInstallNow(String(request, "version")),
             "open-folder" => await OpenFolderAsync(String(request, "folder")).ConfigureAwait(false),
             "open-session" => OpenSession(String(request, "session")),
-            "refresh-sessions" => Run(RefreshSessionsAsync(CancellationToken.None)),
+            "refresh-sessions" => Run(RefreshSessionsAsync()),
             "measure-sessions" => MeasureAsked(),
             "dismiss-notice" => Run(MarkNoticeSeenAsync()),
             "read-registration" => StartRegistrationRead(),
@@ -962,12 +1113,36 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     }
 
     /// <summary>Reads what holds the update, or <see langword="null"/> where the read failed.</summary>
+    /// <remarks>
+    /// <b>Two things since 2026-12-28.</b> The conversations are named only where an update is
+    /// held: naming them reads each app's own records, and with no update waiting the page shows
+    /// no holder (previously read every time, once a second by the watch, and thrown away). And
+    /// the names are waited for no longer than <see cref="ProcessBounds.PageReadPatience"/>,
+    /// because a conversation whose record is still to be found is looked for on the file-system
+    /// thread; past that the page shows BrowserAI's own words for each conversation until the
+    /// names are in, and no second read is started while a late one runs.
+    /// </remarks>
     /// <returns>The snapshot.</returns>
     private async Task<UpdateHoldSnapshot?> ReadHoldsAsync()
     {
         try
         {
-            return await Holds.ReadAsync().ConfigureAwait(false);
+            var unnamed = Holds.ReadCountdown();
+
+            if (unnamed.State is UpdateHoldState.None || Volatile.Read(ref _lateHolds) is { IsCompleted: false })
+            {
+                return unnamed;
+            }
+
+            var named = Holds.ReadAsync();
+
+            if (await InPatienceAsync(named).ConfigureAwait(false))
+            {
+                return await named.ConfigureAwait(false);
+            }
+
+            Volatile.Write(ref _lateHolds, named);
+            return unnamed;
         }
 #pragma warning disable CA1031 // A read that failed is a page that says so, never a background that stops.
         catch (Exception failure)
@@ -1022,8 +1197,12 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <b>46 a, the maintainer's choice of 2026-10-11</b>: the conversations and sessions
     /// views are live, pushed on every change, as the update page already was. The watch
     /// compares the sessions with every conversation's name left out, so a second reads no
-    /// client's records; a change is read again with the names, and that read is what the
-    /// tabs are sent. A session that opens or goes is a folder to weigh (43 b).
+    /// client's records for them; a change is read again with the names, and that read is what
+    /// the tabs are sent. A session that opens or goes is a folder to weigh (43 b).
+    /// <i>Corrected 2026-12-28 (previously "so a second reads no client's records", of a watch
+    /// that ran for as long as the background did and named every conversation of the holds each
+    /// second)</i>: a second with no tab connected reads nothing, and the holds' names are read
+    /// only while an update is held, for a tab to show a renamed conversation at once.
     /// <i>Asynchronous since 2026-10-11, with the holds' read; a second that is still
     /// running when the next is due is not overtaken by it.</i>
     /// </remarks>
@@ -1053,12 +1232,21 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     private async Task WatchOnceAsync()
     {
+        // Nobody is told anything, so nothing is read; a tab that connects is drawn for, and
+        // the first second after it compares with what was last seen.
+        if (Tabs is not { Connected: > 0 })
+        {
+            return;
+        }
+
         var read = await ReadHoldsAsync().ConfigureAwait(false);
         var holds = UpdatePageContent.Signature(read, _clock.GetUtcNow());
+        var aging = AgingWords(_clock.GetUtcNow());
         var peeked = await PeekSessionsAsync().ConfigureAwait(false);
         var sessions = peeked is null ? null : ConversationsContent.Signature(peeked, _clock.GetUtcNow());
         var held = peeked is null ? null : ConversationsContent.HeldFolders(peeked);
         bool holdsChanged;
+        bool wordsChanged;
         bool sessionsChanged;
         bool heldChanged;
 
@@ -1067,6 +1255,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             _holds = read;
             holdsChanged = !string.Equals(holds, _holdsSignature, StringComparison.Ordinal);
             _holdsSignature = holds;
+            wordsChanged = !string.Equals(aging, _agingWords, StringComparison.Ordinal);
+            _agingWords = aging;
             sessionsChanged = sessions is not null && !string.Equals(sessions, _sessionsSignature, StringComparison.Ordinal);
             _sessionsSignature = sessions ?? _sessionsSignature;
             heldChanged = held is not null && !string.Equals(held, _heldFolders, StringComparison.Ordinal);
@@ -1081,13 +1271,26 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         if (sessionsChanged)
         {
             // The read pushes once it is in, and with it whatever else changed.
-            _ = RefreshSessionsAsync(CancellationToken.None);
+            _ = RefreshSessionsAsync();
         }
-        else if (holdsChanged)
+        else if (holdsChanged || wordsChanged)
         {
             Push();
         }
     }
+
+    /// <summary>
+    /// The words a page says of a moment that move while nothing else does: when BrowserAI last
+    /// checked for an update, and since when it runs, which carries its date from midnight on.
+    /// </summary>
+    /// <remarks>
+    /// <b>Added 2026-12-28</b> (previously the watch compared neither): BrowserAI checks every ten
+    /// minutes, and a page left open on a quiet PC went on naming the check it was drawn after.
+    /// </remarks>
+    /// <param name="now">The moment.</param>
+    /// <returns>The words.</returns>
+    private string AgingWords(DateTimeOffset now) =>
+        (ReadWatch().LastCheck is { } at ? PageWords.When(at, now) : string.Empty) + "|" + PageContent.RunningWords(_facts, now);
 
     /// <summary>
     /// Weighs every session folder on the thread pool, unless a measurement is running,
@@ -1164,6 +1367,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             if (changed)
             {
                 Push();
+            }
+            else if (measured is not null)
+            {
+                // The same sizes, measured later: the storage page says when, since 2026-12-28.
+                Push(static stream => stream.Page is PageKind.Storage);
             }
 
             if (!again)
@@ -1370,7 +1578,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
 
         Push();
-        await WriteNoticeAsync(seen).ConfigureAwait(false);
+
+        // The changelog page waits for this: no longer than the page's patience (2026-12-28).
+        _ = await InPatienceAsync(WriteBehind(() => WriteNoticeAsync(seen))).ConfigureAwait(false);
     }
 
     private async Task WriteNoticeAsync(UpdateNotice notice)
@@ -1474,10 +1684,23 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             return false;
         }
 
-        // Made on the file-system thread, the maintainer's 81 c, and then opened.
-        _ = await FileSystemThread.CreateDirectoryAsync(directory).ConfigureAwait(false);
+        await MakeSureOfAsync(directory).ConfigureAwait(false);
         _host.OpenFolder(directory);
         return true;
+    }
+
+    /// <summary>Makes a folder of BrowserAI's that is not there, on the file-system thread, the maintainer's 81 c.</summary>
+    /// <remarks>
+    /// <b>One that is there is not handed to that thread</b>, since 2026-12-28 (previously
+    /// every one was): a folder link gives up after ten seconds, and the thread can be busy for
+    /// longer with the weighing or the delete of a session.
+    /// </remarks>
+    private static async Task MakeSureOfAsync(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            _ = await FileSystemThread.CreateDirectoryAsync(directory).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Opens a session's folder in Explorer, named by the opaque name the page was given.</summary>
@@ -1544,8 +1767,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 return new LinkAnswer.Refused("This link names no folder of BrowserAI's, so it opens nothing.");
             }
 
-            // Made on the file-system thread, the maintainer's 81 c, as the button's was.
-            _ = await FileSystemThread.CreateDirectoryAsync(directory).ConfigureAwait(false);
+            await MakeSureOfAsync(directory).ConfigureAwait(false);
             return new LinkAnswer.Open(directory);
         }
 
@@ -1892,39 +2114,104 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    private async Task RefreshSessionsAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads the sessions, each conversation named, and sends every tab what was read; where that
+    /// takes longer than <see cref="ProcessBounds.PageReadPatience"/>, what the background's
+    /// memory holds stands in for it until the read is in.
+    /// </summary>
+    /// <remarks>
+    /// <b>The patience since 2026-12-28</b>, for the reason <see cref="BeforeDrawingAsync"/> gives;
+    /// an open page went on showing what it had for just as long. What memory cannot say is a
+    /// conversation's name, which the last read lends it.
+    /// </remarks>
+    /// <returns>The read, or what stood in for it.</returns>
+    private async Task RefreshSessionsAsync()
     {
-        SessionsSnapshot read;
-
-        try
+        if (await InPatienceAsync(ReadSessionsInTurnAsync()).ConfigureAwait(false)
+            || await PeekSessionsAsync().ConfigureAwait(false) is not { } peeked)
         {
-            read = await _sessions.ReadAsync(cancellationToken).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A read that failed is a sentence on the page.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            // Corrected 2026-10-11 (previously "BrowserAI could not read its running
-            // servers.", on the sessions page alone), 42 a and 40 a: every page that shows
-            // them says it.
-            var note = new PageNote("BrowserAI could not read its conversations and sessions.", failure.Message);
-
-            lock (_gate)
-            {
-                _notes[PageKind.Sessions] = note;
-                _notes[PageKind.Status] = note;
-            }
-
-            Push();
             return;
         }
 
         lock (_gate)
         {
-            _snapshot = read;
+            _snapshot = peeked with { Servers = [.. peeked.Servers.Select(server => server with { Conversation = nameIn(_snapshot, server) })] };
         }
 
         Push();
+
+        static ConversationName? nameIn(SessionsSnapshot last, ServerEntry server) =>
+            last.Servers.FirstOrDefault(other => string.Equals(other.Marker, server.Marker, StringComparison.Ordinal))?.Conversation;
+    }
+
+    /// <summary>Reads the sessions, or waits for the read that runs and the one it then makes for this caller.</summary>
+    /// <remarks>
+    /// <b>One read at a time since 2026-12-28</b> (previously every caller read for itself and
+    /// nothing put two reads in order): the older of two reads could end last and stay on the
+    /// page, and a file-system thread that is busy for a minute collected a read a second.
+    /// </remarks>
+    /// <returns>The end of the reads, which never faults.</returns>
+    private Task ReadSessionsInTurnAsync()
+    {
+        TaskCompletionSource mine;
+
+        lock (_gate)
+        {
+            if (_sessionsRead is { } running)
+            {
+                _sessionsAgain = true;
+                return running.Task;
+            }
+
+            _sessionsRead = mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        _ = ReadSessionsAsync(mine);
+        return mine.Task;
+    }
+
+    private async Task ReadSessionsAsync(TaskCompletionSource mine)
+    {
+        bool again;
+
+        do
+        {
+            SessionsSnapshot? read = null;
+            PageNote? note = null;
+
+            try
+            {
+                read = await _sessions.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // A read that failed is a sentence on the page.
+            catch (Exception failure)
+#pragma warning restore CA1031
+            {
+                // Corrected 2026-10-11 (previously "BrowserAI could not read its running
+                // servers.", on the sessions page alone), 42 a and 40 a: every page that shows
+                // them says it.
+                note = new PageNote("BrowserAI could not read its conversations and sessions.", failure.Message);
+            }
+
+            lock (_gate)
+            {
+                _snapshot = read ?? _snapshot;
+
+                // A read that worked takes the sentence of the one that failed away, since
+                // 2026-12-28 (previously it stood above a correct list until the background ended).
+                _notes[PageKind.Sessions] = note;
+                _notes[PageKind.Status] = note;
+
+                again = _sessionsAgain;
+                _sessionsAgain = false;
+                _sessionsRead = again ? mine : null;
+            }
+
+            Push();
+        }
+        while (again);
+
+        _ = mine.TrySetResult();
     }
 
     /// <summary>One listener and its tabs, started together and stopped together.</summary>
