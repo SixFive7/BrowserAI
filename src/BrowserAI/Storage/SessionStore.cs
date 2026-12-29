@@ -643,7 +643,7 @@ internal sealed partial class SessionStoreConnection
                 statement.TextAt(7));
 
             // A row counts for one more than its text, so that rows without any end too.
-            mostText -= 1L + row.At.Length + row.Tool.Length + row.Why.Length + row.Outcome.Length + (row.Failure?.Length ?? 0) + (row.Look?.Length ?? 0);
+            mostText -= 1L + row.At.Length + row.Tool.Length + row.Why.Length + row.Outcome.Length + (row.SettledAt?.Length ?? 0) + (row.Failure?.Length ?? 0) + (row.Look?.Length ?? 0);
 
             if (mostText < 0)
             {

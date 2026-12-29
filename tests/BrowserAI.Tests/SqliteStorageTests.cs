@@ -470,6 +470,27 @@ internal sealed class SqliteStorageTests
         _ = Assert.Throws<SqliteException>(() => database.QueryInt64("SELECT length(zeroblob(1001));"));
     }
 
+    /// <summary>The limit of a read counts every text of a row: when the call ended, what it failed with and who looked too.</summary>
+    [Test]
+    public async Task TheLimitOfALogReadCountsEveryTextOfARow()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-log-limit");
+        await using var store = await SessionStore.OpenForWritingAsync(Path.Combine(scratch.Path, SessionStore.DataFileName));
+
+        await store.RunAsync(opened =>
+        {
+            opened.AppendLook(new StoredLook(Now(), "a look", SessionStore.Failed, Now(), [1, 2, 3], "{}"));
+            return true;
+        });
+
+        var row = (await store.RunAsync(static opened => opened.Log())).Single();
+        var size = 1L + row.At.Length + row.Tool.Length + row.Why.Length + row.Outcome.Length + row.SettledAt!.Length + row.Failure!.Length + row.Look!.Length;
+
+        await Assert.That((await store.RunAsync(opened => opened.Log(mostText: size))).Count).IsEqualTo(1);
+
+        _ = await Assert.ThrowsAsync<SqliteException>(() => store.RunAsync(opened => opened.Log(mostText: size - 1)));
+    }
+
     /// <summary>
     /// A call that never got an answer has to stay visible, and it does as a row that still says <c>in-flight</c>.
     /// </summary>
