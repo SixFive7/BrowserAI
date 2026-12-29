@@ -61,7 +61,7 @@ internal sealed partial class TransactedKey : IDisposable
             return null;
         }
 
-        SafeFileHandle? transaction = CreateTransaction(0, 0, 0, 0, 0, 0, null);
+        var transaction = CreateTransaction(0, 0, 0, 0, 0, 0, null);
         SafeRegistryHandle? opened = null;
 
         try
