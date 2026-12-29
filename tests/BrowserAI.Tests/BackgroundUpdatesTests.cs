@@ -156,7 +156,7 @@ internal sealed class BackgroundUpdatesTests
 
         rig.Client.StagedCandidate = BackgroundUpdateRig.Candidate("1.2.0");
         rig.Client.Offer = BackgroundUpdateRig.Candidate("1.3.0");
-        rig.Sessions.Open(new ListedSession(@"C:\work\one", "reads the docs", Visible: false, rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(7)));
+        rig.Sessions.Open(@"C:\work\one", "reads the docs", visible: false, closesAt: rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(7));
 
         var updates = rig.Build();
         var asked = new List<Task<string?>>();
@@ -533,7 +533,7 @@ internal sealed class BackgroundUpdatesTests
         using (var rig = new BackgroundUpdateRig())
         {
             var closesAt = rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(4);
-            rig.Sessions.Open(new ListedSession(@"C:\work\hidden", "reads the docs", Visible: false, closesAt));
+            rig.Sessions.Open(@"C:\work\hidden", "reads the docs", visible: false, closesAt: closesAt);
             rig.Relays.Connect(QuietRelay(rig, "a"));
             rig.Relays.Answer = _ => Yes(rig);
             rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
@@ -554,7 +554,7 @@ internal sealed class BackgroundUpdatesTests
 
         using (var rig = new BackgroundUpdateRig())
         {
-            rig.Sessions.Open(new ListedSession(@"C:\work\kept", null, Visible: true, ClosesAt: null));
+            rig.Sessions.Open(@"C:\work\kept", null, visible: true, closesAt: null);
             rig.Relays.Answer = _ => Yes(rig);
             rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
 
@@ -843,7 +843,7 @@ internal sealed class BackgroundUpdatesTests
 
         if (holds)
         {
-            rig.Sessions.Open(new ListedSession(@"C:\work", null, Visible: false, rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(5)));
+            rig.Sessions.Open(@"C:\work", null, visible: false, closesAt: rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(5));
         }
 
         if (answered)
@@ -1040,8 +1040,8 @@ internal sealed class BackgroundUpdatesTests
     {
         using var rig = new BackgroundUpdateRig();
         rig.Relays.Connect(QuietRelay(rig, "a") with { CallInFlight = true });
-        rig.Sessions.Open(new ListedSession(@"C:\work\hidden", null, Visible: false, rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(5)));
-        rig.Sessions.Open(new ListedSession(@"C:\work\window", null, Visible: true, ClosesAt: null));
+        rig.Sessions.Open(@"C:\work\hidden", null, visible: false, closesAt: rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(5));
+        rig.Sessions.Open(@"C:\work\window", null, visible: true, closesAt: null);
         rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
 
         var updates = await rig.StartAsync();
@@ -1083,10 +1083,10 @@ internal sealed class BackgroundUpdatesTests
         using var rig = new BackgroundUpdateRig();
         var now = rig.Clock.GetUtcNow();
 
-        rig.Sessions.Open(new ListedSession(@"C:\work\never", "fills in a form", Visible: true, ClosesAt: null, BrowserIsOpen: false));
-        rig.Sessions.Open(new ListedSession(@"C:\work\counting", null, Visible: false, now + TimeSpan.FromMinutes(7), BrowserIsOpen: false));
-        rig.Sessions.Open(new ListedSession(@"C:\work\run-out", null, Visible: false, now - TimeSpan.FromMinutes(1), BrowserIsOpen: false));
-        rig.Sessions.Open(new ListedSession(@"C:\work\closing", null, Visible: false, now - TimeSpan.FromMinutes(1)));
+        rig.Sessions.Open(@"C:\work\never", "fills in a form", visible: true, closesAt: null, browserIsOpen: false);
+        rig.Sessions.Open(@"C:\work\counting", null, visible: false, closesAt: now + TimeSpan.FromMinutes(7), browserIsOpen: false);
+        rig.Sessions.Open(@"C:\work\run-out", null, visible: false, closesAt: now - TimeSpan.FromMinutes(1), browserIsOpen: false);
+        rig.Sessions.Open(@"C:\work\closing", null, visible: false, closesAt: now - TimeSpan.FromMinutes(1));
 
         var updates = rig.Build();
 
@@ -1111,8 +1111,8 @@ internal sealed class BackgroundUpdatesTests
         var hiddenClosesAt = now + TimeSpan.FromMinutes(7);
         var claudeIdleAt = now + TimeSpan.FromMinutes(9);
 
-        rig.Sessions.Open(new ListedSession(@"C:\work\hidden", "reads the docs", Visible: false, hiddenClosesAt));
-        rig.Sessions.Open(new ListedSession(@"C:\work\window", null, Visible: true, ClosesAt: null));
+        rig.Sessions.Open(@"C:\work\hidden", "reads the docs", visible: false, closesAt: hiddenClosesAt);
+        rig.Sessions.Open(@"C:\work\window", null, visible: true, closesAt: null);
         rig.Relays.Connect(new RelayState("1", KnownClients.Codex, "0.155.0", @"C:\repo", now - TimeSpan.FromMinutes(3), CallInFlight: false));
         rig.Relays.Connect(new RelayState("2", KnownClients.ClaudeCode, "2.1.300", @"C:\project", claudeIdleAt, CallInFlight: true));
         rig.Relays.Connect(new RelayState("3", null, null, null, now - TimeSpan.FromMinutes(1), CallInFlight: false));

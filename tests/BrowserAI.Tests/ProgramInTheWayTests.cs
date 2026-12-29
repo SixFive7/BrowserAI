@@ -79,7 +79,7 @@ internal sealed class ProgramInTheWayTests
         var began = rig.Clock.GetUtcNow();
 
         rig.Relays.Connect(Relay(rig, "a", began + TimeSpan.FromMinutes(5)));
-        rig.Sessions.Open(new ListedSession(@"C:\work\hidden", "reads the docs", Visible: false, began + TimeSpan.FromMinutes(7)));
+        rig.Sessions.Open(@"C:\work\hidden", "reads the docs", visible: false, closesAt: began + TimeSpan.FromMinutes(7));
 
         var updates = await rig.StartAsync();
 

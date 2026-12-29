@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Updates;
@@ -535,7 +536,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Reads both seams. When one cannot be read, nothing is asked and nothing installs.</summary>
-    private bool TryRead(out IReadOnlyList<ListedSession> sessions, out IReadOnlyList<RelayState> relays)
+    private bool TryRead(out IReadOnlyList<SessionCountdown> sessions, out IReadOnlyList<RelayState> relays)
     {
         try
         {
@@ -567,7 +568,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
         public string Summary => string.Create(CultureInfo.InvariantCulture, $"{Sessions} session(s) and {Relays} relay(s)");
 
         /// <summary>Reads the holders out of every listed session and every connected relay.</summary>
-        public static Holding Of(DateTimeOffset now, IReadOnlyList<ListedSession> sessions, IReadOnlyList<RelayState> relays)
+        public static Holding Of(DateTimeOffset now, IReadOnlyList<SessionCountdown> sessions, IReadOnlyList<RelayState> relays)
         {
             var bySessions = 0;
             var byRelays = 0;

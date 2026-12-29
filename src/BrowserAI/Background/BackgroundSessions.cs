@@ -12,8 +12,7 @@ namespace BrowserAI.Background;
 internal sealed class BackgroundSessions(SessionHost host) : IUpdateSessions
 {
     /// <inheritdoc />
-    public IReadOnlyList<ListedSession> Countdowns() =>
-        [.. host.Sessions.Countdowns().Select(static countdown => new ListedSession(countdown.Directory, countdown.Purpose, countdown.Visible, countdown.ClosesAt, countdown.BrowserIsOpen))];
+    public IReadOnlyList<SessionCountdown> Countdowns() => host.Sessions.Countdowns();
 
     /// <inheritdoc />
     /// <remarks>

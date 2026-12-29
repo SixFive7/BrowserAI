@@ -1756,7 +1756,7 @@ internal sealed class BackgroundServerTests
         public Task Closing => _closing.Task;
 
         /// <inheritdoc />
-        public IReadOnlyList<ListedSession> Countdowns() => [];
+        public IReadOnlyList<SessionCountdown> Countdowns() => [];
 
         /// <inheritdoc />
         public Task CloseAllAsync(CancellationToken cancellationToken)

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using BrowserAI.Sessions;
 using BrowserAI.Updates;
 
 namespace BrowserAI.Tests.Harness;
@@ -488,13 +489,14 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
 internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdateSessions
 {
     private readonly Lock _gate = new();
-    private readonly List<ListedSession> _listed = [];
+    private readonly List<SessionCountdown> _listed = [];
 
-    public void Open(ListedSession session)
+    public void Open(string directory, string? purpose, bool visible, DateTimeOffset? closesAt, bool browserIsOpen = true)
     {
         lock (_gate)
         {
-            _listed.Add(session);
+            // The core reads no activity, so none is made up for it.
+            _listed.Add(new SessionCountdown(directory, purpose, visible, closesAt, LastActivity: default, browserIsOpen));
         }
     }
 
@@ -508,7 +510,7 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
     public TaskCompletionSource? CloseWaits { get; set; }
 
     /// <inheritdoc />
-    public IReadOnlyList<ListedSession> Countdowns()
+    public IReadOnlyList<SessionCountdown> Countdowns()
     {
         if (CountdownsFailure is { } failure)
         {

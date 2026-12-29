@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using BrowserAI.Hosting;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Updates;
 
@@ -131,20 +132,6 @@ internal interface IUpdateRelays
     Task EndAllAsync(string version, bool now, CancellationToken cancellationToken);
 }
 
-/// <summary>One open session, as the update core reads it.</summary>
-/// <param name="Directory">The session directory.</param>
-/// <param name="Purpose">What its record says it is for, or <see langword="null"/>.</param>
-/// <param name="Visible">Whether its browser shows a window.</param>
-/// <param name="ClosesAt">
-/// When its idle countdown closes it if no call or input comes first, or <see langword="null"/>
-/// when an agent set it never to close for idleness.
-/// </param>
-/// <param name="BrowserIsOpen">
-/// Whether a browser is up. A session without one holds the update too, until its countdown runs
-/// out.
-/// </param>
-internal sealed record ListedSession(string Directory, string? Purpose, bool Visible, DateTimeOffset? ClosesAt, bool BrowserIsOpen = true);
-
 /// <summary>
 /// The background's sessions, as the update core reads and closes them. Here because this library
 /// cannot see the session manager. The threading promise of <see cref="IUpdateRelays"/> holds.
@@ -152,7 +139,7 @@ internal sealed record ListedSession(string Directory, string? Purpose, bool Vis
 internal interface IUpdateSessions
 {
     /// <summary>Every listed session and its countdown, in any order, read from memory.</summary>
-    IReadOnlyList<ListedSession> Countdowns();
+    IReadOnlyList<SessionCountdown> Countdowns();
 
     /// <summary>
     /// Closes every session cleanly for the person's <i>Install now</i>, side by side, each within

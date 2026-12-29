@@ -7,7 +7,7 @@ namespace BrowserAI.Sessions;
 /// One open session's idle countdown at one moment, for the updater and the dashboard.
 /// </summary>
 /// <remarks>
-/// A moment and not a remaining time, so that a copy read a second ago is still right.
+/// It stands in this library because the update core reads it, and the core cannot see the sessions.
 /// </remarks>
 /// <param name="Directory">The session directory.</param>
 /// <param name="Purpose">
@@ -16,12 +16,15 @@ namespace BrowserAI.Sessions;
 /// <param name="Visible">Whether its browser has a window this run.</param>
 /// <param name="ClosesAt">
 /// When its countdown closes the browser if nothing restarts it; <c>null</c> only when it is set to
-/// never. In the past once it has run out with no browser up.
+/// never. In the past once it has run out with no browser up. A moment and not a remaining time, so
+/// that a copy read a second ago is still right.
 /// </param>
 /// <param name="LastActivity">
 /// When a call last named it, or the person last used its window.
 /// </param>
-/// <param name="BrowserIsOpen">Whether a browser is up.</param>
+/// <param name="BrowserIsOpen">
+/// Whether a browser is up. A session without one holds an update too, until its countdown runs out.
+/// </param>
 internal sealed record SessionCountdown(
     string Directory,
     string? Purpose,
