@@ -620,7 +620,7 @@ internal sealed class ReleaseScriptTests
             _ = Directory.CreateDirectory(named);
         }
 
-        foreach (var name in (string[])["New-Release.ps1", "Test-DriftCheck.ps1", "Test-ReleaseVersion.ps1", "Clear-TestPackFeed.ps1"])
+        foreach (var name in (string[])["New-Release.ps1", "Test-DriftCheck.ps1", "Test-ReleaseVersion.ps1", "Clear-TestPackFeed.ps1", "Test-ShippingFiles.ps1"])
         {
             await TestFiles.CopyAsync(RepositoryLayout.Script(name), RepositoryLayout.ScriptIn(tree, name));
         }

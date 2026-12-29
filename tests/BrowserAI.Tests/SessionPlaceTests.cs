@@ -323,7 +323,7 @@ internal sealed class SessionPlaceTests
                 break;
 
             case "another-session":
-                _ = await PlantAsync(before.FullPath);
+                _ = await SessionFolders.PlantAsync(before.FullPath);
                 break;
 
             default:
@@ -420,7 +420,7 @@ internal sealed class SessionPlaceTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var theirs = await PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
+        var theirs = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
         var received = Path.Combine(sessions.Root, "received");
 
         Directory.Move(theirs.FullPath, received);

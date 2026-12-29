@@ -156,7 +156,7 @@ internal sealed class NestedSessionTests
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var folder = Path.Combine(sessions.Root, "very-many-files");
-        var hidden = await PlantAsync(Path.Combine(folder, "work", "deeper"));
+        var hidden = await SessionFolders.PlantAsync(Path.Combine(folder, "work", "deeper"));
 
         await Parallel.ForAsync(0, NestedSessions.LookedAtMost + 1, async (number, token) =>
             await File.WriteAllBytesAsync(Path.Combine(folder, $"file-{number}"), [], token));
@@ -220,8 +220,8 @@ internal sealed class NestedSessionTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var original = await PlantAsync(Path.Combine(sessions.Root, "original"));
-        var outer = await PlantAsync(Path.Combine(sessions.Root, "around-a-copy"));
+        var original = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "original"));
+        var outer = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "around-a-copy"));
         var copy = SessionPath.For(Path.Combine(outer.FullPath, "work", "copy"));
         var saved = Path.Combine(copy.FullPath, SessionLayout.OutputFolderName, "result.md");
 
@@ -266,8 +266,8 @@ internal sealed class NestedSessionTests
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
 
-        var original = await PlantAsync(Path.Combine(sessions.Root, "original"));
-        var outer = await PlantAsync(Path.Combine(sessions.Root, "around-a-later-one"));
+        var original = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "original"));
+        var outer = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "around-a-later-one"));
         var later = Path.Combine(outer.FullPath, "work", "later");
 
         await TestFiles.CopyAsync(original.DataFile, Path.Combine(Directory.CreateDirectory(later).FullName, SessionLayout.DataFileName));
@@ -293,8 +293,8 @@ internal sealed class NestedSessionTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var outer = await PlantAsync(Path.Combine(sessions.Root, "read-while-destroyed"));
-        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready", "moved-in"));
+        var outer = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "read-while-destroyed"));
+        var ready = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "ready", "moved-in"));
         var inner = Path.Combine(outer.FullPath, "work", "moved-in");
         var login = Path.Combine(inner, SessionLayout.ProfileFolderName, "login");
         Task<JsonObject> destroying;
@@ -340,8 +340,8 @@ internal sealed class NestedSessionTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var outer = await PlantAsync(Path.Combine(sessions.Root, "record-went"));
-        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready", "moved-in"));
+        var outer = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "record-went"));
+        var ready = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "ready", "moved-in"));
         var inner = Path.Combine(outer.FullPath, "work", "moved-in");
         Task<JsonObject> destroying;
 
