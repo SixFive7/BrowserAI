@@ -54,7 +54,8 @@ internal static class HigherPack
 
         await File.WriteAllBytesAsync(program, bytes);
 
-        // The release script's own arguments, without the installer and the portable archive that no feed needs.
+        // The release script's own arguments, without the portable archive. The installer that comes along is not
+        // used: vpk refuses to leave out both.
         var exit = await Vpk.RunAsync(
         [
             "pack",
@@ -69,7 +70,6 @@ internal static class HigherPack
             "--mainExe", RegistrationTarget.AppFileName,
             "--shortcuts", "StartMenuRoot",
             "--delta", "None",
-            "--noInst",
             "--noPortable",
         ]);
 
