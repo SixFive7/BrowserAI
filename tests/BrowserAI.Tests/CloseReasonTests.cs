@@ -23,6 +23,40 @@ internal sealed class CloseReasonTests
     private const string NavigateResult = """{"content":[{"type":"text","text":"Page URL: data:text/html,<h1>ok</h1>"}]}""";
 
     /// <summary>
+    /// A job that Windows will not read for a moment says nothing of the browser in it, so the session stays open while
+    /// the watch on the browser sees it up. An end that the watch sees closes the session, whatever the job says.
+    /// </summary>
+    [Test]
+    public async Task AJobThatCannotBeReadDoesNotCloseASessionWhoseBrowserIsUp()
+    {
+        await using var sessions = await SessionsAsync();
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "job-not-readable");
+
+        await InitAsync(rig, directory, headed: true);
+        await NavigateAsync(rig, directory, "the call that brings the browser up");
+
+        var child = sessions.SessionChildren.Single();
+
+        child.JobQueryFailure = new System.ComponentModel.Win32Exception(5);
+
+        var answered = await NavigateAsync(rig, directory, "a call while the job cannot be read");
+
+        await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(TextOf(answered));
+        await Assert.That(child.HasStopped).IsFalse();
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.ClosedHistory).IsEmpty();
+
+        child.CloseTheWindow(tellTheWatch: false);
+
+        var refused = await NavigateAsync(rig, directory, "the call after the browser ended");
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That(TextOf(refused)).Contains("A person closed this session's browser window at");
+        await WaitUntilAsync(() => child.HasStopped, "the session never ended its browser server after its browser ended");
+    }
+
+    /// <summary>
     /// <c>@playwright/mcp</c> answers a call after its window was closed by starting a new browser, so the call must
     /// not reach it.
     /// </summary>

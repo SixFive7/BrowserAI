@@ -99,8 +99,9 @@ internal sealed partial class LiveSession
     /// the child's own processes.
     /// </summary>
     /// <remarks>
-    /// The one question everything that ends a browser asks. A job that cannot be read says no: a
-    /// child torn down meanwhile has no browser.
+    /// The one question everything that ends a browser asks. A child torn down meanwhile has no browser.
+    /// A job that Windows will not read says nothing: then the watch on the browser answers, and without
+    /// one what was last seen, because a "no" would end a session whose browser is up.
     /// </remarks>
     public bool BrowserIsOpen
     {
@@ -110,9 +111,13 @@ internal sealed partial class LiveSession
             {
                 return _browserIsOpen(Child);
             }
-            catch (Exception failure) when (failure is System.ComponentModel.Win32Exception or ObjectDisposedException)
+            catch (ObjectDisposedException)
             {
                 return false;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                return Volatile.Read(ref _browserWatch) is IWatchedBrowser watched ? !watched.HasEnded(out _) : BrowserWasSeenUp;
             }
         }
     }

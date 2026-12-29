@@ -250,7 +250,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
 
             // A double has no job to count browser processes in, so it says itself whether its
             // browser is up.
-            BrowserIsOpen = connection => _doubles.TryGetValue(connection, out var child) && child.BrowserIsOpen,
+            BrowserIsOpen = connection => _doubles.TryGetValue(connection, out var child) && child.JobHoldsABrowser(),
 
             // A double has no browser process to wait for, so it keeps the watch itself, and
             // CloseTheWindow ends it.

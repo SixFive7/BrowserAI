@@ -102,7 +102,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A session keeps running when a helper of its browser ends.**
   When the first page was still opening, BrowserAI could take a helper program for the browser itself, and
-  closed the session when that ended.
+  closed the session when that ended. It could also close one when Windows would not say for a moment which
+  programs belong to it.
 
 - 🐛 **A browser can be downloaded behind a company's proxy, or with a company's own certificate.**
   The download now uses the proxy and the certificates that are set in Windows, also a proxy that a script

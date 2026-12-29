@@ -246,6 +246,15 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     public bool BrowserIsOpen => Volatile.Read(ref _browserIsOpen) is 1;
 
     /// <summary>
+    /// What the question to the double's job ends in, as when Windows will not list its processes, or
+    /// <see langword="null"/> for a job that answers.
+    /// </summary>
+    public Exception? JobQueryFailure { get; set; }
+
+    /// <summary>What the job says of the browser. The session's watch on the browser does not go through it.</summary>
+    public bool JobHoldsABrowser() => JobQueryFailure is { } failure ? throw failure : BrowserIsOpen;
+
+    /// <summary>
     /// Whether a tool call starts a browser. A test sets it to <see langword="false"/> for a child
     /// that has only <c>node</c> in it.
     /// </summary>
