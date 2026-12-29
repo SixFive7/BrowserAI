@@ -9,33 +9,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The page's folder links: a folder button drawn as a link carrying the page's token, the background's answer to a link, and the lines the page says about them.
+/// The page's folder links: how a folder button is drawn as a link with the page's token, how the background answers one, and what the page says about them.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>55 a, with 70 a, 71 a and 73 b, the maintainer's words of 2026-10-11 verbatim:
-/// <i>"55 a"</i>, <i>"70 a"</i>, <i>"71 a - maybe communicate on the page that you need to
-/// restart from the start menu?"</i> and <i>"73 b"</i>.</b> Every arm drives the
-/// product's <see cref="PageService"/> through the page rig, its listener in this process; the
-/// link start that a click makes Windows start is <see cref="LinkStartTests"/>', and what a real
-/// browser draws is <see cref="PageBrowserTests"/>'.
-/// </para>
-/// <para>
-/// <b>Nothing here registers a scheme or opens a folder</b>: the facts name the test pack's
-/// scheme, and the page's desktop is the rig's, which records and opens nothing.
-/// </para>
+/// Nothing here registers a scheme or opens a folder. What Windows starts at a click is in
+/// <see cref="LinkStartTests"/>, and what a real browser draws is in <see cref="PageBrowserTests"/>.
 /// </remarks>
 internal sealed partial class PageLinkTests
 {
-    /// <summary>The scheme the rig's facts name: the test pack's, never the shipping one.</summary>
+    /// <summary>The test pack's scheme, never the shipping one.</summary>
     private const string Scheme = "browserai-test";
 
-    /// <summary>
-    /// On a page drawn with links, every folder button is a link of the install's scheme carrying the page's token, with its id,
-    /// look and label; and the page says once that the browser asks first. A build that
-    /// registered no scheme draws them as buttons, and says nothing of a browser asking.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFolderButtonIsALinkCarryingThePagesTokenWhereTheInstallRegisteredAScheme()
     {
@@ -55,17 +39,16 @@ internal sealed partial class PageLinkTests
         await Assert.That(home.Body).Contains($"href=\"{Scheme}:open-folder?folder=logs&amp;t={token}\"");
         await Assert.That(home.Body).DoesNotContain("data-action=\"open-folder\"");
 
-        // The line under the first one, which the page's script puts there.
+        // The page's script puts this line under the first link.
         await Assert.That(home.Body).Contains($"data-link-hint=\"{PageContent.Text(PageContent.LinkHint)}\"");
 
-        // A session's folder on the conversations page, by its opaque name.
+        // A session's folder is named by its opaque id, never by its path.
         var conversations = await PageRig.GetAsync(rig.Root + "sessions?tab=1");
         var checkout = CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
 
         await Assert.That(conversations.Body).Contains($"href=\"{Scheme}:open-session?session={checkout}&amp;t={token}\"");
         await Assert.That(conversations.Body).DoesNotContain("data-action=\"open-session\"");
 
-        // Every link the pages drew reads back as what it opens, with the page's token.
         foreach (var body in new[] { home.Body, conversations.Body })
         {
             foreach (var href in Hrefs().Matches(body).Select(match => WebUtility.HtmlDecode(match.Groups["href"].Value)).Where(href => href.StartsWith(Scheme + ":", StringComparison.Ordinal)))
@@ -84,11 +67,6 @@ internal sealed partial class PageLinkTests
         await Assert.That(plain.Body).DoesNotContain("data-link=");
     }
 
-    /// <summary>
-    /// A link is read only in the shape the page draws: its scheme, one of the two verbs,
-    /// exactly the members the verb needs and the token; anything else reads as no link.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALinkIsReadOnlyInTheShapeThePageDrawsIt()
     {
@@ -127,15 +105,9 @@ internal sealed partial class PageLinkTests
     }
 
     /// <summary>
-    /// The background answers a link with one of BrowserAI's own folders, by the page's names
-    /// for them or a session's opaque name, and only when the link carries the token of the
-    /// listener up now; a path, an unknown name or another token opens nothing.
+    /// A link opens one of BrowserAI's own folders, named the way the page names it, and only with
+    /// the token of the listener that is up now.
     /// </summary>
-    /// <remarks>
-    /// <b>70 a</b>: the link carries the page's own token, compared in constant time with the
-    /// listener's, and names what it opens the way the buttons named it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALinkWithThePagesTokenOpensOnlyBrowserAisOwnFolders()
     {
@@ -165,8 +137,8 @@ internal sealed partial class PageLinkTests
         await Assert.That(session).IsTypeOf<LinkAnswer.Open>();
         await Assert.That(((LinkAnswer.Open)session).Directory).IsEqualTo(DashboardTests.CheckoutRounding);
 
-        // Refused: a wrong token of the right length, the token and more, a path or an
-        // unknown name in place of a folder's, and a session nothing holds.
+        // A wrong token of the right length, the token and more, a path or an unknown name in place
+        // of a folder's, and a session nothing holds.
         LinkAsk[] refused =
         [
             new(LinkVerb.OpenFolder, new string('A', token.Length), Folder: "data"),
@@ -183,20 +155,14 @@ internal sealed partial class PageLinkTests
             await Assert.That(await rig.Page.LinkAsync(ask)).IsTypeOf<LinkAnswer.Refused>().Because(PageLinks.Described(ask));
         }
 
-        // Nothing reached the desktop: the link start opens the folder, never the background.
+        // The link's own start opens the folder, never the background.
         await Assert.That(rig.Host.Opened).IsEmpty();
     }
 
-    /// <summary>
-    /// The banner a page shows once BrowserAI stops answering it says what starts BrowserAI
-    /// again, for an install; a build that is not installed says only that it stopped.
-    /// </summary>
     /// <remarks>
-    /// <b>71 a</b>, in the maintainer's words: <i>"maybe communicate on the page that you need
-    /// to restart from the start menu?"</i>. A folder link clicked while no background answers
-    /// writes one line in the log and opens nothing, so this sentence is what the person reads.
+    /// A folder link clicked while no background answers opens nothing and only writes a line in
+    /// the log, so this sentence is all the person gets.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePageThatStopsAnsweringSaysToStartBrowserAiFromTheStartMenu()
     {

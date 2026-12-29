@@ -10,43 +10,23 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The page the browser tab shows, end to end through its own listener: what it
-/// says, what its buttons do, which tab wins, and when the coordinator behind it
-/// may stop.
+/// The page in the browser tab, driven through its own listener: what it says, what its buttons
+/// do, which tab wins, and how long the listener stays up.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Q315 a, the maintainer's words verbatim: <i>"Q315 a"</i></b>: a tab in the
-/// person's own browser replaces the configuration window. Every arm here drives
-/// the product's <see cref="PageService"/> over raw HTTP on <c>127.0.0.1</c>, the way
-/// the page's own script does, with the update machinery, the running servers and
-/// the desktop replaced by stand-ins, so nothing reaches the network, a server or
-/// the screen.
-/// </para>
-/// <para>
-/// <b>The clock is a <see cref="ManualClock"/></b> wherever a minute matters, so
-/// Q336 a's linger is moved by the arm and never waited out.
-/// </para>
+/// Every test drives the product's <see cref="PageService"/> over raw HTTP on <c>127.0.0.1</c>, as
+/// the page's own script does. The running servers and the desktop are stand-ins, and where a
+/// minute matters the clock is a <see cref="ManualClock"/>.
 /// </remarks>
 internal sealed class PageServiceTests
 {
-    /// <summary>The instant every rig's clock starts at, so a time the arm writes and a time the page reads are on one clock.</summary>
+    /// <summary>The instant every rig's clock starts at, so a time the test writes and a time the page reads are on one clock.</summary>
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
 
     /// <summary>
-    /// The home says which BrowserAI this is and the install page where everything is,
-    /// with the command a client starts folded under its details; a link out opens a new
-    /// tab with no referrer, and no page carries an inline script or style for the
-    /// content security policy to have to stop.
+    /// The home says which BrowserAI this is and the install page where everything is, with the
+    /// command an app starts folded under its details. A link out opens a new tab with no referrer.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-11 (previously
-    /// TheStatusPageSaysWhatIsInstalledAndWhereThingsAreAndCarriesNothingInline, which
-    /// held the version as the status page's heading and the folders and the command on
-    /// it)</i>: 40 a moved where things are behind the home's <i>This install</i> card, and
-    /// 45 a folded the command line under the details for troubleshooting.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHomeSaysWhatIsInstalledTheInstallPageWhereThingsAreAndNeitherCarriesAnythingInline()
     {
@@ -75,8 +55,8 @@ internal sealed class PageServiceTests
         await Assert.That(page.Body).Contains("<script src=\"page.js\" defer></script>");
         await Assert.That(page.Body).Contains("data-tab=\"1\"");
 
-        // Nothing for the policy to have to refuse: one script element and it has a
-        // source, no style attribute, and no inline handler.
+        // Nothing for the content security policy to refuse: one script element with a source, no style
+        // attribute and no inline handler.
         await Assert.That(page.Body.Split("<script").Length).IsEqualTo(2);
         await Assert.That(page.Body).DoesNotContain(" style=");
         await Assert.That(page.Body).DoesNotContain(" onclick=");
@@ -89,14 +69,8 @@ internal sealed class PageServiceTests
         await Assert.That(script.Body).Contains("new URL('events?tab='");
         await Assert.That(script.Body).Contains("new WebSocket(address)");
 
-        // ⚠️ What the banner says once BrowserAI stops answering is the page's, since the
-        // texts polish of 2026-10-10 (previously the script's own sentence, with the Start
-        // Menu advice on every build): an installed build points at the Start Menu, and a
-        // build that is not installed, whose Start Menu entry starts another, does not.
-        // Corrected 2026-10-12 (previously "BrowserAI is not answering this page. If it does
-        // not come back, open BrowserAI from the Start Menu again."), the maintainer's 71 a,
-        // and again that day by the reader's pass (previously "and it opens this page again in
-        // a new tab"), since the start opens the home.
+        // What the banner says once BrowserAI stops answering is in the page and not in the script. Only
+        // an installed build points at the Start Menu: on another build that entry starts another BrowserAI.
         await Assert.That(page.Body).Contains("data-unanswered=\"" + PageContent.Text("BrowserAI is not answering this page. Start BrowserAI from the Start Menu, and it opens its page again in a new tab.") + "\"");
         await Assert.That(script.Body).Contains("say(unanswered)");
         await Assert.That(script.Body).DoesNotContain("Start Menu");
@@ -114,29 +88,10 @@ internal sealed class PageServiceTests
         await Assert.That(style.Header("Content-Type")).IsEqualTo("text/css; charset=utf-8");
     }
 
-    // RETIRED 2026-10-10, with the page's own update machinery, under the maintainer's
-    // "9 a": ACheckSaysWhenTheOfferedVersionIsOlderAndAFailureIsOneSentenceWithTheRawTextUnderDetails
-    // (Q308 a and Q309 b), ACheckTheFeedNeverAnswersEndsAtTheServersOwnTripwire,
-    // AFolderFeedWithNoReleaseListIsNotUpToDateAndAHungCheckCanBeGivenUp and
-    // AStagedUpdateIsInstalledFromItsLinkAfterEveryServerIsAskedToStop (Q310 a). Each
-    // held a check, an offer or an install of the page's own, which nothing could run
-    // since the background built the page with no feed of its own (2026-10-08); the
-    // background checks, and the update page's Install now installs through its update
-    // core. TheOldUpdateActionsAreActionsThePageDoesNotHave holds that they are gone.
-
     /// <summary>
-    /// The page has no update check, no offer of a downloaded package and no install of
-    /// its own, so a request for any of them is refused the way an action the page does
-    /// not have is, and nothing runs.
+    /// The page has no update check, no offer of a package and no install of its own: the background's
+    /// update core does those. A request for one is refused like any action the page does not have.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's "9 a", relayed 2026-10-10</b>: code nothing uses goes before
-    /// the build is installed. The background has built this page with no feed of its
-    /// own since 2026-10-08, so its check, its staged offer and its install could not
-    /// run; the background checks, and the update page's Install now installs, through
-    /// the update core.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheOldUpdateActionsAreActionsThePageDoesNotHave()
     {
@@ -158,34 +113,10 @@ internal sealed class PageServiceTests
         }
     }
 
-    // RETIRED 2026-10-10: TheSessionsPageListsEveryServerWithItsWarningsAndClosesOnlyTheSelected,
-    // which held a page of servers that each held their own sessions, with the Codex
-    // and the recently-active warnings, the servers that did not answer, and a close of
-    // the selected ones. The one background lists only itself and the clients connected
-    // to it, so no such server reaches the page, and the maintainer's 17 a removed the
-    // close those warnings were about.
-
     /// <summary>
-    /// The conversations page lists each session once, under the conversation that uses
-    /// it, and the sessions BrowserAI keeps apart, with what each is; it offers no box and
-    /// no close, says no pid, and a close sent anyway is refused like an action the page
-    /// does not have.
+    /// The conversations page lists each session once, under the conversation that uses it, and apart
+    /// the sessions BrowserAI keeps. It offers no close, and refuses one that is sent anyway.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>17 a, the maintainer's answer of 2026-10-10, verbatim: <i>"17 a"</i></b>, to
-    /// whether the page should offer a close the background always refused: the boxes,
-    /// the button and the close path went, because a relay ends with its client.
-    /// </para>
-    /// <para>
-    /// <i>Corrected 2026-10-11 (previously
-    /// TheSessionsPageListsTheBackgroundAndItsClientsAndOffersNoClose, which held the
-    /// background first with every session it holds and each client again with the
-    /// sessions it drives, each with its pid)</i>: 40 a draws each session once, under its
-    /// conversation, and 42 a says no pid and no client in the main view.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheConversationsPageListsEachSessionOnceUnderItsConversationAndOffersNoClose()
     {
@@ -217,7 +148,7 @@ internal sealed class PageServiceTests
         await Assert.That(page.Status).IsEqualTo(200).Because(page.Raw);
         await Assert.That(body).Contains(PageContent.Text("Every chat in an AI app that uses BrowserAI, and the browser sessions it opened. Nothing can be closed from this page: an agent closes its own browser, and a conversation ends when its app closes it."));
 
-        // Each session once in the list, the driven one inside its conversation's card.
+        // The session in use stands inside its conversation's card.
         foreach (var name in new[] { "driven", "kept", "window" })
         {
             await Assert.That(list.Split($"<p class=\"sess-name\">{name}</p>").Length - 1).IsEqualTo(1).Because(name);
@@ -233,19 +164,16 @@ internal sealed class PageServiceTests
         await Assert.That(list).Contains(PageContent.Text("BrowserAI keeps each browser as it was, so a conversation can pick its session up again. If none does, the browser closes by itself after its idle time, unless it is set never to close."));
         await Assert.That(list).Contains("A window on your screen, set never to close by itself.");
 
-        // Each conversation by its app, an app that gave no name as such, and a conversation
-        // with no browser says so.
+        // Each conversation by its app, also an app that gave no name, and one with no browser says so.
         await Assert.That(list).Contains("<h3>Codex in work</h3>");
         await Assert.That(list).Contains("<h3>Unnamed app in work</h3>");
         await Assert.That(list.Split("No browser yet. This conversation is connected and has not opened a session.").Length - 1).IsEqualTo(2);
 
-        // No pid, no box, no close.
         await Assert.That(body).DoesNotContain("pid ");
         await Assert.That(body).DoesNotContain("Driven by");
         await Assert.That(body).DoesNotContain("type=\"checkbox\"");
         await Assert.That(body).DoesNotContain("close-servers");
 
-        // A close sent anyway is an action the page does not have.
         var answer = await rig.ActAsync("""{"action":"close-servers","servers":["301-1"]}""");
 
         await Assert.That(answer.Status).IsEqualTo(404);
@@ -253,24 +181,9 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
-    /// The conversations page names each conversation the way the person sees it, with its
-    /// app after it, and lists a VS Code window's tabs together under the window, where the
-    /// first of them stands.
+    /// The conversations page names each conversation the way the person sees it, with its app after
+    /// it, and lists a VS Code window's tabs together under the window, where the first of them stands.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.2 a and 1.5 a, the maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I
-    /// accept all your recommendations"</i></b>: a title in quotes, BrowserAI's own words
-    /// as they are, and a window labelled by its folder.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a page that drew the servers in their order
-    /// with no window and no name. <i>Corrected 2026-10-11 (previously
-    /// TheSessionsPageNamesEachConversationAndListsAWindowsTabsUnderIt, which held each name
-    /// before its client's protocol name and its pid)</i>: 42 a names the app.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheConversationsPageNamesEachConversationAndListsAWindowsTabsUnderIt()
     {
@@ -326,22 +239,10 @@ internal sealed class PageServiceTests
     }
 
 
-    // RETIRED 2026-10-08: AnInstallStopsTheSessionHostAfterTheServersAndBeforeTheHandOver,
-    // which held the page's install stopping the session host through the
-    // coordinator's hold on it. The session host and the hold went with the
-    // coordinator when the one resident background took both their places (S a).
-
-    /// <summary>
-    /// A button names a folder, a session or a server by a name the page was given,
-    /// never by a path: the three folders open where the facts say, a session opens
-    /// its own directory, and a path sent in their place is a bare 404.
-    /// </summary>
     /// <remarks>
-    /// <b>Control 7 of the first report, split by the second</b>: no endpoint takes a
-    /// command, and here no endpoint takes a path either, so a request the page did
-    /// not compose can at worst open one of the folders BrowserAI already shows.
+    /// No action takes a command or a path, so a request the page did not compose can at worst open
+    /// a folder BrowserAI already shows.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnActionNamesWhatItOpensByANameThePageWasGivenAndNeverByAPath()
     {
@@ -383,17 +284,13 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
-    /// The newest tab wins: once a newer tab's stream arrives, the older one is told
-    /// it was replaced and its stream ends, and the older tab reloading is told so at
-    /// once; a reload of the newest keeps its place.
+    /// Once a newer tab's stream arrives, the older one is told it was replaced and its stream ends,
+    /// also when the older tab loads again. A reload of the newest keeps its place.
     /// </summary>
     /// <remarks>
-    /// <b>Q337 a, the maintainer's words verbatim: <i>"Q337 a"</i></b>: a second Start
-    /// Menu click opens a new tab and the older tab closes itself, because a page
-    /// cannot bring an existing tab forward. The page's script answers the event with
-    /// <c>window.close()</c>; this arm holds the coordinator's half.
+    /// A page cannot bring an existing tab forward, so a second click in the Start Menu opens a new
+    /// tab. The older tab's script answers the event with <c>window.close()</c>.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheNewestTabWinsAndAnOlderTabIsToldItWasReplaced()
     {
@@ -416,13 +313,13 @@ internal sealed class PageServiceTests
         await Assert.That(await first.NextNamedAsync(PageEvents.Superseded)).IsNotNull();
         await Assert.That(await first.EndAsync()).IsTrue();
 
-        // The old tab reloading is told at once.
+        // The old tab loaded again is told at once.
         using var reloaded = await rig.StreamAsync(rig.Gate.Root, 1);
 
         await Assert.That((await reloaded.NextAsync())?.Name).IsEqualTo(PageEvents.Superseded);
         await Assert.That(await reloaded.EndAsync()).IsTrue();
 
-        // The newest reloading keeps its place.
+        // The newest loaded again keeps its place.
         newer.Dispose();
 
         using var again = await rig.StreamAsync(rig.Gate.Root, 2);
@@ -431,26 +328,15 @@ internal sealed class PageServiceTests
         await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
     }
 
-    // RETIRED 2026-10-12: TheListenerStopsAMinuteAfterTheLastTabLeavesAndTheNextStartOpensANewOne,
-    // which held Q336 a's minute after the last tab, asked through TryStopAsync on every wake.
-    // The maintainer's 69 d of 2026-10-11, in his words verbatim "69 d with fallback to b",
-    // keeps the listener up while the background runs, so a browser's Always allow for its
-    // address lasts; the arm below holds what replaced it.
-
     /// <summary>
-    /// The tab's listener stays up while the background runs, however long after its last tab
-    /// the background's loop asks; a background that starts again over the same data root takes
-    /// the port the last one held and goes on numbering tabs; and with that port taken by another
-    /// program it takes one Windows picks and remembers it.
+    /// The listener stays up while the background runs, however long after its last tab. A background
+    /// that starts again over the same data root takes the same port and goes on numbering tabs, and
+    /// takes a port Windows picks where another program holds that one.
     /// </summary>
     /// <remarks>
-    /// <b>69 d with fallback b, the maintainer's words of 2026-10-11 verbatim: <i>"69 d with
-    /// fallback to b"</i>.</b> Firefox remembers <i>Always allow</i> for opening BrowserAI per
-    /// address, port included, so the address a folder link is clicked from has to outlive the
-    /// listener's last tab and the background's restart. The memory is the product's file under
-    /// the rig's scratch data root.
+    /// Firefox remembers "Always allow" for opening BrowserAI per address, port included, so the
+    /// address a folder link is clicked from has to outlive the last tab and a restart.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheListenerStaysUpWhileTheBackgroundRunsAndARestartTakesItsLastPortAgain()
     {
@@ -466,8 +352,7 @@ internal sealed class PageServiceTests
             port = rig.Gate.Port;
             firstToken = rig.Gate.Token;
 
-            // A tab connects and leaves, and ten minutes pass with the background's loop asking
-            // on every one of them.
+            // Ten minutes with no tab, with the background's loop asking on every one of them.
             using (var tab = await rig.StreamAsync(rig.Gate.Root, 1))
             {
                 await Assert.That(await tab.NextNamedAsync(PageEvents.State)).IsNotNull();
@@ -484,7 +369,6 @@ internal sealed class PageServiceTests
             await Assert.That(rig.Page.IsServing).IsTrue();
             await Assert.That((await PageRig.GetAsync(first)).Status).IsEqualTo(200);
 
-            // The next person's start: the same listener, the next tab.
             await Assert.That(await rig.HandOutAsync()).IsEqualTo(rig.Gate.Root + "?tab=2");
 
             // The background's own end stops it.
@@ -492,14 +376,12 @@ internal sealed class PageServiceTests
             await Assert.That(rig.Page.IsServing).IsFalse();
         }
 
-        // The memory under the data root names the port and the last tab.
         var remembered = await memory.ReadAsync();
 
         await Assert.That(remembered.Port).IsEqualTo(port);
         await Assert.That(remembered.Tab).IsEqualTo(2);
 
-        // The background starts again over the same data root: the same port, a new token,
-        // and the tabs numbered on from the last.
+        // Started again over the same data root: the same port, a new token, and the tabs numbered on.
         await using (var again = await PageRig.CreateAsync(memory: memory))
         {
             var address = await again.HandOutAsync();
@@ -509,7 +391,7 @@ internal sealed class PageServiceTests
             await Assert.That(address).IsEqualTo(again.Gate.Root + "?tab=3");
         }
 
-        // That port taken by another program: a port Windows picks, remembered for the next.
+        // That port is taken by another program: a port Windows picks, remembered for the next start.
         using var holder = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp)
         {
             ExclusiveAddressUse = true,
@@ -530,18 +412,10 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
-    /// The first visit, by the address with the token, is answered with the token in this
-    /// port's cookie and the same address without it; the plain address, its stylesheet, its
-    /// script, its event stream and its actions are admitted by the cookie alone, and refused
-    /// without it.
+    /// The first visit, by the address with the token, is answered with this port's cookie and the
+    /// same address without the token. From then on the cookie alone admits the plain address, its
+    /// stylesheet, script, event stream and actions.
     /// </summary>
-    /// <remarks>
-    /// <b>74 a, the maintainer's words of 2026-10-11 verbatim: <i>"70 a - can we hide the secret
-    /// from the visible uri? It looks ugly."</i> and <i>"74 a"</i>.</b> What a real browser makes
-    /// of the answer, following it and sending the cookie, is
-    /// <see cref="PageBrowserTests"/>'.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFirstVisitTradesTheTokenInTheAddressForACookieAndAPlainAddress()
     {
@@ -590,7 +464,7 @@ internal sealed class PageServiceTests
 
         await Assert.That(acted.Status).IsEqualTo(204).Because(acted.Raw);
 
-        // The plain address with no cookie, or another port's, is the gate's bare 404.
+        // With no cookie or a wrong one, the plain address is the gate's bare 404.
         foreach (var (shape, request) in new[]
         {
             ("no cookie", RawHttp.Get(port, "/sessions?tab=1", host, "Sec-Fetch-Site: none")),
@@ -604,8 +478,7 @@ internal sealed class PageServiceTests
             await Assert.That(refused.Body).IsEmpty().Because(shape);
         }
 
-        // An event stream and an action by the token's address are as they were: the page's
-        // script asks for them by the plain address, and an older tab by the token's.
+        // The token's address still works for an event stream and an action, for an older tab.
         using (var byTheToken = await rig.StreamAsync(rig.Gate.Root, 1, "sessions"))
         {
             await Assert.That(await byTheToken.NextNamedAsync(PageEvents.State)).IsNotNull();
@@ -615,27 +488,14 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
-    /// Any number of copies of one tab stay connected, more than the listener takes in ordinary
-    /// connections, a button's request is still answered beside them, and a tab opened newer
-    /// replaces every one of them.
+    /// Any number of copies of one tab stay connected and a button still works beside them, until a
+    /// newer tab replaces them all.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28</b>, the maintainer's words of that day, verbatim: <i>"260.7 what lines?
-    /// why is ther a limit on six such lines? why not a unique session per tab with unlimiited
-    /// tabs?"</i> A link opened in a new tab keeps the number of the tab it was opened from.
-    /// <i>Previously <c>TheOldestOfMoreThanFourCopiesOfOneTabIsToldItWasReplaced</c></i>, for the
-    /// one morning on which the oldest of more than four was replaced, because each held one of
-    /// the six connections a browser opens to one address. What a browser does with eight is
-    /// <c>PageBrowserTests.InARealBrowserEightCopiesOfOneTabStayConnectedAndAButtonWorksInEach</c>'s.
-    /// </para>
-    /// <para>
-    /// <b>More than <see cref="PageListener.MaximumConnections"/></b>, which is what the listener
-    /// took of them while a stream was an ordinary answer: red with the limit of four copies put
-    /// back, and with the streams counted as connections the first copy past the limit is refused.
-    /// </para>
+    /// A link opened in a new tab keeps the number of the tab it was opened from, which makes copies.
+    /// There are more than <see cref="PageListener.MaximumConnections"/> here, because a stream must
+    /// not count as one of the listener's ordinary connections.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnyNumberOfCopiesOfOneTabStayConnectedUntilANewerTabReplacesThemAll()
     {
@@ -662,7 +522,7 @@ internal sealed class PageServiceTests
 
             await Assert.That((await rig.ActAsync("""{"action":"read-registration"}""")).Status).IsEqualTo(204);
 
-            // A higher number still replaces every one of them (Q337 a).
+            // A higher number replaces every one of them.
             using var newer = await rig.StreamAsync(await rig.HandOutAsync(), 2);
 
             foreach (var copy in copies)
@@ -683,17 +543,14 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
-    /// A tab's stream is opened by BrowserAI's own page and by nobody else: a WebSocket that
-    /// another origin's page asks for, one with no origin and one without the token are each a bare
-    /// 404 and no tab, and the same address asked for without the upgrade says to make it.
+    /// A tab's stream opens for BrowserAI's own page and for nobody else, and its address asked for
+    /// without the upgrade answers 426.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-28 with the WebSocket.</b> A browser lets any page open one to this address
-    /// and read it, and sends our cookie along for a page on another port of this PC, so the gate's
-    /// own look at <c>Origin</c> is all that keeps what the page shows from it. The gate's rules one
-    /// by one are <c>PageListenerTests</c>'s; this holds that the stream itself is behind them.
+    /// A browser lets any page open a WebSocket to this address and read it, and sends our cookie
+    /// along for a page on another port of this PC. Only the gate's look at <c>Origin</c> keeps what
+    /// the page shows from it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATabsStreamOpensForOurOwnPageAndForNobodyElse()
     {
@@ -738,18 +595,12 @@ internal sealed class PageServiceTests
         await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(1);
     }
 
-    /// <summary>
-    /// When BrowserAI stops, every open tab is told why before its stream ends, and the stream is
-    /// closed as a stream that is done.
-    /// </summary>
+    /// <summary>When BrowserAI stops, every open tab is told why before its stream is closed as done.</summary>
     /// <remarks>
-    /// <b>Added 2026-12-28 with the WebSocket.</b> A tab whose stream is cut before the sentence
-    /// says that BrowserAI does not answer, where it was to say why. Red that day with the stream
-    /// let go as soon as the sentence was sent: a WebSocket let go of while it reads resets its
-    /// connection, and the first tab heard nothing. Many tabs, because the sentence and the end
-    /// race; and each is read while BrowserAI stops, as a browser reads it.
+    /// A WebSocket that is let go of while it reads resets its connection, and the tab then loses the
+    /// sentence and says that BrowserAI does not answer. The sentence and the end race, so there are
+    /// many tabs, and each is read while BrowserAI stops, as a browser reads it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryOpenTabIsToldWhyBrowserAIStopsBeforeItsStreamIsClosed()
     {
@@ -795,29 +646,13 @@ internal sealed class PageServiceTests
         }
     }
 
-    /// <summary>
-    /// A linger tick that arrives after the tabs were disposed wakes nothing, where it set
-    /// the background's inbox after the background had closed it.
-    /// </summary>
+    /// <summary>A linger tick that arrives after the tabs were disposed wakes nothing.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-11, by the sweep of every timer callback in <c>src</c></b> that
-    /// followed <c>BrowserProvisioner.PollTicker</c>'s crash of the release gate's second
-    /// PowerShell run at <c>d1bae44f</c>. The linger's tick calls the wake it was given,
-    /// which in the product is <see cref="CoordinatorInbox.Wake"/>, and the background
-    /// disposes its inbox right after its page. <see cref="PageTabs.Dispose"/> disposed
-    /// the timer and set nothing a tick could read, and a system timer's
-    /// <c>Dispose</c> does not wait for a tick already handed to the thread pool, so a
-    /// tick that late set a closed event on a pool thread, which ends the process. Read in
-    /// the code and not seen in a run.
-    /// </para>
-    /// <para>
-    /// <b>In the product's order</b>: the tabs go first and the inbox after them, as
-    /// <c>Program.Background</c> disposes them, and <see cref="ManualClock.FireAfterDispose"/>
-    /// delivers the late tick when the arm asks.
-    /// </para>
+    /// The tick sets the background's inbox, which is disposed right after the page. A timer's
+    /// <c>Dispose</c> does not wait for a tick the thread pool already has, and a tick that sets a
+    /// closed event throws on a pool thread, which ends the process. The tabs go before the inbox
+    /// here because <c>Program.Background</c> disposes them in that order.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALingerTickThatArrivesAfterTheTabsAreDisposedWakesNothing()
     {
@@ -831,24 +666,17 @@ internal sealed class PageServiceTests
         tabs.Dispose();
         inbox.Dispose();
 
-        // Today this throws the inbox's ObjectDisposedException out of the tick itself.
+        // Without its guard the late tick throws the inbox's ObjectDisposedException out of here.
         var late = clock.FireAfterDispose();
 
         await Assert.That(late).IsEqualTo(1)
             .Because("the tabs arm one linger timer, and its tick has to have run for this arm to be about anything");
     }
 
-    // RETIRED 2026-10-08: AnOpenTabDoesNotHoldAnUpdateBackAndIsToldToReopenFromTheStartMenu,
-    // which drove the coordinator's loop to apply a staged update with a tab open. The
-    // loop went with the coordinator (S a); the background's update core decides when
-    // an update installs, and the background tells every open tab why it stops.
-
     /// <summary>
-    /// A person's start opens the address it was handed with the shell, or writes it
-    /// to the file it was asked to and opens nothing, and its record names the port
-    /// and never the token.
+    /// A person's start opens the address it was handed, or writes it to the file it was asked to and
+    /// opens nothing. The log names the port and never the token.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStartOpensItsAddressOrWritesItAndNeverLogsTheToken()
     {
@@ -952,7 +780,6 @@ internal sealed class PageServiceTests
         return true;
     }
 
-    /// <summary>A description from a server of the given role, holding the given sessions.</summary>
     /// <summary>A relay's client, as its greeting names Claude Code.</summary>
     private static ClientIdentity ClaudeCode { get; } = new("claude-code", Title: null, "2.1.296");
 

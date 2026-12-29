@@ -11,19 +11,15 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A session's profile folder is one a browser can use before the browser is started, and the
-/// one its Chromium really runs on after.
+/// A session's profile folder is one a browser can use before the browser is started, and the one
+/// its Chromium really runs on after.
 /// </summary>
-/// <remarks>
-/// The refusals an agent reads for either are provoked in <see cref="ErrorCatalogueTests"/>.
-/// </remarks>
 internal sealed class ProfileFolderTests
 {
     /// <summary>
-    /// A folder that can be used is left as it was, a missing one is made, and one that refuses
-    /// this account or whose name a file has is answered with what Windows said.
+    /// A folder that can be used is left as it was, a missing one is made, and one that refuses this
+    /// account or whose name a file has is answered with what Windows said.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProfileFolderIsAskedByMakingAFileInItAndLeavingNone()
     {
@@ -49,15 +45,13 @@ internal sealed class ProfileFolderTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> Chromium: a running session's profile folder holds the browser's lock
-    /// file, and the browser's own process names that folder.
+    /// A running session's profile folder holds the browser's lock file, and the browser's own process
+    /// names that folder.
     /// </summary>
     /// <remarks>
-    /// <b>Both halves of what a browser on another profile is told apart by.</b> Without the lock
-    /// file every healthy session would be asked for its window at each call, and without the
-    /// window's title a policy that moves the profile would be seen by nothing.
+    /// Without the lock file every healthy session would be asked for its window at each call, and
+    /// without the window's title nothing would see a policy that moves the profile.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AgainstARealChromiumASessionsBrowserIsOnTheSessionsOwnProfile()
     {
@@ -96,8 +90,7 @@ internal sealed class ProfileFolderTests
 
         await Assert.That(window).IsNotEqualTo(nint.Zero);
 
-        // The process of that window, asked the way the product asks it: the folder it names is
-        // the session's, and it is the one it names.
+        // The process of that window is asked the way the product asks it.
         var named = ProfileFolder.OfTheChromium(MessageWindows.ProcessIdOf(window));
 
         await Assert.That(string.Equals(named, profile, StringComparison.OrdinalIgnoreCase)).IsTrue().Because($"the browser names '{named}'");

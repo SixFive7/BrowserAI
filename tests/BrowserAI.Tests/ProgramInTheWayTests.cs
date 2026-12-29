@@ -8,16 +8,10 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What the update core does with a program that has something in the program folder open:
-/// nothing ends for it, the page is told which program it is, and the look is made again.
+/// What the update core does when a program has something in the program folder open: nothing ends
+/// for it, the page is told which program it is, and it looks again later.
 /// </summary>
-/// <remarks>
-/// <b>His question 260 of 2026-12-28</b>, in his words verbatim: <i>"but can the update process
-/// not check if there is any browserai session with activity in the last 10 min. and then plan to
-/// do that check again after that time? until such time that no chat is active anymore? Why do we
-/// need to interrupt all browserai sessions if 1 blocks the results anyway?"</i> The look itself is
-/// <see cref="InstallFolderLookTests"/>'s; here it is a double.
-/// </remarks>
+/// <remarks>The look itself is a double here; <see cref="InstallFolderLookTests"/> tests it.</remarks>
 internal sealed class ProgramInTheWayTests
 {
     private const string Held = @"C:\app\current\payload";
@@ -27,11 +21,9 @@ internal sealed class ProgramInTheWayTests
     private static readonly ProgramInTheWay Program = new("cmd.exe", Held);
 
     /// <summary>
-    /// With a program in the way no app is asked whether it may end, none ends, no session
-    /// closes, no toast is raised and no try is counted; after ten minutes the look is made
-    /// again, and the update installs at the first one that finds nobody.
+    /// With a program in the way no app is asked, no session closes, no toast is raised and no try is
+    /// counted. After ten minutes it looks again, and installs at the first look that finds nobody.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NothingEndsForAnUpdateAProgramBlocksAndItIsLookedAtAgainAfterTenMinutes()
     {
@@ -77,10 +69,9 @@ internal sealed class ProgramInTheWayTests
     }
 
     /// <summary>
-    /// <i>Install now</i> with a program in the way answers with that program and what it has
-    /// open, closes no browser and ends no app's connection; and the next one looks again at once.
+    /// "Install now" with a program in the way answers with that program and what it has open, and
+    /// closes nothing. The next one looks again at once.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InstallNowNamesTheProgramInTheWayAndClosesNothing()
     {
@@ -114,11 +105,7 @@ internal sealed class ProgramInTheWayTests
         await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
     }
 
-    /// <summary>
-    /// A look that fails stops no update, and one that never answers stops it for thirty seconds
-    /// and is told to end.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A look that fails stops no update, and one that never answers stops it for thirty seconds and is told to end.</summary>
     [Test]
     public async Task ALookThatFailsOrNeverAnswersStopsNoUpdate()
     {
@@ -160,10 +147,9 @@ internal sealed class ProgramInTheWayTests
     }
 
     /// <summary>
-    /// An app that starts to work while the look is made keeps the update waiting, and the answer
-    /// of that look is not used later: a new one is made before anybody is asked.
+    /// An app that starts to work during the look keeps the update waiting, and a new look is made
+    /// before anybody is asked.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAnswerOfALookIsGoodForTheMomentItWasGivenAndNoLonger()
     {
@@ -188,7 +174,6 @@ internal sealed class ProgramInTheWayTests
     }
 
     /// <summary>A rig with a package an earlier run downloaded, which its source still offers.</summary>
-    /// <returns>The rig.</returns>
     private static BackgroundUpdateRig Staged()
     {
         var rig = new BackgroundUpdateRig();
@@ -206,7 +191,5 @@ internal sealed class ProgramInTheWayTests
     }
 
     /// <summary>Everything the doubles were asked but the checks for an update.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The events, in order.</returns>
     private static List<string> OtherThanChecks(BackgroundUpdateRig rig) => [.. rig.Events.Where(static entry => entry is not "check")];
 }

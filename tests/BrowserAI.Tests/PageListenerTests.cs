@@ -12,31 +12,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The listener behind the browser tab and its one gate: what is admitted, what
-/// gets the bare 404, and what Kestrel refuses before the gate is ever asked.
+/// The page's listener and its one gate: what is admitted, what gets a bare 404, and what
+/// Kestrel refuses before the gate is asked.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Q334 a and Q335 a, the maintainer's words verbatim: <i>"Q334 a"</i> and
-/// <i>"Q335 a"</i>.</b> The page proves itself by its address, and the token in it
-/// is the only secret. The request shapes are the 2026-10-01 prototype's 24
-/// ([kb](../../internals/kb/windows/loopback-page.md#a-listener-with-one-gate-against-two-browsers----measured-2026-10-01)),
-/// sent here from a raw socket at the product's own listener, Kestrel from the
-/// empty builder (Q340 b).
-/// </para>
-/// <para>
-/// <b>Nothing here opens a window or a browser.</b> The listener is in this
-/// process on <c>127.0.0.1</c>, and the routes behind it are a stand-in that only
-/// says which route was reached, so an arm fails on the gate and not on a page.
-/// </para>
+/// The routes behind the gate are a stand-in that counts what reached it, so a test fails on the
+/// gate and never on a page.
 /// </remarks>
 internal sealed class PageListenerTests
 {
-    /// <summary>
-    /// The gate decides from the request's facts alone: a table of every rule, each
-    /// broken on its own against a request that passes.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheGateAdmitsOnlyTheTokenOurHostAndOurOriginAndRefusesEachRuleOnItsOwn()
     {
@@ -91,7 +75,7 @@ internal sealed class PageListenerTests
             ("a body one byte over", write with { ContentLength = PageGate.MaximumBody + 1 }, PageRefusal.TooLarge),
             ("a body exactly at the limit", write with { ContentLength = PageGate.MaximumBody }, PageRefusal.None),
 
-            // 74 a, 2026-10-12: a target with no token, admitted by this port's cookie alone.
+            // A target with no token is admitted by this port's cookie alone.
             ("the plain page with the cookie", plain, PageRefusal.None),
             ("a plain route with the cookie", plain with { RawTarget = "/sessions?tab=3" }, PageRefusal.None),
             ("the cookie among others", plain with { Cookie = [$"theme=dark; browserai-54321={token}; other=1"] }, PageRefusal.None),
@@ -107,7 +91,7 @@ internal sealed class PageListenerTests
             ("the cookie from another port's page", plain with { FetchSite = ["same-site"] }, PageRefusal.FetchSite),
             ("a plain write with the cookie and no Origin", write with { RawTarget = "/action", Cookie = [cookie], Origin = [] }, PageRefusal.Origin),
 
-            // 2026-12-28: a tab's WebSocket, which a browser lets any page ask for and read.
+            // A browser lets any page open a WebSocket to us and read it, so Origin has to be our own.
             ("a tab's WebSocket", stream, PageRefusal.None),
             ("a WebSocket by the token's address", stream with { RawTarget = page + "events?tab=3", Cookie = [] }, PageRefusal.None),
             ("a WebSocket with no Sec-Fetch-Site", stream with { FetchSite = [] }, PageRefusal.None),
@@ -132,12 +116,11 @@ internal sealed class PageListenerTests
 
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
 
-        // The route and the query an admitted target names.
         await Assert.That(gate.RouteOf(page)).IsEqualTo(string.Empty);
         await Assert.That(gate.RouteOf(page + "sessions?tab=3")).IsEqualTo("sessions");
 
-        // 74 a: a target the cookie admitted names its route after its first slash, and an
-        // address with the token is the one swapped for the plain address and the cookie.
+        // A target the cookie admitted names its route after its first slash. An address with the
+        // token is swapped for the plain address and the cookie.
         await Assert.That(gate.RouteOf("/")).IsEqualTo(string.Empty);
         await Assert.That(gate.RouteOf("/sessions?tab=3")).IsEqualTo("sessions");
         await Assert.That(gate.SwapsTheAddress(page + "sessions?tab=3")).IsTrue();
@@ -155,17 +138,9 @@ internal sealed class PageListenerTests
         await Assert.That(gate.Root).IsEqualTo($"http://127.0.0.1:54321/{token}/");
     }
 
-    /// <summary>
-    /// Over a real socket: the page and a write are admitted and carry the security
-    /// headers; every request the gate refuses gets a 404 with nothing in it, and no
-    /// route runs for any of them.
-    /// </summary>
     /// <remarks>
-    /// <b>The count of routes reached is the decisive half</b>: a 404 could come from
-    /// a route that ran and then answered 404, and the stand-in counts every request
-    /// that got past the gate.
+    /// The count of reached routes decides: a 404 alone could also come from a route that ran.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task OverARealSocketEveryRefusalIsABare404AndNoRouteRuns()
     {
@@ -177,8 +152,8 @@ internal sealed class PageListenerTests
         var host = $"Host: 127.0.0.1:{port}";
         var origin = $"Origin: http://127.0.0.1:{port}";
 
-        // ⚠️ 74 a, 2026-10-12: the page opened by the address with the token is answered with
-        // the token in this port's cookie and the same address without it, and runs no route.
+        // The address with the token is answered with the cookie and the plain address, so the token
+        // does not stay in the address bar. No route runs for it.
         var swapped = await RawHttp.SendAsync(port, RawHttp.Get(port, $"/{token}/?tab=4", host));
 
         await Assert.That(swapped.Status).IsEqualTo(303).Because(swapped.Raw);
@@ -213,7 +188,7 @@ internal sealed class PageListenerTests
         await Assert.That(writtenThroughTheCookie.Status).IsEqualTo(204).Because(writtenThroughTheCookie.Raw);
         await Assert.That(routes.Reached).IsEqualTo(3);
 
-        // Refused by the gate: each a 404, empty, with none of the headers an admitted answer carries.
+        // Refused by the gate: an empty 404 with none of the headers an admitted answer carries.
         string[] refused =
         [
             RawHttp.Get(port, "/", host),
@@ -229,10 +204,8 @@ internal sealed class PageListenerTests
             RawHttp.Post($"/{token}/action", "{}", host, "Content-Type: application/json"),
             RawHttp.Post($"/{token}/action", "a=1", host, origin, "Content-Type: application/x-www-form-urlencoded"),
 
-            // ⚠️ Declared and not sent since 2026-10-13. Sent with the request, a body the gate
-            // refuses on its length could still be arriving or unread when Kestrel closed the
-            // connection, Windows answered that close with a reset, and the reset lost the 404
-            // before it was read, 48 sends of 400 (RawHttp.PostDeclaring).
+            // Declared and not sent: with a body still arriving when Kestrel closes the connection,
+            // Windows answers with a reset, and the reset can lose the 404 before it is read.
             RawHttp.PostDeclaring($"/{token}/action", PageGate.MaximumBody + 1, host, origin, "Content-Type: application/json"),
             $"POST /{token}/action HTTP/1.1\r\n{host}\r\n{origin}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{{}}\r\n0\r\n\r\n",
             $"OPTIONS /{token}/action HTTP/1.1\r\n{host}\r\n{origin}\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n",
@@ -240,8 +213,8 @@ internal sealed class PageListenerTests
             $"GET http://127.0.0.1:{port}/{token}/ HTTP/1.1\r\n{host}\r\nConnection: close\r\n\r\n",
             RawHttp.Get(port, $"/{token}/no-such-route", host),
 
-            // 74 a: the plain address with no cookie, another port's, a wrong one, and the
-            // cookie from another site, another port's page and a rebound name.
+            // The plain address with another port's cookie, a wrong one, and the right cookie from
+            // another site, another port's page and a rebound name.
             RawHttp.Get(port, "/?tab=4", host, $"Cookie: browserai-{port + 1}={token}"),
             RawHttp.Get(port, "/?tab=4", host, $"Cookie: browserai-{port}={new string('A', token.Length)}"),
             RawHttp.Get(port, "/?tab=4", host, cookie, "Sec-Fetch-Site: cross-site"),
@@ -250,7 +223,7 @@ internal sealed class PageListenerTests
             RawHttp.Post("/action", "{}", host, cookie, "Content-Type: application/json"),
             RawHttp.Get(port, "/no-such-route", host, cookie),
 
-            // 2026-12-28: a WebSocket that is not our own page's, with our cookie along.
+            // A WebSocket that is not our own page's, with our cookie along.
             RawHttp.Get(port, "/events?tab=4", [host, cookie, $"Origin: http://127.0.0.1:{port + 1}", .. RawEventStream.UpgradeHeaders]),
             RawHttp.Get(port, "/events?tab=4", [host, cookie, .. RawEventStream.UpgradeHeaders]),
         ];
@@ -270,22 +243,14 @@ internal sealed class PageListenerTests
 
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
 
-        // Two of them were admitted and named no route: the token's and the cookie's.
+        // Two of the refused were admitted and named no route: the token's and the cookie's.
         await Assert.That(routes.Reached).IsEqualTo(5);
     }
 
-    /// <summary>
-    /// What Kestrel refuses before the gate is asked -- two <c>Host</c> headers, a
-    /// header block over the limit, bytes that are not HTTP -- gets an empty
-    /// answer, and no route runs.
-    /// </summary>
     /// <remarks>
-    /// <b>This is the one place the product's listener differs from the
-    /// prototype's</b>, which answered these with its own 404: Kestrel parses before
-    /// any handler runs and answers what it cannot parse itself. The property that
-    /// matters is the one asserted: nothing in the answer, and nothing reached.
+    /// Kestrel parses before any handler runs and answers what it cannot parse itself, so these are
+    /// 400 and 431 and not the gate's 404. What matters is that the answer is empty and no route runs.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatKestrelRefusesItselfIsAnsweredEmptyAndReachesNoRoute()
     {
@@ -320,31 +285,11 @@ internal sealed class PageListenerTests
         await Assert.That(routes.Reached).IsEqualTo(0);
     }
 
-    /// <summary>
-    /// The listener is on <c>127.0.0.1</c> alone and nothing else of this account
-    /// can take its address: <c>[::1]</c> on the same port is refused, a second bind
-    /// of <c>127.0.0.1</c> and the port is refused with and without a request to
-    /// share, and a wildcard bound beside it receives none of its connections.
-    /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The listening socket asks for exclusive use, and this arm does not claim
-    /// to see that flag.</b> Measured 2026-10-03 on Windows 11 build 26300: a second
-    /// socket of the same user binding the same address and port was refused with
-    /// <c>WSAEACCES</c> when it asked to share and <c>WSAEADDRINUSE</c> when it did
-    /// not, whether or not the first had asked for exclusive use, and a wildcard bind
-    /// of the same port succeeded beside both and received no connection made to
-    /// <c>127.0.0.1</c>
-    /// ([kb](../../internals/kb/windows/loopback-page.md#the-products-listener-under-attack----measured-2026-10-03)).
-    /// What is asserted is the property a person relies on: while the listener holds
-    /// the port, a request to its address reaches the listener.
-    /// </para>
-    /// <para>
-    /// <b>Another Windows user is the case this cannot reach</b>, on a machine with
-    /// one account; the hazard index carries it open.
-    /// </para>
+    /// While the listener holds the port, a request to its address reaches the listener. The
+    /// listening socket also asks for exclusive use, which Windows 11 build 26300 gives no way to
+    /// see for the same user. Another Windows user is not covered here: that needs a second account.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NothingElseOfThisAccountCanTakeTheListenersAddress()
     {
@@ -373,27 +318,21 @@ internal sealed class PageListenerTests
             await Assert.That(taken.SocketErrorCode).IsEqualTo(share ? SocketError.AccessDenied : SocketError.AddressAlreadyInUse);
         }
 
-        // A wildcard bound beside it, listening, and a request to the listener's
-        // address: the listener answers it and the wildcard receives nothing.
         using var wildcard = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
 
         wildcard.Bind(new IPEndPoint(IPAddress.Any, port));
         wildcard.Listen();
 
-        // ⚠️ 74 a, 2026-10-12: the page by the token's address is answered with the cookie and
-        // the plain address, so the answer is read through that swap, both requests to the
-        // listener's address.
+        // Two requests: the token's address is answered with the cookie and the plain address.
         var answer = await RawHttp.OpenPageAsync($"http://127.0.0.1:{port}/{listener.Gate.Token}/");
 
         await Assert.That(answer.Status).IsEqualTo(200).Because(answer.Raw);
         await Assert.That(routes.Reached).IsEqualTo(1);
         await Assert.That(wildcard.Poll(0, SelectMode.SelectRead)).IsFalse();
 
-        // ⚠️ AND WHY NOTHING HERE CLAIMS TO SEE THE EXCLUSIVE FLAG: two listening
-        // sockets of our own, one asking for exclusive use and one not, give every
-        // second bind above the same answer on this build of Windows. A build where
-        // they differ makes this red, and then the flag is observable and an arm
-        // should hold it.
+        // Why nothing here checks the exclusive flag: a socket with it and one without it give every
+        // second bind the same answer on Windows 11 build 26300. On a build where they differ this
+        // fails, and then the flag can be tested.
         var answers = BothWays.Select(exclusive =>
         {
             using var held = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = exclusive };
@@ -425,10 +364,9 @@ internal sealed class PageListenerTests
         await Assert.That(answers[0]).IsEqualTo("AccessDenied, AddressAlreadyInUse");
     }
 
-    /// <summary>Both answers to a yes-or-no question, for the arms that ask it each way.</summary>
     private static readonly bool[] BothWays = [true, false];
 
-    /// <summary>Routes that say which one was reached and count every request that got past the gate.</summary>
+    /// <summary>Counts every request that got past the gate.</summary>
     private sealed class CountingRoutes : IPageRoutes
     {
         private int _reached;
@@ -436,7 +374,6 @@ internal sealed class PageListenerTests
         public int Reached => Volatile.Read(ref _reached);
 
         /// <inheritdoc />
-        /// <remarks>The page itself is a page, as the product's home is; the action is not (74 a).</remarks>
         public bool IsPage(string route) => route.Length is 0;
 
         public async Task<bool> ServeAsync(HttpContext context, string route, string query)

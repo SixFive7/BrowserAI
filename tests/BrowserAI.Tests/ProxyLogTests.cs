@@ -7,51 +7,17 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// An event id is a key somebody's saved log query is written against, so two
-/// events may not share one and a retired one may not come back.
+/// No two log events of one class share an id, and no retired id is in use: a saved log query is
+/// written against the id.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>This exists because the rule was broken in the tree for twenty-two days
-/// and nothing could see it.</b> <c>ProxyLog</c>'s closing comment has said
-/// since 2026-08-26 that ids 10, 11, 12 and 16 were retired and not to be
-/// reused; <c>ChildHasGone</c> was nevertheless given 16 on 2026-09-17, and
-/// <c>PageToolAbandoned</c> then took 17 -- the id 16 would have been had anybody
-/// read the comment. It was found by reading, on 2026-09-22, and the comment was
-/// corrected instead of the event being renumbered (Q224 b): 16 is what the shipped
-/// <c>v1.0.0</c> binaries emit for <c>ChildHasGone</c>, so renumbering would
-/// trade one stale meaning for a second one in the same key.
-/// </para>
-/// <para>
-/// <b>The retired set is read out of the comment and not typed here</b>,
-/// through the <c>RETIRED-EVENT-IDS:</c> marker line that comment carries. A
-/// second copy of the list in this file would be a second thing to keep in step,
-/// and the comment is the record a reader of an old log actually meets. The
-/// marker is the machine-readable line beside the prose, which is the same
-/// arrangement <c>drift-check.json</c> prescribes for sqlite.org's
-/// <c>PRODUCT</c> line: read the line meant to be read, not the sentence meant
-/// to be understood.
-/// </para>
-/// <para>
-/// <b>What it cannot see.</b> It holds that an id is unique within its declaring
-/// class and that a retired id is not in use. It cannot know that an id ever
-/// SHIPPED under an older meaning -- that is what the retired list is for, and
-/// keeping the list honest is still a person's job. Nor does it stop a
-/// deliberate renumbering: moving an event to a free id passes, because that is
-/// a decision and not a defect, and the retired list is where the decision
-/// has to be recorded.
-/// </para>
+/// The retired ids are read from the <c>RETIRED-EVENT-IDS:</c> line in the comment of the class that
+/// retired them, so there is one list and not two. The scan cannot know that an id ever shipped with
+/// another meaning, so putting it on that line stays a person's work.
 /// </remarks>
 internal sealed class ProxyLogTests
 {
-    /// <summary>
-    /// Matches one <c>EventId = N</c> inside a <c>[LoggerMessage(...)]</c>
-    /// attribute, and the enclosing class declaration that scopes it.
-    /// </summary>
-    /// <remarks>
-    /// Split so this file cannot match its own scan, the arrangement
-    /// <c>HouseRuleTests</c> uses for the same reason.
-    /// </remarks>
+    /// <summary>The spelling the scan looks for, split so that this file does not match its own scan.</summary>
     private const string EventIdSpelling = "Event" + "Id";
 
     private static readonly Regex ClassDeclaration =
@@ -69,10 +35,6 @@ internal sealed class ProxyLogTests
     /// <summary>One declared log event, and where it was declared.</summary>
     private sealed record Event(string File, string Class, int Id, string Member, int Line);
 
-    /// <summary>
-    /// <b>No two events in one log class share an id, and no id the retired
-    /// marker names is in use.</b>
-    /// </summary>
     [Test]
     public async Task EveryLogEventIdIsUniqueInItsClassAndNoRetiredIdIsInUse()
     {
@@ -83,25 +45,14 @@ internal sealed class ProxyLogTests
             events.AddRange(EventsIn(Relative(file), await RepositoryLayout.ReadCodeAsync(file)));
         }
 
-        // ---- Not vacuous. The tree declared 16 events across 3 classes on
-        // 2026-09-22; a scan whose needle stopped matching reports no
-        // duplicates, which reads exactly like there being none.
+        // The control: a scan that finds nothing also finds no duplicates.
         await Assert.That(events.Count).IsGreaterThanOrEqualTo(14);
         await Assert.That(events.Select(e => e.Class).Distinct().Count()).IsGreaterThanOrEqualTo(2);
 
         await Assert.That(string.Join(Environment.NewLine, Duplicates(events))).IsEmpty();
 
-        // ---- The retired half, read out of the comments that own the rule.
-        // ⚠️ RAW, not through RepositoryLayout.ReadCodeAsync: that blanks
-        // comment-only lines, which is right for the scan above -- a
-        // commented-out event is not a declared one -- and would blank the very
-        // lines this half exists to read.
-        //
-        // ⚠️ PER CLASS SINCE 2026-09-22, and the widening is what Q226 c
-        // needed. It read ONE marker, out of BrowserProxy.cs, and applied it to
-        // ProxyLog alone -- which was right while ProxyLog was the only class
-        // with a retired id and silently covered nothing anywhere else. A
-        // second class retired an id the same day.
+        // The raw text and not RepositoryLayout.ReadCodeAsync, which blanks the comment lines that hold
+        // the marker. Per class, because an id belongs to the class that declares it.
         var retired = new Dictionary<string, List<int>>(StringComparer.Ordinal);
 
         foreach (var file in RepositoryLayout.ProductSourceFiles)
@@ -112,9 +63,7 @@ internal sealed class ProxyLogTests
             }
         }
 
-        // Not vacuous, and it names the two that exist instead of asserting a
-        // count: a marker that stopped parsing would leave this empty and every
-        // reuse below would pass.
+        // The control: a marker that cannot be read would leave this empty, and every reuse would pass.
         await Assert.That(retired.ContainsKey("ProxyLog"))
             .IsTrue()
             .Because("ProxyLog retired ids 10, 11 and 12 on 2026-08-26 and must carry the marker line this test reads them from");
@@ -127,10 +76,6 @@ internal sealed class ProxyLogTests
             .IsTrue()
             .Because("StartupLog retired id 8, the installer exit, on 2026-09-24 under Q276 a and must carry the marker line this test reads it from");
 
-        // ServerPipeLog retired id 7, the every-instance-busy warning, on 2026-10-03,
-        // and was deleted with its marker and the per-server pipe on 2026-10-08 (S a).
-        // A class that no longer exists has no id left to reuse, so its control went
-        // with it.
         var reused = events
             .Where(e => retired.TryGetValue(e.Class, out var ids) && ids.Contains(e.Id))
             .Select(e => $"{e.File}({e.Line}): {e.Class}.{e.Member} uses {EventIdSpelling} {e.Id}, which that class's own"
@@ -141,9 +86,8 @@ internal sealed class ProxyLogTests
 
         await Assert.That(string.Join(Environment.NewLine, reused)).IsEmpty();
 
-        // ---- The positive controls, synthetic on purpose and in both
-        // directions, because each half of this test can only ever report
-        // "nothing found" against the real tree.
+        // The controls in both directions, on source of their own, because the real tree only ever says
+        // "nothing found".
         const string CleanSource = """
             internal static partial class SyntheticLog
             {
@@ -167,18 +111,14 @@ internal sealed class ProxyLogTests
         await Assert.That(collided.Count).IsEqualTo(2);
         await Assert.That(Duplicates(collided)).IsNotEmpty();
 
-        // The same id in a DIFFERENT class is not a collision, because the id is
-        // scoped to the class that declares it.
+        // The same id in another class is no collision.
         var twoClasses = EventsIn("synthetic.cs", CleanSource + Environment.NewLine + CleanSource.Replace(
             "SyntheticLog", "OtherSyntheticLog", StringComparison.Ordinal));
 
         await Assert.That(twoClasses.Count).IsEqualTo(4);
         await Assert.That(Duplicates(twoClasses)).IsEmpty();
 
-        // And the marker parse, both ways: it reads the list it is given, and it
-        // does not read the prose around it -- the correction paragraph in that
-        // same comment names 16 as an id that IS in use again, and a parse that
-        // took numbers out of prose would retire it and fail the tree.
+        // The marker line is read with its class.
         const string Marker = "// RETIRED-" + "EVENT" + "-IDS: ";
 
         var parsed = RetiredIn($"internal static partial class SyntheticLog\n{{\n    {Marker}10, 11, 12\n}}");
@@ -187,15 +127,11 @@ internal sealed class ProxyLogTests
         await Assert.That(parsed[0].Class).IsEqualTo("SyntheticLog");
         await Assert.That(parsed[0].Ids).IsEquivalentTo([10, 11, 12]);
 
-        // It reads the LINE that is meant to be read, never the prose around
-        // it: the same comment carries a correction paragraph naming 16 as an
-        // id that is in use again, and a parse that took numbers out of prose
-        // would retire 16 and fail the tree.
+        // Only the marker line is read and never the prose around it, which may name an id that is in use.
         await Assert.That(RetiredIn("// EVENT IDS 10, 11 AND 16 ARE RETIRED")).IsEmpty();
         await Assert.That(retired["ProxyLog"].Contains(16)).IsFalse();
 
-        // Two markers in one file belong to their own classes, which is the
-        // property the per-class widening rests on.
+        // Two markers in one file belong to their own classes.
         var twoMarkers = RetiredIn(
             $"internal static partial class OneLog\n{{\n    {Marker}1, 2\n}}\n"
             + $"internal static partial class TwoLog\n{{\n    {Marker}3\n}}");
@@ -206,9 +142,7 @@ internal sealed class ProxyLogTests
         await Assert.That(twoMarkers[1].Ids).IsEquivalentTo([3]);
     }
 
-    /// <param name="file">The path to name in a failure.</param>
-    /// <param name="code">The file's text.</param>
-    /// <returns>Every log event the text declares, with its enclosing class.</returns>
+    /// <summary>Every log event a text declares, with its enclosing class.</summary>
     private static List<Event> EventsIn(string file, string code)
     {
         var lines = code.Split('\n');
@@ -238,9 +172,7 @@ internal sealed class ProxyLogTests
                 continue;
             }
 
-            // The member the attribute decorates is the next partial void below
-            // it; the attribute may span several lines, so this looks forward
-            // and not at i + 1.
+            // The method is some lines below the attribute, which can span several.
             var member = "(unnamed)";
 
             for (var j = i + 1; j < Math.Min(i + 12, lines.Length); j++)
@@ -258,8 +190,7 @@ internal sealed class ProxyLogTests
         return found;
     }
 
-    /// <param name="events">Everything the scan found.</param>
-    /// <returns>One line per id declared twice in one class, naming both sites.</returns>
+    /// <summary>One line per id that one class declares twice, naming both places.</summary>
     private static List<string> Duplicates(IReadOnlyList<Event> events) =>
     [
         .. events
@@ -271,8 +202,7 @@ internal sealed class ProxyLogTests
                 + ". An id identifies an event to whoever reads the log, so two events under one id make a saved query ambiguous."),
     ];
 
-    /// <param name="code">The text of the file carrying the retired-id rule.</param>
-    /// <returns>The ids its marker line names, in the order it names them.</returns>
+    /// <summary>The ids each marker line names, with the class it stands in.</summary>
     private static List<(string Class, List<int> Ids)> RetiredIn(string code)
     {
         var lines = code.Split('\n');

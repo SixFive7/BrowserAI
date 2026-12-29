@@ -13,36 +13,17 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
-/// <summary>
-/// The browser never asks a caller to save a password, because a caller cannot
-/// answer.
-/// </summary>
+/// <summary>The browser never offers to save a password, because a caller cannot answer the offer.</summary>
 /// <remarks>
 /// <para>
-/// <b>What this is about.</b> A sign-in POST makes Chromium offer to remember the
-/// credential, and the offer is a top-level window over the page. An agent
-/// driving the session cannot dismiss it -- it is not in the accessibility
-/// snapshot the agent reads -- so the page underneath stays half-covered and the
-/// next tool call answers about a page nobody can see. Q255.
+/// After a sign-in POST Chromium opens a top-level window over the page. It is not in the
+/// accessibility snapshot, so an agent cannot see or close it.
 /// </para>
 /// <para>
-/// ⚠️ <b>THE CONTROL IS THE TEST, and that is the whole design.</b> Asserting
-/// that no window appeared is asserting an absence, and an absence is what a
-/// browser that never started looks like too. So both arms run in one pass: a
-/// control child launched with the switches stripped out, which MUST produce a
-/// window, and the product child, which must produce none. The control is also
-/// the CLOCK -- the product arm is sampled only once the control has shown its
-/// window, so nothing here bounds the wait with a number somebody invented.
-/// </para>
-/// <para>
-/// <b>Measured 2026-09-23 @ chromium 1246 (154.0.8037.0), headless, Windows
-/// 10.0.26200</b>, which is what this arm re-establishes: with the switches
-/// absent the POST produced <b>two</b> new top-level windows; with them present,
-/// <b>zero</b>. Headless on purpose -- the prompt appears in headless Chromium,
-/// which is the finding that makes this testable at all without putting a window
-/// on the maintainer's screen. The whole measurement, including the two facts
-/// that are absences, is in
-/// <see href="../../internals/kb/playwright/configuration.md">kb: configuration</see>.
+/// A test that no window opened also passes when no browser started. So a control child without the
+/// switches runs beside the product's child and has to show the window, and the product's child is
+/// read only after that. Chromium 154 opens the window headless too, so nothing shows on the
+/// screen. See <c>internals/kb/playwright/configuration.md</c>.
 /// </para>
 /// </remarks>
 internal sealed class PasswordPromptTests
@@ -50,33 +31,15 @@ internal sealed class PasswordPromptTests
     private static readonly TimeSpan LaunchPatience = TestDefaults.BrowserHang;
 
     /// <summary>
-    /// A sign-in POST opens a window in a child launched without the switches and
-    /// none in one launched with them.
+    /// A sign-in POST opens a window in a child launched without the switches and none in one launched
+    /// with them.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Windows are keyed by HANDLE and filtered by the job's pid set.</b> A
-    /// live machine opens and closes top-level windows constantly, so a
-    /// before-and-after count of the desktop is a flake dressed as an assertion;
-    /// what makes it specific is that the window belongs to a process inside that
-    /// child's own job. Handles and not counts, because a window closing and
-    /// another opening between the two samples leaves a count unmoved.
-    /// </para>
-    /// <para>
-    /// <b>The POST is asserted as the PRECONDITION.</b> The prompt follows a form
-    /// submission, so a test whose form never posted would report no window and
-    /// pass. The local server records every POST it receives and both arms are
-    /// required to have posted before anything is concluded.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The failure message carries the class name and the title and asserts
-    /// NEITHER.</b> Which window Chromium opens for this is upstream's choice and
-    /// may change; what this test holds is that a window appeared at all. Naming
-    /// the class in the message is how the next reader finds out what it was
-    /// without this test claiming to know.
-    /// </para>
+    /// Windows are compared by handle and only for processes in the child's own job: other programs
+    /// open and close windows all the time, and a count stays the same when one closes and another
+    /// opens. The failure message names the window's class and title and the test asserts neither,
+    /// because which window Chromium opens is upstream's choice.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoWindowOpensOnASignInPostAndAControlChildProvesTheProbeCanSeeOne()
     {
@@ -85,27 +48,21 @@ internal sealed class PasswordPromptTests
         using var scratch = await ScratchDirectory.CreateAsync("password-prompt");
         using var site = LoginSite.Start();
 
-        // ⚠️ DECLARED BEFORE THE CHILDREN, so it is released after them: a
-        // browser whose session guard is unheld is a stray to every sweeper on
-        // this machine. See SessionGuards.
+        // Declared before the children, so that it is released after them: a browser whose session guard
+        // nobody holds is a stray to every sweeper on this PC.
         await using var guards = new SessionGuards();
 
         await using var product = await StartAsync(scratch, "product", withArguments: true, guards);
         await using var control = await StartAsync(scratch, "control", withArguments: false, guards);
 
-        // ⚠️ THE CONTROL'S CONFIGURATION IS ASSERTED, not assumed. A control
-        // that quietly kept the switches would show no window either, and the
-        // pass would then be the two arms agreeing about nothing.
-        // The session's language comes after BrowserAI's own switches since 2026-12-26.
+        // The control's configuration is asserted: a control that kept the switches would show no window
+        // either. The session's language comes after BrowserAI's own switches.
         await Assert.That(await ArgumentsOfAsync(product))
             .IsEquivalentTo([.. BrowserConfiguration.ChromiumArguments, BrowserConfiguration.AcceptLanguageSwitch + BrowserConfiguration.HostLocale]);
         await Assert.That(await ArgumentsOfAsync(control)).DoesNotContain("--enable-automation");
 
-        // ⚠️ THE BROWSER IS UP BEFORE ANYTHING IS COUNTED. A child answers
-        // `initialize` without starting a browser, so a set sampled then is
-        // empty and every window the browser legitimately owns reads as new --
-        // which is how the first run of this arm reported a
-        // `Chrome_WidgetWin_0` against the product child and called it a prompt.
+        // The browsers are up before anything is counted. A child answers `initialize` without starting
+        // a browser, so every window of the browser would count as new otherwise.
         await Assert.That(await NavigateAsync(product, site)).IsTrue();
         await Assert.That(await NavigateAsync(control, site)).IsTrue();
 
@@ -115,15 +72,11 @@ internal sealed class PasswordPromptTests
         await Assert.That(await SubmitAsync(product)).IsTrue();
         await Assert.That(await SubmitAsync(control)).IsTrue();
 
-        // The precondition. Two POSTs, one per arm, or neither arm asked the
-        // question this test is about.
+        // Without a POST from each child there is no prompt to see.
         await Assert.That(site.Posts).IsEqualTo(2);
 
-        // ⚠️ THE CONTROL IS THE CLOCK. The product arm is read only once the
-        // control has opened its window, so the product has had at least as long
-        // as the prompt actually took on this machine. LaunchPatience is a hang
-        // detector and nothing else: reaching it means the control never showed
-        // a prompt, which is a broken probe and is reported as one.
+        // The control is the clock: the product's child is read once the control has its window, so it
+        // has had at least as long. LaunchPatience is a hang detector only.
         var appeared = await NewWindowAsync(control, controlBefore, LaunchPatience);
 
         await Assert.That(appeared.Count)
@@ -140,38 +93,16 @@ internal sealed class PasswordPromptTests
             .Because($"a sign-in POST must open nothing in front of the caller; the control opened {appeared.Count.ToString(CultureInfo.InvariantCulture)}");
     }
 
-    /// <summary>
-    /// The Firefox preference that suppresses the same prompt reaches the running
-    /// child.
-    /// </summary>
+    /// <summary>The Firefox preference that suppresses the same prompt reaches the running child.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>This is the weaker claim and it is deliberately the weaker claim.</b>
-    /// It asks the child's own resolved configuration, the way
-    /// <c>FirefoxTests</c> does, because that is the half that catches a key
-    /// upstream renamed -- <c>loadConfig</c> is a bare <c>JSON.parse</c> with no
-    /// schema validation, so a dropped key is dropped in silence.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>WHAT IT DOES NOT ASSERT IS BEHAVIOUR, because the behaviour was not
-    /// established.</b> Measured 2026-09-23 @ firefox 1549 (156.0): with the
-    /// preference set no prompt appeared -- and none appeared in the control
-    /// either, on a fresh profile with the preference absent. So there is no
-    /// arm here that could go red for the right reason, and writing one that
-    /// asserted the absence would be asserting a default this product does not
-    /// control. The kb entry says the same.
-    /// </para>
+    /// It asks the child's own resolved configuration, because upstream's <c>loadConfig</c> drops a key
+    /// it does not know in silence. It does not assert the behaviour: Firefox 156 shows no prompt on a
+    /// fresh profile without the preference either, so such a test could never fail.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
 
-    // ⚠️ THE SAME KEY EVERY REAL-FIREFOX ARM CARRIES, and it is a correctness
-    // requirement and not a load one: `FirefoxTests`' preflight arm asserts that
-    // NO Firefox appeared while it ran, so a Firefox this arm launches would make
-    // that one fail for a reason belonging to this file. Leaving the key off cost
-    // a three-minute navigate timeout in the attribution arm on the first full
-    // pass after this file was added, which is the same contention wearing a
-    // different failure.
+    // The key every test with a real Firefox carries: one in FirefoxTests asserts that no Firefox
+    // appears while it runs.
     [NotInParallel("stray-sweep")]
     public async Task TheFirefoxRememberSignonsPreferenceReachesTheChild()
     {
@@ -190,20 +121,16 @@ internal sealed class PasswordPromptTests
         await Assert.That(prefs).IsNotNull();
         await Assert.That((bool?)prefs![FirefoxProfile.RememberSignonsPreference]).IsFalse();
 
-        // And the one beside it, so a generator that wrote the new key by
-        // replacing the old one is red and not green.
+        // The preference beside it, so that a generator that replaces one by the other fails.
         await Assert.That((bool?)prefs[FirefoxProfile.RestartRegistrationPreference]).IsFalse();
     }
 
-    /// <summary>Starts one child against its own session, through the product's launch funnel.</summary>
+    /// <summary>Starts one child against its own session, the way the product launches one.</summary>
     /// <param name="scratch">Where the session and the config file live.</param>
     /// <param name="label">The session's directory name.</param>
     /// <param name="withArguments">Whether the generated config keeps its Chromium switches.</param>
+    /// <param name="guards">Holds this session's guard for the life of the child.</param>
     /// <param name="browser">The family.</param>
-    /// <param name="guards">
-    /// Where this session's guard is held for the life of the child. It is not
-    /// optional and it is not tidiness: see <see cref="SessionGuards"/>.
-    /// </param>
     /// <returns>A started raw client.</returns>
     private static async Task<RawStdioClient> StartAsync(
         ScratchDirectory scratch,
@@ -218,10 +145,8 @@ internal sealed class PasswordPromptTests
 
         if (!withArguments)
         {
-            // ⚠️ THE CONTROL IS BUILT BY SUBTRACTION FROM THE REAL CONFIG, not
-            // by hand. A hand-written config would diverge from the product's in
-            // ways nobody tracked, and then the two arms would differ in more
-            // than the one thing under test.
+            // The control is the product's own config with the switches taken out, so that the two children
+            // differ in that one thing only.
             var stripped = JsonNode.Parse(config.Json)?.AsObject()
                 ?? throw new InvalidOperationException("the generated configuration is not a JSON object");
 
@@ -248,9 +173,6 @@ internal sealed class PasswordPromptTests
     }
 
     /// <summary>Navigates to the login form, which is also what starts the browser.</summary>
-    /// <param name="child">The child to drive.</param>
-    /// <param name="site">The local server.</param>
-    /// <returns>Whether the call came back without an error.</returns>
     private static async Task<bool> NavigateAsync(RawStdioClient child, LoginSite site)
     {
         var navigated = await child.RoundTripAsync("tools/call", new JsonObject
@@ -262,9 +184,6 @@ internal sealed class PasswordPromptTests
         return (bool?)navigated["isError"] is not true;
     }
 
-    /// <summary>Fills the form and submits it.</summary>
-    /// <param name="child">The child to drive.</param>
-    /// <returns>Whether the call came back without an error.</returns>
     private static async Task<bool> SubmitAsync(RawStdioClient child)
     {
         var filled = await child.RoundTripAsync("tools/call", new JsonObject
@@ -281,9 +200,7 @@ internal sealed class PasswordPromptTests
         return (bool?)filled["isError"] is not true;
     }
 
-    /// <summary>The Chromium switches the child's own resolved configuration carries.</summary>
-    /// <param name="child">The child to ask.</param>
-    /// <returns>The switches, or an empty list when the key is absent.</returns>
+    /// <summary>The Chromium switches in the child's own resolved configuration, empty when the key is absent.</summary>
     private static async Task<IReadOnlyList<string>> ArgumentsOfAsync(RawStdioClient child)
     {
         var resolved = await ResolvedConfigAsync(child);
@@ -293,14 +210,7 @@ internal sealed class PasswordPromptTests
     }
 
     /// <summary>The child's own merged configuration, as <c>browser_get_config</c> reports it.</summary>
-    /// <remarks>
-    /// Upstream's response builder wraps every text section in a heading, so the
-    /// JSON is cut out of the answer and not parsed from it whole. Same shape as
-    /// <c>FirefoxTests</c>'s reader, and deliberately a second copy: a shared
-    /// helper would put a third file between an assertion and the wire.
-    /// </remarks>
-    /// <param name="child">The child to ask.</param>
-    /// <returns>The configuration object.</returns>
+    /// <remarks>Upstream puts a heading around every text, so the JSON is cut out of the answer.</remarks>
     private static async Task<JsonObject> ResolvedConfigAsync(RawStdioClient child)
     {
         var answer = await child.RoundTripAsync("tools/call", new JsonObject
@@ -322,8 +232,6 @@ internal sealed class PasswordPromptTests
     }
 
     /// <summary>Every top-level window owned by a process inside this child's job.</summary>
-    /// <param name="child">The child whose job bounds the question.</param>
-    /// <returns>The window handles.</returns>
     private static HashSet<nint> WindowsOf(RawStdioClient child)
     {
         var inTheJob = child.JobProcessIds().ToHashSet();
@@ -331,16 +239,8 @@ internal sealed class PasswordPromptTests
         return [.. TopLevelWindows.All().Where(window => inTheJob.Contains(TopLevelWindows.ProcessIdOf(window)))];
     }
 
-    /// <summary>Waits until a child owns a window it did not own before.</summary>
-    /// <remarks>
-    /// The bound is a hang detector: reaching it means no window ever appeared,
-    /// which the caller reports as a broken probe. Nothing here is a promptness
-    /// claim, and the interval is a polling cost and not a deadline.
-    /// </remarks>
-    /// <param name="child">The child to watch.</param>
-    /// <param name="before">The handles it owned already.</param>
-    /// <param name="patience">How long to keep looking before giving up.</param>
-    /// <returns>The handles that are new, empty if none ever appeared.</returns>
+    /// <summary>Waits until a child owns a window it did not own before; empty when none ever appears.</summary>
+    /// <remarks>The limit is a hang detector, never a claim about speed.</remarks>
     private static async Task<List<nint>> NewWindowAsync(RawStdioClient child, HashSet<nint> before, TimeSpan patience)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -360,17 +260,7 @@ internal sealed class PasswordPromptTests
         return [];
     }
 
-    /// <summary>A session directory whose guard is taken and HELD.</summary>
-    /// <remarks>
-    /// ⚠️ <b>Previously "with its lock taken and released"</b>, and released was
-    /// the defect: see <see cref="SessionGuards"/> for the sweep that then ended
-    /// the browser launched into it, twice in one gate, by pid.
-    /// </remarks>
-    /// <param name="scratch">Where it lives.</param>
-    /// <param name="label">Its directory name.</param>
-    /// <param name="browser">The family the lock records.</param>
-    /// <param name="guards">Where the guard is held until the arm ends.</param>
-    /// <returns>The session path.</returns>
+    /// <summary>A session directory whose guard is taken and held, see <see cref="SessionGuards"/>.</summary>
     private static async Task<SessionPath> NewSessionAsync(ScratchDirectory scratch, string label, string browser, SessionGuards guards)
     {
         var path = SessionPath.For(Path.Combine(scratch.Path, label));
@@ -379,43 +269,17 @@ internal sealed class PasswordPromptTests
         return await guards.TakeAsync(path, browser, $"password prompt {label}");
     }
 
-    /// <summary>
-    /// The session guards the children of one arm hold, released when the arm
-    /// ends.
-    /// </summary>
+    /// <summary>The session guards the children of one test hold, released when the test ends.</summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>THEY HAVE TO BE HELD, and until 2026-09-24 they were taken and
-    /// dropped on the spot -- which made every browser this file launches a STRAY
-    /// by the product's own definition.</b> The stray sweep is machine-wide, and a
-    /// browser under our browsers root becomes a stray exactly when its attributed
-    /// session directory holds a <c>browserai.lock</c> the sweeper can take
-    /// itself. A directory whose guard nobody holds is that.
-    /// </para>
-    /// <para>
-    /// <b>Measured twice in one gate, from the sweep's own record</b>:
-    /// <i>"Terminated a stray browser: pid=119332 image=...chrome.exe
-    /// session=...password-prompt..."</i> -- the same pid the failing arm's own
-    /// Playwright log carried, which then reported <i>"Target page, context or
-    /// browser has been closed"</i>. The product did what it promises; this file
-    /// was handing it a stray.
-    /// </para>
-    /// <para>
-    /// <b>Holding the guard makes the sweep's second condition refuse by
-    /// construction, which no <c>[NotInParallel]</c> key can do</b>: the sweeps
-    /// come from every BrowserAI this suite starts, which is roughly a hundred
-    /// processes, and not from a sibling arm sharing a key.
-    /// </para>
+    /// The stray sweep of every BrowserAI on this PC ends a browser whose session directory has a
+    /// <c>browserai.lock</c> it can take itself, and the suite starts about a hundred BrowserAIs. So
+    /// a guard that is not held costs the test its browser, and no <c>[NotInParallel]</c> key helps.
     /// </remarks>
     private sealed class SessionGuards : IAsyncDisposable
     {
         private readonly List<SessionLock> _held = [];
 
         /// <summary>Takes one session's guard and holds it.</summary>
-        /// <param name="path">The session directory.</param>
-        /// <param name="browser">The family the record names.</param>
-        /// <param name="purpose">What the record says it is for.</param>
-        /// <returns><paramref name="path"/>, so a caller reads as one expression.</returns>
         public async Task<SessionPath> TakeAsync(SessionPath path, string browser, string purpose)
         {
             var taken = await SessionLock.TryAcquireAsync(
@@ -431,7 +295,6 @@ internal sealed class PasswordPromptTests
         }
 
         /// <summary>Releases every guard, after the children are gone.</summary>
-        /// <returns>The release.</returns>
         public async ValueTask DisposeAsync()
         {
             foreach (var held in _held)
@@ -443,15 +306,10 @@ internal sealed class PasswordPromptTests
         }
     }
 
-    /// <summary>
-    /// A local site with one login form that posts to itself, and a record of
-    /// every POST it received.
-    /// </summary>
+    /// <summary>A local site with one login form that posts to itself, and a count of the POSTs.</summary>
     /// <remarks>
-    /// <b>It posts to itself and answers 200 with a different page</b>, because
-    /// that is the shape Chromium treats as a successful sign-in -- a form POST
-    /// whose response is not the form again. An <c>HttpListener</c> on the
-    /// loopback needs no reservation for a port above the ephemeral floor.
+    /// It answers a POST with a page without the form, because Chromium takes that for a sign-in that
+    /// worked.
     /// </remarks>
     private sealed class LoginSite : IDisposable
     {
@@ -465,14 +323,11 @@ internal sealed class PasswordPromptTests
             Url = url;
         }
 
-        /// <summary>Where the form is.</summary>
         public string Url { get; }
 
-        /// <summary>How many POSTs have arrived.</summary>
         public int Posts => Volatile.Read(ref _posts);
 
         /// <summary>Binds a loopback port and starts answering.</summary>
-        /// <returns>The running site.</returns>
         public static LoginSite Start()
         {
             for (var port = 54_100; port < 54_200; port++)

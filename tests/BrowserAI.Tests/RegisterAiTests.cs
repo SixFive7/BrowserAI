@@ -13,22 +13,12 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// BrowserAI's side of RegisterAI: the command lines it builds, what it makes of every
-/// answer, what it does when there is no answer, and the schema the shipped tool
-/// writes.
+/// BrowserAI's side of RegisterAI: the command lines it builds, what it makes of every answer, what it
+/// does when there is no answer, and the schema the shipped tool writes.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Q332, decided 2026-10-01 by the maintainer, verbatim: <i>"Go for only the small
-/// command line program."</i></b> Registration is RegisterAI's, run as a program, and
-/// these arms drive it through <see cref="FakeRegisterAi"/>, which decides the way
-/// RegisterAI does, except the last, which runs the RegisterAI the payload carries.
-/// </para>
-/// <para>
-/// <b>Q350, verbatim: <i>"Q350 a"</i></b>: one test that fails when the tool's output
-/// schema is not the one this build reads. That is
-/// <see cref="ThePayloadsRegisterAiWritesTheSchemaThisReaderReads"/>.
-/// </para>
+/// The tests drive <see cref="FakeRegisterAi"/>, which decides as RegisterAI does, and the last one runs
+/// the RegisterAI of the payload.
 /// </remarks>
 internal sealed class RegisterAiTests
 {
@@ -38,23 +28,15 @@ internal sealed class RegisterAiTests
     /// <summary>The action words the registrar matches on.</summary>
     private static readonly string[] ActionWords = ["none", "added", "replaced", "updated", "removed", "refused-foreign", "refused-unreadable", "harness-not-found", "failed", McpRegistrar.LeftOutAction];
 
-    /// <summary>The one argument that asks a RegisterAI for its version.</summary>
     private static readonly string[] VersionOnly = ["--version"];
 
     /// <summary>The state words the reader matches on.</summary>
     private static readonly string[] StateWords = ["absent", "ours", "ours-stale", "foreign", "unreadable", "unknown"];
 
     /// <summary>
-    /// Q347 a: an install or an update over an entry of ours that already names this
-    /// server leaves it exactly as it is, and only the window's explicit register
-    /// passes <c>--replace</c>.
+    /// An install or an update leaves an entry of ours that already names this server exactly as it is, so
+    /// that an argument a person added to it stays. Only the page's own register rewrites it.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's decision, verbatim: <i>"Q347 a"</i>.</b> Until 2026-10-03 an
-    /// install removed and re-added the entry, which also dropped any argument a person
-    /// had added to it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallOverAnEntryOfOursThatMatchesLeavesItAsItIs()
     {
@@ -67,7 +49,7 @@ internal sealed class RegisterAiTests
 
         tool.Register("claude-code", server);
 
-        // Its approval is there too, since 2026-12-25: RegisterAI 1.0.0 writes one where there is none.
+        // Its approval is there too: RegisterAI writes one where there is none.
         tool.Claude.Allows = true;
 
         foreach (var intent in new[] { RegistrationIntent.Install, RegistrationIntent.Update })
@@ -79,7 +61,7 @@ internal sealed class RegisterAiTests
             await Assert.That(tool.Calls[^1].Contains("--replace")).IsFalse();
         }
 
-        // The window's register is a person asking for exactly the rewrite.
+        // A person asks for exactly the rewrite.
         var again = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, tool, logger, replace: true);
 
         await Assert.That(again.Status).IsEqualTo(RegistrationStatus.Registered);
@@ -88,11 +70,9 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// Every action RegisterAI reports reads as the status and the sentence BrowserAI
-    /// has always given for it, and a refusal or a failure carries the line a person
-    /// can run.
+    /// Every action RegisterAI reports has its own status and sentence, and a refusal or a failure is never
+    /// what was asked for.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryAnswerReadsAsTheStatusAndSentenceBrowserAiGives()
     {
@@ -123,10 +103,7 @@ internal sealed class RegisterAiTests
         await Assert.That(nothing.Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
         await Assert.That(nothing.IsWhatWasAskedFor).IsTrue();
 
-        // Ours and stale: an older file under this root, repaired. Since 2026-10-08
-        // the older file is the retired server's, which is the entry every
-        // install written before that day carries (previously the configuration
-        // app's own file, which was another file until the two became one).
+        // Ours and stale: the entry of an older install, whose server executable no longer exists. Repaired.
         tool.Register("claude-code", Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.RetiredServerFileName));
 
         await Assert.That((await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Update, image, tool, logger)).Status)
@@ -138,7 +115,7 @@ internal sealed class RegisterAiTests
         {
             tool.Register("claude-code", theirs);
 
-            // An uninstall names no app: a run that names one takes BrowserAI out of an app a person switched off.
+            // An uninstall names no app. A run that names one takes BrowserAI out of an app a person switched off.
             var refused = (await McpRegistrar.ApplyAsync(apps: null, intent, image, tool, logger)).For(TestApps.ClaudeCode);
 
             await Assert.That(refused.Status).IsEqualTo(RegistrationStatus.Refused);
@@ -150,7 +127,7 @@ internal sealed class RegisterAiTests
             await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(theirs);
         }
 
-        // A configuration nobody could read: refused, never read as empty.
+        // A configuration nobody could read is refused, and never read as empty.
         var blind = new FakeRegisterAi { Unreadable = { "claude-code" } };
         var unreadable = await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Install, image, blind, logger);
 
@@ -158,7 +135,7 @@ internal sealed class RegisterAiTests
         await Assert.That(unreadable.Detail).IsEqualTo($"{unreadable.Error} BrowserAI acts on nothing it could not read.");
         await Assert.That(unreadable.Error).EndsWith("so what is registered there is not known. Nothing was changed.");
 
-        // No app: reported, and nothing is wrong with any of them.
+        // No app is there: reported, and nothing is wrong with any of them.
         var bare = new FakeRegisterAi { Missing = { "claude-code", "codex", "deepseek-harness" } };
         var notFound = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, bare, logger);
 
@@ -183,8 +160,8 @@ internal sealed class RegisterAiTests
         await Assert.That(failed.Error).IsEqualTo("claude.exe exited 1 while writing the entry, saying: the fake client failed.");
         await Assert.That(failed.Detail).Contains("claude mcp add browserai");
 
-        // What it printed stands there once: in RegisterAI's sentence, which holds 300 characters of
-        // it, and whole beside that where it was longer.
+        // What it printed stands there once: in RegisterAI's sentence, which holds 300 characters of it,
+        // and whole beside that where it was longer.
         await Assert.That(failed.Detail.Split("the fake client failed").Length - 1).IsEqualTo(1);
 
         failing.Printed = $"Two lines of it.\n{new string('x', 400)}, and its end.";
@@ -196,19 +173,10 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// The line a person can run by hand is RegisterAI's own, it stands only where a change failed,
-    /// and an app that has no command for it gets none; the arguments an install was made with, the
-    /// data root included, reach RegisterAI.
+    /// The line a person can run by hand is RegisterAI's own and stands only where a change failed, and an
+    /// app that has no command for it gets none. RegisterAI gets the arguments an install was made with, the
+    /// data root included.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's point 6 of the design of 2026-12-26</b>: RegisterAI's <c>manual</c>, when a
-    /// change failed and it is not null. <i>Corrected 2026-12-26 (previously
-    /// <c>EveryLineAPersonRunsByHandCarriesTheArgumentsTheRegistrationWasGiven</c>, over the lines
-    /// BrowserAI itself kept for its two clients since 2026-10-10, the texts review's #138 and
-    /// #139)</i>: BrowserAI has no line of its own any more, so what is held is that it passes the
-    /// arguments on and shows what comes back.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheLineToRunByHandIsRegisterAisAndStandsOnlyWhereAChangeFailed()
     {
@@ -224,7 +192,7 @@ internal sealed class RegisterAiTests
         const string DataRoot = @"C:\Users\someone\a data root";
         string[] arguments = [RegistrationTarget.McpArgument, "--data-root", DataRoot];
 
-        // A write that did not hold, in every app, one with no command of its own among them.
+        // A write that did not hold in every app, one of which has no command of its own.
         var failing = new FakeRegisterAi { Failing = { "claude-code", "codex", "deepseek-harness" } };
         var failed = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Install, image, failing, logger, commandArguments: arguments);
 
@@ -234,10 +202,10 @@ internal sealed class RegisterAiTests
         await Assert.That(failed.For(TestApps.Codex).Detail).EndsWith($"To do it by hand, run: codex mcp add browserai '--' '{server}'");
         await Assert.That(failed.For(TestApps.DeepSeek).Detail).DoesNotContain("by hand");
 
-        // The arguments go to RegisterAI, which writes them and its line from them.
+        // The arguments go to RegisterAI, which writes them and makes its line from them.
         await Assert.That(string.Join('|', failing.Calls.Single().SkipWhile(static argument => argument is not "--"))).IsEqualTo($"--|{server}|--mcp|--data-root|{DataRoot}");
 
-        // Nothing failed: no line, though RegisterAI gives one with every change.
+        // Nothing failed: no line, although RegisterAI gives one with every change.
         var tool = new FakeRegisterAi { Missing = { "codex" } };
 
         tool.Register("deepseek-harness", InstalledLayout.ServerIn(elsewhere.Path));
@@ -256,23 +224,9 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// An unregister that is not done offers the line that removes the entry, and never one
-    /// that adds it; a run that says nothing about any app names the entry to take out; and an app
-    /// that is not there is told to be nothing to remove BrowserAI from.
+    /// An unregister that is not done offers the line that removes the entry, and never one that adds it. A
+    /// run that names no app says which entry to take out.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Round 2 of the texts review, 2026-10-10, the plain defect in the item the
-    /// maintainer decides.</b> The dashboard's Unregister and the uninstall hook take this
-    /// path, and every way it can fail ended with the line that registers BrowserAI: a
-    /// person who followed it put back the entry they had asked to remove. Since 2026-12-26 the
-    /// line is RegisterAI's, which gives the one that removes for a removal.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the add line in each of the four.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUnregisterThatIsNotDoneOffersTheLineThatRemovesTheEntry()
     {
@@ -298,7 +252,7 @@ internal sealed class RegisterAiTests
             said.Add(($"{app.Key}, failed", failed.For(app).Detail));
         }
 
-        // A RegisterAI that gives no answer, and a pass that throws: no app is known, so the entry is named.
+        // A RegisterAI that gives no answer, and one that throws: no app is known, so the entry is named.
         foreach (var broken in new[] { new FakeRegisterAi { Answer = new ToolRun(0, "not a document", string.Empty, TimedOut: false, null) }, new FakeRegisterAi { Throws = true } })
         {
             var silent = await McpRegistrar.ApplyAsync(apps: null, RegistrationIntent.Uninstall, image, broken, logger);
@@ -330,22 +284,18 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// RegisterAI's line to run by hand is offered only where it does what was asked and no more:
-    /// the one that adds where the app has no entry after the change that failed, and the one that
-    /// removes where one of ours is there or may be. Nothing is said of the entry that is not so.
+    /// RegisterAI's line to run by hand is offered only where it does what was asked and no more: the one
+    /// that adds where the app has no entry after the change that failed, and the one that removes where one
+    /// of ours is there or may be.
     /// </summary>
+    /// <remarks>
+    /// RegisterAI gives the line with every change. Over an entry that is there, the one that adds writes
+    /// another, and what a person set in the old one is lost.
+    /// </remarks>
     /// <param name="intent">What was asked.</param>
     /// <param name="state">What the app reads after the change that failed.</param>
     /// <param name="line">The line that is offered, or <see langword="null"/> for none.</param>
     /// <param name="says">What is said of the entry, or <see langword="null"/> for nothing.</param>
-    /// <remarks>
-    /// <b>Added 2026-12-27, for RegisterAI's own guide</b>: it gives the line with every change,
-    /// whatever it found, and over an entry that is there the one that adds writes another, so what a
-    /// person set in the old one is lost. Red against the registrar that passed the line on with every
-    /// change that failed, in the three rows with no line, and against the sentences that said that
-    /// the entry is missing where it stands and that the app may still point here where it is gone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("Install", "absent", "claude mcp add browserai", "what is missing is Claude Code's pointer at it")]
     [Arguments("Install", "ours", null, null)]
@@ -366,7 +316,7 @@ internal sealed class RegisterAiTests
 
         tool.Register("claude-code", InstalledLayout.ServerIn(install.Path));
 
-        // The answer to a change that failed, with what the app reads afterwards as this row has it.
+        // The answer to a change that failed, with this row's state as what the app reads afterwards.
         var answered = await tool.RunAsync(McpRegistrar.Arguments(asked is RegistrationIntent.Uninstall ? "unregister" : "register", apps: null, install.Path, replace: true, InstalledLayout.ServerIn(install.Path)), McpRegistrar.ToolBudget);
         var document = JsonNode.Parse(answered.Output)!;
         var result = document["results"]![0]!;
@@ -381,7 +331,7 @@ internal sealed class RegisterAiTests
         await Assert.That(report.Status).IsEqualTo(RegistrationStatus.Failed);
         await Assert.That(report.IsWhatWasAskedFor).IsFalse();
 
-        // The report, its whole text, the log and the record, all four.
+        // The report, its whole text, the log and the record.
         using var record = JsonDocument.Parse(RegistrationRecord.ToUtf8(pass.Clients, pass.Problem, asked, "9.9.9", DateTimeOffset.UnixEpoch));
         var written = record.RootElement.GetProperty("clients")[0].GetProperty("manual").GetString();
         var logged = string.Join(Environment.NewLine, log.Records.Select(static entry => entry.Message));
@@ -407,14 +357,9 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// The record holds RegisterAI's reason once: an advice whose text the error carries already is
-    /// left out of it, and every other stays, the one about when the change is seen included.
+    /// The record holds RegisterAI's reason once: an advice whose text the error already carries is left
+    /// out of it, and every other stays. A setting that could not be written is in both, in the same words.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-27, from RegisterAI's own guide</b>: a setting that could not be written is in
-    /// both, in the same words. Red against the record that wrote every advice.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRecordHoldsRegisterAisReasonOnce()
     {
@@ -438,27 +383,14 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// A document RegisterAI wrote whole before it exited is read whole while a process it
-    /// left behind still holds its output open.
+    /// A document RegisterAI wrote whole before it exited is read whole, also while a process it left behind
+    /// still holds its output open.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The red of the gate at <c>a557aa0f</c> on 2026-10-10</b> (the hazard index):
-    /// RegisterAI exited 0, its entry was written, and BrowserAI read no document, because
-    /// both pipes were read to their end and kept only if they ended within
-    /// <see cref="ProcessBounds.RegisterAiOutputDrain"/>. Each pipe is read on a thread of
-    /// its own since that day, and what it read is kept. The stand-in is the suite's probe,
-    /// which writes a document, starts a copy of itself that inherits the pipe and holds it
-    /// for twice the drain bound, and exits.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the reads as they were: <i>"it exited 0 and
-    /// printed no document BrowserAI could read"</i>. The other way a document was lost, a
-    /// test host too busy to run the reads' continuations, is held by construction and not
-    /// by this arm: a thread of its own needs nothing from the thread pool.
-    /// </para>
+    /// So the end of a pipe is not waited for: what was read until the drain bound counts. The stand-in is
+    /// the suite's probe, which writes a document, leaves a copy of itself holding the pipe for twice that
+    /// bound, and exits.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADocumentRegisterAiWroteBeforeItExitedIsReadWhileAProcessItLeftHoldsItsOutput()
     {
@@ -479,23 +411,15 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// A RegisterAI that is missing, hangs, prints something else, speaks another schema, is older
-    /// than the contract or does not understand its command line is a pass that says why once, that
-    /// is never taken for one in which nothing is wrong, and never the install's failure.
+    /// A RegisterAI that is missing, hangs, prints something else, speaks another schema, is too old or does
+    /// not understand its command line is a pass that says why once. It is never taken for a success, and it
+    /// never stops the install.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The empty list is the danger, added 2026-12-26</b> (previously
-    /// <c>ARegisterAiThatGivesNoAnswerFailsEveryClientAndNeverTheInstall</c>, over the two clients
-    /// BrowserAI knew itself): with no list of its own BrowserAI has no app to report a failure on, so
-    /// a pass with nothing in it has to carry the reason, in the outcome, in the record and in the log.
-    /// </para>
-    /// <para>
-    /// <b>RegisterAI 0.4.0 wrote schema 1 as well</b>, with other keys: its document is refused by the
-    /// key it lacks and by its version, and never read as an app with nothing registered.
-    /// </para>
+    /// Without an answer there is no app to report a failure on, so the empty list has to come with the
+    /// reason, in the outcome, in the record and in the log. RegisterAI 0.4.0 also writes schema 1, with
+    /// other keys, so it is refused by the key it lacks.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARegisterAiThatGivesNoAnswerIsSaidOnceAndIsNeverASuccess()
     {
@@ -556,17 +480,10 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// An image with no folder of its own gives a RegisterAI path that is not fully
-    /// qualified, and such a path is refused before anything starts, so the tool is never
-    /// looked for in a working directory, on PATH or beside the host running this code.
+    /// An image with no folder of its own gives a path that is not fully qualified, and that is refused
+    /// before anything starts. So the tool is never looked for in a working directory, on PATH or beside the
+    /// program that runs this code.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-03, when the ordinary gate found the fallback.</b>
-    /// <c>UpdateTests.NoProductPathIsResolvedFromAppContextBaseDirectory</c> went red on
-    /// <c>Beside</c> falling back to <c>AppContext.BaseDirectory</c>, which is inside
-    /// <c>current\</c>. Red against that fallback, which gave a fully qualified path.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnImageWithNoFolderGivesARegisterAiThatIsRefusedBeforeItStarts()
     {
@@ -586,10 +503,9 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// A tool that throws is caught and reported; a path that is not an install is
-    /// refused and the tool is never started.
+    /// A tool that throws is caught and reported. A path that is not an install is refused, and the tool is
+    /// never started.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AThrowingToolIsCaughtAndARefusedPathStartsNothing()
     {
@@ -615,15 +531,9 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// The state the page and the report show: one status run for every client's user scope,
-    /// and each answer read as BrowserAI names its states.
+    /// The state the page and the report show comes from one status run for every client's user scope, and
+    /// each answer is read as BrowserAI names its states.
     /// </summary>
-    /// <remarks>
-    /// <i>Previously <c>TheStateIsReadWithOneRunAndOneMorePerProject</c></i>: until 2026-12-25
-    /// the read also asked about the project file at or above the working folder, one run per
-    /// client that had one, which went with the setup in one project (235).
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStateIsReadWithOneRunForEveryClient()
     {
@@ -658,15 +568,9 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// A RegisterAI that cannot be asked leaves no app to show, and the state says why in its place:
-    /// an empty list is never no app and never all well.
+    /// A RegisterAI that cannot be asked leaves no app to show, and the state says why in its place, so that
+    /// an empty list never looks as if all is well.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-12-26 (previously
-    /// <c>ARegisterAiThatCannotBeAskedLeavesEveryClientUnknownAndOffersNothing</c>)</i>: which apps
-    /// there are is RegisterAI's answer, so without one there is no app to call unknown.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARegisterAiThatCannotBeAskedLeavesNoAppToShowAndSaysWhy()
     {
@@ -693,30 +597,13 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
-    /// Q350 a: the RegisterAI the payload carries writes the schema this build reads,
-    /// with every key the reader takes out of a document, and a real status document
-    /// reads.
+    /// The RegisterAI of the payload writes the schema this build reads, with every key and word the reader
+    /// matches on, and a real status document reads.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The maintainer's decision, verbatim: <i>"Q350 a"</i></b> -- a full row in the
-    /// drift check and the review file, and one test that fails when the tool's output
-    /// schema is not the expected one. A new RegisterAI that renames a key or a word
-    /// carries a new schema number, and this is where that becomes a red build and not
-    /// a registration that silently reads nothing.
-    /// </para>
-    /// <para>
-    /// <b>The status run reads scratch configurations</b>, of every app RegisterAI knows. <i>Corrected
-    /// 2026-12-26 (previously it named Claude Code alone)</i>: BrowserAI's own read names none.
-    /// </para>
-    /// <para>
-    /// <i>Added 2026-12-21 by addition, the maintainer's 231 b:</i> the reader takes RegisterAI
-    /// 0.4.0's <c>toolApproval</c>, its document's <c>version</c> and the action <c>updated</c>.
-    /// Red with RegisterAI 0.3.0 in the payload: its status result has no <c>toolApproval</c>. <i>And
-    /// 2026-12-26, for 1.0.0</i>: red with 0.4.0 in the payload, which publishes no <c>harness</c>.
-    /// </para>
+    /// A RegisterAI that renames a key or a word has to fail here, because a registration would read nothing
+    /// and say nothing. The runs read scratch configurations of every app RegisterAI knows.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePayloadsRegisterAiWritesTheSchemaThisReaderReads()
     {
@@ -730,8 +617,7 @@ internal sealed class RegisterAiTests
 
         using var scratch = await ScratchDirectory.CreateAsync("registerai-schema");
 
-        // Every app's folder for each of the two starts, `describe` included since
-        // 2026-12-25, although it reads no app.
+        // `describe` reads no app, and gets the scratch folders all the same.
         var homes = (await ScratchHomes.CreateAsync(scratch.Path)).In([]);
 
         var described = await RunAsync(exe, ["describe"], homes);
@@ -758,20 +644,20 @@ internal sealed class RegisterAiTests
         await Assert.That(string.Join(", ", ToolDocuments.EntryKeys.Except(entry))).IsEmpty();
         await Assert.That(string.Join(", ", ToolDocuments.AdviceKeys.Except(advice))).IsEmpty();
 
-        // The words the adapter matches on are the ones RegisterAI publishes.
+        // The words the reader matches on are the ones RegisterAI publishes.
         var actions = root.GetProperty("actions").EnumerateArray().Select(word => word.GetProperty("name").GetString()).ToList();
         var states = root.GetProperty("states").EnumerateArray().Select(word => word.GetProperty("name").GetString()).ToList();
 
         await Assert.That(string.Join(", ", ActionWords.Except(actions))).IsEmpty();
         await Assert.That(string.Join(", ", StateWords.Except(states))).IsEmpty();
 
-        // And the advice it acts on, since 2026-12-25 and RegisterAI 1.0.0.
+        // So is the advice BrowserAI acts on.
         var codes = root.GetProperty("advice").EnumerateArray().Select(word => word.GetProperty("name").GetString()).ToList();
 
         await Assert.That(string.Join(", ", AdviceCodes.All.Except(codes))).IsEmpty();
 
-        // The apps it knows, as the runs with an app switched off read them, and the option those
-        // runs pass: one of `register` alone, since 2026-12-27 (16 b).
+        // The apps it knows, as a run with an app switched off reads them, and the option such a run
+        // passes, which only `register` has.
         await Assert.That(ToolDocuments.TryReadKnown(described, out var ids, out var unknown)).IsTrue().Because(unknown);
         await Assert.That(string.Join(" ", ids)).IsEqualTo(string.Join(" ", root.GetProperty("harnesses").EnumerateArray().Select(static harness => harness.GetProperty("id").GetString())));
         await Assert.That(string.Join(" ", ids)).Contains(TestApps.Codex.Key);
@@ -788,7 +674,7 @@ internal sealed class RegisterAiTests
         await Assert.That(ToolDocuments.TryRead(run, out var document, out var problem)).IsTrue().Because(problem);
         await Assert.That(document!.For(TestApps.ClaudeCode.Key)!.Before.State).IsEqualTo("absent");
 
-        // One result per harness it publishes, each with the name it publishes: what BrowserAI shows.
+        // One result per app it publishes, with the name BrowserAI shows.
         await Assert.That(string.Join(", ", document.Results.Select(static result => $"{result.App.Key} {result.App.DisplayName}")))
             .IsEqualTo(string.Join(", ", root.GetProperty("harnesses").EnumerateArray().Select(static harness => $"{harness.GetProperty("id").GetString()} {harness.GetProperty("name").GetString()}")));
 
@@ -809,11 +695,9 @@ internal sealed class RegisterAiTests
         return (provider.CreateLogger("BrowserAI.Registration"), provider);
     }
 
-    /// <summary>Runs the payload's tool once, with no window, reading both pipes as UTF-8.</summary>
+    /// <summary>Runs the payload's tool once, reading both pipes as UTF-8.</summary>
     private static async Task<ToolRun> RunAsync(string exe, string[] arguments, Dictionary<string, string> environment)
     {
-        // Through the product's launcher since 2026-10-11, decision 54, its input closed
-        // at once as before, and both pipes read as UTF-8.
         var run = await ChildRunner.RunAsync(
             exe,
             arguments,

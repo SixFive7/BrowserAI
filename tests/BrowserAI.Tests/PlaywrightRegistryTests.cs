@@ -10,40 +10,23 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A browser a session opens is not listed in Playwright's own registry of
-/// browsers, where another program could find it and attach to it.
+/// A browser a session opens is not listed in Playwright's own registry of browsers, where
+/// another program could find it and attach to it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The registry is a directory of descriptors</b>, one file per browser, under
-/// <c>%LOCALAPPDATA%\ms-playwright\b</c>, each naming the pipe the browser's
-/// server listens on. Playwright's own dashboard and <c>playwright-cli</c> list it
-/// and can attach to any browser it names, and a descriptor of a persistent
-/// profile, which every session's browser is, was never deleted when its browser
-/// closed. <c>@playwright/mcp</c> up to 0.0.85 wrote one for every browser it
-/// started; 0.0.88 writes one only when its configuration asks it to bind the
-/// browser, by <c>--bind</c>, <c>PLAYWRIGHT_MCP_BIND</c> or <c>browser.bind</c>,
-/// and BrowserAI asks for none of them.
+/// The registry has one file per browser under <c>%LOCALAPPDATA%\ms-playwright\b</c>, which names the
+/// pipe to attach to. <c>@playwright/mcp</c> 0.0.88 writes one only when it is asked to bind the
+/// browser, by <c>--bind</c>, <c>PLAYWRIGHT_MCP_BIND</c> or <c>browser.bind</c>, and BrowserAI asks
+/// for none of them.
 /// </para>
 /// <para>
-/// <b>Read in the real directory and not a moved one</b>, because nothing that
-/// moves it reaches a session's child: <c>PWTEST_SERVER_REGISTRY</c> was
-/// forwarded only for the reap of these descriptors, which went with
-/// <c>@playwright/mcp</c> 0.0.88 on 2026-12-21. The read is filtered on the
-/// profile path inside each descriptor, which is the session's own folder, so a
-/// descriptor of anybody else's browser counts toward the totals the arm reports
-/// and never toward its verdict. Nothing here writes, renames or deletes a file
-/// in that directory.
+/// The real directory is read, because nothing that moves it reaches a session's child. Only
+/// a file that names the session's own profile counts, and nothing here writes there.
 /// </para>
 /// </remarks>
 internal sealed class PlaywrightRegistryTests
 {
-    /// <summary>
-    /// While a session's browser is up, no descriptor in Playwright's registry
-    /// names the session's profile.
-    /// </summary>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -86,9 +69,8 @@ internal sealed class PlaywrightRegistryTests
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
-        // The navigate is what starts the browser: Playwright creates it on first
-        // use, and a version that binds writes the descriptor before that first
-        // call is answered.
+        // Playwright starts the browser at its first use, and a version that binds writes its file before
+        // that first call is answered.
         var navigated = await CallAsync(client, "browser_navigate", new JsonObject
         {
             ["url"] = SliceRun.TargetUrl,
@@ -107,8 +89,7 @@ internal sealed class PlaywrightRegistryTests
 
         await (TestContext.Current?.OutputWriter.WriteLineAsync(said) ?? Task.CompletedTask);
 
-        // The destroy closes the browser before the verdict, so a red run leaves
-        // the browser no longer up and the session folder gone.
+        // The browser is closed before the verdict, so that a failure leaves none running.
         var destroyed = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
         {
             ["directory"] = session,
@@ -122,11 +103,7 @@ internal sealed class PlaywrightRegistryTests
             .Because($"a browser BrowserAI starts should not be listed where another program can attach to it, and {said}");
     }
 
-    /// <summary>
-    /// The directory Playwright keeps its registry in, computed the way
-    /// <c>playwright-core</c>'s <c>registryDirectory()</c> computes it on Windows.
-    /// </summary>
-    /// <returns>The directory's path.</returns>
+    /// <summary>The registry's directory, as <c>playwright-core</c>'s <c>registryDirectory()</c> computes it on Windows.</summary>
     private static string RegistryDirectory() =>
         Path.Combine(
             Environment.GetEnvironmentVariable("LOCALAPPDATA")
@@ -134,16 +111,10 @@ internal sealed class PlaywrightRegistryTests
             "ms-playwright",
             "b");
 
-    /// <summary>How many files the registry holds, or zero when it does not exist.</summary>
-    /// <param name="registry">The registry directory.</param>
-    /// <returns>The count.</returns>
     private static int FilesIn(string registry) =>
         Directory.Exists(registry) ? Directory.EnumerateFiles(registry).Count() : 0;
 
-    /// <summary>The descriptors in the registry whose profile is inside one session's folder.</summary>
-    /// <param name="registry">The registry directory.</param>
-    /// <param name="session">The session directory.</param>
-    /// <returns>The descriptors' paths.</returns>
+    /// <summary>The files in the registry whose profile is inside one session's folder.</summary>
     private static async Task<List<string>> DescriptorsNamingAsync(string registry, string session)
     {
         var naming = new List<string>();
@@ -163,9 +134,8 @@ internal sealed class PlaywrightRegistryTests
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
-                // Another program's descriptor being written or unlinked while
-                // this reads. A session's own is written before the navigate
-                // above is answered, so it is whole by the time this runs.
+                // Another program's file, being written or removed while this reads. A session's own is
+                // whole by now.
                 continue;
             }
 

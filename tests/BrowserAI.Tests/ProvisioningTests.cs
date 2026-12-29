@@ -14,65 +14,25 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// First-run provisioning: <c>init</c> does not wait for it, browser calls are
-/// refused, not blocked, and the same child works once it lands.
+/// The first download of a browser: <c>init</c> does not wait for it, a browser call does and then
+/// runs on the same child, and what happens when it stalls, fails or is shared with another process.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The installer is a double here and the download is real elsewhere.</b>
-/// Everything these tests exercise is product code -- the marker check, the
-/// machine-wide mutex, the phase watcher, all three caps, the removal of a
-/// partial tree, the refusal text, the recovery -- and the one thing they cannot
-/// say anything about is whether upstream's installer works. That is
-/// <see cref="FirstRunProvisioningTests"/>, which runs against an empty browsers
-/// root through the published binary and downloads for real.
-/// </para>
-/// <para>
-/// <b>An <c>init</c> does not wait and a browser call does.</b> A blocking <c>init</c>
-/// would hold a caller for minutes with nothing to read; these assert the other shape -- the
-/// session opens, and the call waits for the download and then runs on the same child. What a
-/// caller is told meanwhile, and what else ends the wait, is <see cref="DownloadWaitTests"/>'.
-/// <i>Corrected 2026-12-28 (previously "the call is refused with a size and a route out, and
-/// the very next attempt on the same session succeeds")</i>, the maintainer's 260.15 and 260.16.
-/// </para>
+/// The installer is a double here. <see cref="FirstRunProvisioningTests"/> downloads for real through
+/// the published program, and what a waiting caller is told is in <see cref="DownloadWaitTests"/>.
 /// </remarks>
 internal sealed partial class ProvisioningTests
 {
     /// <summary>What every sentence about a browser on its way ends with.</summary>
     private const string OneThatIsCalledNowWaits = "Use the browser tools as usual: one that is called now waits until the browser is there and then runs.";
 
-    /// <summary>
-    /// <c>init</c> answers while the install is still running, and the word it
-    /// answers with is <c>provisioning</c>.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>The word became <c>provisioning</c> on 2026-08-18 (previously
-    /// <c>downloading</c>).</b> The umbrella covers five phases and only one of
-    /// them is a download; <c>internals/QUESTIONS.md</c> §9 carries the decision. This test
-    /// keeps its name because what it is about is that <c>init</c> did not wait,
-    /// and it now also asserts the recovery, because <c>downloading</c> implied
-    /// one by itself and <c>provisioning</c> does not.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary><c>init</c> answers while the install still runs, with the state <c>provisioning</c>.</summary>
     [Test]
     public async Task InitReturnsImmediatelyAndSaysTheBrowserIsDownloading()
     {
-        // ⚠️ A GATE, NOT A DURATION, and that is the whole test.
-        //
-        // Corrected 2026-08-18 (previously `FakeInstaller.Succeeding(..., 30 s)`
-        // with `Assert.That(clock.Elapsed).IsLessThan(10 s)` and the note "the
-        // installer this rig was given takes thirty seconds and init did not wait
-        // for it"). Both halves were guesses about how long things take: that the
-        // install would still be running after ten seconds, and that init would
-        // answer inside them. Under a saturated machine the second is false while
-        // the product is behaving perfectly -- and if a run were ever slow enough
-        // for the first to be false too, the test would go GREEN for the wrong
-        // reason, because a finished install also answers fast.
-        //
-        // Never released. The install is therefore provably still running when
-        // the assertions below are made, whatever the machine is doing, and
-        // "init did not wait for it" is an ordered fact and not a race
-        // against a clock.
+        // Never released, so the install certainly still runs when the assertions are made. A slow
+        // install in its place would make this a race against a clock, and it could pass because the
+        // install had finished.
         var stillDownloading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
@@ -86,33 +46,19 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That((bool?)answer["isError"]).IsFalse();
 
-        // The whole design in one assertion, and it is an assertion about STATE:
-        // the install cannot have completed, so an init that had waited for it
-        // could not have returned at all. The state is a word and not a
-        // sentence to parse, and it is the word §A names.
         await Assert.That(TextOf(answer)).Contains("browserProvisioning: provisioning");
 
-        // The download branch of the sentence, which is the other half of what
-        // the rename had to keep: the state word alone no longer tells a model
-        // what to do, so the sentence beside it says so. Since 2026-12-28 that is to use
-        // the browser tools as usual, because a call waits by itself.
+        // The state word alone does not tell a model what to do, so the sentence beside it does.
         await Assert.That(TextOf(answer)).Contains("is being downloaded into");
         await Assert.That(TextOf(answer)).Contains(OneThatIsCalledNowWaits);
         await Assert.That(TextOf(answer)).DoesNotContain("call the same tool again");
     }
 
-    // MOVED 2026-12-28: EveryBrowserToolIsRefusedWithRowSixIncludingTheConfigOne, which held
-    // that browser_navigate and browser_get_config are refused while the browser is downloaded,
-    // that neither reaches the child and that browserai_list answers meanwhile. Both calls wait
-    // since that day, and DownloadWaitTests.EveryCallThatNeedsTheBrowserWaitsForOneDownload and
-    // .TheOtherToolsDoNotWaitBehindItAndACloseEndsTheWait hold the rest.
-
     [Test]
     public async Task TheSameChildNavigatesOnceTheInstallLandsWithNoRestart()
     {
-        // The install lands when this test says so and not a millisecond
-        // earlier: with a duration instead, a fast machine finishes the download
-        // before the first call arrives and nothing waited. Observed 2026-08-16.
+        // The install lands when the test says so. With a duration, a fast PC finishes it before the first
+        // call arrives, and nothing waited.
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
@@ -128,18 +74,15 @@ internal sealed partial class ProvisioningTests
         var childrenAfterInit = sessions.SessionChildren.Count;
         var waiting = CallAsync(rig, "browser_navigate", Navigate(directory));
 
-        // The install lands. Nothing is restarted, nothing is re-created, and no
-        // tool is called to make it happen: the call that was already made runs.
+        // Nothing is restarted and no tool is called: the call that was already made runs.
         release.SetResult();
 
         var accepted = await waiting;
 
         await Assert.That((bool?)accepted["isError"]).IsNotEqualTo(true);
 
-        // ⚠️ The load-bearing half. "It works afterwards" would also be true of a
-        // design that quietly replaced the child, and that design would lose the
-        // session's whole browser state on every first run. No child was added,
-        // and exactly one tools/call reached one of them.
+        // "It works afterwards" is also true of a design that replaces the child, which would lose the
+        // session's browser state. So no child was added, and one call reached one of them.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(childrenAfterInit);
         await Assert.That(sessions.SessionChildren.Sum(child => child.MethodsReceived.Count(method => method is "tools/call"))).IsEqualTo(1);
     }
@@ -160,40 +103,22 @@ internal sealed partial class ProvisioningTests
 
         var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
-        // Exit code 0 and a directory full of files is not an install. Upstream
-        // never makes this check at launch, which is why a tree in this state
-        // produces `spawn EFTYPE` forever and never re-downloads.
+        // Exit code 0 and a folder full of files is no install. Upstream does not check this at a launch,
+        // so such a tree fails with `spawn EFTYPE` for ever and is never downloaded again.
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
         await Assert.That(status.Detail).Contains(BrowsersManifest.InstallationCompleteMarker);
 
-        // And the partial tree is gone and not left to be mistaken for one.
         await Assert.That(Directory.Exists(directory)).IsFalse();
     }
 
     /// <summary>
-    /// An installer that fails has its whole error line in BrowserAI's record and in
-    /// the answer, however long the stack after it.
+    /// The whole error line of an installer that fails is in BrowserAI's log and in the answer, however
+    /// long the stack after it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>5 a, the maintainer's words of 2026-10-10, verbatim: "5 a".</b> On
-    /// 2026-10-08 Playwright's installer exited 1 in a gate's first-run arm, and
-    /// <c>BrowserProvisioner[64]</c> kept only the last 800 characters of what it
-    /// wrote. The stack after the error carried two long paths per frame, so the
-    /// record began inside the first frame and the line that named the error,
-    /// <i>ENOENT</i> on the install's own <c>__dirlock</c>, was cut. It took a
-    /// planted reproduction to read it (<c>internals/evidence/2026-10-08-pw-lock</c>).
-    /// </para>
-    /// <para>
-    /// <b>The fixture is that run's output, line for line</b>, with the payload in
-    /// an install root of the suite's own and the lock in this arm's scratch. The
-    /// stack after the error line is asserted to be longer than the old tail first,
-    /// so the arm cannot pass on a fixture short enough for a tail to keep the line:
-    /// the first draft's shorter install root left 637 characters after it, and the
-    /// arm went red on that precondition and not on the record.
-    /// </para>
+    /// Node prints the error first and a stack with two long paths per frame after it, so the last
+    /// 800 characters alone hold no error.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFailedInstallRecordsTheInstallersWholeErrorLine()
     {
@@ -227,8 +152,7 @@ internal sealed partial class ProvisioningTests
             error,
             stack);
 
-        // The precondition: what follows the error line is longer than the tail the
-        // record used to keep, which is what cut the line on 2026-10-08.
+        // The control: what follows the error line is long enough to push it out of a tail.
         await Assert.That(said[(said.IndexOf(error, StringComparison.Ordinal) + error.Length)..].Length).IsGreaterThan(800);
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
@@ -246,31 +170,19 @@ internal sealed partial class ProvisioningTests
         await Assert.That(refused[0].Message).Contains(error).Because(refused[0].Message);
         await Assert.That(status.Detail).Contains(error).Because(status.Detail);
 
-        // And the end of what it said is still there: the frames and the runtime.
+        // The end of what it said is still there.
         await Assert.That(refused[0].Message).Contains("Node.js v24.21.0");
 
-        // ⚠️ AND THE LINE STANDS APART FROM WHAT FOLLOWS IT, round 2 of the texts
-        // review, #54 and #225: Node's line ends with no full stop, so with nothing
-        // between them it read as one sentence with "The end of what it said". Planted
-        // red 2026-10-10 against the line run straight into it.
+        // Node's line ends with no full stop, so without a line break it reads as one sentence with what
+        // follows.
         await Assert.That(status.Detail).Contains($"{error}\nThe end of what it said: ").Because(status.Detail);
         await Assert.That(refused[0].Message).Contains($"{error}\nThe end of what it said: ").Because(refused[0].Message);
     }
 
     /// <summary>
-    /// A provisioning that throws is told in the failure's own words, and names no .NET
-    /// type.
+    /// An install that cannot be started is told in the failure's own words, with no name of a .NET
+    /// type: a model reads that sentence.
     /// </summary>
-    /// <remarks>
-    /// <b>Round 2 of the texts review, 2026-10-10, #53.</b> The detail read
-    /// <i>Provisioning chromium failed: InvalidOperationException: ...</i>, and a session
-    /// call hands that detail to the refusal a model reads
-    /// (<see cref="SessionErrors.BrowserRuntimeDidNotStart"/>), whose own cause stopped
-    /// carrying a type name on 2026-10-10. The installer that cannot be started is the
-    /// failure the suite can provoke: the provisioner's seam throws, as a launch that
-    /// Windows refuses does. Planted red 2026-10-10 against the detail with the type in it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProvisioningThatThrowsIsToldInItsOwnWordsWithNoTypeName()
     {
@@ -318,82 +230,23 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
 
-        // It says what it measured and not how long it waited: the old
-        // absolute cap could only report elapsed time, which was the same
-        // sentence for a link that was working and one that had died.
+        // It says what it measured and not how long it waited.
         await Assert.That(status.Detail).Contains("wrote nothing at all under");
 
-        // The installer was STOPPED and not merely abandoned. A watcher that
-        // gave up without closing the job would leave a 200 MB download running
-        // with nobody left to receive it -- which is the exact shape a cap exists
-        // to prevent, and it is invisible in the status.
+        // Stopped and not only left alone: otherwise a download of 200 MB goes on with nobody to receive it.
         await Assert.That(started!.WasStopped).IsTrue();
     }
 
-    /// <summary>
-    /// How many polls the unbounded arm below drives. Simulated, so the number
-    /// is a claim about the detector and not a cost.
-    /// </summary>
-    /// <remarks>
-    /// A thousand polls each one tick short of a ten-minute budget is <b>six
-    /// days and twenty hours</b> of simulated running, against a cap of ten
-    /// minutes. It costs milliseconds, because no clock in it is real.
-    /// </remarks>
+    /// <summary>How many polls the next test drives, which is almost seven days of simulated time.</summary>
     private const int UnboundedPolls = 1_000;
 
-    /// <summary>
-    /// A slow install that keeps writing outlives a cap many times shorter than
-    /// its own total -- unboundedly, and without a real clock anywhere.
-    /// </summary>
+    /// <summary>An install that keeps writing is never stopped by the stall cap, however long it takes.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>This is the arm that is red against a total-time ceiling, and it is
-    /// the whole reason the cap changed.</b> The old <c>AbsoluteCap</c> stopped
-    /// an install that had taken longer than the cap, whatever it was doing, so
-    /// it fired on exactly one case -- a link that was slow and working.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Rewritten 2026-08-20, and it is the fix for this test and not a
-    /// tidy-up</b> *(previously: sixty real writes 25 ms apart against a real
-    /// 1-second stall cap, justified as "a RATIO, not a duration, and that is
-    /// what makes it safe at unbounded suite parallelism")*. The ratio reasoning
-    /// was sound and insufficient: a ratio between two <b>real</b> clocks is
-    /// still a race, and this arm went red once in nine consecutive full-suite
-    /// runs with the product behaving perfectly -- the double's 25 ms gap
-    /// stretching past the product's 1 s cap on a machine running five hundred
-    /// tests at once.
-    /// </para>
-    /// <para>
-    /// <b>Both of the detector's inputs are now seams, and one alone would not
-    /// have been enough.</b> It judges an install on a clock <i>and</i> on bytes
-    /// under the browsers root, so freezing the clock while a real double writes
-    /// to a real directory would leave half the race in place. With
-    /// <see cref="ProvisioningTimers.Clock"/> and
-    /// <see cref="BrowserProvisioner.WeighBrowsersRoot"/> both replaced, the test
-    /// drives the detector in <b>lockstep</b>: the product asks for a weight,
-    /// and the answer to that question is where this test moves the clock.
-    /// </para>
-    /// <para>
-    /// <b>The assertion is stronger than the one it replaces, which is the
-    /// point.</b> "Survived sixty writes" is a bounded claim about a number
-    /// somebody chose; this survives <see cref="UnboundedPolls"/> polls each one
-    /// tick short of the whole budget -- nearly seven simulated days -- and the
-    /// number could be raised by three orders of magnitude without costing a
-    /// second of wall clock. <b>Nothing here can be flaky</b>: there is no real
-    /// duration anywhere in it, so there is no load under which it behaves
-    /// differently.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-10-13 by addition</b> (previously the paragraph above,
-    /// with nothing after it): there is no real duration in it, and there is an
-    /// order the scheduler picks. Whether the provisioner polls once more between
-    /// the release and the install's landing is the scheduler's, and the bound on
-    /// the clock held only when it did; it was red once, in the first release run
-    /// of 2.0.0's third attempt, at exactly what a thousand polls give. The bound
-    /// is that figure now, so the order no longer decides it.
-    /// </para>
+    /// The detector judges by a clock and by the bytes under the browsers root, and both are the
+    /// test's: <see cref="ProvisioningTimers.Clock"/> and
+    /// <see cref="BrowserProvisioner.WeighBrowsersRoot"/>. The clock moves only when the product asks
+    /// for the bytes, so no load on the PC can change the outcome.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASlowInstallThatKeepsWritingIsNotStoppedHoweverLongItTakes()
     {
@@ -418,40 +271,26 @@ internal sealed partial class ProvisioningTests
             {
                 StallCap = cap,
 
-                // ⚠️ Effectively infinite, and deliberately: this arm is about
-                // the STALL cap, and the simulated clock passes ten real minutes
-                // per poll -- so a lifelike extraction cap would fire on the
-                // second poll after the tree appears and this test would be
-                // measuring the wrong number.
+                // Out of the way: this test is about the stall cap, and the clock moves ten minutes a poll.
                 ExtractionCap = TimeSpan.FromDays(3_650),
 
-                // A tenth of the budget, so one advance below fires the poll
-                // ticker ten times and not six hundred. Nothing depends on
-                // the figure; it only bounds how much work a manual clock does
-                // per advance.
+                // A tenth of the cap, so that one move of the clock fires the ticker ten times and no more.
                 Poll = TimeSpan.FromMinutes(1),
 
-                // Every look of this arm is one tick short of ten minutes, and all of it
-                // has to count: the product's own minute, which is there for a computer
-                // that slept, would leave nothing for the cap to judge.
+                // Every look here is one tick short of ten minutes, and all of it has to count. The product's
+                // own limit of a minute a look, meant for a PC that slept, would leave the cap nothing to judge.
                 LongestLook = cap * 2,
                 Clock = clock,
             })
         {
             StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.SucceedingWhenReleased(directory, release.Task)),
 
-            // ⚠️ THE LOCKSTEP. The product asks what the root weighs; answering
-            // is where the clock moves. Every answer is one byte more than the
-            // last and lands one tick short of the whole budget later, which is
-            // the worst case a working install can present and the one a
-            // total-time cap kills.
+            // The clock moves here: one byte more each time, one tick short of the whole cap later.
             WeighBrowsersRoot = (_, _) =>
             {
                 if (Interlocked.Increment(ref polls) == UnboundedPolls)
                 {
-                    // Nearly seven simulated days in and still alive: let the
-                    // install land so the state below is `Installed` and not
-                    // a run this test abandoned.
+                    // Almost seven simulated days in: let the install land.
                     _ = release.TrySetResult();
                 }
 
@@ -466,38 +305,13 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed);
         await Assert.That(started!.WasStopped).IsFalse();
 
-        // The run really was a thousand polls long, each one tick short of the cap.
-        // Without this the arm would pass against a detector that fired on the
-        // first poll, because a stopped install and an install that never
-        // started look the same from outside. ⚠️ Corrected 2026-10-13 (previously
-        // "longer than the cap, by a factor of a thousand", held as more than
-        // cap * UnboundedPolls): a thousand polls move the clock by exactly
-        // (cap - one tick) * UnboundedPolls, so the old bound held only when the
-        // provisioner polled once more before it saw the install land, and the
-        // release run of 2.0.0 at bed09d9e found it had not.
+        // The control: the run really was that long. Whether the provisioner polls once more before it
+        // sees the install is the scheduler's choice, so the bound is exactly what those polls give.
         await Assert.That(Volatile.Read(ref polls)).IsGreaterThanOrEqualTo(UnboundedPolls);
         await Assert.That(clock.GetElapsedTime(0)).IsGreaterThanOrEqualTo((cap - TimeSpan.FromTicks(ManualClock.OneTick)) * UnboundedPolls);
     }
 
-    /// <summary>
-    /// And it dies on the first poll after the budget passes with no bytes.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The other half of the same statement, on the same two seams.</b> The
-    /// arm above says a detector that fires on a working install is broken; this
-    /// one says a detector that never fires is equally broken, and it pins
-    /// <i>when</i>: the poll on which the budget is exceeded, and not the one
-    /// before or several after.
-    /// </para>
-    /// <para>
-    /// <b>The poll count is the assertion, and it is exact.</b> A detector with
-    /// an off-by-one in either direction, or one that needed two consecutive
-    /// silent polls, changes this number -- which is a thing no wall-clock test
-    /// of this could ever have asserted.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>An install that stops writing is stopped at the first poll after the cap, and at no other.</summary>
     [Test]
     public async Task TheStallCapFiresOnTheFirstPollAfterTheBudgetPassesWithNoBytes()
     {
@@ -510,9 +324,7 @@ internal sealed partial class ProvisioningTests
         var polls = 0;
         FakeInstaller? started = null;
 
-        // Three polls of real progress, then silence. The three are there so the
-        // stall is a TRANSITION and not the initial state, which is the shape
-        // a real dead socket has.
+        // Three polls with progress first, so that the silence is a change, as with a connection that dies.
         const int Moving = 3;
 
         using var provisioner = new BrowserProvisioner(
@@ -525,7 +337,7 @@ internal sealed partial class ProvisioningTests
                 ExtractionCap = TimeSpan.FromDays(3_650),
                 Poll = TimeSpan.FromMinutes(1),
 
-                // As in the arm above: a whole look counts here.
+                // As in the test above: a whole look counts.
                 LongestLook = cap * 2,
                 Clock = clock,
             })
@@ -536,10 +348,8 @@ internal sealed partial class ProvisioningTests
             {
                 var poll = Interlocked.Increment(ref polls);
 
-                // One tick short of the budget while it is working, one tick
-                // past it once it stops. So the first silent poll is also the
-                // first poll at which the detector may fire, and "the instant
-                // they stop" is a fact about this run and not a hope.
+                // One tick short of the cap while it works and one tick past it after, so the first silent poll
+                // is the first at which the detector may fire.
                 clock.Advance(poll <= Moving
                     ? cap - TimeSpan.FromTicks(ManualClock.OneTick)
                     : cap + TimeSpan.FromTicks(ManualClock.OneTick));
@@ -554,25 +364,14 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.Detail).Contains("wrote nothing at all under");
         await Assert.That(started!.WasStopped).IsTrue();
 
-        // ⚠️ THE EXACT POLL. One before the first silent one is the baseline
-        // read, three are the moving ones, and the fourth is the first silence --
-        // so the detector must fire having asked exactly Moving + 1 times.
         await Assert.That(Volatile.Read(ref polls)).IsEqualTo(Moving + 1);
     }
 
-    /// <summary>
-    /// What a browser call that waits for its browser's download says meanwhile is a progress
-    /// report. That the caller reads it is <see cref="DownloadWaitTests"/>'.
-    /// </summary>
+    /// <summary>What a waiting browser call says meanwhile gives the bytes, the measured total and a rate.</summary>
     /// <remarks>
-    /// <b>Asserted against a sample the test can predict, which is why the
-    /// installer writes a known number of bytes and then holds.</b> Elapsed time
-    /// and the rate derived from it are not predictable in a suite, so what is
-    /// asserted is the byte figure, the total it is quoted against, and that a
-    /// rate was given at all -- the three things the maintainer asked for. A test
-    /// that asserted the rate would be asserting the speed of the machine.
+    /// The installer writes a known number of bytes and then holds. The rate itself is not asserted: it
+    /// is the speed of the PC.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheWaitForADownloadReportsBytesAgainstTheMeasuredTotal()
     {
@@ -589,28 +388,19 @@ internal sealed partial class ProvisioningTests
 
         _ = await CallAsync(rig, SessionToolSurface.Init, Init(sessions, "reads-a-progress-report"));
 
-        // The watcher polls every 20 ms and the sentence is composed from its
-        // last sample, so this waits for a sample to exist and not for a
-        // duration.
+        // The sentence is made from the watcher's last look, so wait until there is one.
         var text = await Eventually(
             async () => SessionErrors.WaitsForTheDownload("browser_navigate", await sessions.Provisioner.EnsureAsync(SessionManager.DefaultBrowser)),
             said => said.Contains("Progress:", StringComparison.Ordinal));
 
         try
         {
-            // Bytes written by THIS attempt, against the measured download total,
-            // as a percentage, with elapsed and a rate.
-            // ⚠️ The total is read from the product and not spelled here, so a
-            // re-measured browser revision moves this assertion with the constant
-            // instead of reddening it. Corrected 2026-09-17 (previously the
-            // literal "0.0 MB of 203.8 MB downloaded (0%)", which went red on the
-            // 1237 -> 1244 roll and had to be hand-edited to match).
+            // The total is read from the product, so that a new browser revision does not fail this.
             await Assert.That(text).Contains(
                 $"0.0 MB of {BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Chromium)} downloaded (0%)");
             await Assert.That(text).Contains("Mbps observed");
 
-            // And the old sentence is gone: it said the same thing at 8 s and at
-            // 25 minutes, which is what made it useless on the fourth call.
+            // A fixed waiting time says the same after 8 seconds and after 25 minutes.
             await Assert.That(text).DoesNotContain("Wait about ten seconds");
         }
         finally
@@ -620,17 +410,14 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// An unpacking that goes on writing for 42 minutes, the worst that was reckoned for a busy
-    /// disk, is not stopped by the product's own caps.
+    /// An unpacking that goes on writing for 42 minutes, the worst reckoned for a busy disk, is not
+    /// stopped by the product's own caps.
     /// </summary>
     /// <remarks>
-    /// The installer runs at Low disk priority since 2026-12-26, and Windows serves such a
-    /// request once in 500 ms while other programs keep the disk busy: 331 MB, none of it in
-    /// memory, at an assumed 64 KiB a request. Watched red against the ten minutes the cap was. The clock is the arm's own, a
-    /// minute a look, and stands still from the 42nd look until the installer has ended, so
-    /// how long that takes decides nothing.
+    /// The installer runs at low disk priority, and Windows serves such a request once in 500 ms while
+    /// other programs keep the disk busy: 331 MB at an assumed 64 KiB a request. The clock stands still
+    /// from the 42nd look until the installer has ended, so how long that takes decides nothing.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUnpackingAsSlowAsABusyDiskMakesItIsNotStopped()
     {
@@ -653,8 +440,7 @@ internal sealed partial class ProvisioningTests
         {
             StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.SucceedingWhenReleased(directory, release.Task)),
 
-            // Each look finds a minute gone and something written. The first one finds the
-            // browser's directory there, which is where the unpacking starts.
+            // The unpacking starts when the browser's folder appears.
             WeighBrowsersRoot = (weighed, previous) =>
             {
                 var look = Interlocked.Increment(ref minutes);
@@ -699,19 +485,12 @@ internal sealed partial class ProvisioningTests
         await Assert.That(Volatile.Read(ref minutes)).IsGreaterThanOrEqualTo(42);
     }
 
-    /// <summary>
-    /// An install goes on after the computer slept for two hours in the middle of it,
-    /// whether or not a byte landed just before.
-    /// </summary>
+    /// <summary>An install goes on after the computer slept for two hours in the middle of it.</summary>
     /// <remarks>
-    /// <b>Added 2026-12-28.</b> The clock the caps are measured with goes on while the
-    /// computer sleeps and the installer does not, so the first look after the sleep found
-    /// the stall cap passed when nothing had been written around it, and the unpacking's hour
-    /// when something had. Either way the install was stopped and its folder deleted. The
-    /// clock is the arm's own; a cap that fires ends the provisioning before the fourth look.
+    /// The clock the caps are measured with goes on while the computer sleeps and the installer does
+    /// not. Without a limit on what one look may count, the first look after the sleep would stop the
+    /// install and delete its folder.
     /// </remarks>
-    /// <param name="wroteAroundIt">Whether the look after the sleep finds something written.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -750,7 +529,7 @@ internal sealed partial class ProvisioningTests
                         return previous + 1;
 
                     case 3:
-                        // The lid was closed in here.
+                        // The computer slept in here.
                         clock.Advance(TimeSpan.FromHours(2));
                         return wroteAroundIt ? previous + 1 : previous;
 
@@ -782,15 +561,9 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// A process that waits for another one's install goes on waiting after the computer
-    /// slept, and installs when the other lets go.
+    /// A process that waits for another one's install goes on waiting after the computer slept, and
+    /// installs when the other lets go.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b>, with <see cref="AnInstallGoesOnAfterTheComputerSlept"/>: the
-    /// waiter measures the holder with the same clock and the same cap, so it gave up on an
-    /// install that had slept with it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProcessWaitingOnAnotherOneGoesOnAfterTheComputerSlept()
     {
@@ -810,8 +583,7 @@ internal sealed partial class ProvisioningTests
             log,
             new ProvisioningTimers
             {
-                // Far away, because the install at the end looks as often as its double
-                // needs to land, a minute of this clock each time.
+                // Far away, because the install at the end moves the clock a minute at each look.
                 ExtractionCap = TimeSpan.FromDays(3_650),
                 Poll = TimeSpan.FromMinutes(1),
                 Clock = clock,
@@ -870,17 +642,13 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// An install that failed is told to the next browser call, with its reason and with
-    /// what the next call does, and that call starts nothing.
+    /// An install that failed is told to the next browser call, with its reason and with what the next
+    /// call does, and that call starts nothing.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-28.</b> The call that would have read the reason replaced the failed
-    /// attempt with a new one and answered for that one, so every call said that the download
-    /// had started and to call again. <c>ErrorCatalogueTests</c> hands the failed state in
-    /// through a seam and never met the replacement. This one is the real provisioner over an
-    /// installer that fails.
+    /// A call that started a new install instead would answer for the new one, and nobody would ever
+    /// read why the last one failed.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallThatFailedIsToldToTheNextBrowserCallWithItsReason()
     {
@@ -916,7 +684,7 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That(TextOf(second)).Contains(Said);
 
-        // And a session that is opened meanwhile is told as well.
+        // A session that is opened meanwhile is told as well.
         var another = await CallAsync(rig, SessionToolSurface.Init, Init(sessions, "told-at-its-init"));
 
         await Assert.That(TextOf(another)).Contains("browserProvisioning: failed -- ");
@@ -927,15 +695,13 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// After an install that failed, the next one waits until the failure has been told and
-    /// the pause is over, and the answers count down to it.
+    /// After an install that failed, the next one waits until the failure has been told and the pause is
+    /// over, and the answers count down to it.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-28.</b> With a full disk each install downloads its archive up to
-    /// five times, and every call after a failure started the next one. The clock is the
-    /// arm's own, and the installer fails when the arm lets it.
+    /// With a full disk each install downloads its archive up to five times, so not every call may start
+    /// one.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheNextInstallAfterAFailureWaitsUntilItWasToldAndThePauseIsOver()
     {
@@ -966,8 +732,8 @@ internal sealed partial class ProvisioningTests
         _ = gate.Release();
         _ = await EndedAsync(provisioner);
 
-        // Nobody has been told yet, so an hour later the reason still comes first; and the
-        // pause is over by then, so the next call starts the download.
+        // Nobody has been told yet, so an hour later the reason still comes first. The pause is over by
+        // then, so the call after it starts the download.
         clock.Advance(TimeSpan.FromHours(1));
 
         var told = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
@@ -982,7 +748,7 @@ internal sealed partial class ProvisioningTests
         _ = gate.Release();
         _ = await EndedAsync(provisioner);
 
-        // Told at once this time, so the pause decides, to the last second of it.
+        // Told at once this time, so the pause decides, to its last second.
         told = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
 
         await Assert.That(told.State).IsEqualTo(ProvisioningState.Failed);
@@ -1005,16 +771,7 @@ internal sealed partial class ProvisioningTests
         await Assert.That(Volatile.Read(ref installs)).IsEqualTo(3);
     }
 
-    /// <summary>
-    /// A browser that BrowserAI downloaded and that was removed afterwards is downloaded
-    /// again by the next call.
-    /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> A process kept the install it had made for as long as it ran,
-    /// so it answered that no download was running, and that the next call would start one,
-    /// until the background ended.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A browser that was removed after BrowserAI installed it is downloaded again by the next call.</summary>
     [Test]
     public async Task ABrowserThatWasRemovedAfterItsInstallIsDownloadedAgain()
     {
@@ -1048,15 +805,10 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// A browser that is complete stays, and is told as installed, when a helper fetched
-    /// after it fails; the next background fetches the helper and leaves the browser alone.
+    /// A browser that is complete stays, and is told as installed, when a helper fetched after it
+    /// fails. The next background fetches the helper and leaves the browser alone.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> Upstream ends with code 1 for a helper that failed five times,
-    /// and BrowserAI deleted the browser for it, 331 MB that sessions could already be
-    /// running, while saying that it had left no marker.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>Upstream ends with code 1 for a helper that failed, also when the browser itself is complete.</remarks>
     [Test]
     public async Task ACompleteBrowserStaysWhenAHelperAfterItFails()
     {
@@ -1090,7 +842,7 @@ internal sealed partial class ProvisioningTests
             await Assert.That(status.Detail).Contains(Said);
             await Assert.That(status.Detail).DoesNotContain(BrowsersManifest.InstallationCompleteMarker);
 
-            // And the helper waits out the pause, as a browser does.
+            // The helper waits out the pause, as a browser does.
             _ = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
             await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
@@ -1114,11 +866,7 @@ internal sealed partial class ProvisioningTests
         await Assert.That(File.Exists(executable)).IsTrue();
     }
 
-    /// <summary>
-    /// A cap that stops an install after the browser is complete leaves the browser where it is.
-    /// </summary>
-    /// <remarks><b>Added 2026-12-28</b>, for the delete that follows a cap or a shutdown.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A cap that stops an install after the browser is complete leaves the browser where it is.</summary>
     [Test]
     public async Task ACompleteBrowserStaysWhenTheInstallIsStoppedAfterIt()
     {
@@ -1139,8 +887,7 @@ internal sealed partial class ProvisioningTests
                 Poll = TimeSpan.FromMilliseconds(20),
             })
         {
-            // The browser is complete before the double is handed over, so the cap cannot
-            // come first, and then nothing more is written.
+            // Complete before the double is handed over, so the cap cannot come first.
             StartInstaller = async (_, _) =>
             {
                 await InstallationMarker.WriteAsync(directory);
@@ -1158,15 +905,9 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// A Firefox whose <c>winldd</c> never arrived is not called installed: the helper is
-    /// fetched first, because upstream refuses to start Firefox without it.
+    /// A Firefox without <c>winldd</c> is not called installed: the helper is fetched first, because
+    /// upstream does not start Firefox without it. Chromium starts without it.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> A background that was ended between Firefox's marker and
-    /// <c>winldd</c> left this behind, and nothing ever fetched it. A Chromium in the same
-    /// state is installed, because it starts without <c>winldd</c>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFirefoxWithoutTheHelperItStartsWithIsNotCalledInstalled()
     {
@@ -1199,14 +940,13 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.Detail).Contains(ProvisionedBrowsers.LibraryCheck);
         await Assert.That(status.OnlyMissing).IsEqualTo(ProvisionedBrowsers.LibraryCheck);
 
-        // ⚠️ And the browser call that waits for it, since 2026-12-28: it was told that Firefox
-        // had to be downloaded first, with the size of the whole browser.
+        // The waiting call is told of the small helper and not of the size of a whole browser.
         var told = SessionErrors.WaitsForTheDownload("browser_navigate", status);
 
         await Assert.That(told).IsEqualTo(
             $"This call waits for the session's browser: BrowserAI is downloading {ProvisionedBrowsers.LibraryCheck}, a small program firefox needs to start, and browser_navigate goes on by itself once that is there.");
 
-        // The other side: a browser that is on its way itself is told with its size.
+        // The control: a browser that is on its way itself is told with its size.
         var whole = SessionErrors.WaitsForTheDownload("browser_navigate", new ProvisioningStatus(ProvisionedBrowsers.Firefox, ProvisioningState.Provisioning, firefox, status.Detail));
 
         await Assert.That(whole).Contains(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Firefox)).Because(whole);
@@ -1235,9 +975,7 @@ internal sealed partial class ProvisioningTests
             log,
             new ProvisioningTimers
             {
-                // Deliberately far apart: an extraction cap that only fired
-                // because the stall one did would pass this test while
-                // measuring nothing.
+                // Far apart, so that the stall cap cannot be the one that fires.
                 StallCap = TimeSpan.FromMinutes(45),
                 ExtractionCap = TimeSpan.FromMilliseconds(200),
                 Poll = TimeSpan.FromMilliseconds(20),
@@ -1263,14 +1001,11 @@ internal sealed partial class ProvisioningTests
         var root = Path.Combine(scratch.Path, "browsers");
         var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
 
-        // Counted per test and not off FakeInstaller's own total: the suite
-        // runs in parallel and other tests are creating doubles at the same
-        // moment, so a global counter measures the run instead of this pair.
+        // Counted here and not in FakeInstaller, because other tests make doubles at the same time.
         var starts = 0;
 
-        // Two provisioners is what two BrowserAI processes look like from the
-        // machine's point of view: they share a browsers root and know nothing
-        // about each other except through the Global\ mutex.
+        // Two provisioners stand for two BrowserAI processes: they share a browsers root and know of
+        // each other only through the Global\ mutex.
         using var first = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
         {
             StartInstaller = (_, _) =>
@@ -1296,47 +1031,19 @@ internal sealed partial class ProvisioningTests
         await Assert.That(both[0].State).IsEqualTo(ProvisioningState.Installed);
         await Assert.That(both[1].State).IsEqualTo(ProvisioningState.Installed);
 
-        // One download, not two. The loser watches for the winner's marker
-        // instead of fetching a second copy of 203.8 MB into the same
-        // directory, which is precisely how a half-extracted tree acquires an
-        // INSTALLATION_COMPLETE.
+        // Two downloads into one folder can put an INSTALLATION_COMPLETE beside a half-unpacked tree.
         await Assert.That(starts).IsEqualTo(1);
     }
 
     /// <summary>
-    /// A holder that lets go of the provisioning mutex without leaving a complete
-    /// tree is overtaken, not waited on forever.
+    /// A process that holds the provisioning mutex and lets it go without a complete browser is not
+    /// waited for: the waiter installs the browser itself.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>This is the regression test for a sixty-minute product hang, and it
-    /// was found by running the suite with every test at once and not by
-    /// review.</b> Failing to take the mutex was read as <i>somebody is
-    /// downloading and a marker is coming</i>. It is not the same statement: the
-    /// holder keeps the mutex through its revision prune, which walks every
-    /// process on the machine, so there is a real window in which the holder is
-    /// finished and no marker will ever appear. A caller that had just deleted
-    /// the tree -- which is exactly what <c>browserai_reinstall_browser</c>
-    /// does -- then sat in the outer deadline this design no longer has, with no
-    /// browser installed.
-    /// </para>
-    /// <para>
-    /// <b>What makes this test the right shape is that it never mentions the
-    /// prune.</b> The prune is only how the window is reached today; the defect
-    /// is the inference. So the claim is held by
-    /// <see cref="ProvisioningClaim"/> -- the product's own cross-process
-    /// contract, taken from a thread of its own exactly as another BrowserAI
-    /// process would take it -- and then released with the tree still incomplete,
-    /// which is the condition and not one route to it.
-    /// </para>
-    /// <para>
-    /// <b>And it asserts the install happened here.</b> "It returned Installed"
-    /// would also pass against a provisioner that waited for a marker somebody
-    /// else wrote, so the installer-start count is what distinguishes being
-    /// overtaken from being lucky.
-    /// </para>
+    /// A held mutex does not mean that a marker is coming: the holder also keeps it while it removes
+    /// old revisions, after its own install is done. A waiter that waits for the marker alone waits
+    /// until its cap, with no browser. The count of installs tells that this process did it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHolderThatLetsGoWithoutInstallingIsOvertakenRatherThanWaitedOnForever()
     {
@@ -1356,41 +1063,28 @@ internal sealed partial class ProvisioningTests
             },
         };
 
-        // Taken before anything asks for it, and released while the tree is
-        // still incomplete. Nothing is ever going to write a marker here.
+        // Taken first, and let go while the tree is incomplete. Nobody will write a marker here.
         var claim = await ProvisioningClaim.TakeAsync(root, SessionManager.DefaultBrowser);
 
         try
         {
-            // The claim is real, or this test would be asserting nothing at all.
+            // The control: the mutex is held.
             await Assert.That(claim.Held).IsTrue();
             await Assert.That(Directory.Exists(directory)).IsFalse();
 
             var provisioning = provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
-            // It must be watching and not installing: the mutex is held, and
-            // a provisioner that started an install here would be the second
-            // downloader the mutex exists to prevent.
+            // Watching and not installing, because the mutex is held.
             await Assert.That(Volatile.Read(ref starts)).IsEqualTo(0);
 
             await claim.DisposeAsync();
 
-            // ⚠️ The bound is the provisioner's OWN outer deadline, not a
-            // budget written here, and that is what makes this test bearable in
-            // a suite that runs everything at once: Quick() sets it to 30 s, so
-            // a regression comes back as `Failed` after thirty seconds instead
-            // of hanging. Measured against the injected fault on 2026-08-17 --
-            // the pre-fix inference restored, this test failed at 30.4 s with
-            // "Expected to be equal to Installed but received Failed". In a
-            // shipped build the same path is sixty minutes with no browser
-            // installed. Nothing here reads a stopwatch, so nothing here can be
-            // made red by a loaded machine.
+            // A waiter that waits for the marker comes back as Failed when its stall cap is out.
             var status = await provisioning;
 
             await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed);
 
-            // Installed HERE. Without this the assertion above passes against
-            // the very behaviour that hung.
+            // Installed by this process, and not by somebody else's marker.
             await Assert.That(Volatile.Read(ref starts)).IsEqualTo(1);
             await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
         }
@@ -1401,39 +1095,13 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
-    /// A process waiting out another one does not claim to be downloading.
+    /// A process that waits for another one's install says so, claims no download, and says what to do
+    /// next.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The status sentence was stating a fact that was not true.</b> Every
-    /// unfinished attempt rendered <i>"... is being downloaded into '...'"</i>,
-    /// including the one where this process has started nothing at all: it lost
-    /// the machine-wide provisioning mutex and is watching for the holder's
-    /// marker. What the holder is doing is unknowable from here -- downloading,
-    /// extracting, or walking every process on the machine inside its revision
-    /// prune -- and the same window is what produced the sixty-minute hang two
-    /// tests above, so it is neither hypothetical nor rare.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The state word became <c>provisioning</c> on 2026-08-18 (previously
-    /// <c>downloading</c>, and this test's remarks said it was staying).</b> The
-    /// bucketing did not move -- every consumer still branches on
-    /// <i>installed</i> / <i>not yet</i> / <i>failed</i>, and this loser still
-    /// belongs in the middle -- so what changed is only that the word no longer
-    /// names one of the five phases it covers. <c>internals/QUESTIONS.md</c> §9 carries the
-    /// decision. The sentence remains the discriminator, which is why this test
-    /// still reads it and not the word.
-    /// </para>
-    /// <para>
-    /// <b>And the sentence now has to carry the recovery, which is the half a
-    /// rename could quietly lose.</b> <c>downloading</c> told a model by itself
-    /// that it was waiting on bytes and should try again later; <c>provisioning</c>
-    /// says only <i>not yet</i>. So both unfinished branches state what to do
-    /// next, and this test asserts it on the branch where <b>nothing at all is
-    /// happening in this process</b> -- the one where a reader has least to go on.
-    /// </para>
+    /// It cannot see whether the other one downloads, unpacks or removes old revisions. The word
+    /// <c>provisioning</c> says only that the browser is not there yet, so the sentence says the rest.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProcessWaitingOnAnotherOneDoesNotSayItIsDownloading()
     {
@@ -1454,10 +1122,8 @@ internal sealed partial class ProvisioningTests
         {
             await Assert.That(claim.Held).IsTrue();
 
-            // Starts the attempt, which loses the mutex on its own thread. Ensure
-            // answers immediately by design, so the phase it reports is whatever
-            // the background thread has reached -- which is why this reads Peek in
-            // a loop instead of asserting on the first answer.
+            // The attempt loses the mutex on its own thread and the first answer comes at once, so the later
+            // answers are read until one says it.
             var started = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
 
             await Assert.That(started.State).IsEqualTo(ProvisioningState.Provisioning);
@@ -1474,9 +1140,7 @@ internal sealed partial class ProvisioningTests
                     break;
                 }
 
-                // A hang detector, never an assertion: nothing below reads this
-                // clock, so a loaded machine cannot turn this test red -- it can
-                // only make it take longer to reach the same answer.
+                // A hang detector, and nothing else reads this clock.
                 if (patience.Elapsed > TestDefaults.InProcessHang)
                 {
                     throw new TimeoutException(
@@ -1486,18 +1150,13 @@ internal sealed partial class ProvisioningTests
                 await Task.Delay(TimeSpan.FromMilliseconds(20));
             }
 
-            // The sentence does not claim a download that this process has not
-            // started and cannot see.
             await Assert.That(waiting.State).IsEqualTo(ProvisioningState.Provisioning);
             await Assert.That(waiting.Detail).DoesNotContain("is being downloaded");
             await Assert.That(waiting.Detail).Contains("watching for its completion marker");
 
-            // And it says what to do next. Without this the rename from
-            // `downloading` to `provisioning` would leave a model reading the
-            // most opaque of the five phases with a state and no action.
             await Assert.That(waiting.Detail).Contains(OneThatIsCalledNowWaits);
 
-            // The call that waits for it says whose install it is, and claims no size of it.
+            // The waiting call says whose install it is, and claims no size.
             var told = SessionErrors.WaitsForTheDownload("browser_navigate", waiting);
 
             await Assert.That(told).StartsWith("This call waits for the session's browser: another BrowserAI process is installing chromium, and browser_navigate goes on by itself once that is there.");
@@ -1512,11 +1171,8 @@ internal sealed partial class ProvisioningTests
     [Test]
     public async Task TheMutexNameIsPerBrowsersRootRatherThanPerBrowser()
     {
-        // ⚠️ Found by the suite and not by review. Keyed on the family
-        // alone, every rig in this suite serialised against every other one, and
-        // the losers sat watching for a marker in their OWN root that the winner
-        // was never going to write -- reported as "downloading" until the outer
-        // deadline, on tests that had nothing to do with provisioning.
+        // Keyed on the family alone, the loser of one root would wait for a marker that the winner writes
+        // in another root.
         var oneRoot = BrowserProvisioner.MutexNameFor(@"C:\a\browsers", "chromium");
         var anotherRoot = BrowserProvisioner.MutexNameFor(@"C:\b\browsers", "chromium");
         var anotherBrowser = BrowserProvisioner.MutexNameFor(@"C:\a\browsers", "firefox");
@@ -1524,10 +1180,8 @@ internal sealed partial class ProvisioningTests
         await Assert.That(oneRoot).IsNotEqualTo(anotherRoot);
         await Assert.That(oneRoot).IsNotEqualTo(anotherBrowser);
 
-        // Global\, with no Local\ fallback anywhere in this product: a
-        // logon-session-scoped name would let a Remote Desktop session and the
-        // console session install into one directory at once, each reporting
-        // success.
+        // Global\ and never Local\: with a name per logon session, a Remote Desktop session and the
+        // console could install into one folder at once.
         await Assert.That(oneRoot).StartsWith(LockScopes.GlobalPrefix);
 
         // Case-folded, because Windows paths are.
@@ -1540,15 +1194,12 @@ internal sealed partial class ProvisioningTests
         var environment = ChildEnvironment.Build(
             [new KeyValuePair<string, string>(ChildLaunch.BrowsersPathVariable, @"C:\browsers")]);
 
-        // Upstream's per-socket stall timeout is 30 s and BrowserAI sets
-        // nothing, so the figure stays upstream's instead of being duplicated
-        // into a constant of ours that would drift the day theirs moved.
+        // Upstream's stall timeout per connection is 30 s. BrowserAI sets nothing, so it stays theirs.
         await Assert.That(environment.ContainsKey(BrowserProvisioner.UpstreamStallTimeoutVariable)).IsFalse();
         await Assert.That(BrowserProvisioner.UpstreamStallTimeout).IsEqualTo(TimeSpan.FromSeconds(30));
 
-        // And the mirror list survives: retries rotate through it, so a single
-        // download host turns five attempts into five attempts at one dead
-        // server.
+        // Upstream's retries rotate through its list of mirrors. A download host of our own would turn
+        // five attempts into five at one server.
         foreach (var name in ChildEnvironment.Refused.Where(name => name.Contains("DOWNLOAD_HOST", StringComparison.Ordinal)))
         {
             await Assert.That(environment.ContainsKey(name)).IsFalse();
@@ -1562,10 +1213,8 @@ internal sealed partial class ProvisioningTests
     {
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
 
-        // A relative PLAYWRIGHT_BROWSERS_PATH resolves against INIT_CWD --
-        // inherited from whatever npm ancestor last ran -- before the child's own
-        // directory, so it lands a 430 MiB tree somewhere nobody chose and
-        // reports nothing.
+        // A relative PLAYWRIGHT_BROWSERS_PATH is resolved against INIT_CWD, which comes from whatever npm
+        // ran last, and 430 MiB would land in a folder nobody chose.
         var refused = Assert.Throws<ArgumentException>(() =>
         {
             using var never = new BrowserProvisioner(RepositoryPayload.Layout, "browsers", log);
@@ -1574,15 +1223,7 @@ internal sealed partial class ProvisioningTests
         await Assert.That(refused!.Message).Contains("INIT_CWD");
     }
 
-    /// <summary>
-    /// Programs the double to answer the two tools these tests call, because it
-    /// answers only tools a test asked for.
-    /// </summary>
-    /// <remarks>
-    /// Both results are deliberately trivial: what is under test is whether the
-    /// call reaches the child at all, and a rich payload would only make the
-    /// failure harder to read.
-    /// </remarks>
+    /// <summary>Makes the double answer the tools it is asked for: it answers no tool a test did not set.</summary>
     private static void Answering(FakePlaywrightChild child)
     {
         child.Tools["browser_navigate"] = new FakeToolBehaviour
@@ -1596,48 +1237,11 @@ internal sealed partial class ProvisioningTests
         };
     }
 
-    /// <summary>
-    /// The provisioner's timers for an in-process arm: polled fast, and watched
-    /// by a hang detector, not by a budget.
-    /// </summary>
+    /// <summary>An abandoned provisioning mutex is a reason to delete a tree only when the tree has no marker.</summary>
     /// <remarks>
-    /// ⚠️ <b><c>OuterDeadline</c> corrected 2026-08-18 (previously 30 s).</b>
-    /// Nothing here asserts that it fires -- the arms that exercise a cap
-    /// configure that cap explicitly -- so its only job is to stop a wedged
-    /// provisioner hanging the run. Thirty seconds is reachable at unbounded
-    /// suite parallelism: this loop calls <c>Thread.Sleep</c> on a pool thread
-    /// between polls, and the pool grows by about one worker a second, so under
-    /// 419 concurrent tests a fake install that costs milliseconds can still be
-    /// scheduled late. When it expired, the provisioner reported <i>"another
-    /// process has been provisioning for more than 0 minutes"</i>, which is a
-    /// product message about a condition that did not exist.
-    /// <c>Poll</c> stays at 20 ms because it is a sampling rate, not a bound: it
-    /// can make the arm slower, never redder.
-    /// </remarks>
-    /// <returns>The timers.</returns>
-    /// <summary>
-    /// The rule an abandoned provisioning mutex obeys, all four combinations.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Asserted on the predicate and not on an interleaving, because the
-    /// interleaving cannot be staged.</b> The tree becomes complete when the
-    /// holder writes its marker, and the holder abandons the mutex when it dies;
-    /// reaching <c>Install</c> with both true at once means landing in the
-    /// microseconds between another process's marker write and this process's
-    /// acquire, and nothing can put a test there.
-    /// <c>Ensure</c> short-circuits on a complete tree, so the end-to-end route
-    /// is closed by construction. What <i>is</i> assertable is the rule itself --
-    /// and it is the rule that was wrong: an abandoned mutex was taken as
-    /// sufficient, and the marker was consulted one line after the tree had gone
-    /// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
-    /// A2).
-    /// </para>
-    /// <para>
-    /// The arm that <i>is</i> reachable end to end -- abandoned over an unmarked
-    /// tree -- is asserted below, so the branch is known to be wired and not
-    /// merely correct in isolation.
-    /// </para>
+    /// The rule itself is tested, because a complete tree under an abandoned mutex cannot be staged:
+    /// the holder would have to die just after it wrote its marker. The next test drives the case that
+    /// can be.
     /// </remarks>
     [Test]
     public async Task AnAbandonedMutexIsOnlyAReasonToDeleteAnUnmarkedTree()
@@ -1651,16 +1255,13 @@ internal sealed partial class ProvisioningTests
         _ = Directory.CreateDirectory(unmarked);
         await File.WriteAllTextAsync(Path.Combine(complete, BrowsersManifest.InstallationCompleteMarker), string.Empty);
 
-        // The defect: an abandoned mutex over a COMPLETE tree used to be a
-        // reason to delete 203.8 MB that ~100 processes may be running out of.
-        // What it actually means is that the holder died inside its prune.
+        // The holder died after its install was complete, and many processes may run from this tree.
         await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.AcquiredAbandoned, complete)).IsFalse();
 
-        // The recovery this branch exists for, unchanged.
+        // The case the deletion is for.
         await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.AcquiredAbandoned, unmarked)).IsTrue();
 
-        // And an ordinary acquisition is never a reason to delete anything, on
-        // either tree.
+        // A mutex that was let go normally is never a reason to delete anything.
         await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.Acquired, unmarked)).IsFalse();
         await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.Acquired, complete)).IsFalse();
     }
@@ -1678,11 +1279,8 @@ internal sealed partial class ProvisioningTests
         _ = Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(residue, "what a holder that died mid-extraction left behind");
 
-        // Held open across the abandonment, because a named mutex is
-        // reference-counted by its handles: if the abandoning thread held the
-        // last one the kernel object dies with it and the next Create makes a
-        // brand new, unabandoned object -- the same trap SessionLockTests
-        // records having fallen into.
+        // Kept open, because a named mutex goes with its last handle, and the next Create would make a
+        // new one that was never abandoned.
         using var keepAlive = MachineMutex.Create(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Chromium));
 
         await AbandonInAProbeAsync(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Chromium), scratch.Path);
@@ -1697,25 +1295,13 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed);
 
-        // The unmarked residue went, which is what makes this a recovery and
-        // not a re-run on top of somebody's wreckage.
+        // The remains of the unfinished install are gone.
         await Assert.That(File.Exists(residue)).IsFalse();
         await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
     }
 
-    /// <summary>
-    /// Abandons a named mutex: a holder that ends while owning one is the whole
-    /// of what <c>AbandonedMutexException</c> reports.
-    /// </summary>
-    /// <remarks>
-    /// <b>A probe that holds it is killed since 2026-10-11</b>, as
-    /// <c>SessionLockTests</c> abandons a gate, the maintainer's decision 54: a mutex is
-    /// taken only by a wait, and this suite waits on no thread of its own. <i>Previously
-    /// a thread of this process took the mutex and ended, and the caller joined it.</i>
-    /// </remarks>
-    /// <param name="name">The <c>Global\</c> name to abandon.</param>
-    /// <param name="scratch">Where the probe writes what it took.</param>
-    /// <returns>The abandonment, once the holder is gone.</returns>
+    /// <summary>Abandons a named mutex: a probe takes it and is killed.</summary>
+    /// <remarks>A mutex is taken only by a wait, and the suite blocks no thread of its own, so a probe does it.</remarks>
     private static async Task AbandonInAProbeAsync(string name, string scratch)
     {
         var ready = Path.Combine(scratch, "abandoning-holder.json");
@@ -1737,8 +1323,7 @@ internal sealed partial class ProvisioningTests
             pid = (int)report["pid"]!;
             created = ProcessIdentity.CreationTimeOf(pid);
 
-            // A mutex is abandoned when the thread owning it dies without
-            // releasing. Nothing short of a real process death produces that.
+            // Only a process that ends without releasing it leaves a mutex abandoned.
             ProcessIdentity.Terminate(pid, created);
         }
 
@@ -1759,26 +1344,11 @@ internal sealed partial class ProvisioningTests
     {
         Poll = TimeSpan.FromMilliseconds(20),
 
-        // ⚠️ `StallCap` since 2026-08-19 (previously `OuterDeadline`, which is
-        // gone). It is doing the same job here as before: nothing in these arms
-        // asserts that it fires, so its only role is to stop a wedged provisioner
-        // hanging the run.
+        // Only a hang detector: no test here asserts that it fires.
         StallCap = TestDefaults.ProcessHang,
     };
 
-    /// <summary>
-    /// Calls something until its answer satisfies a predicate, or the hang
-    /// detector expires.
-    /// </summary>
-    /// <remarks>
-    /// <b>A gate and not a duration.</b> The sentence under test is composed
-    /// from the watcher's last sample, and the watcher runs on a thread of its
-    /// own -- so "sleep and then assert" would be asserting the scheduler at
-    /// unbounded suite parallelism. What this waits for is the condition.
-    /// </remarks>
-    /// <param name="call">What to call.</param>
-    /// <param name="until">What the answer has to satisfy.</param>
-    /// <returns>The first answer that satisfied it.</returns>
+    /// <summary>Calls something until its answer satisfies a condition, or the hang detector is out.</summary>
     private static async Task<string> Eventually(Func<Task<string>> call, Func<string, bool> until)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -1799,11 +1369,7 @@ internal sealed partial class ProvisioningTests
         throw new InvalidOperationException($"No answer satisfied the condition inside {TestDefaults.ProcessHang}. The last one was: {last}");
     }
 
-    /// <summary>
-    /// Waits until the default family's install has ended, asking the way that tells nobody.
-    /// </summary>
-    /// <param name="provisioner">The provisioner whose install it is.</param>
-    /// <returns>The state it ended in.</returns>
+    /// <summary>Waits until the default browser's install has ended, asking in a way that tells nobody about a failure.</summary>
     private static async Task<string> EndedAsync(BrowserProvisioner provisioner) =>
         await Eventually(
             async () => (await provisioner.PeekAsync(SessionManager.DefaultBrowser)).State.ToString(),
@@ -1833,39 +1399,12 @@ internal sealed partial class ProvisioningTests
             ["arguments"] = arguments,
         });
 
-    /// <summary>
-    /// The first-run download size the product quotes at a caller is the figure
-    /// the knowledge base publishes, per family.
-    /// </summary>
+    /// <summary>The download sizes the product quotes at a caller are the figures the knowledge base publishes.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Two places name one number, so they are held against each other</b> --
-    /// the same shape as <c>SqliteTests</c> holding the vendored
-    /// <c>SQLITE_VERSION</c> against the pin in <c>drift-check.json</c>.
-    /// <see cref="BrowserProvisioner.FirstRunDownloadBytes"/> reaches a caller
-    /// inside <see cref="SessionErrors.WaitsForTheDownload"/>, a sentence
-    /// that reads as a measurement whatever is in it;
-    /// <c>internals/kb/playwright/provisioning-and-timings.md</c> is where the measurement
-    /// actually lives. <c>FirefoxSessionTests.EveryFamilyThisBuildProvisionsHasAMeasuredDownloadSize</c>
-    /// proves a figure EXISTS per family and can say nothing about whether it is
-    /// the one somebody measured; this says it is.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Added 2026-09-17, planted red against the 1237/1539 constants and
-    /// watched.</b> The 2026-09-16 re-measurement at chromium 1244 and firefox
-    /// 1544 moved both figures -- 203,824,344 → 207,274,189 and 127,247,129 →
-    /// 129,502,321 -- and nothing in the tree would have noticed the constants
-    /// staying behind. A browser revision moves these on upstream's schedule and
-    /// not on ours, so the failure mode is a refusal quoting a measured-looking
-    /// number that was measured of a browser this build no longer provisions.
-    /// </para>
-    /// <para>
-    /// <b>It reads the published sentence as its anchor.</b> Rewording the
-    /// article's measurement clause fails this test instead of silently
-    /// unhooking it, which is the rule <c>RecordedCountTests</c> is built on.
-    /// </para>
+    /// A new browser revision changes the sizes on upstream's schedule, and a caller would go on reading
+    /// an old number. The sentences in <c>internals/kb/playwright/provisioning-and-timings.md</c> are the
+    /// anchors, so rewording them fails this test on purpose.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheQuotedFirstRunDownloadSizeIsTheFigureTheKnowledgeBasePublishes()
     {
@@ -1901,46 +1440,24 @@ internal sealed partial class ProvisioningTests
                 + "is refused while provisioning runs, and the kb article is where that figure is measured. "
                 + "Re-measure -- internals/probes/2026-09-16-provisioning is the rig -- and move BOTH.");
 
-        // The rendered sentence fragment a caller actually reads, against the MB
-        // the same anchor publishes. A constant correct to the byte can still
-        // render a stale string if the formatter changes under it.
+        // The text a caller reads, too, because the formatting can change on its own.
         await Assert.That(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Chromium))
             .IsEqualTo($"{chromium.Groups["mb"].Value} MB");
 
         await Assert.That(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Firefox))
             .IsEqualTo($"{firefox.Groups["mb"].Value} MB");
 
-        // ⚠️ Not vacuous, and proved off synthetic text and not by doctoring
-        // the article: the two anchors must really read a number, and must read
-        // DIFFERENT ones, or a regex that matched the same clause twice would
-        // satisfy every assertion above.
+        // The control: the two anchors read a number, and not the same one twice.
         await Assert.That(Bytes(chromium)).IsNotEqualTo(Bytes(firefox));
         await Assert.That(Bytes(chromium)).IsGreaterThan(0);
     }
 
-    /// <summary>
-    /// A poll tick that arrives after the ticker was disposed does nothing, where it
-    /// ended the process.
-    /// </summary>
+    /// <summary>A poll tick that arrives after its ticker was disposed does nothing.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-11, after the second PowerShell run of the release gate at
-    /// <c>d1bae44f</c> ended on it</b>, 652 tests in: <i>"Unhandled exception.
-    /// System.ObjectDisposedException: Cannot access a disposed object. Object name:
-    /// 'Microsoft.Win32.SafeHandles.SafeWaitHandle'."</i>, at
-    /// <c>EventWaitHandle.Set()</c> in the ticker's timer callback, from
-    /// <c>TimerQueue.FireNextTimers</c>. The ticker's <c>Dispose</c> closed its event
-    /// after disposing the timer, and a system timer's <c>Dispose</c> does not wait for
-    /// a tick already handed to the thread pool. An exception on a timer thread ends the
-    /// process, and in the product that process is the background.
-    /// </para>
-    /// <para>
-    /// <b>No timing in it</b>: <see cref="ManualClock.FireAfterDispose"/> delivers that
-    /// tick when the arm asks. The period is the product's own,
-    /// <see cref="SessionTimes.ProvisioningPoll"/>.
-    /// </para>
+    /// A timer's <c>Dispose</c> does not wait for a tick the thread pool already has, and a tick that
+    /// sets a closed event throws on that thread, which ends the background.
+    /// <see cref="ManualClock.FireAfterDispose"/> delivers such a tick.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APollTickThatArrivesAfterItsTickerIsDisposedDoesNothing()
     {
@@ -1949,29 +1466,24 @@ internal sealed partial class ProvisioningTests
 
         ticker.Dispose();
 
-        // Today this throws the gate's ObjectDisposedException out of the tick itself.
+        // Without its guard the late tick throws an ObjectDisposedException out of here.
         var late = clock.FireAfterDispose();
 
         await Assert.That(late).IsEqualTo(1)
             .Because("the ticker arms one timer, and its tick has to have run for this arm to be about anything");
     }
 
-    /// <summary>The byte count one anchor published, with its thousands separators removed.</summary>
-    /// <param name="match">The anchor match.</param>
-    /// <returns>The count.</returns>
+    /// <summary>The byte count one anchor published, without its thousands separators.</summary>
     private static long Bytes(Match match) =>
         long.Parse(match.Groups["bytes"].Value.Replace(",", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture);
 
-    /// <summary>
-    /// The Chromium first-run total, as the article's measurement clause states
-    /// it: the three archives summed, and the rounded MB in the headline.
-    /// </summary>
+    /// <summary>The Chromium download as the article states it: the bytes, and the rounded MB.</summary>
     [GeneratedRegex(
         @"by exact `content-length` from the CDN: (?<mb>[\d.]+)\s+MB\s+down\.\*\*.*?=\s*\*\*(?<bytes>[\d,]+) B\*\*",
         RegexOptions.Singleline)]
     private static partial Regex ChromiumDownloadTotal();
 
-    /// <summary>The Firefox first-run total, as the article's per-archive table totals it.</summary>
+    /// <summary>The Firefox download, as the article's table totals it.</summary>
     [GeneratedRegex(@"\|\s*\*\*total\*\*\s*\|\s*\*\*(?<bytes>[\d,]+) B = (?<mb>[\d.]+) MB\*\*")]
     private static partial Regex FirefoxDownloadTotal();
 

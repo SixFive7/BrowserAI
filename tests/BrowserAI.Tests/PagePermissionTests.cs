@@ -11,30 +11,18 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What a page of a Chromium session may do without anybody being asked: the same as in that
-/// Chromium started plainly, with reading the clipboard beside it, and nothing that would show
-/// a prompt.
+/// What a page of a Chromium session may do without asking anybody: what the same Chromium
+/// allows when started plainly, and reading the clipboard. What would show a prompt is refused.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's answer to 247, 2026-12-28, in his words verbatim:</b> <i>"247*"</i>, on
-/// the option <i>"The seven work as in a normal Chromium; everything that would show a prompt
-/// stays refused"</i>. A grant refuses every permission it does not name, so until that day a
-/// session refused seven that a Chromium gives without asking: writing to the clipboard,
-/// keeping the screen on, three motion sensors, finishing work in the background and payment
-/// apps.
-/// </para>
-/// <para>
-/// ⚠️ <b>The state is read and nothing is ever used.</b> A page that wrote to the clipboard
-/// would replace what the person at this machine has on it.
-/// </para>
+/// The states are only read and nothing is used: a page that wrote to the clipboard would
+/// replace what the person at this PC has on it.
 /// </remarks>
 internal sealed class PagePermissionTests
 {
     /// <summary>
-    /// The descriptors the page asks about: every name Chromium, Firefox or a specification
-    /// has for a permission, and the forms of one that ask for more. A name this Chromium does
-    /// not have is refused by both browsers, and it is in the list for the build that has it.
+    /// Every name Chromium, Firefox or a specification has for a permission, and the forms that ask
+    /// for more. A name this Chromium does not know is refused in both browsers, so it does no harm.
     /// </summary>
     private const string Descriptors =
         """
@@ -42,8 +30,8 @@ internal sealed class PagePermissionTests
         """;
 
     /// <summary>
-    /// The three a plain Chromium allows without asking and Playwright has no name for, so a
-    /// config cannot grant them and a session refuses them.
+    /// What a plain Chromium allows without asking and Playwright has no name for, so a config cannot
+    /// grant it and a session refuses it.
     /// </summary>
     private static readonly string[] WithoutANameInPlaywright = ["background-fetch", "keyboard-lock", "pointer-lock"];
 
@@ -64,31 +52,20 @@ internal sealed class PagePermissionTests
         """;
 
     /// <summary>
-    /// Against a <b>real</b> Chromium, through the published server: every permission a page
-    /// asks about has the state it has in the same Chromium started plainly, but that a prompt
-    /// is a refusal and reading the clipboard is allowed.
+    /// In a real session every permission has the state it has in the same Chromium started plainly,
+    /// but a prompt becomes a refusal and reading the clipboard is allowed.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The plain browser is started beside the session and not remembered</b>, so a
-    /// Chromium that starts to allow, to ask for or to know one more permission turns this red
-    /// with its name, which is the day somebody has to look at the list.
+    /// The plain browser runs beside the session, so a Chromium that starts to allow, ask for or know
+    /// one more permission fails this with its name. A Playwright that learns a name of
+    /// <see cref="WithoutANameInPlaywright"/> fails it too.
     /// </para>
     /// <para>
-    /// <b>Four readings differ and are none of the seven.</b> A plain Chromium answers a page
-    /// that asks for its own site's storage with <c>granted</c> and a session answers
-    /// <c>prompt</c>: the permission is for a frame of another site, where a plain Chromium
-    /// asks, so naming it would give such a frame more than a plain Chromium does. And
-    /// <see cref="WithoutANameInPlaywright"/>, which this arm looks for in the bundle, so that
-    /// a Playwright that learns one of the three turns it red.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The plain browser carries one switch</b>, <c>--disable-field-trial-config</c>,
-    /// which every session has too: without it a Chrome for Testing loads no page at its first
-    /// start in a new profile. It read the same 42 states with it and without it on 2026-12-28.
+    /// The plain browser gets <c>--disable-field-trial-config</c>, which every session has: without it
+    /// a Chrome for Testing loads no page at its first start in a new profile.
     /// </para>
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APageOfAChromiumSessionMayDoWhatAPlainChromiumAllowsWithoutAsking()
     {
@@ -150,8 +127,8 @@ internal sealed class PagePermissionTests
 
         await (TestContext.Current?.OutputWriter.WriteLineAsync(table) ?? Task.CompletedTask);
 
-        // The plain browser answered and allows something and would ask for something, or the
-        // comparison below would hold nothing.
+        // The plain browser has to allow something and ask for something, or the comparison below
+        // proves nothing.
         await Assert.That(plain.Values).Contains("granted").And.Contains("prompt").Because(table);
         await Assert.That(session.Keys).IsEquivalentTo(plain.Keys);
 
@@ -166,13 +143,12 @@ internal sealed class PagePermissionTests
             .Because("a permission Playwright has a name for can be granted like the seven");
     }
 
-    /// <summary>What a session answers where a plain Chromium answers this.</summary>
-    /// <param name="name">The permission.</param>
-    /// <param name="plain">The plain browser's state.</param>
-    /// <returns>The state that was decided on.</returns>
+    /// <summary>What a session has to answer where a plain Chromium answers <paramref name="plain"/>.</summary>
     private static string Decided(string name, string plain) => name switch
     {
-        // One permission underneath: writing without a click is the one that reading has.
+        // Writing without a click is, in Chromium, the same permission as reading. Storage access is for
+        // a frame of another site, where a plain Chromium asks: granting it would give such a frame more
+        // than a plain Chromium does.
         "clipboard-read" or "clipboard-write+allowWithoutGesture" => "granted",
         "storage-access" => "prompt",
         _ => plain is "prompt" || WithoutANameInPlaywright.Contains(name) ? "denied" : plain,
@@ -208,11 +184,6 @@ internal sealed class PagePermissionTests
         }
     }
 
-    /// <summary>Calls a tool and requires it to succeed.</summary>
-    /// <param name="client">The published server.</param>
-    /// <param name="tool">The tool.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <returns>A task that ends with the answer.</returns>
     private static async Task CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
     {
         var result = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });

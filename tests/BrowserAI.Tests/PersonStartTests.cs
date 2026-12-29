@@ -14,47 +14,26 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A person's start: it asks the background for a tab and opens it, and with no
-/// background it starts one through the task, registering the task first when it is
-/// missing, and is the only thing that clears a recorded crash.
+/// A person's start: it asks the background for a tab and opens it, starts a background through the
+/// task where none runs, and is the only thing that clears a recorded crash or ends a hung
+/// background.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>D13 a, the maintainer's words of 2026-10-08, verbatim: <i>"d13 a"</i></b>,
-/// amended by R the same day, and the design's "A person's start, the tab and the
-/// hooks": a person's start finds the background's pipe and hands over <c>show</c>;
-/// with no background it asks the Task Scheduler to run the task, registering it first
-/// if it is missing, waits for the pipe, and does the same. With a crash recorded, it
-/// clears the record first.
-/// </para>
-/// <para>
-/// <b>The background is the product's own server, in this process</b>
-/// (<see cref="BackgroundServerRig"/>), and the Task Scheduler is
-/// <see cref="ScriptedLogonTasks"/>: an arm's task "starts" the background by starting
-/// that server on the pipe the start is waiting on. No task is registered or run on the
-/// machine, and nothing is opened in a browser: the start's own answer is the address.
-/// </para>
+/// The background is the product's own server in this process, <see cref="BackgroundServerRig"/>, and
+/// the Task Scheduler is <see cref="ScriptedLogonTasks"/>, whose task starts that server. No task is
+/// registered or run on this PC, and no browser opens.
 /// </remarks>
 internal sealed class PersonStartTests
 {
-    /// <summary>The task every arm's start names.</summary>
     private const string TaskName = "BrowserAI.app.scratch sign-in person-start-tests";
 
-    /// <summary>The log every arm's start names in its last box.</summary>
+    /// <summary>The log every start here names in its last box.</summary>
     private const string LogPath = @"X:\logs\browserai.log";
 
-    /// <summary>The path every arm's start gives as its own: a checkout's, with a space in it, so the quoting shows.</summary>
+    /// <summary>The path every start here gives as its own, with a space in it so that the quoting shows.</summary>
     private const string Executable = @"C:\Users\someone\source\Browser AI\src\BrowserAI\bin\Debug\BrowserAI.exe";
 
-    /// <summary>
-    /// A running background's <c>show</c> answers the address of the page asked for,
-    /// the status page when none is, and no task is touched.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-09</b> against a start that never passed the page it was
-    /// asked for, so every start opened the status page.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A running background hands over the address of the page asked for, or of the status page, and no task is touched.</summary>
     [Test]
     public async Task ARunningBackgroundHandsOverTheAddressOfThePageAskedForAndNoTaskIsTouched()
     {
@@ -74,14 +53,9 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A background that refuses to hand out a tab is not shown, the refusal is logged in
-    /// its own words, and no task is touched: a background that answers is not replaced.
+    /// A background that refuses to hand out a tab is not shown and not replaced, and the refusal is
+    /// logged in its own words.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-09</b> against a start that went on to the task after a
-    /// refusal, as it does when no background answers.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusalIsNotShownAndStartsNothing()
     {
@@ -99,32 +73,14 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// With no background, a build that is not installed is not shown and no task is
-    /// touched, whether it has no install root or no task name; the first is told the
-    /// command that starts this build's own background, and the second that its pack id
-    /// is unknown and a reinstall registers the task.
+    /// With no background, a build that is not installed or whose pack id is unknown is not shown and
+    /// touches no task. The first is told the command that starts its own background, and the second
+    /// that a reinstall registers the task.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>D11 a</b>: nothing starts a background for a build that is not installed; the
-    /// log names the command that starts one by hand.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a start that asked the task whenever it
-    /// had a task name, install root or not.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-10-10 (previously both starts were held to write 6102 naming
-    /// the data root)</b>, the texts review's #166: 6102 gave a bare <c>BrowserAI.exe</c>,
-    /// which a terminal finds on the PATH the hooks point at the installed build, and an
-    /// installed build whose pack id is unknown took it too and was told it is not
-    /// installed. Each line is now held word for word. <b>Planted red 2026-10-10 twice</b>:
-    /// against 6102 as it was, whose line named <c>BrowserAI.exe</c> bare, and against the
-    /// branch as it was with 6102 fixed, under which the installed build wrote 6102 and no
-    /// 6112.
-    /// </para>
+    /// The command carries the full path: a terminal finds a bare <c>BrowserAI.exe</c> on the PATH,
+    /// where it is the installed build.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WithNoBackgroundABuildThatIsNotInstalledIsNotShownAndNoTaskIsTouched()
     {
@@ -153,35 +109,13 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// With no background and the task missing, the start registers it again from the
-    /// definition the install saved, runs it, waits for the pipe the background it
-    /// started opens, and hands over the page.
+    /// With no background and the task missing, the start registers it again from the definition the
+    /// install saved, runs it, waits for the pipe, and hands over the page.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>RESOLUTIONS 9</b>: only a person's start registers a missing task again, and
-    /// from the definition the install hook wrote, which carries the settings the
-    /// installer named and nothing else keeps. The definition here is the one the
-    /// install hook's own step saved into a scratch install.
-    /// </para>
-    /// <para>
-    /// <b>The task's start is the background's server coming up on another thread</b>,
-    /// so the start meets the pipe whenever the server has taken it, the first look or a
-    /// later one.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a start that ran a missing task again
-    /// without registering it.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Extended 2026-10-10 by addition</b>, the texts review's #168: 6104 is held word
-    /// for word, since it is written only once the task is registered and no longer
-    /// carries the scheduler's outcome. <b>Planted red 2026-10-10</b> against the line as
-    /// it was, "The task was missing and is registered again: Registered. The task '...'
-    /// is registered."
-    /// </para>
+    /// The saved definition is the only place that keeps the settings the installer was given. The
+    /// background here comes up on another thread, so the start can meet its pipe at any look.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AMissingTaskIsRegisteredAgainFromTheSavedDefinitionRunAndThePipeWaitedFor()
     {
@@ -224,20 +158,9 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A task the Task Scheduler will not run, a disabled one, is not shown, and nothing
-    /// is registered: BrowserAI leaves a disabled task disabled.
+    /// A disabled task stays disabled: the start is not shown, registers nothing, because registering
+    /// enables it again, and logs the Task Scheduler's own sentence.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>D12 b</b>: a disabled task stays disabled; the start's log carries the Task
-    /// Scheduler's own sentence, with its <c>HRESULT</c>.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a start that treated any refusal of the run
-    /// as a missing task and registered it again, which re-enables it.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADisabledTaskIsNotShownAndNothingIsRegistered()
     {
@@ -257,23 +180,9 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A missing task the Task Scheduler will not register again is not shown and is never
-    /// said to be registered again: its own line carries the scheduler's sentence.
+    /// A missing task the Task Scheduler will not register again is never said to be registered again:
+    /// its own line carries the scheduler's sentence.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The texts review's #168, 2026-10-10</b>: 6104 was written before the outcome was
-    /// looked at, so a refusal read "The task was missing and is registered again:
-    /// Failed. ...", at Information. It is written once the task is registered, and a
-    /// refusal is 6113, at Error.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10 twice</b>: against the start as it was, which wrote 6104
-    /// first whatever the scheduler answered, "The task was missing and is registered
-    /// again: Failed. ..."; and against one that wrote neither, which left 6113 empty.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AMissingTaskTheSchedulerWillNotRegisterAgainIsNeverSaidToBeRegisteredAgain()
     {
@@ -292,23 +201,8 @@ internal sealed class PersonStartTests
         await Assert.That(Lines(logs, 6113)).IsEqualTo($"The task '{TaskName}' was missing and was not registered again, so no background was started. {Refused}");
     }
 
-    /// <summary>
-    /// A task that starts and no background that opens its pipe is said with its bound in
-    /// seconds, as a person reads it.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The texts review's #170, 2026-10-10</b>: the bound went into 6106 as a
-    /// <see cref="TimeSpan"/>, which a log line prints as <c>00:00:30</c>. The bound here is
-    /// the start's own look interval, a product constant, so the arm waits one look and
-    /// not a person's thirty seconds.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against 6106 as it was, which printed this bound as
-    /// <c>00:00:00.1000000</c>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A task that starts and no background that opens its pipe is said with its bound in seconds.</summary>
+    /// <remarks>The bound is one look of the start's, so that the test does not wait a person's thirty seconds.</remarks>
     [Test]
     public async Task ATaskThatStartsNoBackgroundIsSaidWithItsBoundInSeconds()
     {
@@ -328,21 +222,7 @@ internal sealed class PersonStartTests
             + "The background's own lines in this log, and the task's last run result in Task Scheduler, say why.");
     }
 
-    /// <summary>
-    /// A recorded crash with no exit code is cleared with its code said to be unknown, as
-    /// the relay's crash sentence says it, and one with a code is cleared with that code.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The texts review's #171, 2026-10-10</b>: a code nothing recorded went into 6107
-    /// as a null <c>int?</c>, which a log line prints as <c>(null)</c>.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against 6107 as it was, which read "(exit code
-    /// (null))" for the first crash.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A recorded crash is cleared with its exit code, or with its code said to be unknown.</summary>
     [Test]
     public async Task ARecordedCrashWithNoExitCodeIsClearedWithItsCodeSaidToBeUnknown()
     {
@@ -362,28 +242,11 @@ internal sealed class PersonStartTests
             + $" | The background's record says pid {Environment.ProcessId} crashed (exit code -1073741819); this start clears the record and starts a new background.");
     }
 
-    /// <summary>
-    /// The lines about a hung background end in one full stop, whatever the reasons they
-    /// carry end in: the client's for the silence, and Windows' for a process it would not
-    /// end.
-    /// </summary>
+    /// <summary>The lines about a hung background end in one full stop, whatever the reasons they carry end in.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The texts review's #172 and #173, 2026-10-10</b>: 6108 and 6109 put a full stop
-    /// after the reason, and the client's every reason for a background that did not
-    /// answer ends in one, as do the three from a process that could not be opened or
-    /// ended. The record names this process, as a background's names its own, so the start
-    /// goes on to end it, and <see cref="PersonStartSettings.EndProcess"/> answers with
-    /// Windows' sentence for a process it would not open: this process's own pid always
-    /// opens, and nothing here may end it.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against each line as it was, one at a time, which put
-    /// its own full stop after the reason's: 6108 read "within 0 s.. This start judges it
-    /// hung.", and with 6108 fixed, 6109 read "Access is denied..".
-    /// </para>
+    /// The record names this test host, and <see cref="PersonStartSettings.EndProcess"/> answers for
+    /// Windows: this process's own pid always opens, and nothing may end it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheLinesAboutAHungBackgroundEndInOneFullStopWhateverTheirReasonsEndIn()
     {
@@ -419,21 +282,10 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A recorded crash is cleared before the task is asked for a new background, and
-    /// only a crash is: the record of a background that is alive, or that ended cleanly,
-    /// is left as it is.
+    /// A recorded crash is cleared before the task is asked for a new background, so that no relay of
+    /// the new one reads the old crash. The record of a background that is alive or ended cleanly
+    /// stays.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>R</b>: only the person's start clears a recorded crash, and it does so before
-    /// it starts a background, so the new background's relays never read the old crash.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a start that asked the task first and
-    /// cleared the record after.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordedCrashIsClearedBeforeTheTaskIsAskedAndOnlyACrashIs()
     {
@@ -464,7 +316,6 @@ internal sealed class PersonStartTests
 
         await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(alive)).IsTrue();
 
-        // Nor is one that ended cleanly.
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: nameof(BackgroundEnd.Stopped));
         var clean = await File.ReadAllBytesAsync(scratch.RecordPath);
 
@@ -476,29 +327,13 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A background that takes the connection and does not answer within the hang
-    /// bound is judged hung, and one the background's record does not name is not ended
-    /// and nothing is started in its place.
+    /// A background that takes the connection and does not answer is judged hung, and one its record
+    /// does not name is not ended and nothing is started in its place.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>RESOLUTIONS 10 and the repository's rule</b>: a hung background is ended only
-    /// by its pid after its creation time and its image under the install root are
-    /// verified, and a pid the record does not name is not known to be BrowserAI's. The
-    /// pid here is this test host's own, which is why the arm keeps every half of that
-    /// verification out of reach: no record is written.
-    /// </para>
-    /// <para>
-    /// <b>The hang bound is the start's own look interval</b>, a product constant,
-    /// so the arm judges the background hung without the 150 s a person's start gives it;
-    /// the background holds the request until the rig lets it go.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a start that went on to the task when it
-    /// could not end the hung background.
-    /// </para>
+    /// A pid the record does not name is not known to be BrowserAI's. The pid here is this test host's
+    /// own, so no record is written: with one the start could go on to end the test host.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHungBackgroundTheRecordDoesNotNameIsNotEndedAndNothingIsStarted()
     {
@@ -518,35 +353,14 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A background the record names, whose image lies under the install root, that
-    /// takes the connection and does not answer is ended, its record cleared, and a new
-    /// background started through the task, whose page is the one shown.
+    /// A hung background that its record names, with its image under the install root, is ended, its
+    /// record cleared, and a new one started through the task, whose page is shown.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>RESOLUTIONS 10 and R</b>: a person's start is the one thing that ends a stuck
-    /// background, and only by a pid whose creation time the record names and whose image
-    /// is verified to lie under the install root. Left untested by a reading of the code
-    /// on 2026-10-09, because the background has to be a process of its own with its
-    /// image there: here it is the suite's probe, copied under the scratch install's
-    /// <c>current\</c> with everything it loads (<see cref="ProbeImage"/>), standing in
-    /// for a background that took its pipe, wrote its record and stopped answering.
-    /// </para>
-    /// <para>
-    /// <b>The hang bound is the ten seconds a person's start waits before it says so</b>, a
-    /// product constant, because one bound governs both the question the stuck background
-    /// never answers and the one the new background must answer in; the task's start waits
-    /// for the stand-in to have gone before it starts the new background on the same pipe.
-    /// <i>Corrected 2026-12-26 (previously "The hand-out bound is a person's own")</i>, when a
-    /// person's start came to wait 150 s before it ends anything.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a start that verified the image against a
-    /// folder it does not lie under, another install's beside this one, which ended
-    /// nothing and started nothing.
-    /// </para>
+    /// The hung background is the suite's probe, copied into the scratch install, because it has to be
+    /// a process of its own whose image lies there. One bound covers both the question it never
+    /// answers and the one the new background answers, so that bound is ten seconds and no shorter.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHungBackgroundTheRecordNamesIsEndedItsRecordClearedAndANewOneStarted()
     {
@@ -568,13 +382,13 @@ internal sealed class PersonStartTests
             Asked = (_, _) => recordAtTheRun.Add(File.Exists(scratch.RecordPath)),
             Started = async (_, _) =>
             {
-                // The new background takes the pipe once the stuck one has let it go.
+                // The new background takes the pipe once the hung one has let it go.
                 _ = await standIn.WaitForExitAsync(TestDefaults.InProcessHang);
                 started.Enqueue(Task.Run(() => BackgroundServerRig.StartAsync(scratch.PipeName)));
             },
         };
 
-        // Registered, so the run starts what the arm says and asks for no definition.
+        // Registered, so the run starts the background and asks for no definition.
         tasks.Registered[TaskName] = "the suite's task";
 
         try
@@ -615,23 +429,14 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A background that answers after the ten seconds a person's start used to give it is
-    /// waited for: the person is told, the page is the one it hands out, and nothing of the
-    /// background is ended or started.
+    /// A background that is only slow is waited for: the person is told, the page is the one it hands
+    /// out, and nothing of it is ended or started.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-26</b>: a background that a busy machine leaves without a processor or
-    /// the disk takes the connection and answers late, and until that day a person's start
-    /// ended it after 10 s, with every browser of every session.
-    /// </para>
-    /// <para>
-    /// <b>No wait of the arm's is a guess</b>: the background holds its answer until the
-    /// person has been told, which is what comes after the short bound, and the long bound is
-    /// the product's own.
-    /// </para>
+    /// On a busy PC a background can take the connection and answer late, and ending it closes every
+    /// browser of every session. It holds its answer here until the person has been told, so no wait
+    /// is a guess.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABackgroundThatIsOnlySlowIsWaitedForAndKeepsEverythingItHas()
     {
@@ -680,24 +485,13 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A hung background whose pipe another process holds is ended like any other hung one, by
-    /// the pid its record names.
+    /// A hung background whose pipe another process holds is ended as well, by the pid its record
+    /// names.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-26</b>: the background makes the next place on its pipe itself, so once
-    /// it hangs the first to connect, a new conversation's relay for one, has the last place and
-    /// every later start finds the pipe busy. That read as no background at all, so nothing was
-    /// ended, the task was asked for one it could not start, and the person waited twice for
-    /// nothing.
-    /// </para>
-    /// <para>
-    /// <b>The stand-in is a process of its own under the scratch install</b>, as in the arm
-    /// above, and the place on its pipe is taken by this process before the start asks. The
-    /// task is there and the run is refused, so the arm ends at the run.
-    /// </para>
+    /// The background makes the next place on its pipe itself. Once it hangs, the first to connect has
+    /// the last place and every later start finds the pipe busy, which must not read as no background.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHungBackgroundWhosePipeAnotherHoldsIsEndedAsWell()
     {
@@ -730,18 +524,10 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A start shows one box however often it waits, promises a restart only where there is an
-    /// install to start one from, and says in a last box that no page came.
+    /// A start shows one box however often it waits, promises a restart only where there is an install
+    /// to restart, and says in a last box that no page came.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26</b>: the box went with the process when the wait came to nothing, so
-    /// the page it promised did not come and nothing said so; a second wait put a second box
-    /// over it; and a build that is not installed promised a restart it cannot make. The end of
-    /// the hung background is the suite's word and not a deed, so the same silent background
-    /// meets the start twice.
-    /// </remarks>
-    /// <param name="installed">Whether the start belongs to an install.</param>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>Ending the hung background is only pretended, so the same silent one meets the start twice.</remarks>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -767,8 +553,8 @@ internal sealed class PersonStartTests
             HungBound = PersonStart.LookInterval * 10,
             EndProcess = static (_, _, _) => null,
 
-            // A box that a person closes a moment later: the start waits for the last one,
-            // because its process ends after it.
+            // Closed a moment later, as by a person. The start has to wait for the last box, because the
+            // box goes with the process.
             TellThePerson = async (title, message) =>
             {
                 told.Enqueue($"{title}: {message}");
@@ -790,17 +576,14 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A start that finds this install's updater running starts no background until it has
-    /// gone, and one that cannot tell goes on.
+    /// A start that finds this install's updater running starts no background until it has gone, and
+    /// one that cannot tell goes on.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-26</b>: a background that leaves for an update closes the connection a
-    /// start waits on, and the start then asked the task for a new one, in the moments before
-    /// the updater ends whatever runs under the install root. It would have been ended with no
-    /// clean end in its record, which a relay reads as a crash. It waits and does not give up,
-    /// because Velopack's stub starts BrowserAI through the same program.
+    /// The updater ends whatever runs under the install root. A background it ended would leave no clean
+    /// end in its record, which a relay reads as a crash. The start waits and does not give up, because
+    /// Velopack's stub starts BrowserAI through the same program.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStartDuringAnUpdateStartsNoBackground()
     {
@@ -816,7 +599,7 @@ internal sealed class PersonStartTests
         await Assert.That(Lines(logs, 6115)).IsEqualTo("BrowserAI's updater is running, so this start waits up to 1 s for it to end before it starts a background.");
         await Assert.That(Lines(logs, 6117)).IsEqualTo("BrowserAI's updater still runs after 1 s, so this start opens no page and starts no background. BrowserAI starts again by itself once an update is installed.");
 
-        // One that is gone at the third look, as the one behind Velopack's stub is.
+        // An updater that is gone at the third look, as the one behind Velopack's stub is.
         var looked = new ConcurrentQueue<string>();
 
         _ = await ShowAsync(
@@ -842,15 +625,9 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A background that ends while it is asked is not judged hung: its connection closes,
-    /// and the start goes on to the one the task starts.
+    /// A background that ends while it is asked is not judged hung: its connection closes, and the
+    /// start goes on to the one the task starts.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26 with the long bound</b>: a connection that closes with no answer
-    /// was judged hung at once until then, and there was no process left to end, so the
-    /// person's click came to nothing.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABackgroundThatEndsWhileItIsAskedIsNotJudgedHung()
     {
@@ -904,24 +681,15 @@ internal sealed class PersonStartTests
         }
     }
 
-    /// <summary>Runs a person's start on a thread of its own, as the program's main thread runs it.</summary>
-    /// <param name="settings">Where the background is.</param>
-    /// <param name="page">The page asked for.</param>
-    /// <param name="logs">Where it reports.</param>
-    /// <returns>What it came to.</returns>
+    /// <summary>Runs a person's start, with a hang detector over it.</summary>
     private static async Task<(PersonStartOutcome Outcome, string? Address)> ShowAsync(PersonStartSettings settings, string? page, CapturingLoggerProvider logs) =>
         await PersonStart.ShowAsync(settings, page, logs.CreateLogger("BrowserAI.App")).WaitAsync(TestDefaults.InProcessHang);
 
-    /// <summary>Every line one event wrote, in order, joined.</summary>
-    /// <param name="logs">What the start wrote.</param>
-    /// <param name="eventId">The event.</param>
-    /// <returns>The lines, joined with <c> | </c>; empty when it wrote none.</returns>
+    /// <summary>Every line one event wrote, in order, joined with <c> | </c>.</summary>
     private static string Lines(CapturingLoggerProvider logs, int eventId) =>
         string.Join(" | ", logs.Records.Where(record => record.EventId.Id == eventId).Select(record => record.Message));
 
-    /// <summary>Writes the definition the install hook saves, through the hook's own step, and reads it back.</summary>
-    /// <param name="scratch">The start's scratch install.</param>
-    /// <returns>The definition as saved.</returns>
+    /// <summary>Saves the definition through the install hook's own step and reads it back.</summary>
     private static async Task<string> SaveTheInstallsDefinitionAsync(StartScratch scratch)
     {
         var resolution = await RegistrationTarget.ResolveAsync(await InstalledLayout.CreateAsync(scratch.InstallRoot));
@@ -960,27 +728,18 @@ internal sealed class PersonStartTests
             RecordPath = BackgroundRecord.PathFor(DataRoot, PipeName);
         }
 
-        /// <summary>Makes the scratch.</summary>
-        /// <param name="label">What the scratch folders are called.</param>
-        /// <returns>The scratch.</returns>
         public static async Task<StartScratch> CreateAsync(string label) =>
             new(await ScratchDirectory.CreateAsync(label + "-install"), await ScratchDirectory.CreateAsync(label + "-data"));
 
-        /// <summary>The install root.</summary>
         public string InstallRoot => _install.Path;
 
-        /// <summary>The data root.</summary>
         public string DataRoot => _data.Path;
 
-        /// <summary>The background's pipe.</summary>
         public string PipeName { get; }
 
-        /// <summary>The background's record.</summary>
         public string RecordPath { get; }
 
         /// <summary>The settings a person's start of this install has.</summary>
-        /// <param name="tasks">The Task Scheduler.</param>
-        /// <returns>The settings.</returns>
         public PersonStartSettings Settings(ILogonTasks tasks) => new()
         {
             PipeName = PipeName,
@@ -992,7 +751,7 @@ internal sealed class PersonStartTests
             Definition = static () => throw new InvalidOperationException("The suite's start asked for a definition it was not given."),
             Tasks = tasks,
 
-            // Nobody is told anything unless an arm says how: a box would be on the person's screen.
+            // Nobody is told anything unless a test says how: a box would be on the person's screen.
             TellThePerson = null,
             LogPath = LogPath,
         };
@@ -1005,8 +764,7 @@ internal sealed class PersonStartTests
         }
     }
 
-    /// <summary>A Task Scheduler with no task, which refuses to register one: a refusal the real one gives to a definition it will not take.</summary>
-    /// <param name="refusal">What it says to a registration.</param>
+    /// <summary>A Task Scheduler with no task, which refuses to register one.</summary>
     private sealed class RefusingScheduler(string refusal) : ILogonTasks
     {
         /// <summary>Every call, as <c>verb name [argument]</c>, in the order asked.</summary>

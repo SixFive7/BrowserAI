@@ -9,55 +9,25 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Tests;
 
-/// <summary>
-/// The rule <c>src\BrowserAI\Interop\AGENTS.md</c> states and no analyzer can
-/// see: <b>a process is <c>(pid, creationFileTime)</c>, never a bare pid.</b>
-/// </summary>
+/// <summary>A process is its pid and its creation time together, never a bare pid.</summary>
 /// <remarks>
-/// <para>
-/// <b>The defect this was written against was in the file that states the
-/// rule.</b> <c>ClientLivenessWatcher</c> opened the pid from
-/// <c>InheritedFromUniqueProcessId</c> -- a field the kernel writes once at
-/// creation and never invalidates -- with no creation-time pairing anywhere on
-/// the path, and firing that watch tears down every session in the process. The
-/// directory's own notes predicted the gap and the gap was already there
-/// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-processes.md),
-/// finding 1).
-/// </para>
-/// <para>
-/// <b>A recycled pid cannot be staged, and does not need to be.</b> Nothing can
-/// make Windows hand a chosen number to a chosen process on demand. What a
-/// recycled pid <i>is</i>, exactly, is a pid presented as the parent whose
-/// process started after this one -- and that is trivial to stage, because every
-/// process a test starts has that property. So the interleaving is not
-/// simulated; the state it produces is constructed directly.
-/// </para>
+/// Windows keeps the pid of a process's parent for good and gives freed pids out again, so a watch
+/// on a bare pid can watch a stranger, and the end of a watched client tears down every session.
+/// Windows cannot be made to hand out a chosen pid, and need not be: a recycled parent pid is a pid
+/// whose process started after this one, which is true of every process a test starts.
 /// </remarks>
 internal sealed partial class ProcessLivenessTests
 {
     /// <summary>
-    /// How far after an <c>OpenProcess</c> call site the pairing has to appear.
+    /// How many lines after an <c>OpenProcess</c> call the creation time has to be read: enough for a
+    /// guard in between, and less than a method body, so that no call borrows another one's read.
     /// </summary>
-    /// <remarks>
-    /// The widest real gap in the tree is eleven lines
-    /// (<c>BrowserProcesses.ScanFor</c>, which has a comment and an early-out in
-    /// between). Twenty-five leaves room for a call site to grow a guard without
-    /// the number becoming the thing under test, and is still far short of a
-    /// method body -- so a second, unpaired open cannot borrow the first one's
-    /// pairing.
-    /// </remarks>
     private const int PairingWindow = 25;
 
     /// <summary>
-    /// What counts as reading a process's creation time.
+    /// What counts as reading a process's creation time. A new entry claims that the call establishes
+    /// whose handle was just opened, and nothing else checks that claim.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Adding a name here is the whole decision this test exists to
-    /// force.</b> It is not a list of spellings to keep tidy: a new entry is a
-    /// claim that some new call establishes the identity of the handle just
-    /// opened, and that claim is exactly what nothing else in this repository
-    /// can check.
-    /// </remarks>
     private static readonly string[] Pairings =
     [
         "GetProcessTimes(",
@@ -77,8 +47,7 @@ internal sealed partial class ProcessLivenessTests
 
         var created = ProcessIdentity.CreationTimeOf(client.Id);
 
-        // A pid whose recorded creation time does not match what the handle
-        // reports IS a recycled pid, whatever produced the mismatch.
+        // A pid whose creation time is not the recorded one is a recycled pid.
         using var mismatched = ClientLivenessWatcher.ForProcess(
             client.Id,
             created + 1,
@@ -87,9 +56,7 @@ internal sealed partial class ProcessLivenessTests
 
         await Assert.That(mismatched).IsNull();
 
-        // The positive control on the same pid: the pair that IS the process is
-        // accepted, so the refusal above is the pairing and not a refusal of
-        // everything.
+        // The control on the same pid: the right pair is accepted.
         using var matched = ClientLivenessWatcher.ForProcess(
             client.Id,
             created,
@@ -112,11 +79,8 @@ internal sealed partial class ProcessLivenessTests
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"),
             Path.GetTempPath());
 
-        // `recordedCreation: null` is the parent path: the pid arrived from
-        // InheritedFromUniqueProcessId and there is no creation time beside it
-        // anywhere. This process is one this test started, so it started after
-        // us -- which is precisely the state a recycled wrapper pid produces,
-        // and the state the watch used to accept and arm.
+        // With no recorded creation time this is the parent's path, where Windows gives a pid only. The
+        // process started after this one, so it cannot be the parent.
         using var watcher = ClientLivenessWatcher.ForProcess(
             stranger.Id,
             recordedCreation: null,
@@ -125,12 +89,10 @@ internal sealed partial class ProcessLivenessTests
 
         await Assert.That(watcher).IsNull();
 
-        // The refusal is said out loud, because a mechanism that declines
-        // silently is indistinguishable from one that is not there.
+        // The refusal is logged: a watch that is silently missing looks like one that is there.
         await Assert.That(logs.Records.Any(record => record.EventId.Id is 75)).IsTrue();
 
-        // The positive control for the same arm: this process did not start
-        // after itself, so it passes the test the stranger failed.
+        // The control: this process did not start after itself.
         using var self = ClientLivenessWatcher.ForProcess(
             Environment.ProcessId,
             recordedCreation: null,
@@ -140,37 +102,12 @@ internal sealed partial class ProcessLivenessTests
         await Assert.That(self).IsNotNull();
     }
 
-    /// <summary>
-    /// A pid that <b>opens</b> and whose process has <b>already exited</b> is
-    /// nobody to watch -- the same answer as a pid that cannot be opened at all,
-    /// arriving by a different route.
-    /// </summary>
+    /// <summary>A pid that opens while its process has already exited is nobody to watch.</summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>A corpse stays openable for as long as anything holds a handle to
-    /// it</b>, and for a launcher that ran in a console something does. So
-    /// <i>"OpenProcess succeeded"</i> is not <i>"there is somebody there"</i>,
-    /// and reading it that way is what made
-    /// <c>InstallerHandoffTests.ARunWithNobodyToServeStartsNothingAndCreatesNothingButItsLog</c>
-    /// fail once in four full runs on 2026-09-15: the watch attached to a dead
-    /// launcher, the no-client fast exit was skipped on the strength of it, and
-    /// the product then served nobody for the whole of
-    /// <c>TestDefaults.ProcessHang</c>.
-    /// </para>
-    /// <para>
-    /// <b>The identity pairing runs first and is not what this asks.</b> A
-    /// recycled pid belongs to a stranger and is refused by
-    /// <see cref="ProcessLiveness.StartedNoLaterThanThisProcess"/>; this pid is
-    /// the real launcher, correctly identified, and gone.
-    /// </para>
-    /// <para>
-    /// <b>Nothing here races anything.</b> The job scope owns a
-    /// <c>SafeProcessHandle</c> for the whole life of what it launched, which is
-    /// what keeps the pid openable after the exit; the process is waited for,
-    /// and only then asked about.
-    /// </para>
+    /// An ended process stays openable for as long as anything holds a handle to it, as a console does
+    /// for a launcher that ran in it. A watch on it would take a dead launcher for a client, and
+    /// BrowserAI would stay up for nobody. The job scope holds the handle here.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWatchIsRefusedWhenThePidOpensAndItsProcessHasAlreadyExited()
     {
@@ -186,8 +123,7 @@ internal sealed partial class ProcessLivenessTests
 
         var fired = 0;
 
-        // The recorded-pair route: the caller has a creation time beside the
-        // pid, it matches, and the process is still gone.
+        // With the creation time recorded beside the pid, and matching.
         using var recorded = ClientLivenessWatcher.ForProcess(
             corpse.Id,
             created,
@@ -196,8 +132,7 @@ internal sealed partial class ProcessLivenessTests
 
         await Assert.That(recorded).IsNull();
 
-        // And the parent route, which is the one that matters: the pid arrives
-        // from InheritedFromUniqueProcessId with no creation time beside it.
+        // And as a parent, with no creation time beside the pid.
         using var asAParent = ClientLivenessWatcher.ForProcess(
             corpse.Id,
             recordedCreation: null,
@@ -206,32 +141,18 @@ internal sealed partial class ProcessLivenessTests
 
         await Assert.That(asAParent).IsNull();
 
-        // ⚠️ NOT MERELY NULL: nothing was armed either. A watcher built over an
-        // already-signalled handle fires on the line that registers it, so a
-        // build that returned one would have run the teardown callback as well
-        // -- and against a real client that is every session's browser.
+        // Nothing was armed either: a watch on a handle that is already signalled fires at once, and that
+        // ends every session's browser.
         await Assert.That(Volatile.Read(ref fired)).IsEqualTo(0);
 
-        // The refusal is said out loud, and says WHICH of the two it saw: 78 is
-        // "opened, and already gone", where 72 is "could not be opened".
-        //
-        // ⚠️ 78 , NOT 76. Corrected 2026-09-22 under Q226 c *(previously
-        // `record.EventId.Id is 76`)*: `ClientHasAlreadyExited` moved off 76
-        // when that id was retired, because two events held it at once and both
-        // of them shipped in v1.0.0. **This arm is the reason the renumber is a
-        // behaviour change and not a comment edit** -- an id is what a reader
-        // of the log keys on, and this is the one place in the suite that reads
-        // one back off a real record.
+        // 78 says that the process opened and was already gone, 72 that it could not be opened.
         await Assert.That(logs.Records.Any(record => record.EventId.Id is 78)).IsTrue();
         await Assert.That(logs.Records.Any(record => record.EventId.Id is 72)).IsFalse();
 
-        // And 76 is gone and not merely unused here: nothing this product
-        // emits carries it any more, which is what "retired" has to mean.
+        // 76 is a retired number, and nothing may write it.
         await Assert.That(logs.Records.Any(record => record.EventId.Id is 76)).IsFalse();
 
-        // The positive control, on the same route and the same call: a process
-        // that is actually there is still watched. Without it a build that
-        // refused every watch would pass this arm.
+        // The control: a process that is there is watched.
         var live = await scope.LaunchAsync(cmd, Path.GetTempPath());
 
         using var watched = ClientLivenessWatcher.ForProcess(
@@ -244,24 +165,14 @@ internal sealed partial class ProcessLivenessTests
     }
 
     /// <summary>
-    /// A relay reads its parent with its creation time, and its parent's parent, which
-    /// is a VS Code window's extension host, with that one's; both as the kernel has them.
+    /// A relay reads its parent and its parent's parent, which is a VS Code window's extension host,
+    /// each with its creation time.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>1.1 c and 1.5 a, decided 2026-10-10</b>: Claude Code's file for its process is
-    /// accepted against the parent's creation time, and a window's tabs are grouped by the
-    /// parent's parent. The probe stands in for the chain: this test host where the
-    /// extension host is, a middle probe where the tab's Claude Code is, and a leaf where
-    /// the relay is, each alive while the leaf reads, so every number is held against the
-    /// process it names.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reading that named the parent's own pid as
-    /// its parent's parent.
-    /// </para>
+    /// Claude Code's file for its process is matched on the parent's creation time, and a window's tabs
+    /// are grouped by the parent's parent. This test host stands where the extension host is, and two
+    /// probes where Claude Code and the relay are. All three are alive while the last one reads.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayReadsItsParentAndItsParentsParentEachWithItsCreationTime()
     {
@@ -317,16 +228,11 @@ internal sealed partial class ProcessLivenessTests
 
         await Assert.That(string.Join(Environment.NewLine, unpaired)).IsEmpty();
 
-        // A scan that matched nothing would report the tree clean for the one
-        // reason that proves nothing about it.
+        // The control: a scan that finds no call proves nothing.
         await Assert.That(sites).IsGreaterThan(0);
     }
 
-    /// <summary>
-    /// An <c>OpenProcess</c> <b>call</b>, never its <c>[LibraryImport]</c>
-    /// declaration -- the declaration has no handle to pair with and every file
-    /// that calls it has one.
-    /// </summary>
+    /// <summary>A call of <c>OpenProcess</c>, not its <c>[LibraryImport]</c> declaration, which has no handle to pair.</summary>
     [GeneratedRegex(@"OpenProcess\(\s*\w")]
     private static partial Regex CallSite();
 }

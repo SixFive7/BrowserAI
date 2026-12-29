@@ -6,35 +6,14 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>
-/// The harness's read of who started a process, for a process that has gone.
-/// </summary>
+/// <summary>The harness's read of who started a process, for a process that has gone.</summary>
 internal sealed class ParentProcessTests
 {
-    /// <summary>
-    /// The parent of a process that has exited and been let go of reads as gone, and the
-    /// parent of one that runs reads as its parent.
-    /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-11</b>, after the first PowerShell run of the release gate at
-    /// <c>1a0c0cf9</c> went red in
-    /// <c>FirefoxTests.ThePreflightRefusesAHeldProfileBeforeAnyFirefoxOrWindowExists</c> on
-    /// <i>"Win32Exception: Could not open process 98796 to read its parent."</i>, from
-    /// <see cref="ParentProcess.IdOf"/>. That arm lists every Firefox on the machine that
-    /// runs from the provisioned browsers root and then reads each one's parent, and a
-    /// Firefox another arm started can exit in between.
-    /// </para>
-    /// <para>
-    /// <b>The child is waited for until no handle holds it</b>, the way
-    /// <c>JobContainmentTests.AWalkedPidThatVanishedBeforeTheQueryIsExitedAndAnyOtherFailureIsStillAFailure</c>
-    /// waits for its own: until then Windows still opens it and answers its parent. That
-    /// wait is a hang detector, <see cref="TestDefaults.ProcessHang"/>, and not a
-    /// promptness claim. The process that runs is this host, so the control reads a parent
-    /// that is there.
-    /// </para>
+    /// Between listing the processes and reading each one's parent, any of them can exit. The child
+    /// here is waited for until no handle holds it, because until then Windows still opens it and
+    /// answers its parent.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProcessThatHasExitedReadsAsGoneAndOneThatRunsReadsAsItsParent()
     {
@@ -46,8 +25,6 @@ internal sealed class ParentProcessTests
         {
             UseShellExecute = false,
 
-            // Redirecting the streams does not suppress the console, and this
-            // redirects nothing: the house rule for every launch in this tree.
             CreateNoWindow = true,
         })!)
         {

@@ -12,22 +12,15 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What the page does while something it reads or writes takes long, and what it reads while
-/// nobody looks: a start is handed its address, a page is drawn from memory, and an open tab is
-/// told the newest state last.
+/// What the page does while something it reads or writes takes long: a start gets its address at
+/// once, a page is drawn from memory, and an open tab is told the newest state last.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-12-28.</b> Every creation, move, deletion and listing of the process runs on one
-/// thread, in order (the maintainer's 80 b), so a walk over every session folder or the deletion
-/// of a large one stands before whatever comes after it. A click on BrowserAI in the Start Menu
-/// and every load of the page waited there, and a start left unanswered for
-/// <see cref="ProcessBounds.PersonStartHungBound"/> ends the background with every browser.
-/// </para>
-/// <para>
-/// <b>What is slow here is a stand-in the arm holds</b>, so no arm keeps that thread busy, and the
-/// page's patience runs on the rig's own clock, which the arm moves.
-/// </para>
+/// Every creation, move, deletion and listing of the process runs on one thread, in order, so a
+/// long one stands before whatever comes after it. A start of BrowserAI that is not answered
+/// within <see cref="ProcessBounds.PersonStartHungBound"/> ends the background with every
+/// browser, so nothing a start or a page waits for may wait on that thread. What is slow here is a
+/// stand-in that the test holds, and the page's patience runs on the rig's own clock.
 /// </remarks>
 internal sealed class PagePatienceTests
 {
@@ -35,15 +28,9 @@ internal sealed class PagePatienceTests
     private static readonly string Named = PageContent.Text("Fix the <checkout> total");
 
     /// <summary>
-    /// A start is handed its address while the record of that address is still being written, and
-    /// the records are written one after the other, the newest last, before the page has ended.
+    /// A start gets its address while the record of that address is still being written. The records
+    /// are written one after the other, the newest last, before the page has ended.
     /// </summary>
-    /// <remarks>
-    /// <b>Red with the hand-out awaiting its write</b>, <c>await WriteBehind(...)</c> without
-    /// <c>InPatienceAsync</c> around it in <c>PageService.HandOutAsync</c>: no address is handed
-    /// out while the write is held, and the first assertion fails once its hang detector is out.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStartIsHandedItsAddressWhileTheRecordOfItIsStillBeingWritten()
     {
@@ -76,23 +63,9 @@ internal sealed class PagePatienceTests
     }
 
     /// <summary>
-    /// A page is drawn from the background's memory while the read of the sessions takes long, the
-    /// read's own state follows once it is in, and until then no second read is started.
+    /// A page is drawn from memory while the read of the sessions takes long, the read's result
+    /// follows once it is in, and no second read runs beside the first.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Red with <c>RefreshSessionsAsync</c> awaiting its read</b>, <c>await
-    /// ReadSessionsInTurnAsync()</c> without <c>InPatienceAsync</c> around it: the page is not
-    /// answered while the read is held, and the first assertion fails once its hang detector is
-    /// out.
-    /// </para>
-    /// <para>
-    /// <b>Red as well with each caller reading for itself</b>, the <c>if</c> of
-    /// <c>ReadSessionsInTurnAsync</c> taken out: the two refreshes add two reads to the one that
-    /// is held, and nothing says which of the three ends last.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APageIsDrawnFromMemoryWhileTheReadOfTheSessionsTakesLong()
     {
@@ -115,14 +88,14 @@ internal sealed class PagePatienceTests
         await Assert.That(drawn.Body).Contains("checkout-rounding").Because("the background knows its sessions without reading anything");
         await Assert.That(drawn.Body).DoesNotContain(Named).Because("this conversation has never been named, so the arm would hold nothing if it were");
 
-        // Asked again twice while the read runs: it makes one more after this one, and not two at once.
+        // Two refreshes while the read runs make one more read after it, and not two at once.
         var reads = rig.Sessions.Reads;
 
         await Assert.That((await rig.ActAsync("""{"action":"refresh-sessions"}""")).Status).IsEqualTo(204);
         await Assert.That((await rig.ActAsync("""{"action":"refresh-sessions"}""")).Status).IsEqualTo(204);
         await Assert.That(rig.Sessions.Reads).IsEqualTo(reads);
 
-        // Once it is in, the open tab is sent the conversation's name.
+        // Once the read is in, the open tab is sent the conversation's name.
         using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "sessions");
 
         rig.Sessions.Hold = null;
@@ -131,7 +104,7 @@ internal sealed class PagePatienceTests
         await Assert.That(await DashboardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
         await Assert.That(await WaitForAsync(() => rig.Sessions.Reads == reads + 1)).IsTrue();
 
-        // And a late read after that keeps the name the last one found.
+        // A later slow read keeps the name the last one found.
         var late = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         rig.Sessions.Hold = late;
@@ -145,16 +118,9 @@ internal sealed class PagePatienceTests
     }
 
     /// <summary>
-    /// The update page is drawn while the names of what holds the update take long, with
-    /// BrowserAI's own words for each conversation; no second read of the names is started while
-    /// the first runs, and the names are there once it is in.
+    /// The update page is drawn with BrowserAI's own words for each conversation while the names of
+    /// what holds the update take long, and the names are there once they are in.
     /// </summary>
-    /// <remarks>
-    /// <b>Red with <c>ReadHoldsAsync</c> awaiting <c>Holds.ReadAsync()</c></b> in place of
-    /// <c>InPatienceAsync(named)</c>: the page is not answered while the names are held, and the
-    /// first assertion fails once its hang detector is out.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheUpdatePageIsDrawnWhileTheNamesOfWhatHoldsItTakeLong()
     {
@@ -185,13 +151,7 @@ internal sealed class PagePatienceTests
         await Assert.That(await WaitForAsync(async () => (await PageRig.GetAsync(rig.Root + "update?tab=1")).Body.Contains(Named, StringComparison.Ordinal))).IsTrue();
     }
 
-    /// <summary>A folder of BrowserAI's that is there is opened without a wait for the file-system thread.</summary>
-    /// <remarks>
-    /// <b>Red with <c>MakeSureOfAsync</c> making the folder every time</b>, its <c>if</c> taken
-    /// out: the answer is that thread's to give, so it is not there as the call returns. A link's
-    /// start gives up after ten seconds, and the thread can be busy for longer.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>A link's start gives up after ten seconds, and the file-system thread can be busy for longer.</remarks>
     [Test]
     public async Task AFolderThatIsThereIsOpenedWithoutTheFileSystemThread()
     {
@@ -212,22 +172,13 @@ internal sealed class PagePatienceTests
     }
 
     /// <summary>
-    /// With no tab open the page's watch reads nothing at all, and with one open it names no
-    /// conversation until an update is held.
+    /// With no tab open the page's watch reads nothing, and with one open it names no conversation
+    /// until an update is held.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The listener stays up while the background runs</b> (69 d), and its watch read the
-    /// sessions and every connected app's own records once a second for as long, with no tab open
-    /// and nothing to install.
-    /// </para>
-    /// <para>
-    /// <b>Red with the first <c>if</c> of <c>WatchOnceAsync</c> taken out</b>: five peeks and
-    /// not none. <b>And with <c>unnamed.State is UpdateHoldState.None</c> taken out of
-    /// <c>ReadHoldsAsync</c></b>: a named read while nothing is held.
-    /// </para>
+    /// The listener stays up as long as the background runs, so a watch that read without a tab
+    /// would read every connected app's records once a second for nobody.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheWatchReadsNothingWithNoTabOpenAndNamesNobodyWithNoUpdateHeld()
     {
@@ -253,7 +204,7 @@ internal sealed class PagePatienceTests
         await Assert.That(holds.Unnamed).IsGreaterThan(0);
         await Assert.That(holds.Named).IsEqualTo(0);
 
-        // Held, and the names are read for the tab that shows them.
+        // Held, so the names are read for the tab that shows them.
         holds.Snapshot = Held();
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
@@ -261,22 +212,12 @@ internal sealed class PagePatienceTests
         await Assert.That(holds.Named).IsGreaterThan(0);
     }
 
-    /// <summary>A tab's first state never lands after a newer one that was sent while it was drawn.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The order is forced and not timed</b>: a draw reads what holds the update first and
-    /// where updates come from after it, and the second of those moves the clock here, so the
-    /// watch finds a new version and sends it with the first state half drawn. That holds while the
-    /// watch's pass runs on the thread that moves the clock: with the pass made asynchronous this
-    /// passed with its repair taken out, seen 2026-12-28.
-    /// </para>
-    /// <para>
-    /// <b>Red with <c>SendFirstStateAsync(stream)</c> put back to
-    /// <c>stream.Send(StateFor(stream))</c></b> in <c>PageService.StreamAsync</c>: the first state
-    /// read names 9.9.9 and the one after it does not, which is what the tab went on showing.
-    /// </para>
+    /// The order is forced and not timed: a draw reads what holds the update first and where updates
+    /// come from second. The second read moves the clock here, so the watch finds and sends a new
+    /// version with the first state half drawn. That needs the watch's pass to run on the thread that
+    /// moves the clock: with an asynchronous pass this test passes whatever the product does.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATabsFirstStateNeverLandsAfterANewerOne()
     {
@@ -303,20 +244,8 @@ internal sealed class PagePatienceTests
 
     /// <summary>
     /// A tab on a quiet PC is told of each later check for updates, and the storage page of a
-    /// measurement that found the same sizes, with what its script needs to count the age on.
+    /// measurement that found the same sizes, with what its script needs to count the age.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Red with <c>|| wordsChanged</c> taken out of <c>WatchOnceAsync</c></b>: no state follows
-    /// the later check, and the first wait ends without one.
-    /// </para>
-    /// <para>
-    /// <b>Red with the <c>else if (measured is not null)</c> of <c>RunMeasurementsAsync</c> taken
-    /// out</b>: no state follows the second measurement, and the storage page goes on naming the
-    /// first.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnOpenTabIsToldOfALaterCheckAndOfALaterMeasurementThatFoundTheSame()
     {
@@ -343,7 +272,6 @@ internal sealed class PagePatienceTests
             await Assert.That(await DashboardTests.StateContainingAsync(home, LastChecked(later))).IsNotNull();
         }
 
-        // The storage page, in a tab of its own.
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
 
         using var storage = await rig.StreamAsync(rig.Gate.Root, 2, "storage");
@@ -372,15 +300,10 @@ internal sealed class PagePatienceTests
             $"<span data-measured-at=\"{at.ToUnixTimeMilliseconds()}\" data-fresh-for=\"{(long)SessionTimes.FolderSizesFreshFor.TotalMilliseconds}\" data-words=\"{words}\">{words}.</span>"));
     }
 
-    /// <summary>
-    /// Every state carries the words of the bar at the top, which stands outside the part a state
-    /// replaces, and those words carry the date once the day BrowserAI started has passed.
-    /// </summary>
     /// <remarks>
-    /// <b>Red with the <c>running</c> member taken out of <c>PageService.StateFor</c></b>: the
-    /// read of it finds no such member. A tab left open past midnight went on saying a bare time.
+    /// The bar stands outside the part of the page a state replaces, so without these words a tab left
+    /// open past midnight would go on saying a time with no date.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryStateCarriesTheWordsOfTheBarAtTheTop()
     {
@@ -397,13 +320,6 @@ internal sealed class PagePatienceTests
         await Assert.That(PageContent.RunningWords(rig.Facts, rig.Clock.GetUtcNow() + TimeSpan.FromDays(1))).IsNotEqualTo(today);
     }
 
-    /// <summary>The sentence about a read of the sessions that failed goes once a read has worked.</summary>
-    /// <remarks>
-    /// <b>Red with the two lines that set the note in <c>ReadSessionsAsync</c> put back under the
-    /// failure alone</b>: the sentence stands above a list that was read well, for as long as the
-    /// background runs.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSentenceAboutAFailedReadOfTheSessionsGoesOnceAReadHasWorked()
     {
@@ -424,14 +340,9 @@ internal sealed class PagePatienceTests
     }
 
     /// <summary>
-    /// The sentence about the last change of an app, and the one about an install that was
-    /// refused, are there for the tab that asked and gone from the page once it is loaded again.
+    /// The sentence about the last change of an app, and the one about a refused install, are there
+    /// for the tab that asked and gone once the page is loaded again.
     /// </summary>
-    /// <remarks>
-    /// <b>Red with the call to <c>LetGoOfTheLastNote</c> taken out of <c>BeforeDrawingAsync</c></b>:
-    /// each page still says it at the next load, days later, and neither says when it was.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSentenceAboutTheLastChangeIsGoneFromAPageLoadedAgain()
     {
@@ -468,23 +379,11 @@ internal sealed class PagePatienceTests
         await Assert.That(again.Body).DoesNotContain(Refusal);
     }
 
-    /// <summary>
-    /// A tab that connects while the names of what holds the update are slow is told what the watch
-    /// has read since, and never what it had read itself before that.
-    /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> The read a tab began before a version changed ended after the
-    /// watch's second that found the new one, and what ended last was kept. The watch compares with
-    /// what it last saw itself, so nothing was sent after it: every tab went on showing the older
-    /// version until the next change.
-    /// </para>
-    /// <para>
-    /// <b>Red with the <c>if (began &gt; _holdsKept)</c> of <c>PageService.RefreshHoldsAsync</c>
-    /// taken out</b>: the second state names 9.9.9.
-    /// </para>
+    /// The tab's own read begins before the version changes and ends after the watch saw the new one.
+    /// Were the read that ends last kept, every tab would show the older version until the next change,
+    /// because the watch only compares with what it last saw itself.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATabThatConnectsWhileTheNamesAreSlowIsNotToldWhatHeldTheUpdateBefore()
     {
@@ -516,7 +415,7 @@ internal sealed class PagePatienceTests
 
         await Assert.That(await WaitForAsync(() => holds.Named > named)).IsTrue();
 
-        // A newer version, which the watch finds while that tab still waits for its names.
+        // The watch finds a newer version while that tab still waits for its names.
         holds.Hold = null;
         holds.Snapshot = Held() with { Version = "9.9.10" };
         rig.Clock.Advance(untilTheWatch);
@@ -538,23 +437,12 @@ internal sealed class PagePatienceTests
     }
 
     /// <summary>
-    /// The tab a trace's link opened says that BrowserAI is busy when the trace is not in at once,
-    /// asks again by itself, and is sent on to the trace once it is in; asking again starts no
-    /// second opening.
+    /// The tab of a trace's link says that BrowserAI is busy while the trace is not in, asks again by
+    /// itself without starting a second opening, and is sent on to the trace once it is in.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> A trace's folder is listed on the file-system thread, behind
-    /// whatever it is doing, and until then the tab stayed blank.
-    /// </para>
-    /// <para>
-    /// <b>Red with the <c>if (!await InPatienceAsync(opening))</c> of
-    /// <c>PageService.OpenTraceAsync</c> taken out</b>: the tab is not answered while the opening
-    /// is held, and the first assertion fails once its hang detector is out. <b>And with
-    /// <c>OpeningOf</c> starting an opening every time</b>: two openings and not one.
-    /// </para>
+    /// A trace's folder is listed on the file-system thread, behind whatever that thread is doing.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATracesTabSaysThatBrowserAiIsBusyAndThenOpensTheTrace()
     {
@@ -601,23 +489,11 @@ internal sealed class PagePatienceTests
         await Assert.That(opened.Header("Location")).IsEqualTo(Viewer);
     }
 
-    /// <summary>
-    /// The time zone every time on the page is written in is read before a page is drawn, and once a
-    /// second while a tab is open.
-    /// </summary>
+    /// <summary>The time zone is read before a page is drawn, and once a second while a tab is open.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> The page writes a time with <c>ToLocalTime</c>, in the zone .NET
-    /// keeps until it is told to drop it, and a run cannot change this machine's zone, so the arm
-    /// holds that the page asks. That asking drops the zone .NET kept is
-    /// <c>SessionTimeZoneTests</c>' to hold.
-    /// </para>
-    /// <para>
-    /// <b>Red with <c>_ = Zone();</c> taken out of <c>PageService.BeforeDrawingAsync</c></b>, at the
-    /// first assertion, <b>and out of <c>WatchOnceAsync</c></b>, at the last.
-    /// </para>
+    /// .NET keeps the machine's zone until it is told to drop it, and a test cannot change that zone,
+    /// so this holds only that the page asks.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePageAsksForTheTimeZoneBeforeADrawAndWhileATabIsOpen()
     {
@@ -644,7 +520,6 @@ internal sealed class PagePatienceTests
         await Assert.That(await WaitForAsync(() => Volatile.Read(ref asked) > before)).IsTrue().Because("a tab left open would name the hours of the place the PC has left");
     }
 
-    /// <summary>What the home says of the last check for updates, at a moment of the clock's first day.</summary>
     private static string LastChecked(DateTimeOffset at) => $"BrowserAI last checked GitHub releases at {PageWords.When(at, DateTimeOffset.UnixEpoch)}.";
 
     /// <summary>An update one conversation holds, which a named read calls by its title.</summary>
@@ -662,12 +537,7 @@ internal sealed class PagePatienceTests
             },
         ]);
 
-    /// <summary>
-    /// Moves the page's clock on by its patience until what was asked has ended.
-    /// </summary>
-    /// <param name="clock">The page's clock.</param>
-    /// <param name="asked">What was asked.</param>
-    /// <returns>Whether it ended within the hang detector, which no clock of the page's moves.</returns>
+    /// <summary>Moves the page's clock on by its patience until what was asked has ended, or the hang detector is out.</summary>
     private static Task<bool> PastThePatienceAsync(ManualClock clock, Task asked) =>
         WaitForAsync(() =>
         {
@@ -680,7 +550,7 @@ internal sealed class PagePatienceTests
             return false;
         });
 
-    /// <summary>Waits for a condition, as a hang detector, and never as a promptness claim.</summary>
+    /// <summary>Waits for a condition. The limit is a hang detector, never a claim about speed.</summary>
     private static Task<bool> WaitForAsync(Func<bool> condition) => WaitForAsync(() => Task.FromResult(condition()));
 
     private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
@@ -700,12 +570,12 @@ internal sealed class PagePatienceTests
         return true;
     }
 
-    /// <summary>A listener's memory whose every write waits until the arm lets go.</summary>
+    /// <summary>A listener's memory whose every write waits until the test lets go.</summary>
     private sealed class HeldMemory : IPageListenerMemory
     {
         public TaskCompletionSource Hold { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        /// <summary>The tab number of each write that ended, in the order they did.</summary>
+        /// <summary>The tab number of each write, in the order the writes ended.</summary>
         public ConcurrentQueue<int> Written { get; } = new();
 
         public Task<PageListenerRecall> ReadAsync() => Task.FromResult(new PageListenerRecall(null, 0));
@@ -717,7 +587,7 @@ internal sealed class PagePatienceTests
         }
     }
 
-    /// <summary>What holds the update, as the arm sets it, and how often it was read with names and without.</summary>
+    /// <summary>What holds the update, as the test sets it, and how often it was read with names and without.</summary>
     private sealed class CountedHolds : IUpdateHolds
     {
         private Action? _atTheNextWatch;
@@ -726,7 +596,7 @@ internal sealed class PagePatienceTests
 
         public UpdateHoldSnapshot Snapshot { get; set; } = UpdateHoldSnapshot.Nothing(DateTimeOffset.UnixEpoch);
 
-        /// <summary>A named read nobody has let finish yet: while it is set, every named read waits on it.</summary>
+        /// <summary>While it is set, every named read waits on it.</summary>
         public TaskCompletionSource? Hold { get; set; }
 
         /// <summary>What an install-now is refused with.</summary>

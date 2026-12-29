@@ -15,25 +15,15 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// An installed BrowserAI between the real clients: the background the Task Scheduler
-/// starts at sign-in, the registration the install hook wrote, a real Claude Code and a
-/// real Codex, each ending the server it started its own way.
+/// An installed BrowserAI between the real clients: the background the Task Scheduler starts, the
+/// registration the install hook wrote, and a real Claude Code and a real Codex that each end the
+/// server they started in their own way.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-12-26 for what the build of 2026-10-03 left owed</b>: an arm through a real
-/// task and a real client with a test pack, that ends the client's program the way each
-/// client does and finds the session as it was left. The arms beside this one run the same
-/// install and the same task with the suite as the client, so what is new here is the
-/// clients: which command they start, what they give it, and how they end it.
-/// </para>
-/// <para>
-/// <b>Nothing of the person's is read or written.</b> Codex runs over the scratch home the
-/// installer was given and Claude Code over one of its own, Claude Code's model is the arm
-/// itself (<see cref="ScriptedModel"/>), and Codex is asked for tool calls through its
-/// app-server, which needs no model. Every session is headless, and both clients start without a
-/// console window.
-/// </para>
+/// Nothing of the person's is read or written. Codex runs over the scratch home the installer was
+/// given and Claude Code over one of its own, Claude Code's model is the test itself
+/// (<see cref="ScriptedModel"/>), and Codex is asked for tool calls through its app-server, which
+/// needs no model.
 /// </remarks>
 internal sealed partial class RealInstallerTests
 {
@@ -41,45 +31,16 @@ internal sealed partial class RealInstallerTests
     private const string HandedPage = "handed-on";
 
     /// <summary>
-    /// One session goes from client to client with its page still loaded: a Claude Code that
-    /// finishes, a Codex that is closed, a Claude Code that is killed in the middle of a
-    /// turn, a Codex that is killed, and a last client that finds what the fourth one left.
+    /// One session goes from client to client with its page still loaded: a Claude Code that finishes, a
+    /// Codex that is closed, a Claude Code that is killed in the middle of a turn, a Codex that is
+    /// killed, and a last client that finds what the fourth one left.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>What each client leaves is a value in the page's own memory</b>, and the next one
-    /// reads it before it writes its own. A browser that was closed and reopened, or a page
-    /// that was loaded again, has none, whatever its address and its text say; and the site
-    /// is asked for the page once in the whole arm.
-    /// </para>
-    /// <para>
-    /// <b>What is read of each end</b>: the server the client started is the install's own
-    /// executable by its full path, started by that client; it is gone, by pid and creation
-    /// time, while the client's job is still open where the client ended it itself, so the
-    /// arm's own cleaning up is never what ended it; and the background judged its going and
-    /// kept the session. The background is one process from the first client to the last.
-    /// </para>
-    /// <para>
-    /// <b>Hang detectors and nothing else.</b> No assertion says how fast anything was, the
-    /// session never closes for being idle, and the client that is killed is killed while
-    /// the arm holds its turn. How each server said it ended goes to the arm's output, which
-    /// the run's own HTML report carries for a passed arm too.
-    /// </para>
-    /// <para>
-    /// <b>Watched red four times on 2026-12-26</b>, each against a pack with one thing planted
-    /// in it. A background that closes the browser of a client that went: the second client,
-    /// the Codex that is closed, was refused its read. One that loads the page again in the same
-    /// browser: that client found nothing in the page's memory. One that loads the page once
-    /// more in a second tab, beside the one the clients hand on: every client found its value,
-    /// and the site had been asked for the page five times. And an install whose RegisterAI
-    /// gives no answer in time, to the install hook and to the background alike: the arm failed
-    /// as soon as the background's pass had ended, with what both had recorded.
-    /// Another plant left it green, and has to: with a relay that ignores the end of its input,
-    /// the server of the Claude Code that finishes ended without recording an end of its input.
-    /// Whether Claude Code's own kill or the end of its job took it was not read.
-    /// </para>
+    /// Each client leaves a value in the page's own memory, and the next one reads it. A browser that
+    /// was opened again, or a page that was loaded again, has none, whatever its address and its text
+    /// say. The server of each client has to be gone while the client's job is still open, so that the
+    /// test's own cleaning up is never what ended it. How each server said it ended goes to the output.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [NotInParallel]
     public async Task ASessionGoesFromOneRealClientToTheNextWithItsPageStillLoaded()
@@ -94,7 +55,7 @@ internal sealed partial class RealInstallerTests
         await Assert.That(install.SetupExitCode).IsEqualTo(0).Because(await install.EvidenceAsync());
         await SeedTheProvisionedChromiumAsync(install.DataRoot);
 
-        // ---- The task runs, as its sign-in trigger runs it.
+        // The task runs, as its sign-in trigger runs it.
         var run = await ScheduledTasks.Instance.RunAsync(install.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
@@ -102,9 +63,9 @@ internal sealed partial class RealInstallerTests
 
         var background = await TheSchedulersBackgroundAsync(install, StartedByTheSuite);
 
-        // The install hook registers BrowserAI within a budget, and on a machine too busy for
-        // it the background's own pass does. A background makes one pass, at its start, so once
-        // that has ended there is nothing left to wait for.
+        // The install hook registers BrowserAI within a budget, and on a machine too busy for it the
+        // background does. A background makes one pass, at its start, so after that nothing is left to
+        // wait for.
         _ = await WaitForAsync(async () => await BothClientsStartAsync(install) || await ThePassEndedAsync(install, background));
 
         await Assert.That(await BothClientsStartAsync(install)).IsTrue()
@@ -116,7 +77,7 @@ internal sealed partial class RealInstallerTests
         var session = Path.Combine(sessions.Path, "handed-from-client-to-client");
         var marks = Enumerable.Range(0, 4).Select(number => $"LEFT-{number.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}").ToList();
 
-        // ---- 1. A Claude Code that opens the session, finishes its work and ends.
+        // 1. A Claude Code that opens the session, finishes its work and ends.
         using (var model = ScriptedModel.Start())
         using (var client = await StartClaudeCodeAsync(claude, install, model, "claude-finishes"))
         {
@@ -125,9 +86,8 @@ internal sealed partial class RealInstallerTests
             await Assert.That(turn.Tools).Contains(ScriptedModel.ToolPrefix + SessionToolSurface.Init)
                 .Because("the install's registration is what gives this client BrowserAI's tools");
 
-            // Twice, because BrowserAI holds back once an open whose browser is never closed
-            // for being idle, which this one asks for so that no countdown can end what the
-            // arm reads, however slow the machine is.
+            // Twice, because BrowserAI holds back once an open whose browser is never closed for being idle.
+            // This one asks for that, so that no countdown ends what the test reads on a slow machine.
             var open = new JsonObject
             {
                 ["directory"] = session,
@@ -162,13 +122,13 @@ internal sealed partial class RealInstallerTests
 
             var server = await ServerOfAsync(install, background, client.JobProcessIds());
 
-            // Its model has nothing more to ask, so the client ends, and ends its server first.
+            // The model asks for nothing more, so the client ends, and ends its server first.
             await turn.SayAsync("done");
             await Assert.That(await client.WaitForExitAsync(TestDefaults.RealClientHang)).IsTrue().Because(await client.SaidAsync());
             await TheServerWentAndTheSessionStayedAsync(install, background, server, "a Claude Code that finished its work");
         }
 
-        // ---- 2. A Codex whose own client closes it.
+        // 2. A Codex whose own client closes it.
         await using (var client = await StartCodexAsync(codex, install, "codex-closes"))
         {
             var thread = await StartAThreadAsync(client);
@@ -183,7 +143,7 @@ internal sealed partial class RealInstallerTests
             await TheServerWentAndTheSessionStayedAsync(install, background, server, "a Codex that was closed");
         }
 
-        // ---- 3. A Claude Code that is killed while it waits for its model.
+        // 3. A Claude Code that is killed while it waits for its model.
         using (var model = ScriptedModel.Start())
         using (var client = await StartClaudeCodeAsync(claude, install, model, "claude-is-killed"))
         {
@@ -200,7 +160,7 @@ internal sealed partial class RealInstallerTests
             await TheServerWentAndTheSessionStayedAsync(install, background, server, "a Claude Code that was killed in the middle of a turn");
         }
 
-        // ---- 4. A Codex that is killed.
+        // 4. A Codex that is killed.
         await using (var client = await StartCodexAsync(codex, install, "codex-is-killed"))
         {
             var thread = await StartAThreadAsync(client);
@@ -214,7 +174,7 @@ internal sealed partial class RealInstallerTests
             await TheServerWentAndTheSessionStayedAsync(install, background, server, "a Codex that was killed");
         }
 
-        // ---- The last client, the suite itself, which cleans the session up too.
+        // The last client is the suite itself, which cleans the session up too.
         await using (var last = await install.StartRelayAsync())
         {
             _ = await last.InitializeAsync(SliceRun.OfferedProtocolVersion);
@@ -241,9 +201,10 @@ internal sealed partial class RealInstallerTests
         await Assert.That(stopped).IsEqualTo(BackgroundStopOutcome.Ended).Because(detail);
     }
 
-    /// <summary>Whether both scratch client configurations start the install's own BrowserAI.</summary>
-    /// <param name="install">The install.</param>
-    /// <returns>Whether they do; no while RegisterAI has either file open or half written.</returns>
+    /// <summary>
+    /// Whether both scratch client configurations start the install's own BrowserAI. No while RegisterAI
+    /// has either file open or half written.
+    /// </summary>
     private static async Task<bool> BothClientsStartAsync(SuiteInstall install)
     {
         try
@@ -260,23 +221,17 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// The records a background's pass over the clients' entries ends with, by the numbers
-    /// <c>RegistrationLog</c> gives them: nothing had to change or could, or the settings were
-    /// not followed, or the pass threw; and after a pass that ran, how each client stands, the
-    /// last of them Codex.
+    /// The records that end a background's pass over the clients' entries: nothing had to change or
+    /// could, the settings were not followed, or the pass threw. After a pass that ran, it is how the
+    /// last client, Codex, stands.
     /// </summary>
     private static readonly Regex APassEnded = new(@"BrowserAI\.Registration\[(?:8|10|17|18|19|23|24)\]|BrowserAI\.Registration\[9\] .*: codex=");
 
     /// <summary>Whether the pass the background makes at its start has ended, whatever came of it.</summary>
-    /// <param name="install">The install.</param>
-    /// <param name="background">The background.</param>
-    /// <returns>Whether it has.</returns>
     private static async Task<bool> ThePassEndedAsync(SuiteInstall install, BackgroundRecordState background) =>
         APassEnded.IsMatch(await BackgroundSaidAsync(install, background));
 
     /// <summary>What the install hook and the background recorded about the registration, for a failure message.</summary>
-    /// <param name="install">The install.</param>
-    /// <returns>Their records, the hook's first.</returns>
     private static async Task<string> RegistrationSaidAsync(SuiteInstall install)
     {
         var said = new List<string>();
@@ -293,21 +248,16 @@ internal sealed partial class RealInstallerTests
     private const string FoundNothing = "found: nothing";
 
     /// <summary>What a read answers of a page that holds a value.</summary>
-    /// <param name="mark">The value.</param>
-    /// <returns>The text.</returns>
     private static string Found(string mark) => $"found: {mark}";
 
     /// <summary>
-    /// The arguments of the one call every client makes: read what the page holds, and leave
-    /// a value of this client's own.
+    /// The arguments of the one call every client makes: read what the page holds, and leave a value of
+    /// this client's own.
     /// </summary>
     /// <remarks>
-    /// The value that is expected is never in the call, because Playwright's answer quotes
-    /// the code it ran.
+    /// The value that is expected is never in the call, because Playwright's answer quotes the code it
+    /// ran.
     /// </remarks>
-    /// <param name="session">The session.</param>
-    /// <param name="mark">What to leave.</param>
-    /// <returns>The arguments.</returns>
     private static JsonObject ReadAndLeave(string session, string mark) => new()
     {
         ["session"] = session,
@@ -318,30 +268,17 @@ internal sealed partial class RealInstallerTests
     /// <summary>Starts a real Claude Code, headless, with the server entry the install hook wrote.</summary>
     /// <remarks>
     /// <para>
-    /// <b>The entry is copied into a file of its own and handed over as the only
-    /// configuration</b>, because the arm's working folder is inside the repository, whose
-    /// own project servers this client must not start. Its command and its arguments are the
-    /// hook's, read out of the scratch configuration it wrote them in. The client gets a home
-    /// of its own, seeded as every scratch configuration is, so the one the hook wrote is
-    /// left for the uninstall hook to find as it wrote it.
+    /// The entry is copied into a file and handed over as the only configuration, because the working
+    /// folder is inside the repository, whose own project servers this client must not start. The client
+    /// gets a home of its own, so that the uninstall hook finds the other one as the install hook wrote
+    /// it. The installer's variables are taken out of its environment: the server has to find its data
+    /// root from the entry's own arguments, as at a person's client.
     /// </para>
     /// <para>
-    /// <b><c>MCP_TIMEOUT</c> is the suite's hang detector</b>, so a slow start of the server
-    /// is waited for and does not leave the client without BrowserAI's tools. Seen 2026-12-26
-    /// with a stand-in that answers after 40 s: the client's first request waited for it and
-    /// carried its tool, and without the variable it went out after some 30 s with none.
-    /// </para>
-    /// <para>
-    /// <b>The two variables the installer was given are taken out of its environment</b>, as
-    /// they are for every other client of the install: the server has to find its data root
-    /// from the entry's own arguments, or the arm would pass on what a person's client lacks.
+    /// <c>MCP_TIMEOUT</c> is the suite's hang detector. Without it the client sends its first request
+    /// after some 30 s, with none of BrowserAI's tools, when the server is slow to start.
     /// </para>
     /// </remarks>
-    /// <param name="claude">The client.</param>
-    /// <param name="install">The install.</param>
-    /// <param name="model">Its model.</param>
-    /// <param name="label">A word for its working folder.</param>
-    /// <returns>The run.</returns>
     private static async Task<ClientRun> StartClaudeCodeAsync(string claude, SuiteInstall install, ScriptedModel model, string label)
     {
         var folder = Directory.CreateDirectory(Path.Combine(install.Logs, label)).FullName;
@@ -384,17 +321,11 @@ internal sealed partial class RealInstallerTests
 
     /// <summary>Starts a real Codex app-server over the home the install hook registered BrowserAI in.</summary>
     /// <remarks>
-    /// The settings are given on its command line, so the home holds the hook's registration
-    /// and nothing the arm wrote. The budget of zero keeps the repository's instruction files
-    /// out of the client, whose working folder is inside the repository. The limit on a
-    /// server's start is the suite's hang detector and is laid over the entry, whose command
-    /// and arguments stay the hook's: without it Codex gives a server 30 s, twice, and then
-    /// answers the call with an error, seen 2026-12-26 with a stand-in that answers after 40 s.
+    /// The settings are given on its command line, so the home holds the hook's registration and nothing
+    /// of the test. The budget of zero keeps the repository's instruction files out of the client.
+    /// Without a limit of the suite's on a server's start, Codex gives it 30 s, twice, and then answers
+    /// the call with an error.
     /// </remarks>
-    /// <param name="codex">The client.</param>
-    /// <param name="install">The install.</param>
-    /// <param name="label">A word for its working folder.</param>
-    /// <returns>The app-server, which speaks JSON-RPC over its standard streams.</returns>
     private static async Task<RawStdioClient> StartCodexAsync(string codex, SuiteInstall install, string label)
     {
         var environment = ClientEnvironment();
@@ -419,9 +350,7 @@ internal sealed partial class RealInstallerTests
             environment);
     }
 
-    /// <summary>Greets an app-server and starts a thread in it.</summary>
-    /// <param name="codex">The app-server.</param>
-    /// <returns>The thread's id.</returns>
+    /// <summary>Greets an app-server, starts a thread in it and gives the thread's id.</summary>
     private static async Task<string> StartAThreadAsync(RawStdioClient codex)
     {
         _ = await codex.RoundTripAsync("initialize", new JsonObject
@@ -437,10 +366,6 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>Has a Codex thread call <c>browser_evaluate</c>, and requires an answer that is not an error.</summary>
-    /// <param name="codex">The app-server.</param>
-    /// <param name="thread">The thread.</param>
-    /// <param name="arguments">The call's arguments.</param>
-    /// <returns>The answer's text.</returns>
     private static async Task<string> EvaluateAsync(RawStdioClient codex, string thread, JsonObject arguments)
     {
         var result = await codex.RoundTripAsync("mcpServer/tool/call", new JsonObject
@@ -456,27 +381,17 @@ internal sealed partial class RealInstallerTests
             : TextOf(result);
     }
 
-    /// <summary>The server a client started, by what tells it from a later process with its pid.</summary>
-    /// <param name="ProcessId">Its pid.</param>
-    /// <param name="Created">Its creation time.</param>
-    /// <param name="StartedBy">The pid of the client's program that started it.</param>
-    /// <param name="StartedByCreated">That program's creation time.</param>
+    /// <summary>The server a client started and the client's program that started it, each by pid and creation time.</summary>
     private sealed record ClientsServer(int ProcessId, long Created, int StartedBy, long StartedByCreated);
 
     /// <summary>
-    /// The one BrowserAI a client runs: the install's executable by its full path, started by
-    /// that client, and connected to the background the task started.
+    /// The one BrowserAI a client runs: the install's executable by its full path, started by that
+    /// client, and connected to the background the task started.
     /// </summary>
     /// <remarks>
-    /// The program that started the server is read from the server and is not taken to be the
-    /// one the arm started: a command line that is a launcher, as Codex's can be, starts the
-    /// client proper as a child, and it is the client proper that ends its server and that a
-    /// kill has to reach.
+    /// The program that started the server is read from the server. A command line can be a launcher, as
+    /// Codex's can, which starts the client proper as a child, and a kill has to reach the client proper.
     /// </remarks>
-    /// <param name="install">The install.</param>
-    /// <param name="background">The background.</param>
-    /// <param name="job">The processes in the client's job.</param>
-    /// <returns>The server.</returns>
     private static async Task<ClientsServer> ServerOfAsync(SuiteInstall install, BackgroundRecordState background, IReadOnlyList<int> job)
     {
         var servers = job
@@ -500,14 +415,9 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// Holds that a client's server is gone, that the background has judged its going, and
-    /// that it kept the session; and says how the server ended.
+    /// Holds that a client's server is gone, that the background has judged its going, and that it kept
+    /// the session; and says how the server ended.
     /// </summary>
-    /// <param name="install">The install.</param>
-    /// <param name="background">The background.</param>
-    /// <param name="server">The server.</param>
-    /// <param name="client">The client, in words.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task TheServerWentAndTheSessionStayedAsync(SuiteInstall install, BackgroundRecordState background, ClientsServer server, string client)
     {
         await Assert.That(await ProcessIdentity.WaitUntilGoneAsync(server.ProcessId, server.Created, TestDefaults.ProcessHang)).IsTrue()
@@ -526,9 +436,6 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>What the background the task started has recorded in its data root's log so far.</summary>
-    /// <param name="install">The install.</param>
-    /// <param name="background">The background.</param>
-    /// <returns>Its records.</returns>
     private static Task<string> BackgroundSaidAsync(SuiteInstall install, BackgroundRecordState background) =>
         ProcessLogRecords.InAsync(new LocalAppDataPaths(install.DataRoot).LogDirectory, background.ProcessId, background.CreatedFileTime);
 }
