@@ -89,10 +89,14 @@ internal sealed class ReinstallBrowserTests
     /// A BrowserAI whose own files are incomplete could delete a browser and not install one, so it deletes nothing and
     /// names the file.
     /// </summary>
+    /// <param name="target">What is to be installed again.</param>
+    /// <param name="emptyNode">Whether <c>node.exe</c> is there and empty. Else <c>cli.js</c> is not there.</param>
     [Test]
-    [Arguments(ProvisionedBrowsers.Chromium)]
-    [Arguments(ProvisionedBrowsers.Shared)]
-    public async Task ItDeletesNothingWhenNoInstallerCouldFollow(string target)
+    [Arguments(ProvisionedBrowsers.Chromium, false)]
+    [Arguments(ProvisionedBrowsers.Shared, false)]
+    [Arguments(ProvisionedBrowsers.Chromium, true)]
+    [Arguments(ProvisionedBrowsers.Shared, true)]
+    public async Task ItDeletesNothingWhenNoInstallerCouldFollow(string target, bool emptyNode)
     {
         using var scratch = await ScratchDirectory.CreateAsync("reinstall-incomplete-payload");
 
@@ -119,14 +123,24 @@ internal sealed class ReinstallBrowserTests
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        File.Delete(payload.PlaywrightMcpCli);
+        if (emptyNode)
+        {
+            // In the payload that folder is a link to the real one.
+            Directory.Delete(Path.GetDirectoryName(payload.NodeExecutable)!);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.NodeExecutable)!);
+            await File.WriteAllBytesAsync(payload.NodeExecutable, []);
+        }
+        else
+        {
+            File.Delete(payload.PlaywrightMcpCli);
+        }
 
         var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
         var text = TextOf(answer);
 
         await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
         await Assert.That(text).StartsWith("browserai_reinstall_browser was not run and nothing was changed: ");
-        await Assert.That(text).Contains(payload.PlaywrightMcpCli);
+        await Assert.That(text).Contains(emptyNode ? payload.NodeExecutable : payload.PlaywrightMcpCli);
         await Assert.That(Volatile.Read(ref installs)).IsEqualTo(0);
 
         foreach (var directory in directories)
@@ -286,6 +300,35 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(text).Contains($"nothing was changed: there is a BrowserAI session in '{directory}'");
         await Assert.That(File.Exists(session)).IsTrue();
         await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+    }
+
+    /// <summary>
+    /// The install after a reinstall also brings a helper that is missing, and does nothing at all while a session lies
+    /// in that helper's folder. So the reinstall is refused before it deletes the browser, which works without the helper.
+    /// </summary>
+    [Test]
+    public async Task ASessionInTheFolderOfAMissingHelperRefusesAReinstallBeforeItDeletesTheBrowser()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var helper = (await SharedDirectoriesInAsync(sessions))[0];
+        var session = await MovedSession.LayDownAsync(Path.Combine(helper, "mine"));
+        var program = Path.Combine(sessions.ChromiumDirectory, "the-program.exe");
+
+        File.Delete(Path.Combine(helper, BrowsersManifest.InstallationCompleteMarker));
+        await File.WriteAllTextAsync(program, "not really a program");
+
+        var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
+        var text = TextOf(answer);
+
+        await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
+        await Assert.That(text).Contains($"nothing was changed: there is a BrowserAI session in '{helper}'");
+        await Assert.That(File.Exists(program)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+        await Assert.That(session.IsWhole).IsTrue();
     }
 
     /// <summary>

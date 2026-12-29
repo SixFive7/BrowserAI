@@ -317,15 +317,9 @@ internal sealed partial class BrowserProvisioner
 
         _ = await FileSystemThread.CreateDirectoryAsync(BrowsersDirectory).ConfigureAwait(false);
 
-        foreach (var folder in MissingHelpers(manifest)
-            .Select(helper => Path.Combine(BrowsersDirectory, manifest.For(helper).DirectoryName))
-            .Prepend(directory)
-            .Where(static folder => !IsComplete(folder)))
+        if (await ASessionInTheWayAsync(manifest, IsComplete(directory) ? [] : [directory]).ConfigureAwait(false) is { } inTheWay)
         {
-            if (await ASessionIsInAsync(folder).ConfigureAwait(false) is { } inTheWay)
-            {
-                return new ProvisioningResult(false, $"{revision.Description} was not downloaded: {inTheWay}");
-            }
+            return new ProvisioningResult(false, $"{revision.Description} was not downloaded: {inTheWay}");
         }
 
         if (IsComplete(directory))
@@ -393,13 +387,30 @@ internal sealed partial class BrowserProvisioner
         return new ProvisioningResult(true, $"{revision.Description} was downloaded into '{directory}' in {deadline.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
     }
 
-    /// <summary>Why nothing may be installed into a browser's folder that has a session in it, or <see langword="null"/> when it has none.</summary>
+    /// <summary>
+    /// Why an installer may not run now, because a folder that it empties has a session in it, or <see langword="null"/>
+    /// when none has. It empties the given folders, and those of the helpers that are missing.
+    /// </summary>
     /// <remarks>
-    /// An install empties the folder. Older versions of BrowserAI let a session be made there, and nothing but
-    /// the person may delete that one.
+    /// Older versions of BrowserAI let a session be made there, and nothing but the person may delete that one. Whatever
+    /// deletes keeps a session all the same, but a browser would then be downloaded and unpacked around it.
     /// </remarks>
-    /// <param name="directory">The browser's folder.</param>
-    public static async Task<string?> ASessionIsInAsync(string directory) =>
+    /// <param name="manifest">The payload's manifest.</param>
+    /// <param name="directories">The folders beside those of the helpers.</param>
+    private async Task<string?> ASessionInTheWayAsync(BrowsersManifest manifest, IReadOnlyList<string> directories)
+    {
+        foreach (var folder in directories.Union(MissingHelpers(manifest).Select(helper => Path.Combine(BrowsersDirectory, manifest.For(helper).DirectoryName))))
+        {
+            if (await ASessionIsInAsync(folder).ConfigureAwait(false) is { } inTheWay)
+            {
+                return inTheWay;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<string?> ASessionIsInAsync(string directory) =>
         await FileSystemThread.RunAsync(() => SessionLayout.HoldsASessionHere(directory)).ConfigureAwait(false)
             ? $"there is a BrowserAI session in '{directory}', or that folder could not be looked through, and an install empties it. The session's folder has to be moved to another place first, such as the project it belongs to."
             : null;

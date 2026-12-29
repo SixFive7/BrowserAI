@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Interop;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Runtime;
@@ -88,19 +89,25 @@ internal sealed partial class BrowserProvisioner
         return new ReinstallOutcome(browser, directory, Deleted: true, removedBytes, failures, status);
     }
 
-    /// <summary>Why no installer can start, or <see langword="null"/> when one can. Asked before a reinstall deletes anything.</summary>
-    public Task<string?> WhyNoInstallerCanStartAsync() => FileSystemThread.RunAsync(string? () =>
+    /// <summary>
+    /// Why no install could follow when these folders were deleted, or <see langword="null"/> when one could. Asked before a
+    /// reinstall deletes anything, and it asks all that an install is refused for.
+    /// </summary>
+    /// <param name="directories">The folders that the reinstall deletes.</param>
+    public async Task<string?> WhyNoInstallCouldFollowAsync(IReadOnlyList<string> directories)
     {
         try
         {
-            _payload.Verify();
-            return null;
+            await FileSystemThread.RunAsync(_payload.Verify).ConfigureAwait(false);
         }
         catch (FileNotFoundException incomplete)
         {
             return incomplete.Message;
         }
-    });
+
+        return await JobLauncher.WhyNotAProgramAsync(_payload.NodeExecutable).ConfigureAwait(false)
+            ?? await ASessionInTheWayAsync(await ManifestAsync().ConfigureAwait(false), directories).ConfigureAwait(false);
+    }
 
     /// <summary>Where each shared component is, or would be, in the order of <see cref="ProvisionedBrowsers.SharedComponents"/>.</summary>
     public async Task<IReadOnlyList<string>> SharedComponentDirectoriesAsync()

@@ -178,13 +178,14 @@ internal sealed class ReinstallTool(
         var (user, tree) = shared ? ("anything", "a tree") : ("a browser", "a browser tree");
         var running = new List<RunningImage>();
 
+        // Before anything is deleted, because there would be no browser after it.
+        if (await provisioner.WhyNoInstallCouldFollowAsync(directories).ConfigureAwait(false) is { } noInstall)
+        {
+            return new ToolOutcome($"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: {noInstall}", IsError: true);
+        }
+
         foreach (var directory in directories)
         {
-            if (await ASessionIsInTheWayAsync(directory).ConfigureAwait(false) is { } refusal)
-            {
-                return refusal;
-            }
-
             try
             {
                 running.AddRange(BrowserProcesses.RunningFrom(directory));
@@ -208,12 +209,6 @@ internal sealed class ReinstallTool(
                 IsError: true);
         }
 
-        // Without these files the delete could not be followed by an install.
-        if (await provisioner.WhyNoInstallerCanStartAsync().ConfigureAwait(false) is { } noInstaller)
-        {
-            return new ToolOutcome($"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: {noInstaller}", IsError: true);
-        }
-
         void begins() => call.WaitsFor(null);
 
         var outcome = await (shared
@@ -222,12 +217,6 @@ internal sealed class ReinstallTool(
 
         return outcome.Deleted ? AnswerFor(target, outcome) : null;
     }
-
-    /// <summary>The refusal of a reinstall that would delete a session together with a browser, or <c>null</c>.</summary>
-    private static async Task<ToolOutcome?> ASessionIsInTheWayAsync(string directory) =>
-        await BrowserProvisioner.ASessionIsInAsync(directory).ConfigureAwait(false) is { } inTheWay
-            ? new ToolOutcome($"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: {inTheWay}", IsError: true)
-            : null;
 
     /// <summary>The answer of a reinstall that deleted something or tried to.</summary>
     /// <param name="target">What the caller named.</param>
