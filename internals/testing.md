@@ -90,7 +90,7 @@ It compiles the tests and runs every one that needs nothing but that, in 2 to 3 
 - It takes no installer lock, and it compiles and works in folders of its own: `bin/Quick` and `.work/quick-scratch`. So it can run beside a full run, though both get slower. With `-Owed` it may publish, so wait with that until the full run is over.
 - Its build leaves out three slow analyzer rules, CA2000, CA5390 and CA5403. Every other build has them.
 - The mark stands under `[Test]`: `[Property("Ring", "Program")]`. You need not remember it. `SuiteEnvironment` fails a test that asks for something its mark does not allow, in every run, and the message has the line to write. A test without a mark is a quick one, so a new test never falls out of every run.
-- Which part of the code asks for which group stands in a table in the script. A file that no line of it knows asks for all of them.
+- Which part of the code asks for which group stands in a table in the script. A file that no line of it knows asks for all of them. A test file asks for the groups of its own tests, and of the tests in other files that use something of it.
 
 ### One test, or a few
 

@@ -115,6 +115,22 @@ function Get-ChangedPath {
     return @($paths | Sort-Object -Unique)
 }
 
+# The test files, read once: the class each belongs to, its code without the comments, and
+# the groups that its tests are in.
+function Get-TestFile {
+    if ($null -eq $script:testFiles) {
+        $script:testFiles = @(foreach ($file in Get-ChildItem -LiteralPath $suite -Filter '*.cs' -File) {
+            $text = [System.IO.File]::ReadAllText($file.FullName)
+            @{
+                Class = $file.BaseName.Split('.')[0]
+                Code = [regex]::Replace($text, '(?m)^\s*//.*$', '')
+                Rings = @([regex]::Matches($text, '\[Property\("Ring", "(\w+)"\)\]') | ForEach-Object { $_.Groups[1].Value })
+            }
+        })
+    }
+    return $script:testFiles
+}
+
 # The groups that a change asks for, each with the first path that asks.
 function Get-Owed([string[]] $Changed) {
     $asked = [ordered]@{}
@@ -126,12 +142,12 @@ function Get-Owed([string[]] $Changed) {
         }
         if ($null -eq $asks) { $asks = $everything }
 
-        # A test class asks for the groups its own tests are in.
-        if ($path -match '^tests/BrowserAI\.Tests/[^/]+\.cs$') {
-            $file = Join-Path $root $path
-            if (Test-Path -LiteralPath $file) {
-                $asks = @([regex]::Matches([System.IO.File]::ReadAllText($file), '\[Property\("Ring", "(\w+)"\)\]') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-            }
+        # A test class asks for the groups its own tests are in, and for those of every class
+        # that uses something of it: a sample or a helper in one file can serve the tests of another.
+        if ($path -match '^tests/BrowserAI\.Tests/([^/.]+)[^/]*\.cs$') {
+            $class = $Matches[1]
+            $use = '\b' + [regex]::Escape($class) + '\.(?!cs\b)\w'
+            $asks = @(Get-TestFile | Where-Object { $_.Class -eq $class -or $_.Code -cmatch $use } | ForEach-Object { $_.Rings } | Sort-Object -Unique)
         }
 
         foreach ($ring in $asks) {

@@ -16,7 +16,10 @@ internal sealed class QuickCheckTests
 {
     private static string Script { get; } = RepositoryLayout.Script("Invoke-QuickCheck.ps1");
 
-    /// <summary>Each kind of change asks for its groups. A path that no line of the table knows asks for all of them.</summary>
+    /// <summary>
+    /// Each kind of change asks for its groups. A test file asks for those of its own tests and of the tests that use
+    /// something of it, and a path that no line of the table knows asks for all of them.
+    /// </summary>
     [Test]
     [Property("Ring", "Scripts")]
     [Arguments("docs/updates.md;README.md;src/BrowserAI/AGENTS.md", "")]
@@ -35,6 +38,9 @@ internal sealed class QuickCheckTests
     [Arguments("tests/BrowserAI.Tests/Harness/RelayRig.cs", "Program, Browser, Scripts, Installed")]
     [Arguments("tests/BrowserAI.Tests/Harness/HigherPack.cs", "Installed")]
     [Arguments("tests/BrowserAI.Tests/QuickCheckTests.cs", "Scripts")]
+    [Arguments("tests/BrowserAI.Tests/ConversationsMapTests.cs", "Browser")]
+    [Arguments("tests/BrowserAI.Tests/UpstreamSnapshotTests.cs", "Scripts")]
+    [Arguments("tests/BrowserAI.Tests/RepositoryLayout.cs", "Program, Browser, Scripts, Installed")]
     [Arguments("a-folder-nobody-knows/thing.bin", "Program, Browser, Scripts, Installed")]
     [Arguments("docs/updates.md;build/release/New-Release.ps1;src/BrowserAI/Proxy/BrowserProxy.cs", "Program, Browser, Scripts")]
     public async Task AChangeAsksForTheGroupsOfItsFolders(string paths, string groups)
