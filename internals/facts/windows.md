@@ -104,6 +104,12 @@ A new program gets the machine's entries followed by the user's. After BrowserAI
 - **Relied on by:** `EnvironmentBroadcast`, `RegistryUserPathStore`
 - **Check again:** add an entry to the user's `Path`, send the message, and read `Path` in the open terminal and in a new one.
 
+### A transaction makes a change to one registry key fail when another program wrote to that key
+Windows has no lock for a value such as the user's `Path`, and a value that is read and then written can lose what somebody else wrote in between. In a transaction it cannot: whatever any other program writes to that key after the first write in the transaction goes through, and ends the transaction. That holds for another value of the key, for a value that is deleted, and for a key that was open before. The commit then fails with 6704, a further write with 6701, and a write while another transaction has written with 6800. A read in the transaction does not protect: what others write between that read and the write is overwritten. So the value is read outside the transaction, after the write and before the commit. `RegNotifyChangeKeyValue` only says afterwards that something changed.
+- **Holds for:** build 26300, .NET 11.0.1
+- **Relied on by:** `TransactedKey`, `RegistryUserPathStore`
+- **Check again:** `UserPathTests.WhatAnotherProgramWritesAtTheLastMomentStaysInTheRegistry`.
+
 ## Finding a browser that nobody owns
 
 After a crash of the background a browser can be left behind. The sweep finds it by the path of its program and by the profile it uses, and never by the name of the program, because the person has browsers of their own.

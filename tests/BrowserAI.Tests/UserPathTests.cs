@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
 using Microsoft.Win32;
@@ -151,6 +152,91 @@ internal sealed class UserPathTests
         await Assert.That(restless.Writes).IsEqualTo(0);
     }
 
+    /// <summary>
+    /// The same in the real registry, up to the last moment before the change counts: what another program writes there
+    /// stays, and BrowserAI's own change is made on top of it. So it goes when the value was deleted meanwhile, and when
+    /// another value of the same key was written.
+    /// </summary>
+    [Test]
+    public async Task WhatAnotherProgramWritesAtTheLastMomentStaysInTheRegistry()
+    {
+        const string Entry = @"C:\Users\someone\AppData\Local\BrowserAI.app\current";
+        const string Others = @"C:\OtherTool";
+
+        await InAScratchKeyAsync(async subKey =>
+        {
+            Action? other = null;
+            var store = new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false)
+            {
+                BeforeItCounts = () => Interlocked.Exchange(ref other, null)?.Invoke(),
+            };
+
+            // BrowserAI's entry is the only one, so the whole value would go.
+            await SetAsync(store, new UserPathValue(Entry, RegistryValueKind.ExpandString));
+            other = () => Write(subKey, "Path", $"{Entry};{Others}");
+
+            await Assert.That(UserPath.Remove(store, Entry).Change).IsEqualTo(UserPathChange.Removed);
+            await Assert.That(store.Read()).IsEqualTo(new UserPathValue(Others, RegistryValueKind.ExpandString));
+
+            other = () => Write(subKey, "Path", $@"{Others};C:\Third");
+
+            await Assert.That(UserPath.Add(store, Entry).Change).IsEqualTo(UserPathChange.Added);
+            await Assert.That(store.Read()).IsEqualTo(new UserPathValue($@"{Others};C:\Third;{Entry}", RegistryValueKind.ExpandString));
+
+            other = () => Delete(subKey);
+
+            await Assert.That(UserPath.Remove(store, Entry).Change).IsEqualTo(UserPathChange.NotThere);
+            await Assert.That(store.Read()).IsNull();
+
+            other = () => Write(subKey, "TEMP", @"C:\Temp");
+
+            await Assert.That(UserPath.Add(store, Entry).Change).IsEqualTo(UserPathChange.Added);
+            await Assert.That(store.Read()).IsEqualTo(new UserPathValue(Entry, RegistryValueKind.ExpandString));
+        });
+    }
+
+    /// <summary>
+    /// A change of a value that is not the one named any more writes nothing. That holds as well where Windows gives no
+    /// transaction, and there the change itself still goes through.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AValueThatIsNoLongerTheOneThatWasReadIsNotReplaced(bool transacted)
+    {
+        await InAScratchKeyAsync(async subKey =>
+        {
+            var opened = 0;
+            var store = new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false, (hive, key) =>
+            {
+                opened++;
+                return transacted ? TransactedKey.Open(hive, key) : null;
+            });
+
+            var first = new UserPathValue(@"C:\Tools", RegistryValueKind.String);
+            var second = first with { Kind = RegistryValueKind.ExpandString };
+
+            await Assert.That(store.TryReplace(first, second)).IsFalse();
+            await Assert.That(store.Read()).IsNull();
+
+            await Assert.That(store.TryReplace(null, first)).IsTrue();
+            await Assert.That(store.TryReplace(null, second)).IsFalse();
+            await Assert.That(store.TryReplace(second, null)).IsFalse();
+            await Assert.That(store.Read()).IsEqualTo(first);
+
+            await Assert.That(store.TryReplace(first, second)).IsTrue();
+            await Assert.That(store.Read()).IsEqualTo(second);
+            await Assert.That(store.TryReplace(second, null)).IsTrue();
+            await Assert.That(store.Read()).IsNull();
+
+            // The control: the store did ask for one, and got one where that is what is tested.
+            using var change = transacted ? TransactedKey.Open(Registry.CurrentUser, subKey) : null;
+
+            await Assert.That(opened).IsEqualTo(6);
+            await Assert.That(change is not null).IsEqualTo(transacted);
+        });
+    }
+
     /// <summary>The registry store keeps a value's kind and gives its text back unexpanded.</summary>
     /// <remarks>
     /// Over a scratch key in the real registry, because a store in memory cannot show this.
@@ -158,21 +244,19 @@ internal sealed class UserPathTests
     [Test]
     public async Task TheRegistryStoreKeepsTheKindAndTheUnexpandedText()
     {
-        var subKey = $@"Software\BrowserAI.Tests\UserPath-{Guid.NewGuid():N}";
-        var store = new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false);
         const string Entry = @"C:\Users\someone\AppData\Local\BrowserAI.app\current";
 
-        try
+        await InAScratchKeyAsync(async subKey =>
         {
+            var store = new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false);
+
             foreach (var before in new[]
             {
                 new UserPathValue(@"%SystemRoot%\x;C:\Tools", RegistryValueKind.ExpandString),
                 new UserPathValue(@"C:\Tools;", RegistryValueKind.String),
             })
             {
-                store.Write(before);
-
-                await Assert.That(store.Read()).IsEqualTo(before);
+                await SetAsync(store, before);
 
                 _ = UserPath.Add(store, Entry);
 
@@ -184,7 +268,7 @@ internal sealed class UserPathTests
                 await Assert.That(store.Read()).IsEqualTo(before);
             }
 
-            store.Delete();
+            await SetAsync(store, null);
 
             _ = UserPath.Add(store, Entry);
 
@@ -193,11 +277,43 @@ internal sealed class UserPathTests
             _ = UserPath.Remove(store, Entry);
 
             await Assert.That(store.Read()).IsNull();
+        });
+    }
+
+    /// <summary>Runs a test over a key of its own in the real registry, which is gone afterwards.</summary>
+    private static async Task InAScratchKeyAsync(Func<string, Task> test)
+    {
+        var subKey = $@"Software\BrowserAI.Tests\UserPath-{Guid.NewGuid():N}";
+
+        try
+        {
+            await test(subKey);
         }
         finally
         {
             Registry.CurrentUser.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false);
         }
+    }
+
+    private static async Task SetAsync(RegistryUserPathStore store, UserPathValue? value)
+    {
+        await Assert.That(store.TryReplace(store.Read(), value)).IsTrue();
+        await Assert.That(store.Read()).IsEqualTo(value);
+    }
+
+    /// <summary>Writes one value as another program does, with a key it opens itself.</summary>
+    private static void Write(string subKey, string name, string text)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(subKey, writable: true);
+
+        key.SetValue(name, text, RegistryValueKind.ExpandString);
+    }
+
+    private static void Delete(string subKey)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(subKey, writable: true);
+
+        key.DeleteValue(RegistryUserPathStore.ValueName);
     }
 
     /// <summary>Runs one hook against a scratch PATH.</summary>

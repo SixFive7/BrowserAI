@@ -39,17 +39,16 @@ internal sealed class ScratchUserPath : IUserPathStore
     }
 
     /// <inheritdoc/>
-    public void Write(UserPathValue value)
+    public bool TryReplace(UserPathValue? before, UserPathValue? after)
     {
-        Value = value;
-        Writes++;
-    }
+        if (Value != before)
+        {
+            return false;
+        }
 
-    /// <inheritdoc/>
-    public void Delete()
-    {
-        Value = null;
+        Value = after;
         Writes++;
+        return true;
     }
 
     /// <inheritdoc/>

@@ -23,11 +23,13 @@ internal interface IUserPathStore
     /// <summary>The value, or <see langword="null"/> when there is none.</summary>
     UserPathValue? Read();
 
-    /// <summary>Writes the value, text and kind.</summary>
-    void Write(UserPathValue value);
-
-    /// <summary>Removes the value.</summary>
-    void Delete();
+    /// <summary>
+    /// Puts a value in the place of another, or removes it, in one step. It writes nothing and answers
+    /// <see langword="false"/> when the value is no longer the one named.
+    /// </summary>
+    /// <param name="before">The value as it was read, or <see langword="null"/> for none.</param>
+    /// <param name="after">The value to write, or <see langword="null"/> for none.</param>
+    bool TryReplace(UserPathValue? before, UserPathValue? after);
 
     /// <summary>Tells running programs that the environment changed.</summary>
     void Announce();
@@ -37,7 +39,8 @@ internal interface IUserPathStore
 /// <param name="hive">The hive.</param>
 /// <param name="subKey">The key under it.</param>
 /// <param name="announce">Whether a change is broadcast to every top-level window.</param>
-internal sealed class RegistryUserPathStore(RegistryKey hive, string subKey, bool announce) : IUserPathStore
+/// <param name="open">What opens the key in a transaction, or <see langword="null"/> for <see cref="TransactedKey.Open"/>. A test hands one that gives none.</param>
+internal sealed class RegistryUserPathStore(RegistryKey hive, string subKey, bool announce, Func<RegistryKey, string, TransactedKey?>? open = null) : IUserPathStore
 {
     /// <summary>The value's name.</summary>
     public const string ValueName = "Path";
@@ -61,22 +64,58 @@ internal sealed class RegistryUserPathStore(RegistryKey hive, string subKey, boo
         return new UserPathValue(text, key.GetValueKind(ValueName));
     }
 
+    /// <summary>What happens right before a change counts, for the test that writes the value then.</summary>
+    public Action? BeforeItCounts { get; init; }
+
     /// <inheritdoc/>
-    public void Write(UserPathValue value)
+    public bool TryReplace(UserPathValue? before, UserPathValue? after)
     {
-        ArgumentNullException.ThrowIfNull(value);
+        using var change = (open ?? TransactedKey.Open)(hive, subKey);
 
-        using var key = hive.CreateSubKey(subKey, writable: true);
+        if (change is null)
+        {
+            // Without a transaction the moment between this look and the write stays open to others.
+            if (Read() != before)
+            {
+                return false;
+            }
 
-        key.SetValue(ValueName, value.Text, value.Kind);
+            using var key = hive.CreateSubKey(subKey, writable: true);
+
+            Put(key, after);
+            return true;
+        }
+
+        try
+        {
+            Put(change.Key, after);
+        }
+        catch (IOException failure) when (TransactedKey.IsLost(failure))
+        {
+            return false;
+        }
+
+        // Read outside the transaction, so it is what others wrote before the line above. What they write after that
+        // line ends the transaction.
+        if (Read() != before)
+        {
+            return false;
+        }
+
+        BeforeItCounts?.Invoke();
+        return change.TryCommit();
     }
 
-    /// <inheritdoc/>
-    public void Delete()
+    private static void Put(RegistryKey key, UserPathValue? value)
     {
-        using var key = hive.OpenSubKey(subKey, writable: true);
-
-        key?.DeleteValue(ValueName, throwOnMissingValue: false);
+        if (value is null)
+        {
+            key.DeleteValue(ValueName, throwOnMissingValue: false);
+        }
+        else
+        {
+            key.SetValue(ValueName, value.Text, value.Kind);
+        }
     }
 
     /// <inheritdoc/>
@@ -133,9 +172,9 @@ internal sealed record UserPathReport(UserPathChange Change, string Entry, strin
 /// off gives back the value it was added to, byte for byte. The value's kind is kept.
 /// </para>
 /// <para>
-/// Windows has no lock for this value, and other installers write it too. So it is read once more
-/// right before it is written, and the change is made anew when it moved. A value that keeps moving is
-/// left alone.
+/// Windows has no lock for this value, and other installers write it too. So it is replaced only while it is
+/// still the one that was read (<see cref="IUserPathStore.TryReplace"/>), and the change is made anew when it
+/// moved. A value that keeps moving is left alone.
 /// </para>
 /// </remarks>
 internal static class UserPath
@@ -226,18 +265,9 @@ internal static class UserPath
                     return report;
                 }
 
-                if (store.Read() != before)
+                if (!store.TryReplace(before, after))
                 {
                     continue;
-                }
-
-                if (after is null)
-                {
-                    store.Delete();
-                }
-                else
-                {
-                    store.Write(after);
                 }
 
                 store.Announce();
