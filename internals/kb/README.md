@@ -14,7 +14,7 @@ A fact is here because our code, a build script or a test relies on it. What Bro
 | [Playwright](playwright.md) | `@playwright/mcp`, `playwright-core`, Node |
 | [Chromium](chromium.md) | Chromium, as Playwright ships it |
 | [Firefox](firefox.md) | Firefox, as Playwright ships it |
-| [Windows](windows.md) | Windows, its processes, files, windows, notices and scheduled tasks |
+| [Windows](windows.md) | Windows, its processes, files, windows, notifications and scheduled tasks |
 | [The installer](installer.md) | Velopack and its tool `vpk` |
 | [AI apps](ai-apps.md) | MCP and the .NET library `ModelContextProtocol`, Claude Code, Codex, DeepSeek Harness, RegisterAI |
 | [Toolchain](toolchain.md) | the .NET SDK, the native compiler, NuGet, npm, TUnit, SQLite, PowerShell, git, GitHub |

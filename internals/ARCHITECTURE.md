@@ -47,6 +47,14 @@ There is one program, `BrowserAI.exe`. Its arguments decide what a start does. `
 | `--veloapp-install` and its kin | Velopack | The hooks of an install, an update and an uninstall | At once |
 | `--report`, `--sweep` | A test or a builder | Writes what the program knows of its set-up to a file; makes one pass of [the stray sweep](#browsers-that-lost-their-owner) | At once |
 
+Other arguments go with these:
+
+- `--data-root`, `--update-source` and `--harness-home` say where the data, the updates and the settings of the AI apps are. The installer's hooks write them down.
+- `--started-by` comes from the sign-in task and says who asked for the start.
+- `-ToastActivated` and `-Embedding` come from Windows, after a click on a notification.
+- `--pipe` and `--write-address` are for tests: a pipe of their own, and a file that gets the page's address in place of a tab.
+- `--sign-in`, `--coordinate` and `--start-host` come from the sign-in task of version 1.1.0 or older, and mean the same as `--background`.
+
 ```mermaid
 flowchart LR
     app["AI app"]
@@ -97,10 +105,10 @@ Every start but a relay and an installer's hook lowers its processor and disk pr
 | **`tests/BrowserAI.TestProbe`** | A small program that some tests start as another process |
 | `build` | The scripts for the payload, the test runs and a release |
 | `payload` | Node, `@playwright/mcp` and RegisterAI as they ship. Built, and not in Git |
-| `upstream-snapshots` | What the pinned Playwright says of itself: its tools, its options and its browser versions |
+| `upstream-snapshots` | What the Playwright that ships with this build says of itself: its tools, its options and its browser versions |
 | `third-party/sqlite` | SQLite's source, compiled into the program by `build/Sqlite.targets` |
 
-`Interop`, `Runtime`, `Sessions` and `Storage` under `src/BrowserAI` each have an `AGENTS.md` with rules of their own. Read it before you change a file there.
+`Interop`, `Runtime`, `Sessions` and `Storage` under `src/BrowserAI` each have an `AGENTS.md` with rules of their own, which hold for the folders of the same name in the other projects too. Read it before you change a file there.
 
 Every call into Windows is a hand-written `[LibraryImport]` declaration in one of the three `Interop` folders. The layouts are checked against Microsoft's own metadata in `InteropLayoutTests`.
 
@@ -138,7 +146,7 @@ The build compiles Playwright's own list, `upstream-snapshots/tools-list.json`, 
 
 Names, order and everything else of Playwright's stay as they are. When a session opens, `UpstreamToolList.CheckSessionChildAsync` compares the list of its server with the compiled one. Any difference means that the install is a mix of two versions: the session does not open, and the person is told to reinstall.
 
-**An app that restarts its server may go on with an old list.** The relay records which list it last gave to which app process (`ToolListRecordFile`). When a first call comes without a list and no equal record exists, the call is refused once, together with the notification that the list has changed.
+**An app that restarts its server may go on with an old list.** The relay records which list it last gave to which app process (`ToolListRecordFile`). When a first call comes without a list and no equal record exists, the call is held back once, together with the message that the list has changed. An app that speaks `2026-07-28` gets that message only when it subscribed to it.
 
 ## The life of a tool call
 
@@ -176,12 +184,13 @@ BrowserAI's own tools leave that path early, for `SessionManager.InvokeAsync`. `
 
 Then the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
 
-**The answer goes back as the bytes that came in** (`VerbatimPayload`). Four things are exceptions, and each is a class of its own:
+**The answer goes back as the bytes that came in** (`VerbatimPayload`). Five things are exceptions:
 
 | What | Where |
 |---|---|
 | Playwright's advice to install a browser names a command that would install it in the wrong folder | `ProvisioningRemediation` |
 | A Chromium screenshot past the size where Chromium repeats the image is refused | `ScreenshotLimit` |
+| An answer from a browser that turns out to run on another profile is refused, because it comes from other logins | `SessionErrors.BrowserRunsOnAnotherProfile` |
 | A line that reminds the agent of a visible window it left open | `VisibleWindowReminder` |
 | A line that says the answer belongs to an earlier, equal call | `CallAnswer` |
 
@@ -203,7 +212,7 @@ Apps give a tool call up after a time of their own, and an agent that is told "t
 
 **Opening** (`SessionManager.OpenAsync`). In this order: a shared claim on the browsers folder, so that no reinstall runs under it; the lock; the configuration for Playwright's server (`BrowserConfiguration`); `node.exe` in a job object of its own; the check of its tool list; the entry in the index. What fails half-way is undone in the reverse order. The browser starts at the first browser call. A resumed session gets its tabs back; for that, Firefox and a session with a device are started right away (`FirefoxRestore`, `DeviceTabs`).
 
-Some calls are held back once, with a question to the agent: a folder that already holds files, a longer idle time, changed settings on a running browser (`SettingsHoldBack`, `HeldBackCall`). The same call again goes through.
+Four calls are held back once, with a question to the agent, and go through when they come again: one for a folder that already holds files (`SessionErrors.FolderWithFilesHeldBack`), one with a longer idle time than usual (`SessionErrors.LongerIdleHeldBack`), a resume with other settings (`SessionErrors.SettingsHeldBack`), and the first call of a connection that never asked for [the tool list](#the-tool-list) (`SessionErrors.ToolListPredatesThisServer`). The relay holds the last one back, `HeldBackCall` the others.
 
 **Idle.** `BrowserIdleTimer` closes a browser after a time without a call, longer for a visible window than for a hidden one. A person who uses the window counts as activity (`VisibleInputWatch`). The browser is asked to close first, so that it writes its cookies, and only then its server is ended.
 
@@ -221,7 +230,7 @@ Why a browser closed is one value, `SessionCloseCause`, and `CloseReasons` turns
 | `browserai.data` | A SQLite database: `statements` (purpose, browser, settings, closes; never changed, only added to) and `log` (every call with its `why`, its outcome and its error) |
 | `profile` | The browser's profile |
 | `output` | What Playwright's tools write: screenshots, traces, videos, snapshots |
-| `downloads` | What the browser downloaded |
+| `downloads` | A download that is still on its way. A finished one goes to `output` |
 | `temp` | The temporary folder of the session's processes |
 
 The two files are apart on purpose. A lock inside the database would keep readers out, or let go at each commit.
@@ -264,7 +273,7 @@ Each page has its own file in `src/BrowserAI.App/Page`: `OverviewContent`, `Conv
 
 **RegisterAI writes to the AI apps' files.** BrowserAI runs it as a program (`McpRegistrar`, `RegisterAiTool`) and never edits an app's settings itself. The person's choices are in `settings.json` in the data root, and `SettingsFollower` makes each app follow them after a start of the background and after a change on the page. `RegistrationPassLock` allows one such pass at a time.
 
-**Updates are the background's alone** (`BackgroundUpdates`). It checks GitHub's latest release, downloads, and waits until nothing is in use: no session with a browser, no relay that heard from its app a short while ago, no other program with a file of the install open. Then it asks every relay whether it may end. One "no" calls it off. When all agree, the relays end, the sessions close, and Velopack replaces the program and starts `--after-update`. "Install now" on the page or in a notification skips the waiting and closes the sessions.
+**Updates are the background's alone** (`BackgroundUpdates`). It checks GitHub's latest release, downloads, and waits until nothing is in use. It waits for each session until its idle time is over, for each conversation until it has been quiet for ten minutes, and for every call that is under way. When another program has a file of the install open, it names that program and looks again later. Then it asks every relay whether it may end. One "no" calls it off. When all agree, the relays end, the sessions close, and Velopack replaces the program and starts `--after-update`. "Install now" on the page skips the waiting and closes the sessions. The button with the same name in a notification only opens that page.
 
 An app starts a new relay when it needs one, and that one is of the new version. An update that failed is tried again after a wait that grows (`UpdateTries`).
 
@@ -365,4 +374,4 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 
 ---
 
-Previous: [Build and test](build.md) | Next: [The scope](scope.md) | [All of internals](README.md)
+[All of internals](README.md)

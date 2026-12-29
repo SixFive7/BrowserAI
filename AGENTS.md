@@ -19,7 +19,7 @@ This page holds the rules for working here, for people and for AI agents. The re
 | Making a release | [`internals/RELEASING.md`](internals/RELEASING.md) |
 | Work that is decided and not done | [`TODO.md`](TODO.md) |
 
-Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Interop`](src/BrowserAI/Interop/AGENTS.md), [`Runtime`](src/BrowserAI/Runtime/AGENTS.md), [`Sessions`](src/BrowserAI/Sessions/AGENTS.md) and [`Storage`](src/BrowserAI/Storage/AGENTS.md). Read the one you work in first.
+Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Interop`](src/BrowserAI/Interop/AGENTS.md), [`Runtime`](src/BrowserAI/Runtime/AGENTS.md), [`Sessions`](src/BrowserAI/Sessions/AGENTS.md) and [`Storage`](src/BrowserAI/Storage/AGENTS.md). They hold for the folders of the same name in `src/BrowserAI.Core` and `src/BrowserAI.App` too. Read the one you work in first.
 
 ## Write what is true now
 
@@ -54,7 +54,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | A record is replaced with `FileSystemThread.ReplaceFileAsync`, which waits for a reader that has the old file open. | `HouseRuleTests.EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces` |
 | Every statement on a session's database runs on that database's thread, and no lock is held meanwhile. | `SqliteStorageTests`, `SessionLockTests` |
 | A raw handle that lives longer than one expression is reference counted, and every field of `STARTUPINFO` has its flag. | `HouseRuleTests` |
-| Every number that the program is tuned with stands in one of six classes and has a row in [`numbers.md`](internals/kb/numbers.md). | `NumbersIndexTests` |
+| Every time that the program is tuned with stands in one of six classes and has a row in [`numbers.md`](internals/kb/numbers.md). A size or a count stays where it is used and gets a row too, but no test sees one that is missing. | `NumbersIndexTests` |
 | A running BrowserAI reads no `BROWSERAI_` variable: a setting is an argument. | `HouseRuleTests.NoRunningBrowserAiReadsABrowserAiVariable` |
 | Nothing asks how much room a disk has. | `HouseRuleTests.NothingAsksAVolumeHowMuchRoomItHas` |
 
@@ -64,7 +64,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 |---|---|
 | Playwright's tools pass through with their own names, schemas and descriptions. The list is compiled in, and every session's Playwright has to give the same list. BrowserAI's advice about a tool is a `note` in [`tool-verdicts.json`](tool-verdicts.json), added behind the description. | `LosslessPassthroughTests`, `BuiltInToolListTests` |
 | Every tool has a verdict in [`tool-verdicts.json`](tool-verdicts.json): `allow`, `deny` or `answer`. A name without one is refused. A new row is the owner's to approve. | `ToolVerdictTests` |
-| No tool is made by combining tools of Playwright, and Playwright is driven through its MCP server only. [The scope](internals/scope.md) says why. | `ForbiddenDependencyTests` |
+| Playwright is driven through its MCP server only. [The scope](internals/scope.md) says why. | `ForbiddenDependencyTests` |
 | No text for an AI is longer than 2,048 characters. An AI app cuts a longer one without saying so. | `ModelSurfaceTests` |
 
 **The build and what it depends on**
@@ -98,6 +98,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 ## Rules that need you
 
 - **See the test fail first.** Every change of behaviour comes with a test that is red without it. The one exception is the reference counting of raw handles: no test can bring about that race, so a test holds that the counting is there.
+- **No tool is made by combining tools of Playwright.** [The scope](internals/scope.md) says why, and no test sees it.
 - **Look up a version; do not remember it.** The same goes for what a library does. When you could not check something, say so in the same sentence.
 - **A search that finds nothing proves nothing** until the same search has found something that is there.
 - **Use the newest stable C#** that the compiler here takes. Older ways of writing it count as a fault of style.
@@ -107,7 +108,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 
 [`TESTING.md`](internals/TESTING.md) has the commands. What goes wrong most often:
 
-- **Publish first.** Many tests drive the published program. After any change under `src/`, or to `CHANGELOG.md`, `tool-verdicts.json` or `upstream-snapshots/tools-list.json`, publish again, or those tests refuse to run.
+- **Publish first, also after a commit.** Many tests drive the published program, and refuse one that does not belong to the files here. [When to publish again](internals/build.md#when-to-publish-again) lists what makes it too old.
 - **One full run from PowerShell and one from Git Bash** before a change counts as tested. The two spell the drive letter differently, and that has been a source of faults. A release takes three of each.
 - **Part of the tests is for working, not for proof.** A run with a filter can leave out tests that you meant to include, and still say that all passed.
 - **One run at a time on a PC.** The browsers, the session list and the log belong to the user account and not to the checkout, so two runs disturb each other.

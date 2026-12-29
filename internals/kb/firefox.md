@@ -173,3 +173,9 @@ Chromium stays without a tab. Firefox ends, with code 0, as it does when a perso
 - **Holds for:** Firefox 156.0
 - **Relied on by:** `LiveSession.TheBrowserEnded`, `SessionCloseCause.LastTabClosed`
 - **Check again:** open a session with Firefox, close its one tab with `browser_tabs`, and read the answer.
+
+## Not known
+
+- **Whether a click or a key through Playwright keeps Firefox from writing its tabs only once an hour.** Opening and changing tabs through Playwright does not.
+- **What a visible Firefox shows in safe mode.** By its source, a box on the screen. Every trial was hidden.
+- **What is left after a power failure**, as [with Chromium](chromium.md#not-known).

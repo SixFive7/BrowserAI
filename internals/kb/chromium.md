@@ -186,7 +186,7 @@ A second Chromium on a profile in use ends within about five seconds, and Playwr
 
 ### A file named `lockfile` says that a Chromium runs on the folder
 
-Chromium opens `lockfile` in its profile folder so that Windows deletes it when the browser ends, however it ends. So the file is there exactly as long as a Chromium runs on that folder.
+Chromium opens `lockfile` in its profile folder so that Windows deletes it when the browser ends, however it ends. So the file is there as long as a Chromium runs on that folder. Only a power failure can leave one behind, because then nobody deletes it.
 
 - **Holds for:** Chromium 160.0.8195.19
 - **Relied on by:** `ProfileFolder.ChromiumLockFileName`, `ProfileFolder.HoldsAChromium`, `ProfileFolderTests.AgainstARealChromiumASessionsBrowserIsOnTheSessionsOwnProfile`
@@ -255,3 +255,10 @@ Chromium asks Windows to start it again after an update or a crash, with the sam
 - **Holds for:** Chromium 160.0.8195.19
 - **Relied on by:** `BrowserContainmentTests.AChromiumTreeIsContainedAndItsProfileDeletesCleanly`
 - **Check again:** the test asks Windows for the registration of the running browser and expects none.
+
+## Not known
+
+- **What is left after a power failure or a crash of Windows.** Every trial ended processes, and Windows then still wrote what it had in memory. After a power failure less can be on the disk than [the table](#what-is-on-disk-when-a-browser-is-killed) says. By how Windows deletes such a file, `lockfile` stays behind as well, although no Chromium runs.
+- **Whether a page that crashes the browser is opened again at every start.** Chromium leaves the tabs out after a crash to prevent just that, and `--hide-crash-restore-bubble` takes that away.
+- **What a step back to an older Chromium does on a PC without a work account, or on one that a company manages.** Both were read in Chromium's code only.
+- **What `--enable-aggressive-domstorage-flushing` costs in a long session.** Over a minute it was one write a second.

@@ -77,12 +77,6 @@ It stays parked in Windows. The thread that reads has to be a background thread 
 - **Relied on by:** `StdioChannel`
 - **Check again:** `StdioChannelTests.AFrameIsWrittenAsUtf8WithLfAndNoBom` holds BrowserAI's side. Write an accented letter to `Console.Out` into a pipe and read the bytes for the rest.
 
-### The pipes an AI app gives its server cannot be made asynchronous
-`ReOpenFile` refuses the handle with 231. So a relay reads and writes its standard streams on threads of their own. The day Windows accepts the call, those threads can go.
-- **Holds for:** build 26300.10253, Claude Code 2.1.358, Codex CLI 0.180.0-alpha.5.1
-- **Relied on by:** `StdioChannel`
-- **Check again:** `StdioPipeKindsTests.ReOpenFileStillRefusesBothClientsPipeKindsOverlapped`.
-
 ### A caller that is ended inside `CreateProcessW` leaves its child suspended for good
 The child's first thread is held until the call returns. If the caller dies first, the child stays in the process list without ever running. So BrowserAI hands RegisterAI a time limit that is shorter than its own wait, and ends it only when that limit did not work.
 - **Holds for:** build 26300.10253. RegisterAI 1.0.0 leaves nothing behind, because it puts itself and what it starts in a job.
@@ -369,8 +363,14 @@ Firefox hands the link to Explorer, which starts BrowserAI with the right to the
 - **Relied on by:** `InputActivity`, `VisibleInputWatch`
 - **Check again:** `VisibleInputWatchTests.TheComparisonHoldsAcrossTheTickCountWrappingToZero`.
 
+### The size of the main screen can be read in real pixels, whatever the scale
+`EnumDisplaySettingsW` answers in real pixels to every program. `GetSystemMetrics` answers the scaled size to one that does not say in its manifest that it knows about scaling. With no display named, the first answers for the one that the calling thread runs on. That was the main screen on a PC with three.
+- **Holds for:** Microsoft's documentation, December 2026. It was not tried on a screen with a scale.
+- **Relied on by:** `MainMonitor`
+- **Check again:** on a screen at 150%, call both from a thread that was set to know nothing of scaling (`SetThreadDpiAwarenessContext` with -1).
+
 ### Memory that processes share is counted for each of them
-The working set less its private part is a steady measure of it; the shared commit is not. The processor time of a job includes the processes that have ended. The page's figures are built on both.
+The working set less its private part is a steady measure of it; the shared commit is not. The processor time of a job includes the processes that have ended. The page's figures are built on both. The private part comes from `PROCESS_MEMORY_COUNTERS_EX2`, which Windows 11 has from version 22H2 with the update of September 2023. An older one refuses the question, and the page says that it could not measure.
 - **Holds for:** build 26300.10253, Chromium 160.0.8195.19
 - **Relied on by:** `ProcessUsage`, `PageUsage`
 - **Check again:** read both figures every two seconds for an idle browser and compare how much they move.
@@ -473,8 +473,19 @@ The source generator refuses `NativeOverlapped` and `ComVariant` by value (SYSLI
 - **Relied on by:** `BackgroundFinder`, `PersonStart`
 - **Check again:** compare it with `QueryUnbiasedInterruptTime`, which leaves sleep out, and `GetTickCount64`, which counts it.
 
+### A timer with a completion routine stops when the thread that set it ends
+One without such a routine goes on, and one with a manual reset stays signalled after its first tick. Microsoft's page about `SetWaitableTimerEx` says both of the first case. BrowserAI's timer uses neither, because threads of the pool come and go.
+- **Holds for:** build 26300.10253
+- **Relied on by:** `CoalescableTimer`
+- **Check again:** set a timer of 200 milliseconds in a thread that then ends, and count its signals for two seconds from another thread: ten without a routine, none with one.
+
 ### A timer can fire about two milliseconds early
 By the clock of `TimeProvider.System` the moment has then not come yet. Code that looks at the clock in its timer has to set the timer again, or it waits for ever.
 - **Holds for:** build 26300, .NET 10.0.12
 - **Relied on by:** `RelayEngine`
 - **Check again:** set a thousand one-shot timers and compare the clock at each with its due time.
+
+## Not known
+
+- **What another user of the same PC can do with the page's port.** By its design that user is refused without the token, and can take the port once BrowserAI has let it go. It takes a second account to try.
+- **What happens to a session in a folder whose path is longer than 260 characters when Windows has `LongPathsEnabled` off**, as a new PC has it. BrowserAI does not look at that setting, and a trial takes a PC where it is off.

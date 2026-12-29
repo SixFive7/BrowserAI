@@ -82,7 +82,7 @@ The five that can cost a user the most:
 
 - **You notice:** in a Codex conversation that was open, every call to BrowserAI answers `Transport closed`, for the rest of that conversation.
 - **When:** the relay of that conversation ends: at an update, or when it is ended from outside.
-- **Why it stays:** Codex starts a server again only at a reload or in a new conversation (checked with Codex 0.169.1). BrowserAI cannot reach a conversation whose relay is gone.
+- **Why it stays:** Codex [starts a server again](kb/ai-apps.md#it-does-not-start-an-ended-server-again-in-the-same-thread) only at a reload or in a new conversation. BrowserAI cannot reach a conversation whose relay is gone.
 - **What softens it:** an update waits until a conversation has been quiet for ten minutes. The page and the message after an update say to start a new conversation (`RelayReconnect.NewConversation`). The session is not lost: the new conversation resumes it.
 
 ### A project's own file that names BrowserAI can start nothing
@@ -118,7 +118,7 @@ The five that can cost a user the most:
 ### A browser that is killed loses what it wrote last
 
 - **You notice:** a site asks for a login again that was made just before.
-- **When:** the browser is ended without being asked to close: BrowserAI crashes, somebody ends it in the Task Manager or the Task Scheduler, the power fails, or a close takes longer than its minute.
+- **When:** the browser is ended without being asked to close: BrowserAI crashes, somebody ends it in the Task Manager or the Task Scheduler, the power fails, or a close takes longer than its minute. The table was measured with browsers that were ended. A power failure can take more, and was not tried.
 
 | What | Chromium | Firefox |
 |---|---|---|
@@ -252,7 +252,7 @@ The five that can cost a user the most:
 ### A link to a server that is gone makes a call wait
 
 - **You notice:** a call that names a session folder answers after a minute or more.
-- **When:** a link somewhere in a local path leads to a network share that does not answer. Windows takes about 22 seconds for each folder level under it.
+- **When:** a link somewhere in a local path leads to a network share that does not answer. Windows can take about 22 seconds for each look at a folder or a file under it, and one call looks more than once.
 - **Why it stays:** BrowserAI looks at the drive letter, which is local, and has to open the folders to find out more. Looking at every level for a link first would cost every ordinary call.
 - **What softens it:** only that call waits. After 45 seconds it answers `still_running`.
 

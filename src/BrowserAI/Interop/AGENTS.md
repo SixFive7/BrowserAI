@@ -22,7 +22,7 @@ For whoever adds or changes a `[LibraryImport]` declaration. The rules hold for 
 
 ## Structs and interfaces
 
-A wrong field or slot raises no error: the call succeeds and does something else. So each one is compared with Microsoft's own description.
+A wrong field or slot raises no error: the call succeeds and does something else. So have each one compared with Microsoft's own description.
 
 | What you write | What compares it | What you add |
 |---|---|---|

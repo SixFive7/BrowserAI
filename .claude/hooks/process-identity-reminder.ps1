@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 #
 # PreToolUse reminder for a .cs file under Sessions\ or Interop\. It adds two rules
-# that no test fully covers, and the way to the AGENTS.md beside the code, to the
+# that no test fully covers, and the way to the AGENTS.md of those folders, to the
 # context of whoever edits there.
 #
 # Fails open: input it cannot read ends it with exit code 0 and no output, so a fault
@@ -43,7 +43,8 @@ You are editing under Sessions\ or Interop\. Two invariants here are ones no
 mechanism in this repository can fully catch: a process is (pid, creationFileTime)
 and never a bare pid, and a browser is found by full image path and never by image
 name -- the banned-symbol analyzer stops the framework calls and cannot see a new
-native declaration. This directory has its own AGENTS.md, beside the code. Read it.
+native declaration. The rules are in src/BrowserAI/Interop/AGENTS.md and
+src/BrowserAI/Sessions/AGENTS.md. They hold for every folder of that name. Read them.
 '@
 
 # No permissionDecision, so it asks and blocks nothing. With permission prompts

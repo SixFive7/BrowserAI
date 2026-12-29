@@ -31,10 +31,22 @@ These pages are for people and AI agents who change BrowserAI itself. Do you wan
 | Where a time or another number in the program comes from | [`numbers.md`](kb/numbers.md) |
 | Which programs and libraries of others come with it, and their licences | [`third-party.md`](third-party.md) |
 
-At the root stand [`TODO.md`](../TODO.md), work that is decided and not done, and [`CHANGELOG.md`](../CHANGELOG.md), what each version brought to its users.
+At the root stand [`TODO.md`](../TODO.md), work that is decided and not done, [`CHANGELOG.md`](../CHANGELOG.md), what each version brought to its users, [`CONTRIBUTING.md`](../CONTRIBUTING.md), how somebody from outside sends a change in, and [`SECURITY.md`](../SECURITY.md), how to report a security hole.
+
+## Words, and their names in the code
+
+Some things have another name in the code than on these pages. [The documentation](../docs/README.md#words-used-here) explains the words that its readers need, such as session and profile.
+
+| Word here | What it is | Search the code for |
+|---|---|---|
+| **relay** | The `BrowserAI.exe` that an AI app starts. The pages for users call it a connection | `Relay`, `--mcp` |
+| **background** | The one `BrowserAI.exe` for each user that holds the sessions | `Background`, `Coordination`, `Coordinator`; `--background` |
+| **Playwright's server** | `@playwright/mcp`, one Node process for each open session. The pages for users say browser server | `Child` |
+| **AI app** | Claude Code, Codex, DeepSeek Harness | `Client`; `Harness` in `HarnessHomes` and `--harness-home`. The folder `Harness` of the tests is something else: what the tests are built with |
+| **the page** | What BrowserAI shows in the user's own browser | `Page`; `DashboardTests`. The word dashboard is Playwright's, for a program of its own that BrowserAI does not offer |
+| ***Your AI apps*** | The part of that page with a switch for each app | `SetupContent` |
+| **notification** | The message in the corner of the screen | `Toast` |
+| **record** | What a session wrote down in `browserai.data`. The pages for users call it the log of the session | `SessionStore` |
+| **log** | BrowserAI's own files in `logs` | `RollingFileWriter` |
 
 The pages say what is true now. The tag `records-2026-12-29` keeps the older records: how each decision was reached, reviews, raw measurements and the scripts that took them. Nobody needs them to work here.
-
----
-
-Next: [The rules for working here](../AGENTS.md)

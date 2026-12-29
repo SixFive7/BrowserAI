@@ -44,7 +44,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `SessionTimes.VisibleIdleMinutes` | `60` | The same for a session with a window | **Chosen** | A person's keyboard and mouse in the window count as use, so an hour without either is a window that nobody uses. |
 | `SessionTimes.BrowserIdlePeriod` | `10 min` | The standard time of `BrowserIdleTimer` | **Derived** from `SessionTimes.HiddenIdleMinutes` | Follows that row. |
 | `SessionTimes.TraceViewerLinger` | `1 h` | How long Playwright's trace viewer goes on serving a folder after its last request | **Derived** from `SessionTimes.VisibleIdleMinutes` | Follows that row. The viewer does not say when its tab closes, so only quiet tells that nobody uses it. |
-| `SessionTimes.ChromiumCookieCommitInterval` | `30 s` | What `SessionTimes.BrowserCloseCap` is computed from | **Measured** | Let a page set a cookie, kill the browser's whole job a set time later and look for the cookie: it is lost up to 29.5 s and kept from 31.1 s. Chromium's `sqlite_persistent_cookie_store.cc` names 30 seconds. |
+| `SessionTimes.ChromiumCookieCommitInterval` | `30 s` | What `SessionTimes.BrowserCloseCap` is computed from | **Measured** | Let a page set a cookie, kill the browser's whole job a set time later and look for the cookie: Chromium 160.0.8195.19 lost it up to 29.7 s and kept it from 30.6 s. Chromium's `sqlite_persistent_cookie_store.cc` names 30 seconds. |
 | `SessionTimes.BrowserCloseCap` | `1 min` | How long a clean close may take before the child is ended, and how long `browserai_reinstall_browser` waits for whoever has the browsers in use | **Derived**: twice `SessionTimes.ChromiumCookieCommitInterval` | Follows that row; `CloseBoundsTests` holds it. |
 | `SessionTimes.VisibleInputCheckInterval` | `2 s` | How often BrowserAI looks whether a person used a visible window | **Chosen** | Never measured. More than a second, which is what Microsoft asks of a timer that repeats. |
 | `SessionTimes.VisibleInputCheckTolerance` | `1 s` | How late Windows may run that look, to join it with another timer | **Chosen** | Half the interval, so two looks are at most 3 s apart. |
@@ -114,7 +114,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `ProcessBounds.HookMargin` | `3 s` | What the longest path of every hook leaves free of Velopack's limit | **Chosen** | Never measured under load. It covers a few writes to the registry and to files, and the start of the process. |
 | `ProcessBounds.AfterAnotherPass` | `10 s` | How long after a hook, or after another process's registration, the background begins one of its own | **Chosen** | Velopack ends every process of the program after a hook. Read in the setup's log how long after the hook that is: up to 2.4 s with 930 processes running. |
 | `ProcessBounds.RegistrationLockReopen` | `1 s` | How often a registration asks again for a lock that Windows does not let it open | **Chosen** | Never measured. A registration takes seconds. |
-| `ProcessBounds.SettingsResetPatience` | `2 s` | How long the reset on the settings page waits for a program that has the settings file open | **Chosen** | Never measured. A person is waiting, and a scanner lets a small file go at once. |
+| `ProcessBounds.SettingsResetPatience` | `2 s` | How long the reset on the page *Your AI apps* waits for a program that has the settings file open | **Chosen** | Never measured. A person is waiting, and a scanner lets a small file go at once. |
 | `ProcessBounds.PageListenerStopBound` | `5 s` | How long the web server of the page gets to stop, and how long the end of the page waits for its last record | **Chosen** | Never measured, and no reason is known. |
 | `ProcessBounds.PageReadPatience` | `500 ms` | How long drawing the page waits for data it can do without | **Chosen** | Never measured. That data can wait behind the deletion of a large folder, and half a second does not feel like a page that hangs. |
 | `ProcessBounds.PageStreamRetry` | `3 s` | The pause before an open tab connects again after its stream ended | **Chosen** | Never measured. Chromium waits as long for an event stream: `kDefaultReconnectDelay` in `event_source.cc`. |
@@ -130,7 +130,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 
 | Symbol | Value | Governs | Kind | How to check it |
 |---|---|---|---|---|
-| `UpdateBudgets.AbsoluteBudget` | `30 min` | The whole download of an update | **Chosen** | Compare the size of the full package, about 49 MB, with what a slow line of 500 kbit/s carries in this time, 112 MB. |
+| `UpdateBudgets.AbsoluteBudget` | `30 min` | The whole download of an update | **Chosen** | Compare the size of the full package, which [the installer page](installer.md#packing) gives, with what a slow line of 500 kbit/s carries in this time, 112 MB. |
 | `UpdateBudgets.StallBudget` | `60 s` | How long that download may make no progress | **Chosen** | Velopack itself has no such bound: look for a timeout behind the response headers in its download code. |
 | `UpdateBudgets.CheckBudget` | `15 min` | How long asking for a new version may take | **Derived**: `UpdateBudgets.CrashTripwire` less `UpdateBudgets.AbsoluteBudget` | Follows those rows. |
 | `UpdateBudgets.CrashTripwire` | `45 min` | The outer end of one update pass | **Chosen** | Reaching it means that a bound inside it did not work, and that is a defect. |
@@ -140,9 +140,9 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `UpdateBudgets.FailedUpdateLongestWait` | `8 h` | The longest that wait gets | **Chosen** | Never measured. A program that is closed in the evening has let the update through by morning. |
 | `UpdateBudgets.InstallFolderLookAgain` | `10 min` | How long after another program was found in the way of an update BrowserAI looks again | **Chosen** | Never measured. A look closes nothing and does not count as a try. |
 | `UpdateBudgets.InstallFolderLookBound` | `30 s` | How long one look for such a program may take | **Chosen** | Time a look over the installed folder: up to 2.9 s for its 267 files on a busy computer. |
-| `UpdateBudgets.ToastActivationBound` | `10 s` | How long the process that Windows starts for a click on the notice waits for that click | **Chosen** | Click a notice and time the start: 21 to 40 ms. |
-| `UpdateBudgets.ToastTick` | `1 s` | How often the countdown in the notice is written | **Chosen** | It counts in seconds. |
-| `UpdateBudgets.ToastCallBound` | `10 s` | How long a caller waits for Windows to answer about a notice | **Chosen** | Never measured, and no reason is known. |
+| `UpdateBudgets.ToastActivationBound` | `10 s` | How long the process that Windows starts for a click on the notification waits for that click | **Chosen** | Click a notification and time the start: 21 to 40 ms. |
+| `UpdateBudgets.ToastTick` | `1 s` | How often the countdown in the notification is written | **Chosen** | It counts in seconds. |
+| `UpdateBudgets.ToastCallBound` | `10 s` | How long a caller waits for Windows to answer about a notification | **Chosen** | Never measured, and no reason is known. |
 
 ## The relay: `RelayConstants`
 
@@ -160,7 +160,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `RelayConstants.IdleCountdown` | `10 min` | How long after its last message a conversation still holds an update | **Chosen** | Never measured. The relay goes on after it. |
 | `RelayConstants.FirstListBound` | `30 s` | How long a relay keeps its normal priority when the app does not ask for the tools | **Derived**: the longer of `ClientLimits.CodexStartup` and `ClientLimits.ClaudeCodeStartup` | Follows those rows. |
 | `RelayConstants.ToolListTimeToLive` | `0 s` | How long an app may keep the list of tools without asking again | **Chosen** | The next relay can be another version with other tools. Claude Code asked again also when it was told an hour. |
-| `RelayConstants.ActivityReportGap` | `1 s` | The least time between two reports of activity to the background | **Chosen** | The page and the notice count in seconds. |
+| `RelayConstants.ActivityReportGap` | `1 s` | The least time between two reports of activity to the background | **Chosen** | The page and the notification count in seconds. |
 
 ## The limits of the apps: `ClientLimits`
 
@@ -181,11 +181,11 @@ How to check these, with a stand-in server that answers late, is in [AI apps](ai
 
 | Symbol | Value | Governs | Kind | How to check it |
 |---|---|---|---|---|
-| `WordingTimes.Minute` | `1 min` | Below it the page says *less than a minute ago*, and the progress of a download counts in seconds | **Chosen** | It changes only with the wording. |
-| `WordingTimes.TwoMinutes` | `2 min` | Below it the page says *a minute ago* | **Chosen** | It changes only with the wording. |
-| `WordingTimes.Hour` | `1 h` | Below it the page counts in minutes | **Chosen** | It changes only with the wording. |
-| `WordingTimes.TwoHours` | `2 h` | Below it the page says *an hour ago* | **Chosen** | It changes only with the wording. |
-| `WordingTimes.Day` | `1 d` | Below it the page counts in hours, and from it in days | **Chosen** | It changes only with the wording. |
+| `WordingTimes.Minute` | `1 min` | Below it the progress of a download counts in seconds, and from it in minutes and seconds | **Chosen** | It changes only with the wording. |
+| `WordingTimes.TwoMinutes` | `2 min` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
+| `WordingTimes.Hour` | `1 h` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
+| `WordingTimes.TwoHours` | `2 h` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
+| `WordingTimes.Day` | `1 d` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
 
 ## Sizes, counts and lengths
 
@@ -234,10 +234,10 @@ These stay in the type that uses them.
 | `ClaudeCodeTitle.Window` | `64 KiB` | How much of the start and the end of a Claude Code record is read for the title | **Upstream** | The session list of the VS Code extension reads as much: look for 65536 in its `extension.js`. |
 | `ClaudeCodeTitle.PromptWidth` | `200` | Where a first message that serves as a title is cut | **Upstream** | Read `extension.js` of the VS Code extension. |
 | `ClaudeCodeRecords.SlugWidth` | `200` | Where Claude Code cuts the name of a project's folder of records and adds a hash | **Upstream** | Start Claude Code in a folder with a path of more than 200 characters and read the name under `projects`. |
-| `ConversationName.TabWidth` | `25` | How much of a title the notice shows | **Upstream** | A tab of the VS Code extension shows as much: read `index.js` of its webview. |
+| `ConversationName.TabWidth` | `25` | How much of a title the notification shows | **Upstream** | A tab of the VS Code extension shows as much: read `index.js` of its webview. |
 | `CodexThreads.RolloutHead` | `1 MiB` | How much of a Codex record is read for the first message | **Chosen** | Find the first `UserMessage` in some records: it began at about 100,000 bytes, behind the instructions. |
-| `UpdateToastContent.NamesSpelledOut` | `2` | How many conversations of one kind the notice names before it counts the rest | **Chosen** | Never measured. Two titles already make a long line. |
-| `UpdateToastContent.HoldersLineCharacters` | `54` | The longest line about who holds the update that a notice shows whole | **Measured** | Show a notice with a longer line and read where it is cut. The count holds only for text such as *In use by 3 agents and 2 hidden browsers*. |
-| `UpdateToastContent.ReconnectLines` | `3` | How many lines the notice has for how to connect again | **Upstream** | Microsoft gives the texts below the title four lines, and one is taken. `UpdateToastContentTests` holds the sum. |
+| `UpdateToastContent.NamesSpelledOut` | `2` | How many conversations of one kind the notification names before it counts the rest | **Chosen** | Never measured. Two titles already make a long line. |
+| `UpdateToastContent.HoldersLineCharacters` | `54` | The longest line about who holds the update that a notification shows whole | **Measured** | Show a notification with a longer line and read where it is cut. The count holds only for text such as *In use by 3 agents and 2 hidden browsers*. |
+| `UpdateToastContent.ReconnectLines` | `3` | How many lines the notification has for how to connect again | **Upstream** | Microsoft gives the texts below the title four lines, and one is taken. `UpdateToastContentTests` holds the sum. |
 | `UpdateToastContent.DescriptionLineCharacters` | `50` | How many characters count as one of those lines | **Chosen** | The longest line that was shown whole had 52. `UpdateToastContentTests` measures every line in every run. |
 | `BrowserProvisioner.InstallerTailCharacters` | `800` | How much of the end of a failed installer's output is kept | **Chosen** | Never measured. The error line is kept beside it, whatever its place. |

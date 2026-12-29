@@ -23,6 +23,11 @@ internal sealed partial class DocumentedSymbolTests
         typeof(BrowserAI.App.AppState).Assembly,
     }.SelectMany(assembly => assembly.GetTypes()).ToLookup(type => type.Name.Split('`')[0], StringComparer.Ordinal);
 
+    private static HashSet<string> OurMembers { get; } = OurTypes
+        .SelectMany(types => types)
+        .SelectMany(type => type.GetMembers(Any).Select(member => member.Name).Append(type.Name))
+        .ToHashSet(StringComparer.Ordinal);
+
     [Test]
     public async Task EverythingADocumentNamesInThisRepositoryExists()
     {
@@ -58,8 +63,11 @@ internal sealed partial class DocumentedSymbolTests
     [Arguments("NobodyWroteThisTests", true)]
     [Arguments("NobodyWroteThisTests.EveryRow", true)]
     [Arguments("tests/BrowserAI.Tests/NobodyWroteThis.cs", true)]
+    [Arguments("ATestThatNobodyWroteStandsOnAPageAllTheSame", true)]
     [Arguments("DocumentedSymbolTests.EverythingADocumentNamesInThisRepositoryExists", false)]
     [Arguments("DocumentedSymbolTests", false)]
+    [Arguments("EverythingADocumentNamesInThisRepositoryExists", false)]
+    [Arguments("IncludeSourceRevisionInInformationalVersion", false)]
     [Arguments("tests/BrowserAI.Tests/DocumentedSymbolTests.cs", false)]
     [Arguments("tests/BrowserAI.Tests", false)]
     [Arguments("Thread.Sleep", false)]
@@ -69,7 +77,7 @@ internal sealed partial class DocumentedSymbolTests
 
     private static bool IsABuildersPage(string name) =>
         name.EndsWith(".md", StringComparison.Ordinal)
-        && (name is "AGENTS.md" or "TODO.md"
+        && (name is "AGENTS.md" or "CONTRIBUTING.md" or "TODO.md"
             || name.StartsWith("internals/", StringComparison.Ordinal)
             || name.StartsWith("src/", StringComparison.Ordinal));
 
@@ -77,7 +85,7 @@ internal sealed partial class DocumentedSymbolTests
         CodeSpan().Matches(FencedBlock().Replace(page, string.Empty)).Select(match => match.Groups["code"].Value.Trim());
 
     private static bool IsOurs(string span) =>
-        RepositoryPath().IsMatch(span) || TestClass().IsMatch(span)
+        RepositoryPath().IsMatch(span) || TestClass().IsMatch(span) || LongName().IsMatch(span)
         || (Member().Match(span) is { Success: true } member && OurTypes.Contains(member.Groups["type"].Value));
 
     private static bool IsGone(string span)
@@ -92,6 +100,11 @@ internal sealed partial class DocumentedSymbolTests
         if (TestClass().Match(span) is { Success: true } test && !OurTypes.Contains(test.Groups["type"].Value))
         {
             return true;
+        }
+
+        if (LongName().IsMatch(span))
+        {
+            return !OurMembers.Contains(span);
         }
 
         return Member().Match(span) is { Success: true } named
@@ -110,6 +123,10 @@ internal sealed partial class DocumentedSymbolTests
 
     [GeneratedRegex(@"^(?<type>[A-Z]\w*Tests)(?:\.\w+)?$")]
     private static partial Regex TestClass();
+
+    /// <summary>A name of eight words or more without its class. Only a test of ours is called like that.</summary>
+    [GeneratedRegex(@"^(?:[A-Z][a-z0-9]+|A){8,}$")]
+    private static partial Regex LongName();
 
     [GeneratedRegex(@"^(?<type>[A-Z]\w*)\.(?<member>[A-Z]\w*)(?:\(\))?$")]
     private static partial Regex Member();

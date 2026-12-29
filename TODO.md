@@ -18,7 +18,7 @@ Each item says what has to be done, why, and what it waits for. When an item is 
 | [Run the tests on a second PC again](#run-the-tests-on-a-second-pc-again) | the owner's choice of where |
 | [Look at Velopack's support for console programs](#look-at-velopacks-support-for-console-programs) | Velopack, and nothing here needs it |
 
-Look at the items that wait for another project whenever [the daily check](AGENTS.md) finds a new version of that project.
+Look at the items that wait for another project whenever [the daily check](AGENTS.md#once-a-day-is-there-something-newer) finds a new version of that project.
 
 ## Take the Velopack that no longer loses an install
 
@@ -34,7 +34,7 @@ Look at the items that wait for another project whenever [the daily check](AGENT
 
 **Why:** a Codex conversation loses BrowserAI for good when its relay ends, so BrowserAI tells the user to begin a new one.
 
-**Waits for:** [openai/codex#11489](https://github.com/openai/codex/issues/11489) and [#16899](https://github.com/openai/codex/issues/16899). A command to restart one server, [#4955](https://github.com/openai/codex/issues/4955), or the open change [#30083](https://github.com/openai/codex/pull/30083) would help as well. In the release notes, look for MCP servers over *stdio* that reconnect. It was last tried with Codex 0.169.1; the notes of 0.179.0 and 0.180.0 name nothing of the kind.
+**Waits for:** [openai/codex#11489](https://github.com/openai/codex/issues/11489) and [#16899](https://github.com/openai/codex/issues/16899). A command to restart one server, [#4955](https://github.com/openai/codex/issues/4955), or the open change [#30083](https://github.com/openai/codex/pull/30083) would help as well. In the release notes, look for MCP servers over *stdio* that reconnect. [What Codex does now](internals/kb/ai-apps.md#it-does-not-start-an-ended-server-again-in-the-same-thread) names the version it was last tried with.
 
 ## See whether Codex gives a server time to end
 

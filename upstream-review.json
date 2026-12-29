@@ -47,7 +47,7 @@
       "notes": [
         "It arrives as the exact dependency of @playwright/mcp. Never choose a version of its own; Build-Payload.ps1 stops when that dependency is no longer exact.",
         "Reviewing it covers Chromium, Firefox, ffmpeg and winldd, which follow from its browsers.json.",
-        "New browser revisions change the first download: measure it again and move BrowserProvisioner.FirstRunDownloadBytes, the browser rows of THIRD-PARTY-NOTICES.txt and the tables of README.md.",
+        "New browser revisions change the first download: measure it again as internals/kb/playwright.md says, and correct the two totals there, BrowserProvisioner.FirstRunDownloadBytes, the sizes on the pages for users and the browser rows of internals/third-party.md.",
         "Workaround: WebMcpFeatureSwitch repeats Playwright's own two features, because Chromium keeps only the last --enable-features. WebMcpLaunchTests fails when Playwright enables another one; it can go when Playwright turns WebMCP on itself.",
         "Workaround: --disable-blink-features=AutomationControlled is written because @playwright/mcp leaves out its own once BrowserAI passes arguments. Check that the append is still there.",
         "Workaround: a Firefox launch keeps its blank page and FirefoxRestore closes it afterwards, because the launch waits for the first page's load and a reopened page that cannot load never sends one (microsoft/playwright#43341). It can go when Playwright stops waiting on such a page.",

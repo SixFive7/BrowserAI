@@ -37,7 +37,7 @@ A newer version is information and not an order. The one exception is a newer Ch
    | `tools-list.json` | A tool or an argument that came, went or is described anew. BrowserAI hands all of this to an AI |
    | `cli-help.txt` | A switch of the command line that came or went |
    | `config-schema.d.ts` | A setting that was renamed or removed. **Read this one first**: Playwright's server reads its settings without checking them, so an old name is dropped without a word |
-   | `browsers.json` | Another Chromium or Firefox. Every user downloads it, and going back downloads the old one again |
+   | `browsers.json` | Another Chromium or Firefox. Every user downloads it, and going back downloads the old one again. Measure [the downloads](kb/playwright.md#the-first-download-of-each-browser) again and correct the totals there. Then `ProvisioningTests` and `UserPagesTests` name the code and the pages for users that still have the old size |
 
 3. **Read what upstream says about it.** In this order, from the reviewed version to the new one:
    - the difference in their tests, which say what they now promise;
@@ -100,4 +100,4 @@ The tests see that every snapshot has a line and that every tool has a row. They
 
 ---
 
-Previous: [Making a release](RELEASING.md) | Next: [What BrowserAI knows about other programs](kb/README.md) | [All of internals](README.md)
+[All of internals](README.md)

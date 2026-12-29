@@ -22,7 +22,7 @@ Only the owner decides that there is a release. He says when to start one, and n
 
 The tests run last because they test what ships: the program of the tagged commit, with its version, its changelog and its links.
 
-**Steps 1 to 7 fall on one day.** The date in the changelog, the day of the dependency check and the day of publication are the same day, by the clock of this PC. The six runs take one to two hours together. When that does not fit before midnight, wait for midnight and take the check and the stamp on the new day.
+**Steps 1 to 7 fall on one day.** The date in the changelog, the day of the dependency check and the day of publication are the same day, by the clock of this PC. The six runs take one to two and a half hours together. When that does not fit before midnight, wait for midnight and take the check and the stamp on the new day.
 
 Do nothing else on this PC while the tests run.
 
@@ -175,7 +175,7 @@ From here nothing can be taken back.
 ## 8. Write down what follows
 
 - [ ] **Keep `Releases/archive`.** Git ignores it, so the record of what a release was made from exists on this PC alone.
-- [ ] **Correct the pages that name a version**, such as a table with the size of the browser download in the README.
+- [ ] **Correct the pages that name a version of this program.** The sizes of the browser downloads were corrected with [the review](UPSTREAM-REVIEW.md) that brought the new browsers.
 - [ ] **Put what you found on the way** in [`TODO.md`](../TODO.md) or [the hazards](HAZARDS.md), and correct this page where it was wrong.
 
 ## When something is red
@@ -237,4 +237,4 @@ The picture that GitHub shows with a link to the repository is `assets/social-pr
 
 ---
 
-Previous: [Testing](TESTING.md) | Next: [Taking a new version of an upstream](UPSTREAM-REVIEW.md) | [All of internals](README.md)
+[All of internals](README.md)

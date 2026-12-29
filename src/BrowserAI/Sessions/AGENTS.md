@@ -35,7 +35,7 @@ For whoever changes how a session is found, taken, used, closed or deleted. The 
 - **Playwright's schemas come from `UpstreamToolList`, never typed over.** `BuiltInToolListTests` compares them with a running child.
 - **A refusal stands in `SessionErrors`**, says what to do next, and is reached by a test. `ErrorCatalogueTests.EveryRowInTheCatalogueWasTriggeredBySomethingAbove`. No test finds a refusal written elsewhere.
 - **A value of the wrong JSON type gets a refusal that names it, not an internal error.** Read a string through `BrowserProxy.Text`. `SessionPolicyTests.AWrongJsonTypeOnNameSessionOrWhyIsANamedRefusalAndNeverAnInternalError`.
-- **No tool asks an AI to confirm.** An AI answers yes. `ModelSurfaceTests.NoAuthoredToolAsksTheCallerToConfirmAnything`. The one thing held back is the first call that opens a session with other settings: `SettingsHoldBack`, `SettingsHoldBackTests`.
+- **No tool asks an AI to confirm.** An AI answers yes. `ModelSurfaceTests.NoAuthoredToolAsksTheCallerToConfirmAnything`. Four calls are held back once, and go through when they come again: one for a folder that already holds files (`SessionErrors.FolderWithFilesHeldBack`), one with a longer idle time than usual (`SessionErrors.LongerIdleHeldBack`), a resume with other settings (`SessionErrors.SettingsHeldBack`), and the first call of a connection that never asked for the tool list (`SessionErrors.ToolListPredatesThisServer`). `FolderHoldBackTests`, `SettingsHoldBackTests`, `StaleToolListTests`.
 
 ## Closing and cleaning up
 

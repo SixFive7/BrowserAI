@@ -37,13 +37,15 @@ Use `dotnet tool update` in its place when you have another version.
 
    This fills the folder `payload`, which git ignores, with the newest long-term release of Node, npm's `latest` of `@playwright/mcp` with the exact `playwright-core` it asks for, and the newest release of RegisterAI. It also downloads one Chromium to `%LocalAppData%\BrowserAI\browsers` for the tests; `-SkipBrowser` leaves that out. Run it after cloning, and again when one of these has a new version.
 
+   The script always takes the newest versions, whatever the commit you stand on was built with. Add `-FromLock` to take the ones this commit records, for instance to build an older version again. Every working copy has a `payload` of its own.
+
 2. **Build.**
 
    ```powershell
    dotnet build BrowserAI.slnx
    ```
 
-   When the payload holds a newer Playwright than the files in `upstream-snapshots` describe, the build stops here and shows the difference. Then a review is due: [Taking a new version of an upstream](UPSTREAM-REVIEW.md).
+   When the payload holds a newer Playwright than the files in `upstream-snapshots` describe, the build stops here and shows the difference. Then a review is due: [Taking a new version of an upstream](UPSTREAM-REVIEW.md). To go on without one, put the payload together again with `-FromLock`.
 
 3. **Publish the native program**, which most tests run against.
 
@@ -55,12 +57,14 @@ A warning is an error in every project.
 
 ### When to publish again
 
-The tests refuse a published program that is older than what it is made from. Publish again after a change to:
+The tests refuse a published program that does not belong to the files it is made from. Publish again:
 
-- anything under `src/`;
-- the payload;
-- `third-party/sqlite` or `build/Sqlite.targets`;
-- a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`.
+- **after every commit**, because the version counts the commits since the last tag;
+- after a change to a C# file under `src/`;
+- after a change to a build file: a project file (`.csproj`), also one under `tests/`, `Directory.Build.props`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
+- after a change under `third-party/`;
+- after a new payload, which changes `build/payload/package-lock.json`;
+- after a change to a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`.
 
 ### Versions
 
@@ -73,6 +77,10 @@ dotnet restore BrowserAI.slnx --force-evaluate
 ```
 
 Do that after every update of the .NET SDK too, or the product and the tests end up on different versions of it. Every version is in `Directory.Packages.props`, and none of them is a number. [Decisions](DECISIONS.md) says why.
+
+## The MCP servers of this folder
+
+`.mcp.json` names four servers that help an AI agent here: the documentation of Microsoft, Context7, NuGet, and GitHub for reading only. Claude Code asks you before it uses them. The one for GitHub needs a token in the variable `GITHUB_MCP_TOKEN`. Without it that one does not work, and the others do.
 
 ## Run the tests
 
@@ -108,4 +116,4 @@ The values are written into the sign-in task as arguments, `--data-root` and `--
 
 ---
 
-Next: [Testing](TESTING.md) | [All of internals](README.md)
+[All of internals](README.md)

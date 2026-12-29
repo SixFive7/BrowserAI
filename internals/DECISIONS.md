@@ -22,7 +22,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 ## What BrowserAI is and is not
 
 - **One install for the whole PC, with one way to update.** The alternative is a script that is copied into each project: a fix reaches one copy, every start fetches a version nobody tested, a wrong setting is dropped without a word, and a relative path loses a login. In BrowserAI what was tested is what runs, and nothing is resolved from the internet on the user's PC but the browsers, at a revision the build fixed.
-- **A failure is always told.** To the model in the answer, to the person on the page or in a toast, and to a builder in the log. The failure that nobody can see is the one that costs days.
+- **A failure is always told.** To the model in the answer, to the person on the page or in a notification, and to a builder in the log. The failure that nobody can see is the one that costs days.
 - **It is a proxy and not an implementation.** Playwright's MCP server does the browser work. BrowserAI adds what is around it: sessions, their lifetime and record, the browsers, the AI apps and the updates. So there is no `Microsoft.Playwright` package, no snapshot system of our own, no schema written by hand for a Playwright tool, and no tool made of several Playwright calls. Whatever is built beside Playwright has to follow it for ever.
 - **Playwright is the only engine.** Others offer fewer tools, and a second one doubles every review.
 - **Chromium by default, Firefox beside it, no WebKit.** Most people use a Chromium browser, so that is what a site is most often made for. A session keeps the browser family it was made with, because a profile belongs to the browser that wrote it.
@@ -30,7 +30,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 - **C# compiled with NativeAOT, and nothing needed on the PC.** No Node, .NET or Chrome has to be installed. BrowserAI must end exactly the processes it started, and Windows gives job objects and named mutexes for that, which Node offers no way to.
 - **One windowless `BrowserAI.exe`, and its arguments choose the job.** The installer starts the program after an install, where a console program would show a console window, and an AI app always gives a server its pipes. One file also means that no part can be of another version than the rest.
 - **The AI does not work in a browser that the person has open.** Whoever wants an AI to go on where they are signed in asks for a session with a visible window and signs in there, which works in both browsers. *Not taken:* Playwright's extension, an add-on of our own, and a Firefox restarted in remote mode. Each hands an AI the logins of the person's whole browser or needs code in it that we would have to maintain.
-- **Playwright's dashboard is not offered.** It reaches every browser on the PC, past BrowserAI's lock, reasons and records, and it can stop a browser that an agent is using. Whoever starts it from a Playwright of their own does see BrowserAI's browsers, which is a [hazard](HAZARDS.md) and accepted. A picture of a hidden session on BrowserAI's own page is not offered either: a picture taken through the session's browser server uses up events that belong in the agent's next answer.
+- **Playwright's dashboard is not offered.** It reaches every browser on the PC, past BrowserAI's lock, reasons and records, and it can stop a browser that an agent is using. It does not see BrowserAI's browsers when a person starts it from a Playwright of their own, because BrowserAI does not ask Playwright to [list them](kb/playwright.md#a-browser-is-listed-for-other-programs-only-on-request). A picture of a hidden session on BrowserAI's own page is not offered either: a picture taken through the session's browser server uses up events that belong in the agent's next answer.
 - **Saving tokens is no reason for a design.** An app that loads tool descriptions on demand gains next to nothing from a shorter list.
 - **Not offered, each looked at and turned down:**
 
@@ -49,7 +49,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 ### Playwright's tools pass through
 
 - **Names, descriptions, schemas and answers are Playwright's, byte for byte.** A tool is never renamed: people have rules and hooks that name a tool, and a table of renames would have to be reviewed at every new Playwright. BrowserAI's own tools carry the prefix `browserai_`. When a tool of ours gets a better name, the old name is not kept as an alias.
-- **The tool list is compiled into the program**, from `upstream-snapshots/tools-list.json`, which the build takes from the Playwright it ships. So the relay answers the list at once, before any browser server runs, and no web page can change it. After its handshake each session's browser server is asked for its list, and one byte that differs makes the open fail as a broken install (`UpstreamToolList`). The person hears of it in one toast for each run of the background, and on the page.
+- **The tool list is compiled into the program**, from `upstream-snapshots/tools-list.json`, which the build takes from the Playwright it ships. So the relay answers the list at once, before any browser server runs, and no web page can change it. After its handshake each session's browser server is asked for its list, and one byte that differs makes the open fail as a broken install (`UpstreamToolList`). The person hears of it in one notification for each run of the background, and on the page.
 - **Every tool has a verdict in `tool-verdicts.json`, and a tool without one is refused.** `allow` passes it on, `deny` keeps it out of the list and refuses it, `answer` is a tool of ours. A missing or damaged file stops the start. A verdict is a judgement about usefulness and safety for honest use, and not a wall against a hostile caller.
 - **A denied tool is answered like a tool BrowserAI does not have**: that there is no such tool, and the name of every tool there is with one line each. The whole list is not sent along, because the apps cut an error that long. No denied tool gets an answer of its own.
 - **Nine of Playwright's tools are denied:**
@@ -64,7 +64,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 
 - **Every session gets every capability Playwright has**, and there are no kinds of sessions with fewer tools. An agent can open the files of a session itself, so a missing tool protected nothing and only stood in the way. `browser_run_code_unsafe` stays for the same reason.
 - **A default of Playwright's is changed only by a decision about that one default.** There is no rule for all of them. Element boxes in snapshots are off, because they cost much and are asked for with `boxes: true`. The wait after an action is Playwright's own.
-- **An answer passes unchanged, with two exceptions.** A Chromium screenshot with a side past 16,384 pixels is refused, because Chromium repeats part of the picture there and says nothing (`ScreenshotLimit`). And text of BrowserAI's own that has to go with an answer is a block of its own at the end.
+- **An answer passes unchanged**, with the few exceptions that [the architecture](ARCHITECTURE.md#in-the-background) lists. Text of BrowserAI's own that has to go with an answer is a block of its own at the end.
 
 ### What BrowserAI adds
 
@@ -79,7 +79,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 ### How the protocol is spoken
 
 - **Both MCP revisions `2025-11-25` and `2026-07-28`, and the app chooses by how it opens.** `initialize` opens the first; a request that names the second is answered at that. The background and the browser servers speak only the first, and the relay adds what the second asks for. A refusal of any other revision names both.
-- **A change of the tool list is announced only at `2026-07-28`**, where an app subscribes to it and an update answers the subscription. At `2025-11-25` it is not offered: the list cannot change while a relay runs, and an app remembers what it was offered.
+- **A change of the tool list is offered only at `2026-07-28`**, where an app subscribes to it and an update answers the subscription. At `2025-11-25` it is not offered, because the list cannot change while a relay runs, and an app remembers what it was offered. It is sent there all the same in one case: together with the refusal of a first call that came without a list.
 - **A list may be kept by the app for no time at all**, because the next relay it starts can be another version.
 - **The first call on a connection that never asked for the list is held back once**, when the list that app process was last given is another one, or when nothing says which it was given (`ToolListRecordFile`). After an update an app can go on with a list of the version before, and the call would then fail in ways it cannot explain.
 
@@ -97,14 +97,14 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 - **Nothing expires and nothing is cleaned up.** Only the agent deletes a session, with `browserai_destroy`, or the person does in Explorer. The agent that made a session is told to destroy it when the work is done, and at once when it held a login. BrowserAI cannot know that nobody needs a session any more, and a wrong guess deletes somebody's login.
 - **A destroy takes everything in the folder**, screenshots and downloads too, and says so in its description. It first writes into the record that it began, waits until the last process of the session is gone, and when something is left it names what. If the record itself is still open somewhere, the answer is that the session was not destroyed yet.
 - **A folder that was moved is repaired at the next resume. One that was copied is resumed too, and told that it is a copy**, because its purpose and its logins are those of the original.
-- **What BrowserAI keeps is in two places only**: its own data folder and the session folders that callers named.
+- **What BrowserAI keeps of the work is in two places only**: its own data folder and the session folders that callers named. What an install changes in Windows and in the AI apps is on [the files page](../docs/reference/files.md).
 
 ### Who may use it, and what is written down
 
 - **One conversation uses a session at a time.** The others are refused for as long as that conversation's app is connected, and are told which one has it. When it is gone, whoever names the session next takes it over.
 - **The lock is an open file, `browserai.lock`**, and Windows releases it when the process ends, however it ends. Taking a session never waits: the answer says at once who holds it. Named locks are always `Global\`, for the whole PC. A fallback to `Local\` would give two sign-ins two different locks for one folder, and neither would notice.
 - **The list of sessions needs no lock.** It is one small file for each session, written beside and moved into place, and one that points at nothing is passed over.
-- **Every call is a row in the session's own record**, with its reason and how it ended. Its arguments and its answer are left out, except that a call that failed keeps the error. A look with `browserai_catch_up` is a row too, also while another conversation has the session, so that the record shows who read what. A look does not count as use of the session.
+- **Every call is a row in the session's own record**, with its reason and how it ended. Its arguments and its answer are left out, except that a call that failed keeps the error. A look with `browserai_catch_up` is a row too, also while another conversation has the session, so that the record shows who read what. A look starts the idle time anew, as every call does, and does not change when the session was last used.
 - **`browserai_catch_up` names kinds of sensitive files, with their folder and number, and not every file.** Only a saved login is named by itself, since it looks like any other `.json`. What the session typed or sent is marked `PLAINTEXT CREDENTIALS`, and what a page showed or served `SENSITIVE`. Its first page holds as many rows as fit in what an app passes on, and the pages after it a hundred.
 - **The record keeps the version of BrowserAI that last served it**, and a resume says when that is another one than now. It is a courtesy and never a refusal.
 - **No purpose is lost.** One that comes with a resume is added to the record, and `browserai_change_purpose` sets a new one and keeps the old in the record.
@@ -135,7 +135,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 - **A browser is asked to close and gets up to a minute for it**, twice the time in which Chromium writes its cookies to disk. Whoever meets a close that is under way waits for it, and only a destroy cuts it short. A browser that is killed loses the last login.
 - **An unused browser closes after 10 minutes when it is hidden, and after 60 when it is visible.** The agent sets another number of whole minutes, or `never`, with `idleMinutes`. Longer than usual is held back once. Every call that names the session starts the time anew, and so does a person who types or clicks in the window. One check looks at all visible windows together, without a hook in the keyboard or the mouse (`VisibleInputWatch`). Playwright's own idle time is switched off, because it would end the browser and tell nobody.
 - **A session outlives the app that opened it.** An app that crashes or restarts would otherwise take the work with it. The idle time ends what nobody comes back for.
-- **While a window is visible, every answer ends with a reminder** to resume without it, unless the person must act in it or asked to keep it (`VisibleWindowReminder`). A window that stays open is in somebody's way.
+- **While a window is visible, nearly every answer about its session ends with a reminder** to resume without it, unless the person must act in it or asked to keep it (`VisibleWindowReminder`). A window that stays open is in somebody's way.
 - **At a Windows sign-out every browser is asked to close**, within the 5 seconds Windows gives. When a person ends the task in the Task Scheduler, Windows gives nothing, and the browsers end with the job.
 - **A browser that dies under a session is repaired by a resume**, and by nothing before it.
 
@@ -177,7 +177,7 @@ These two rules are shared word for word with another program that serves the sa
 
 - **Each session's processes are in a job object of their own**, from the moment they are created, and Windows ends the job when BrowserAI goes. Nothing is ever ended by its name: a `chrome.exe` can be the person's.
 - **BrowserAI, its relays, the browsers and the downloads run at a lower priority**, Below Normal for the processor and Low for the disk. What opens for the person, a page or a folder, is at the normal one, and so is an update. An AI's work is not to be felt by whoever sits at the PC.
-- **Chromium's sandbox is on**, because an agent visits sites that nobody chose. It is asked for with `--sandbox` on the command line, the only place where Playwright's server listens to it.
+- **Chromium's sandbox is on**, because an agent visits sites that nobody chose. It is asked for with `--sandbox` on the command line, because an older Playwright ignored the key for it in the configuration.
 - **The browser server gets a chosen list of environment variables and not all of them.** A `PLAYWRIGHT_MCP_` variable somewhere on the PC overrules the configuration without a word.
 - **Three options of Playwright's are never used.** `--isolated` puts the profile in a folder that goes when the browser closes. `--output-max-size` deletes the oldest files in a folder that the agent chose. `--caps` on the command line overrules the configuration, where every capability is named.
 - **The console of a page is kept with its `debug` messages**, which Playwright leaves out by default. They are often what an agent looks for.
@@ -210,11 +210,11 @@ These two rules are shared word for word with another program that serves the sa
 ## Setting itself up in the AI apps
 
 - **RegisterAI does it**, a separate program that knows how each app is told of a server. BrowserAI ships its newest release and writes no app's settings itself. The code that asks for it names no app (`NoAppIsNamedTests`), so an app that RegisterAI learns is supported with BrowserAI's next release.
-- **An install sets BrowserAI up in every app it finds, for the user.** The settings page can switch an app off, and only that is written down. At each start of the background the apps are brought in line with that choice.
+- **An install sets BrowserAI up in every app it finds, for the user.** The page *Your AI apps* can switch an app off, and only that is written down. At each start of the background the apps are brought in line with that choice.
 - **There is no setup for one project.** It put a file in a repository that then named a program on somebody else's PC. A project that wants it can name `BrowserAI.exe` in a file of its own, and for that the program's folder is on the user's `PATH`.
 - **An entry that is not BrowserAI's own is never touched.**
 - **Tools can be approved beforehand, and the person chooses.** While nobody chose, a tool without a rule is approved and a person's own rule stays. Switched on, all are approved, also over a stricter rule; switched off, BrowserAI's approvals are taken away. An app that does not keep an approval is asked once and not again.
-- **Settings that cannot be read change nothing in any app.** The settings page then offers to put them back to their defaults, and keeps the file under another name.
+- **Settings that cannot be read change nothing in any app.** The page *Your AI apps* then offers to put them back to their defaults, and keeps the file under another name.
 - **What RegisterAI answers is shown on that app's card in its own words**, and a failure on the first page too. Nobody has to open a log to learn that an app was not set up.
 - **An app's own time limits are never written.** They are the person's.
 - **Program and data are in two folders.** An update replaces the whole program folder, and a login in it would be gone. An uninstall asks whether the data goes too, and keeps it when nobody answers.
@@ -228,8 +228,8 @@ These two rules are shared word for word with another program that serves the sa
 - **It is served by Kestrel without the rest of ASP.NET Core**: an empty builder, handlers written by hand, on `127.0.0.1` only and as long as the background runs. *Not taken:* minimal APIs, controllers and OpenAPI, which add code and memory for a page that nobody else calls.
 - **Only the Windows user it belongs to can read it.** The address carries a token that a person's start gets over the named pipe, and the first visit exchanges it for a cookie (`PageGate`). A request with another `Host`, from another site or of another kind than the page sends is refused. One gap is accepted: all ports of `127.0.0.1` share their cookies in a browser, so a server that another Windows user runs on the same PC could be sent ours.
 - **Opening the page anew replaces the tabs of an older address.** No page can bring its own tab to the front, so a new tab opens and the old ones stop. Tabs of one and the same address live side by side, as many as the person wants.
-- **After an update a toast says so, and no tab opens by itself.** The page shows the notice once. The page of changes lists every release, and its links lead to the files as they were in that release.
-- **A folder opens in front of the browser through a `browserai:` link**, which starts `BrowserAI.exe` for a moment. Explorer opened by the background stays behind the window the person looks at. Such a link carries a token of the running background and never starts one.
+- **After an update a notification says so, and no tab opens by itself.** The page shows the notice once. The page of changes lists every release, and its links lead to the files as they were in that release.
+- **A folder opens in front of the browser through a `browserai:` link**, which starts `BrowserAI.exe` for a moment. Windows does not let the background bring a window of its own to the front. Such a link carries a token of the running background and never starts one.
 - **The trace viewer is Playwright's own, from the program's folder**, on a port and a token of its own. It replays pages that an agent visited, and what runs in them must not reach BrowserAI's page.
 
 ### What it shows
@@ -246,24 +246,24 @@ These two rules are shared word for word with another program that serves the sa
 
 ### Updating the user
 
-- **Only the background looks for an update, and at most every 10 minutes**, also over a restart. The address it looks at is fixed at install. A development copy looks for none.
-- **An update waits** while a session is open and while a conversation was active in the last 10 minutes. Every relay is asked first, and can say no. **Install now** in the toast or on the page goes before all of that.
-- **Before anything is ended, BrowserAI looks which programs have its folder open.** One such program makes the installer fail after it has stopped BrowserAI, so the update waits and names the program. **Install now** waits for that too.
+- **Only the background looks for an update, and at most every 10 minutes**, also over a restart. It asks the address that is built in, or the one that was given at install (`BROWSERAI_UPDATE_FEED`). A development copy looks for none.
+- **An update waits** for each session until its idle time is over, for each conversation until it has been quiet for ten minutes, and for every call that is under way. Then every relay is asked, and can say no. **Install now** on the page goes before all of that. The button with the same name in the notification only opens that page.
+- **Before anything is ended, BrowserAI looks which programs have its folder open.** One such program makes the installer fail after it has stopped BrowserAI, so the update waits and names the program. **Install now** then closes nothing and names it too: the person closes the program and presses again.
 - **An update that failed is tried again later, each time later**, up to 8 hours, and counted for that version alone. A package that could not be handed over is deleted, as a damaged one would fail for ever.
-- **There are four toasts**, ready, installing, installed and failed, and each replaces the one before of its kind. Nothing else interrupts a person, except the broken install above.
+- **There are four notifications**, ready, installing, installed and failed, and each replaces the one before of its kind. Nothing else interrupts a person, except the broken install above.
 - **While an update installs, only a new relay is refused**, with the sentence that it is a matter of seconds.
 - **The first start after an update sets right what the update cannot**: a sign-in task that has gone, and the AI apps.
 
 ### Making a release
 
-- **Everything we depend on floats to its newest release, and the build freezes what it took.** The tests decide whether a release goes out, and not whether an update comes in. What a new version breaks is repaired here. *Not taken:* fixed versions that somebody raises now and then, which is how a project comes to be years behind. Only the owner can decide to ship an older Playwright, and the release then says so.
+- **Everything we depend on floats to its newest release, and the build freezes what it took.** The tests decide whether a release goes out, and not whether an update comes in. What a new version breaks is repaired here. *Not taken:* fixed versions that somebody raises now and then, which is how a project comes to be years behind. Only the owner can decide to ship an older Playwright.
 - **SQLite is the only fixed version**, since nobody publishes it as a library for Windows that can be linked in. Its source is in `third-party/sqlite` and compiled with the program (`build/Sqlite.targets`). When somebody does publish one, this ends.
 - **A release holds only the newest of everything, checked on the day it is cut.** `build/New-Release.ps1` refuses otherwise.
 - **A newer Chromium is proposed as a release within a week**, because an AI visits sites with it that nobody chose, and a user gets it only with a new BrowserAI.
 - **There is one channel and no test version for users.** A second one needs people who run it, and doubles what is tested.
 - **Every package is a full one.** A package of differences saves a download and adds a way to fail that is seldom tested.
 - **A release is three files on GitHub**: the installer, the package and the list that the installed programs read. The packages are downloaded where GitHub serves them, and nobody has to keep a server.
-- **A version comes from the git tag**, by the rules of semantic versioning. A build without a tag is `0.0.0` and cannot be released.
+- **A version comes from the git tag**, by the rules of semantic versioning. In a clone without tags it would be `0.0.0`, and the build refuses that.
 - **The version is final before it is tested.** The changelog is stamped and the commit tagged first, and then the tests run six times, three from each shell, against the very program that ships. One failure stops the release, and after the repair all six run again.
 - **The owner gives each release its go, on the day it is cut**, after somebody else has read the text of the release. Nothing publishes by itself, and there is no build server.
 - **Only forward.** An older browser throws away a profile that a newer one wrote, and with it the logins. A bad release is followed by a better one.
@@ -286,9 +286,9 @@ These two rules are shared word for word with another program that serves the sa
 - **A folder is deleted through `TreeDelete` only**, which does not follow a link out of the folder and names what it could not remove.
 - **A rule that a test or an analyzer can hold is held by one.** The other rules are in [AGENTS.md](../AGENTS.md).
 - **TUnit, with a test bench of our own.** The MCP library's test classes know a client and a server, and not a program in between.
-- **The product has no switch that only a test uses, with one exception**: `JobLauncher.Start` can start a program on another desktop, so that the tests' windows stay off the person's screen.
-- **The tests install the real installer under another name**, `BrowserAI.app.test`, so that the installed BrowserAI of whoever runs them stays as it is. They show no toast.
-- **Every number that somebody chose is in one of a few classes and has a line in [the numbers](kb/numbers.md)**, with its reason and how to check it. A number without one cannot be judged again.
+- **A switch that only a test or a builder uses is an exception, and is named here**: the other desktop of `JobLauncher.Start`, which keeps the tests' windows off the person's screen, and the arguments `--pipe`, `--write-address`, `--harness-home`, `--report` and `--sweep`. The installed BrowserAI ignores `--harness-home`.
+- **The tests install the real installer under another name**, `BrowserAI.app.test`, so that the installed BrowserAI of whoever runs them stays as it is. They show no notification.
+- **Every number that somebody chose has a line in [the numbers](kb/numbers.md)**, with its reason and how to check it. A number without one cannot be judged again. Every time stands in one of six classes; a size or a count stays where it is used.
 - **The way to the browser server and to the app is our own code** and not the MCP library's. The library starts a server through `cmd.exe`, which spoils arguments and stands between BrowserAI and the process it has to own, and its typed answers drop what they do not know.
 - **The newest .NET that is released, also one with short support.** The program carries its .NET with it, so its support ends with our next release and not with Microsoft's date.
 - **`docs/` is for whoever uses BrowserAI, and `internals/` for whoever builds it.** A page for users says what is so and links to nothing in `internals/`.

@@ -37,4 +37,4 @@ What a child inherits from BrowserAI's own environment is a list of allowed name
 
 ## Numbers
 
-A time limit or a size stands in one of the named classes, such as `SessionTimes` or `ProcessBounds`, with a row in [the numbers index](../../../internals/kb/numbers.md). `NumbersIndexTests` refuses a duration written anywhere else.
+A time stands in one of six classes, such as `SessionTimes` or `ProcessBounds`, and `NumbersIndexTests` refuses one that is written anywhere else. A size or a count stays where it is used. Both have a row in [the numbers index](../../../internals/kb/numbers.md); no test sees a size that is missing there.

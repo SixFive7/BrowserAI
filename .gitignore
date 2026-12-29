@@ -445,11 +445,6 @@ FodyWeavers.xsd
 # have the same name.
 ###############################################################################
 
-# --- Workspace MCP registration ----------------------------------------------
-# `.vscode/*` above ignores this file, and this project is an MCP server that a
-# workspace registers for testing.
-!.vscode/mcp.json
-
 # --- Bundled payload ---------------------------------------------------------
 # build/Build-Payload.ps1 fills this folder: Node.js, @playwright/mcp and
 # RegisterAI. What it resolved is recorded in build/payload/, which is committed.

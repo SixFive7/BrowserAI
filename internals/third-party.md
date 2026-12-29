@@ -60,4 +60,4 @@ Each source file starts with two lines, `SPDX-FileCopyrightText` and `SPDX-Licen
 
 ---
 
-Previous: [The scope](scope.md) | [All of internals](README.md)
+[All of internals](README.md)

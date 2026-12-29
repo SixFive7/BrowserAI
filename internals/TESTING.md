@@ -13,7 +13,7 @@ Why so much of it uses the real thing: Playwright's server can look healthy when
 
 ## How to run the suite
 
-**Publish first**, after any change to the program and to the files that are compiled into it (`CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`):
+**Publish first**, also after a commit. [When to publish again](build.md#when-to-publish-again) lists what makes the published program too old:
 
 ```powershell
 dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64 --self-contained
@@ -49,8 +49,8 @@ Windows accepts `C:\` and `c:\` for the same folder, and programs hand over both
 
 ### What the scripts do around the run
 
-1. They take the installer lock, `.work/installer.lock`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes.
-2. They look at what the PC holds, with `build/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there. The log gives the command that removes it.
+1. They take the installer lock, `.work/installer.lock`, with `build/InstallerLock.ps1`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes.
+2. They look at what the PC holds, with `build/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
 3. They pack the test copy of the installer from what you published.
 4. After the run they copy the folders of failed tests, look at the PC again and compare.
 
@@ -70,6 +70,20 @@ tests/BrowserAI.Tests/bin/Debug/net11.0-windows/BrowserAI.Tests.exe --treenode-f
 The four parts are assembly, namespace, class and test. **A filter can quietly choose the wrong tests.** The sign `|` means "or" only inside one part: `/*/*/(ATests|BTests)/*` takes both classes. Two whole paths with `|` between them run everything, or the first class only, and still report a success. Always quote the filter, and look at the count.
 
 A filtered run proves nothing about the rest. Only a full run from both shells is a reason to say that something works.
+
+### What a run reads from the environment
+
+The four scripts set what they need. The rest is for you, or for a test.
+
+| Variable | Set by | What it does |
+|---|---|---|
+| `BROWSERAI_RELEASE_RUN` | The two scripts of a release | With `1`, a test that would be skipped fails, and so does a run with a filter or outside a release |
+| `BROWSERAI_DRIVE_CASE` | All four scripts | `upper` or `lower`: how the script spelled the drive letter. The run is red when it got the other spelling |
+| `BROWSERAI_INSTALLER_LOCK_HELD` | All four scripts | Says that the script holds the installer lock, so that the run does not wait for it |
+| `BROWSERAI_FIRST_RUN_CACHE` | You | With `off`, the test of a first start downloads its browser, whatever the cache holds |
+| `BROWSERAI_RELEASE_PACKAGE`, `BROWSERAI_RELEASE_FEED` | You | A packed `.nupkg`, or a folder with an installer and its feed, to test in place of those in `Releases` |
+| `BROWSERAI_EXPECTED_ABSENT` | Nobody today | What this PC cannot have, or `none`. Anything else that is missing then fails the run |
+| `BROWSERAI_FILTER_PROBE`, `BROWSERAI_SCRATCH_RECLAIM_PROBE`, `BROWSERAI_SUITE_WINDOW_PLANT`, `BROWSERAI_TOOL_LIST_PLANT` | A test, for a second test program that it starts | Tells that second program what to do or to write down. Do not set one yourself |
 
 ## What a run needs
 
@@ -127,7 +141,7 @@ A run begins by clearing up after runs that were stopped. It ends programs that 
 | Kind | What is real | What it is for |
 |---|---|---|
 | One part | Only the class | Rules, texts, reading and writing files |
-| A few parts together | Everything of ours, in the test's own process, with doubles at the edge | Sessions, the background, the link of a conversation, updates, BrowserAI's own page |
+| A few parts together | Everything of ours, in the test's own process, with doubles at the edge | Sessions, the background, the relay, updates, BrowserAI's own page |
 | The published program | `BrowserAI.exe` with Playwright behind it | Protocol, start and end, two conversations at once |
 | A real browser | Chromium or Firefox too, without a window | Opening pages, downloads, tabs that come back, how a browser ends |
 | The installer | The test copy, installed, updated and removed | Installing, updating, setting up AI apps |
@@ -163,7 +177,7 @@ A fake proves what BrowserAI does with an answer. It never proves what Playwrigh
 |---|---|
 | `RawStdioClient` | An AI app that starts the published program and talks to it. It gives each test a background of its own, on a pipe name of its own, so nothing reaches the BrowserAI that you use |
 | `SliceRun` | One shared run of the published program with a real browser, for tests that only read what it did |
-| `RelayRig`, `BackgroundServerRig`, `SessionHostRig` | The link of a conversation, the background and its sessions, inside the test |
+| `RelayRig`, `BackgroundServerRig`, `SessionHostRig` | The relay, the background and its sessions, inside the test |
 | `BackgroundUpdateRig`, `PageRig` | The update and BrowserAI's own page, inside the test |
 | `ManualClock` | A clock that only the test moves. Minutes of waiting pass in no time |
 | `FakeRegisterAi` | RegisterAI, with the entries of the AI apps in memory |
@@ -180,9 +194,9 @@ A fake proves what BrowserAI does with an answer. It never proves what Playwrigh
 ## What a good test looks like here
 
 - **It has been red.** Write it, watch it fail for the reason that you expect, and then make the change. A test that was never red can be one that cannot fail.
-- **Its name is a sentence** that says what holds: `AMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces`.
+- **Its name is a sentence** that says what holds: `AStatementThatWaitsInTheStoreHoldsNoOtherCallerOfTheSession`.
 - **It asks at the outside where it can**: what an AI app receives, what is on the disk, which program still runs. Such a test survives a rewrite.
-- **It waits for something that happens**, and never for a time that ought to be enough. The hang limits of `TestDefaults` are there for when it never comes. They are minutes long, because all tests start at once and a busy PC makes everything slow.
+- **It waits for something that happens**, and never for a time that ought to be enough. The hang limits of `TestDefaults` are there for when it never comes. They are minutes long, because many tests run at once and a busy PC makes everything slow.
 - **It claims nothing about speed.** "Done within two seconds" is a test of the PC. `HouseRuleTests.NoAssertionBoundsAMeasuredDurationWithANumberItInvented` refuses a number like that.
 - **A search that finds nothing has a control.** When a test says that no file contains something, it also shows that the same search finds it in a text where it does stand.
 - **It leaves nothing behind and touches nothing of yours**: no window, no Windows notification, no settings of a real AI app, no program that it finds by name. It ends only what it started.
@@ -195,7 +209,7 @@ There are no tests for how Windows draws a notification, for a real VS Code, or 
 
 ## Tests that run alone
 
-All tests run at the same time. A test that cannot stand that says so:
+The tests run beside each other. TUnit starts at most twice as many at once as the PC has processors, and `--maximum-parallel-tests` or `TUNIT_MAX_PARALLEL_TESTS` changes that. A test that only waits holds a place too. One that cannot stand another beside it says so:
 
 | Attribute | What it does | When |
 |---|---|---|
@@ -220,7 +234,25 @@ The tests add three things:
 | `UpstreamSnapshotTests` | A snapshot does not match, or is not explained in that file |
 | `ToolVerdictTests` | Playwright has a tool for which `tool-verdicts.json` has no verdict, or the other way round |
 
-None of them can see whether somebody really read it. So such a red is a review that still has to be done, and [Taking a new version of an upstream](UPSTREAM-REVIEW.md) is how. Do not edit the files to get a green run. The hook in `.claude/hooks` reminds an AI agent of that.
+None of them can see whether somebody really read it. So such a red is a review that still has to be done, and [Taking a new version of an upstream](UPSTREAM-REVIEW.md) is how. Do not edit the files to get a green run. Claude Code is reminded of that by a hook, `.claude/hooks/upstream-review-gate.ps1`. The other hook there, `process-identity-reminder.ps1`, points it to the rules for finding a process when it edits a C# file in a folder `Interop` or `Sessions`.
+
+## The rules that `HouseRuleTests` holds
+
+Most of them stand in [the rules for working here](../AGENTS.md#rules-that-the-build-and-the-tests-hold). These do not, because you meet them in one place only:
+
+| Test | What it holds |
+|---|---|
+| `TheScannedCorpusIsExactlyWhatGitSaysTheRepositoryHolds` | The rules about text read every file that is in git, and no source or page that is not |
+| `NoTextFileInTheTreeCarriesAControlByte` | No text file has a control character that nobody sees |
+| `NoCommentCarriesTheResidueOfTheScriptThatWroteIt` | No comment has a leftover of the script that wrote it, such as a `%s` that was never filled in |
+| `EveryHookScriptIsAsciiWithNoByteOrderMark` | The scripts in `.claude/hooks` are plain ASCII, because Windows PowerShell 5 runs them and reads anything else wrongly |
+| `NoTestRaisesARealToast` | No test shows a Windows notification |
+| `EveryNativeDeclarationIsWhereTheUnsafeCodeIsLookedFor` | A call into Windows is declared in a folder `Interop`, and one into SQLite in `Storage\Sqlite.cs` |
+| `NoPollReadsARecordTheProductMovesIntoPlaceExceptThroughItsOwnReader` | A test that waits for a file which BrowserAI replaces reads it with BrowserAI's own reader. A bare read can meet the moment of the move and fail |
+| `TheSessionGuardsTwoLoadBearingLiteralsAreTheOnesItIsWrittenWith` | The two ways of opening `browserai.lock` that keep two BrowserAIs out of one session |
+| `ThePrefixIsDerivedInOnePlaceAndTheRestOfTheTreeAsksForIt` | Whether a path lies in a folder is decided in `CanonicalPath` only |
+| `NoIndexWalkFiltersBySubtreeAfterFollowingTheEntry` | A search in one folder does not open the sessions of other folders first |
+| `TheThreeWholeMachineIndexReadersStillTakeTheWholeMachineRead` | The three readers that need every session on the PC do read them all |
 
 ## The texts that a model reads
 
@@ -228,4 +260,4 @@ AI apps cut long texts without a word. `ModelSurfaceTests.EveryModelFacingString
 
 ---
 
-Previous: [Build and test BrowserAI](build.md) | Next: [Making a release](RELEASING.md) | [All of internals](README.md)
+[All of internals](README.md)

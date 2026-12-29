@@ -27,20 +27,20 @@ A file written to it lands beside the project and not under `obj`, and nothing w
 
 ### The SDK puts the commit behind the version
 
-Without `IncludeSourceRevisionInInformationalVersion` set to `false`, the version reads `2.1.0+<commit>`. The updater compares the version of the program with that of the package, so it would find a difference for ever and install the same version again and again.
+Without `IncludeSourceRevisionInInformationalVersion` set to `false`, the version reads `2.1.0+<commit>`. The updater compares the version of the program with that of the package, so it would find a difference for ever and install the same version again and again. The release script searches the finished program for a version with such an addition.
 
 - **Holds for:** .NET SDK 11.0.101
-- **Relied on by:** `Directory.Build.props`, `BuildVersionTests`
+- **Relied on by:** `Directory.Build.props`, `build/New-Release.ps1`, `BuildVersionTests.TheSdkIsForbiddenFromDecoratingTheVersion`, `BuildVersionTests.TheVersionIsDerivedAndCarriesNoBuildMetadata`
 - **Check again:** build with the property set to `true` and read the product version of the executable.
 
 ### MinVer takes the version from the nearest tag, and 0.0.0 when it finds none
 
-On the tag `v2.1.0` the version is `2.1.0`. Five commits later it is `2.1.1-alpha.0.5`. In a clone without tags it is `0.0.0-alpha.0.<commits>`, which the build refuses. The assembly version is only the major number, `2.0.0.0`, so nothing may read that one.
+On the tag `v2.1.0` the version is `2.1.0`. Five commits later it is `2.1.1-alpha.0.5`. In a clone without tags it is `0.0.0-alpha.0.<commits>`, which the build refuses. The assembly version is only the major number, `2.0.0.0`, so nothing may read that one: BrowserAI reads the informational version.
 
 MinVer's target exists only after a restore, so asking for the version alone needs `-restore`. Without it MSBuild says `MSB4057`, that the target `MinVer` does not exist.
 
 - **Holds for:** MinVer 8.0.0, .NET SDK 11.0.101
-- **Relied on by:** `RefuseAVersionDerivedFromNoTag` in `src/BrowserAI/BrowserAI.csproj`, `build/New-Release.ps1`, `BuildVersion`, `BuildVersionTests.TheAssemblyVersionIsMajorOnlyWhichIsWhyNothingReadsIt`
+- **Relied on by:** `RefuseAVersionDerivedFromNoTag` in `src/BrowserAI/BrowserAI.csproj`, `build/New-Release.ps1`, `BuildVersion`, `BuildVersionTests.TheBuildRefusesAVersionDerivedFromNoTag`, `BuildVersionTests.TheAssemblyVersionIsMajorOnlyWhichIsWhyNothingReadsIt`
 - **Check again:** in a scratch repository, run `dotnet msbuild <project> -restore -t:MinVer -getProperty:MinVerVersion` on a tag, a few commits past it, and without a tag.
 
 ### `TreatWarningsAsErrors` is what makes a warning of the native compiler stop a publish
@@ -155,10 +155,10 @@ The script asks for `-v:normal`. At that level the command line of the C# compil
 
 ### A publish with nothing changed does not run the native compiler
 
-MSBuild skips the target `IlcCompile`, and then the log says nothing about a method that always throws. A log counts only when it holds the lines `IlcCompile:` and `Generating native code`.
+MSBuild skips the target `IlcCompile`, and then the log says nothing about a method that always throws. So the release script deletes the compiler's intermediate files first, and a log counts only when it holds the lines `IlcCompile:` and `Generating native code`.
 
 - **Holds for:** .NET SDK 10.0.400, ILC 10.0.12. The script asks for the lines at every release.
-- **Relied on by:** `build/Test-IlcFullPass.ps1`, `ReleaseScriptTests`
+- **Relied on by:** `build/New-Release.ps1`, `build/Test-IlcFullPass.ps1`, `ReleaseScriptTests.APublishLogWithNoIlcPassIsRefusedAndOneWithAPassIsAccepted`
 - **Check again:** publish twice at `-v:normal`. The second log says `Skipping target "IlcCompile"`.
 
 ### The manifest and every compiled-in file are in the executable, byte for byte
@@ -229,6 +229,14 @@ It is compiled with `SQLITE_OMIT_AUTOINIT`. An open without `sqlite3_initialize`
 - **Relied on by:** `Sqlite.EnsureInitialized`, `SqliteTests.ThePublishedBinaryReportsTheStaticallyLinkedSqliteVersion`
 - **Check again:** empty `Sqlite.EnsureInitialized`, publish and run the test. The program ends before it answers.
 
+### SQLite tries a file that is refused again for about 1.4 seconds
+
+When Windows refuses a file of a database because another program has it, SQLite tries ten times more by itself, 25 milliseconds later and then each time 25 longer. That comes before BrowserAI's own second try and is not part of the busy timeout.
+
+- **Holds for:** SQLite 3.55.0
+- **Relied on by:** `SessionTimes.RecordReopenPatience`
+- **Check again:** read `SQLITE_WIN32_IOERR_RETRY` and `winRetryIoerr` in `third-party/sqlite/sqlite3.c`.
+
 ### Debug information belongs inside the object file
 
 With `/Zi` the library names a debug file that the linker is never given, and `link.exe` warns with `LNK4099`. `/Z7` keeps the same information inside.
@@ -287,13 +295,13 @@ Such tests run one at a time, after the last parallel test has ended. With a key
 - **Relied on by:** `HouseRuleTests.EveryArmInAFileThatOverridesTheEnvironmentRunsBesideNothing`, `SaturationTests`
 - **Check again:** read the start and end times in the `*.tunit-report.json` that a full run leaves in `TestResults`. No other test overlaps one without a key, and the first of them starts when the last parallel one ends.
 
-### All tests start at once, so a wait has to be long
+### Many tests run at once, so a wait has to be long
 
-With more than a thousand tests at the same time, an exchange inside one process that normally takes milliseconds can take tens of seconds. A bound of thirty seconds then fails on a busy machine and says nothing about a hang. That is why the bounds of the suite are minutes.
+TUnit runs at most twice as many tests at once as there are processors, also when a `[ParallelLimiter]` allows more. `--maximum-parallel-tests` and `TUNIT_MAX_PARALLEL_TESTS` change that number. With that many, an exchange inside one process that normally takes milliseconds can take tens of seconds. A bound of thirty seconds then fails on a busy machine and says nothing about a hang. That is why the bounds of the suite are minutes.
 
-- **Holds for:** TUnit 1.65.0 with 419 tests on 32 cores
+- **Holds for:** TUnit 1.96.0 and [its documentation](https://tunit.dev/docs/execution/parallelism); the slow exchanges with TUnit 1.65.0, on 32 processors
 - **Relied on by:** `SuiteParallelism.Unbounded`, `TestDefaults`
-- **Check again:** set the bounds of `TestDefaults` to 30 seconds and run the suite a few times beside other work.
+- **Check again:** for the number, count how many tests overlap in the `*.tunit-report.json` of a full run. For the bounds, set those of `TestDefaults` to 30 seconds and run the suite a few times beside other work.
 
 ## PowerShell
 

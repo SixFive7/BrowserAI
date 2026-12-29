@@ -11,7 +11,7 @@ This page draws the line between what BrowserAI does itself and what it leaves t
 
 ## What BrowserAI does
 
-- It starts a pinned `@playwright/mcp` for each session, watches it and ends it.
+- It starts the `@playwright/mcp` that ships with it for each session, watches it and ends it.
 - It passes `tools/call` on and gives the answer back as it came.
 - It answers `tools/list` from that server's own list, which the build compiles in (`upstream-snapshots/tools-list.json`). It leaves tools out, adds a note, and adds the arguments `session` and `why`. It never renames a tool.
 - It writes the server's configuration file from the settings of the session (`BrowserConfiguration`).
@@ -52,4 +52,4 @@ That would let BrowserAI change tools inside the Node process. It is not the pla
 
 ---
 
-Previous: [How BrowserAI works](ARCHITECTURE.md) | Next: [What comes with it](third-party.md) | [All of internals](README.md)
+[All of internals](README.md)

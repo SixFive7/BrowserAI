@@ -142,6 +142,14 @@ Without `Capabilities.Tools`, `initialize` announces no tools, whatever handler 
 - **Relied on by:** `BrowserProxy`, `VerticalSliceTests.ToolsListReturnsTheChildsToolsWithUpstreamsOwnNames`
 - **Check again:** leave the capability out and read the answer to `initialize`.
 
+### A server offers one revision or every one it knows
+
+`McpServerOptions.ProtocolVersion` names one. Without it the server offers all, also a revision that BrowserAI does not write its answers for, and an app then refuses the tool list. So the relay keeps a server for each of the two revisions it speaks.
+
+- **Holds for:** ModelContextProtocol 2.5.0
+- **Relied on by:** `BrowserProxy.CallerProtocolVersion`, `SdkHandshake`
+- **Check again:** read where the library uses `ProtocolVersion` of its server options: it is one text and no list.
+
 ### An error of the child keeps its code and its data, and gets words in front
 
 The message of the exception starts with `Request failed (remote): `. BrowserAI takes those words off, so that the caller reads what the child wrote.
@@ -418,9 +426,9 @@ A server for the Windows subsystem gets its three pipes, its error output is rea
 
 ### The pipes they hand a server cannot be read asynchronously
 
-Each end is opened for synchronous use, and Windows refuses to open it again in the other way. So one thread waits in the read, and one writes.
+Each end is opened for synchronous use, and Windows refuses to open it again in the other way: `ReOpenFile` answers 231. So one thread waits in the read, and one writes. The day Windows accepts the call, those threads can go.
 
-- **Holds for:** Claude Code 2.1.296, Codex 0.162.0-alpha.17.2
+- **Holds for:** Claude Code 2.1.296 and 2.1.358, Codex 0.162.0-alpha.17.2 and 0.180.0-alpha.5.1, Windows build 26300.10253
 - **Relied on by:** `StdioChannel`, `StdioPipeKindsTests.ReOpenFileStillRefusesBothClientsPipeKindsOverlapped`
 - **Check again:** the test builds the pipes of both apps. That the apps still make them in this way shows only in a server that asks Windows for the mode of its handles.
 
@@ -499,3 +507,8 @@ When the limit ends `claude.exe` in the middle of its write, the folder `.claude
 - **Holds for:** RegisterAI 1.0.1 with Claude Code 2.1.358
 - **Relied on by:** `ProcessBounds.RegisterAiTimeout`
 - **Check again:** suspend `claude.exe` the moment its write shows in `.claude.json`, let RegisterAI's limit run out over it, and time the next `register`, once with that folder and once without it.
+
+## Not known
+
+- **What the real VS Code extension does with its servers when a chat or VS Code closes, and what the Codex desktop app does when a thread or the app closes.** The facts above come from `claude`, `codex exec` and `codex app-server`. The relay does not count on either: it ends when its app closes the pipe or is gone.
+- **What happens when RegisterAI writes `~/.claude.json` while a Claude Code conversation runs.** Claude Code writes that file for itself as well, so the last one to write may undo the other. To find out, let both write at once in an empty home.

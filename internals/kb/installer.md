@@ -22,7 +22,7 @@ The words that come back:
 | Folder | What is in it | What happens to it |
 |---|---|---|
 | `%LocalAppData%\BrowserAI.app` | `Update.exe`, a small starter named `BrowserAI.exe`, `packages\` and `current\` with the program | replaced by every install and update, removed by an uninstall |
-| `%LocalAppData%\BrowserAI` | sessions, browsers, settings, logs | left alone by Velopack |
+| `%LocalAppData%\BrowserAI` | the browsers, the settings, the logs, and the list of where the sessions are. A session itself is in the folder that its caller named | left alone by Velopack |
 
 ### The data must not be in the install folder
 An install over an existing one renames the whole folder, makes a new one and deletes the old. An uninstall removes it, and an update replaces `current\`. So the pack id is `BrowserAI.app`, because Velopack names the install folder after it, and the data has the folder `BrowserAI` beside it.
@@ -136,7 +136,7 @@ Velopack adds `releases.{channel}.json` to the address itself. An empty channel 
 - **Check again:** `UpdateTests.AFeedUrlCarryingTheChannelIsRefused`, `UpdateTests.AnEmptyChannelIsRefusedBecauseItComposesReleasesDotDotJson`, `UpdateTests.AChannelThatIsNotLowerCaseIsRefused` and `UpdateTests.TheManifestUrlIsComposedTheWayVelopackComposesIt`.
 
 ### A wrong address and a channel without releases give the same 404
-BrowserAI cannot tell them apart, so it writes a warning to its log and shows the person nothing. So a test asks the real address. An installed BrowserAI asks the address it was built with, so a feed that moves leaves every install behind.
+BrowserAI cannot tell them apart, so it writes a warning to its log and shows the person nothing. So a test asks the real address. An installed BrowserAI asks the address that is built in, or the one that was given at install (`BROWSERAI_UPDATE_FEED`), so a feed that moves leaves every install behind.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `BackgroundUpdates`
 - **Check again:** `UpdateTests.TheProductionFeedUrlResolvesOverHttpAndReturnsAManifest` and `BackgroundUpdatesTests.AFeedThatThrowsCostsThatPassAndTheNextCheckRunsAtItsTime`.
@@ -241,7 +241,7 @@ These choices are in `build/New-Release.ps1`, and `ReleaseScriptTests.TheFourPac
 | One program, `--mainExe BrowserAI.exe` | It is what the installer starts, what gets the hooks and what the shortcut names. |
 | For one user, never `--msi` | An MSI for the whole PC goes to Program Files, and then every update needs administrator rights. |
 | `--shortcuts StartMenuRoot` | The default also puts an icon on the desktop. |
-| `--delta None` | The default makes difference packages without a word. A full package is about 61 MB, and one kind of update is one kind to test. |
+| `--delta None` | The default makes difference packages without a word. A full package is about 62 MB, and one kind of update is one kind to test. |
 | Downloads renamed to `BrowserAI.exe` and `BrowserAI.zip` | `vpk` puts the pack id and the channel in the names. The package and the feed keep theirs, because the feed names the package. The portable archive is packed and not published. |
 
 ### `vpk` and the library have to be the same version
@@ -256,31 +256,7 @@ So the test pack is written to a folder of its own, which is emptied first. A ve
 - **Relied on by:** `build/Clear-TestPackFeed.ps1`, `build/Test-ReleaseVersion.ps1`
 - **Check again:** `ReleaseScriptTests.AReleaseCutOverLocalPreReleasePacksIsRefusedAndNamesWhatToClear` and `ReleaseScriptTests.AFourPartVersionAndAZeroVersionAreBothRefused`.
 
-### The compiler reports a method that can only fail as neither a warning nor an error
-.NET's native compiler writes "will always throw" and ends with success. So the script reads its log for that sentence and for numbered warnings. It also deletes the compiler's intermediate files first, because a build that is up to date skips the compiler and leaves a log with nothing to find.
-- **Holds for:** ILCompiler 11.0.1
-- **Relied on by:** `build/New-Release.ps1`, `build/Test-IlcFullPass.ps1`
-- **Check again:** `ReleaseScriptTests.APublishLogWithNoIlcPassIsRefusedAndOneWithAPassIsAccepted`. Publish a small program that lacks one of its libraries and look for the sentence.
-
-## The version
-
-### MinVer takes the version from the nearest `v` tag
-| Where the commit is | Version |
-|---|---|
-| on the tag `v0.1.0` | `0.1.0` |
-| five commits later | `0.1.1-alpha.0.5` |
-| no tag to be found | `0.0.0-alpha.0.` and the number of commits, which the build refuses |
-
-A copy of the repository without its tags gives the third. The assembly version has the major number only, so BrowserAI reads the informational version.
-- **Holds for:** MinVer 8.0.0, .NET SDK 11.0.101
-- **Relied on by:** `BuildVersion`, the target `RefuseAVersionDerivedFromNoTag`
-- **Check again:** `BuildVersionTests.TheBuildRefusesAVersionDerivedFromNoTag` and `BuildVersionTests.TheAssemblyVersionIsMajorOnlyWhichIsWhyNothingReadsIt`.
-
-### The SDK adds the commit to the version unless it is told not to
-The program would then report `2.1.0+` and a commit where the feed says `2.1.0`. An updater that compares the two would install the same version again and again. `IncludeSourceRevisionInInformationalVersion` is off in `Directory.Build.props`, and the release script searches the finished program for its version with such an addition.
-- **Holds for:** .NET SDK 11.0.101
-- **Relied on by:** `Directory.Build.props`, `build/New-Release.ps1`
-- **Check again:** `BuildVersionTests.TheSdkIsForbiddenFromDecoratingTheVersion` and `BuildVersionTests.TheVersionIsDerivedAndCarriesNoBuildMetadata`.
+What the script relies on in the compiler and in the version is on [the page of the tools](toolchain.md): [a method that can never work](toolchain.md#a-method-that-can-never-work-does-not-stop-a-publish), [a publish with nothing changed](toolchain.md#a-publish-with-nothing-changed-does-not-run-the-native-compiler), [the version from the nearest tag](toolchain.md#minver-takes-the-version-from-the-nearest-tag-and-000-when-it-finds-none) and [the commit behind the version](toolchain.md#the-sdk-puts-the-commit-behind-the-version).
 
 ## What was not taken
 
