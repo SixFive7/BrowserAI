@@ -1,13 +1,40 @@
 <!-- SPDX-FileCopyrightText: 2026 Jori Huisman -->
 <!-- SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr -->
 
-# `Runtime\` -- the payload, the browsers, and the one recursive delete
+# `Runtime\`: the payload, the browsers and the configuration of a session
 
-Everything here writes to or deletes from a tree the user did not choose, on evidence read from the payload. The rules below hold for every file; each says what enforces it, and where the mechanism stops.
+For whoever changes what BrowserAI unpacks, downloads, deletes or hands to a session's browser server. `src/BrowserAI.Core/Runtime` holds the parts that every program of BrowserAI uses: `FileSystemThread`, `DedicatedThread` and `TreeDelete`.
 
-- **Every tree delete goes through `TreeDelete.Remove`.** It walks post-order with a `try`/`catch` per node and returns **every** node it could not remove, where the framework primitive reports one and a caller asked "what survived?" then cannot answer. `Directory.Delete(String, Boolean)` is banned repository-wide in [`build/BannedSymbols.txt`](../../../build/BannedSymbols.txt) with zero suppressions anywhere. **The ban cannot see a delete loop written by hand**, and `TreeDelete` itself is the one file that legitimately calls the single-argument overload.
-- **A directory reparse point is unlinked, never walked** -- a junction, a directory symlink or a volume mount point is removed as the link it is, so nothing outside the named tree is ever touched. `TreeDeleteTests` proves it with a real `mklink /J` junction on every run. ⚠️ *Added 2026-08-18: the bullet above stood alone, and it was the whole comparison anybody made between this routine and the banned one -- which made the replacement read as a superset when in this one dimension it was a **downgrade**, on a path `browserai_destroy` takes from the model. A replacement for this routine must keep both properties.*
-- **Nothing spells a browser revision, a directory name or a download URL.** All of it is read from the payload's own `browsers.json` through `BrowsersManifest` and `ProvisionedBrowsers`. **Nothing asserts the absence of a hand-typed one** -- and a hand-typed revision is correct until the next resolve and silently wrong after it.
-- **A browser is identified by full image path and creation time, never by image name** -- the same rule as `Interop\`, and it reaches here through `ProvisionedBrowsers`, which is the only place the candidate strings come from.
-- **Every path is absolute and derived; nothing is searched for and nothing resolves through `PATH`.** `PayloadLayout` names `node.exe` and the `@playwright/mcp` tree absolutely and verifies them, so a missing file is reported as a missing file and not as a failure inside `CreateProcessW`. **`AppContext.BaseDirectory` is correct in `PayloadLayout` and forbidden everywhere else** -- a payload *should* be replaced wholesale by an update; a log or a browser tree must not be.
-- **A long pass reports what it did, measured, not what it intended.** `RevisionPrune` weighs the tree before and after instead of summing the sizes it meant to delete. **Nothing enforces this**; it is the difference between a report and a restatement of the plan.
+## Files and folders
+
+- **Listing, creating, deleting and renaming happen on one thread, through `FileSystemThread`.** Work over many files is one item for `RunAsync`, written against `Here`; a single step has a member of its own. `src/BrowserAI/BannedSymbols.txt` stops the direct calls, and `DedicatedThreadTests` holds the thread.
+- **A folder with its content is deleted through `TreeDelete` alone.** It removes a junction or link without following it, and it names everything it could not remove. `TreeDeleteTests` holds both with a real junction. `build/BannedSymbols.txt` stops `Directory.Delete` with `true`, and nothing sees a loop written by hand.
+- **A file that replaces an older one is moved there with `FileSystemThread.ReplaceFileAsync`**, which waits while a reader has the old one open. `HouseRuleTests.EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces`.
+- **Files are read and written asynchronously.** `HouseRuleTests.EveryFileStreamInTheTreeIsOpenedForAsynchronousIo`.
+
+## The payload and the browsers
+
+- **`PayloadLayout` names every file of the payload by its full path and checks that it is there.** Nothing is looked up through `PATH`. `AppContext.BaseDirectory` is right there, because an update replaces the payload, and wrong for anything that has to survive an update.
+- **A browser's revision, folder name and download come from the payload's `browsers.json`**, through `BrowsersManifest` and `ProvisionedBrowsers`. A revision typed by hand is right until the next version of Playwright. `RevisionPruneTests.TheDirectoryNameIsSpelledTheWayUpstreamSpellsIt` and `StraySweepTests.TheProvisionedExecutablesAreComposedFromTheResolvedRevisionRatherThanSpelled` hold the composed names; nothing searches for a typed one.
+- **`BrowserProvisioner` lets one process at a time install into a browsers folder** and says what it is waiting for. A browser without upstream's own marker file counts as not installed. `ProvisioningTests`.
+- **`RevisionPrune` keeps what the installed BrowserAI uses, what something runs from, and any newer revision.** `RevisionPruneTests`. It exists because `ChildEnvironment` switches Playwright's own cleaning off.
+- **A size told to a person or an AI is measured**, from the disk or in [the numbers index](../../../internals/kb/numbers.md).
+
+## The configuration of a session
+
+`BrowserConfiguration` writes the file, and `ChildLaunch` is the one place that starts a browser server with it. Playwright checks nothing in the file: a wrong key is dropped in silence.
+
+- **A new key goes into `RequiredSessionOpinions` as well.** `ConfigRoundTripTests.TheGeneratorStillWritesEveryKeyASessionDependsOn` compares the file with that list, and `.EveryGeneratedOpinionComesBackFromTheChild` asks a running child for each one.
+- **Write a key also when it equals Playwright's default.** Only then does a changed default show.
+- **`browserName` and `channel` are both written for Chromium.** Without the channel Playwright starts the user's own Chrome.
+- **Never pass `--caps`, and never set `outputMaxSize`.** The first replaces the list of capabilities; the second deletes a session's oldest files.
+- **`allowUnrestrictedFileAccess` stays false.** It is the only thing that keeps a file name from an AI inside the session's output folder. `ConfigRoundTripTests.EveryGeneratedConfigKeepsUpstreamsFileAccessRootsAndSaysSoExplicitly`.
+- **Keep the two browsers apart.** `channel`, `permissions` and the ignored default arguments are for Chromium; a permission Firefox does not know stops every Firefox session from starting. Firefox preferences reach the browser after it has started, so one about how it starts works from the second launch on.
+- **`serviceWorkers: block` stands beside `recordHar`**, because what a service worker answers never reaches the archive.
+- **The configuration file never lies in a session's folder**, which belongs to the user.
+
+What a child inherits from BrowserAI's own environment is a list of allowed names in `ChildEnvironment`, in `src/BrowserAI/Protocol`. Add a name there, never in the call. `ChildEnvironmentTests`.
+
+## Numbers
+
+A time limit or a size stands in one of the named classes, such as `SessionTimes` or `ProcessBounds`, with a row in [the numbers index](../../../internals/kb/numbers.md). `NumbersIndexTests` refuses a duration written anywhere else.

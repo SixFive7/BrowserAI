@@ -1,13 +1,11 @@
 {
-  "_what_this_is": "Every tool BrowserAI knows of, and whether it forwards a call naming one. A tool absent from this file is a tool nobody has judged: a call naming it is refused at the BrowserAI door and never reaches Playwright. Regenerating the tools/list snapshot does NOT update this file -- that is the point.",
-  "_stop_before_you_edit_this_file": "internals/UPSTREAM-REVIEW.md. Adding a row is adopting a tool, and a row removed is a capability withdrawn.",
-  "_the_three_verdicts": "allow -- forwarded to the child of the session it names, byte-identical. deny -- refused at the door AND kept out of tools/list entirely; carries why (the refusal a caller reads) and since (when it was judged). *Corrected 2026-10-04 (previously the why was the refusal a caller reads, as this sentence still says): a call naming a denied tool now gets the answer a call naming a tool BrowserAI does not have gets, and the why is the record of the judgement.* answer -- BrowserAI answers it itself. *Corrected 2026-09-21 (previously \"answer -- BrowserAI answers it itself; it never had a child to reach\").* Seven of the eight never had a child to reach and browserai_page_tool does: it resolves a name against the session child's live tool list and forwards a tools/call to it. What makes it an answer row rather than an allow row is whose tool it is -- it is BrowserAI's, it is advertised from SessionToolSurface.Names, and the door does not judge it, because being in that list IS the judgement. *Corrected 2026-10-08 (previously \"Seven of the eight\"): eight of the nine never had a child to reach, since browserai_close joined them by the maintainer's decision F1 a; browserai_close reaches its session's child only as BrowserAI's own close, which no verdict is asked about.* *Corrected 2026-12-28 (previously \"eight of the nine\"): nine of the ten never had a child to reach, since browserai_wait_for_result joined them by the maintainer's decisions 250 and 269; it waits for another call and asks no child.*",
-  "_rows_removed_because_upstream_withdrew_the_tool": "2026-09-21, @playwright/mcp 0.0.81 -> 0.0.82. `browser_webmcp_list` (allow, judged 2026-09-15) and `browser_webmcp_call` (deny, judged 2026-09-15) were deleted because upstream marked BOTH `skillOnly: true` in packages/playwright-core/src/tools/backend/webmcp.ts. They keep capability `core` and they are no longer on the wire in ANY configuration: the snapshot's exposed maximum went 74 -> 72 and the default surface 27 -> 25, with skillOnly 9 -> 11. A row naming a tool the snapshot does not carry is a judgement about nothing, which ToolVerdictTests refuses in that direction on purpose. THE DENY'S REASON IS PRESERVED RATHER THAN LOST, because it is the thing a future judgement would need: it was liveness, not security -- `callWebMCPTool` awaits `tab.waitForCompletion` around a page-supplied handler with no timeout, one measured call stood silent for 45 s, and any page can arrange that. RE-READ IN THE 0.0.82 BUNDLE AND STILL TRUE: the new 5 s `kFrameTimeout` bounds the LISTING evaluate per frame and nothing bounds the CALL. So if upstream ever puts these two back on the wire, the deny stands until somebody re-judges it. The reasoning in full is in upstream-review.json under the 2026-09-21 entry.",
-  "_an_allow_may_also_carry_why_and_since": "Added 2026-09-17 with the first row judged under it. A deny MUST carry both -- the why IS the refusal a caller reads, and nothing else is (*corrected 2026-10-04: no caller reads it since that day, and both are still required, because a deny with no reason is a judgement nobody can re-examine*) -- and an allow that carries them is recording a judgement rather than producing text: why a human looked at this tool and decided a call may pass, and the day they decided. The bare allow rows were judged before this convention and are not wrong; a row with no why is a row whose reasoning is in upstream-review.json instead. Nothing enforces the convention and nothing should: an allow with a manufactured why would be worse than a bare one.",
-  "_what_the_answer_rows_actually_do": "NOTHING AT RUN TIME, and saying so is the point of this line (added 2026-08-26). The `upstream` half below is load-bearing at the door: ToolVerdicts.Decide reads it on every call and a name with no row is refused. The `authored` half is not. Every browserai_ name skips the verdict door -- seven of the eight are answered before it is reached and browserai_page_tool is let past it explicitly -- and SessionToolSurface.Rewrite advertises the authored tools from SessionToolSurface.Names rather than from this file, so deleting an `answer` row changes nothing a caller can observe. *Corrected 2026-09-21 (previously \"SessionToolSurface.IsAuthored short-circuits every browserai_ name BEFORE the verdict door is reached\"): browserai_page_tool takes the forwarding path, so it passes the door and is allowed there by being authored rather than by a row.* What these rows ARE is build-and-test-time data: ToolVerdictTests.TheAuthoredRowsAreExactlyTheToolsBrowserAiAnswersItself holds them identical to the authored surface in BOTH directions, so the file and the code cannot drift apart, and Write-ReleaseManifest.ps1 copies the whole file into the release manifest so a rollback can see which tools a build forwarded and which upstream that was judged against. Do not read this as permission to edit them freely: a row here that disagrees with the surface is a red build, which is the whole mechanism. *Corrected 2026-10-08 (previously \"seven of the eight are answered before it is reached\"): eight of the nine are, since browserai_close joined them.* *Corrected 2026-12-28 (previously \"eight of the nine\"): nine of the ten are, since browserai_wait_for_result joined them.*",
-  "_a_note_is_appended_to_the_description": "Added 2026-10-04 with the maintainer's rewrite b of the server instructions, in his words: \"Rewrite the instructions according to b.\" An allow row may carry a note: a short piece of BrowserAI advice about that one tool, appended after upstream's own description and marked as BrowserAI's. Upstream's description and schema still come from the child, unchanged. A note on a deny or answer row does not load.",
-  "_an_allow_may_carry_argument_refusals": "Added 2026-11-18 with the maintainer's 208 b, in his words verbatim: \"208 a + b (until the upstream fix comes in)\". An allow row may carry refuse, a list of argument refusals, each with argument (an argument of the tool's own schema), except (the values of it that do not count, optional), while (the per-run setting that must be on: headed, transcript, captureNetwork, ignoreHTTPSErrors or debug), refusal (the words a caller reads after BrowserAI's own first sentence: why, and what to do instead), why, since and, when something is to end it, until (what ends it); a refusal with no until stands for good. A call whose argument is a string, not empty and not one of except, in a session whose setting is on, is refused at the door and never reaches Playwright. The first is browser_tabs' isolatedContext while captureNetwork is on. Corrected 2026-12-21 (previously \"and it goes when a Playwright release gives an isolated context's archive a file of its own; TODO.md watches for that.\"), the maintainer's 228 b, in his words verbatim: \"228*\": upstream closed microsoft/playwright#44199 as not planned on 2026-11-20, so the row carries no until and stands for good.",
-  "_a_deny_is_answered_like_a_tool_browserai_does_not_have": "Since 2026-10-04 a call naming a denied tool gets the same answer as a call naming a tool BrowserAI does not have at all. The why on a deny row is the human record of the judgement, and no model reads it.",
+  "_what_this_is": "Every tool BrowserAI knows, and what happens to a call that names one. A name that is not in this file is refused and never reaches Playwright, so a new Playwright tool stays closed until somebody has judged it here. The file is compiled into the program.",
+  "_stop_before_you_edit_this_file": "Read internals/UPSTREAM-REVIEW.md first. A new row opens a tool to every AI, and a row taken out closes one.",
+  "_the_three_verdicts": "allow: the call goes to the browser server of the session it names, and the answer comes back unchanged. deny: the call is answered like a call to a tool that does not exist, and tools/list does not name the tool; why and since are required. answer: a tool of BrowserAI's own.",
+  "_the_answer_rows": "Nothing reads the rows under authored while a call runs: BrowserAI's own tools are the names in SessionToolSurface.Names. ToolVerdictTests holds the two lists the same, and the release manifest carries this file.",
+  "_why_and_since": "Why a person judged the tool so, and on which day. Only a builder reads them. An allow row may leave both out.",
+  "_note": "An allow row may carry a note: advice about that one tool, which BrowserAI puts after Playwright's own description. An AI reads it.",
+  "_refuse": "An allow row may refuse one argument while a setting of the session is on. argument is an argument of the tool's own schema; except lists the values that are let through; while is headed, transcript, captureNetwork, ignoreHTTPSErrors or debug; refusal is what the AI reads after BrowserAI's first sentence; until says what ends the refusal, and without it the refusal stays.",
   "_license": "LicenseRef-BrowserAI-FSL-1.1-MIT-5yr, Copyright 2026 Jori Huisman",
   "schemaVersion": 1,
   "judgedAgainst": {
@@ -17,7 +15,7 @@
   "upstream": {
     "browser_close": {
       "verdict": "deny",
-      "why": "Replaced by BrowserAI's own browserai_close, the maintainer's decision F1 a of 2026-10-08, in his words: \"1 b - but think through if browserai_stop and browserai_close could then not just become a single thing.\" and \"f1 a\". Playwright's browser_close describes itself as closing the page; in a BrowserAI session it ends the whole browser and its server, and every later call is refused until browserai_resume, which nothing in its name or description says. BrowserAI still sends it to a session's own child for every clean close it makes, the idle close, the shutdown and browserai_close, and the door is never asked about those. A call naming it gets the answer a tool BrowserAI does not have gets, with no text of its own, in his words: \"I remember that for the other tools on the deny list we just send the generic \\\"unknown command\\\" response and that we do not have tailored answers. If I remember correctly do not make an exception.\" Corrected 2026-12-21 by addition: since @playwright/mcp 0.0.88 its description reads \"Close the browser and all open tabs.\", which names the browser and still says nothing of the session's server ending with it, or of every later call being refused until browserai_resume. The deny stands.",
+      "why": "browserai_close takes its place. Playwright's tool says that it closes the browser and its tabs; in a session its server ends as well and every later call is refused until browserai_resume, which its description does not say. BrowserAI still sends it to a session's own server for every orderly close.",
       "since": "2026-10-08"
     },
     "browser_resize": {
@@ -46,7 +44,7 @@
     },
     "browser_resume": {
       "verdict": "deny",
-      "why": "The reason is liveness. browser_resume releases a call that Playwright's debugger paused and then waits, by upstream's design, for the next pause or for the browser context to close, and in a BrowserAI session neither comes on its own. Measured on @playwright/mcp 0.0.83 with both browser families, 6 runs: the paused call was released within 0.08 s and browser_resume itself had not answered 20 s later; it answered only once the browser closed. BrowserAI puts no timeout on a forwarded call and a call in flight holds off the idle close, so in a headless session the wait lasts until upstream's own one-hour idle timer closes the browser. The released call also does whatever it was asked to do when it was paused, however long ago.",
+      "why": "The reason is liveness. It releases a call that Playwright's debugger paused and then waits for the next pause or for the browser to close, and in a session neither comes by itself. BrowserAI sets no time limit on a call it passes on, and a call that runs holds off the idle close, so the wait would end only with the session's own close. The released call also still does what it was asked when it was paused, however long ago that was.",
       "since": "2026-10-03"
     },
     "browser_highlight": {
@@ -57,7 +55,7 @@
     },
     "browser_annotate": {
       "verdict": "deny",
-      "why": "The reason is liveness rather than security: it opens the Playwright Dashboard and waits for a human to draw, it has no self-timeout -- one measured call stood silent for a full 90 s and returned only when its window was closed -- and the window it opens belongs to a SECOND, non-headless browser under a detached daemon that writes outside the session directory. There is no configuration in which it runs headless. An unattended run that called it would hang until it was killed. To see the page, use browser_snapshot for structure or browser_take_screenshot for pixels; both return immediately. If a human really is at the keyboard and has to mark something up, take a screenshot and have them annotate the file.",
+      "why": "The reason is liveness. It opens the Playwright dashboard in a second browser with a window, outside the session, and waits without a time limit for a person to draw. An AI that works alone would hang on it. browser_snapshot and browser_take_screenshot show the page at once.",
       "since": "2026-08-18"
     },
     "browser_handle_dialog": {
@@ -65,7 +63,7 @@
     },
     "browser_emulate_media": {
       "verdict": "allow",
-      "why": "Emulates CSS media features -- prefers-color-scheme, prefers-reduced-motion, forced-colors, prefers-contrast and the print/screen media type -- on the page the session already owns. It reaches nothing outside that page, it returns immediately, and it is the only way to see a site's dark mode or its print stylesheet without a second session. destructiveHint is true because it changes what the page renders, which is the same sense in which browser_navigate is destructive; nothing leaves the profile. Arrived with playwright-core 1.64.0-alpha-2026-09-17 under capability `core`, so it is in upstream's default surface.",
+      "why": "It changes how the page of the session is drawn (theme, reduced motion, forced colours, contrast, print) and nothing outside that page, and it answers at once. It is the only way to see a site's dark or print style without a second session.",
       "since": "2026-09-17",
       "note": "Every page starts in the theme Windows has on this PC, so where that is dark, pages and screenshots are dark. For a light one pass 'colorScheme: \"light\"'; it holds for this tab."
     },
@@ -170,7 +168,7 @@
     },
     "browser_generate_locator": {
       "verdict": "deny",
-      "why": "BrowserAI drives a browser for tasks and does not write Playwright tests, so the test-writing helpers are not offered. Decided 2026-10-03 by the maintainer, Q365.2 a.",
+      "why": "BrowserAI drives a browser for tasks and writes no Playwright tests, so the helpers for writing tests are not offered.",
       "since": "2026-10-03"
     },
     "browser_storage_state": {
@@ -179,7 +177,7 @@
     },
     "browser_set_storage_state": {
       "verdict": "deny",
-      "why": "It wipes the profile's cookies and site storage before it loads a saved file, so an old file replaces a newer login, and BrowserAI's profile already keeps logins. Decided 2026-10-04 by the maintainer, Q365.1 a.",
+      "why": "It wipes the profile's cookies and site storage before it loads a saved file, so an old file replaces a newer login. The profile keeps logins already.",
       "since": "2026-10-04"
     },
     "browser_tabs": {
@@ -204,22 +202,22 @@
     },
     "browser_verify_element_visible": {
       "verdict": "deny",
-      "why": "BrowserAI drives a browser for tasks and does not write Playwright tests, so the test-writing helpers are not offered. Decided 2026-10-03 by the maintainer, Q365.2 a.",
+      "why": "BrowserAI drives a browser for tasks and writes no Playwright tests, so the helpers for writing tests are not offered.",
       "since": "2026-10-03"
     },
     "browser_verify_text_visible": {
       "verdict": "deny",
-      "why": "BrowserAI drives a browser for tasks and does not write Playwright tests, so the test-writing helpers are not offered. Decided 2026-10-03 by the maintainer, Q365.2 a.",
+      "why": "BrowserAI drives a browser for tasks and writes no Playwright tests, so the helpers for writing tests are not offered.",
       "since": "2026-10-03"
     },
     "browser_verify_list_visible": {
       "verdict": "deny",
-      "why": "BrowserAI drives a browser for tasks and does not write Playwright tests, so the test-writing helpers are not offered. Decided 2026-10-03 by the maintainer, Q365.2 a.",
+      "why": "BrowserAI drives a browser for tasks and writes no Playwright tests, so the helpers for writing tests are not offered.",
       "since": "2026-10-03"
     },
     "browser_verify_value": {
       "verdict": "deny",
-      "why": "BrowserAI drives a browser for tasks and does not write Playwright tests, so the test-writing helpers are not offered. Decided 2026-10-03 by the maintainer, Q365.2 a.",
+      "why": "BrowserAI drives a browser for tasks and writes no Playwright tests, so the helpers for writing tests are not offered.",
       "since": "2026-10-03"
     },
     "browser_start_video": {
@@ -280,7 +278,7 @@
     },
     "browserai_close": {
       "verdict": "answer",
-      "why": "The ninth authored tool, added by the maintainer's decision F1 a of 2026-10-08: it ends a session's browser and keeps the session, and every later call is refused until browserai_resume. It replaces Playwright's browser_close, which is denied the same day.",
+      "why": "It ends a session's browser and keeps the session; every later call is refused until browserai_resume. It takes the place of Playwright's browser_close.",
       "since": "2026-10-08"
     },
     "browserai_catch_up": {
@@ -300,12 +298,12 @@
     },
     "browserai_page_tool": {
       "verdict": "answer",
-      "why": "The eighth authored tool, and the only one that reaches a child: it calls one tool the page under a session's current tab registered with the browser. Since @playwright/mcp 0.0.82 a page can put its own tools on the child's tools/list -- names, descriptions and inputSchemas written by whoever wrote the page -- and deny-by-default refuses every one of them at the door, which is that rule working exactly as designed and which left a real capability unreachable. Page tools are therefore reached as a CLASS, through this one judged tool, rather than through rows: this file is keyed by name and a page's names are unbounded, so a row per page tool is not a thing that can exist. What the class judgement buys back is everything a row would have: the call is bounded by BrowserAI's own timeout, which is shorter than the 30 s after which upstream gives the call up (*corrected 2026-12-28, previously \"which upstream has none of\": playwright-core has that limit since 1.66.0-alpha-2026-11-09, its default timeout, and nothing BrowserAI passes sets it*); the name is re-resolved against the live tab on every call, so a wire name that is a different page's code after a navigation is refused rather than run; the caller's 'why' is recorded on the session like any other call; and 'session' and 'why' never reach the page. A webmcp_* name arriving straight from a client is still refused with no row and no verdict -- this tool does not widen the door, it is the only door.",
+      "why": "It calls one tool that the page in a session's current tab offers. A page chooses the names of its tools, so no row can judge them, and this one tool judges them as a group: BrowserAI's own time limit bounds the call, the name is looked up in the current tab at every call, so a page that has gone is not called, and session and why stay out of what the page gets. A page's tool named directly is refused like any name without a row.",
       "since": "2026-09-21"
     },
     "browserai_wait_for_result": {
       "verdict": "answer",
-      "why": "The tenth authored tool, added by the maintainer's decisions 250 and 269 of 2026-12-28, for BrowserAI and OutlookAI alike: every call is answered within 45 seconds, and one that is not done by then answers still_running with a value under which this tool hands over its result, once, within an hour after it is ready. It takes only that value: no session and no why, and it writes no row, because it does nothing to a session and the call it waits for has a row of its own. The value is a secret and stands in no log, no record and no refusal.",
+      "why": "A call that is not done within 45 seconds is answered with still_running and a value, and this tool hands over the result for that value, once, within an hour after it is ready. It takes no session and no why and writes no row, because the call it waits for has a row of its own. The value is a secret and stands in no log, no record and no refusal.",
       "since": "2026-12-28"
     }
   }

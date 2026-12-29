@@ -1,26 +1,16 @@
 # SPDX-FileCopyrightText: 2026 Jori Huisman
 # SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 #
-# PreToolUse reminder on upstream-review.json.
+# PreToolUse reminder for upstream-review.json. It adds the way to the review procedure
+# to the context of whoever edits that file. The gate itself is the release: the tests
+# compare the file with what the build resolved.
 #
-# Fires on Edit/Write, ignores every file but the marker, and injects a pointer to
-# the review procedure as additionalContext -- a pointer, never the procedure itself;
-# see the note above $reason. It decides nothing and blocks nothing -- see the note
-# above the output block for why it stopped being a gate, and internals/TESTING.md
-# "The upstream-review gate" for what replaced it.
+# Fails open: input it cannot read ends it with exit code 0 and no output, so a fault
+# in this script never stops an edit.
 #
-# Fails OPEN by design: any parse error, missing field or unexpected shape exits 0
-# with no decision. A hook that blocks work because of its own bug would be the same
-# class of defect this repository exists to eliminate.
-#
-# This file is ASCII and nothing else. Windows PowerShell 5.x, which settings.json
-# starts it with, reads a .ps1 without a BOM as Windows-1252 and mangles every byte
-# above 0x7F at parse time, so the hook prints something else than the file says and
-# still exits 0. In ASCII there is no such byte, so the file carries no BOM.
-# HouseRuleTests.EveryHookScriptIsAsciiWithNoByteOrderMark holds both. Corrected
-# 2026-12-25 (previously "This file MUST be saved with a UTF-8 BOM" and "the JSON
-# output then fails to parse and is dropped silently"): run that day under 5.1 with
-# an accented letter in the text, the JSON parsed and the letter arrived as two others.
+# ASCII only and no BOM. settings.json starts it with Windows PowerShell 5, which reads
+# a .ps1 without a BOM as Windows-1252 and turns every other character into something
+# else. HouseRuleTests.EveryHookScriptIsAsciiWithNoByteOrderMark holds both.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -28,9 +18,8 @@ $ErrorActionPreference = 'Stop'
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# In-script guard. The settings.json `if` rule already scopes this to the marker,
-# but the authoritative check lives here: `if` semantics are fiddly on Windows and
-# a wrong pattern fails silently in whichever direction happens to be worse.
+# This check decides. The `if` rule in settings.json selects the same file, but a wrong
+# pattern there goes unnoticed.
 $isSubAgent = $false
 try {
     $raw = [Console]::In.ReadToEnd()
@@ -42,30 +31,16 @@ try {
     if ([string]::IsNullOrWhiteSpace($path)) { exit 0 }
     if ((Split-Path -Path $path -Leaf) -ne 'upstream-review.json') { exit 0 }
 
-    # The caller, measured 2026-08-15 by capturing real payloads from both:
-    # a delegated agent's differs from the main session's by exactly two added keys,
-    # `agent_id` and `agent_type`. session_id, transcript_path and prompt_id are
-    # inherited verbatim from the spawning session and are useless here.
-    #
-    # This matters because `ask` does NOT gate a delegated agent. Measured the same day:
-    # under permission_mode `bypassPermissions`, an `ask` returned to a delegated agent
-    # is silently downgraded to allow, and the edit lands unprompted. The gate was
-    # inert against precisely the caller most likely to trip it. `deny` is honoured,
-    # and reaches the agent as a readable tool error it can report upward.
-    #
-    # StrictMode is on, so probe for the property instead of dereferencing it.
+    # Claude Code adds agent_id to the input for a delegated agent alone. Under StrictMode
+    # a missing property is an error, so its name is looked up.
     $isSubAgent = [bool]($payload.PSObject.Properties.Name -contains 'agent_id')
 }
 catch {
     exit 0
 }
 
-# The content is a GIST + POINTER, not a copy of the procedure. This block used to
-# restate internals/UPSTREAM-REVIEW.md's five steps verbatim, which put a second copy of them
-# in a file nobody diffs -- and the last project to try that had its hook's summary
-# drift across four repositories while still reading as authoritative. So: enough to
-# make the reader stop, and the path to the authority. Nothing below is authoritative
-# wording, so nothing below can fall out of sync with internals/UPSTREAM-REVIEW.md.
+# A reminder and the place to read on. The steps stand in internals/UPSTREAM-REVIEW.md,
+# so that there is no second copy to keep up to date.
 $reason = @'
 This edits upstream-review.json, the marker that gates adoption of a new upstream
 version.
@@ -84,24 +59,10 @@ diffs the snapshots against the resolved payload, runs the full suite, and fails
 file does not adjudicate what moved. See internals/TESTING.md, "The upstream-review gate".
 '@
 
-# No permissionDecision. This hook decides nothing, blocks nothing, prompts nobody.
-#
-# It used to return 'ask'. That was abandoned on 2026-08-15 after measurement:
-# under permission_mode 'bypassPermissions', an 'ask' returned to a DELEGATED AGENT is
-# silently downgraded to allow, so the gate was inert against precisely the caller
-# most likely to trip it -- and against a human it only ever proved a click, not a
-# review. Enforcement moved to the suite, where it is evidence and not assent:
-# four snapshots diffed against the resolved payload, and a marker entry that must
-# adjudicate whatever actually moved. See internals/TESTING.md, "The upstream-review gate".
-#
-# What is left here does one job: whoever touches this file gets the procedure
-# in front of them at the moment it is relevant. That is a reminder, and it is now
-# honestly labelled as one.
-#
-# ($isSubAgent is computed above and deliberately unused. It is the discriminator
-# that would be needed if this ever became a gate again -- agent_id is present for
-# a delegated agent and absent for the main session -- and the measurement is cheaper to
-# keep than to rediscover.)
+# No permissionDecision, so it asks and blocks nothing. With permission prompts
+# bypassed, Claude Code turns an 'ask' given to a delegated agent into allow, so a gate
+# here would hold only for a person. $isSubAgent is not used: it is what a
+# gate would need.
 
 @{
     hookSpecificOutput = @{
