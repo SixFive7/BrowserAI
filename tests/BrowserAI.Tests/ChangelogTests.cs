@@ -334,7 +334,7 @@ internal sealed partial class ChangelogTests
 
         var run = await RunScriptAsync(NotesScript, "-Path", fixture, "-Version", "9.9.9", "-Destination", generated);
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Said);
 
         offences.AddRange(Generated(await File.ReadAllTextAsync(generated))
             .Select(offence => $"the generated body: {offence}"));
@@ -602,7 +602,7 @@ internal sealed partial class ChangelogTests
 
         var run = await RunAsync(file);
 
-        await Assert.That(run.ExitCode).IsEqualTo(1);
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Said);
 
         // Subheads and prose are not entries, and the message says what to do.
         await Assert.That(run.StandardError).Contains("no entries under");
@@ -630,7 +630,7 @@ internal sealed partial class ChangelogTests
 
         var run = await RunAsync(file);
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Said);
         await Assert.That(run.StandardOutput.ReplaceLineEndings("\n").Trim()).IsEqualTo("### Fixed\n\n- The thing that was broken.");
     }
 
@@ -652,7 +652,7 @@ internal sealed partial class ChangelogTests
 
         var stamped = await RunAsync(file, "-StampVersion", "0.2.0", "-Date", "2026-08-16");
 
-        await Assert.That(stamped.ExitCode).IsEqualTo(0);
+        await Assert.That(stamped.ExitCode).IsEqualTo(0).Because(stamped.Said);
 
         // The heading is inserted below the unreleased one and nothing is moved, so no entry can be lost.
         var after = (await File.ReadAllTextAsync(file)).ReplaceLineEndings("\n");
@@ -663,7 +663,7 @@ internal sealed partial class ChangelogTests
         // The next release is refused until somebody writes down what changed.
         var next = await RunAsync(file);
 
-        await Assert.That(next.ExitCode).IsEqualTo(1);
+        await Assert.That(next.ExitCode).IsEqualTo(1).Because(next.Said);
         await Assert.That(next.StandardError).Contains("no entries under");
     }
 
@@ -716,13 +716,13 @@ internal sealed partial class ChangelogTests
         // vpk refuses a version of four parts.
         var fourPart = await RunAsync(file, "-StampVersion", "1.2.3.4");
 
-        await Assert.That(fourPart.ExitCode).IsEqualTo(1);
+        await Assert.That(fourPart.ExitCode).IsEqualTo(1).Because(fourPart.Said);
         await Assert.That(fourPart.StandardError).Contains("four-part");
 
         // This version means that no git tag was found, so the binary does not know what it is.
         var noTag = await RunAsync(file, "-StampVersion", "0.0.0-alpha.0.5");
 
-        await Assert.That(noTag.ExitCode).IsEqualTo(1);
+        await Assert.That(noTag.ExitCode).IsEqualTo(1).Because(noTag.Said);
         await Assert.That(noTag.StandardError).Contains("derived from no git tag");
 
         // A refusal leaves the file as it was, so that somebody can still fix it.
@@ -743,7 +743,7 @@ internal sealed partial class ChangelogTests
 
         var run = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Said);
         await Assert.That(run.StandardOutput).Contains("LINKED");
 
         var expected = """
@@ -783,7 +783,7 @@ internal sealed partial class ChangelogTests
 
         var run = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body, "-Limit", "400");
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Said);
         await Assert.That(run.StandardOutput).Contains("HEADLINES ONLY");
 
         var expected = """
@@ -851,7 +851,7 @@ internal sealed partial class ChangelogTests
         // Committed and tagged at HEAD: the state a release is cut in.
         var tagged = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(tagged.ExitCode).IsEqualTo(0);
+        await Assert.That(tagged.ExitCode).IsEqualTo(0).Because(tagged.Said);
         await Assert.That(tagged.StandardOutput).Contains("at v9.9.9");
         await Assert.That(tagged.StandardOutput).Contains(head);
 
@@ -860,7 +860,7 @@ internal sealed partial class ChangelogTests
 
         var edited = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(edited.ExitCode).IsEqualTo(1);
+        await Assert.That(edited.ExitCode).IsEqualTo(1).Because(edited.Said);
         await Assert.That(edited.StandardError).Contains("differs from HEAD");
         await Assert.That(edited.StandardError).Contains(head);
         await Assert.That(edited.StandardError).Contains("is at " + head);
@@ -874,7 +874,7 @@ internal sealed partial class ChangelogTests
         var moved = (await RunGitAsync(repository, "rev-parse", "HEAD")).Output.Trim();
         var behind = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(behind.ExitCode).IsEqualTo(1);
+        await Assert.That(behind.ExitCode).IsEqualTo(1).Because(behind.Said);
         await Assert.That(behind.StandardError).Contains(head);
         await Assert.That(behind.StandardError).Contains(moved);
         await Assert.That(behind.StandardError).Contains("Move the tag");
@@ -886,7 +886,7 @@ internal sealed partial class ChangelogTests
 
         var unpinned = await RunScriptAsync(NotesScript, "-Path", loose, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(unpinned.ExitCode).IsEqualTo(0);
+        await Assert.That(unpinned.ExitCode).IsEqualTo(0).Because(unpinned.Said);
         await Assert.That(unpinned.StandardOutput).Contains("pins these line numbers to a tag");
     }
 
@@ -922,7 +922,7 @@ internal sealed partial class ChangelogTests
         var body = Path.Combine(scratch.Path, "body.md");
         var run = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", version, "-Destination", body);
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Said);
 
         var expected = MarkdownAnchor.Slug(heading["## ".Length..]);
 
@@ -943,14 +943,14 @@ internal sealed partial class ChangelogTests
         var body = Path.Combine(scratch.Path, "body.md");
         var run = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(run.ExitCode).IsNotEqualTo(0);
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Said);
         await Assert.That(run.StandardError).Contains("An entry nobody gave a headline.");
 
         // The control: the unchanged fixture is accepted.
         var good = await WriteAsync(scratch, "GOOD.md", Fixture);
         var accepted = await RunScriptAsync(NotesScript, "-Path", good, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(accepted.ExitCode).IsEqualTo(0);
+        await Assert.That(accepted.ExitCode).IsEqualTo(0).Because(accepted.Said);
     }
 
     /// <summary>
@@ -974,7 +974,7 @@ internal sealed partial class ChangelogTests
 
         var looseRun = await RunScriptAsync(NotesScript, "-Path", loose, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(looseRun.ExitCode).IsNotEqualTo(0);
+        await Assert.That(looseRun.ExitCode).IsNotEqualTo(0).Because(looseRun.Said);
         await Assert.That(looseRun.StandardError).Contains("A loose entry nobody grouped.");
         await Assert.That(looseRun.StandardError).Contains("group heading");
 
@@ -992,7 +992,7 @@ internal sealed partial class ChangelogTests
 
         var proseRun = await RunScriptAsync(NotesScript, "-Path", prose, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(proseRun.ExitCode).IsNotEqualTo(0);
+        await Assert.That(proseRun.ExitCode).IsNotEqualTo(0).Because(proseRun.Said);
         await Assert.That(proseRun.StandardError).Contains("A paragraph that belongs in the preamble.");
         await Assert.That(proseRun.StandardError).Contains("preamble");
 
@@ -1018,7 +1018,7 @@ internal sealed partial class ChangelogTests
         var good = await WriteAsync(scratch, "GOOD.md", Fixture);
         var accepted = await RunScriptAsync(NotesScript, "-Path", good, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(accepted.ExitCode).IsEqualTo(0);
+        await Assert.That(accepted.ExitCode).IsEqualTo(0).Because(accepted.Said);
     }
 
     [Test]
@@ -1030,7 +1030,7 @@ internal sealed partial class ChangelogTests
 
         var run = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "8.8.8", "-Destination", body);
 
-        await Assert.That(run.ExitCode).IsNotEqualTo(0);
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Said);
         await Assert.That(run.StandardError).Contains("8.8.8");
         await Assert.That(File.Exists(body)).IsFalse();
     }
@@ -1053,7 +1053,7 @@ internal sealed partial class ChangelogTests
 
         var run = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
 
-        await Assert.That(run.ExitCode).IsNotEqualTo(0);
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Said);
         await Assert.That(run.StandardError).Contains("table");
         await Assert.That(File.Exists(body)).IsFalse();
 
@@ -1123,23 +1123,15 @@ internal sealed partial class ChangelogTests
     /// <summary>How many carriage-return bytes there are.</summary>
     private static int CarriageReturns(byte[] bytes) => bytes.Count(static value => value == (byte)'\r');
 
-    /// <summary>What one run of a release-notes script gave. An exit code other than zero is a refusal.</summary>
-    private sealed record ScriptRun(int ExitCode, string StandardOutput, string StandardError);
-
     private static async Task<ScriptRun> RunAsync(string changelog, params string[] arguments) =>
         await RunScriptAsync(Script, [.. new[] { "-Path", changelog }, .. arguments]);
 
-    /// <summary>Runs one of the release-notes scripts.</summary>
-    private static async Task<ScriptRun> RunScriptAsync(string script, params string[] arguments)
-    {
-        var pwsh = await ChildRunner.RunAsync(
-            "pwsh",
-            ["-NoProfile", "-NonInteractive", "-File", script, .. arguments],
-            RepositoryLayout.Root.FullName,
-            TestDefaults.ProcessHang);
-
-        return new ScriptRun(pwsh.ExitCode ?? -1, pwsh.StandardOutput, pwsh.StandardError);
-    }
+    /// <summary>
+    /// Runs one of the release-notes scripts, in the PowerShell that all tests of scripts share. An exit code
+    /// other than zero is a refusal.
+    /// </summary>
+    private static Task<ScriptRun> RunScriptAsync(string script, params string[] arguments) =>
+        ScriptShell.RunAsync(script, arguments);
 
     /// <summary>A changelog list item at the start of a line.</summary>
     [GeneratedRegex(@"(?m)^[ \t]*[-*][ \t]+\S")]
