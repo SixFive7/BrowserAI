@@ -247,6 +247,7 @@ internal sealed class LinkStartTests
     /// <summary>The published binary, started with a link that carries a background's arguments, starts no background.</summary>
     /// <returns>The assertion task.</returns>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedBinaryStartedForALinkThatCarriesArgumentsStartsNoBackground()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

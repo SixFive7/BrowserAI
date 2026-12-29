@@ -138,6 +138,7 @@ internal sealed class InstallerLockTests
     /// which fails in the same place: there is no lock file, and none can be made.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ALockThatCannotBeMadeEndsAtTheWait()
     {
         using var scratch = await ScratchDirectory.CreateAsync("installer-lock-unmakable");
@@ -168,6 +169,7 @@ internal sealed class InstallerLockTests
     /// the guard the drivers' half takes the lock there, and the suite's half then removes that file and takes it too.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TwoThatFindOneStaleLockNeverBothHaveIt()
     {
         using var scratch = await ScratchDirectory.CreateAsync("installer-lock-race");

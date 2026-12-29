@@ -409,6 +409,7 @@ internal sealed class ReleaseScriptTests
     /// can say it.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ALowerVersionThanAnArchivedReleaseIsRefusedAlsoWithoutAFeed()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-archive");
@@ -454,6 +455,7 @@ internal sealed class ReleaseScriptTests
     /// only in the checkout is the state of a cut that is not published yet.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AnArchivedReleaseIsCutAgainOnlyWhileItIsNotPublished()
     {
         await SuiteEnvironment.RequireGitAsync();
@@ -505,6 +507,7 @@ internal sealed class ReleaseScriptTests
     /// together before it deletes anything.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheReleaseScriptEmptiesNoFolderThatSomebodyNamed()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-named-folder");
@@ -545,6 +548,7 @@ internal sealed class ReleaseScriptTests
     /// gone.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AProcessThatThePublishLeavesBehindDoesNotHoldTheReleaseUp()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-left-behind");
@@ -1561,6 +1565,7 @@ internal sealed class ReleaseScriptTests
     /// is committed. The refusal names the file.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AFileThatNamesAUsersFolderRefusesTheManifestAndWritesNothing()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-manifest-personal");

@@ -107,6 +107,7 @@ internal sealed partial class SuiteCoverageTests
     /// nothing and ends with 1, and never leaves a driver the older one to go by.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ASnapshotThatCannotReplaceAnOlderOneEndsWithAnError()
     {
         using var sandbox = await ScratchDirectory.CreateAsync("clearance-held");

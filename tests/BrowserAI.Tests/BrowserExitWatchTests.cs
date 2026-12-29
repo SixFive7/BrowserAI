@@ -25,6 +25,7 @@ internal sealed class BrowserExitWatchTests
     /// window, and on a desktop of the suite's own, so nobody sees it.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task ARealBrowsersWindowBelongsToTheBrowserThatIsWatched(string browser)

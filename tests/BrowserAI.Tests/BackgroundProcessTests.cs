@@ -390,6 +390,7 @@ internal sealed class BackgroundProcessTests
     /// who has the name: to say that another background of this user runs would be untrue.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ABackgroundWhoseNameAnotherAccountHasEndsAndSaysWhoHasIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -668,6 +669,7 @@ internal sealed class BackgroundProcessTests
     /// had recorded its end would leave a later crash unnamed.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ABackgroundWhoseWindowIsAskedToCloseEndsAndItsRecordSaysSo()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

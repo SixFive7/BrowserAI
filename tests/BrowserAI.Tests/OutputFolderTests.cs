@@ -37,6 +37,7 @@ internal sealed class OutputFolderTests
     ];
 
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task NothingInTheOutputFolderIsRunOrLoadedByASession(string browser)

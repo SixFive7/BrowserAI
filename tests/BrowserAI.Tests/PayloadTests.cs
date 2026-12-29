@@ -302,6 +302,7 @@ internal sealed partial class PayloadTests
     /// listens on, so the script ends at its first read from nodejs.org.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task FromTheLockThePayloadBuildTakesWhatTheCommitRecords()
     {
         const string Committed = "1.0.0";

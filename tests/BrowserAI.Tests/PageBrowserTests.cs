@@ -296,6 +296,7 @@ internal sealed class PageBrowserTests
     /// has the same cookies. It is visited in the page's own tab, and asked again by a script of its own.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserNoOtherServerOfThisPcIsSentThePagesCookie(string browser)
@@ -406,6 +407,7 @@ internal sealed class PageBrowserTests
     /// conversation starts a session and the page is drawn again.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserAnOpenEntryOfTheChangelogStaysOpenWhenAStateComes(string browser) =>

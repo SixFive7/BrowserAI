@@ -96,6 +96,7 @@ internal sealed partial class RegisterAiPayloadTests
     /// is.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task FromTheLockOnlyTheRegisterAiTheRecordNamesIsTaken()
     {
         var exe = await RequireTheRegisterAiThePayloadCarriesAsync();
