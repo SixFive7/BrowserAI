@@ -437,6 +437,11 @@ internal sealed partial class BrowserProxy
     }
 
     /// <summary>Answers a caller with the child's own JSON-RPC error, in its own bytes when they were captured.</summary>
+    /// <remarks>
+    /// Without the bytes the error's <c>data</c> is lost, because the SDK's exception does not hold it as it was. That takes a
+    /// frame with a <c>result</c> in front of its <c>error</c>, or a <c>result</c> that asks for input, after which the SDK
+    /// (2.5.0) sends the call again under an id that nobody watches. Playwright's server (0.0.88) writes neither.
+    /// </remarks>
     private static Task AnswerChildErrorAsync(ILogger log, CallInHand call, RequestId callerId, McpProtocolException exception, VerbatimPayload? payload)
     {
         if (payload is { } captured)
