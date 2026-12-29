@@ -84,7 +84,7 @@ The version of the program comes from this tag. Without it the build makes somet
   pwsh -File build/New-Release.ps1
   ```
 
-- [ ] **Read what it says.** It ends with the three files to publish and a `gh release create` line for step 7.
+- [ ] **Read what it says.** It ends with the three files to publish and the `gh release create` line for step 7, complete.
 - [ ] **Look at the text of the release** in a browser. PowerShell makes the page on this PC. GitHub could show it to the letter, but would get the text before the owner gave his go.
 
   ```powershell
@@ -112,7 +112,7 @@ What it leaves in `Releases`:
 | `releases.win.json` | The feed: which version is the newest | Yes |
 | `BrowserAI.zip`, `RELEASES`, `assets.win.json` | What `vpk` makes as well | No |
 | `archive` | A copy of the package of every release | No, keep it |
-| `archive\BrowserAI-<version>-manifest` | What the release was made from: the lock files, Playwright's list of browsers, the tool verdicts. The text of the release is in it too | Only the text. Step 8 commits the rest |
+| `archive\BrowserAI-<version>-manifest` | What the release was made from: the lock files, Playwright's list of browsers, the tool verdicts, the source of SQLite. The text of the release is in it too | Only the text. Step 8 commits the rest |
 | `test-pack` | The copy that the tests install | Never |
 
 An update is always the full package. There is no package with differences only: a user can be several versions behind, and the full one always works.
@@ -187,7 +187,7 @@ From here nothing can be taken back.
   Copy-Item Releases/archive/BrowserAI-2.2.0-manifest/*.json internals/releases/2.2.0
   ```
 
-  Nine files. The text of the release stays out: GitHub shows it, and the changelog holds it. The commit is pushed without a new tag.
+  Twelve files. The text of the release stays out: GitHub shows it, and the changelog holds it. The commit is pushed without a new tag.
 - [ ] **Keep `Releases/archive`.** Git ignores it.
 - [ ] **Correct the pages that name a version of this program.** The sizes of the browser downloads go with [the review](UPSTREAM-REVIEW.md) that brings the new browsers.
 - [ ] **Put what you found on the way** in [`TODO.md`](../TODO.md) or [the hazards](HAZARDS.md), and correct this page where it was wrong.
@@ -246,6 +246,7 @@ Each says at its top what it does and how it is called.
 | `build/Write-ReleaseManifest.ps1` | Writes down what the release was made from |
 | `build/New-ReleaseNotes.ps1` | Writes the text of the release from the changelog |
 | `build/Set-UploadAssets.ps1` | Limits the list of `vpk` to the three files |
+| `build/Get-PublishCommand.ps1` | Gives the line that publishes them |
 | `build/Invoke-ReleaseGate.ps1`, `build/invoke-release-gate.sh` | Three runs of the tests each, with a line for every green one |
 | `build/Test-ReleaseRuns.ps1` | Refuses a push while the commit does not have three green runs from each shell |
 

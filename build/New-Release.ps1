@@ -27,8 +27,8 @@
       7. The full package is copied to the archive.
       8. The resolved set is written beside it: Write-ReleaseManifest.ps1.
       9. The release body is written from the changelog: New-ReleaseNotes.ps1.
-     10. The files a release uploads are named, and printed as a ready
-         `gh release create` line.
+     10. The files a release uploads are named, and Get-PublishCommand.ps1 gives the
+         `gh release create` line that publishes them.
 
     It does not push, tag or publish. internals/RELEASING.md is the order around it.
 
@@ -781,7 +781,16 @@ foreach ($path in $uploadPaths) {
 
 # Printed ready to run. The tag, the push and the publication are a person's.
 Write-Host ''
-Write-Host ("gh release create <tag> --title <title> --notes-file <body> " + (($uploadPaths | ForEach-Object { '"' + $_ + '"' }) -join ' '))
+if ($bodyFile) {
+    $publish = & (Join-Path $PSScriptRoot 'Get-PublishCommand.ps1') -Version $PackVersion -NotesFile $bodyFile -Files $uploadPaths
+
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+
+    Write-Host $publish
+}
+else {
+    Write-Host "Nothing to publish: $PackVersion is a pre-release."
+}
 Write-Host ''
 
 [pscustomobject]@{

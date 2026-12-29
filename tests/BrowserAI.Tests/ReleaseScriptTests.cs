@@ -5,6 +5,7 @@ using System.IO.Enumeration;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -32,6 +33,8 @@ internal sealed class ReleaseScriptTests
     private static string IlcPassScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Test-IlcFullPass.ps1");
 
     private static string ClearScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Clear-TestPackFeed.ps1");
+
+    private static string PublishCommandScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-PublishCommand.ps1");
 
     private static string UploadAssetsScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Set-UploadAssets.ps1");
 
@@ -936,6 +939,8 @@ internal sealed class ReleaseScriptTests
         string[] expected =
         [
             "src-BrowserAI.packages.lock.json",
+            "src-BrowserAI.App.packages.lock.json",
+            "src-BrowserAI.Core.packages.lock.json",
             "tests-BrowserAI.Tests.packages.lock.json",
             "tests-BrowserAI.TestProbe.packages.lock.json",
             "payload.package-lock.json",
@@ -943,6 +948,7 @@ internal sealed class ReleaseScriptTests
             "payload.json",
             "browsers.json",
             "tool-verdicts.json",
+            "drift-check.json",
             "manifest.json",
         ];
 
@@ -950,7 +956,7 @@ internal sealed class ReleaseScriptTests
         await Assert.That(string.Join(", ", missing)).IsEmpty();
 
         // And nothing else, so the suite's own installer can never get into a release's manifest. The
-        // npm package.json is among the eight because it is the only record that an override is in
+        // npm package.json is among them because it is the only record that an override is in
         // force: npm writes no `overrides` block into its lock.
         var extra = Directory.EnumerateFileSystemEntries(destination)
             .Select(Path.GetFileName)
@@ -977,6 +983,12 @@ internal sealed class ReleaseScriptTests
         await Assert.That(manifest).Contains("\"registerai\"");
         await Assert.That(manifest).Contains("\"tag\": \"v9.0.9\"");
         await Assert.That(manifest).Contains("\"sha256\": \"def789\"");
+
+        // SQLite is compiled in from source, so no lock has it. The tests' own package of it has another
+        // version in this fixture.
+        await Assert.That(manifest).Contains("\"version\": \"3.99.0\"");
+        await Assert.That(manifest).Contains("\"third-party/sqlite/sqlite3.c\": \"5a11e0\"");
+        await Assert.That(manifest).DoesNotContain("3.88.0");
 
         // What the verdicts were judged against. Which tools a build forwards says little without the
         // upstream version it was judged on.
@@ -1679,7 +1691,7 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
-    /// Builds a repository-shaped tree with the eight files, holding versions no real resolve could
+    /// Builds a repository-shaped tree with the files of a manifest, holding versions no real resolve could
     /// give, so that a value in the manifest was read and is no default. Returns its root.
     /// </summary>
     /// <remarks>
@@ -1706,8 +1718,12 @@ internal sealed class ReleaseScriptTests
             """;
 
         await writeAsync("src/BrowserAI/packages.lock.json", ProductLock);
+        await writeAsync("src/BrowserAI.App/packages.lock.json", ProductLock);
+        await writeAsync("src/BrowserAI.Core/packages.lock.json", ProductLock);
         await writeAsync("tests/BrowserAI.Tests/packages.lock.json", """
-            {"version":1,"dependencies":{"net11.0-windows":{"TUnit":{"type":"Direct","resolved":"8.8.8"}}}}
+            {"version":1,"dependencies":{"net11.0-windows":{
+              "TUnit":{"type":"Direct","resolved":"8.8.8"},
+              "SourceGear.sqlite3":{"type":"Direct","resolved":"3.88.0"}}}}
             """);
         await writeAsync("tests/BrowserAI.TestProbe/packages.lock.json", """
             {"version":1,"dependencies":{"net11.0-windows":{}}}
@@ -1758,6 +1774,10 @@ internal sealed class ReleaseScriptTests
              "judgedAgainst":{"@playwright/mcp":"0.0.778","playwright-core":"1.99.0-alpha-2026-01-01"},
              "upstream":{"browser_close":{"verdict":"allow"}},
              "browserai":{"browserai_list":{"verdict":"answer"}}}
+            """);
+        await writeAsync("drift-check.json", """
+            {"vendored":{"sqlite-amalgamation":{"pinned":"3.99.0",
+              "files":{"third-party/sqlite/sqlite3.c":"5a11e0","third-party/sqlite/sqlite3.h":"5a11e1"}}}}
             """);
 
         return root;
@@ -2152,6 +2172,73 @@ internal sealed class ReleaseScriptTests
 
         await Assert.That(script).Contains("The upload set names $name and $path does not exist");
         await Assert.That(script).Contains("Upload           = $uploadPaths");
+    }
+
+    /// <summary>
+    /// The line that publishes a release can be run as it is printed, and asks what the checklist asks.
+    /// </summary>
+    /// <remarks>
+    /// PowerShell runs the line, with a <c>gh</c> that only writes down what it is given. The paths have a space, a
+    /// quote and a dollar sign.
+    /// </remarks>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task ThePublishCommandRunsAsItIsPrintedAndIsTheOneOfTheChecklist()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-publish-command");
+
+        const string Version = "9.9.9";
+        const string Folder = @"C:\a folder\that's $here";
+        string[] files = [.. ReleaseLayout.UploadSet.Select(name => Path.Combine(Folder, Resolve(name, Version)))];
+        var notes = Path.Combine(Folder, $"{ReleaseLayout.DownloadId}-{Version}-release-body.md");
+
+        var (exit, line, said) = await RunAsync(PublishCommandScript, "-Version", Version, "-NotesFile", notes, "-Files", string.Join(",", files));
+
+        await Assert.That(exit).IsEqualTo(0).Because(said);
+        await Assert.That(line.Trim()).DoesNotContain("\n");
+
+        var recorder = Path.Combine(scratch.Path, "recorder.ps1");
+        await File.WriteAllTextAsync(recorder, $"function gh {{ $args | ForEach-Object {{ \"[$_]\" }} }}\n{line.Trim()}\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        var (ran, given, everything) = await RunAsync(recorder);
+
+        await Assert.That(ran).IsEqualTo(0).Because(everything);
+        await Assert.That(given.ReplaceLineEndings("\n").Trim())
+            .IsEqualTo(string.Join("\n", new[] { "release", "create", $"v{Version}", "--verify-tag", "--title", Version, "--notes-file", notes }.Concat(files).Select(part => $"[{part}]")));
+
+        // The checklist's own line asks for the same, and names the files from the root of the repository.
+        var page = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "internals", "RELEASING.md"));
+
+        await Assert.That(page).Contains("gh release create v2.2.0 --verify-tag --title 2.2.0 `");
+
+        // A pre-release is never published, so there is no line for it.
+        var (refused, nothing, _) = await RunAsync(PublishCommandScript, "-Version", "9.9.9-alpha.1", "-NotesFile", notes, "-Files", files[0]);
+
+        await Assert.That(refused).IsNotEqualTo(0);
+        await Assert.That(nothing).DoesNotContain("gh release create");
+
+        // And the release script prints this line and no other.
+        var script = await File.ReadAllTextAsync(ReleaseScript);
+
+        await Assert.That(script).Contains("Get-PublishCommand.ps1') -Version $PackVersion -NotesFile $bodyFile -Files $uploadPaths");
+        await Assert.That(script).DoesNotContain("gh release create <");
+    }
+
+    /// <summary>The lock file of every project in the solution goes into the record of a release.</summary>
+    [Test]
+    public async Task EveryProjectsLockFileIsInTheRecordOfARelease()
+    {
+        var solution = XDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "BrowserAI.slnx")));
+        var locks = solution.Descendants("Project")
+            .Select(project => Path.GetDirectoryName(((string)project.Attribute("Path")!).Replace('\\', '/'))!.Replace('\\', '/') + "/packages.lock.json")
+            .Where(file => File.Exists(Path.Combine(RepositoryLayout.Root.FullName, file)))
+            .ToList();
+
+        await Assert.That(locks.Count).IsGreaterThan(2);
+
+        var script = await File.ReadAllTextAsync(ManifestScript);
+
+        await Assert.That(string.Join(", ", locks.Where(file => !script.Contains($"= '{file}'", StringComparison.Ordinal)))).IsEmpty();
     }
 
     /// <summary>

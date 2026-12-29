@@ -6,7 +6,8 @@
     Writes down what went into a release, beside its archived package.
 
 .DESCRIPTION
-    Eight files are copied, and manifest.json states the version, the tag, the package
+    Every lock file, the payload's own lists, Playwright's list of browsers, the tool
+    verdicts and drift-check.json, which names the SQLite source, are copied, and manifest.json states the version, the tag, the package
     with its SHA-256, and the versions the copied files hold. Nothing is typed: every
     number is read from a file. That is what makes it possible to say later which
     dependency changed between a good release and a bad one.
@@ -16,8 +17,8 @@
     ships a dependency newer than the packages around it ask for. Both keys are always
     there, because a missing key says nothing.
 
-    A missing file stops the script and is named: a manifest with seven of the eight
-    files looks complete to somebody who reads it a year later. A file that names a user's
+    A missing file stops the script and is named: a manifest that lacks a
+    file looks complete to somebody who reads it a year later. A file that names a user's
     folder stops it too, because the .json files of this folder are committed as
     internals/releases/<version>.
 
@@ -85,6 +86,8 @@ if (-not $Root) { $Root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot
 # gives a version and not that somebody chose it.
 $wanted = [ordered]@{
     'src-BrowserAI.packages.lock.json'            = 'src/BrowserAI/packages.lock.json'
+    'src-BrowserAI.App.packages.lock.json'        = 'src/BrowserAI.App/packages.lock.json'
+    'src-BrowserAI.Core.packages.lock.json'       = 'src/BrowserAI.Core/packages.lock.json'
     'tests-BrowserAI.Tests.packages.lock.json'    = 'tests/BrowserAI.Tests/packages.lock.json'
     'tests-BrowserAI.TestProbe.packages.lock.json' = 'tests/BrowserAI.TestProbe/packages.lock.json'
     'payload.package-lock.json'                   = 'build/payload/package-lock.json'
@@ -92,6 +95,7 @@ $wanted = [ordered]@{
     'payload.json'                                = 'payload/payload.json'
     'browsers.json'                               = 'upstream-snapshots/browsers.json'
     'tool-verdicts.json'                          = 'tool-verdicts.json'
+    'drift-check.json'                            = 'drift-check.json'
 }
 
 # --- A dependency held back: all five parts or none --------------------------
@@ -118,7 +122,7 @@ foreach ($entry in $wanted.GetEnumerator()) {
 }
 
 if ($missing) {
-    Write-Error ("The resolved set cannot be recorded: " + ($missing -join ', ') + " is missing from $Root. A manifest holding seven of eight files reads exactly like a complete one to whoever opens it a year from now, so this refuses instead of writing a partial. If payload/payload.json is the missing one, run build/Build-Payload.ps1 first: a release cut without a payload is not a release.")
+    Write-Error ("The resolved set cannot be recorded: " + ($missing -join ', ') + " is missing from $Root. A manifest that lacks a file reads exactly like a complete one to whoever opens it a year from now, so this refuses instead of writing a partial. If payload/payload.json is the missing one, run build/Build-Payload.ps1 first: a release cut without a payload is not a release.")
     exit 1
 }
 
@@ -167,6 +171,7 @@ $npm = Get-Content -LiteralPath (Join-Path $destination 'payload.package-lock.js
 $payload = Get-Content -LiteralPath (Join-Path $destination 'payload.json') -Raw | ConvertFrom-Json
 $browsers = Get-Content -LiteralPath (Join-Path $destination 'browsers.json') -Raw | ConvertFrom-Json
 $verdicts = Get-Content -LiteralPath (Join-Path $destination 'tool-verdicts.json') -Raw | ConvertFrom-Json
+$sqlite = (Get-Content -LiteralPath (Join-Path $destination 'drift-check.json') -Raw | ConvertFrom-Json).vendored.'sqlite-amalgamation'
 
 $npmVersion = {
     param($name)
@@ -268,6 +273,12 @@ $manifest = [ordered]@{
             tag     = $payload.registerai.tag
             source  = $payload.registerai.source
             sha256  = $payload.registerai.sha256
+        }
+        # Compiled into the program from source in this repository, so no lock file has it.
+        # The package of the same name in the tests' lock is for the tests.
+        sqlite = [ordered]@{
+            version = $sqlite.pinned
+            files   = $sqlite.files
         }
         # The versions the verdicts were judged against.
         toolVerdicts = [ordered]@{
