@@ -394,7 +394,8 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **When a session cannot be opened, the answer and the session's log say the whole reason.**
   The answer could name the program that did not start without what Windows said about it. The log had a
   .NET exception with its stack, and an agent that read the session back got all of that. Both now have
-  the reason and what caused it, in words. The exception is in BrowserAI's own log.
+  the reason and what caused it, in words. The exception is in BrowserAI's own log. A resume whose session
+  closed while the browser was starting is no longer in the session's log as one that went well.
 
 - 🐛 **What the agent reads about its calls and about who has a session is right.**
   The introduction it gets said that every call takes a reason, `why`. Only the calls to an existing
@@ -459,8 +460,9 @@ puts each headline on the release page, with a link to its details.
   On a full disk the close was refused, and the browser stayed open. The answer now says that the
   call is missing from the log.
 
-- 🐛 **A resume no longer waits without end for a browser server that hangs.**
-  After five minutes it says so, and a close that waited for it goes on.
+- 🐛 **Opening a session no longer waits without end for a browser server that hangs.**
+  After five minutes the answer says so. A close that waited for it goes on, and a session that was not
+  open yet leaves its folder free.
 
 - 🐛 **A chat that takes a session over just as the chat before it ends keeps the browser.**
   Now and then the browser was closed under it.
@@ -474,6 +476,7 @@ puts each headline on the release page, with a link to its details.
   A very long error is now shortened on page 1, with the number of characters left out.
 
 - 🐛 **A session's last close and its purpose are right after the PC's clock was set back.**
+  And a close that came while the session was still opening no longer reads as a crash of BrowserAI.
 
 - 🐛 **After a crash of BrowserAI, a session that is not free yet says that it will be in a moment.**
   It named a process that no longer runs as the one that has the session.

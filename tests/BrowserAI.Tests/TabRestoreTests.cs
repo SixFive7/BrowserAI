@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -439,6 +440,9 @@ internal sealed partial class TabRestoreTests
                 () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
                 "the resume never asked its new child for the tabs");
 
+            // How the resume ends is not known yet, and its row says so.
+            await Assert.That((await RecordedSession.LogOfAsync(directory)).Last(entry => entry.Tool == SessionToolSurface.Resume).Outcome).IsEqualTo(SessionStore.InFlight);
+
             var closeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject
             {
                 ["session"] = directory,
@@ -461,8 +465,96 @@ internal sealed partial class TabRestoreTests
             var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = valueOf(closeId) });
 
             await Assert.That(TextOf(resumed)).Contains(TabRestore.NoAnswer);
+            await Assert.That((await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Resume)).Outcome).IsEqualTo(SessionStore.Successful);
             await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
             await Assert.That(tabs.Actions).DoesNotContain("close 0");
+        }
+        finally
+        {
+            _ = held.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// A browser server can also hang before the browser starts: at the list of its tools, or where the tabs of a phone's
+    /// session are prepared. No session is open then and no close can free the folder, so the resume gives up itself.
+    /// </summary>
+    /// <param name="asAPhone">Whether it is the server that prepares the tabs that hangs.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ABrowserServerThatHangsBeforeTheStartHoldsTheResumeForSoLongOnly(bool asAPhone)
+    {
+        var clock = new ManualClock();
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hangs = false;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.HoldToolsListUntil = hangs && !asAPhone ? held.Task : null;
+                child.Tools[TabRestore.RunCodeTool] = new FakeToolBehaviour { HoldUntil = held.Task };
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+            },
+            opensDefaultSession: false,
+            clock: clock);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var path = SessionPath.For(Path.Combine(sessions.Root, "hangs-before-the-start"));
+
+        JsonObject opening(string reason)
+        {
+            var arguments = ResumeArguments(path.FullPath);
+
+            _ = arguments.Remove("why");
+            arguments[reason] = "the suite opening a session whose browser server hangs";
+
+            if (asAPhone)
+            {
+                arguments[RunSettingNames.Device] = "iPhone 15";
+            }
+
+            return arguments;
+        }
+
+        var opened = await CallAsync(rig, SessionToolSurface.Init, opening("purpose"));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        _ = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = path.FullPath, ["why"] = "the suite closing it, so that a resume starts a browser server" });
+
+        // What a Chromium that has run leaves, which is all that says there may be tabs.
+        _ = Directory.CreateDirectory(Path.Combine(path.FullPath, SessionLayout.ProfileFolderName, "Default"));
+
+        var children = sessions.SessionChildren.Count;
+
+        hangs = true;
+
+        try
+        {
+            var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, opening("why")));
+
+            await WaitUntilAsync(
+                () => sessions.SessionChildren.Count > children
+                    && (asAPhone ? sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.RunCodeTool) : sessions.SessionChildren[^1].MethodsReceived.Contains("tools/list")),
+                "the resume never asked its new child anything");
+
+            clock.Advance(RelayConstants.AnswerWithin);
+
+            var running = await rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
+            var value = (string)JsonNode.Parse(TextOf(running.Result))!["call"]!;
+
+            clock.Advance(SessionTimes.BrowserStartCap - RelayConstants.AnswerWithin);
+
+            var resumed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = value }).WaitAsync(TestDefaults.InProcessHang);
+            var row = (await RecordedSession.LogOfAsync(path)).Last(entry => entry.Tool == SessionToolSurface.Resume);
+
+            await Assert.That((bool?)resumed["isError"]).IsTrue().Because(TextOf(resumed));
+            await Assert.That(TextOf(resumed)).IsEqualTo(SessionErrors.BrowserRuntimeDidNotStart(path.FullPath, "The browser server gave no answer for 5 minutes."));
+            await Assert.That((row.Outcome, row.Failure)).IsEqualTo((SessionStore.Failed, "The browser server gave no answer for 5 minutes."));
+            await Assert.That(SessionLock.ProbeLiveness(path).State).IsEqualTo(SessionLiveness.NotHeld);
+            await WaitUntilAsync(() => sessions.SessionChildren[^1].HasStopped, "the browser server that hung was never ended");
         }
         finally
         {
@@ -509,7 +601,12 @@ internal sealed partial class TabRestoreTests
         await Assert.That(child.MethodsReceived).DoesNotContain("notifications/cancelled")
             .Because("the caller's cancellation reached the child, and with it the start of the browser");
 
+        var row = await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Resume);
+
         held.SetResult();
+
+        await Assert.That((row.Outcome, row.Failure))
+            .IsEqualTo((SessionStore.Failed, "The caller stopped waiting while the browser was starting. The start went on, and the session is open."));
 
         await WaitUntilAsync(() => tabs.Actions.Contains("close 0"), "the start never closed the blank page once its caller had gone");
 
@@ -566,6 +663,11 @@ internal sealed partial class TabRestoreTests
         await Assert.That(text).StartsWith($"The session at '{path}' was opened, and it was closed again while this resume was still starting its browser, so no browser is open in it. This session's browser exited on its own at ");
         await Assert.That(text).Contains($"Call {SessionToolSurface.Resume} with directory='{path}' again to open it.");
         await Assert.That(text).DoesNotContain("had come up after");
+
+        // Whoever reads the session back learns how the resume was answered.
+        var row = (await RecordedSession.LogOfAsync(directory)).Last(entry => entry.Tool == SessionToolSurface.Resume);
+
+        await Assert.That((row.Outcome, row.Failure)).IsEqualTo((SessionStore.Failed, text));
     }
 
     /// <summary>

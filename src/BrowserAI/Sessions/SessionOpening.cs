@@ -67,6 +67,12 @@ internal sealed class SessionOpening(
         // What the calls wait for while a resume starts the browser. Completed on every path.
         TaskCompletionSource? browserStart = null;
 
+        // A browser server can hang at any of its answers, and no call can close a session that is not
+        // published yet. So the opening has the limit itself, and what is left of it is the browser's.
+        var began = _environment.Clock.GetTimestamp();
+        using var limit = new CancellationTokenSource(SessionTimes.BrowserStartCap, _environment.Clock);
+        using var untilOpen = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+
         try
         {
             // The session's log is opened before the lock is taken, so that taking the lock is
@@ -102,7 +108,7 @@ internal sealed class SessionOpening(
             // browser that made it. The monitor and the theme are read for this launch and kept
             // nowhere.
             var look = WindowsLook.Read();
-            var config = BrowserConfiguration.ForSession(location, settings.Headed, request.Browser, settings.Transcript, settings.Run, await HiddenUserAgentAsync(request.Browser, settings.Headed, sessionLogger, cancellationToken).ConfigureAwait(false), _environment.HostRegion().TimeZone, look);
+            var config = BrowserConfiguration.ForSession(location, settings.Headed, request.Browser, settings.Transcript, settings.Run, await HiddenUserAgentAsync(request.Browser, settings.Headed, sessionLogger, untilOpen.Token).ConfigureAwait(false), _environment.HostRegion().TimeZone, look);
 
             WindowsLookLog.Starting(sessionLogger, look, request.Browser, settings.Headed, settings.Run);
 
@@ -115,7 +121,7 @@ internal sealed class SessionOpening(
                 && !await DeviceTabs.AreKeptAsync(config.ProfileDirectory).ConfigureAwait(false)
                 && await browsers.TheBrowserIsInstalledAsync(request.Browser).ConfigureAwait(false))
             {
-                await DeviceTabs.KeepAsync(_environment, location, logging, ChildRequestIdPrefix(location), cancellationToken).ConfigureAwait(false);
+                await DeviceTabs.KeepAsync(_environment, location, logging, ChildRequestIdPrefix(location), untilOpen.Token).ConfigureAwait(false);
             }
 
             var configFile = Path.Combine(
@@ -159,12 +165,12 @@ internal sealed class SessionOpening(
                 logging.Factory,
                 ChildRequestIdPrefix(location),
                 relay,
-                cancellationToken).ConfigureAwait(false);
+                untilOpen.Token).ConfigureAwait(false);
 
             // `tools/list` is answered from the list compiled into this binary, so a child that
             // lists anything else is a broken install and the session does not open. Asked before
             // any call: no page exists yet, so none of a page's own tools can be in the answer.
-            await _environment.UpstreamTools.CheckSessionChildAsync(child, location.FullPath, cancellationToken).ConfigureAwait(false);
+            await _environment.UpstreamTools.CheckSessionChildAsync(child, location.FullPath, untilOpen.Token).ConfigureAwait(false);
 
             // Ends the notice of a broken install, once a later session's child lists the right
             // tools again.
@@ -193,6 +199,20 @@ internal sealed class SessionOpening(
             session.WhenTheBrowserEndsOnItsOwn(claims.OnTheBrowserEndedAsync);
             Volatile.Write(ref relayTo.Value, session);
 
+            // The close that nobody recorded is written first, dated when it was found, and then
+            // this opening. Both before the session is published: from then on a call can close it, and a
+            // close that stood before the opening would read as an opening that nobody closed. The session
+            // opens whether or not this succeeds.
+            await RecordTheOpeningAsync(
+                held,
+                request.Entry?.Tool ?? SessionToolSurface.Init,
+
+                // As the record stood when the lock was taken. Another BrowserAI can have written that
+                // close since this call read it.
+                unrecorded is not null && taken.Holder?.LastClose is { Value.Cause: SessionCloseCause.Unrecorded } nobodyRecorded ? nobodyRecorded : null,
+                settings,
+                sessionLogger).ConfigureAwait(false);
+
             if (!_live.TryAdd(location.Key, session))
             {
                 return new ToolOutcome(
@@ -209,22 +229,15 @@ internal sealed class SessionOpening(
 
             // The row that taking the lock wrote is settled here and not earlier. It is written
             // before the child is launched, so that a launch that hangs still leaves a record of
-            // what the folder was for.
-            await held.SettleOpeningAsync(SessionStore.Successful, failure: null).ConfigureAwait(false);
+            // what the folder was for. How a resume that starts the browser itself ends is known only
+            // after that start.
+            if (!startTheBrowser)
+            {
+                await held.SettleOpeningAsync(SessionStore.Successful, failure: null).ConfigureAwait(false);
+            }
+
             await _index.RecordAsync(location).ConfigureAwait(false);
             SessionToolLog.Opened(sessionLogger, location.FullPath, settings.Headed, createdHere);
-
-            // The close that nobody recorded is written first, dated when it was found, and then
-            // this opening. The session is open whether or not this succeeds.
-            await RecordTheOpeningAsync(
-                held,
-                request.Entry?.Tool ?? SessionToolSurface.Init,
-
-                // As the record stood when the lock was taken. Another BrowserAI can have written that
-                // close since this call read it.
-                unrecorded is not null && taken.Holder?.LastClose is { Value.Cause: SessionCloseCause.Unrecorded } nobodyRecorded ? nobodyRecorded : null,
-                settings,
-                sessionLogger).ConfigureAwait(false);
 
             if (why is not null)
             {
@@ -240,8 +253,9 @@ internal sealed class SessionOpening(
             {
                 // The caller's token ends the caller's wait and not the start: the session is open
                 // and recorded by now, and the start also closes the blank page. It has a limit of
-                // its own.
-                var starting = StartTheBrowserAsync(session, request.Browser, mayReopen, browserStart!);
+                // its own: what the opening left of the one above.
+                var left = SessionTimes.BrowserStartCap - _environment.Clock.GetElapsedTime(began);
+                var starting = StartTheBrowserAsync(session, request.Browser, mayReopen, browserStart!, left > TimeSpan.Zero ? left : TimeSpan.Zero);
 
                 // The start lets the waiting calls go itself, possibly after this method has ended,
                 // so the finally below must not.
@@ -262,6 +276,9 @@ internal sealed class SessionOpening(
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     TabRestoreLog.CallerLeftTheStart(session.Logger, location.FullPath);
+                    await held.SettleOpeningAsync(
+                        SessionStore.Failed,
+                        Encoding.UTF8.GetBytes("The caller stopped waiting while the browser was starting. The start went on, and the session is open.")).ConfigureAwait(false);
                     throw;
                 }
             }
@@ -277,6 +294,11 @@ internal sealed class SessionOpening(
                         started is { } start ? [.. notes, start.Note] : notes,
                         closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false),
                     IsError: false);
+
+            // Nothing is left to settle for a call that started no browser.
+            await held.SettleOpeningAsync(
+                answer.IsError ? SessionStore.Failed : SessionStore.Successful,
+                answer.IsError ? Encoding.UTF8.GetBytes(answer.Text) : null).ConfigureAwait(false);
 
             return answer;
         }
@@ -306,14 +328,13 @@ internal sealed class SessionOpening(
 
             return new ToolOutcome(collision.Message, IsError: true);
         }
+        catch (OperationCanceledException) when (!handedOver && limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return await didNotStartAsync(new TimeoutException($"The browser server gave no answer for {SessionErrors.Duration(SessionTimes.BrowserStartCap)}.")).ConfigureAwait(false);
+        }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            SessionToolLog.CouldNotOpen(_logger, location.FullPath, failure);
-            await FailedAsync(acquired, failure).ConfigureAwait(false);
-
-            return new ToolOutcome(
-                SessionErrors.BrowserRuntimeDidNotStart(location.FullPath, InWords(failure)),
-                IsError: true);
+            return await didNotStartAsync(failure).ConfigureAwait(false);
         }
         finally
         {
@@ -360,6 +381,16 @@ internal sealed class SessionOpening(
                 }
             }
         }
+
+        async Task<ToolOutcome> didNotStartAsync(Exception failure)
+        {
+            SessionToolLog.CouldNotOpen(_logger, location.FullPath, failure);
+            await FailedAsync(acquired, failure).ConfigureAwait(false);
+
+            return new ToolOutcome(
+                SessionErrors.BrowserRuntimeDidNotStart(location.FullPath, InWords(failure)),
+                IsError: true);
+        }
     }
 
     /// <summary>
@@ -367,9 +398,9 @@ internal sealed class SessionOpening(
     /// for it go on, however it ended.
     /// </summary>
     /// <remarks>
-    /// It takes no token of the caller's, see where it is called. After
-    /// <see cref="SessionTimes.BrowserStartCap"/> it stops waiting for a browser server that does not
-    /// answer, because every call on the session waits for this, its close included.
+    /// It takes no token of the caller's, see where it is called. After <paramref name="cap"/> it
+    /// stops waiting for a browser server that does not answer, because every call on the session waits
+    /// for this, its close included.
     /// </remarks>
     /// <param name="session">The session, published and gated.</param>
     /// <param name="browser">Its browser family.</param>
@@ -379,14 +410,15 @@ internal sealed class SessionOpening(
     /// <param name="settled">
     /// What the waiting calls wait for, from <see cref="LiveSession.BeginTheBrowserStart"/>.
     /// </param>
+    /// <param name="cap">What the opening left of <see cref="SessionTimes.BrowserStartCap"/>.</param>
     /// <returns>
     /// The note for the resume's answer, and how the session was closed while the browser started,
     /// or <c>null</c> when it was not. The close is read before the waiting calls go on, so that
     /// one they make is not taken for one made during the start.
     /// </returns>
-    private async Task<(string Note, SessionClosure? Closed)> StartTheBrowserAsync(LiveSession session, string browser, bool mayReopen, TaskCompletionSource settled)
+    private async Task<(string Note, SessionClosure? Closed)> StartTheBrowserAsync(LiveSession session, string browser, bool mayReopen, TaskCompletionSource settled, TimeSpan cap)
     {
-        using var limit = new CancellationTokenSource(SessionTimes.BrowserStartCap, _environment.Clock);
+        using var limit = new CancellationTokenSource(cap, _environment.Clock);
 
         try
         {

@@ -155,6 +155,9 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     /// </summary>
     public string? ToolsListError { get; set; }
 
+    /// <summary>Holds the answer to <c>tools/list</c> back while the child goes on reading, as a browser server that hangs after its handshake.</summary>
+    public Task? HoldToolsListUntil { get; set; }
+
     /// <summary>
     /// What a relative <c>filename</c> resolves against: the real child's working directory.
     /// </summary>
@@ -549,9 +552,13 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
                 return true;
 
             case "tools/list":
-                await _channel.WriteFrameAsync(
-                    ToolsListError is { } failure ? Error(id, -32603, failure, rawData: null) : Result(id, ToolsListResult),
-                    _stopping.Token);
+                if (HoldToolsListUntil is { } release)
+                {
+                    HoldOpen(release, () => AnswerToolsListAsync(id));
+                    return true;
+                }
+
+                await AnswerToolsListAsync(id);
                 return true;
 
             case "tools/call":
@@ -562,6 +569,27 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
                 return true;
         }
     }
+
+    private Task AnswerToolsListAsync(string id) =>
+        _channel.WriteFrameAsync(
+            ToolsListError is { } failure ? Error(id, -32603, failure, rawData: null) : Result(id, ToolsListResult),
+            _stopping.Token);
+
+    /// <summary>Answers later, outside the read loop, so that the child still reads what arrives while the call is open.</summary>
+    private void HoldOpen(Task until, Func<Task> answer) =>
+        _held.Add(Task.Run(async () =>
+        {
+            try
+            {
+                await until.WaitAsync(_stopping.Token);
+                await answer();
+            }
+#pragma warning disable CA1031 // A held call that is never released ends with the child, which is the ordinary path here.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
+        }));
 
     private static string? ProgressTokenOf(JsonNode? request) =>
         request?["params"]?["_meta"]?["progressToken"]?.ToJsonString();
@@ -591,22 +619,7 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
 
         if (behaviour.HoldUntil is { } held)
         {
-            // Outside the read loop, so that the child still reads what arrives while the call is
-            // open.
-            _held.Add(Task.Run(async () =>
-            {
-                try
-                {
-                    await held.WaitAsync(_stopping.Token);
-                    _ = await AnswerAsync(id, request, behaviour);
-                }
-#pragma warning disable CA1031 // A held call that is never released ends with the child, which is the ordinary path here.
-                catch (Exception)
-#pragma warning restore CA1031
-                {
-                }
-            }));
-
+            HoldOpen(held, () => AnswerAsync(id, request, behaviour));
             return true;
         }
 

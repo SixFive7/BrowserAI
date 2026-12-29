@@ -160,9 +160,9 @@ internal static class SessionTimes
     public static TimeSpan TabRestoreWait { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// How long a resume that starts the browser itself waits for the browser server altogether.
-    /// Playwright gives a launch three minutes and the restore has <see cref="TabRestoreWait"/>
-    /// twice, so only a server that has stopped answering reaches this.
+    /// How long an opening waits for the browser servers it starts altogether, with the start of the
+    /// browser in a resume that does that itself. Playwright gives a launch three minutes and the restore
+    /// has <see cref="TabRestoreWait"/> twice, so only a server that has stopped answering reaches this.
     /// </summary>
     public static TimeSpan BrowserStartCap { get; } = TimeSpan.FromMinutes(5);
 

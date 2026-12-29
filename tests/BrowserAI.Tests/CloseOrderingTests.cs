@@ -8,6 +8,7 @@ using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -110,6 +111,55 @@ internal sealed class CloseOrderingTests
 
         await Assert.That(close.Outcome).IsEqualTo(SessionStore.Successful);
         await Assert.That(log.Last(row => row.Tool == SessionToolSurface.Resume).Id).IsGreaterThan(close.Id);
+    }
+
+    /// <summary>
+    /// A session can be closed by the same client while the call that opens it is still writing. The opening stands
+    /// before the close in the record all the same, or the next resume would tell of a BrowserAI that ended.
+    /// </summary>
+    [Test]
+    public async Task ACloseDuringTheOpeningIsRecordedAfterTheOpening()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var path = SessionPath.For(Path.Combine(sessions.Root, "closed-while-it-opens"));
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+        int resumeId;
+
+        SessionFolders.Create(path);
+        await (await SessionLock.TryAcquireAsync(
+            path,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session the suite put there" },
+            NullLogger.Instance)).Acquired!.DisposeAsync();
+        await index.RecordAsync(path);
+
+        // Whoever has the entry open holds up the opening, which writes it once the session can be called.
+        await using (var entry = new FileStream(Path.Combine(index.Root, path.IndexKey), FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
+        {
+            resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, new JsonObject
+            {
+                ["directory"] = path.FullPath,
+                ["why"] = "the suite opening a session that is closed meanwhile",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            }));
+
+            string said;
+
+            do
+            {
+                said = TextOf(await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = path.FullPath, ["why"] = "the suite closing it while it opens" }));
+            }
+            while (!string.Equals(said, SessionAnswers.ClosedWithNoBrowserUp, StringComparison.Ordinal) && AnswerTo(rig.Client, resumeId) is null);
+
+            await Assert.That(said).IsEqualTo(SessionAnswers.ClosedWithNoBrowserUp);
+        }
+
+        await rig.Client.ReadUntilAsync(() => AnswerTo(rig.Client, resumeId) is not null);
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Caller);
     }
 
     /// <summary>The caller's own close is answered as a clean close, although a resume is waiting behind it.</summary>
