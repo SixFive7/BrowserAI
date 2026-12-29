@@ -581,7 +581,7 @@ internal static class CatchUpText
     /// PLAINTEXT CREDENTIALS is for a kind that holds what the session typed or sent, such as a
     /// password, a cookie or an authorisation header. SENSITIVE is for one that holds what a page
     /// showed, logged or served, which carries a credential only where a page put one there. What
-    /// each kind holds is in internals/facts/playwright.md.
+    /// each kind holds is in internals/facts/playwright-files.md.
     /// </para>
     /// <para>
     /// A file under a name that a call or a page chose is SENSITIVE, because its name cannot say

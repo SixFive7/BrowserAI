@@ -11,12 +11,15 @@ A fact is here because our code, a build script or a test relies on it. What Bro
 
 | Page | Programs |
 |---|---|
-| [Playwright](playwright.md) | `@playwright/mcp`, `playwright-core`, Node |
+| [Playwright](playwright.md) | `@playwright/mcp`: its settings, how it starts a browser, its tools and their answers |
+| [What Playwright writes, closes and downloads](playwright-files.md) | `@playwright/mcp` and `playwright-core`: files, the end, the download of a browser, the package, Node |
 | [Chromium](chromium.md) | Chromium, as Playwright ships it |
 | [Firefox](firefox.md) | Firefox, as Playwright ships it |
-| [Windows](windows.md) | Windows, its processes, files, windows, notifications and scheduled tasks |
+| [Windows](windows.md) | Windows: files and paths, windows and input, notifications, the address of the page |
+| [Windows: processes](windows-processes.md) | Windows: starting and ending programs, priority, mutexes, pipes, scheduled tasks, signing out; .NET on Windows |
 | [The installer](installer.md) | Velopack and its tool `vpk` |
-| [AI apps](ai-apps.md) | MCP and the .NET library `ModelContextProtocol`, Claude Code, Codex, DeepSeek Harness, RegisterAI |
+| [MCP](mcp.md) | the protocol, and the .NET library `ModelContextProtocol` |
+| [AI apps](ai-apps.md) | Claude Code, Codex, DeepSeek Harness, RegisterAI |
 | [Toolchain](toolchain.md) | the .NET SDK, the native compiler, NuGet, npm, TUnit, SQLite, PowerShell, git, GitHub |
 | [Numbers](numbers.md) | every time, size and count that BrowserAI tunes, those that others set included |
 

@@ -12,7 +12,7 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// It does not do so from its start, because at low disk priority a server shows its tools too
-/// late for a client's first turn (<c>internals/facts/windows.md</c>).
+/// late for a client's first turn (<c>internals/facts/windows-processes.md</c>).
 /// Windows is a stand-in here. <c>LowPriorityTests</c> reads the priorities of the real server.
 /// </remarks>
 internal sealed partial class RelayTests

@@ -84,7 +84,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         {
             // The sum of the content-length of three archives: the browser, ffmpeg and winldd. Measured at
             // chromium 1259 (160.0.8195.19) and firefox 1588 (162.0); a new Playwright changes them. How to
-            // measure them again is in internals/facts/playwright.md, and
+            // measure them again is in internals/facts/playwright-files.md, and
             // ProvisioningTests compares the two.
             [ProvisionedBrowsers.Chromium] = 331_064_119,
             [ProvisionedBrowsers.Firefox] = 136_410_539,

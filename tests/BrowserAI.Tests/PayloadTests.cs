@@ -227,7 +227,7 @@ internal sealed partial class PayloadTests
         // install run at the same time, and both write `ffmpeg` and `winldd` into the one root. Only
         // upstream keeps those two apart: `registry.install()` holds a lock at
         // `<PLAYWRIGHT_BROWSERS_PATH>\__dirlock` for the whole install. A Playwright that drops the lock
-        // fails here. See internals/facts/playwright.md.
+        // fails here. See internals/facts/playwright-files.md.
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         var bundle = await File.ReadAllTextAsync(Path.Combine(

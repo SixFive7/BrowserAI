@@ -72,7 +72,7 @@ internal sealed partial class HouseRuleTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Redirecting the streams does not suppress the window (internals/facts/windows.md). A run from
+    /// Redirecting the streams does not suppress the window (internals/facts/windows-processes.md). A run from
     /// a terminal does not show that, because the child joins the terminal's own console. Started by a
     /// program without a console, each such launch puts a terminal window on the screen.
     /// </para>

@@ -169,7 +169,7 @@ internal sealed class PageGate
     /// Another site gains nothing by <c>cross-site</c>: it has no token, and no browser sends it a
     /// <c>SameSite=Strict</c> cookie. A frame is kept out by the answer's <c>X-Frame-Options</c> and
     /// <c>frame-ancestors</c>. How to check the browsers again is in
-    /// <c>internals/facts/playwright.md</c>.
+    /// <c>internals/facts/playwright-files.md</c>.
     /// </para>
     /// </remarks>
     public bool OpensFromAnotherPort { get; init; }

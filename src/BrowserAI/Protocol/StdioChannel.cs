@@ -42,7 +42,7 @@ internal sealed class StdioChannel : IDisposable
     /// <remarks>
     /// Each direction has a thread of its own. Claude Code and Codex both hand over pipe ends for synchronous I/O, which Windows
     /// refuses to reopen for overlapped I/O, so every read and write blocks a thread, and it must not be one of the pool's.
-    /// <c>StdioPipeKindsTests</c> fails the day Windows allows it; internals/facts/windows.md has the details.
+    /// <c>StdioPipeKindsTests</c> fails the day Windows allows it; internals/facts/ai-apps.md has the details.
     /// </remarks>
     /// <returns>The channel.</returns>
     public static StdioChannel OpenStandardStreams()

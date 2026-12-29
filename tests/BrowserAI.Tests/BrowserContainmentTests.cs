@@ -325,7 +325,7 @@ internal sealed class BrowserContainmentTests
         await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
         await Assert.That(Directory.Exists(profile)).IsFalse();
 
-        // The run's own numbers, for a person who checks internals/facts/windows.md again. The assertions
+        // The run's own numbers, for a person who checks internals/facts/windows-processes.md again. The assertions
         // above are the gate.
         await RecordAsync(
             browser,

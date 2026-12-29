@@ -15,7 +15,7 @@ namespace BrowserAI.Interop;
 /// <para>
 /// Low disk priority is the disk's idle queue and not one step below Normal: Windows serves a Low
 /// request only when no Normal one was outstanding for 12 ms, or once in 500 ms on a busy disk
-/// (Windows 10.0.26300, <c>internals/facts/windows.md</c>). So a relay lowers itself only
+/// (Windows 10.0.26300, <c>internals/facts/windows-processes.md</c>). So a relay lowers itself only
 /// after it has answered its first tool list, because its client waits for that; every other
 /// process does so before any work.
 /// </para>

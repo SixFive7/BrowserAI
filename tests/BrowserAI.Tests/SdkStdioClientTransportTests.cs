@@ -15,7 +15,7 @@ namespace BrowserAI.Tests;
 /// That is why BrowserAI has a client transport of its own: the shell in between breaks arguments
 /// and hides the child. A failure here means that the SDK has stopped doing it. It is no bug in
 /// BrowserAI, and the transport can stay. Correct the reason that is written down for it
-/// (<c>internals/facts/ai-apps.md</c>).
+/// (<c>internals/facts/mcp.md</c>).
 /// </remarks>
 internal sealed class SdkStdioClientTransportTests
 {
