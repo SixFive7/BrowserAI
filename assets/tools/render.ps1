@@ -11,7 +11,7 @@
     starts no BrowserAI and opens no window.
 
 .PARAMETER Libraries
-    The folder with those three files, as a build of src/BrowserAI.App leaves them.
+    The folder with those three files, as a build of tests/BrowserAI.Tests leaves them.
 
 .PARAMETER Out
     Where the pages go, with their stylesheet and their script.

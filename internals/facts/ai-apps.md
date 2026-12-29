@@ -240,7 +240,7 @@ The desktop app and `/mcp` ask for `mcpServerStatus/list`. Each time, Codex star
 A result of 11,500 characters is whole. One of 12,000 is cut in the middle, whether it is an error or not. Codex puts about 34 characters of its own in front.
 
 - **Holds for:** Codex 0.180.0-alpha.5.1
-- **Relied on by:** `SessionManager.PageOneLength`, `CatchUpTests.PageOneStaysWithinWhatCodexPassesOnWhateverTheSessionHolds`, `ClientTruncationBudget.ErrorResultCharacters`
+- **Relied on by:** `CatchUpText.PageOneLength`, `CatchUpTests.PageOneStaysWithinWhatCodexPassesOnWhateverTheSessionHolds`, `ClientTruncationBudget.ErrorResultCharacters`
 - **Check again:** let the stand-in server answer with 11,500, 11,900 and 12,000 characters and read what the model was sent.
 
 ### It names itself, and its terminal shares its servers

@@ -30,7 +30,7 @@ compares the drawing in the `.ico` with the one in `icon.svg`, so look at both.
 Nothing notices that a picture is out of date. Take all ten again, light and dark together. The
 tools write the page with a made-up state, so no name or path of a real PC gets into a picture.
 
-1. Build `src/BrowserAI.App`. Its output folder has the libraries the next step needs.
+1. Build `tests/BrowserAI.Tests`. Its output folder has the three libraries the next step needs.
 2. `pwsh -File assets/tools/render.ps1 -Libraries <that folder> -Out <a folder in .work>`. When a
    method of the page has changed its arguments, this step fails, and `Render.cs` has to follow.
 3. Serve that folder on `127.0.0.1`: `uv run --no-project python -m http.server <port> --bind 127.0.0.1`.

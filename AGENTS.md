@@ -108,7 +108,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 
 ### Running the tests
 
-**While you work, run `pwsh -File build/Invoke-QuickCheck.ps1`.** It gives a first answer within a few minutes and names the tests that your change asks for besides. [`testing.md`](internals/testing.md) has the other commands. What goes wrong most often:
+**While you work, run `pwsh -File build/Invoke-QuickCheck.ps1`.** It is the first answer about a change, in 2 to 3 minutes when the PC is not full, and it names the tests that the change asks for besides. It is no gate: it leaves out the three slowest analyzer rules, and every test that needs the published program, a browser, a script or an installer. [`testing.md`](internals/testing.md) has the rest. What goes wrong most often:
 
 - **Publish first.** Many tests drive the published program, and refuse one that was made from other files than those here. [When to publish again](internals/getting-started.md#when-to-publish-again) lists which files count.
 - **One full run from PowerShell and one from Git Bash** before a change counts as tested. The two spell the drive letter differently, and that has been a source of faults. A release takes three of each.

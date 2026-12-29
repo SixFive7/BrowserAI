@@ -229,8 +229,8 @@ Unless the socket asks for exclusive use, a second program of the same user can 
 ### Letting go of a WebSocket read resets the connection
 What was sent last is then lost. So the page's stream sends its goodbye and waits for the browser's before it stops reading.
 - **Holds for:** .NET 11.0.1, seen in BrowserAI and read in the source
-- **Relied on by:** `PageService`
-- **Check again:** let `PageService.SendUntilItGoesAsync` cancel its read right after the last send and run `PageServiceTests`.
+- **Relied on by:** `TabSocket`
+- **Check again:** let `TabSocket.SendUntilItGoesAsync` cancel its read right after the last send and run `PageServiceTests`.
 
 ### A tab may close itself only while it has one entry in its history
 That holds for a tab that a browser opened from its command line. Once a link in it was followed, `window.close()` does nothing. So a tab that a newer one has replaced asks to close, and also says that it was replaced and can be closed.

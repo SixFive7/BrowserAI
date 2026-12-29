@@ -105,7 +105,7 @@ Do that after every update of the .NET SDK too, or the product and the tests end
 
 ## Run the tests
 
-While you work, the quick check gives a first answer within a few minutes. It compiles the tests, runs those that need nothing else, and [names the tests that your change also asks for](testing.md#while-you-work-the-quick-check):
+While you work, the quick check gives a first answer in 2 to 3 minutes, when the PC is not full. It compiles the tests, runs those that need nothing else, and [names the tests that your change also asks for](testing.md#while-you-work-the-quick-check). It is no gate.
 
 ```powershell
 pwsh -File build/Invoke-QuickCheck.ps1

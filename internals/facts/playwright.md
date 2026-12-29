@@ -260,7 +260,7 @@ The tool writes its own list under `### Result`. When a tab changed before the a
 An answer reports the new title, new console lines and new downloads since the answer before it, and a screenshot or a list of tabs is an answer too. A call that BrowserAI makes between two calls of the agent takes those reports away from the agent. So BrowserAI does its own work in a page before the agent's first call. `browserai_page_tool` with a `page` is the one exception: it asks for the list of tabs first.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `LiveSession.BrowserStartSettled`, `FirefoxRestore.StartAsync`, `SessionManager.ResolvePageToolAsync`
+- **Relied on by:** `LiveSession.BrowserStartSettled`, `FirefoxRestore.StartAsync`, `PageTools.ResolvePageToolAsync`
 - **Check again:** let a page start a download by itself, take a screenshot, and see that the call after it no longer names the download.
 
 ## Not known

@@ -67,7 +67,7 @@ Both use the same data folder and the same list of sessions, and the search for 
 pwsh -NoProfile -File build/Invoke-QuickCheck.ps1
 ```
 
-It compiles the tests and runs every one that needs nothing but that. Then it reads from git what you changed, and names the groups of tests that your change asks for as well. `-Owed` runs those too, and publishes the program first when it is older than the code. `-Plan` only names them.
+It compiles the tests and runs every one that needs nothing but that, in 2 to 3 minutes when the PC is not full. Then it reads from git what you changed, and names the groups of tests that your change asks for as well. `-Owed` runs those too, and publishes the program first when it is older than the code. `-Plan` only names them.
 
 | Group | Its tests need |
 |---|---|
