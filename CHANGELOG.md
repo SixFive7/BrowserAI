@@ -3,29 +3,20 @@
 
 # Changelog
 
-Everything notable that has happened to BrowserAI. The format is
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions are
-[semantic](https://semver.org/spec/v2.0.0.html) -- three parts, because that is
-[the shape `vpk` accepts](internals/kb/packaging/velopack.md#nativeaot-hooks-and-vpk-output).
+Everything a user of BrowserAI notices, version by version, the newest first. The format is
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions are
+[semantic](https://semver.org/spec/v2.0.0.html), in three parts.
 
-**A version here is a git tag, and nothing else.** The build derives its version
-from the nearest `v*` tag ([`STACK.md`](internals/STACK.md)); no number is typed
-in a project file, in this file, or anywhere else. A section heading carries the
-bare version and the tag carries the `v`.
+**A version is a git tag.** The build takes its number from the nearest `v*` tag, and no file holds
+it. The heading of a section has the bare number, the tag has a `v` before it.
 
-**Entries are written as the work lands, never reconstructed at release time.**
-[The release checklist](internals/RELEASING.md) refuses a release whose
-`[Unreleased]` section is empty, and `build/Get-ReleaseNotes.ps1` is what
-enforces it -- a checklist satisfied by fifteen minutes of `git log` archaeology
-has been satisfied in form only.
+**An entry is written together with the change it describes.** `build/Get-ReleaseNotes.ps1` refuses
+a release whose `[Unreleased]` section is empty. A published section never changes: its links open
+the files as they were in that release.
 
-**Every entry opens with one icon from a fixed palette, then a bold
-one-sentence headline, then the whole of what happened.** The icon is chosen
-for what the entry *is*, not for the group it sits under, so a fix that
-removes something carries the removal icon and a test that closes a hole
-carries the test one. [`build/New-ReleaseNotes.ps1`](build/New-ReleaseNotes.ps1)
-reads that shape to put each headline in the GitHub release body with a *read
-more* link to its detail; nothing else depends on it.
+**An entry is one icon, a bold headline of one sentence, and then the details.** The icon says what
+the entry is, also when it stands in another group. [`build/New-ReleaseNotes.ps1`](build/New-ReleaseNotes.ps1)
+puts each headline on the release page, with a link to its details.
 
 | Icon | Meaning | Icon | Meaning |
 |---|---|---|---|
@@ -37,6 +28,17 @@ more* link to its detail; nothing else depends on it.
 | ♻️ | refactor with no behaviour change | ⬆️ | dependency move |
 
 ## [Unreleased]
+
+### Changed
+
+- 📝 **The documents and comments of this repository say only what is true now.**
+  Dates, corrections and quotations are gone from them, and the raw measurements, reviews and drafts
+  left the tree. The tag `records-2026-12-29` keeps everything as it was.
+
+### Fixed
+
+- 🐛 **On BrowserAI's page, a link in the notes of an older release opens the file as it was in that release.**
+  A file that was renamed since opened in its newest form, which may say something else.
 
 ## [2.1.0] - 2026-12-29
 

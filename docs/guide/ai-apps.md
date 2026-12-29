@@ -118,7 +118,7 @@ BrowserAI writes no file in your projects. Its page could do that up to version 
 
 **To take BrowserAI out of a project**, delete its entry from the file by hand: in `.mcp.json` the entry `"browserai"` inside `"mcpServers"`, and in `.codex\config.toml` the table `[mcp_servers.browserai]` with the lines under it. The app then uses the entry for all your projects, if there is one.
 
-**A file that names `BrowserAI.Server.exe`** was written before October 2026 and starts nothing any more. Put `BrowserAI.exe` with the argument `--mcp` there, or delete the entry.
+**A file that names `BrowserAI.Server.exe`** comes from BrowserAI 1 and starts nothing any more. Put `BrowserAI.exe` with the argument `--mcp` there, or delete the entry.
 
 While BrowserAI is set up in Claude Code for all your projects, its approval also covers the `browserai` of such a project file. That follows from how RegisterAI describes the approval and was not measured.
 

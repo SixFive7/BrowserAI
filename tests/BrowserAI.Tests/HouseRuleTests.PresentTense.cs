@@ -65,6 +65,7 @@ internal sealed partial class HouseRuleTests
     [Arguments("a.md", "The tag `records-2026-10-03` holds it.")]
     [Arguments("a.cs", "// The app opens at 2026-07-28.")]
     [Arguments("a.md", "It may take 5 seconds, and in May too.")]
+    [Arguments("a.md", "- **Holds for:** GitHub's REST API, December 2026")]
     [Arguments("a.cs", "var day = \"2026-10-03\";")]
     [Arguments("a.cs", "/// <summary>A day is written as <c>2026-10-03</c>.</summary>")]
     [Arguments("a.json", "{ \"date\": \"2026-10-03\" }")]
@@ -116,6 +117,7 @@ internal sealed partial class HouseRuleTests
         body = suffix is ".json" ? WholeValueDay().Replace(body, "\"\"") : FencedBlock().Replace(body, string.Empty);
         body = CodeSpan().Replace(body, "``");
         body = DocElement().Replace(body, "<c/>");
+        body = CheckedWith().Replace(body, string.Empty);
 
         return
         [
@@ -137,6 +139,10 @@ internal sealed partial class HouseRuleTests
 
     [GeneratedRegex(@"(?i:\b(?:previously|corrected|the maintainer)\b)")]
     private static partial Regex HistoryWord();
+
+    /// <summary>The line of a fact that says what it was checked with. An online service has no version, so its line has the month.</summary>
+    [GeneratedRegex(@"^- \*\*Holds for:\*\*.*$", RegexOptions.Multiline)]
+    private static partial Regex CheckedWith();
 
     /// <summary>A JSON value that is a date and nothing else, which some program reads.</summary>
     [GeneratedRegex("\"20\\d\\d-\\d\\d-\\d\\d(?:T[^\"]*)?\"")]

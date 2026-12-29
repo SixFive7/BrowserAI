@@ -9,7 +9,7 @@ This page explains the answer `still_running`, which an AI agent gets when a bro
 
 ## Why there is such an answer
 
-An AI app does not wait for a tool for ever. When its time is up it drops the call, and the agent never hears how it ended. Measured in December 2026, with the settings each app has by itself:
+An AI app does not wait for a tool for ever. When its time is up it drops the call, and the agent never hears how it ended. With the settings each app has by itself:
 
 | App | Gives a call up after |
 |---|---|

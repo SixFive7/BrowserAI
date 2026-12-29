@@ -15,6 +15,7 @@ const log = (s) => fs.appendFileSync(LOG, `${new Date().toISOString()} ${s}\n`);
 const child = spawn(CODEX, ['app-server', '--listen', 'stdio://'], {
   stdio: ['pipe', 'pipe', 'pipe'],
   env: process.env,
+  windowsHide: true,
 });
 let buf = '';
 const pending = new Map();

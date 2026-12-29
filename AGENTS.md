@@ -27,7 +27,7 @@ Comments, documents and rules say what is true now, and why.
 
 - **No history.** No dates, no word on how it was before, no quotations, and not who decided. Git keeps the history. The tag `records-2026-12-29` holds the old records: reviews, raw measurements, drafts.
 - **A comment gives the reason.** It says what the code cannot say: why it is done this way, and what breaks otherwise. When the code changes, the comment changes with it.
-- **A fact about another program** names the version it was checked with, what relies on it, and how to check it again. It stands on the page of that program in [`internals/kb/`](internals/kb/README.md).
+- **A fact about another program** names the version it was checked with (for an online service the month), what relies on it, and how to check it again. It stands on the page of that program in [`internals/kb/`](internals/kb/README.md).
 - **A decision** keeps its reason, and what was not chosen when somebody would propose that again.
 - **Plain words, short sentences.** Characters a person types: straight quotes, ordinary hyphens, three full stops. No stock phrases.
 - **`docs/` is for users, `internals/` for builders.** A page under `docs/` does not link to `internals/`.

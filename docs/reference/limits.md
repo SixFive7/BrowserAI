@@ -39,7 +39,7 @@ There is no setting that lifts these.
 - One conversation uses a session at a time. All chats of DeepSeek Harness count as one.
 - There is no limit to how many sessions there are, or to how large one gets. BrowserAI deletes none by itself.
 - A page that answered a form does not come back as it was when a session is opened again. Chromium shows an error page, and Firefox asks for it again without what was filled in.
-- A session made before September 2026, with a file `browserai.json` in its folder, cannot be opened any more.
+- A session made by a version before 1.0.0, with a file `browserai.json` in its folder, cannot be opened any more.
 
 ## Pages and pictures
 

@@ -157,7 +157,7 @@ The sign-in task has 5, because BrowserAI can lower itself and cannot tell after
 ### A rename over a file is refused while anyone has that file open, whatever they share
 .NET throws `UnauthorizedAccessException`, which is not an `IOException`. A virus scanner or a reader passing by is enough. During the rename an open can be refused as well, and for a moment the name can be absent. So the rename is tried again until the holder has gone, and a reader does not take one absence for a deletion.
 - **Holds for:** build 26300, .NET 11.0.1
-- **Relied on by:** `FileSystemThread.ReplaceFileAsync`, `RenameWindow`, `SessionIndex.RecordInFlight`
+- **Relied on by:** `FileSystemThread.ReplaceFileAsync`, `RenameWindow`, `SessionIndexEntryState.RecordInFlight`
 - **Check again:** `SessionLockTests.ARenameCannotReplaceALockFileWhoseOwnHandleIsStillOpen`.
 
 ### `Directory.Delete` with `recursive` empties a folder that is in use and names one file
