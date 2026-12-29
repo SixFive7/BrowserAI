@@ -214,6 +214,123 @@ internal sealed class HomeTests
         await Assert.That(opened.Body).Contains("<b class=\"m-value\" data-usage=\"own\">61 MB</b>");
     }
 
+    /// <summary>
+    /// With no tab open that shows the figures nothing is read, so the last ones can be hours old. While the reading
+    /// that a page asks for is not in, the page says that it measures, and so does every other that is opened.
+    /// </summary>
+    [Test]
+    public async Task OldFiguresAreNotShownAsTheFiguresOfNow()
+    {
+        const string Measuring = "<b class=\"m-value\" data-usage=\"own\">Measuring</b>";
+
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * 1024 * 1024, 0), [], [], 4);
+
+        await Assert.That((await PageRig.GetAsync(await rig.HandOutAsync())).Body).Contains("46 MB");
+
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        rig.Clock.Advance(TimeSpan.FromHours(1));
+        rig.Usage.Hold = hold;
+        rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 61 * 1024 * 1024, 0), [], [], 4);
+
+        try
+        {
+            foreach (var asked in new[] { PageRig.GetAsync(await rig.HandOutAsync()), PageRig.GetAsync(rig.Root + "?tab=1") })
+            {
+                await Assert.That(await WaitForAsync(() =>
+                {
+                    rig.Clock.Advance(asked.IsCompleted ? TimeSpan.Zero : ProcessBounds.PageReadPatience);
+                    return asked.IsCompleted;
+                })).IsTrue();
+                await Assert.That((await asked).Body).Contains(Measuring);
+            }
+
+            await Assert.That(rig.Usage.Reads).IsEqualTo(2).Because("both wait for one reading");
+
+            var opening = rig.StreamAsync(rig.Gate.Root, 2);
+
+            using var home = await opening;
+
+            // The stream waits for the reading as the page does.
+            var first = home.NextNamedAsync(PageEvents.State);
+
+            await Assert.That(await WaitForAsync(() =>
+            {
+                rig.Clock.Advance(first.IsCompleted ? TimeSpan.Zero : ProcessBounds.PageReadPatience);
+                return first.IsCompleted;
+            })).IsTrue();
+            await Assert.That((await first)!.Member("html")).Contains(Measuring);
+
+            hold.SetResult();
+
+            using var data = JsonDocument.Parse((await home.NextNamedAsync(PageEvents.Usage))!.Data);
+
+            await Assert.That(data.RootElement.GetProperty("text").GetProperty("own").GetString()).IsEqualTo("61 MB");
+            await Assert.That(PageContent.Fragment(rig.Page.View(PageKind.Status), PageKind.Status, 2, Occasion.Ordinary, Now)).Contains("61 MB");
+        }
+        finally
+        {
+            _ = hold.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// A tab that a newer one replaced is sent no figures, so none are read for it, also while its browser does not
+    /// answer the goodbye and its connection stands.
+    /// </summary>
+    [Test]
+    public async Task NoFiguresAreReadForATabThatWasReplaced()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        _ = await rig.HandOutAsync();
+        _ = await rig.HandOutAsync(PageKind.Changelog);
+
+        using var home = await rig.StreamAsync(rig.Gate.Root, 1);
+
+        await Assert.That(await home.NextNamedAsync(PageEvents.State)).IsNotNull();
+        rig.Clock.Advance(PageService.UsageInterval);
+        await Assert.That(await home.NextNamedAsync(PageEvents.Usage)).IsNotNull();
+
+        // From here on nothing reads what the first tab is sent, so its goodbye is not answered.
+        using var changelog = await rig.StreamAsync(rig.Gate.Root, 2, "changelog");
+
+        await Assert.That(await changelog.NextNamedAsync(PageEvents.State)).IsNotNull();
+        await Assert.That(rig.Page.Tabs!.Streams().Single().Page).IsEqualTo(PageKind.Changelog);
+
+        // The replaced tab's readings end a moment after it was replaced.
+        await Assert.That(await WaitForAsync(() =>
+        {
+            var reads = rig.Usage.Reads;
+
+            rig.Clock.Advance(PageService.UsageInterval);
+            return rig.Usage.Reads == reads;
+        }, TestDefaults.InProcessHang)).IsTrue();
+
+        // A home that is opened later is read for again.
+        _ = await rig.HandOutAsync();
+
+        using var again = await rig.StreamAsync(rig.Gate.Root, 3);
+
+        await Assert.That(await again.NextNamedAsync(PageEvents.State)).IsNotNull();
+
+        var before = rig.Usage.Reads;
+
+        rig.Clock.Advance(PageService.UsageInterval);
+        await Assert.That(rig.Usage.Reads).IsEqualTo(before + 1);
+
+        // The replaced one goes at last, and takes nothing from the one that is there.
+        home.Dispose();
+        rig.Clock.Advance(PageService.UsageInterval);
+        await Assert.That(await WaitForAsync(() =>
+        {
+            rig.Clock.Advance(PageService.UsageInterval);
+            return rig.Usage.Reads > before + 3;
+        })).IsTrue();
+    }
+
     [Test]
     public async Task AReadingThatFailsIsLoggedAndTheFiguresStay()
     {

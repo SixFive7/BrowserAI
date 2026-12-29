@@ -127,9 +127,15 @@ internal sealed record PageUsage
         var sessions = new Dictionary<string, SessionUsage>(StringComparer.Ordinal);
         var used = background;
 
+        // A relay that was there already at the reading before, and not in it, had lost its connection. What it used
+        // since is not known, and everything it used since its start would be a peak that never was.
+        var began = before?.At.ToFileTime() ?? 0;
+
         foreach (var relay in reading.Relays)
         {
-            used += Added(relay.Counters.CpuTicks, relaysBefore.TryGetValue((relay.ProcessId, relay.CreatedFileTime), out var ticks) ? ticks : null);
+            used += relaysBefore.TryGetValue((relay.ProcessId, relay.CreatedFileTime), out var ticks) ? Added(relay.Counters.CpuTicks, ticks)
+                : relay.CreatedFileTime < began ? 0
+                : relay.Counters.CpuTicks;
         }
 
         foreach (var session in reading.Sessions)
@@ -171,8 +177,8 @@ internal sealed record PageUsage
     }
 
     /// <summary>
-    /// The CPU time added since the reading before. A process or job that the reading before did not see counts from
-    /// its start, and so does one whose time went down, which is a new one with an old number.
+    /// The CPU time added since the reading before. A job that the reading before did not see counts from its start, and
+    /// so does one whose time went down, which is a new one under an old name.
     /// </summary>
     private static long Added(long now, long? before) => before is { } then && now >= then ? now - then : now;
 }

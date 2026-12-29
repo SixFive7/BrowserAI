@@ -18,6 +18,18 @@ internal sealed class UsageWatch(TimeProvider clock, TimeSpan interval, Action r
     private int _tabs;
     private bool _over;
 
+    /// <summary>Whether a tab shows the figures, so that they are read at the interval.</summary>
+    public bool Runs
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _tabs > 0;
+            }
+        }
+    }
+
     /// <summary>A tab that shows the figures connected. The first one starts the readings.</summary>
     public void TabArrived()
     {

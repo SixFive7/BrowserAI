@@ -86,6 +86,8 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
 
     private readonly TaskCompletionSource _fellBehind = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private readonly TaskCompletionSource _over = new();
+
     /// <summary>The tab's number, or zero for an address that carried none.</summary>
     public int Tab { get; } = tab;
 
@@ -93,6 +95,13 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
 
     /// <summary>Whether a newer tab has replaced it. A replaced tab does not count as connected.</summary>
     public bool Superseded { get; private set; }
+
+    /// <summary>
+    /// Completes when nothing more is sent to the tab: when a newer one has replaced it or its connection has ended,
+    /// whichever comes first. The connection of a replaced tab can stand long after that, because it ends with the
+    /// browser's answer to the goodbye. What waits for this runs before the tab is let go.
+    /// </summary>
+    public Task Over => _over.Task;
 
     /// <summary>What the listener writes to the tab, in order.</summary>
     public ChannelReader<PageEvent> Events => _events.Reader;
@@ -124,6 +133,9 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
         Send(new PageEvent(PageEvents.Superseded, "{}"));
         _ = _events.Writer.TryComplete();
     }
+
+    /// <summary>Says that nothing more is sent to the tab. Not called under a lock, because what waits for it runs here.</summary>
+    internal void End() => _ = _over.TrySetResult();
 
     /// <summary>Tells the tab something final, and ends its stream after that.</summary>
     internal void Close(string data)
@@ -210,6 +222,7 @@ internal sealed class PageTabs(int handedOutBefore)
     public TabStream Connect(int tab, PageKind page, string? subject = null)
     {
         var stream = new TabStream(tab, page, subject);
+        List<TabStream> replaced;
 
         lock (_gate)
         {
@@ -217,10 +230,17 @@ internal sealed class PageTabs(int handedOutBefore)
 
             var newest = _streams.Where(other => !other.Superseded).Max(other => other.Tab);
 
-            foreach (var old in _streams.Where(other => other.Tab < newest))
+            replaced = [.. _streams.Where(other => other.Tab < newest)];
+
+            foreach (var old in replaced)
             {
                 old.Supersede();
             }
+        }
+
+        foreach (var old in replaced)
+        {
+            old.End();
         }
 
         return stream;
@@ -229,6 +249,8 @@ internal sealed class PageTabs(int handedOutBefore)
     public void Disconnect(TabStream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
+
+        stream.End();
 
         lock (_gate)
         {

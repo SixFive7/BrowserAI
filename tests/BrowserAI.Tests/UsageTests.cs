@@ -56,13 +56,13 @@ internal sealed partial class UsageTests
         await Assert.That(Rounded(second.Sessions["a"].Cpu)).IsEqualTo(0.05);
         await Assert.That(Rounded(second.Sessions["b"].Cpu)).IsEqualTo(0.01);
 
-        // The same pid with another creation time is another relay, and a session whose time went down is a new job
-        // under an old name. Both count from zero and are never negative.
+        // The same pid with another creation time is another relay, here one that started since the last reading, and a
+        // session whose time went down is a new job under an old name. Both count from zero and are never negative.
         var third = PageUsage.Next(
             second,
             Reading(
                 background: 3_000_000,
-                relays: [new RelayReading(7, 71, new ProcessCounters(400_000, 0, 0))],
+                relays: [new RelayReading(7, Start.AddSeconds(3).ToFileTime(), new ProcessCounters(400_000, 0, 0))],
                 sessions: [new SessionReading("a", 1_200_000, 0, 0, 0)]),
             Start.AddSeconds(4),
             Window);
@@ -91,6 +91,26 @@ internal sealed partial class UsageTests
         await Assert.That(again.Cpu).IsNull();
         await Assert.That(again.Own.Total).IsEqualTo(46 * Megabyte);
         await Assert.That(after.Cpu).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// A relay whose connection broke is in no reading until it has dialled again. Counted from its start at its
+    /// return, everything it ever used would be a peak on the chart.
+    /// </summary>
+    [Test]
+    public async Task ARelayThatComesBackAfterAReadingWithoutItIsNoPeak()
+    {
+        static RelayReading relay(long ticks) => new(7, Start.AddHours(-1).ToFileTime(), new ProcessCounters(ticks, 0, 0));
+
+        var before = PageUsage.Next(null, Reading(relays: [relay(120_000_000)]), Start, Window);
+        var without = PageUsage.Next(before, Reading(), Start.AddSeconds(2), Window);
+        var back = PageUsage.Next(without, Reading(relays: [relay(120_000_000)]), Start.AddSeconds(4), Window);
+
+        await Assert.That(back.Cpu).IsEqualTo(0);
+        await Assert.That(back.History.Select(static point => point.Cpu)).IsEquivalentTo(new double?[] { null, 0, 0 });
+
+        // From then on it is compared again: 0.2 s more in two seconds on four processors.
+        await Assert.That(Rounded(PageUsage.Next(back, Reading(relays: [relay(122_000_000)]), Start.AddSeconds(6), Window).Cpu)).IsEqualTo(0.025);
     }
 
     /// <summary>

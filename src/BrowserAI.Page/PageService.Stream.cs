@@ -124,11 +124,12 @@ internal sealed partial class PageService
         }
 
         var page = PageNames.Parse(PageGate.QueryValue(query, "page"));
+        var figures = FiguresForAsync(page);
         var stream = tabs.Connect(TabOf(query), page, SubjectOf(page, query));
 
         if (ShownFigures.AreOn(page))
         {
-            _figures.TabArrived();
+            _figures.ReadFor(stream);
         }
 
         try
@@ -137,8 +138,11 @@ internal sealed partial class PageService
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
 
-            // A tab that reconnects after a restart of the background had no draw before its stream, so what
-            // holds the update is read here as well, and so is the switch for an agent's own code.
+            // A tab that reconnects, after a restart of the background or a sleep of the PC, had no draw before its
+            // stream. So what holds the update is read here as well, and so are the figures and the switch for an
+            // agent's own code.
+            await figures.ConfigureAwait(false);
+
             if (page is PageKind.Update or PageKind.Status or PageKind.Sessions)
             {
                 await _holds.RefreshAsync().ConfigureAwait(false);
@@ -157,12 +161,6 @@ internal sealed partial class PageService
         }
         finally
         {
-            // Before the tab is let go, so that no reading comes for a tab that counts as gone.
-            if (ShownFigures.AreOn(page))
-            {
-                _figures.TabLeft();
-            }
-
             tabs.Disconnect(stream);
         }
     }

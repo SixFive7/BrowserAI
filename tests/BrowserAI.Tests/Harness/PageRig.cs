@@ -273,13 +273,22 @@ internal sealed class FakeUsage : IPageUsage
     public Exception? Failure { get; set; }
 
     public int Reads => Volatile.Read(ref _reads);
+    /// <summary>While it is set, every reading waits on it.</summary>
+    public TaskCompletionSource? Hold { get; set; }
+
 
     private int _reads;
 
-    public Task<UsageReading> ReadAsync()
+    public async Task<UsageReading> ReadAsync()
     {
         _ = Interlocked.Increment(ref _reads);
-        return Failure is { } failure ? Task.FromException<UsageReading>(failure) : Task.FromResult(Reading);
+
+        if (Hold is { } hold)
+        {
+            await hold.Task;
+        }
+
+        return Failure is { } failure ? throw failure : Reading;
     }
 }
 

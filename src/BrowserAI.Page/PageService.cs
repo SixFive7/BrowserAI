@@ -548,12 +548,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             await _notice.WaitAsync().ConfigureAwait(false);
         }
 
-        // The page is drawn with a reading of now; the next ones come through its tab's stream. With no such tab open
-        // nothing is read, so the last one can be hours old.
-        if (ShownFigures.AreOn(kind) && (_figures.Last is not { } last || (_clock.GetUtcNow() - last.At).Duration() >= UsageInterval))
-        {
-            _ = await _patience.EndsInTimeAsync(_figures.ReadAsync()).ConfigureAwait(false);
-        }
+        // The page is drawn with a reading of now; the next ones come through its tab's stream.
+        await FiguresForAsync(kind).ConfigureAwait(false);
 
         if (kind is PageKind.Status or PageKind.Sessions or PageKind.Storage)
         {
@@ -570,6 +566,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         await sessions.ConfigureAwait(false);
     }
+
+    /// <summary>Has the CPU and memory read for a page that shows them, and waits no longer for it than a draw may.</summary>
+    private Task FiguresForAsync(PageKind kind) =>
+        ShownFigures.AreOn(kind) ? _patience.EndsInTimeAsync(_figures.ReadForAPageAsync()) : Task.CompletedTask;
 
     private Occasion OccasionFor(int tab)
     {

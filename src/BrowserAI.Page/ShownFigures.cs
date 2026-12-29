@@ -20,8 +20,14 @@ internal sealed class ShownFigures : IDisposable
 
     private PageUsage? _usage;
 
-    /// <summary>Whether a reading is running, so that a slow one is not overtaken by the next.</summary>
-    private int _reading;
+    /// <summary>
+    /// Whether <see cref="_usage"/> is from before a time in which nothing was read. The next reading compares with it,
+    /// and no page shows it.
+    /// </summary>
+    private bool _outdated;
+
+    /// <summary>The reading that runs, so that a slow one is not overtaken by the next, or <see langword="null"/>.</summary>
+    private TaskCompletionSource? _running;
 
     /// <param name="source">What BrowserAI's processes use.</param>
     /// <param name="clock">The page's clock.</param>
@@ -36,13 +42,14 @@ internal sealed class ShownFigures : IDisposable
         _watch = new UsageWatch(clock, PageService.UsageInterval, () => _ = ReadAsync());
     }
 
+    /// <summary>The figures to show, or <see langword="null"/> while there are none of now.</summary>
     public PageUsage? Last
     {
         get
         {
             lock (_gate)
             {
-                return _usage;
+                return _outdated ? null : _usage;
             }
         }
     }
@@ -50,24 +57,60 @@ internal sealed class ShownFigures : IDisposable
     /// <summary>Whether a page shows the CPU and memory figures.</summary>
     public static bool AreOn(PageKind kind) => kind is PageKind.Status or PageKind.Sessions;
 
-    /// <summary>A tab that shows the figures connected.</summary>
-    public void TabArrived() => _watch.TabArrived();
+    /// <summary>Has the figures read at the interval for a tab that shows them, for as long as something is sent to it.</summary>
+    public void ReadFor(TabStream tab)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
 
-    /// <summary>A tab that shows the figures left.</summary>
-    public void TabLeft() => _watch.TabLeft();
+        _watch.TabArrived();
+
+        _ = tab.Over.ContinueWith(
+            static (_, watch) => ((UsageWatch)watch!).TabLeft(),
+            _watch,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
 
     /// <summary>
-    /// One reading of what BrowserAI's processes use now, sent to every tab that shows it. A reading that is
-    /// still running when the next is due is not overtaken. After one that fails, the figures stay as they
-    /// were. It never faults.
+    /// Reads the figures for a page that is drawn or connects, unless the last ones are of now. While no tab shows them
+    /// nothing is read, so the last ones can be hours old: from here on they are not shown any more.
     /// </summary>
-    public async Task ReadAsync()
+    public Task ReadForAPageAsync()
     {
-        if (Interlocked.Exchange(ref _reading, 1) is not 0)
+        var kept = _watch.Runs;
+
+        lock (_gate)
         {
-            return;
+            if (_usage is { } last && (_clock.GetUtcNow() - last.At).Duration() < PageService.UsageInterval)
+            {
+                return Task.CompletedTask;
+            }
+
+            _outdated |= !kept;
         }
 
+        return ReadAsync();
+    }
+
+    /// <summary>
+    /// One reading of what BrowserAI's processes use now, sent to every tab that shows it. Who asks while one runs
+    /// waits for that one. After one that fails, the figures stay as they were. It never faults.
+    /// </summary>
+    public Task ReadAsync()
+    {
+        var mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        if (Interlocked.CompareExchange(ref _running, mine, null) is { } running)
+        {
+            return running.Task;
+        }
+
+        return ReadAsync(mine);
+    }
+
+    private async Task ReadAsync(TaskCompletionSource mine)
+    {
         try
         {
             PageEvent figures;
@@ -80,6 +123,7 @@ internal sealed class ShownFigures : IDisposable
                 lock (_gate)
                 {
                     usage = _usage = PageUsage.Next(_usage, reading, _clock.GetUtcNow(), PageService.UsageWindow);
+                    _outdated = false;
                 }
 
                 figures = new PageEvent(PageEvents.Usage, UsageContent.EventData(usage, PageService.UsageWindow));
@@ -101,7 +145,8 @@ internal sealed class ShownFigures : IDisposable
         }
         finally
         {
-            Volatile.Write(ref _reading, 0);
+            Volatile.Write(ref _running, null);
+            mine.SetResult();
         }
     }
 
