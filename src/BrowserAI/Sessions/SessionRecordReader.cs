@@ -47,8 +47,9 @@ internal static class SessionRecordReader
         var settings = new List<Statement<string>>();
         var destroys = new List<Statement<string>>();
 
-        var oldest = DateTimeOffset.MaxValue;
-        var newest = DateTimeOffset.MinValue;
+        // By the order of the statements and not by their times, because a clock can be set back.
+        var created = DateTimeOffset.MinValue;
+        var lastUsed = DateTimeOffset.MinValue;
 
         var order = 0;
         var origin = string.Empty;
@@ -60,17 +61,10 @@ internal static class SessionRecordReader
             if (++order is 1)
             {
                 origin = row.At;
+                created = at;
             }
 
-            if (at < oldest)
-            {
-                oldest = at;
-            }
-
-            if (at > newest)
-            {
-                newest = at;
-            }
+            lastUsed = at;
 
             switch (row.Field)
             {
@@ -117,11 +111,12 @@ internal static class SessionRecordReader
             }
         }
 
+        // The log is another table, so between its newest call and the last statement only the times decide.
         var newestCall = Moment(store.NewestUseAt());
 
-        if (newestCall > newest)
+        if (newestCall > lastUsed)
         {
-            newest = newestCall;
+            lastUsed = newestCall;
         }
 
         var calls = store.LogLength();
@@ -140,8 +135,8 @@ internal static class SessionRecordReader
             LogLength = calls,
             IsEmpty = order is 0 && calls is 0,
             Origin = origin,
-            Created = oldest == DateTimeOffset.MaxValue ? DateTimeOffset.MinValue : oldest,
-            LastUsed = newest,
+            Created = created,
+            LastUsed = lastUsed,
         };
     }
 

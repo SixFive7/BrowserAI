@@ -479,7 +479,7 @@ puts each headline on the release page, with a link to its details.
   An error that came in later could move entries from page 1 to page 2, so that a reader missed them.
   A very long error is now shortened on page 1, with the number of characters left out.
 
-- 🐛 **A session's last close and its purpose are right after the PC's clock was set back.**
+- 🐛 **A session's last close, its purpose and its age are right after the PC's clock was set back.**
   And a close that came while the session was still opening no longer reads as a crash of BrowserAI.
 
 - 🐛 **After a crash of BrowserAI, a session that is not free yet says that it will be in a moment.**

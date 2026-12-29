@@ -202,6 +202,45 @@ internal sealed class SessionRecordTests
     }
 
     /// <summary>
+    /// A session is as old as its first statement, also when the clock was set back after it. Its last use is what was
+    /// written last, by the clock of that moment.
+    /// </summary>
+    [Test]
+    public async Task ASessionKeepsTheTimeItWasMadeWhenTheClockIsSetBack()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("record-made-before-the-clock");
+        var path = NewSession(scratch, "made");
+        var noon = new DateTimeOffset(2030, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.Directory, SessionRecordReader.Stamp(noon), path.FullPath));
+            await store.AppendAsync(new StoredStatement(RecordFields.Closed, SessionRecordReader.Stamp(noon.AddMinutes(-55)), new RecordedClose(SessionCloseCause.Caller).Write()));
+        }
+
+        var closed = (await SessionLock.ReadRecordAsync(path))!;
+
+        await Assert.That(closed.Created).IsEqualTo(noon);
+        await Assert.That(closed.LastUsed).IsEqualTo(noon.AddMinutes(-55));
+
+        // A call after it counts as well, and a look does not.
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            _ = await store.RunAsync(opened =>
+            {
+                opened.AppendLook(new StoredLook(SessionRecordReader.Stamp(noon), "a look", SessionStore.Successful, SessionRecordReader.Stamp(noon), Failure: null, "{}"));
+                return true;
+            });
+            _ = await store.AppendLogAsync(SessionRecordReader.Stamp(noon.AddMinutes(-50)), "browser_snapshot", "a call", SessionStore.Successful);
+        }
+
+        var used = (await SessionLock.ReadRecordAsync(path))!;
+
+        await Assert.That(used.Created).IsEqualTo(noon);
+        await Assert.That(used.LastUsed).IsEqualTo(noon.AddMinutes(-50));
+    }
+
+    /// <summary>
     /// A call that worked has given its answer to the caller, and a copy here would make the record a transcript of
     /// every page. What a failed call said cannot be found again.
     /// </summary>
