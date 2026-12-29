@@ -152,7 +152,7 @@ internal static class CommitCharge
                 + "      ⚠️  THIS MACHINE WAS AT OR PAST THE COMMIT LIMIT during this run. A hang\n"
                 + "      detector reached here is evidence about the machine and not about the code:\n"
                 + "      allocations fail outright in this band, and 'The paging file is too small' is\n"
-                + "      what the suite reported the last time it happened. See internals/HAZARDS.md.",
+                + "      what the suite says then. See the row commit charge in internals/TESTING.md.",
             CommitChargeVerdict.Tight => row + "\n"
                 + "      ⚠️  Commit was tight during this run. A timing failure here is not safely\n"
                 + "      attributable to the code under test; re-run it on a quieter machine before\n"

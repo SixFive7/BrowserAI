@@ -299,13 +299,25 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
+    /// Two rounds, for an answer while somebody works. With so few it can happen that every look comes too late, so how
+    /// many were in time is asked of the eight rounds below.
+    /// </summary>
+    [Test]
+    public async Task LooksNeverStopADestroyAndAreToldWhatIsTrue() =>
+        _ = await RaceAsync(rounds: 2);
+
+    /// <summary>Eight rounds, because each meets other orders of the same steps. It takes four times as long.</summary>
+    [Test]
+    public async Task InEightRoundsLooksNeverStopADestroyAndAreToldWhatIsTrue() =>
+        await Assert.That(await RaceAsync(rounds: 8)).IsGreaterThan(0).Because("no look was in time, so none was read beside a destroy");
+
+    /// <summary>
     /// A race over the orders the other tests do not name, from four conversations and two BrowserAIs. It must never
     /// find a destroy that failed, a folder that stayed, or a look that was told something untrue.
     /// </summary>
-    [Test]
-    public async Task LooksNeverStopADestroyAndAreToldWhatIsTrue()
+    /// <returns>How many looks were in time to be told about the session.</returns>
+    private static async Task<int> RaceAsync(int rounds)
     {
-        const int Rounds = 8;
         const int LooksEach = 4;
 
         await using var sessions = await NewSessionsAsync(TestDefaults.InProcessHang);
@@ -326,7 +338,7 @@ internal sealed class DestroyBesideALookTests
         var wrong = new List<string>();
         var answered = 0;
 
-        for (var round = 0; round < Rounds; round++)
+        for (var round = 0; round < rounds; round++)
         {
             var directory = await ClosedSessionAsync(rig, sessions, $"destroyed-beside-looks-{round}");
 
@@ -353,8 +365,7 @@ internal sealed class DestroyBesideALookTests
 
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
 
-        // Some of the looks were in time.
-        await Assert.That(answered).IsGreaterThan(0);
+        return answered;
     }
 
     /// <summary>

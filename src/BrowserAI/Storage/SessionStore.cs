@@ -449,14 +449,18 @@ internal sealed class SessionStoreConnection
     /// record. The column is asked for again inside the write lock: two looks at once both find it missing,
     /// and the second <c>ALTER</c> would be refused.
     /// </remarks>
+    /// <param name="look">The look.</param>
+    /// <param name="between">What happens between the first question for the column and the write lock. Only a test gives one.</param>
     /// <exception cref="SqliteException">SQLite refused.</exception>
-    public void AppendLook(StoredLook look)
+    public void AppendLook(StoredLook look, Action? between = null)
     {
         Require();
         ArgumentNullException.ThrowIfNull(look);
 
         if (!KeepsLooks())
         {
+            between?.Invoke();
+
             InOneTransaction(() =>
             {
                 if (!KeepsLooks())

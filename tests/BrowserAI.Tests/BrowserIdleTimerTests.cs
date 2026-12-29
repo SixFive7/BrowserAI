@@ -725,14 +725,6 @@ internal sealed partial class BrowserIdleTimerTests
         await Assert.That(child.ToolCallsReceived.Count(tool => tool == "browser_navigate")).IsEqualTo(2);
     }
 
-    /// <summary>The generated config a launch was given, read back from disk.</summary>
-    private static async Task<JsonObject> ConfigOfAsync(BrowserAI.Protocol.ChildProcessOptions launch)
-    {
-        var file = launch.Arguments[launch.Arguments.ToList().IndexOf("--config") + 1];
-
-        return JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
-    }
-
     /// <summary>
     /// The end of the input ends the relay and nothing else: the session's node child and its browser stay up in the
     /// background.
@@ -833,7 +825,7 @@ internal sealed partial class BrowserIdleTimerTests
 
         var environment = PublishedSlice.InheritedEnvironment();
         var pipe = PublishedBackground.NewPipeName();
-        var record = PublishedBackground.RecordFor(environment, [], pipe);
+        var record = PublishedBackground.RecordFor([], pipe);
 
         using var background = await PublishedBackground.StartAsync(backgroundJob, scratch.Path, environment, pipe, []);
 

@@ -198,69 +198,114 @@ internal sealed class MessageWindowTests
         await Assert.That(MessageWindows.ProcessIdOf(expected)).IsEqualTo((int)report["pid"]!);
     }
 
+    /// <summary>
+    /// A window that goes away between two steps of the walk makes it start again. It keeps nothing of the
+    /// round that broke, and says that it gave up when every round breaks.
+    /// </summary>
+    /// <remarks>
+    /// The answers are scripted, because a real window would have to die in the microseconds between two
+    /// steps. <see cref="ARealWalkFindsBothWindowsAndIsToldWhenItsPlaceHasGone"/> holds that Windows gives them.
+    /// </remarks>
+    /// <param name="lost">How many rounds lose their place, from the first one on.</param>
     [Test]
-    public async Task TheWalkKeepsFindingAStableWindowWhileOtherWindowsAreDestroyedUnderIt()
+    [Arguments(0)]
+    [Arguments(1)]
+    [Arguments(MessageWindows.RestartBudget)]
+    [Arguments(MessageWindows.RestartBudget + 1)]
+    public async Task AWalkThatLosesItsPlaceStartsAgainUntilItsBudgetIsUsedUp(int lost)
     {
-        using var scratch = await ScratchDirectory.CreateAsync("window-churn");
-        using var stable = new JobObjectScope();
+        const nint GoesAway = 0x10;
+        const nint Stays = 0x20;
+        const nint StaysToo = 0x30;
 
-        var name = $@"C:\BrowserAI-stable-{Guid.NewGuid():N}";
-        _ = await PlantedProbe.PublishWindowAsync(stable, ProbeExecutable, scratch.Path, SingletonClass, name);
+        var asked = new List<nint>();
+        var round = 0;
 
-        var restarts = 0;
-        var walks = 0;
-        var lost = new List<string>();
-
-        // Windows of the same class that appear and vanish under the walk are what a machine full of exiting
-        // browsers looks like, and a walk that does not check for it stops early. The number of rounds is
-        // small, because every round starts and kills a process.
-        for (var round = 0; round < 3; round++)
+        var walk = MessageWindows.Walk(previous =>
         {
-            check("during churn", await WalkBesideOneMoreWindowAsync(scratch.Path));
+            asked.Add(previous);
 
-            // The other window and its process have gone by here.
-            check("after churn", MessageWindows.Walk(SingletonClass));
-        }
-
-        // Every failure is collected, so that the message names which walk lost the window and what the walk
-        // said about itself.
-        await Assert.That(string.Join(Environment.NewLine, lost)).IsEmpty();
-        await Assert.That(walks).IsGreaterThan(2);
-
-        // No restart is required: one needs a window to die between two FindWindowExW calls.
-        await Assert.That(restarts).IsGreaterThanOrEqualTo(0);
-
-        void check(string phase, MessageWindowWalk walk)
-        {
-            walks++;
-            restarts += walk.Restarts;
-
-            if (walk.Truncated)
+            // A walk that never ends would hold the whole run here.
+            if (asked.Count > 100)
             {
-                lost.Add($"walk {walks} ({phase}) truncated after {walk.Restarts} restarts");
-                return;
+                throw new InvalidOperationException("The walk goes on after every round it may make.");
             }
 
-            if (!walk.Windows.Any(window => string.Equals(MessageWindows.WindowText(window.Handle), name, StringComparison.Ordinal)))
+            round += previous is 0 ? 1 : 0;
+
+            return (round <= lost, previous) switch
             {
-                lost.Add($"walk {walks} ({phase}) found {walk.Windows.Count} windows after {walk.Restarts} restarts and none was the stable one");
-            }
-        }
+                (true, 0) => (GoesAway, 0),
+                (true, _) => (0, MessageWindows.ErrorInvalidWindowHandle),
+                (false, 0) => (Stays, 0),
+                (false, Stays) => (StaysToo, 0),
+                _ => (0, 0),
+            };
+        });
+
+        var gaveUp = lost > MessageWindows.RestartBudget;
+        var broken = Enumerable.Repeat($"0, {GoesAway}", lost);
+
+        await Assert.That(string.Join(", ", walk.Windows.Select(static window => window.Handle)))
+            .IsEqualTo(gaveUp ? string.Empty : $"{Stays}, {StaysToo}")
+            .Because("a round that lost its place gives no window, and a whole one gives each window once");
+        await Assert.That(walk.Restarts).IsEqualTo(gaveUp ? MessageWindows.RestartBudget : lost);
+        await Assert.That(walk.Truncated).IsEqualTo(gaveUp);
+        await Assert.That(string.Join(", ", asked))
+            .IsEqualTo(string.Join(", ", gaveUp ? broken : broken.Append($"0, {Stays}, {StaysToo}")))
+            .Because("every round begins at the first window again");
     }
 
-    /// <summary>Publishes one more window of the same class, walks, and takes it away again.</summary>
-    private static async Task<MessageWindowWalk> WalkBesideOneMoreWindowAsync(string workingDirectory)
+    /// <summary>
+    /// The same walk over real windows: it finds two of one class, and still the one that stays when the other
+    /// has gone. Windows answers a question from a window that has gone with the error the walk looks for.
+    /// </summary>
+    [Test]
+    public async Task ARealWalkFindsBothWindowsAndIsToldWhenItsPlaceHasGone()
     {
-        using var churn = new JobObjectScope();
+        using var scratch = await ScratchDirectory.CreateAsync("window-churn");
+        using var stays = new JobObjectScope();
+        using var goes = new JobObjectScope();
 
-        _ = await PlantedProbe.PublishWindowAsync(
-            churn,
+        var stable = await PublishAsync(stays, scratch.Path);
+        var leaving = await PublishAsync(goes, scratch.Path);
+        var both = MessageWindows.Walk(SingletonClass);
+
+        await Assert.That(both.Truncated).IsFalse();
+        await Assert.That(both.Windows.Count(window => window.Handle == stable)).IsEqualTo(1);
+        await Assert.That(both.Windows.Count(window => window.Handle == leaving)).IsEqualTo(1);
+
+        // The control: a question from a window that is there gives no such error.
+        await Assert.That(MessageWindows.Next(SingletonClass, leaving).Error).IsNotEqualTo(MessageWindows.ErrorInvalidWindowHandle);
+
+        goes.Dispose();
+        await BackgroundServerRig.WaitUntilAsync(
+            () => MessageWindows.ProcessIdOf(leaving) is 0,
+            "the window whose process was ended is still there");
+
+        var (next, error) = MessageWindows.Next(SingletonClass, leaving);
+
+        await Assert.That(next).IsEqualTo(nint.Zero);
+        await Assert.That(error).IsEqualTo(MessageWindows.ErrorInvalidWindowHandle);
+
+        var after = MessageWindows.Walk(SingletonClass);
+
+        await Assert.That(after.Truncated).IsFalse();
+        await Assert.That(after.Windows.Count(window => window.Handle == stable)).IsEqualTo(1);
+        await Assert.That(after.Windows.Count(window => window.Handle == leaving)).IsEqualTo(0);
+    }
+
+    /// <summary>Publishes a window of the singleton's class in a process of its own, and gives its handle.</summary>
+    private static async Task<nint> PublishAsync(JobObjectScope scope, string workingDirectory)
+    {
+        var report = await PlantedProbe.PublishWindowAsync(
+            scope,
             ProbeExecutable,
             workingDirectory,
             SingletonClass,
-            $@"C:\BrowserAI-churn-{Guid.NewGuid():N}");
+            $@"C:\BrowserAI-walk-{Guid.NewGuid():N}");
 
-        return MessageWindows.Walk(SingletonClass);
+        return (nint)(long)report["window"]!;
     }
 
     private static string ProbeExecutable { get; } = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");

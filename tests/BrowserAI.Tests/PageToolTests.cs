@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
@@ -21,6 +23,10 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class PageToolTests
 {
+    /// <summary>Ends the one session and its browser once every test of this class that was chosen is done.</summary>
+    [After(Class)]
+    public static Task EndTheSharedRunAsync() => PageToolRun.EndTheSharedOneAsync();
+
     [Test]
     public async Task APageToolAnswersWithThePagesOwnWordsAndSeesOnlyTheArgumentsTheCallerSent()
     {
@@ -151,6 +157,11 @@ internal sealed class PageToolTests
 
         var run = await PageToolRun.SharedAsync();
 
+        // The tests that need no hang do not wait for one.
+        await Assert.That(run.Answers.ContainsKey("hang")).IsFalse().Because("the page that hangs was opened before a test asked for it");
+
+        var hang = await run.HangAsync();
+
         // Ended by BrowserAI's own budget, which is shorter than Playwright's limit of 30 s.
         await Assert.That(run.IsError("hang")).IsTrue();
         await Assert.That(run.Text("hang")).Contains("did not answer within");
@@ -166,7 +177,11 @@ internal sealed class PageToolTests
         await Assert.That(run.Text("hang")).Contains("Navigating the tab elsewhere or closing it releases");
 
         // A lower bound: it shows that BrowserAI's own budget ended the call and nothing gave up earlier.
-        await Assert.That(run.HangElapsed).IsGreaterThanOrEqualTo(SessionToolSurface.PageToolBudget);
+        await Assert.That(hang.Elapsed).IsGreaterThanOrEqualTo(SessionToolSurface.PageToolBudget);
+
+        // The limit that counts is that of the Playwright that runs, which stands beside the published program.
+        await Assert.That(hang.PayloadRoot).IsEqualTo(Path.Combine(PublishedSlice.Directory, PayloadLayout.DirectoryName), StringComparison.OrdinalIgnoreCase);
+        await Assert.That(SessionToolSurface.PageToolBudget).IsLessThan(hang.UpstreamLimit);
 
         // Read while upstream's own call is still waiting on the page.
         await Assert.That(run.IsError("afterHang")).IsFalse();
@@ -183,23 +198,40 @@ internal sealed class PageToolTests
     /// </summary>
     /// <remarks>
     /// Playwright's limit is its default timeout, which nothing BrowserAI passes can set, so
-    /// <see cref="UpstreamPageTool"/> reads it out of the payload. The changed copy of the bundle is
-    /// the control: a shorter upstream limit is caught.
+    /// <see cref="UpstreamPageTool"/> reads it out of the payload of this checkout, the one that the next
+    /// publish carries. The changed copy of the bundle is the control: a shorter upstream limit is caught.
     /// </remarks>
     [Test]
     public async Task BrowserAisPageToolBudgetEndsBeforePlaywrightsOwnLimitOnTheCall()
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
-        var upstream = await UpstreamPageTool.TimeoutAsync();
+        var upstream = await UpstreamPageTool.TimeoutAsync(RepositoryPayload.Layout.Root);
 
         await Assert.That(SessionToolSurface.PageToolBudget).IsLessThan(upstream);
 
-        var real = await File.ReadAllTextAsync(Path.Combine(RepositoryPayload.Layout.Root, "mcp", "node_modules", "playwright-core", "lib", "coreBundle.js"));
+        var real = await File.ReadAllTextAsync(UpstreamPageTool.BundleOf(RepositoryPayload.Layout.Root));
         var shorter = real.Replace("DEFAULT_PLAYWRIGHT_TIMEOUT = 3e4;", "DEFAULT_PLAYWRIGHT_TIMEOUT = 1e4;", StringComparison.Ordinal);
 
         await Assert.That(UpstreamPageTool.TimeoutIn(shorter)).IsLessThan(SessionToolSurface.PageToolBudget);
         await Assert.That(UpstreamPageTool.TimeoutIn(real)).IsEqualTo(upstream);
+    }
+
+    /// <summary>
+    /// The checkout's payload and the published one can be two versions of Playwright, so the limit is read out
+    /// of the payload that the caller names. This one has a limit that no real payload has.
+    /// </summary>
+    [Test]
+    public async Task PlaywrightsLimitIsReadOutOfThePayloadThatIsNamed()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("another-payload");
+
+        var bundle = UpstreamPageTool.BundleOf(scratch.Path);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(bundle)!);
+        await File.WriteAllTextAsync(bundle, "await frame.webmcp.callTool(name, params2 ?? {}); DEFAULT_PLAYWRIGHT_TIMEOUT = 5e4;");
+
+        await Assert.That(await UpstreamPageTool.TimeoutAsync(scratch.Path)).IsEqualTo(TimeSpan.FromSeconds(50));
     }
 
     [Test]
@@ -217,33 +249,66 @@ internal sealed class PageToolTests
     }
 }
 
-/// <summary>One scripted conversation with the published program against the pages, captured once.</summary>
-internal sealed record PageToolRun
+/// <summary>What the call to the page that hangs came to, beside its answers.</summary>
+/// <param name="Elapsed">How long the abandoned call took.</param>
+/// <param name="PayloadRoot">The payload of the Playwright server that ran.</param>
+/// <param name="UpstreamLimit">The limit of that server's Playwright on the call.</param>
+internal sealed record PageToolHang(TimeSpan Elapsed, string PayloadRoot, TimeSpan UpstreamLimit);
+
+/// <summary>One scripted conversation with the published program against the pages, held once.</summary>
+/// <remarks>
+/// The page that hangs comes last, and only when a test asks for it. It takes most of a minute, and a test
+/// of any other page does not need it. It happens in the same session, so the whole class starts one browser.
+/// </remarks>
+internal sealed class PageToolRun : IAsyncDisposable
 {
-    private static readonly Lazy<Task<PageToolRun>> Shared = new(CaptureAsync);
+    private static readonly Lazy<Task<PageToolRun>> Shared = new(StartAsync);
+
+    private readonly ScratchDirectory _scratch;
+    private readonly LoopbackSite _site;
+    private readonly RawStdioClient _client;
+    private readonly string _session;
+    private readonly Lazy<Task<PageToolHang>> _hang;
+    private readonly ConcurrentDictionary<string, JsonObject> _answers = new(StringComparer.Ordinal);
+
+    private PageToolRun(ScratchDirectory scratch, LoopbackSite site, RawStdioClient client)
+    {
+        _scratch = scratch;
+        _site = site;
+        _client = client;
+        _session = Path.Combine(scratch.Path, "page-tool-session");
+        _hang = new(CaptureTheHangAsync);
+    }
 
     /// <summary>Answers from the run, keyed by a short label.</summary>
-    public required IReadOnlyDictionary<string, JsonObject> Answers { get; init; }
+    public IReadOnlyDictionary<string, JsonObject> Answers => _answers;
 
     /// <summary>The first page's URL, as the browser reported it.</summary>
-    public required string AlphaUrl { get; init; }
+    public string AlphaUrl { get; private set; } = string.Empty;
 
     /// <summary>The second page's URL, as the browser reported it.</summary>
-    public required string BetaUrl { get; init; }
+    public string BetaUrl { get; private set; } = string.Empty;
 
-    /// <summary>How long the abandoned page-tool call took.</summary>
-    public required TimeSpan HangElapsed { get; init; }
-
-    /// <summary>The one capture, made at most once per test process.</summary>
+    /// <summary>The one conversation, begun at most once per test process.</summary>
     public static Task<PageToolRun> SharedAsync() => Shared.Value;
 
+    /// <summary>Ends the shared conversation when there was one. One that did not start has cleaned up after itself.</summary>
+    public static async Task EndTheSharedOneAsync()
+    {
+        if (Shared.IsValueCreated && Shared.Value.IsCompletedSuccessfully)
+        {
+            await (await Shared.Value).DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Calls the tool that never answers, at most once, and waits until Playwright's own limit on the call has
+    /// passed. Its answers are <c>hang</c>, <c>afterHang</c> and <c>afterUpstreamLimit</c>.
+    /// </summary>
+    public Task<PageToolHang> HangAsync() => _hang.Value;
+
     /// <summary>The text of one answer.</summary>
-    public string Text(string label) =>
-        string.Join(
-            "\n",
-            (Answers[label]["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
+    public string Text(string label) => TextOf(Answers[label]);
 
     /// <summary>Whether one answer was a refusal.</summary>
     public bool IsError(string label) => (bool?)Answers[label]["isError"] is true;
@@ -264,12 +329,64 @@ internal sealed record PageToolRun
         + tools
         + "){try{document.modelContext.registerTool({...t,execute:(i)=>handler(t.name,i)});}catch(e){document.title+=' refused '+t.name+': '+e.message;}}</script>";
 
-    private static async Task<PageToolRun> CaptureAsync()
+    private static async Task<PageToolRun> StartAsync()
     {
         PublishedSlice.EnsureFresh();
 
-        using var scratch = await ScratchDirectory.CreateAsync("page-tools");
+        var scratch = await ScratchDirectory.CreateAsync("page-tools").ConfigureAwait(false);
+        LoopbackSite? site = null;
+        RawStdioClient? client = null;
 
+        try
+        {
+            site = LoopbackSite.Start(Pages());
+            client = await RawStdioClient.StartAsync(
+                PublishedSlice.Executable,
+                PublishedSlice.Mcp,
+                scratch.Path,
+                PublishedSlice.InheritedEnvironment()).ConfigureAwait(false);
+
+            var run = new PageToolRun(scratch, site, client);
+
+            await run.CaptureAsync().ConfigureAwait(false);
+
+            return run;
+        }
+        catch
+        {
+            if (client is not null)
+            {
+                await client.DisposeAsync().ConfigureAwait(false);
+            }
+
+            scratch.Dispose();
+            site?.Dispose();
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            _ = await CallAsync(SessionToolSurface.Destroy, new JsonObject
+            {
+                ["directory"] = _session,
+                ["why"] = "the page-tool suite finished with its session",
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            await _client.DisposeAsync().ConfigureAwait(false);
+            _scratch.Dispose();
+            _site.Dispose();
+        }
+    }
+
+    /// <summary>The pages, by the name in their URL.</summary>
+    private static Dictionary<string, string> Pages()
+    {
         var alpha = Page(
             """[{name:"do.the.thing",description:"ALPHA-DESC-A",inputSchema:{type:"object",properties:{who:{type:"string"}}}},{name:"plain_tool",description:"ALPHA-DESC-B",inputSchema:{type:"object",properties:{}}}]""",
             """(n,i)=>({content:[{type:"text",text:n==="plain_tool"?"ALPHA-PLAIN":"ALPHA-ANSWERED "+JSON.stringify(i)}]})""");
@@ -297,7 +414,7 @@ internal sealed record PageToolRun
             """[{name:"hang_forever",description:"HANG-DESC",inputSchema:{type:"object",properties:{}}}]""",
             """()=>new Promise(()=>{})""");
 
-        using var site = LoopbackSite.Start(new Dictionary<string, string>(StringComparer.Ordinal)
+        return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["alpha"] = alpha,
             ["beta"] = beta,
@@ -305,22 +422,17 @@ internal sealed record PageToolRun
             ["twin-frame"] = twinFrame,
             ["titled"] = titled,
             ["hang"] = hang,
-        });
+        };
+    }
 
-        var answers = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
-        var session = Path.Combine(scratch.Path, "page-tool-session");
+    /// <summary>Opens the session and asks everything about the pages that answer.</summary>
+    private async Task CaptureAsync()
+    {
+        _ = await _client.InitializeAsync(SliceRun.OfferedProtocolVersion).ConfigureAwait(false);
 
-        await using var client = await RawStdioClient.StartAsync(
-            PublishedSlice.Executable,
-            PublishedSlice.Mcp,
-            scratch.Path,
-            PublishedSlice.InheritedEnvironment());
-
-        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion).ConfigureAwait(false);
-
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
+        _ = await CallAsync(SessionToolSurface.Init, new JsonObject
         {
-            ["directory"] = session,
+            ["directory"] = _session,
             ["purpose"] = "the page-tool suite's own session",
             ["headed"] = false,
             ["transcript"] = false,
@@ -328,82 +440,54 @@ internal sealed record PageToolRun
             ["idleMinutes"] = 10,
         }).ConfigureAwait(false);
 
-        async Task<JsonObject> navigateAsync(string url) =>
-            await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = url,
-                ["session"] = session,
-                ["why"] = "the suite putting a page with its own tools in front of the session",
-            }).ConfigureAwait(false);
+        _ = await NavigateAsync("alpha").ConfigureAwait(false);
 
-        async Task<JsonObject> snapshotAsync() =>
-            await CallAsync(client, "browser_snapshot", new JsonObject
-            {
-                ["session"] = session,
-                ["why"] = "the suite reading the page-provided tool block a model reads",
-            }).ConfigureAwait(false);
-
-        async Task<JsonObject> pageToolAsync(string name, JsonObject arguments, string? page = null)
-        {
-            var call = new JsonObject
-            {
-                ["session"] = session,
-                [SessionToolSurface.NameParameter] = name,
-                [SessionToolSurface.ArgumentsParameter] = arguments,
-                ["why"] = "the suite exercising this call",
-            };
-
-            if (page is not null)
-            {
-                call[SessionToolSurface.PageParameter] = page;
-            }
-
-            return await CallAsync(client, SessionToolSurface.PageTool, call).ConfigureAwait(false);
-        }
-
-        _ = await navigateAsync(site.Url("alpha")).ConfigureAwait(false);
-
-        answers["snapshotAlpha"] = await snapshotAsync().ConfigureAwait(false);
+        _answers["snapshotAlpha"] = await SnapshotAsync().ConfigureAwait(false);
 
         // Read out of the browser's own answer, because `page` is compared with what the tab reports.
-        var alphaUrl = PageUrlIn(TextOf(answers["snapshotAlpha"]));
+        AlphaUrl = PageUrlIn(Text("snapshotAlpha"));
 
-        answers["happy"] = await pageToolAsync("do.the.thing", new JsonObject { ["who"] = "world" }).ConfigureAwait(false);
-        answers["pageMatches"] = await pageToolAsync("plain_tool", [], alphaUrl).ConfigureAwait(false);
-        answers["absent"] = await pageToolAsync("no_such_tool", []).ConfigureAwait(false);
+        _answers["happy"] = await PageToolAsync("do.the.thing", new JsonObject { ["who"] = "world" }).ConfigureAwait(false);
+        _answers["pageMatches"] = await PageToolAsync("plain_tool", [], AlphaUrl).ConfigureAwait(false);
+        _answers["absent"] = await PageToolAsync("no_such_tool", []).ConfigureAwait(false);
 
         // The wire name straight from a client, with the page that owns it in front of the session.
-        answers["straightToTheWireName"] = await CallAsync(client, "webmcp_do_the_thing", new JsonObject
+        _answers["straightToTheWireName"] = await CallAsync("webmcp_do_the_thing", new JsonObject
         {
-            ["session"] = session,
+            ["session"] = _session,
             ["why"] = "the suite exercising this call",
         }).ConfigureAwait(false);
 
-        var betaSnapshot = await NavigateAndSnapshotAsync(navigateAsync, snapshotAsync, site.Url("beta")).ConfigureAwait(false);
-        var betaUrl = PageUrlIn(TextOf(betaSnapshot));
+        _ = await NavigateAsync("beta").ConfigureAwait(false);
 
-        answers["navigatedAway"] = await pageToolAsync("plain_tool", []).ConfigureAwait(false);
-        answers["pageMoved"] = await pageToolAsync("do.the.thing", [], alphaUrl).ConfigureAwait(false);
+        BetaUrl = PageUrlIn(TextOf(await SnapshotAsync().ConfigureAwait(false)));
 
-        _ = await navigateAsync(site.Url("twin")).ConfigureAwait(false);
-        answers["ambiguous"] = await pageToolAsync("twin", []).ConfigureAwait(false);
+        _answers["navigatedAway"] = await PageToolAsync("plain_tool", []).ConfigureAwait(false);
+        _answers["pageMoved"] = await PageToolAsync("do.the.thing", [], AlphaUrl).ConfigureAwait(false);
 
-        _ = await navigateAsync(site.Url("titled")).ConfigureAwait(false);
-        answers["byTitle"] = await pageToolAsync("Human Title", []).ConfigureAwait(false);
-        answers["byName"] = await pageToolAsync("raw_name_here", []).ConfigureAwait(false);
+        _ = await NavigateAsync("twin").ConfigureAwait(false);
+        _answers["ambiguous"] = await PageToolAsync("twin", []).ConfigureAwait(false);
 
-        _ = await navigateAsync(site.Url("hang")).ConfigureAwait(false);
+        _ = await NavigateAsync("titled").ConfigureAwait(false);
+        _answers["byTitle"] = await PageToolAsync("Human Title", []).ConfigureAwait(false);
+        _answers["byName"] = await PageToolAsync("raw_name_here", []).ConfigureAwait(false);
+    }
+
+    private async Task<PageToolHang> CaptureTheHangAsync()
+    {
+        _ = await NavigateAsync("hang").ConfigureAwait(false);
 
         var clock = Stopwatch.StartNew();
 
-        answers["hang"] = await pageToolAsync("hang_forever", []).ConfigureAwait(false);
+        _answers["hang"] = await PageToolAsync("hang_forever", []).ConfigureAwait(false);
 
-        var hangElapsed = clock.Elapsed;
+        var elapsed = clock.Elapsed;
 
-        answers["afterHang"] = await snapshotAsync().ConfigureAwait(false);
+        _answers["afterHang"] = await SnapshotAsync().ConfigureAwait(false);
 
         // Past upstream's own limit on the abandoned call, with some slack, the session is read again.
-        var upstreamLimit = await UpstreamPageTool.TimeoutAsync().ConfigureAwait(false);
+        var payload = PayloadOfTheServer();
+        var upstreamLimit = await UpstreamPageTool.TimeoutAsync(payload).ConfigureAwait(false);
         var pastUpstream = upstreamLimit + (upstreamLimit - SessionToolSurface.PageToolBudget) - clock.Elapsed;
 
         if (pastUpstream > TimeSpan.Zero)
@@ -411,31 +495,56 @@ internal sealed record PageToolRun
             await Task.Delay(pastUpstream).ConfigureAwait(false);
         }
 
-        answers["afterUpstreamLimit"] = await snapshotAsync().ConfigureAwait(false);
+        _answers["afterUpstreamLimit"] = await SnapshotAsync().ConfigureAwait(false);
 
-        _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-        {
-            ["directory"] = session,
-            ["why"] = "the page-tool suite finished with its session",
-        }).ConfigureAwait(false);
-
-        return new PageToolRun
-        {
-            Answers = answers,
-            AlphaUrl = alphaUrl,
-            BetaUrl = betaUrl,
-            HangElapsed = hangElapsed,
-        };
+        return new PageToolHang(elapsed, payload, upstreamLimit);
     }
 
-    private static async Task<JsonObject> NavigateAndSnapshotAsync(
-        Func<string, Task<JsonObject>> navigate,
-        Func<Task<JsonObject>> snapshot,
-        string url)
+    /// <summary>
+    /// The payload that this session's Playwright server runs from, taken from the running process. The checkout
+    /// has a payload of its own, which can hold another Playwright or be missing.
+    /// </summary>
+    private string PayloadOfTheServer()
     {
-        _ = await navigate(url).ConfigureAwait(false);
+        var node = _client.JobProcessIds()
+            .Select(ProcessCommandLine.ImagePathOf)
+            .FirstOrDefault(image => image?.EndsWith(@"\node\node.exe", StringComparison.OrdinalIgnoreCase) is true)
+            ?? throw new InvalidOperationException("No Playwright server runs beside a session that has just answered.");
 
-        return await snapshot().ConfigureAwait(false);
+        return Path.GetFullPath(Path.Combine(node, "..", ".."));
+    }
+
+    private Task<JsonObject> NavigateAsync(string page) =>
+        CallAsync("browser_navigate", new JsonObject
+        {
+            ["url"] = _site.Url(page),
+            ["session"] = _session,
+            ["why"] = "the suite putting a page with its own tools in front of the session",
+        });
+
+    private Task<JsonObject> SnapshotAsync() =>
+        CallAsync("browser_snapshot", new JsonObject
+        {
+            ["session"] = _session,
+            ["why"] = "the suite reading the page-provided tool block a model reads",
+        });
+
+    private Task<JsonObject> PageToolAsync(string name, JsonObject arguments, string? page = null)
+    {
+        var call = new JsonObject
+        {
+            ["session"] = _session,
+            [SessionToolSurface.NameParameter] = name,
+            [SessionToolSurface.ArgumentsParameter] = arguments,
+            ["why"] = "the suite exercising this call",
+        };
+
+        if (page is not null)
+        {
+            call[SessionToolSurface.PageParameter] = page;
+        }
+
+        return CallAsync(SessionToolSurface.PageTool, call);
     }
 
     private static string TextOf(JsonObject result) =>
@@ -463,9 +572,9 @@ internal sealed record PageToolRun
         throw new InvalidOperationException($"No '{Marker}' line in the snapshot answer: {text}");
     }
 
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments)
+    private async Task<JsonObject> CallAsync(string tool, JsonObject arguments)
     {
-        var envelope = await client.EnvelopeAsync("tools/call", new JsonObject
+        var envelope = await _client.EnvelopeAsync("tools/call", new JsonObject
         {
             ["name"] = tool,
             ["arguments"] = arguments,

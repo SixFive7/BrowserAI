@@ -226,7 +226,7 @@ internal sealed partial class JobObjectTests
         await Assert.That(Naming(elsewhere, "CreateSuspended")).IsEmpty();
         await Assert.That(Naming(sources, "CREATE_SUSPENDED")).IsEmpty();
 
-        await Assert.That(TheDecidedExceptionIn(sources["JobLauncher.cs"])).IsEmpty();
+        await Assert.That(WhatGoesPastTheOneExceptionIn(sources["JobLauncher.cs"])).IsEmpty();
     }
 
     private static string Naming(Dictionary<string, string> sources, string needle) =>
@@ -236,7 +236,7 @@ internal sealed partial class JobObjectTests
     /// What in <c>JobLauncher.cs</c> goes past that one exception, a sentence on each line, or an empty
     /// string.
     /// </summary>
-    private static string TheDecidedExceptionIn(string code)
+    private static string WhatGoesPastTheOneExceptionIn(string code)
     {
         var wrong = new List<string>();
         var body = MethodBody(code, "private static void JoinAndResume(");

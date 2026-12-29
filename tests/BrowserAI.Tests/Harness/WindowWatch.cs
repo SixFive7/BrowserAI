@@ -208,7 +208,7 @@ internal static partial class WindowWatch
     public static string CoverageRow => RowFor(Reading);
 
     /// <summary>Whether this run may pass.</summary>
-    public static WindowWatchDecision Decision => Decide(Judge(Reading), SuiteEnvironment.IsReleaseRun);
+    public static WindowWatchDecision Decision => Decide(Judge(Reading));
 
     /// <summary>Whether a visible root window of this class was seen, whoever owned it.</summary>
     public static bool SawClass(string className)
@@ -431,9 +431,9 @@ internal static partial class WindowWatch
 
     /// <summary>
     /// Whether a verdict lets a run pass. A run that was not watched fails as well, because it
-    /// cannot say that it left the screen alone. <paramref name="isReleaseRun"/> changes nothing.
+    /// cannot say that it left the screen alone. A run for a release and any other are held to the same.
     /// </summary>
-    public static WindowWatchDecision Decide(WindowWatchVerdict verdict, bool isReleaseRun) => verdict switch
+    public static WindowWatchDecision Decide(WindowWatchVerdict verdict) => verdict switch
     {
         WindowWatchVerdict.Clean => WindowWatchDecision.Proceed,
         _ => WindowWatchDecision.Refuse,
@@ -486,13 +486,13 @@ internal static partial class WindowWatch
     }
 
     /// <summary>The sentence a run fails with, or <see langword="null"/>.</summary>
-    public static string? Refusal(WindowWatchReading reading, bool isReleaseRun)
+    public static string? Refusal(WindowWatchReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
 
         var verdict = Judge(reading);
 
-        if (Decide(verdict, isReleaseRun) is WindowWatchDecision.Proceed)
+        if (Decide(verdict) is WindowWatchDecision.Proceed)
         {
             return null;
         }

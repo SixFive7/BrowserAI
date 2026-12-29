@@ -899,22 +899,6 @@ internal sealed class PageServiceTests
         await Assert.That(logs.Records.Count).IsEqualTo(2);
     }
 
-    /// <summary>Reads states off a stream until one carries the text.</summary>
-    private static async Task<string?> StateContainingAsync(RawEventStream stream, string text)
-    {
-        while (await stream.NextNamedAsync(PageEvents.State) is { } state)
-        {
-            var html = state.Member("html");
-
-            if (html.Contains(PageContent.Text(text), StringComparison.Ordinal) || html.Contains(text, StringComparison.Ordinal))
-            {
-                return html;
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>Polls a condition until it holds or the hang detector runs out.</summary>
     private static async Task<bool> WaitForAsync(Func<bool> condition)
     {

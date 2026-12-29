@@ -18,6 +18,11 @@ namespace BrowserAI.Tests;
 /// line and leaves the config key out. Playwright has ignored the key before: up to
 /// <c>@playwright/mcp</c> 0.0.79 a config file that asked for the sandbox still gave
 /// <c>--no-sandbox</c>. So keep the flag, also while the last test shows that the key works.
+/// <para>
+/// Not looked for: a process that Chromium itself leaves outside the sandbox. On Windows its network
+/// service is one, with <c>--service-sandbox-type=none</c> on its command line. See
+/// <c>internals/kb/chromium.md</c>.
+/// </para>
 /// </remarks>
 internal sealed class SandboxFlagTests
 {
@@ -94,7 +99,7 @@ internal sealed class SandboxFlagTests
     [Test]
     public async Task TheConfigKeyIsHonouredByUpstreamNow()
     {
-        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+        await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
         using var scratch = await ScratchDirectory.CreateAsync("sandbox-config-key");
 

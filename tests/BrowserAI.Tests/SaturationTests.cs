@@ -73,7 +73,7 @@ internal sealed partial class SaturationTests
 
         var environment = PublishedSlice.InheritedEnvironment();
         var pipe = PublishedBackground.NewPipeName();
-        var record = PublishedBackground.RecordFor(environment, [], pipe);
+        var record = PublishedBackground.RecordFor([], pipe);
 
         using var background = await PublishedBackground.StartAsync(backgroundJob, scratch.Path, environment, pipe, []);
 
@@ -355,7 +355,7 @@ internal sealed partial class SaturationTests
     /// </summary>
     private static void ReclaimOurOwnBookkeeping(int processId, long createdFileTime, long endedFileTime)
     {
-        foreach (var directory in MadeBy(Enumerate(BrowserAiPaths.Real.InstanceRoot, directories: true), processId, createdFileTime, endedFileTime))
+        foreach (var directory in MadeBy(DirectoriesIn(BrowserAiPaths.Real.InstanceRoot), processId, createdFileTime, endedFileTime))
         {
             _ = ScratchDirectory.RemoveTree(directory);
         }
@@ -414,13 +414,11 @@ internal sealed partial class SaturationTests
         return at > 0 && int.TryParse(name.AsSpan(0, at), CultureInfo.InvariantCulture, out var pid) ? pid : 0;
     }
 
-    private static IReadOnlyList<string> Enumerate(string directory, bool directories)
+    private static IReadOnlyList<string> DirectoriesIn(string directory)
     {
         try
         {
-            return directories
-                ? [.. Directory.EnumerateDirectories(directory)]
-                : [.. Directory.EnumerateFiles(directory)];
+            return [.. Directory.EnumerateDirectories(directory)];
         }
         catch (DirectoryNotFoundException)
         {
@@ -469,7 +467,7 @@ internal sealed partial class SaturationTests
         {
             try
             {
-                if ((await File.ReadAllTextAsync(entry)).Trim().StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                if (WindowWatch.IsUnder((await File.ReadAllTextAsync(entry)).Trim() + "\\", root))
                 {
                     leaked.Add($"{entry} still points into {root}");
                 }

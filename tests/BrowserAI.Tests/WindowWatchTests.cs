@@ -124,13 +124,9 @@ internal sealed class WindowWatchTests
         await Assert.That(WindowWatch.Judge(shown)).IsEqualTo(WindowWatchVerdict.Shown);
         await Assert.That(WindowWatch.Judge(unwatched)).IsEqualTo(WindowWatchVerdict.Unwatched);
 
-        // Whether the run is for a release makes no difference.
-        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Clean, isReleaseRun: false)).IsEqualTo(WindowWatchDecision.Proceed);
-        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Clean, isReleaseRun: true)).IsEqualTo(WindowWatchDecision.Proceed);
-        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Shown, isReleaseRun: false)).IsEqualTo(WindowWatchDecision.Refuse);
-        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Shown, isReleaseRun: true)).IsEqualTo(WindowWatchDecision.Refuse);
-        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Unwatched, isReleaseRun: false)).IsEqualTo(WindowWatchDecision.Refuse);
-        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Unwatched, isReleaseRun: true)).IsEqualTo(WindowWatchDecision.Refuse);
+        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Clean)).IsEqualTo(WindowWatchDecision.Proceed);
+        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Shown)).IsEqualTo(WindowWatchDecision.Refuse);
+        await Assert.That(WindowWatch.Decide(WindowWatchVerdict.Unwatched)).IsEqualTo(WindowWatchDecision.Refuse);
 
         // Three words, none the start of another, so that a reader of a log can tell them apart.
         var words = new[] { WindowWatchVerdict.Clean, WindowWatchVerdict.Shown, WindowWatchVerdict.Unwatched }
@@ -163,14 +159,13 @@ internal sealed class WindowWatchTests
         await Assert.That(WindowWatch.RowFor(unwatched)).DoesNotContain(SuiteEnvironment.ReleaseRunVariable);
 
         // The refusal names the window, and only the refusal has the marker.
-        await Assert.That(WindowWatch.Refusal(shown, isReleaseRun: false)).Contains("#32770");
-        await Assert.That(WindowWatch.Refusal(shown, isReleaseRun: false)).Contains(WindowWatch.RefusalMarker);
-        await Assert.That(WindowWatch.Refusal(clean, isReleaseRun: true)).IsNull();
-        // An unwatched run is refused with the reason the hooks gave, in the same words for a release run and any
-        // other.
-        await Assert.That(WindowWatch.Refusal(unwatched, isReleaseRun: false)).Contains("SetWinEventHook refused");
-        await Assert.That(WindowWatch.Refusal(unwatched, isReleaseRun: true)).IsEqualTo(WindowWatch.Refusal(unwatched, isReleaseRun: false));
-        await Assert.That(WindowWatch.Refusal(unwatched, isReleaseRun: false)).DoesNotContain(SuiteEnvironment.ReleaseRunVariable);
+        await Assert.That(WindowWatch.Refusal(shown)).Contains("#32770");
+        await Assert.That(WindowWatch.Refusal(shown)).Contains(WindowWatch.RefusalMarker);
+        await Assert.That(WindowWatch.Refusal(clean)).IsNull();
+        // An unwatched run is refused with the reason the hooks gave, and without the release variable, because every
+        // run is refused for it.
+        await Assert.That(WindowWatch.Refusal(unwatched)).Contains("SetWinEventHook refused");
+        await Assert.That(WindowWatch.Refusal(unwatched)).DoesNotContain(SuiteEnvironment.ReleaseRunVariable);
         await Assert.That(WindowWatch.RowFor(shown)).DoesNotContain(WindowWatch.RefusalMarker);
     }
 

@@ -1424,8 +1424,8 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
-    /// The double dies without answering. The caller gets a JSON-RPC error in BrowserAI's words, and the session's record
-    /// holds the same words and not the exception's.
+    /// The double dies without answering. The caller gets a JSON-RPC error in BrowserAI's words and not a result, which would
+    /// look like any other answer. The session's record holds the same words, and the exception goes to the log.
     /// </summary>
     [Test]
     public async Task TheBrowserServerEndedDuringTheCallRowIsEmittedByAChildThatDiesUnderACall()
@@ -1446,9 +1446,22 @@ internal sealed partial class ErrorCatalogueTests
 
         var expected = SessionErrors.BrowserServerEndedDuringTheCall("browser_navigate", SessionPath.For(rig.Session!).FullPath);
 
-        await Assert.That(response.Error).IsNotNull();
+        // The double really stopped, so the answer is about a dead child.
+        await Assert.That(rig.Child.HasStopped).IsTrue();
 
-        Match(response.Error!["message"]!.GetValue<string>(), nameof(SessionErrors.BrowserServerEndedDuringTheCall), expected);
+        await Assert.That(response.Result).IsNull();
+        await Assert.That(response.Error).IsNotNull();
+        await Assert.That((int?)response.Error!["code"]).IsEqualTo((int)ModelContextProtocol.McpErrorCode.InternalError);
+
+        // In words a model can act on: the tool, the session, and the call that brings the session back.
+        var message = response.Error["message"]!.GetValue<string>();
+
+        Match(message, nameof(SessionErrors.BrowserServerEndedDuringTheCall), expected);
+        await Assert.That(message).Contains("'browser_navigate'");
+        await Assert.That(message).Contains(SessionPath.For(rig.Session!).FullPath);
+        await Assert.That(message).Contains(SessionToolSurface.Resume);
+        await Assert.That(message).DoesNotContain("Exception");
+        await Assert.That(rig.Logs.Logged("The child did not answer 'tools/call'")).IsTrue();
 
         // The row is settled after the answer has gone back, so it can still read as in flight here.
         var row = await SettledRowAsync(rig.Session!, "browser_navigate");
@@ -2578,6 +2591,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(TheClientThatWentRowIsEmittedByAResumeThatWaitedForItsBrowser))]
     [DependsOn(nameof(TheOtherProfileRowIsEmittedByAChromiumThatNamesAnotherFolder))]
     [DependsOn(nameof(TheUnusableProfileRowIsEmittedByAResumeWhoseProfileFolderRefusesTheAccount))]
+    [DependsOn(nameof(TheCallThatCannotBeReadRowIsEmittedWhereverTheCallHoldsHalfACharacter))]
     public async Task EveryRowInTheCatalogueWasTriggeredBySomethingAbove()
     {
         // A text that nothing sends would read as if its case were covered.

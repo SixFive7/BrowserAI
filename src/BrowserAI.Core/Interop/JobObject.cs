@@ -141,8 +141,11 @@ internal sealed partial class JobObject : IDisposable
 
         if (handle.IsInvalid)
         {
+            // Read first, before Dispose can replace it with its own.
+            var error = Marshal.GetLastPInvokeError();
+
             handle.Dispose();
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not create the job object that contains the browser tree.");
+            throw new Win32Exception(error, "Could not create the job object that contains the browser tree.");
         }
 
         var job = new JobObject(handle, lowersTheDisk, logger);

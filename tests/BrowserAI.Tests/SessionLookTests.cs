@@ -21,8 +21,8 @@ internal sealed class SessionLookTests
     /// other, which waited for the first, has to ask again before it makes one too.
     /// </summary>
     /// <remarks>
-    /// The first writer is held between its two statements. The delay lets the second reach its wait; one that is
-    /// too short makes this test pass and never fail.
+    /// The first writer is held between its two statements until the second has seen that the column is missing.
+    /// Without that signal a second look that began late would find the column and never ask again.
     /// </remarks>
     [Test]
     public async Task ALookThatWaitedForAnotherOneToMakeThePlaceUsesIt()
@@ -42,10 +42,20 @@ internal sealed class SessionLookTests
         first.Execute("BEGIN IMMEDIATE;");
         first.Execute("ALTER TABLE log ADD COLUMN look TEXT;");
 
-        var second = store.RunAsync(opened => opened.AppendLook(new StoredLook(
-            "2026-12-28T10:00:00.0000000Z", "looking a moment later", SessionStore.Successful, "2026-12-28T10:00:01.0000000Z", null, "{\"by\":\"Codex\"}")));
+        var missing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var look = new StoredLook(
+            "2026-12-28T10:00:00.0000000Z", "looking a moment later", SessionStore.Successful, "2026-12-28T10:00:01.0000000Z", null, "{\"by\":\"Codex\"}");
+        var second = store.RunAsync(opened => opened.AppendLook(look, between: missing.SetResult));
 
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        // The second look ends first only when it fails, and its own words then say why.
+        if (await Task.WhenAny(missing.Task, second).WaitAsync(TestDefaults.InProcessHang) == second)
+        {
+            await second;
+        }
+
+        await Assert.That(missing.Task.IsCompletedSuccessfully).IsTrue()
+            .Because("the second look asks for the column while the first one has not made it yet");
+
         first.Execute("COMMIT;");
         await second;
 

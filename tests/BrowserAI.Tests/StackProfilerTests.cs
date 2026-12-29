@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text.Json.Nodes;
-using BrowserAI.Interop;
-using BrowserAI.Runtime;
-using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -39,54 +35,10 @@ internal sealed class StackProfilerTests
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, realSessionChildren: true);
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
-
-        var directory = Path.Combine(sessions.Root, "real-profiler");
-
-        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = directory,
-            ["purpose"] = "a session whose browser's threads the suite reads",
-            ["browser"] = ProvisionedBrowsers.Chromium,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
-
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
-
-        var navigated = await CallAsync(rig, "browser_navigate", new JsonObject
-        {
-            [SessionToolSurface.SessionParameter] = directory,
-            [SessionToolSurface.WhyParameter] = "the suite starting the session's browser",
-            ["url"] = "data:text/html,<p>threads</p>",
-        });
-
-        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
-
-        var child = sessions.RealSessionChildren.Single();
-        var executable = Path.Combine(BrowserAiPaths.BrowsersDirectory, $"chromium-{BrowserAiPaths.ChromiumRevision}", ProvisionedBrowsers.ExecutableWithin(ProvisionedBrowsers.Chromium)!);
-
-        using var browser = BrowserProcesses.HoldStartedBy(child.Job!, child.ProcessId!.Value, executable)
-            ?? throw new InvalidOperationException($"No process in the session's job runs '{executable}'.");
-
-        var threads = ThreadDescriptions.Of(browser.ProcessId);
+        var threads = await (await PlainChromium.SharedAsync()).Threads;
         var named = string.Join(", ", threads.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
         await Assert.That(threads).Contains(MainThread).Because($"the browser's threads read as: {named}");
         await Assert.That(threads).DoesNotContain(ProfilerThread).Because($"the browser's threads read as: {named}");
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

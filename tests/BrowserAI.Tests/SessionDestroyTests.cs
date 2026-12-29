@@ -16,120 +16,164 @@ namespace BrowserAI.Tests;
 /// What <c>browserai_destroy</c> promises: the directory stays owned for as long as any of it is on
 /// disk, and what could not be removed is named and counted.
 /// </summary>
-/// <remarks>
-/// That the directory stays owned shows only while the delete runs, so a peer tries to take it
-/// throughout, with the call the sweep uses. The peer starts probing when the first planted file is
-/// gone: before that the live session is released and destroy has yet to take the directory again, so
-/// a probe would block destroy's own acquisition.
-/// </remarks>
 internal sealed class SessionDestroyTests
 {
     /// <summary>
-    /// How many files are planted. They sort before <c>browserai.lock</c>, so the delete pass removes them
-    /// first and the peer has time to probe.
+    /// A destroy deletes in two passes, and the directory is held in another way in each. In the first the lock
+    /// file is still open. Windows deletes no file that this process holds open, so the second lets it go, and
+    /// holds the directory's gate instead. A peer that got in during either would start a browser in a folder
+    /// that is being deleted.
     /// </summary>
-    private const int PlantedFiles = 2_000;
-
-    /// <summary>The first planted name, and so the first node the delete pass removes.</summary>
-    private const string FirstPlantedFile = "aaa-00000.bin";
-
-    /// <summary>
-    /// How long the peer waits between probes. A delay and not a spin, which would take processor time
-    /// from the tests that run beside this one.
-    /// </summary>
-    private static readonly TimeSpan ProbeInterval = TimeSpan.FromMilliseconds(1);
-
+    /// <remarks>
+    /// <para>
+    /// Both passes are held still, so that the peer asks inside them and not beside them. The first is held at its
+    /// end: the destroy waits there for the gate, which this test has. The second goes on for as long as somebody
+    /// has the record open, and this test has it open all the time, as a look into the session does.
+    /// </para>
+    /// <para>
+    /// The test asks for the gate while the destroy has it, and Windows gives a mutex to whoever waits for it.
+    /// When the PC starts the waiting thread too late, the destroy is past its first pass before it waits. Such
+    /// a run says nothing about that pass, so it runs again.
+    /// </para>
+    /// </remarks>
     [Test]
     public async Task DestroyKeepsTheDirectoryOwnedForAsLongAsAnyOfItIsStillOnDisk()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync();
+        const int Attempts = 20;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var directory = Path.Combine(sessions.Root, "destroyed-while-a-peer-watches");
-
-        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        for (var attempt = 0; attempt < Attempts; attempt++)
         {
-            ["directory"] = directory,
-            ["purpose"] = "destroyed while a peer tries to take the directory out from under it",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
-
-        for (var i = 0; i < PlantedFiles; i++)
-        {
-            await File.WriteAllTextAsync(
-                Path.Combine(directory, $"aaa-{i.ToString("D5", CultureInfo.InvariantCulture)}.bin"),
-                "planted so the delete pass has real work to do");
+            if (await APeerIsKeptOutOfBothPassesAsync(rig, SessionPath.For(Path.Combine(sessions.Root, $"destroyed-while-a-peer-asks-{attempt.ToString(CultureInfo.InvariantCulture)}"))))
+            {
+                return;
+            }
         }
 
-        var firstToGo = Path.Combine(directory, FirstPlantedFile);
-        var location = SessionPath.For(directory);
+        Assert.Fail($"In {Attempts} attempts the destroy was never held at the end of its first pass, so nothing was seen of that pass.");
+    }
 
-        using var stop = new CancellationTokenSource();
-        var takenWhileTheTreeWasComingDown = 0;
+    /// <summary>
+    /// One destroy with a peer in both of its passes, or <see langword="false"/> when it was past the first before
+    /// the peer had the gate.
+    /// </summary>
+    private static async Task<bool> APeerIsKeptOutOfBothPassesAsync(McpTestHarness rig, SessionPath location)
+    {
+        SessionFolders.Create(location);
 
-        var peer = Task.Run(async () =>
-        {
-            while (!stop.IsCancellationRequested && File.Exists(firstToGo))
-            {
-                // No probe yet: see the remarks on the class.
-                await Task.Delay(ProbeInterval);
-            }
-
-            while (!stop.IsCancellationRequested)
-            {
-                await Task.Delay(ProbeInterval);
-
-                var (refused, hold) = await SessionLock.TryHoldUnownedAsync(location);
-
-                if (refused is not null)
-                {
-                    continue;
-                }
-
-                hold?.Dispose();
-                _ = Interlocked.Increment(ref takenWhileTheTreeWasComingDown);
-            }
-        });
-
-        var destroyed = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
-        {
-            ["why"] = "the suite exercising this call",
-            ["directory"] = directory,
-        });
-
-        await stop.CancelAsync();
-        await peer;
-
-        // First, because a peer that took the directory explains every failure below.
-        await Assert.That(takenWhileTheTreeWasComingDown).IsEqualTo(0);
-
-        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true);
-        await Assert.That(Directory.Exists(directory)).IsFalse();
-
-        // The control: the same call does take a session directory whose holder has let go.
-        var released = Path.Combine(sessions.Root, "a-session-nobody-is-holding");
-        _ = Directory.CreateDirectory(released);
-
-        var control = SessionPath.For(released);
-        var taken = await SessionLock.TryAcquireAsync(
-            control,
-            new SessionLockRequest
-            {
-                Browser = ProvisionedBrowsers.Chromium,
-                Purpose = "taken and released, so the peer's own probe has something to say yes to",
-            },
+        var made = await SessionLock.TryAcquireAsync(
+            location,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "destroyed while a peer tries to take the directory" },
             NullLogger.Instance);
 
-        await Assert.That(taken.Acquired).IsNotNull();
-        await taken.Acquired.DisposeIfTakenAsync();
+        await made.Acquired!.DisposeAsync();
 
-        var (refusal, held) = await SessionLock.TryHoldUnownedAsync(control);
+        // The first pass deletes a folder's files before its folders, and the folders by name. When this one is
+        // gone, all is gone that the pass can delete.
+        var last = Path.Combine(location.FullPath, "zzz-the-last-to-go");
+
+        _ = Directory.CreateDirectory(last);
+        await File.WriteAllTextAsync(Path.Combine(last, "a-file.bin"), "planted for the delete pass");
+
+        // The control: the call that the stray sweep takes a directory with does take this one.
+        var (refusal, held) = await SessionLock.TryHoldUnownedAsync(location);
 
         held?.Dispose();
         await Assert.That(refusal).IsNull();
+
+        using var gate = MachineMutex.Create(location.MutexName);
+        using var record = SqliteDatabase.OpenForWriting(location.DataFile);
+
+        // The destroy writes into the record as it takes the directory, and it has the lock file and the gate by
+        // then. It waits for this transaction with both in hand.
+        record.Execute("BEGIN IMMEDIATE;");
+
+        var destroying = CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
+        {
+            ["why"] = "the suite exercising this call",
+            ["directory"] = location.FullPath,
+        });
+
+        await BackgroundServerRig.WaitUntilAsync(
+            () => destroying.IsCompleted || LockFile.Probe(location.LockFile).State is LockFileState.Held,
+            "the destroy never took the directory");
+        await Assert.That(destroying.IsCompleted).IsFalse().Because(destroying.IsCompleted ? TextOf(await destroying) : string.Empty);
+
+        var queued = gate.HoldAsync(LockScopes.PerDirectoryGate);
+
+        record.Execute("ROLLBACK;");
+
+        // While the record is open here, the second pass does not end and does not give the gate away. So this
+        // test has the gate before that pass, or the lock file goes first.
+        await BackgroundServerRig.WaitUntilAsync(
+            () => queued.IsCompleted || LockFile.Probe(location.LockFile).State is LockFileState.Free,
+            "the destroy neither gave the gate away nor reached its second pass");
+
+        if (!queued.IsCompleted)
+        {
+            record.Dispose();
+            _ = await destroying;
+            await (await queued).DisposeAsync();
+
+            return false;
+        }
+
+        await using (var ours = await queued)
+        {
+            await Assert.That(ours.Held).IsTrue();
+            await BackgroundServerRig.WaitUntilAsync(
+                () => destroying.IsCompleted || !Directory.Exists(last),
+                "the first pass did not delete what was planted for it");
+            await Assert.That(destroying.IsCompleted).IsFalse().Because("the destroy went on without the gate that this test holds");
+
+            var kept = WhatKeepsAPeerOut(location);
+
+            await Assert.That(kept is not null && RenameWindow.IsSharingViolation(kept)).IsTrue()
+                .Because($"the lock file was not held during the first pass: {kept?.Message ?? "a peer opened it"}");
+        }
+
+        await BackgroundServerRig.WaitUntilAsync(
+            () => destroying.IsCompleted || LockFile.Probe(location.LockFile).State is LockFileState.Free,
+            "the second pass did not delete the lock file");
+        await Assert.That(destroying.IsCompleted).IsFalse().Because("the destroy ended while its record was still held open");
+
+        await using (var peer = await gate.HoldAsync(LockScopes.NeverWaits))
+        {
+            await Assert.That(peer.Held).IsFalse().Because("the gate was free while the second pass was deleting the directory");
+        }
+
+        // The end of the look lets the second pass delete the record.
+        record.Dispose();
+
+        var destroyed = await destroying;
+
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+        await Assert.That(Directory.Exists(location.FullPath)).IsFalse();
+
+        // The control: the same question is answered with yes once the destroy is done.
+        await using (var peer = await gate.HoldAsync(LockScopes.NeverWaits))
+        {
+            await Assert.That(peer.Held).IsTrue();
+        }
+
+        return true;
+    }
+
+    /// <summary>How Windows refuses the open that takes a directory, or <see langword="null"/> when it does not.</summary>
+    private static IOException? WhatKeepsAPeerOut(SessionPath location)
+    {
+        try
+        {
+            LockFile.Hold(location.LockFile).Dispose();
+
+            return null;
+        }
+        catch (IOException refused)
+        {
+            return refused;
+        }
     }
 
     /// <summary>

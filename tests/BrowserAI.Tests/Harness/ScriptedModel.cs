@@ -39,29 +39,12 @@ internal sealed class ScriptedModel : IDisposable
     /// <summary>Binds a loopback port and starts answering.</summary>
     public static ScriptedModel Start()
     {
-        for (var port = 54_400; port < 54_500; port++)
-        {
-            var address = $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}";
-            var listener = new HttpListener();
-            listener.Prefixes.Add(address + "/");
+        var listener = LoopbackSite.Bind(54_400, out var root);
+        var model = new ScriptedModel(listener, root.TrimEnd('/'));
 
-            try
-            {
-                listener.Start();
-            }
-            catch (HttpListenerException)
-            {
-                listener.Close();
-                continue;
-            }
+        _ = Task.Run(model.ServeAsync, CancellationToken.None);
 
-            var model = new ScriptedModel(listener, address);
-            _ = Task.Run(model.ServeAsync, CancellationToken.None);
-
-            return model;
-        }
-
-        throw new InvalidOperationException("no loopback port between 54400 and 54499 could be bound");
+        return model;
     }
 
     /// <summary>

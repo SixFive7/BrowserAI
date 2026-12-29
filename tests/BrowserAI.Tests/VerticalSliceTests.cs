@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -26,8 +27,7 @@ internal sealed class VerticalSliceTests
 
         // The SDK advertises tools only when McpServerOptions.Capabilities.Tools is set. Without it the list below would
         // still be right, and a client that goes by the capabilities would never ask for it.
-        await Assert.That(run.InitializeResult["capabilities"]?["tools"]).IsNotNull();
-
+        //
         // The whole object, because the SDK adds capabilities by itself: it advertises logging, which BrowserAI does not
         // have, whatever the options say. BrowserProxy.UnadvertiseLogging takes that out of the answer.
         //
@@ -45,9 +45,8 @@ internal sealed class VerticalSliceTests
         await Assert.That(await UpstreamSurface.ServerCapabilitiesAsync())
             .IsNotEqualTo(run.InitializeResult["capabilities"]?.ToJsonString())
             .Because(
-                "if upstream's capabilities and BrowserAI's are identical again, the literal above has stopped "
-                + "being a claim about this proxy and is agreeing with the child by accident -- which is how the "
-                + "assertion this replaced went stale without failing");
+                "if upstream's capabilities and BrowserAI's are identical, the literal above says nothing about "
+                + "this proxy: one that copies the child's capabilities would pass it too");
 
         // The same names in the same order, as one text and not as a set: a stable order keeps the client's prompt cache
         // usable. BrowserAI's own tools come first. Upstream's follow with every capability a session is granted, because
@@ -72,14 +71,16 @@ internal sealed class VerticalSliceTests
 
         // The tools of the `network`, `pdf` and `testing` capabilities by name, except the five that are denied.
         // `ModelSurfaceTests` checks them inside this process, which does not show that they reach the pipe.
-        foreach (var granted in SessionToolSurface.NewlyGrantedTools
-            .Where(tool => !RepositoryVerdicts.Committed.IsWithheldFromTheSurface(tool)))
+        var granted = (await UpstreamSurface.BroughtByAsync("network", "pdf", "testing"))
+            .Where(tool => !RepositoryVerdicts.Committed.IsWithheldFromTheSurface(tool))
+            .ToList();
+
+        foreach (var tool in granted)
         {
-            await Assert.That(run.ToolNames).Contains(granted);
+            await Assert.That(run.ToolNames).Contains(tool);
         }
 
-        await Assert.That(SessionToolSurface.NewlyGrantedTools
-            .Count(tool => !RepositoryVerdicts.Committed.IsWithheldFromTheSurface(tool))).IsEqualTo(5);
+        await Assert.That(granted.Count).IsEqualTo(5);
 
         // The child has each denied tool, so it is BrowserAI's filter that leaves it out.
         foreach (var denial in RepositoryVerdicts.TheDenials)
@@ -87,67 +88,134 @@ internal sealed class VerticalSliceTests
             await Assert.That(await UpstreamSurface.ForAsync(BrowserConfiguration.GrantedCapabilities))
                 .Contains(denial.Name);
         }
-
-        // Every forwarded tool takes `session`. Without it a call could not be sent to the right session.
-        var unrouted = run.ToolList
-            .Where(tool => !SessionToolSurface.IsAuthored((string)tool!["name"]!))
-            .Where(tool => tool!["inputSchema"]?["properties"]?[SessionToolSurface.SessionParameter] is null)
-            .Select(tool => (string)tool!["name"]!)
-            .ToList();
-
-        await Assert.That(string.Join(", ", unrouted)).IsEmpty();
     }
 
     /// <summary>
-    /// Every upstream tool gets BrowserAI's two parameters, after its own and in a fixed order, and loses none.
+    /// Every upstream tool gets BrowserAI's two parameters, after its own and in a fixed order, and is otherwise what
+    /// upstream made it: with the two taken out again, its schema is the snapshot's, character for character.
     /// </summary>
+    /// <remarks>
+    /// Without <c>session</c> a call could not be sent to the right session. With another type or another word in a
+    /// schema a model sends what upstream refuses, and nothing else in a run shows it.
+    /// </remarks>
     [Test]
     public async Task EveryUpstreamToolGainsBothInjectedParametersAndNoneLosesItsOwn()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
         var run = await SliceRun.SharedAsync();
-        var offenders = new List<string>();
+        var upstream = await SnapshotSchemasAsync();
+        var forwarded = run.ToolList.Where(tool => !SessionToolSurface.IsAuthored((string)tool!["name"]!)).ToList();
 
-        foreach (var tool in run.ToolList)
+        await Assert.That(string.Join(Environment.NewLine, forwarded.SelectMany(tool => DifferencesFrom(upstream, (string)tool!["name"]!, tool["inputSchema"]!)))).IsEmpty();
+
+        // Not vacuous: there are forwarded tools, and some of them have no argument of their own.
+        await Assert.That(forwarded.Count).IsGreaterThan(0);
+        await Assert.That(forwarded.Any(tool => tool!["inputSchema"]!["properties"]!.AsObject().Count is 2)).IsTrue();
+    }
+
+    /// <summary>The control for the test above: each kind of difference in a schema is found, with the name of its tool.</summary>
+    [Test]
+    public async Task EachWayInWhichAForwardedSchemaCanDifferFromUpstreamsIsFound()
+    {
+        const string Select = "browser_select_option";
+        const string Back = "browser_navigate_back";
+
+        var upstream = await SnapshotSchemasAsync();
+
+        await Assert.That(found(Select, static _ => { })).IsEmpty();
+        await Assert.That(found(Back, static _ => { })).IsEmpty();
+
+        await Assert.That(found(Select, static schema => schema["properties"]!["values"]!["items"]!["type"] = "number"))
+            .StartsWith($"{Select}: without session,why its schema is ");
+        await Assert.That(found(Select, static schema => schema["properties"]!.AsObject().Remove("values")))
+            .StartsWith($"{Select}: without session,why its schema is ");
+        await Assert.That(found(Select, static schema => schema["required"]!.AsArray().RemoveAt(0)))
+            .StartsWith($"{Select}: without session,why its schema is ");
+
+        await Assert.That(found(Back, static schema =>
         {
-            var name = (string)tool!["name"]!;
+            var properties = schema["properties"]!.AsObject();
+            var session = properties["session"]!.DeepClone();
 
-            if (SessionToolSurface.Names.Contains(name, StringComparer.Ordinal))
-            {
-                continue;
-            }
+            _ = properties.Remove("session");
+            properties["session"] = session;
+        })).IsEqualTo($"{Back}: the last two properties are why,session and not session,why");
+        await Assert.That(found(Back, static schema => schema["properties"]!.AsObject().Remove("session")))
+            .IsEqualTo($"{Back}: the last two properties are why and not session,why");
+        await Assert.That(found(Back, static schema => schema["required"]!.AsArray().RemoveAt(1)))
+            .IsEqualTo($"{Back}: the last two required names are session and not session,why");
 
-            var schema = tool["inputSchema"]!.AsObject();
-            var properties = schema["properties"]?.AsObject();
-            var required = schema["required"]?.AsArray().Select(entry => (string)entry!).ToList() ?? [];
+        string found(string tool, Action<JsonObject> change)
+        {
+            var published = SessionToolSurface.Rewrite(UpstreamToolList.Compiled.Result(), RepositoryVerdicts.Committed)["tools"]!.AsArray()
+                .Single(entry => (string)entry!["name"]! == tool)!["inputSchema"]!.AsObject();
 
-            foreach (var injected in new[] { SessionToolSurface.SessionParameter, SessionToolSurface.WhyParameter })
-            {
-                if (properties?[injected] is null)
-                {
-                    offenders.Add($"{name}: no {injected} property");
-                }
+            change(published);
 
-                if (!required.Contains(injected, StringComparer.Ordinal))
-                {
-                    offenders.Add($"{name}: {injected} is not required");
-                }
-            }
+            return string.Join(Environment.NewLine, DifferencesFrom(upstream, tool, published));
+        }
+    }
 
-            // Added at the end. Another order would make the client's prompt cache miss, and nothing would fail.
-            if (properties is { Count: > 2 })
-            {
-                var tail = properties.TakeLast(2).Select(property => property.Key).ToList();
+    /// <summary>Upstream's schema of every tool, by name, from the committed snapshot.</summary>
+    private static async Task<Dictionary<string, string>> SnapshotSchemasAsync() =>
+        JsonNode.Parse(await UpstreamSurface.SnapshotToolsListResultAsync())!["tools"]!.AsArray()
+            .ToDictionary(tool => (string)tool!["name"]!, tool => tool!["inputSchema"]!.ToJsonString(), StringComparer.Ordinal);
 
-                if (string.Join(",", tail) != $"{SessionToolSurface.SessionParameter},{SessionToolSurface.WhyParameter}")
-                {
-                    offenders.Add($"{name}: the last two properties are {string.Join(",", tail)} rather than session,why");
-                }
-            }
+    /// <summary>
+    /// What a published schema has other than upstream's with <c>session</c> and <c>why</c> behind it. The order
+    /// counts too: another one makes the client's prompt cache miss, and nothing else shows it.
+    /// </summary>
+    private static List<string> DifferencesFrom(Dictionary<string, string> upstream, string tool, JsonNode published)
+    {
+        const string Added = $"{SessionToolSurface.SessionParameter},{SessionToolSurface.WhyParameter}";
+
+        if (!upstream.TryGetValue(tool, out var theirs))
+        {
+            return [$"{tool}: the snapshot has no such tool"];
         }
 
-        await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
+        var differences = new List<string>();
+        var schema = published.DeepClone().AsObject();
+        var properties = schema["properties"]!.AsObject();
+        var required = schema["required"]!.AsArray();
+        var lastProperties = string.Join(",", properties.TakeLast(2).Select(static property => property.Key));
+        var lastRequired = string.Join(",", required.TakeLast(2).Select(static name => (string?)name));
+
+        if (lastProperties is not Added)
+        {
+            differences.Add($"{tool}: the last two properties are {lastProperties} and not {Added}");
+        }
+
+        if (lastRequired is not Added)
+        {
+            differences.Add($"{tool}: the last two required names are {lastRequired} and not {Added}");
+        }
+
+        if (differences.Count is not 0)
+        {
+            return differences;
+        }
+
+        properties.RemoveAt(properties.Count - 1);
+        properties.RemoveAt(properties.Count - 1);
+        required.RemoveAt(required.Count - 1);
+        required.RemoveAt(required.Count - 1);
+
+        // Upstream leaves the list out when nothing is required, and BrowserAI has to make one.
+        if (required.Count is 0)
+        {
+            _ = schema.Remove("required");
+        }
+
+        var ours = schema.ToJsonString();
+
+        if (!string.Equals(ours, theirs, StringComparison.Ordinal))
+        {
+            differences.Add($"{tool}: without {Added} its schema is {ours} and the snapshot has {theirs}");
+        }
+
+        return differences;
     }
 
     [Test]
@@ -247,16 +315,14 @@ internal sealed class VerticalSliceTests
         (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16, 4)),
          System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20, 4)));
 
-    private static void Report(SliceRun run, string base64) =>
+    private static void Report(SliceRun run, string base64)
+    {
+        var (width, height) = PngSize(run.ScreenshotBytes);
+
         TestContext.Current?.OutputWriter.WriteLine(
             $"inline screenshot: {run.ScreenshotBytes.Length} bytes on disk, {base64.Length} base64 characters, "
-            + $"{PngDimensions(run.ScreenshotBytes)} pixels, file {run.ScreenshotFile}");
-
-    /// <summary>A PNG's size as text, or <c>unknown</c> when the file is too short to have one.</summary>
-    private static string PngDimensions(byte[] png) =>
-        png.Length < 24
-            ? "unknown"
-            : $"{System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(16, 4))}x{System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(20, 4))}";
+            + $"{width}x{height} pixels, file {run.ScreenshotFile}");
+    }
 
     [Test]
     public async Task KillingThePublishedBinaryLeavesNoNodeAndNoBrowser()

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -15,7 +16,8 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The in-process layer: test client, BrowserAI and fake child over pipes, with no process and no
-/// Node. Every capability of <see cref="FakePlaywrightChild"/> has a test here.
+/// Node. Every capability of <see cref="FakePlaywrightChild"/> has a test here, but for its death
+/// under a call, which <c>ErrorCatalogueTests</c> uses.
 /// </summary>
 /// <remarks>
 /// This proves the framing, the serialisation and the proxy's handlers. Process launch, job
@@ -141,23 +143,38 @@ internal sealed class FakeChildHarnessTests
         await Assert.That(TextOf(call)).IsEqualTo("Page URL: data:text/html,<h1>ok</h1>");
     }
 
+    /// <summary>
+    /// A call that takes longer than it may be waited for answers <c>still_running</c>, and the
+    /// harness's client gives the test the child's result all the same.
+    /// </summary>
+    /// <remarks>
+    /// Without this a busy PC hands a test the text of <c>still_running</c> in place of the result,
+    /// and the test fails about something else.
+    /// </remarks>
     [Test]
-    public async Task TheFakeChildDiesMidCall()
+    public async Task TheClientFollowsACallThatIsStillRunningToTheChildsResult()
     {
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
-            child.Tools["browser_navigate"] = new FakeToolBehaviour { DieWithoutAnswering = true });
+        var clock = new ManualClock();
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var response = await rig.Client.SendAsync("tools/call", Call(rig, "browser_navigate"));
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult, HoldUntil = held.Task },
+            clock: clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        // The double really stopped, so the answer below is about a dead child.
-        await Assert.That(rig.Child.HasStopped).IsTrue();
+        var calling = rig.Client.RoundTripAsync("tools/call", Call(rig, "browser_navigate"));
 
-        // An error, and not a success with isError, which would look like any other tool result.
-        await Assert.That(response.Error).IsNotNull();
-        await Assert.That(response.Result).IsNull();
+        await BackgroundServerRig.WaitUntilAsync(
+            () => rig.Child.ToolCallsReceived.Contains("browser_navigate"),
+            "the call never reached the child");
+        clock.Advance(RelayConstants.AnswerWithin + TimeSpan.FromSeconds(1));
 
-        // The cause reaches the log as well.
-        await Assert.That(rig.Logs.Logged("The child did not answer")).IsTrue();
+        await BackgroundServerRig.WaitUntilAsync(
+            () => rig.Client.FramesReceived.Any(static frame => StillRunning.Under(JsonNode.Parse(FrameChannel.TextOf(frame))!.AsObject()) is not null),
+            "the caller was never told that the call still runs");
+        held.SetResult();
+
+        await Assert.That(TextOf(await calling)).IsEqualTo("Page URL: data:text/html,<h1>ok</h1>");
     }
 
     [Test]
@@ -295,6 +312,7 @@ internal sealed class FakeChildHarnessTests
             "tests/BrowserAI.Tests/Harness/PipeClientTransport.cs",
             "tests/BrowserAI.Tests/Harness/PipeDuplex.cs",
             "tests/BrowserAI.Tests/Harness/RawPipeClient.cs",
+            "tests/BrowserAI.Tests/Harness/StillRunning.cs",
             "tests/BrowserAI.Tests/Harness/FrameChannel.cs",
             "tests/BrowserAI.Tests/Harness/TestDefaults.cs",
             "tests/BrowserAI.Tests/Harness/CapturingLoggerProvider.cs",
@@ -349,14 +367,6 @@ internal sealed class FakeChildHarnessTests
         await Assert.That(generated.Opinions
             .Single(opinion => opinion.Path == "browser.launchOptions.headless")
             .Value.ToJsonString()).IsEqualTo("true");
-
-        // Nothing of BrowserAI's stands between a double and the caller: only the denied tools are
-        // refused.
-        foreach (var denial in RepositoryVerdicts.TheDenials)
-        {
-            await Assert.That(RepositoryVerdicts.Committed.Decide(denial.Name).IsAllowed).IsFalse();
-            await Assert.That(RepositoryVerdicts.Committed.IsWithheldFromTheSurface(denial.Name)).IsTrue();
-        }
 
         // `browser_close` is one of the denied tools. The idle close sends it to BrowserAI's own
         // child, which does not pass the verdicts.

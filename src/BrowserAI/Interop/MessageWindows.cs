@@ -39,7 +39,9 @@ internal static partial class MessageWindows
     /// <remarks>A window that dies between two steps forces a restart, which is normal while browsers exit.</remarks>
     public const int RestartBudget = 5;
 
-    private const int ErrorInvalidWindowHandle = 1400;
+    /// <summary>What Windows answers when the window to go on from has gone.</summary>
+    public const int ErrorInvalidWindowHandle = 1400;
+
     private const int MaximumTitleLength = 32768;
 
     // HWND_MESSAGE: the message-only windows of this window station and desktop. A sweep in session 0 would
@@ -56,6 +58,16 @@ internal static partial class MessageWindows
     {
         ArgumentException.ThrowIfNullOrEmpty(className);
 
+        return Walk(previous => Next(className, previous));
+    }
+
+    /// <summary>The walk itself, over what <paramref name="next"/> answers. Only a test gives another one than <see cref="Next"/>.</summary>
+    /// <param name="next">The window behind the one it is given, or the first one for zero, with the last error of that question.</param>
+    /// <returns>The windows, and whether the walk had to restart.</returns>
+    public static MessageWindowWalk Walk(Func<nint, (nint Window, int Error)> next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+
         for (var attempt = 0; attempt <= RestartBudget; attempt++)
         {
             var windows = new List<MessageWindow>();
@@ -64,13 +76,13 @@ internal static partial class MessageWindows
 
             while (true)
             {
-                var window = FindWindowExW(HwndMessage, previous, className, null);
+                var (window, error) = next(previous);
 
                 if (window == nint.Zero)
                 {
                     // Null with last error 0 is the end of the list. Null with ERROR_INVALID_WINDOW_HANDLE means that
                     // `previous` was destroyed, and the list would be short exactly when browsers are exiting.
-                    restart = Marshal.GetLastPInvokeError() is ErrorInvalidWindowHandle;
+                    restart = error is ErrorInvalidWindowHandle;
                     break;
                 }
 
@@ -87,8 +99,19 @@ internal static partial class MessageWindows
         return new MessageWindowWalk([], RestartBudget, Truncated: true);
     }
 
+    /// <summary>One step of the walk: the message-only window of a class behind another one, and the last error of the question.</summary>
+    /// <param name="className">The window class.</param>
+    /// <param name="previous">The window to go on from, or zero for the first one.</param>
+    /// <returns>The window, or zero at the end of the list and when <paramref name="previous"/> has gone.</returns>
+    public static (nint Window, int Error) Next(string className, nint previous)
+    {
+        var window = FindWindowExW(HwndMessage, previous, className, null);
+
+        return (window, Marshal.GetLastPInvokeError());
+    }
+
     /// <summary>The window of a class that has exactly this title, or zero.</summary>
-    /// <remarks>It cannot return a profile the caller did not name, which <see cref="Walk"/> can.</remarks>
+    /// <remarks>It cannot return a profile the caller did not name, which <see cref="Walk(string)"/> can.</remarks>
     /// <param name="className">The window class.</param>
     /// <param name="title">The title. Windows ignores its case.</param>
     /// <returns>The window handle, or <see cref="nint.Zero"/>.</returns>

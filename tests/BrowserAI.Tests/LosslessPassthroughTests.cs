@@ -173,9 +173,10 @@ internal sealed class LosslessPassthroughTests
     [Test]
     public async Task ACallThatNamesAFileComesBackByteIdenticalWithNothingAppended()
     {
-        // A character outside ASCII and a member no contract knows.
+        // An escape in the name of the file, and a member no contract knows. A verbatim string, so that the
+        // backslash reaches the JSON.
         const string Escaped =
-            @"{""content"":[{""type"":""text"",""text"":""- [Screenshot](café.png) -- done""}],""x-browserai-unknown-member"":true}";
+            @"{""content"":[{""type"":""text"",""text"":""- [Screenshot](caf\u00e9.png) -- done""}],""x-browserai-unknown-member"":true}";
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(child =>
             child.Tools["browser_take_screenshot"] = new FakeToolBehaviour
@@ -203,7 +204,7 @@ internal sealed class LosslessPassthroughTests
         await Assert.That(caller).IsEquivalentTo(child);
 
         // Said separately, because two empty answers would be identical too.
-        await Assert.That(Text(caller)).Contains(@"café.png");
+        await Assert.That(Text(caller)).Contains(@"caf\u00e9.png");
         await Assert.That(Text(caller)).Contains("x-browserai-unknown-member");
 
         // The argument reached the child as the caller spelled it. A proxy that rewrote `filename` on the way
@@ -447,30 +448,6 @@ internal sealed class LosslessPassthroughTests
 
         // The control: a rig that stopped relaying would report no wrong round.
         await Assert.That(ProgressFrames(rig).Count).IsEqualTo(Burst * Rounds);
-    }
-
-    [Test]
-    public async Task AChildThatDiesMidCallProducesANamedErrorRatherThanASuccess()
-    {
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
-            child.Tools["browser_navigate"] = new FakeToolBehaviour { DieWithoutAnswering = true });
-
-        var response = await rig.Client.SendAsync("tools/call", Call(rig, "browser_navigate"));
-
-        // A JSON-RPC error. The SDK by itself makes a success of it, with isError inside the body.
-        await Assert.That(response.Result).IsNull();
-        await Assert.That(response.Error).IsNotNull();
-        await Assert.That(response.Error!["code"]!.GetValue<int>()).IsEqualTo((int)McpErrorCode.InternalError);
-
-        // In words a model can act on: the tool, the session, and the call that brings the session back. The
-        // exception's name belongs in the log.
-        var message = response.Error["message"]!.GetValue<string>();
-
-        await Assert.That(message).DoesNotContain("Exception").Because(message);
-        await Assert.That(message).Contains("'browser_navigate'").Because(message);
-        await Assert.That(message).Contains(SessionPath.For(rig.Session!).FullPath).Because(message);
-        await Assert.That(message).Contains(SessionToolSurface.Resume).Because(message);
-        await Assert.That(rig.Child.HasStopped).IsTrue();
     }
 
     /// <summary>
