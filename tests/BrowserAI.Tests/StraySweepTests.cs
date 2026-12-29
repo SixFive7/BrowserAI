@@ -118,6 +118,51 @@ internal sealed partial class StraySweepTests
     }
 
     /// <summary>
+    /// The folder <c>profile</c> of a live session can be a session of its own, one that nobody uses. The browser
+    /// of the live one stays.
+    /// </summary>
+    [Test]
+    [NotInParallel(SweepGroup)]
+    public async Task ASessionInsideTheProfileFolderOfALiveOneDoesNotCostItsBrowser()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sweep-nested");
+        using var scope = new JobObjectScope();
+
+        var inner = await NewSessionDirectoryAsync(scratch, Path.Combine("outer", SessionLayout.ProfileFolderName));
+        var outer = await NewSessionDirectoryAsync(scratch, "outer");
+
+        await Assert.That(Path.Combine(outer, SessionLayout.ProfileFolderName)).IsEqualTo(inner);
+
+        var (pid, created) = await PublishAsync(scope, scratch, inner);
+
+        // Whichever of the two is in use, the browser can be its.
+        foreach (var used in (string[])[outer, inner])
+        {
+            var held = await SessionLock.TryAcquireAsync(
+                SessionPath.For(used),
+                new SessionLockRequest { Browser = "chromium", Purpose = "driving a checkout flow" },
+                NullLogger.Instance);
+
+            await Assert.That(held.Taken).IsTrue();
+
+            await using (held.Acquired)
+            {
+                var refused = await SweepAsync();
+
+                await Assert.That(refused.Terminated).IsEmpty();
+                await Assert.That(refused.Spared.Single(entry => entry.ProcessId == pid).Why).Contains(SessionPath.For(used).LockFile);
+                await Assert.That(ProcessIdentity.IsAlive(pid, created)).IsTrue();
+            }
+        }
+
+        // With neither in use it goes, and it is the outer one's: that is where BrowserAI puts a profile.
+        var second = await TheSecondHalfAsync(pid, created, outer);
+
+        await Assert.That(second.LastPass.Terminated.Single(entry => entry.ProcessId == pid).Directory).IsEqualTo(outer).Because(second.Account);
+        await WaitUntilGoneAsync(pid, created);
+    }
+
+    /// <summary>
     /// A pass that ends a browser holds that session's directory until the browser is gone,
     /// and not until it has been told to end.
     /// </summary>
@@ -1032,13 +1077,141 @@ internal sealed partial class StraySweepTests
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         var manifest = await BrowsersManifest.ReadAsync(RepositoryPayload.Layout);
-        var executables = ProvisionedBrowsers.Executables(BrowserAiPaths.BrowsersDirectory, manifest);
 
         // The harness composes these from the committed snapshot and the product from the payload, so
         // the two are independent.
         string[] expected = [BrowserAiPaths.ExpectedChromiumExecutable, BrowserAiPaths.FirefoxExecutable];
 
-        await Assert.That(executables).IsEquivalentTo(expected);
+        foreach (var executable in expected)
+        {
+            await Assert.That(await ProvisionedBrowsers.ExecutablesAsync(BrowserAiPaths.BrowsersDirectory, manifest)).Contains(executable);
+        }
+
+        // A folder that is not there yet, as before the first download: this build's two and nothing else.
+        using var scratch = await ScratchDirectory.CreateAsync("sweep-executables");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var ours = expected.Select(executable => Path.Combine(root, Path.GetRelativePath(BrowserAiPaths.BrowsersDirectory, executable))).ToArray();
+
+        await Assert.That(await ProvisionedBrowsers.ExecutablesAsync(root, manifest)).IsEquivalentTo(ours);
+    }
+
+    /// <summary>
+    /// The sweep also looks for the browsers of other revisions. After an update a stray that the version
+    /// before it left behind runs from an older one, and that one's folder cannot go while it runs.
+    /// </summary>
+    [Test]
+    public async Task TheSweepLooksForEveryRevisionInTheBrowsersFolderAndForNoOtherFolder()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var scratch = await ScratchDirectory.CreateAsync("sweep-revisions");
+
+        var manifest = await BrowsersManifest.ReadAsync(RepositoryPayload.Layout);
+        var ofThisBuild = await ProvisionedBrowsers.ExecutablesAsync(scratch.Path, manifest);
+
+        // Two older revisions, and folders that hold neither browser.
+        foreach (var name in (string[])["chromium-1000", "firefox-1000", "chromium_headless_shell-1000", "chromium-", "chromium-old", "ffmpeg-1000", ".links"])
+        {
+            _ = Directory.CreateDirectory(Path.Combine(scratch.Path, name));
+        }
+
+        // This build's own is there as well, and is named once.
+        _ = Directory.CreateDirectory(Path.Combine(scratch.Path, manifest.For(ProvisionedBrowsers.Chromium).DirectoryName));
+
+        var olderChromium = Path.Combine(scratch.Path, "chromium-1000", "chrome-win64", "chrome.exe");
+        var olderFirefox = Path.Combine(scratch.Path, "firefox-1000", "firefox", "firefox.exe");
+
+        await Assert.That(await ProvisionedBrowsers.ExecutablesAsync(scratch.Path, manifest)).IsEquivalentTo([.. ofThisBuild, olderChromium, olderFirefox]);
+
+        // The sweep finds a Firefox's session in another way, so it asks for that family alone too.
+        await Assert.That(await ProvisionedBrowsers.ExecutablesForAsync(ProvisionedBrowsers.Firefox, scratch.Path, manifest))
+            .IsEquivalentTo([ofThisBuild.Single(path => path.EndsWith("firefox.exe", StringComparison.Ordinal)), olderFirefox]);
+    }
+
+    /// <summary>
+    /// A stray Firefox is matched to its session when a link lies above the browsers folder, as with a
+    /// profile that was moved to another drive.
+    /// </summary>
+    [Test]
+    [NotInParallel(SweepGroup)]
+    public async Task AFirefoxUnderAJunctionIsMatchedToItsSessionByItsProfilesLock()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sweep-junctioned-firefox");
+        using var scope = new JobObjectScope();
+
+        // The stand-in is started through the junction, and Windows reports it under the junction's target.
+        var planted = await PlantedProbe.ExecutablePathAsync();
+        var link = Path.Combine(scratch.Path, "browsers");
+        await PathAliases.JunctionAsync(link, Path.GetDirectoryName(planted)!);
+
+        var firefox = Path.Combine(link, Path.GetFileName(planted));
+        var (index, session) = await NewIndexedSessionAsync(scratch, "abandoned");
+        var browser = await StartHoldingAsync(scope, scratch, firefox, session);
+
+        var swept = await new StraySweep([firefox], index, NullLogger.Instance, [firefox]).RunAsync(GatePatience);
+
+        await Assert.That(swept.AttributedByProfileLock).IsEqualTo(1);
+        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser);
+        await Assert.That(swept.Terminated.Single(entry => entry.ProcessId == browser).Directory).IsEqualTo(session);
+    }
+
+    /// <summary>A pass that looks for a Firefox's session opens no session's record.</summary>
+    /// <remarks>
+    /// Opening a record leaves a <c>-shm</c> and a <c>-wal</c> file beside it, in a folder the pass has no
+    /// other business in. A record that cannot be read says nothing about who holds the profile either.
+    /// </remarks>
+    [Test]
+    [NotInParallel(SweepGroup)]
+    public async Task LookingForTheSessionOfAFirefoxOpensNoRecordAndNeedsNoneThatCanBeRead()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sweep-no-records");
+        using var scope = new JobObjectScope();
+
+        var firefox = await PlantedProbe.ExecutablePathAsync();
+
+        // One session whose record is no database any more, and one that has nothing to do with it.
+        var (index, damaged) = await NewIndexedSessionAsync(scratch, "damaged");
+        var (_, bystander) = await NewIndexedSessionAsync(scratch, "bystander");
+
+        await File.WriteAllTextAsync(Path.Combine(damaged, SessionLayout.DataFileName), "this is no database");
+
+        var before = FilesIn(bystander);
+        var browser = await StartHoldingAsync(scope, scratch, firefox, damaged);
+
+        var swept = await new StraySweep([firefox], index, NullLogger.Instance, [firefox]).RunAsync(GatePatience);
+
+        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser);
+        await Assert.That(FilesIn(bystander)).IsEquivalentTo(before);
+    }
+
+    private static string[] FilesIn(string directory) => [.. Directory.EnumerateFiles(directory).Order(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>A session that nobody holds, with its entry in an index of the test's own.</summary>
+    private static async Task<(SessionIndex Index, string Directory)> NewIndexedSessionAsync(ScratchDirectory scratch, string label)
+    {
+        var directory = await NewSessionDirectoryAsync(scratch, label);
+        var index = new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch.Path, "app")), NullLogger.Instance);
+
+        await index.RecordAsync(SessionPath.For(directory));
+        _ = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.ProfileFolderName));
+
+        return (index, directory);
+    }
+
+    /// <summary>
+    /// Starts a stand-in for a Firefox that holds the lock of a session's profile, and returns its pid.
+    /// </summary>
+    private static async Task<int> StartHoldingAsync(JobObjectScope scope, ScratchDirectory scratch, string image, string session)
+    {
+        var ready = Path.Combine(scratch.Path, $"holding-{Guid.NewGuid():N}.json");
+        var profile = Path.Combine(session, SessionLayout.ProfileFolderName);
+        var process = await scope.LaunchAsync(image, scratch.Path, "hold-file", FirefoxProfile.LockFileIn(profile), ready);
+
+        _ = await ProbeReport.ReadAsync(ready, Patience);
+        await PlantedProbe.WaitUntilDetectableAsync([image], process.Id);
+
+        return process.Id;
     }
 
     /// <summary>
@@ -1081,7 +1254,7 @@ internal sealed partial class StraySweepTests
         await Assert.That(reported.ImagePath).IsEqualTo(ours.Real, StringComparison.OrdinalIgnoreCase);
         await Assert.That(string.Equals(reported.ImagePath, ours.Composed, StringComparison.OrdinalIgnoreCase)).IsFalse();
 
-        // The scan is given only the spelling Path.Combine made, as ProvisionedBrowsers.Executables
+        // The scan is given only the spelling Path.Combine made, as ProvisionedBrowsers.ExecutablesAsync
         // gives it, and finds the process all the same.
         using var scan = BrowserProcesses.ScanFor([ours.Composed]);
         var candidates = scan.Candidates.Select(candidate => candidate.ProcessId).ToList();

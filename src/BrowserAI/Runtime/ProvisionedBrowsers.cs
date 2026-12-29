@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
+
 namespace BrowserAI.Runtime;
 
-/// <summary>The exact executables BrowserAI provisions, resolved from the payload's own <c>browsers.json</c>.</summary>
+/// <summary>The exact executables BrowserAI provisions, named after the payload's own <c>browsers.json</c>.</summary>
 /// <remarks>
 /// <see cref="Sessions.StraySweep"/> takes a process for one of BrowserAI's browsers only because its full image path is one of these.
-/// Never write a revision here: it would go on matching the old browser after the payload has moved, and the sweep would find
-/// nothing and report success.
+/// Never write a revision here: it would match one browser and none of those before and after it, and the sweep would find nothing
+/// and report success.
 /// </remarks>
 internal static class ProvisionedBrowsers
 {
@@ -90,39 +92,80 @@ internal static class ProvisionedBrowsers
         _ => null,
     };
 
-    /// <summary>Every executable this build provisions, absolute, whether or not it is installed yet.</summary>
-    /// <remarks>Do not leave out files that are missing: the sweep would be blind just while a browser is being replaced.</remarks>
+    /// <summary>Every family's executables, as <see cref="ExecutablesForAsync"/> gives them.</summary>
     /// <param name="browsersDirectory">The provisioned browsers root, absolute.</param>
     /// <param name="manifest">The resolved payload's manifest.</param>
     /// <returns>The absolute executable paths.</returns>
-    public static IReadOnlyList<string> Executables(string browsersDirectory, BrowsersManifest manifest)
+    public static async Task<IReadOnlyList<string>> ExecutablesAsync(string browsersDirectory, BrowsersManifest manifest)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(browsersDirectory);
-        ArgumentNullException.ThrowIfNull(manifest);
-
         var executables = new List<string>();
 
         foreach (var family in Families)
         {
-            executables.AddRange(ExecutablesFor(family, browsersDirectory, manifest));
+            executables.AddRange(await ExecutablesForAsync(family, browsersDirectory, manifest).ConfigureAwait(false));
         }
 
         return executables;
     }
 
-    /// <summary>One family's executables, absolute, whether or not they are installed yet; none for a family this build does not provision.</summary>
+    /// <summary>
+    /// One family's executables, absolute: this build's, and that of every other revision in the browsers root. None for a family this build
+    /// does not provision.
+    /// </summary>
     /// <remarks>
+    /// <para>
+    /// The other revisions, because an update brings another browser: a stray that the version before it left behind runs from the revision
+    /// that version used, and keeps its folder from being removed.
+    /// </para>
+    /// <para>
+    /// This build's also when it is not installed: without it the sweep would be blind just while a browser is being replaced.
+    /// </para>
+    /// <para>
     /// Apart per family, because the sweep finds out differently which profile a browser is on: Chromium by a window's title, Firefox by its
     /// profile lock.
+    /// </para>
     /// </remarks>
-    public static IReadOnlyList<string> ExecutablesFor(string family, string browsersDirectory, BrowsersManifest manifest)
+    public static async Task<IReadOnlyList<string>> ExecutablesForAsync(string family, string browsersDirectory, BrowsersManifest manifest)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(family);
         ArgumentException.ThrowIfNullOrWhiteSpace(browsersDirectory);
         ArgumentNullException.ThrowIfNull(manifest);
 
-        return ExecutableWithin(family) is { } within
-            ? [Path.Combine(browsersDirectory, manifest.For(family).DirectoryName, within)]
-            : [];
+        if (ExecutableWithin(family) is not { } within)
+        {
+            return [];
+        }
+
+        var entry = manifest.For(family);
+        var present = await FileSystemThread.RunAsync(() => RevisionsIn(browsersDirectory, entry.DirectoryPrefix)).ConfigureAwait(false);
+
+        return
+        [
+            .. present
+                .Prepend(entry.DirectoryName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(name => Path.Combine(browsersDirectory, name, within)),
+        ];
+    }
+
+    /// <summary>The names of the folders that hold a revision of one browser: its prefix and then a number.</summary>
+    private static List<string> RevisionsIn(string browsersDirectory, string prefix)
+    {
+        try
+        {
+            return
+            [
+                .. FileSystemThread.Here.Directories(browsersDirectory)
+                    .Select(Path.GetFileName)
+                    .OfType<string>()
+                    .Where(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                        && int.TryParse(name.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out _)),
+            ];
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // Before the first download there is no such folder.
+            return [];
+        }
     }
 }

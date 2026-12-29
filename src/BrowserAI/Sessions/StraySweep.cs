@@ -32,14 +32,14 @@ namespace BrowserAI.Sessions;
 internal sealed class StraySweep
 {
     private readonly IReadOnlyList<string> _images;
-    private readonly HashSet<string> _profileLockImages;
+    private readonly IReadOnlyCollection<string> _profileLockImages;
     private readonly SessionIndex? _index;
     private readonly string? _liveInstallRoot;
     private readonly ILogger _logger;
     private readonly ServerRegistryResidue? _residue;
 
     /// <summary>Creates a sweep over one set of browser executables.</summary>
-    /// <param name="browserImages">The absolute executable paths that count as ours, from <see cref="Runtime.ProvisionedBrowsers.Executables"/>.</param>
+    /// <param name="browserImages">The absolute executable paths that count as ours, from <see cref="Runtime.ProvisionedBrowsers.ExecutablesAsync"/>.</param>
     /// <param name="index">The session index to clean, or <see langword="null"/> to skip that part.</param>
     /// <param name="logger">Where the pass is recorded.</param>
     /// <param name="profileLockImages">Those of <paramref name="browserImages"/> that are Firefox, whose profile is found through <c>parent.lock</c>. When empty, a Firefox is only reported.</param>
@@ -60,7 +60,7 @@ internal sealed class StraySweep
         ArgumentNullException.ThrowIfNull(logger);
 
         _images = browserImages;
-        _profileLockImages = new HashSet<string>(profileLockImages ?? [], StringComparer.OrdinalIgnoreCase);
+        _profileLockImages = profileLockImages ?? [];
         _index = index;
         _liveInstallRoot = liveInstallRoot;
         _logger = logger;
@@ -337,8 +337,11 @@ internal sealed class StraySweep
             return 0;
         }
 
+        // In every spelling, as the scan matched them: with a link above the browsers folder the path Windows reports
+        // is another one than the path BrowserAI made.
+        var firefoxes = ImageSpellings.Of(_profileLockImages).Matched;
         var pending = unattributable
-            .Where(candidate => _profileLockImages.Contains(candidate.ImagePath))
+            .Where(candidate => firefoxes.Contains(candidate.ImagePath))
             .ToList();
 
         if (pending.Count is 0)
@@ -348,16 +351,13 @@ internal sealed class StraySweep
 
         var attributed = 0;
 
-        foreach (var entry in await _index.FollowAsync().ConfigureAwait(false))
+        // The folders and not their records. Opening a record leaves files beside it, and one that cannot be read says
+        // nothing about who holds the profile.
+        foreach (var location in await _index.PresentAsync().ConfigureAwait(false))
         {
             if (pending.Count is 0)
             {
                 break;
-            }
-
-            if (entry.Session is not { } location || entry.Record is null)
-            {
-                continue;
             }
 
             var profile = Path.Combine(location.FullPath, SessionLayout.ProfileFolderName);
@@ -403,7 +403,7 @@ internal sealed class StraySweep
                 _ = unattributable.Remove(candidate);
 
                 SweepLog.AttributedByProfileLock(_logger, candidate.ProcessId, location.FullPath);
-                await ActOnAsync(candidate, location, profile, terminated, spared).ConfigureAwait(false);
+                await ActOnAsync(candidate, [location], profile, terminated, spared).ConfigureAwait(false);
             }
         }
 
@@ -422,17 +422,19 @@ internal sealed class StraySweep
             return;
         }
 
-        if (SessionDirectoryFrom(verdict.Canonical!) is not { } directory)
+        var directories = SessionDirectoriesFrom(verdict.Canonical!);
+
+        if (directories.Count is 0)
         {
             spared.Add(new StraySpared(candidate.ProcessId, title, $"'{title}' holds no '{SessionLayout.LockFileName}', so it is not a BrowserAI session directory"));
             return;
         }
 
-        SessionPath location;
+        SessionPath[] locations;
 
         try
         {
-            location = SessionPath.For(directory);
+            locations = [.. directories.Select(SessionPath.For)];
         }
         catch (ArgumentException failure)
         {
@@ -440,34 +442,40 @@ internal sealed class StraySweep
             return;
         }
 
-        await ActOnAsync(candidate, location, title, terminated, spared).ConfigureAwait(false);
+        await ActOnAsync(candidate, locations, title, terminated, spared).ConfigureAwait(false);
     }
 
     /// <summary>The last check and the kill, for both ways of finding the session.</summary>
     /// <param name="candidate">The process, with the handle that keeps its process id from being reused.</param>
-    /// <param name="location">The session directory it was attributed to.</param>
+    /// <param name="locations">Every session directory it can belong to, the likeliest first. One in use spares it.</param>
     /// <param name="published">What the attribution had to work with, for the record.</param>
     /// <param name="terminated">Where a termination is recorded.</param>
     /// <param name="spared">Where a refusal to act is recorded.</param>
     private async Task ActOnAsync(
         StrayCandidate candidate,
-        SessionPath location,
+        SessionPath[] locations,
         string published,
         List<StrayTermination> terminated,
         List<StraySpared> spared)
     {
-        SessionDirectoryHold? hold = null;
+        var location = locations[0];
+        var holds = new List<SessionDirectoryHold>();
 
         try
         {
             // The session's lock is held during the whole kill, and taken without writing anything: a normal acquire
             // would put the sweeper into the crashed session's own history.
-            (var refusal, hold) = await SessionLock.TryHoldUnownedAsync(location).ConfigureAwait(false);
-
-            if (refusal is not null)
+            foreach (var possible in locations)
             {
-                spared.Add(new StraySpared(candidate.ProcessId, published, refusal));
-                return;
+                var (refusal, hold) = await SessionLock.TryHoldUnownedAsync(possible).ConfigureAwait(false);
+
+                if (hold is null)
+                {
+                    spared.Add(new StraySpared(candidate.ProcessId, published, refusal ?? $"'{possible.FullPath}' could not be held"));
+                    return;
+                }
+
+                holds.Add(hold);
             }
 
             // Opened before the kill, to be waited on after it.
@@ -492,27 +500,33 @@ internal sealed class StraySweep
         }
         finally
         {
-            hold?.Dispose();
+            holds.ForEach(static hold => hold.Dispose());
         }
     }
 
-    /// <summary>The session directory a published profile path belongs to, or <see langword="null"/> when it belongs to none.</summary>
+    /// <summary>The session directories a published profile path can belong to, the likeliest first.</summary>
     /// <remarks>
     /// BrowserAI's profile is the subfolder <c>profile</c> of the session, so the lock file is one level up. It
-    /// looks there only when the folder has exactly that name.
+    /// looks there only when the folder has exactly that name. The folder itself counts as well when it is a
+    /// session: a session can lie in the folder <c>profile</c> of another one, and either can be in use.
     /// </remarks>
-    private static string? SessionDirectoryFrom(string full)
+    private static List<string> SessionDirectoriesFrom(string full)
     {
-        if (File.Exists(Path.Combine(full, SessionLayout.LockFileName)))
+        var directories = new List<string>(2);
+
+        if (string.Equals(Path.GetFileName(full), SessionLayout.ProfileFolderName, StringComparison.OrdinalIgnoreCase)
+            && Path.GetDirectoryName(full) is { Length: > 0 } parent
+            && File.Exists(Path.Combine(parent, SessionLayout.LockFileName)))
         {
-            return full;
+            directories.Add(parent);
         }
 
-        return string.Equals(Path.GetFileName(full), SessionLayout.ProfileFolderName, StringComparison.OrdinalIgnoreCase)
-            && Path.GetDirectoryName(full) is { Length: > 0 } parent
-            && File.Exists(Path.Combine(parent, SessionLayout.LockFileName))
-                ? parent
-                : null;
+        if (File.Exists(Path.Combine(full, SessionLayout.LockFileName)))
+        {
+            directories.Add(full);
+        }
+
+        return directories;
     }
 }
 

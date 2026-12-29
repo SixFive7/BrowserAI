@@ -898,9 +898,9 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(IndexWalks(corrected)).IsEmpty();
 
-        // Not vacuous: two loops in the product take the whole read, SessionManager's before a reinstall and
-        // StraySweep's, and both have to. SessionIndex.Sweep takes it too, but into a local, which this scan
-        // does not see.
+        // Not vacuous: two loops in the product read the whole machine, SessionManager's before a reinstall and
+        // StraySweep's, and both have to. SessionIndex.Sweep does too, but into a local, which this scan does
+        // not see.
         await Assert.That(walks).IsGreaterThanOrEqualTo(2);
     }
 
@@ -1074,11 +1074,13 @@ internal sealed partial class HouseRuleTests
 
         var body = Body(lines, declared);
 
-        // Two spellings of one read. What counts is its scope and not its depth: `under: null` is the whole
-        // machine too.
-        return body.Contains(Walk + "()", StringComparison.Ordinal) || body.Contains(WholeMachine, StringComparison.Ordinal)
+        // Three spellings of one scope. What counts is that and not how much is read of each session:
+        // `under: null` is the whole machine too, and so are the folders without their records.
+        return body.Contains(Walk + "()", StringComparison.Ordinal)
+            || body.Contains(Folders + "()", StringComparison.Ordinal)
+            || body.Contains(WholeMachine, StringComparison.Ordinal)
             ? []
-            : [$"{file}: '{member}' calls neither {Walk}() nor {WholeMachine}...), so a whole-machine reader has been scoped to a subtree"];
+            : [$"{file}: '{member}' calls neither {Walk}() nor {Folders}() nor {WholeMachine}...), so a whole-machine reader has been scoped to a subtree"];
     }
 
     /// <summary>What decides whether a session is in a folder.</summary>
@@ -1086,6 +1088,9 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>The read of the whole machine.</summary>
     private const string Walk = "Fol" + "lowAsync";
+
+    /// <summary>The same without the sessions' records.</summary>
+    private const string Folders = "Pres" + "entAsync";
 
     /// <summary>
     /// The same read as a caller writes it that also chooses a depth. The scope is in <c>under: null</c>.
@@ -1136,7 +1141,7 @@ internal sealed partial class HouseRuleTests
         for (var at = 0; at < lines.Length; at++)
         {
             if (!lines[at].Contains("foreach", StringComparison.Ordinal)
-                || !lines[at].Contains("." + Walk + "()", StringComparison.Ordinal))
+                || !(lines[at].Contains("." + Walk + "()", StringComparison.Ordinal) || lines[at].Contains("." + Folders + "()", StringComparison.Ordinal)))
             {
                 continue;
             }

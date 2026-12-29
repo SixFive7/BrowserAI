@@ -241,7 +241,7 @@ internal static partial class Program
         return await RunTheRelayAsync(args, paths, log, logger).ConfigureAwait(false);
     }
 
-    /// <summary>Composes a sweep over the browsers this build provisions and the session index it keeps.</summary>
+    /// <summary>Composes a sweep over the browsers in the browsers folder and the session index beside it.</summary>
     /// <remarks>
     /// Call it inside the sweep's own catch: it reads the payload's <c>browsers.json</c>, and a broken payload must
     /// not stop BrowserAI from serving.
@@ -253,13 +253,13 @@ internal static partial class Program
         var logger = factory.CreateLogger("BrowserAI.Sweep");
 
         return new StraySweep(
-            ProvisionedBrowsers.Executables(paths.BrowsersDirectory, manifest),
+            await ProvisionedBrowsers.ExecutablesAsync(paths.BrowsersDirectory, manifest).ConfigureAwait(false),
             new SessionIndex(paths, logger),
             logger,
 
             // Firefox publishes no message window, so its processes are tied to a session through the profile's
             // own lock.
-            ProvisionedBrowsers.ExecutablesFor(ProvisionedBrowsers.Firefox, paths.BrowsersDirectory, manifest),
+            await ProvisionedBrowsers.ExecutablesForAsync(ProvisionedBrowsers.Firefox, paths.BrowsersDirectory, manifest).ConfigureAwait(false),
 
             // The install root, where everything above comes from the data root.
             installRoot,

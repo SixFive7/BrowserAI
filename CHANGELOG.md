@@ -96,6 +96,10 @@ puts each headline on the release page, with a link to its details.
   They were lost when the browser still had to be downloaded. `browserai_init` now waits for the browser
   first, as a resume did.
 
+- 🐛 **A browser that lost its session is found in more cases, and never mistaken for another one's.**
+  BrowserAI now also ends one of an earlier version, and a Firefox when the data folder is reached through
+  a link. A session inside the `profile` folder of another one no longer costs that one its browser.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.
