@@ -585,31 +585,7 @@ internal sealed partial class BrowserProvisioner
     private Task<long> WeighOwnAsync(string browser, string directory, long previous) =>
         FileSystemThread.RunAsync(() => ObservedBytes([DownloadDirectoryOf(BrowsersDirectory, browser), directory], previous));
 
-    /// <summary>Every byte under the given folders, or the last number when they cannot be read.</summary>
-    /// <remarks>
-    /// The installer writes and deletes there while this counts, so files that vanish have to be tolerated.
-    /// The last number, so that a failure does not count as progress.
-    /// </remarks>
-    private static long ObservedBytes(IReadOnlyList<string> folders, long previous)
-    {
-        try
-        {
-            var options = new EnumerationOptions
-            {
-                RecurseSubdirectories = true,
-                IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint,
-            };
-
-            return folders
-                .Where(static folder => new DirectoryInfo(folder).Exists)
-                .Sum(folder => FileSystemThread.Here.FilesWithSizes(folder, "*", options).Sum(file => file.Length));
-        }
-#pragma warning disable CA1031 // A failed measurement must not fail the install it measures.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return previous;
-        }
-    }
+    /// <summary>Every byte under the given folders, or the last number when one cannot be read, so that a failure does not count as progress.</summary>
+    private static long ObservedBytes(IReadOnlyList<string> folders, long previous) =>
+        folders.Aggregate((long?)0, static (sum, folder) => sum + FolderWeight.OfWhatCanBeReadHere(folder)) ?? previous;
 }

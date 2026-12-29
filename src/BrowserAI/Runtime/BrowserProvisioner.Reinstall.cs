@@ -147,7 +147,7 @@ internal sealed partial class BrowserProvisioner
 
             begins?.Invoke();
 
-            var removedBytes = await SizeOfAsync(directory).ConfigureAwait(false);
+            var removedBytes = await FileSystemThread.RunAsync(() => SizeOfHere(directory)).ConfigureAwait(false);
             var failures = new List<string>();
 
             ProvisioningLog.Reinstalling(_logger, browser, directory);
@@ -299,20 +299,6 @@ internal sealed partial class BrowserProvisioner
             Directories = directories,
         };
 
-    private static Task<long> SizeOfAsync(string directory) => FileSystemThread.RunAsync(() => SizeOfHere(directory));
-
-    private static long SizeOfHere(string directory)
-    {
-        try
-        {
-            return Directory.Exists(directory)
-                ? FileSystemThread.Here.Files(directory, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length)
-                : 0;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            // Unknown, and not zero, which would say that nothing was there.
-            return -1;
-        }
-    }
+    /// <summary>What a folder weighs, or <c>-1</c> for unknown, because zero would say that nothing was there.</summary>
+    private static long SizeOfHere(string directory) => FolderWeight.OfAllHere(directory) ?? -1;
 }

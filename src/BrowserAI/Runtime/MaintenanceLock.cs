@@ -204,7 +204,7 @@ internal sealed partial class MaintenanceLock : IDisposable
             var elapsed = DateTime.UtcNow - claimed;
 
             return new MaintenanceProgress(
-                StagedBytes(Path.Combine(browsersDirectory, BrowserProvisioner.DownloadDirectoryName)),
+                FolderWeight.OfWhatCanBeReadHere(Path.Combine(browsersDirectory, BrowserProvisioner.DownloadDirectoryName)) ?? 0,
                 elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed);
         }
 #pragma warning disable CA1031 // The clause only decorates a refusal, and may not make it fail.
@@ -227,30 +227,6 @@ internal sealed partial class MaintenanceLock : IDisposable
         }
 
         _held.Dispose();
-    }
-
-    /// <summary>What the download staging folder weighs, while another process writes and deletes in it.</summary>
-    private static long StagedBytes(string staging)
-    {
-        try
-        {
-            var directory = new DirectoryInfo(staging);
-
-            return directory.Exists
-                ? FileSystemThread.Here.FilesWithSizes(staging, "*", new EnumerationOptions
-                {
-                    RecurseSubdirectories = true,
-                    IgnoreInaccessible = true,
-                    AttributesToSkip = FileAttributes.ReparsePoint,
-                }).Sum(file => file.Length)
-                : 0;
-        }
-#pragma warning disable CA1031 // As in the caller: no clause is better than a refusal that fails.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return 0;
-        }
     }
 
     /// <summary>What this process is doing, for a refused process to quote.</summary>

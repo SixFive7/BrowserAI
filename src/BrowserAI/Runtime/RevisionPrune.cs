@@ -296,7 +296,7 @@ internal static class RevisionPrune
             return new Outcome(0, $"'{candidate}' is superseded and was left alone: there is a BrowserAI session in it, or it could not be looked through.");
         }
 
-        var before = SizeOf(candidate);
+        var before = FolderWeight.OfAllHere(candidate) ?? 0;
         var failures = new List<string>();
 
         if (!TreeDelete.RemoveMarkedHere(candidate, BrowsersManifest.InstallationCompleteMarker, failures))
@@ -309,7 +309,7 @@ internal static class RevisionPrune
                 + string.Join(Environment.NewLine, failures));
         }
 
-        var reclaimed = Math.Max(0, before - SizeOf(candidate));
+        var reclaimed = Math.Max(0, before - (FolderWeight.OfAllHere(candidate) ?? 0));
 
         if (Directory.Exists(candidate))
         {
@@ -374,20 +374,6 @@ internal static class RevisionPrune
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             return [];
-        }
-    }
-
-    private static long SizeOf(string directory)
-    {
-        try
-        {
-            return Directory.Exists(directory)
-                ? FileSystemThread.Here.Files(directory, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length)
-                : 0;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            return 0;
         }
     }
 }

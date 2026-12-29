@@ -181,7 +181,8 @@ internal static class DataRootDisposal
             return new DataRootDisposalReport(DataRootChoice.Keep, dataRoot, 0, Asked: false, []);
         }
 
-        var bytes = await BytesUnderAsync(dataRoot).ConfigureAwait(false);
+        // A size that cannot be measured counts as zero, and is no reason to fail an uninstall.
+        var bytes = await FileSystemThread.RunAsync(() => FolderWeight.OfWhatCanBeReadHere(dataRoot) ?? 0).ConfigureAwait(false);
         var size = Describe(bytes);
         var asked = false;
         var wait = patience();
@@ -303,43 +304,6 @@ internal static class DataRootDisposal
         return Directory.Exists(paths.BrowsersDirectory)
             || Directory.Exists(paths.IndexDirectory)
             || Directory.Exists(paths.InstanceRoot);
-    }
-
-    /// <summary>What a directory tree holds, in bytes, or <c>0</c> when it could not be measured.</summary>
-    /// <remarks>
-    /// Junctions are skipped, because one could lead into another tree or in a circle. A file that
-    /// cannot be read is skipped too.
-    /// </remarks>
-    public static Task<long> BytesUnderAsync(string directory) => FileSystemThread.RunAsync(() => BytesUnderHere(directory));
-
-    private static long BytesUnderHere(string directory)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-        };
-
-        try
-        {
-            long total = 0;
-
-            foreach (var file in FileSystemThread.Here.FilesWithSizes(directory, "*", options))
-            {
-                total += file.Length;
-            }
-
-            return total;
-        }
-#pragma warning disable CA1031 // A size that cannot be measured counts as zero, and is no reason to fail an uninstall.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return 0;
-        }
     }
 
     /// <summary>The size as the question states it.</summary>
