@@ -135,33 +135,7 @@ internal static partial class ProcessLiveness
     /// passes that to the hook neither as an argument nor in the environment. The answer decides
     /// whether a folder is deleted, so the parent is checked before its command line is read.
     /// </remarks>
-    public static string? ParentCommandLine()
-    {
-        try
-        {
-            var parent = ParentProcessId();
-
-            if (parent <= 0)
-            {
-                return null;
-            }
-
-            using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)parent);
-
-            if (handle.IsInvalid)
-            {
-                return null;
-            }
-
-            return StartedNoLaterThanThisProcess(handle, out _) ? CommandLineOf(handle) : null;
-        }
-#pragma warning disable CA1031 // Inside an installer's hook. An unreadable parent is "unknown", which every caller handles.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return null;
-        }
-    }
+    public static string? ParentCommandLine() => OfTheParent(static (handle, _, _) => CommandLineOf(handle));
 
     /// <summary>
     /// The process that started this one, read through one handle: its pid, creation time and command
@@ -176,7 +150,20 @@ internal static partial class ProcessLiveness
     /// kind and the id of a resumed session, and the parent's parent groups the tabs of one VS Code
     /// window.
     /// </remarks>
-    public static ParentReading? ReadParent()
+    public static ParentReading? ReadParent() =>
+        OfTheParent(static (handle, parent, created) => new ParentReading(parent, created, CommandLineOf(handle), ParentOf(handle, created)));
+
+    /// <summary>
+    /// Opens the process that started this one, checks that it is not a stranger that took its pid, and reads
+    /// something of it through that same handle. <see langword="null"/> when any of these fails.
+    /// </summary>
+    /// <param name="read">Reads the parent. It is given the open handle, the pid and the creation time.</param>
+    /// <remarks>
+    /// Each reading opens and checks the parent anew, because the parent can end between two of them and its
+    /// pid can go to another process.
+    /// </remarks>
+    private static T? OfTheParent<T>(Func<SafeHandle, int, long, T?> read)
+        where T : class
     {
         try
         {
@@ -189,16 +176,9 @@ internal static partial class ProcessLiveness
 
             using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)parent);
 
-            if (handle.IsInvalid)
-            {
-                return null;
-            }
-
-            return StartedNoLaterThanThisProcess(handle, out var created)
-                ? new ParentReading(parent, created, CommandLineOf(handle), ParentOf(handle, created))
-                : null;
+            return !handle.IsInvalid && StartedNoLaterThanThisProcess(handle, out var created) ? read(handle, parent, created) : null;
         }
-#pragma warning disable CA1031 // An unreadable parent is "unknown", which every reader handles.
+#pragma warning disable CA1031 // An unreadable parent is "unknown", which every reader handles: no session and no installer's hook may fail on it.
         catch (Exception)
 #pragma warning restore CA1031
         {
