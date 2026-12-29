@@ -36,13 +36,13 @@ internal sealed class PageRouteFailureTests
     public async Task ARouteThatThrowsIsAnsweredWithAnEmpty500AndTheNextRequestIsServed()
     {
         using var logs = new CapturingLoggerProvider();
-        await using var listener = await PageListener.StartAsync(new BreakingRoutes(), logs.CreateLogger("the page listener"));
+        await using var listener = await PageListener.StartAsync(new BreakingRoutes(), TimeProvider.System, logs.CreateLogger("the page listener"));
 
         var port = listener.Gate.Port;
         var host = $"Host: 127.0.0.1:{port}";
         var cookie = $"Cookie: browserai-{port}={listener.Gate.Token}";
 
-        var broken = await RawHttp.SendAsync(port, RawHttp.Get(port, "/" + Broken, host, cookie));
+        var broken = await RawHttp.SendAsync(port, RawHttp.Get(port, $"/{listener.Gate.Name}/{Broken}", host, cookie));
 
         await Assert.That(broken.Status).IsEqualTo(500).Because(broken.Raw);
         await Assert.That(broken.Body).IsEmpty();
@@ -54,7 +54,7 @@ internal sealed class PageRouteFailureTests
         await Assert.That(logged[0].Level).IsEqualTo(LogLevel.Warning);
         await Assert.That(logged[0].Exception?.Message).IsEqualTo(Said);
 
-        var next = await RawHttp.SendAsync(port, RawHttp.Get(port, "/", host, cookie));
+        var next = await RawHttp.SendAsync(port, RawHttp.Get(port, $"/{listener.Gate.Name}/", host, cookie));
 
         await Assert.That(next.Status).IsEqualTo(200).Because(next.Raw);
         await Assert.That(next.Body).IsEqualTo(BreakingRoutes.Page);

@@ -694,7 +694,7 @@ internal sealed class ReinstallBrowserTests
             FileOptions.Asynchronous);
 
         var asked = await rig.Client.BeginAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.ReinstallBrowser, ["arguments"] = Chromium });
-        var still = JsonNode.Parse(TextOf(await AnswerAsync(rig, clock, asked)))!;
+        var still = JsonNode.Parse(TextOf(await AnswerAsync(clock, rig.Client.AwaitAsync(asked, "tools/call"))))!;
 
         await Assert.That((string?)still["status"]).IsEqualTo(StillRunningText.Status);
         await Assert.That(still["waitingFor"]).IsNull().Because("nobody knows what this waits for");
@@ -731,7 +731,7 @@ internal sealed class ReinstallBrowserTests
                 ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = value },
             });
 
-            await Assert.That((string?)JsonNode.Parse(TextOf(await AnswerAsync(rig, clock, asked)))!["status"]).IsEqualTo(StillRunningText.Status);
+            await Assert.That((string?)JsonNode.Parse(TextOf(await AnswerAsync(clock, rig.Client.AwaitAsync(asked, "tools/call"))))!["status"]).IsEqualTo(StillRunningText.Status);
         }
 
         claim!.Dispose();

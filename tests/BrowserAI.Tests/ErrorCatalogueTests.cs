@@ -614,7 +614,7 @@ internal sealed partial class ErrorCatalogueTests
         }
 
         // Held, and the process the file names has ended: the sweep holds it while it ends that process's browser.
-        using (await LockFile.TakeAndWriteAsync(location.LockFile, new LockFileHolder(ProcessId: GonePid, ProcessCreatedFileTime: 1, ClientProcessName: null)))
+        using (await LockFiles.TakeAsync(location.LockFile, new LockFileHolder(ProcessId: GonePid, ProcessCreatedFileTime: 1, ClientProcessName: null)))
         {
             var ending = await SessionLock.TryAcquireAsync(location, request, logger);
 
