@@ -90,8 +90,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>The sessions held when the watch last looked. When they change, the folders are measured again.</summary>
     private string? _heldFolders;
 
-    /// <summary>Where the listener's port, name and last tab number are kept across restarts: a file under the data root in the product.</summary>
-    internal IPageListenerMemory Memory { get; init; } = new PageListenerMemoryInProcess();
+    /// <summary>Where the listener's port, name and last tab number are kept across restarts.</summary>
+    internal required IPageListenerMemory Memory { get; init; }
 
     /// <summary>
     /// Reads this PC's time zone, in which every time on the page is written. It is asked before each draw

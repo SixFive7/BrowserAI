@@ -26,33 +26,6 @@ internal interface IPageListenerMemory
     Task WriteAsync(int port, int tab, string name);
 }
 
-/// <summary>A memory that lasts as long as the process, for a page with no data root to write to.</summary>
-internal sealed class PageListenerMemoryInProcess : IPageListenerMemory
-{
-    private readonly Lock _gate = new();
-    private PageListenerRecall _recall = new(null, 0);
-
-    /// <inheritdoc />
-    public Task<PageListenerRecall> ReadAsync()
-    {
-        lock (_gate)
-        {
-            return Task.FromResult(_recall);
-        }
-    }
-
-    /// <inheritdoc />
-    public Task WriteAsync(int port, int tab, string name)
-    {
-        lock (_gate)
-        {
-            _recall = new PageListenerRecall(port, tab, name);
-        }
-
-        return Task.CompletedTask;
-    }
-}
-
 /// <summary>
 /// The memory as three lines in a file under the data root. The install root will not do, because an
 /// update replaces it and the address has to outlive that restart. A file that does not hold what it
