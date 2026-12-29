@@ -8,10 +8,10 @@ using BrowserAI.Updates;
 
 namespace BrowserAI.Clients;
 
-/// <summary>Where the background found which conversation a relay serves: the one thing a log record may say about it.</summary>
+/// <summary>Where the background found which conversation a relay serves. The log says this and not the conversation.</summary>
 internal enum ConversationSource
 {
-    /// <summary>Nowhere: the client's records named none, or the client is not one whose records BrowserAI reads.</summary>
+    /// <summary>Nowhere: the records named none, or BrowserAI does not read this client's records.</summary>
     None,
 
     /// <summary>Claude Code's file for its process, <c>&lt;config&gt;\sessions\&lt;pid&gt;.json</c>.</summary>
@@ -27,10 +27,10 @@ internal enum ConversationSource
     CodexCall,
 }
 
-/// <summary>Where the background found what the conversation is called: the other thing a log record may say about it.</summary>
+/// <summary>Where the background found what the conversation is called. The log says this and not the name.</summary>
 internal enum NameSource
 {
-    /// <summary>Not named: the client is not one whose records BrowserAI reads.</summary>
+    /// <summary>Not named: BrowserAI does not read this client's records.</summary>
     None,
 
     /// <summary>The title the person gave it.</summary>
@@ -51,19 +51,19 @@ internal enum NameSource
     /// <summary>Codex's index of named threads.</summary>
     CodexIndex,
 
-    /// <summary>The thread's first message, from the <c>threads</c> table of Codex's state database.</summary>
+    /// <summary>The thread's first message, from Codex's state database.</summary>
     CodexState,
 
     /// <summary>The thread's first message, from the start of its rollout.</summary>
     CodexRollout,
 
-    /// <summary>BrowserAI's words for a conversation with no record yet: <i>unnamed conversation in &lt;folder&gt;</i>, since 2026-10-10 (previously <i>new conversation in &lt;folder&gt;</i>).</summary>
+    /// <summary>BrowserAI's words for a conversation with no record yet: <c>unnamed conversation in &lt;folder&gt;</c>.</summary>
     NoRecordYet,
 
-    /// <summary>BrowserAI's words for a conversation it cannot tell: <i>Claude Code in &lt;folder&gt;</i> or <i>Codex in &lt;folder&gt;</i>.</summary>
+    /// <summary>BrowserAI's words for a conversation it cannot tell: <c>Claude Code in &lt;folder&gt;</c> or <c>Codex in &lt;folder&gt;</c>.</summary>
     ClientAndFolder,
 
-    /// <summary>The app's own name: one connection serves the whole of it, and nothing it sends names a conversation. Added 2026-12-26.</summary>
+    /// <summary>The app's own name: one connection serves the whole app, and nothing it sends names a conversation.</summary>
     WholeApp,
 }
 
@@ -74,18 +74,12 @@ internal enum NameSource
 /// <param name="NameSource">Where its name was found.</param>
 internal sealed record ConversationReading(string? Conversation, ConversationName? Name, ConversationSource Source, NameSource NameSource)
 {
-    /// <summary>Nothing read: a client whose records BrowserAI does not read.</summary>
+    /// <summary>The reading for a client whose records BrowserAI does not read.</summary>
     public static ConversationReading Unread { get; } = new(null, null, ConversationSource.None, NameSource.None);
 }
 
-/// <summary>What the reader keeps of one relay between two reads.</summary>
-/// <remarks>
-/// <b>Where the session's record was found, and nothing of what it says</b>: finding it
-/// can mean looking under every project folder, and the place does not move while the
-/// session is the same. The title is read again at every draw, which is the point of
-/// 1.3 c. <i>Added later on 2026-10-10</i>: for a Codex relay it keeps, the same way,
-/// where the thread's rollout is, which can mean looking under every day Codex has kept.
-/// </remarks>
+/// <summary>What the reader keeps of one relay between two reads: where the session's record or the thread's rollout is, and never what it says.</summary>
+/// <remarks>Finding the place can mean a search through many folders, and it does not move while the session is the same.</remarks>
 internal sealed class ConversationMemo
 {
     private readonly Lock _gate = new();
@@ -93,9 +87,7 @@ internal sealed class ConversationMemo
     private string? _record;
     private (ConversationSource Source, NameSource Name)? _told;
 
-    /// <summary>Where a session's record was found last, when it is the session last asked about.</summary>
-    /// <param name="sessionId">The session.</param>
-    /// <returns>The record's path, or <see langword="null"/>.</returns>
+    /// <summary>Where the record is, when this is the session last asked about; otherwise <see langword="null"/>.</summary>
     public string? RecordOf(string sessionId)
     {
         lock (_gate)
@@ -105,8 +97,6 @@ internal sealed class ConversationMemo
     }
 
     /// <summary>Remembers where a session's record is.</summary>
-    /// <param name="sessionId">The session.</param>
-    /// <param name="record">Its record.</param>
     public void Remember(string sessionId, string record)
     {
         lock (_gate)
@@ -116,10 +106,7 @@ internal sealed class ConversationMemo
         }
     }
 
-    /// <summary>Whether the sources differ from the ones last said, remembering these as said.</summary>
-    /// <param name="source">Where the conversation was found.</param>
-    /// <param name="name">Where its name was found.</param>
-    /// <returns><see langword="true"/> the first time, and each time either moves.</returns>
+    /// <summary>Whether the sources differ from the ones last given here; <see langword="true"/> the first time.</summary>
     public bool Moved(ConversationSource source, NameSource name)
     {
         lock (_gate)
@@ -136,42 +123,19 @@ internal sealed class ConversationMemo
 }
 
 /// <summary>
-/// Which conversation a relay serves and what the person sees it called, read from the
-/// client's own records when the dashboard or a toast is drawn.
+/// Which conversation a relay serves and what the person sees it called, read from the client's own records
+/// when the dashboard or a toast is drawn.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all your
-/// recommendations"</i></b>, over the measurement of 2026-10-08
-/// (<see href="../../../internals/kb/mcp/protocol.md">internals/kb/mcp/protocol.md</see>):
-/// </para>
+/// The files are another product's undocumented records, so nothing here throws and each read that fails means
+/// the next source.
 /// <list type="bullet">
-/// <item><b>1.1 c, Claude Code's conversation</b>: its file for the client's process,
-/// accepted only when its <c>procStart</c> is the client's creation time; then
-/// <c>CLAUDE_CODE_SESSION_ID</c>, which goes stale at <c>/clear</c>; then
-/// <c>--resume</c> or <c>--session-id</c> on the client's command line; then <i>Claude
-/// Code in &lt;folder&gt;</i>. The file named 21 of 21 emulated tabs and 18 of 18
-/// terminal runs right at the end; the variable named the previous conversation after
-/// every <c>/clear</c>, 6 of 6.</item>
-/// <item><b>1.2 a, its name</b>: the VS Code extension's own title rule over the first and
-/// the last 64 KB of the session's record and, since 2026-12-26, Claude Code's own file
-/// for a rename (<see cref="ClaudeCodeTitle"/>); a session with
-/// no record yet is <i>unnamed conversation in &lt;folder&gt;</i>, since the on-screen check
-/// of 2026-10-10 (previously <i>new conversation in &lt;folder&gt;</i>).</item>
-/// <item><b>1.3 c, when</b>: here, at every draw, and never held open
-/// (<see cref="ClientRecordFile"/>).</item>
-/// <item><b>1.4 a, Codex</b>: the thread of its first tool call named from Codex's index
-/// (<see cref="CodexThreads"/>), else <i>Codex in &lt;folder&gt;</i>, which is also what a
-/// Codex relay is called before its first call. <i>Corrected later on 2026-10-10
-/// (previously "else <i>Codex in &lt;folder&gt;</i>")</i>: 1.4 a as the maintainer
-/// approved it reads the thread's first message between the two, from Codex's state
-/// database (<see cref="CodexState"/>) or else its rollout, on one line and cut as a
-/// Claude Code first prompt is.</item>
+/// <item>Claude Code's conversation: its file for the client's process; then <c>CLAUDE_CODE_SESSION_ID</c>, which
+/// comes second because it still names the previous conversation after a <c>/clear</c>; then <c>--resume</c> or
+/// <c>--session-id</c> on the command line. Its name is <see cref="ClaudeCodeTitle"/>'s.</item>
+/// <item>Codex's: the thread of its first tool call, named by <see cref="CodexThreads"/> or by the thread's first
+/// message. A Codex relay is <c>Codex in &lt;folder&gt;</c> before that call.</item>
 /// </list>
-/// <para>
-/// <b>It never throws, and it never stops anything</b>: every file it reads is another
-/// product's undocumented record, so each read that fails is the next fallback.
-/// </para>
 /// </remarks>
 /// <param name="access">How the files are reached.</param>
 internal sealed class ConversationReader(ClientRecordAccess access)
@@ -222,8 +186,7 @@ internal sealed class ConversationReader(ClientRecordAccess access)
                 return new(thread, titled, ConversationSource.CodexCall, NameSource.CodexIndex);
             }
 
-            // 1.4 a's middle step: the thread's first message, from Codex's state
-            // database where there is one, and else from the thread's rollout.
+            // A thread the index does not name is called by its first message.
             if (await access.StateTitle(Path.Combine(home, CodexState.FileName), thread).ConfigureAwait(false) is { } title && AsFirstMessage(title) is { } stated)
             {
                 return new(thread, stated, ConversationSource.CodexCall, NameSource.CodexState);
@@ -241,7 +204,6 @@ internal sealed class ConversationReader(ClientRecordAccess access)
     /// <summary>A thread's first message from its rollout, which is looked for once and read at every draw.</summary>
     private async Task<string?> FirstMessageOfAsync(string home, string thread, ConversationMemo memo)
     {
-        // The search lists Codex's sessions folder, on the file-system thread (80 b).
         var rollout = memo.RecordOf(thread)
             ?? await FileSystemThread.RunAsync(() => CodexThreads.RolloutOf(home, thread, access.FilesUnder)).ConfigureAwait(false);
 
@@ -270,7 +232,7 @@ internal sealed class ConversationReader(ClientRecordAccess access)
         return null;
     }
 
-    /// <summary>A first message as a title: on one line, and cut as the extension cuts a first prompt.</summary>
+    /// <summary>A first message as a title: on one line, and cut as a Claude Code first prompt is.</summary>
     private static ConversationName? AsFirstMessage(string text) =>
         ConversationName.Titled(text) is { } line ? line with { Text = ClaudeCodeTitle.CutPrompt(line.Text) } : null;
 
@@ -304,7 +266,6 @@ internal sealed class ConversationReader(ClientRecordAccess access)
             return new(null, ClientFolder.Unnamed("Claude Code", folder), ConversationSource.None, NameSource.ClientAndFolder);
         }
 
-        // The search lists Claude Code's projects folder, on the file-system thread (80 b).
         var record = memo.RecordOf(sessionId)
             ?? await FileSystemThread.RunAsync(() => ClaudeCodeRecords.RecordOf(config, sessionId, projectFolder, access.FoldersIn)).ConfigureAwait(false);
 

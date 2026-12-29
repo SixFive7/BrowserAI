@@ -5,23 +5,10 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Protocol;
 
-/// <summary>
-/// The session host's caller-facing transport: one client's MCP conversation over
-/// one connected instance of the host's pipe.
-/// </summary>
+/// <summary>The background's transport to one relay: a client's MCP conversation over one connected pipe.</summary>
 /// <remarks>
-/// <para>
-/// <b>Q366 b, 2026-10-03.</b> A client's server relays its client's bytes to the
-/// session host unchanged, so the frames that arrive here are the frames the client
-/// wrote, and the frames written here reach the client byte for byte. This is
-/// <see cref="DirectStdioServerTransport"/> over a pipe in place of stdio, and for
-/// the same reason it exists at all: a result leaves as the bytes the child produced.
-/// </para>
-/// <para>
-/// <b>Asynchronous both ways</b>, because the stream is: the pipe instance is
-/// overlapped and the stream over it is bound to the thread pool's completion port,
-/// so an idle connection holds no thread.
-/// </para>
+/// The relay passes its client's bytes on unchanged, and a result leaves here as the bytes the child produced. Reads and
+/// writes are overlapped, so an idle connection holds no thread.
 /// </remarks>
 internal sealed class PipeServerTransport : JsonLinesTransport
 {
@@ -45,18 +32,14 @@ internal sealed class PipeServerTransport : JsonLinesTransport
     /// <inheritdoc />
     protected override async ValueTask WriteFrameAsync(ReadOnlyMemory<byte> utf8Payload, CancellationToken cancellationToken)
     {
-        // The base class holds the send lock across this, so frames cannot
-        // interleave; the newline goes in the same lock.
+        // The base class holds the send lock across this, so frames cannot interleave.
         await _connection.WriteAsync(utf8Payload, cancellationToken).ConfigureAwait(false);
         await _connection.WriteAsync(Newline, cancellationToken).ConfigureAwait(false);
         await _connection.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    /// <remarks>
-    /// <b>Closing the stream closes the instance</b>, which the client's end reads as
-    /// the end of the conversation; there is nothing else to wait for.
-    /// </remarks>
+    /// <remarks>Closing the stream closes the pipe, which the client's end reads as the end of the conversation.</remarks>
     protected override async ValueTask<bool> ShutdownPeerAsync()
     {
         await _connection.DisposeAsync().ConfigureAwait(false);

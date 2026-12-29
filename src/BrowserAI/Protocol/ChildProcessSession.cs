@@ -11,42 +11,21 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Protocol;
 
 /// <summary>
-/// The live half of <see cref="DirectStdioClientTransport"/>: one child process,
-/// the job object that contains it, its three pipes, and its exit code.
+/// The live half of <see cref="DirectStdioClientTransport"/>: one child process, the job object that contains it,
+/// its three pipes, and its exit code.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The SDK's equivalent is <c>internal</c>, so this is written against the
-/// public <c>TransportBase</c> and not derived from it. What that costs is
-/// this file; what it buys is that the process BrowserAI holds is the process
-/// it started.
-/// </para>
-/// <para>
-/// <b>This object owns the job handle for the child's whole life</b>, and that
-/// is the containment guarantee, not a detail of it: if BrowserAI dies --
-/// crash, <c>TerminateProcess</c>, a session limit, a power of ten of other
-/// reasons -- the kernel closes the last handle and every process in the job goes
-/// with it. Nothing has to run for that to happen, which is the point. A cleanup
-/// path that must execute is a cleanup path that will one day not.
-/// </para>
+/// It holds the job handle for the child's whole life. However BrowserAI ends, a crash included, Windows then
+/// closes the handle and ends every process in the job; no cleanup code has to run for it.
 /// </remarks>
 internal sealed class ChildProcessSession : JsonLinesTransport
 {
     private static readonly ReadOnlyMemory<byte> Terminator = "\n"u8.ToArray();
 
-    /// <summary>
-    /// Diagnostics, not protocol. A child that writes a byte this decoder
-    /// cannot make sense of must not take the session down with it, so unlike
-    /// <see cref="StdioChannel.Utf8NoBom"/> this one substitutes and does not
-    /// throw -- an unreadable log line is a worse log line, and a dead session.
-    /// </summary>
+    /// <summary>Replaces bytes it cannot decode, because these are only log lines and must not end the session.</summary>
     private static readonly UTF8Encoding LenientUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
 
-    /// <summary>
-    /// How long the stderr reader is given to drain after the child exits. It
-    /// is bounded because a grandchild that inherited the write end can hold it
-    /// open, and a teardown must not wait on a process nobody is tracking.
-    /// </summary>
+    /// <summary>How long the stderr reader may drain after the child exits. A grandchild that inherited the pipe can hold it open.</summary>
     private static readonly TimeSpan StandardErrorDrainTimeout = SessionTimes.ChildStandardErrorDrain;
 
     private readonly LaunchedProcess _process;
@@ -54,10 +33,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     private readonly TimeSpan _shutdownTimeout;
     private readonly TimeSpan _treeEndTimeout;
 
-    /// <summary>
-    /// The processes of the child's tree, held open from the start of the teardown until
-    /// each has ended: a closed job can no longer be asked about them.
-    /// </summary>
+    /// <summary>The processes of the child's tree, held open from the start of the teardown, because a closed job can no longer be asked about them.</summary>
     private readonly List<HeldProcess> _tree = [];
     private readonly ILogger? _logger;
     private readonly Stream _standardInput;
@@ -93,26 +69,12 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         _treeEndTimeout = treeEndTimeout;
         _logger = loggerFactory?.CreateLogger<ChildProcessSession>();
 
-        // Read once and cached, for the same reason the exit code is: a pid
-        // that can only be read while the process object is alive is useless to
-        // everything that needs it afterwards.
+        // Kept here, because it is still needed after the process object is gone.
         ProcessId = process.Id;
         _standardInput = process.StandardInput;
 
-        // The pipe exists before the process does -- ChildPipes.Create runs
-        // before CreateProcessW in JobLauncher -- so there is no start-up race
-        // here and the earliest possible byte is already buffered when this
-        // reader starts. Five lines written by a child that then fails to launch
-        // are the only explanation there will ever be.
-        //
-        // IT IS NOT A GUARANTEE THAT NOTHING IS LOST, and the loss is at the
-        // other end: StandardErrorDrainTimeout abandons this pump 2 s after the
-        // child exits. Measured 2026-09-23 @ .NET 10.0.401, Windows 11
-        // 10.0.26200, in a rig of this exact shape -- a child that spawns a
-        // grandchild inheriting the stderr write end and then exits lost 4 of 6
-        // lines, against 0 of 5 for a child that writes and exits.
-        // *Corrected 2026-09-23 (previously "Nothing a child writes to stderr can
-        // be lost, and it is not a matter of timing".)*
+        // The pipe exists before the process, so nothing the child writes at its start is missed. Lines can
+        // be lost at the end: the drain timeout gives this reader up when a grandchild holds the pipe open.
         _standardErrorPump = Task.Run(PumpStandardErrorAsync, CancellationToken.None);
 
         StartReading(process.StandardOutput);
@@ -121,44 +83,13 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     /// <summary>The child's process id, readable for the life of this object.</summary>
     public int ProcessId { get; }
 
-    /// <summary>
-    /// The child's exit code, once it has one, and readable after the
-    /// underlying handles have been closed.
-    /// </summary>
-    /// <remarks>
-    /// <b>This is why it is cached as an <see cref="int"/> the instant it
-    /// exists.</b> The framework's <c>Process.ExitCode</c> throws after
-    /// <c>Dispose()</c>, so the ordinary shape -- dispose in a <c>finally</c>,
-    /// report the exit code afterwards -- reports nothing, and the thing it fails
-    /// to report is why the child died.
-    /// </remarks>
+    /// <summary>The child's exit code, once it has one. Still readable after disposal.</summary>
     public int? ExitCode { get; private set; }
 
-    /// <summary>
-    /// Whether the child process itself has ended, read from the process handle
-    /// this object holds open.
-    /// </summary>
+    /// <summary>Whether the child has ended.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The handle, never a pid lookup.</b> This object owns an open handle to
-    /// the child for the child's whole life, which is what makes the answer
-    /// about <i>this</i> process and not about whatever now wears its
-    /// number -- Windows will not recycle a pid while a handle to it exists.
-    /// </para>
-    /// <para>
-    /// <b>A child on its way out is alive until the handle says otherwise</b>,
-    /// which is the property that keeps this from racing an exit: the wait is
-    /// signalled by the kernel when the process object is terminated, not when
-    /// something decides it ought to be.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>It answers <see langword="true"/> once this transport has been
-    /// disposed</b>, because the handle is closed by then and there is no child
-    /// left to ask about. A failed query answers <see langword="false"/>: an
-    /// instrument that could not read is not evidence that the child is gone,
-    /// and <c>IsConnected</c> is the other half of the
-    /// question anyway.
-    /// </para>
+    /// Asked of the handle this object holds and not of the pid, which Windows could have given to another process. A
+    /// failed query answers <see langword="false"/>, because it does not show that the child is gone.
     /// </remarks>
     public bool HasExited
     {
@@ -184,31 +115,14 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         }
     }
 
-    /// <summary>
-    /// The job containing the child and every process it spawns, exposed so the
-    /// suite can assert on the flags that are actually set and not on the
-    /// ones the code meant to set.
-    /// </summary>
+    /// <summary>The job containing the child and every process it starts. The tests read its flags.</summary>
     internal JobObject Job { get; }
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>
-    /// <b>It returns once every process of the tree is gone</b>, or once
-    /// <see cref="ChildProcessOptions.TreeEndTimeout"/> has passed and the log has named what
-    /// is left. What follows a teardown needs exactly that: a destroy deletes the profile, a
-    /// resume opens it, and the release of the claim on the browsers says that nothing of the
-    /// session runs out of them.
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Corrected 2026-12-26 (previously it waited for the child alone and returned with
-    /// the job's close).</i> A process that was told to end does not end before its outstanding
-    /// disk requests are done or cancelled, which Microsoft's page on <c>TerminateProcess</c>
-    /// says and why it asks for a wait on the process's handle. A browser's last process was
-    /// seen up to 2.3 s behind the child, and a destroy that deleted meanwhile answered that
-    /// something had the session's files open
-    /// (<see href="../../../internals/kb/windows/processes.md">kb</see>).
-    /// </para>
+    /// It returns once every process of the tree is gone, or after <see cref="ChildProcessOptions.TreeEndTimeout"/>.
+    /// The caller goes on to delete or reopen the profile, and a process that was told to end holds its files until
+    /// its disk requests are done; a browser's last process can be 2.3 s behind the child.
     /// </remarks>
     public override async ValueTask DisposeAsync()
     {
@@ -219,36 +133,30 @@ internal sealed class ChildProcessSession : JsonLinesTransport
 
         try
         {
-            // The base ends the read loop and calls ShutdownPeerAsync below,
-            // which is what stops the child.
+            // Ends the read loop and calls ShutdownPeerAsync, which stops the child.
             await base.DisposeAsync().ConfigureAwait(false);
         }
         finally
         {
-            // Belt and braces, for a shutdown that threw before caching.
+            // For a shutdown that threw before it did this.
             CacheExitCode();
 
             await DrainStandardErrorAsync().ConfigureAwait(false);
 
-            // What was started since the teardown began, held before the job can no
-            // longer be asked.
+            // Holds what was started since the teardown began, before the job can no longer be asked.
             HoldTheTree();
 
-            // Only after the exit code has been read. Closing this handle is what
-            // terminates anything still alive in the job.
+            // Only after the exit code has been read: this ends everything still alive in the job.
             Job.Dispose();
 
             try
             {
-                // Ended is not gone, and the caller is about to use what the tree held.
+                // Told to end is not gone, and the caller is about to use what the tree held.
                 await WaitForTheTreeToBeGoneAsync().ConfigureAwait(false);
             }
             finally
             {
-                // Last, because a child that took longer than the shutdown gave it has an
-                // exit code only now, and the handle is what it is read through.
-                // Corrected 2026-12-28 (previously the handle was let go before the tree was
-                // waited for, and such a child's code was never read).
+                // Last, because a slow child has an exit code only now, and it is read through this handle.
                 CacheExitCode();
                 _process.Dispose();
             }
@@ -264,23 +172,14 @@ internal sealed class ChildProcessSession : JsonLinesTransport
     }
 
     /// <inheritdoc />
-    /// <remarks>
-    /// <b><see langword="true"/>, because this transport owns the peer.</b> It
-    /// started the child, it holds the write end of the child's stdin, and the
-    /// job object below it is the guarantee: closing stdin ends the child,
-    /// the child's exit closes the pipe this loop reads, and the read then
-    /// returns end-of-file on its own.
-    /// </remarks>
+    /// <remarks><see langword="true"/>, because this transport owns the peer: the child's end closes the pipe the read loop waits on.</remarks>
     protected override async ValueTask<bool> ShutdownPeerAsync()
     {
-        // Before anything is asked to end, so that every process the browser has now is
-        // waited for, whatever the job lists once some of them are ending.
+        // Before anything is asked to end, while the job still lists every process the browser has.
         HoldTheTree();
 
-        // Closing stdin is the graceful path and the only one upstream
-        // recognises: `@playwright/mcp`'s exit watchdog hooks stdin close and
-        // runs gracefullyCloseAll(). Killing first would skip it and leave
-        // profile directories mid-write.
+        // Closing stdin is the only signal on which `@playwright/mcp` closes its browser cleanly. A kill
+        // first would leave the profile half written.
         CloseStandardInput();
 
         if (!await _process.WaitForExitAsync(_shutdownTimeout).ConfigureAwait(false))
@@ -290,9 +189,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
 
         CacheExitCode();
 
-        // The child is gone either way by this point -- gracefully above, or
-        // through its job -- so its end of the pipe is closed and the read loop
-        // is on its way out of its own accord.
+        // The child is gone either way, so its end of the pipe is closed and the read loop ends by itself.
         return true;
     }
 
@@ -303,28 +200,13 @@ internal sealed class ChildProcessSession : JsonLinesTransport
             TransportLog.ChildKilled(_logger, Name, ProcessId, _shutdownTimeout);
         }
 
-        // Closing the job handle, never a process-tree kill. A tree walk
-        // follows parent-child links, which are re-parentable and pid-reusable,
-        // and it loses a race against anything that respawns while it walks.
-        // The job has neither problem: the kernel terminates every member at
-        // once, and a process created inside it mid-teardown is already a
-        // member. What was started since the teardown began is held first, for the
-        // wait that follows the teardown.
+        // Close the job and never walk a process tree: parent links change, pids are reused, and a walk
+        // misses what starts meanwhile. The kernel ends every member of the job at once.
         HoldTheTree();
         Job.Dispose();
 
-        // Bounded, and its result is deliberately ignored: the exit code read
-        // by the caller is the report, and there is nothing further this code
-        // could do about a process the kernel has been told to terminate.
-        //
-        // ⚠️ The child's own shutdown timeout since 2026-10-04 (previously a
-        // literal five seconds here, the same value written twice). A process
-        // the kernel has been told to end is gone in milliseconds -- 37 to 40 ms
-        // for the stand-in the hard-kill research of 2026-10-03 terminated -- so
-        // this is a hang detector, and one named bound serves both waits. It is the
-        // child's own exit code this waits for; the rest of its tree, which took up
-        // to 2.3 s on 2026-12-26, is waited for at the end of DisposeAsync, and so is
-        // a child slower than this.
+        // The result is ignored: nothing more can be done about a process that the kernel was told to end,
+        // and DisposeAsync waits for the rest of the tree.
         _ = await _process.WaitForExitAsync(_shutdownTimeout).ConfigureAwait(false);
     }
 
@@ -339,14 +221,13 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         }
         catch (Exception failure) when (failure is Win32Exception or ObjectDisposedException)
         {
-            // The job is closed already, and what it held was held before that; or Windows
-            // would not say, and then there is nothing to wait on.
+            // The job is closed already, and its processes were held before that; or Windows would not say.
             return;
         }
 
         foreach (var member in members)
         {
-            // A handle that is held pins its pid, so the same pid is the same process.
+            // A held handle pins its pid, so the same pid is the same process.
             if (_tree.Exists(held => held.ProcessId == member.ProcessId))
             {
                 member.Dispose();
@@ -358,18 +239,13 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         }
     }
 
-    /// <summary>
-    /// Waits until the child and every held process are gone, for <see cref="_treeEndTimeout"/>
-    /// in all, and lets the handles of the held ones go.
-    /// </summary>
-    /// <returns>The wait.</returns>
+    /// <summary>Waits until the child and every held process are gone, for <see cref="_treeEndTimeout"/> in all, and lets their handles go.</summary>
     private async Task WaitForTheTreeToBeGoneAsync()
     {
         var waited = Stopwatch.StartNew();
         List<int> left = [];
 
-        // The child by the handle this object owns, because a job may no longer list a process
-        // that was ending when the teardown began.
+        // The child by its own handle, because the job may not have listed it any more.
         if (!await _process.WaitForExitAsync(_treeEndTimeout).ConfigureAwait(false))
         {
             left.Add(ProcessId);
@@ -431,7 +307,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
                 TransportLog.ChildExited(_logger, Name, ProcessId, exitCode);
             }
         }
-#pragma warning disable CA1031 // A process that cannot report an exit code leaves this null, which is the honest answer.
+#pragma warning disable CA1031 // A process that cannot report an exit code leaves this null.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -469,19 +345,7 @@ internal sealed class ChildProcessSession : JsonLinesTransport
         }
     }
 
-    /// <summary>
-    /// One line off the child's stderr, classified before it is logged.
-    /// </summary>
-    /// <remarks>
-    /// <b>Both directions are the requirement, because each is half of the bug
-    /// this replaces.</b> A benign line logged loudly trains a reader to ignore
-    /// warnings -- <c>@playwright/mcp</c> writes <c>Session: &lt;path&gt;</c> on
-    /// every healthy start with session logging on -- and an error-shaped line
-    /// logged quietly is a startup failure nobody sees. The classification is
-    /// therefore the level: <see cref="StandardErrorClassifier"/> decides, and
-    /// nothing here re-decides it.
-    /// </remarks>
-    /// <param name="line">The line, exactly as the child wrote it.</param>
+    /// <summary>Logs one line of the child's stderr, at the level <see cref="StandardErrorClassifier"/> decides, and passes it on.</summary>
     private void OnStandardErrorLine(string line)
     {
         if (_logger is not null)

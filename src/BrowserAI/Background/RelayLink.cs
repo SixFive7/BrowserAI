@@ -16,36 +16,19 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Background;
 
 /// <summary>
-/// The background's end of one relay's connection, as the MCP server sees it: every
-/// frame of the client's passes through, and every message BrowserAI's own processes
-/// exchange is taken out on the way.
+/// The background's end of one relay's connection. The client's frames pass through to the MCP
+/// server; the messages BrowserAI's own processes exchange are taken out on the way.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The relay forwards its client's frames byte for byte</b> (S a), so what reaches
-/// this transport is the client's own traffic, framed as MCP's stdio transport frames
-/// it, plus what the relay says for itself under methods that begin
-/// <see cref="BackgroundPipe.MethodPrefix"/>. Those never reach the MCP server: an
-/// activity report and a withdrawn yes are read here, and an answer to a question the
-/// background asked completes that question.
-/// </para>
-/// <para>
-/// <b>It counts the calls in flight</b>, because a relay with a call in flight holds an
-/// update (H1): a <c>tools/call</c> request is counted when it arrives and uncounted
-/// when its answer goes out, or when the client cancels it, since MCP has a cancelled
-/// request go unanswered. ⚠️ <i>Added 2026-12-28 by addition, the maintainer's 250:</i> and a
-/// call that was answered with <c>still_running</c> goes on being counted until its work is
-/// done, by the connection it came on (<see cref="CallerConnection.HasACallStillRunning"/>).
-/// </para>
-/// <para>
-/// <b>And it reads the thread a Codex call names</b>, added 2026-10-10 (1.4 a): the first
-/// <c>tools/call</c> whose <c>_meta</c> carries a <c>threadId</c> tells the roster, which
-/// names the relay's conversation from it. The call passes on unchanged.
-/// </para>
+/// Methods that begin with <see cref="BackgroundPipe.MethodPrefix"/> are BrowserAI's own and never reach
+/// the MCP server. The link also counts the calls in flight, because a relay with one holds an update
+/// back: a <c>tools/call</c> counts from its arrival until its answer goes out or the client cancels it
+/// (MCP leaves a cancelled request unanswered), and a call answered with <c>still_running</c> goes on
+/// counting until its work is done.
 /// </remarks>
 internal sealed class RelayLink : TransportBase, IRelayLink
 {
-    /// <summary>What every id of a request the background puts on the pipe begins with.</summary>
+    /// <summary>The prefix of the id of every request the background itself puts on the pipe.</summary>
     public const string OwnIdPrefix = BackgroundPipe.IdPrefix + "background-";
 
     private readonly PipeServerTransport _inner;
@@ -57,19 +40,17 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     private long _nextId;
     private int _disposed;
 
-    /// <summary>Whether a call has named its thread: read and written on the pump's thread alone.</summary>
+    /// <summary>Whether a call has named its thread. Only the pump's thread touches it.</summary>
     private bool _threadTold;
 
     /// <summary>Starts passing the relay's frames on.</summary>
     /// <param name="inner">The pipe's transport. Owned from here.</param>
     /// <param name="name">The connection's name, for the log.</param>
-    /// <param name="notice">What to do when the relay reports activity or withdraws a yes, or a call starts or ends; called on the pump's thread.</param>
+    /// <param name="notice">Told of what the relay reports and of each call that starts or ends; called on the pump's thread.</param>
     /// <param name="connection">The conversation this link carries.</param>
     /// <param name="left">
-    /// What to do once the relay has closed its connection; called on the pump's thread, before
-    /// <see cref="Closed"/> completes. <i>Corrected 2026-12-28 (previously only once "every call
-    /// of its client" was "answered or cancelled")</i>: a client that has gone has gone,
-    /// whatever of its calls still runs, finding 1 of the reading of 2.1.0.
+    /// Told that the client has gone, whatever of its calls still runs. The pump calls it before
+    /// <see cref="Closed"/> completes, and a send that finds the pipe closed calls it too.
     /// </param>
     /// <param name="loggerFactory">Where the transport logs.</param>
     public RelayLink(PipeServerTransport inner, string name, Action<RelayLink, RelayNotice> notice, CallerConnection connection, Action left, ILoggerFactory loggerFactory)
@@ -92,7 +73,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     /// <summary>Whether a call of the client's is in flight, or was answered with <c>still_running</c> and still runs.</summary>
     public bool CallInFlight => !_calls.IsEmpty || (_connection.IsOpen && _connection.HasACallStillRunning);
 
-    /// <summary>The pump's end: the relay's connection closed.</summary>
+    /// <summary>Completes when the relay's connection has closed.</summary>
     public Task Closed { get; }
 
     /// <inheritdoc />
@@ -108,21 +89,16 @@ internal sealed class RelayLink : TransportBase, IRelayLink
 
         await _inner.SendMessageAsync(message, cancellationToken).ConfigureAwait(false);
 
-        // ⚠️ A FRAME FOR A PIPE THAT HAS CLOSED IS DROPPED WITHOUT A WORD by the transport, and
-        // a result that can be fetched once must not count as handed over then. The pump says
-        // that the client has gone a moment later; whoever sent this asks the connection at
-        // once.
+        // The transport drops a frame for a closed pipe without an error, and a result that can be fetched
+        // once must not count as handed over then. The pump reports the client's going a moment later;
+        // whoever sent this asks the connection at once.
         if (!_inner.IsConnected)
         {
             _left();
         }
     }
 
-    /// <summary>Asks the relay something of BrowserAI's own and waits for its answer.</summary>
-    /// <param name="method">The method, one of <see cref="BackgroundPipe"/>'s.</param>
-    /// <param name="parameters">Its parameters.</param>
-    /// <param name="cancellationToken">Ends the wait; nothing is sent when it has already fired.</param>
-    /// <returns>The relay's answer: a response or an error.</returns>
+    /// <summary>Asks the relay something of BrowserAI's own and waits for its answer, a response or an error.</summary>
     public async Task<JsonRpcMessage> AskAsync(string method, JsonNode? parameters, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -146,11 +122,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
         }
     }
 
-    /// <summary>Tells the relay something of BrowserAI's own, expecting no answer.</summary>
-    /// <param name="method">The method, one of <see cref="BackgroundPipe"/>'s.</param>
-    /// <param name="parameters">Its parameters.</param>
-    /// <param name="cancellationToken">Ends the send.</param>
-    /// <returns>A task that completes once the frame is written.</returns>
+    /// <summary>Tells the relay something of BrowserAI's own; completes once the frame is written.</summary>
     public Task TellAsync(string method, JsonNode? parameters, CancellationToken cancellationToken) =>
         _inner.SendMessageAsync(new JsonRpcNotification { Method = method, Params = parameters }, cancellationToken);
 
@@ -207,14 +179,12 @@ internal sealed class RelayLink : TransportBase, IRelayLink
             _left();
             _notice(this, RelayNotice.CallsChanged);
 
-            // Ends the MCP server's read loop: the relay has gone.
+            // Ends the MCP server's read loop.
             SetDisconnected();
         }
     }
 
-    /// <summary>Takes a message that is BrowserAI's own out of the stream, and counts a client's call.</summary>
-    /// <param name="message">The message.</param>
-    /// <returns>Whether it was taken, and goes no further.</returns>
+    /// <summary>Counts a client's calls, and returns whether the message is BrowserAI's own and goes no further.</summary>
     private bool Take(JsonRpcMessage message)
     {
         switch (message)
@@ -237,8 +207,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                 return true;
 
             case JsonRpcNotification { Method: RelayProtocol.Waited } waited:
-                // How long the relay had held the call that comes next: the 45 s its caller
-                // waits began there, the maintainer's 250.
+                // How long the relay held the call that comes next: its caller has been waiting since then.
                 if (RequestIdIn(waited.Params) is { } held
                     && WireJson.Member(waited.Params, "milliseconds") is JsonValue length
                     && length.TryGetValue<long>(out var milliseconds)
@@ -250,14 +219,9 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                 return true;
 
             case JsonRpcNotification { Method: var method } when BackgroundPipe.IsOurs(method):
-                // Nothing else of the relay's is a notification the background reads.
                 return true;
 
-            // No relay sends this: after its greeting a relay sends the replayed handshake,
-            // calls, pings and its own notifications, and a client's own browserai/
-            // request is answered by the relay itself. A request still gets an answer, so
-            // the branch stays for a relay of another build (the texts review's #129,
-            // 2026-10-10).
+            // No relay of this build sends a request here. One of another build still gets an answer.
             case JsonRpcRequest { Method: var method } request when BackgroundPipe.IsOurs(method):
                 _ = _inner.SendMessageAsync(
                     new JsonRpcError
@@ -273,9 +237,8 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                     _notice(this, RelayNotice.CallsChanged);
                 }
 
-                // 1.4 a, 2026-10-10: Codex names its thread in every call's _meta, 24 of
-                // 24, and nothing else does. The first call that names one is told,
-                // once; the call itself goes on unchanged.
+                // Codex names its thread in the _meta of every call. The first one is enough: one Codex
+                // server serves one thread.
                 if (!_threadTold && ThreadIn(call.Params) is { } thread)
                 {
                     _threadTold = true;
@@ -303,8 +266,6 @@ internal sealed class RelayLink : TransportBase, IRelayLink
             : null;
 
     /// <summary>The thread a call's <c>_meta</c> names, Codex's <c>threadId</c>, or <see langword="null"/>.</summary>
-    /// <param name="parameters">The call's parameters.</param>
-    /// <returns>The thread.</returns>
     private static string? ThreadIn(JsonNode? parameters) =>
         WireJson.Text(WireJson.Member(WireJson.Member(parameters, "_meta"), "threadId")) is { Length: > 0 } thread
             ? thread
@@ -324,37 +285,25 @@ internal sealed class RelayLink : TransportBase, IRelayLink
 /// <param name="Thread">The thread a call named, for <see cref="RelayNoticeKind.Conversation"/>.</param>
 internal readonly record struct RelayNotice(RelayNoticeKind Kind, DateTimeOffset? IdleAt, string? Thread = null)
 {
-    /// <summary>A call named the thread it was made in: Codex's <c>_meta.threadId</c>.</summary>
-    /// <param name="thread">The thread.</param>
-    /// <returns>The notice.</returns>
     public static RelayNotice Conversation(string thread) => new(RelayNoticeKind.Conversation, null, thread);
 
-    /// <summary>A call started or ended.</summary>
     public static RelayNotice CallsChanged { get; } = new(RelayNoticeKind.CallsChanged, null);
 
-    /// <summary>The relay's countdown moved.</summary>
-    /// <param name="idleAt">When it runs out now.</param>
-    /// <returns>The notice.</returns>
     public static RelayNotice Activity(DateTimeOffset? idleAt) => new(RelayNoticeKind.Activity, idleAt);
 
-    /// <summary>The relay heard from its client after it said yes.</summary>
-    /// <param name="idleAt">When its countdown runs out now.</param>
-    /// <returns>The notice.</returns>
+    /// <summary>The relay heard from its client after it said it may end, so it takes that back.</summary>
     public static RelayNotice Withdrew(DateTimeOffset? idleAt) => new(RelayNoticeKind.Withdrew, idleAt);
 }
 
-/// <summary>The kinds of <see cref="RelayNotice"/>.</summary>
 internal enum RelayNoticeKind
 {
-    /// <summary>A call started or ended.</summary>
     CallsChanged,
 
-    /// <summary>The relay's countdown moved.</summary>
     Activity,
 
-    /// <summary>The relay withdrew its yes.</summary>
+    /// <summary>The relay took back its yes to an update.</summary>
     Withdrew,
 
-    /// <summary>A call of the relay's client named the thread it was made in.</summary>
+    /// <summary>A call named the thread it was made in.</summary>
     Conversation,
 }

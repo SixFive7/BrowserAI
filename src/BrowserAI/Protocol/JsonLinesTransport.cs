@@ -13,46 +13,23 @@ using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Protocol;
 
-/// <summary>
-/// Which side of the proxy a transport is, which is the only thing the two legs
-/// genuinely disagree about.
-/// </summary>
+/// <summary>Which side of the proxy a transport is.</summary>
 internal enum JsonLinesRole
 {
-    /// <summary>
-    /// The caller's leg. It <b>answers</b> a frame it cannot parse, because the
-    /// peer on this side is waiting for a response.
-    /// </summary>
+    /// <summary>The caller's side. It answers a frame it cannot parse, because the peer waits for a response.</summary>
     CallerFacing,
 
-    /// <summary>
-    /// The child's leg. It <b>retains</b> the raw bytes of responses the proxy
-    /// asked it to watch, because those bytes are what byte-identical
-    /// passthrough is made of and nothing above the transport can see them.
-    /// </summary>
+    /// <summary>The child's side. It keeps the raw bytes of the responses the proxy asked it to watch.</summary>
     ChildFacing,
 }
 
 /// <summary>
-/// The half of a newline-delimited JSON-RPC transport that is identical on both
-/// sides of the proxy: frame in, frame out, and a read loop that ends on EOF.
+/// What a newline-delimited JSON-RPC transport does on both sides of the proxy: frame in, frame out, and a read loop
+/// that ends at the end of the stream.
 /// </summary>
 /// <remarks>
-/// <para>
-/// BrowserAI replaces <b>both</b> of the SDK's stdio transports, for two
-/// unrelated reasons -- <c>StdioClientTransport</c> interposes <c>cmd.exe</c>,
-/// and <c>StreamServerTransport</c> re-escapes every result. What is left over
-/// once those two are removed is the same code twice, so it is written once
-/// here and the two subclasses supply only what genuinely differs: where the
-/// bytes go, and what has to be shut down.
-/// </para>
-/// <para>
-/// The read loop runs on <see cref="PipeReader"/> and not
-/// <see cref="StreamReader"/>. That is not a preference: a
-/// <see cref="StreamReader"/> would decode every frame to a string and the JSON
-/// reader would immediately re-encode it, which is a UTF-16 round trip in the
-/// middle of the path whose entire purpose is that bytes survive it.
-/// </para>
+/// It reads through a <see cref="PipeReader"/>, because a <see cref="StreamReader"/> would decode every frame to a string
+/// and the bytes have to pass unchanged. A trailing carriage return is accepted on the way in and never written.
 /// </remarks>
 internal abstract class JsonLinesTransport : TransportBase
 {
@@ -81,20 +58,13 @@ internal abstract class JsonLinesTransport : TransportBase
         _role = role;
         ShutdownToken = _shutdown.Token;
 
-        // TransportBase exposes a Logger, and it is `private protected`:
-        // measured 2026-08-16 against 2.2.0, an assembly outside the SDK cannot
-        // reach it, and neither can it reach LogTransportSendingMessageSensitive.
-        // A transport written against the public TransportBase therefore has to
-        // carry its own, which is why the factory is taken twice.
+        // The logger of the SDK's TransportBase (2.2.0) cannot be reached from another assembly.
         Log = loggerFactory?.CreateLogger(GetType()) ?? NullLogger.Instance;
         _writer = JsonLines.CreateWriter(_outgoing);
     }
 
     /// <summary>Cancelled once <see cref="DisposeAsync"/> has begun.</summary>
-    /// <remarks>
-    /// Read once, at the start: a token outlives its source, so a frame that is still being
-    /// written while the transport is disposed asks it and meets no disposed source.
-    /// </remarks>
+    /// <remarks>Read once at the start: a token outlives its source, so a late write meets no disposed source.</remarks>
     protected CancellationToken ShutdownToken { get; }
 
     /// <summary>Where this transport logs.</summary>
@@ -102,14 +72,8 @@ internal abstract class JsonLinesTransport : TransportBase
 
     /// <inheritdoc />
     /// <remarks>
-    /// ⚠️ <b>A frame that has begun is finished, whatever becomes of the caller's token</b>,
-    /// which ends the wait for a turn before it and the wait for the write after that, and
-    /// never the write. <i>Corrected 2026-12-28 (previously the write itself was handed the
-    /// caller's token)</i>: a call cancelled while its answer was on its way cut the answer
-    /// off, or its newline, and the peer read what was left and the next frame as one line it
-    /// could not parse, so the answer in that next frame was lost
-    /// (<c>JsonLinesTransportTests</c>). A caller that cancels is let go at once all the same,
-    /// so a peer that reads nothing holds up no cancelled call.
+    /// The caller's token ends the wait and never the write. A frame cut off halfway would run into the next one, and the
+    /// peer would lose both.
     /// </remarks>
     public override async Task SendMessageAsync(JsonRpcMessage message, CancellationToken cancellationToken = default)
     {
@@ -117,11 +81,8 @@ internal abstract class JsonLinesTransport : TransportBase
 
         if (!IsConnected)
         {
-            // Dropped, not thrown, because this is reached during
-            // teardown when the peer has already gone and an exception storm
-            // there hides the reason the session ended. Logged, because a
-            // dropped protocol message that nothing records is precisely the
-            // failure class this project exists to eliminate.
+            // Dropped and not thrown: during a teardown the peer has gone, and exceptions here would hide why the
+            // session ended.
             TransportLog.SendOnDisconnectedTransport(Log, Name);
             return;
         }
@@ -132,7 +93,7 @@ internal abstract class JsonLinesTransport : TransportBase
     }
 
     /// <summary>Encodes one message, writes it whole and lets the next sender in. The caller holds the send lock.</summary>
-    /// <param name="message">The message, which is encoded before this first waits.</param>
+    /// <param name="message">The message, which is encoded before the first await.</param>
     /// <param name="ending">The transport's own end, never a caller's token.</param>
     /// <returns>A task that completes once the frame is on the wire.</returns>
     /// <exception cref="IOException">The frame could not be sent.</exception>
@@ -140,16 +101,11 @@ internal abstract class JsonLinesTransport : TransportBase
     {
         try
         {
-            // One buffer and one writer for the life of the session, reset per
-            // frame under this lock. The buffer keeps the high-water mark of
-            // the largest message seen, which for a proxy carrying screenshots
-            // is the point.
+            // One buffer and one writer for the life of the session, reset per frame under the send lock.
             _outgoing.ResetWrittenCount();
             _writer.Reset();
 
-            // A message the proxy marked verbatim is written from the bytes the
-            // child produced, envelope and all, and not serialised from a
-            // JsonNode. Anything else takes the ordinary contract path.
+            // A message marked verbatim is written from the bytes the child produced.
             if (Verbatim.TryGet(message, out var payload) && IdOf(message) is { } answering)
             {
                 JsonLines.WriteVerbatim(_writer, answering, payload, message is JsonRpcError);
@@ -175,8 +131,7 @@ internal abstract class JsonLinesTransport : TransportBase
             }
             catch (ObjectDisposedException)
             {
-                // The transport was disposed while the frame was being written, so nobody is
-                // waiting for a turn any more.
+                // The transport was disposed during the write, so nobody waits for a turn any more.
             }
         }
     }
@@ -191,46 +146,18 @@ internal abstract class JsonLinesTransport : TransportBase
 
         try
         {
-            // Before anything blocks: a relay parked waiting for its turn is
-            // waiting for a message that is no longer coming.
+            // Before anything blocks: a relay waiting for its turn waits for a message that no longer comes.
             AbandonEveryTurn();
 
             await _shutdown.CancelAsync().ConfigureAwait(false);
 
-            // Closing the peer's end is what actually wakes a read blocked in a
-            // syscall; cancellation alone does not, which is the SDK's own
-            // finding and the reason this is a separate step and not a
-            // token.
-            //
-            // ⚠️ AND ONLY A TRANSPORT THAT OWNS THE PEER CAN DO IT, which is
-            // why this now answers instead of returning. Corrected 2026-09-15
-            // (previously "await ShutdownPeerAsync(); await _readLoop;"): the
-            // sentence above is true of the child leg, where this process owns
-            // the pipe and closing it really does produce end-of-file, and
-            // FALSE of the caller leg, where the other end of stdin belongs to
-            // somebody else. Measured on .NET 10 against
-            // Console.OpenStandardInput(): once a read has parked, neither
-            // cancelling the token nor disposing the stream completes it --
-            // 3 s each, both still WaitingForActivation, with a console stdin
-            // and with a pipe stdin alike.
+            // Cancellation does not end a read that waits in the system; closing the peer's end does, but only
+            // where this process owns that end.
             var woken = await ShutdownPeerAsync().ConfigureAwait(false);
 
-            // ⚠️ ABANDONED, NOT AWAITED, and that is what makes this
-            // process's exit independent of its caller. A caller-facing read
-            // parked on a console never returns, so awaiting it made the exit
-            // conditional on a client -- and an installer is not a client. That
-            // shipped as v1.0.0 and left a server, a node child and a terminal
-            // window standing for 215 s on the first non-silent install.
-            //
-            // Nothing is leaked by giving up on it: the read is parked on a
-            // thread-pool thread, which is a background thread and does not
-            // keep the process alive. Measured the same day, by returning from
-            // Main with one parked and watching the process exit anyway.
-            //
-            // A loop that has already ended is still awaited, whoever the peer
-            // is -- that is the ordinary shutdown, where the client closed its
-            // end first -- so the record of a read loop that faulted is not
-            // lost to this.
+            // A read on the caller's side that has not ended is given up and not awaited: nothing here can end
+            // it, and the exit must not depend on the client. It waits on a pool thread, which does not keep the
+            // process alive. A loop that has ended is awaited, so that its fault is not lost.
             if (woken || _readLoop.IsCompleted)
             {
                 try
@@ -264,47 +191,16 @@ internal abstract class JsonLinesTransport : TransportBase
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>
-    /// Relays one notification to the caller in the order the child wrote it,
-    /// whatever order the SDK dispatched it in.
-    /// </summary>
+    /// <summary>Relays one notification to the caller in the order the child wrote it.</summary>
     /// <remarks>
     /// <para>
-    /// <b>The defect is upstream's and it cannot be fixed where it shows.</b>
-    /// The SDK's <c>ProcessMessagesCoreAsync</c> starts each inbound message's
-    /// handling without awaiting it -- its own comment says <i>"Fire and forget
-    /// the message handling to avoid blocking the transport"</i> -- so by the time
-    /// a notification handler runs, two notifications written by the child in
-    /// order can already be racing. Two <c>notifications/progress</c> written in
-    /// order were observed reaching the caller as <b>2 then 1</b>
-    /// (<see href="../../../internals/kb/mcp/sdk.md">kb</see>). The <c>progressToken</c> and
-    /// the params survive; only the order does not.
+    /// The SDK (2.2.0) handles each inbound message without awaiting it, so two progress notifications can reach their
+    /// handlers in the wrong order. The read loop is the last place that has the right order, so
+    /// <see cref="DispatchAsync"/> numbers them there and this method waits for the number's turn.
     /// </para>
     /// <para>
-    /// <b>So the order is taken where it still exists: here.</b>
-    /// <see cref="DispatchAsync"/> is one sequential loop over framed bytes, so a
-    /// ticket handed out there IS wire order, by construction and not by timing.
-    /// This is the seam
-    /// <see href="../../../internals/STACK.md#nine-places-where-the-sdk-must-be-deviated-from">deviation
-    /// 7</see> predicted an <c>ITransport</c> decorator would be needed for, and
-    /// it is reached the way that deviation's correction describes: <c>ChildLink</c>
-    /// keeps the live transport, and <c>ChildConnection</c> wraps the caller's
-    /// relay in this call.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>A ticket is issued only to a notification that WILL be relayed</b>,
-    /// which is <c>notifications/progress</c> on the child's leg and nothing else.
-    /// A ticket nobody returns would park every later one behind it forever, so
-    /// the set that takes a number and the set that gives it back are the same
-    /// set by construction. An unstamped message is sent straight through, which
-    /// is exactly today's behaviour for everything this does not govern.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>It waits, and it does not time out.</b> A bound here would be a
-    /// promptness assertion on a relay, and the two things that can really end
-    /// the wait both do: the caller's token, and disposal, which releases every
-    /// waiter. A notification whose relay is abandoned mid-flight therefore costs
-    /// the ones behind it nothing beyond the teardown that abandoned it.
+    /// Number only a notification that will certainly be relayed: one that never comes here would hold up every later
+    /// one for good. The wait has no time limit; the caller's token and disposal end it.
     /// </para>
     /// </remarks>
     /// <param name="notification">What the child sent.</param>
@@ -353,7 +249,6 @@ internal abstract class JsonLinesTransport : TransportBase
     }
 
     /// <summary>Hands the turn to the next arrival, whether this one sent or threw.</summary>
-    /// <param name="number">The arrival that is finished with its turn.</param>
     private void ReleaseTurn(long number)
     {
         lock (_relayGate)
@@ -367,7 +262,7 @@ internal abstract class JsonLinesTransport : TransportBase
         }
     }
 
-    /// <summary>Releases every waiter, because nothing is coming after a teardown.</summary>
+    /// <summary>Releases every waiter, because nothing comes after a teardown.</summary>
     private void AbandonEveryTurn()
     {
         lock (_relayGate)
@@ -381,21 +276,13 @@ internal abstract class JsonLinesTransport : TransportBase
         }
     }
 
-    /// <summary>One inbound notification's place in the order the child wrote it.</summary>
-    /// <param name="Number">Its one-based arrival number on this transport.</param>
+    /// <summary>One notification's place in the order the child wrote them, counted from one.</summary>
     private sealed record Arrival(long Number);
 
-    /// <summary>
-    /// Asks this transport to keep the raw bytes of the response to one
-    /// request.
-    /// </summary>
-    /// <param name="id">The id the proxy put on the outgoing request.</param>
+    /// <summary>Asks this transport to keep the raw bytes of the response to one request.</summary>
     /// <remarks>
-    /// <b>Opt-in, so the registry cannot grow.</b> Only ids the proxy is
-    /// actually waiting on are retained, and
-    /// <see cref="TryTakePayload(RequestId, out VerbatimPayload)"/> removes each
-    /// one. A transport that kept every response would hold the last screenshot
-    /// alive for the life of the session.
+    /// Only for ids the proxy waits for, each ended with <see cref="TryTakePayload(RequestId, out VerbatimPayload)"/> or
+    /// <see cref="Forget"/>. Keeping every response would hold large screenshots for the life of the session.
     /// </remarks>
 
     public void Watch(RequestId id) => _watched[id] = null;
@@ -417,46 +304,26 @@ internal abstract class JsonLinesTransport : TransportBase
     }
 
     /// <summary>Stops watching an id whose call ended without a response.</summary>
-    /// <param name="id">The id the proxy put on the outgoing request.</param>
     public void Forget(RequestId id) => _watched.TryRemove(id, out _);
 
-    /// <summary>
-    /// Writes one already-encoded frame, terminator included, and flushes it.
-    /// </summary>
-    /// <param name="utf8Payload">The frame body. Never contains a newline.</param>
-    /// <param name="cancellationToken">Cancels the write: the transport's own end, never a caller's token.</param>
+    /// <summary>Writes one encoded frame and its newline, and flushes.</summary>
+    /// <param name="utf8Payload">The frame, without a newline.</param>
+    /// <param name="cancellationToken">The transport's own end, never a caller's token.</param>
     /// <returns>A task that completes once the frame is on the wire.</returns>
     protected abstract ValueTask WriteFrameAsync(ReadOnlyMemory<byte> utf8Payload, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Closes whatever the read loop is blocked on, and answers whether closing
-    /// it actually ends the read.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The answer is about ownership, never about timing.</b> A transport
-    /// that started the peer owns the handle the loop is parked on, and closing
-    /// it produces end-of-file; a transport whose peer is somebody else's
-    /// process owns only its own end, and closing that wakes nothing at all.
-    /// </para>
-    /// <para>
-    /// <b><see langword="false"/> is not a failure and must not be reported as
-    /// one.</b> It is the ordinary state of the caller-facing leg, and what it
-    /// buys is an exit that does not depend on the caller.
-    /// </para>
-    /// </remarks>
+    /// <summary>Closes what the read loop waits on, where this process owns it.</summary>
     /// <returns>
-    /// <see langword="true"/> when the read loop will now end on its own,
-    /// <see langword="false"/> when it has to be abandoned.
+    /// <see langword="true"/> when the read loop will now end by itself; <see langword="false"/> when the other end belongs
+    /// to another process and the loop has to be given up, which is normal on the caller's side.
     /// </returns>
     protected abstract ValueTask<bool> ShutdownPeerAsync();
 
-    /// <summary>
-    /// Marks the transport connected and starts reading frames from
-    /// <paramref name="source"/>. Called by a subclass once its own state is
-    /// complete, never from this constructor: the loop can deliver a message
-    /// before a derived constructor has finished running.
-    /// </summary>
+    /// <summary>Marks the transport connected and starts reading frames.</summary>
+    /// <remarks>
+    /// A subclass calls it at the end of its own constructor. This constructor must not: the loop can deliver a message
+    /// before the subclass is complete.
+    /// </remarks>
     /// <param name="source">The stream carrying inbound frames.</param>
     protected void StartReading(Stream source)
     {
@@ -464,15 +331,7 @@ internal abstract class JsonLinesTransport : TransportBase
         _readLoop = Task.Run(() => ReadLoopAsync(source), CancellationToken.None);
     }
 
-    /// <summary>
-    /// Removes a frame's trailing carriage return, if it has one.
-    /// </summary>
-    /// <remarks>
-    /// Strict on the way out, tolerant on the way in. BrowserAI never emits
-    /// CRLF -- <see cref="StdioChannel"/> exists to guarantee that -- but a peer
-    /// that does is answerable and not mysterious, and the alternative is a
-    /// session that dies on a stray byte nobody can see in a log.
-    /// </remarks>
+    /// <summary>The id a response or an error answers, or <see langword="null"/> for any other message.</summary>
     private static RequestId? IdOf(JsonRpcMessage message) => message switch
     {
         JsonRpcResponse response => response.Id,
@@ -502,8 +361,7 @@ internal abstract class JsonLinesTransport : TransportBase
 
     private async Task ReadLoopAsync(Stream source)
     {
-        // leaveOpen: the subclass owns the stream and closes it in
-        // ShutdownPeerAsync, which is also what ends this loop.
+        // leaveOpen: the subclass closes the stream in ShutdownPeerAsync, which also ends this loop.
         var reader = PipeReader.Create(source, new StreamPipeReaderOptions(leaveOpen: true));
         Exception? error = null;
 
@@ -521,24 +379,20 @@ internal abstract class JsonLinesTransport : TransportBase
 
                 if (result.IsCompleted)
                 {
-                    // A last frame with no terminator. A peer that closes its
-                    // end mid-write would otherwise have its final message
-                    // dropped without a word.
+                    // A last frame without a newline: the peer closed its end halfway.
                     await DispatchAsync(buffer).ConfigureAwait(false);
                     reader.AdvanceTo(buffer.End);
                     TransportLog.EndOfStream(Log, Name);
                     break;
                 }
 
-                // Every ReadAsync must be answered by exactly one AdvanceTo,
-                // including the one that ends the loop above.
+                // Every ReadAsync needs exactly one AdvanceTo, the one that ends the loop included.
                 reader.AdvanceTo(buffer.Start, buffer.End);
             }
         }
         catch (OperationCanceledException)
         {
-            // Disposal. Not an error, and not a disconnect reason worth
-            // reporting: the caller asked for it.
+            // Disposal, and no reason to report.
         }
 #pragma warning disable CA1031 // Whatever ended the loop becomes the transport's disconnect reason and not an unobserved task exception.
         catch (Exception ex) when (!_shutdown.IsCancellationRequested)
@@ -551,9 +405,7 @@ internal abstract class JsonLinesTransport : TransportBase
         catch (Exception)
 #pragma warning restore CA1031
         {
-            // Disposal closed the stream out from under a read that was already
-            // in flight. Reporting that as the session's failure reason would
-            // bury whatever actually ended it.
+            // Disposal closed the stream under a read in flight. Reporting that would hide what ended the session.
         }
         finally
         {
@@ -579,9 +431,7 @@ internal abstract class JsonLinesTransport : TransportBase
         }
         catch (JsonException ex)
         {
-            // The loop survives a malformed frame: one bad message from a peer
-            // must not end a session that is otherwise healthy. It is reported
-            // at Error because the log is where the cause lives.
+            // One bad message must not end a healthy session.
             TransportLog.FrameNotParsed(Log, Name, frame.Length, ex);
 
             await AnswerUnparseableFrameAsync(frame).ConfigureAwait(false);
@@ -594,17 +444,11 @@ internal abstract class JsonLinesTransport : TransportBase
             return;
         }
 
-        // Before the message is handed on, never after: the peer's session may
-        // complete the proxy's pending call the instant it sees the response,
-        // and a payload captured afterwards would arrive too late for the very
-        // request that asked for it.
+        // Before the message is handed on: the SDK can complete the pending call the instant it sees the
+        // response, and the bytes would then come too late.
         Capture(message, frame);
 
-        // The same reason, for the other property. This loop IS wire order, so a
-        // number taken here is the order the child wrote in; taken anywhere
-        // downstream it would already be a guess, because the SDK dispatches
-        // inbound messages fire-and-forget. Only the notifications that will be
-        // relayed take a number -- see RelayInArrivalOrderAsync.
+        // Numbered here for the same reason: this loop is the last place that has the order of the wire.
         if (_role is JsonLinesRole.ChildFacing
             && message is JsonRpcNotification { Method: NotificationMethods.ProgressNotification } relayed)
         {
@@ -627,24 +471,10 @@ internal abstract class JsonLinesTransport : TransportBase
         }
     }
 
-    /// <summary>
-    /// Answers a frame that failed to parse, so the sender fails instead of
-    /// waiting for a response that is never coming.
-    /// </summary>
+    /// <summary>Answers a frame that failed to parse, so that its sender does not wait for ever.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Only on the caller's leg.</b> The peer on the child's leg sends
-    /// responses, and a response is not a thing one answers -- a <c>-32700</c>
-    /// aimed at a child would be a frame it has no pending request for.
-    /// </para>
-    /// <para>
-    /// The wording is deliberately transport-level. <b>Every string a model is
-    /// meant to act on lives in <see cref="Sessions.SessionErrors"/></b>, where
-    /// each one is provoked by a real condition and checked by
-    /// <c>ErrorCatalogueTests</c>. This is the one string that cannot live there:
-    /// it is emitted below the session layer, by a transport that has no session
-    /// to name, and the alternative to emitting it is a caller that hangs.
-    /// </para>
+    /// Only on the caller's side: the child sends responses, and those are not answered. Every other text for a model is in
+    /// <see cref="Sessions.SessionErrors"/>; this one is below the sessions and has none to name.
     /// </remarks>
     private async ValueTask AnswerUnparseableFrameAsync(ReadOnlySequence<byte> frame)
     {
@@ -677,7 +507,7 @@ internal abstract class JsonLinesTransport : TransportBase
     }
 }
 
-/// <summary>Source-generated log messages for the transports.</summary>
+/// <summary>Log messages for the transports.</summary>
 internal static partial class TransportLog
 {
     [LoggerMessage(
@@ -752,20 +582,7 @@ internal static partial class TransportLog
         Message = "{Transport}: child stderr: {Line}")]
     public static partial void ChildStandardError(ILogger logger, string transport, string line);
 
-    /// <summary>
-    /// The other half of <see cref="ChildStandardError"/>: a line
-    /// <see cref="StandardErrorClassifier"/> found error-shaped.
-    /// </summary>
-    /// <remarks>
-    /// <b>Warning and not Debug is the entire point of the classifier</b>, and
-    /// it is the level the reference implementation's own verdict used. Debug is
-    /// where the benign <c>Session: &lt;path&gt;</c> line of every healthy start
-    /// belongs; a startup diagnostic logged there is a failure that reported
-    /// healthy, which is the class this project exists to eliminate.
-    /// </remarks>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="transport">The transport whose child wrote it.</param>
-    /// <param name="line">The line, exactly as the child wrote it.</param>
+    /// <summary>A line of the child's stderr that <see cref="StandardErrorClassifier"/> found error-shaped.</summary>
     [LoggerMessage(
         EventId = 14,
         Level = LogLevel.Warning,
@@ -784,19 +601,7 @@ internal static partial class TransportLog
         Message = "{Transport}: could not answer an unparseable frame, so its sender is left waiting.")]
     public static partial void ParseErrorNotAnswered(ILogger logger, string transport, Exception exception);
 
-    /// <summary>
-    /// The read loop was left parked, not waited for, because the peer
-    /// is not this process's to close.
-    /// </summary>
-    /// <remarks>
-    /// <b>Information, not Warning: this is the ordinary end of the
-    /// caller-facing leg</b>, and the record exists because the alternative is a
-    /// teardown whose only trace of the decision is the absence of an
-    /// end-of-stream line. The thread it leaves parked is a thread-pool thread
-    /// and does not keep the process alive.
-    /// </remarks>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="transport">The transport that gave up on its own read.</param>
+    /// <summary>The read loop was given up, because the peer is not this process's to close. The normal end of the caller's side.</summary>
     [LoggerMessage(
         EventId = 15,
         Level = LogLevel.Information,

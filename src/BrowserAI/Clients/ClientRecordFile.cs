@@ -6,34 +6,18 @@ using BrowserAI.Runtime;
 
 namespace BrowserAI.Clients;
 
-/// <summary>
-/// How the background reads a client's own records: opened read-only, sharing read,
-/// write and delete, read, and closed again at once, every time.
-/// </summary>
+/// <summary>Reads a client's own records: opened read-only, read, and closed again at once.</summary>
 /// <remarks>
-/// <para>
-/// <b>1.3 c, decided 2026-10-10</b>: <i>read the files on demand, when the dashboard or a
-/// toast is drawn; never hold them open</i>. The client writes these files while
-/// BrowserAI reads them, and deletes its per-process file when it exits (18 of 18 in the
-/// measurement of 2026-10-08), so an open here must neither refuse the client's next
-/// write nor its delete, which is what sharing all three grants. Nothing here is held
-/// past the call that opened it.
-/// </para>
-/// <para>
-/// <b>A file that cannot be read is a file with nothing in it</b>: absent, refused, or
-/// gone between the open and the read, the answer is <see langword="null"/>, and the
-/// caller falls back to the next source.
-/// </para>
+/// The client writes and deletes these files while BrowserAI reads them, so every open shares read, write and
+/// delete, and none is kept. A file that is absent, refused, or gone halfway answers <see langword="null"/>
+/// or nothing, and the caller tries its next source.
 /// </remarks>
 internal static class ClientRecordFile
 {
-    /// <summary>Every source of names the background reads, as the product reads them.</summary>
+    /// <summary>The reads as the product makes them.</summary>
     public static ClientRecordAccess Files { get; } = new(ReadAllAsync, ReadEndsAsync, FoldersIn, ReadHeadAsync, FilesUnder, CodexState.TitleOfAsync);
 
-    /// <summary>The first bytes of a file, as UTF-8 text, for a record whose start is all that names anything.</summary>
-    /// <param name="path">The file.</param>
-    /// <param name="bytes">How many bytes of its start.</param>
-    /// <returns>The text, or <see langword="null"/> when the file is empty or cannot be read.</returns>
+    /// <summary>The first bytes of a file, as UTF-8 text, or <see langword="null"/> when it is empty or cannot be read.</summary>
     public static async Task<string?> ReadHeadAsync(string path, int bytes)
     {
         try
@@ -58,15 +42,14 @@ internal static class ClientRecordFile
         }
     }
 
-    /// <summary>The files a folder holds, itself and three folders deep, whose names match a pattern; none when it cannot be read.</summary>
+    /// <summary>The files in a folder and up to three folders deep whose names match a pattern, in ordinal order; none when it cannot be read.</summary>
     /// <remarks>
-    /// <b>Three deep, and no deeper</b>, because Codex keeps a rollout under a year, a
-    /// month and a day, and a junction under the folder then cannot send the walk on
-    /// without end.
+    /// Three deep is what Codex needs, which keeps a rollout under a year, a month and a day. The limit also
+    /// keeps a junction under the folder from sending the walk on without end.
     /// </remarks>
     /// <param name="folder">The folder.</param>
     /// <param name="pattern">A file name pattern, <c>*</c> its only wildcard.</param>
-    /// <returns>Their full paths, in ordinal order.</returns>
+    /// <returns>Their full paths.</returns>
     public static IReadOnlyList<string> FilesUnder(string folder, string pattern)
     {
         try
@@ -93,9 +76,7 @@ internal static class ClientRecordFile
         }
     }
 
-    /// <summary>The whole of a small file, as UTF-8 text.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>Its text, or <see langword="null"/> when it cannot be read.</returns>
+    /// <summary>The whole of a small file, as UTF-8 text, or <see langword="null"/> when it cannot be read.</summary>
     public static async Task<string?> ReadAllAsync(string path)
     {
         try
@@ -110,15 +91,12 @@ internal static class ClientRecordFile
         }
     }
 
-    /// <summary>
-    /// The first and the last bytes of a file, each as UTF-8 text, the way the VS Code
-    /// extension reads a conversation's record for its title.
-    /// </summary>
+    /// <summary>The first and the last bytes of a file, each as UTF-8 text.</summary>
     /// <param name="path">The file.</param>
     /// <param name="window">How many bytes of each end.</param>
     /// <returns>
-    /// Both ends; the same text twice when the file is no longer than the window; or
-    /// <see langword="null"/> when it is empty or cannot be read.
+    /// Both ends; the same text twice when the file is no longer than the window; <see langword="null"/> when it is
+    /// empty or cannot be read.
     /// </returns>
     public static async Task<(string Head, string Tail)?> ReadEndsAsync(string path, int window)
     {
@@ -163,8 +141,6 @@ internal static class ClientRecordFile
     }
 
     /// <summary>The folders directly inside a folder, or none when it cannot be read.</summary>
-    /// <param name="path">The folder.</param>
-    /// <returns>Their full paths.</returns>
     public static IReadOnlyList<string> FoldersIn(string path)
     {
         try
@@ -177,15 +153,7 @@ internal static class ClientRecordFile
         }
     }
 
-    /// <summary>Opens a record for reading beside its writer, for asynchronous reads.</summary>
-    /// <remarks>
-    /// <b>Asynchronous since 2026-10-11</b>, the maintainer's decision 63, in his words
-    /// verbatim: <i>"convert disk writes as well. Some users have slow spinning rust."</i>
-    /// The coordinator added reads to it the same day. <i>Previously opened for
-    /// synchronous reads.</i>
-    /// </remarks>
-    /// <param name="path">The file.</param>
-    /// <returns>The stream.</returns>
+    /// <summary>Opens a record beside its writer.</summary>
     private static FileStream Open(string path) => new(path, new FileStreamOptions
     {
         Mode = FileMode.Open,
@@ -196,12 +164,7 @@ internal static class ClientRecordFile
     });
 }
 
-/// <summary>How a reader of a client's records reaches the files: the product's own reads, or the suite's.</summary>
-/// <remarks>
-/// <b>A seam for the suite</b>: the reads are the product's, and an arm wraps them to
-/// hand the reader a record torn by a write, which no file on disk can be made to be
-/// at the moment it is read.
-/// </remarks>
+/// <summary>How a reader of a client's records reaches the files. The tests wrap these to hand it a record torn by a write.</summary>
 /// <param name="ReadAll">The whole of a small file, or <see langword="null"/>.</param>
 /// <param name="ReadEnds">The first and the last bytes of a file, or <see langword="null"/>.</param>
 /// <param name="FoldersIn">The folders directly inside a folder.</param>

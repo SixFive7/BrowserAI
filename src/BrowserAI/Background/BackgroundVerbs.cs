@@ -6,24 +6,16 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Background;
 
-/// <summary>
-/// What the background answers a person's start and a stop with: a tab from its page,
-/// and the end of every session.
-/// </summary>
-/// <remarks>
-/// <b>The page is the coordinator's page, unchanged</b> (the design's "What moves"):
-/// a person's start hands over <c>show</c> and opens the address it gets back, as a
-/// start that found a coordinator did until 2026-10-08.
-/// </remarks>
+/// <summary>What the background answers when a person starts BrowserAI, follows a link on its page, or asks it to stop.</summary>
 /// <param name="logger">Where it reports.</param>
 internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
 {
     private int _state = (int)BackgroundState.Serving;
 
-    /// <summary>The page tabs are handed out of, once it exists.</summary>
+    /// <summary>The page to hand out tabs of. Null until the background has built it.</summary>
     public PageService? Page { get; set; }
 
-    /// <summary>What a stop does: ends the background's wait.</summary>
+    /// <summary>Ends the background's wait, so that it stops.</summary>
     public Action StopRequested { get; set; } = static () => { };
 
     /// <inheritdoc />
@@ -33,14 +25,10 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
         set => Volatile.Write(ref _state, (int)value);
     }
 
-    /// <summary>
-    /// The update core's word that an install begins, before it tells any relay to end, or that
-    /// it came to nothing.
-    /// </summary>
+    /// <summary>The update core's word that an install begins, or that it came to nothing.</summary>
     /// <remarks>
-    /// <b>Added 2026-12-28.</b> It moves between <see cref="BackgroundState.Serving"/> and
-    /// <see cref="BackgroundState.Installing"/> alone, so it never takes back a stop or a
-    /// hand-over that came first.
+    /// It only moves between <see cref="BackgroundState.Serving"/> and <see cref="BackgroundState.Installing"/>,
+    /// so it never undoes a stop or a hand-over that came first.
     /// </remarks>
     /// <param name="begun">Whether an install begins; otherwise it came to nothing.</param>
     public void Installing(bool begun)
@@ -58,15 +46,12 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
         if (State is not (BackgroundState.Serving or BackgroundState.Installing))
         {
             return (null, State is BackgroundState.Updating
-                // The texts polish, 2026-10-10, page #158 (previously "Start it again in a
-                // few seconds."): the background is ending, and then the installer runs.
                 ? "BrowserAI is installing an update, so it opens no page now. Start it again once the update is installed."
                 : "BrowserAI's background is stopping, so it opens no page now.");
         }
 
-        // Not reached by the background: the page is set before the pipe serves. The page
-        // is a property set after construction, so the answer stays for a verbs whose page
-        // was never set (the texts review's #132, 2026-10-10).
+        // The background sets the page before its pipe serves, so this only answers for an instance
+        // that was never given one.
         if (Page is not { } served)
         {
             return (null, "BrowserAI's background is still starting, so it has no page to open yet. Start it again in a few seconds.");
@@ -80,14 +65,7 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
     }
 
     /// <inheritdoc />
-    /// <remarks>
-    /// <b>55 a, 2026-10-11</b>: the page answers, since the token is its listener's.
-    /// A background that is stopping or still starting has no page a link could be from, and
-    /// one installing an update says so in the words a person's start is told
-    /// (<see cref="ShowAsync"/>). <i>Corrected 2026-10-12, from the reader's pass (previously
-    /// "BrowserAI's background is stopping, so it opens no folder now." during an update as
-    /// well).</i>
-    /// </remarks>
+    /// <remarks>The page answers, because the token in the link belongs to its listener.</remarks>
     public Task<LinkAnswer> LinkAsync(LinkAsk ask) =>
         State switch
         {
@@ -112,7 +90,6 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
 
     private static partial class VerbsLog
     {
-        // The texts polish, 2026-10-10, page #199 (previously "each within the minute's cap").
         [LoggerMessage(EventId = 20, Level = LogLevel.Information, Message = "The background was asked to stop: every session closes cleanly, each within a minute, and then it ends.")]
         public static partial void Stopping(ILogger logger);
     }

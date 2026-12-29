@@ -7,39 +7,19 @@ using System.Text.RegularExpressions;
 
 namespace BrowserAI.Protocol;
 
-/// <summary>
-/// Reads a key, a member or a text of JSON that somebody else wrote, where what cannot be
-/// read is what is not there.
-/// </summary>
+/// <summary>Reads JSON that somebody else wrote, where what cannot be read counts as not there.</summary>
 /// <remarks>
-/// <para>
-/// <b>Two things are JSON that .NET hands over to nobody</b>, and each throws at the
-/// moment it is asked for and not when the frame is read, so a frame that parsed can still
-/// throw in the middle of whatever routes it. Half of a surrogate pair, which JavaScript
-/// writes for a string cut in the middle of a character, is no text: a comparison with the
-/// key and a read of the value each throw <see cref="InvalidOperationException"/>. And an
-/// object with one key twice throws <see cref="ArgumentException"/> at the first lookup in
-/// it, whatever is looked up.
-/// </para>
-/// <para>
-/// <b>Added 2026-12-26</b>, after a relay ended on the first of them in a request's
-/// <c>params</c> and the background dropped a relay's connection on it in a cancellation.
-/// Everything the relay's loop and the background's pump read of a client's frame is read
-/// through here, because an exception in either costs the client every tool it has.
-/// </para>
+/// .NET parses two things and throws only when they are asked for: half of a surrogate pair, which JavaScript writes when it
+/// cuts a string in the middle of a character, and an object with one key twice. The relay's loop and the background's pump
+/// read a client's frames only through here, because an exception in either costs the client all its tools.
 /// </remarks>
 internal static partial class WireJson
 {
     /// <summary>Whether a failure says that the JSON holds something .NET cannot hand over.</summary>
-    /// <param name="failure">The failure.</param>
-    /// <returns><see langword="true"/> when it does.</returns>
     public static bool IsUnreadable(Exception failure) =>
         failure is JsonException or InvalidOperationException or ArgumentException;
 
-    /// <summary>Whether the reader stands at the key of this name.</summary>
-    /// <param name="reader">A reader at a key.</param>
-    /// <param name="name">The name.</param>
-    /// <returns><see langword="false"/> for another key, one that is no text included.</returns>
+    /// <summary>Whether the reader stands at the key of this name. A key that is no text is never the one.</summary>
     public static bool IsNamed(in Utf8JsonReader reader, ReadOnlySpan<byte> name)
     {
         try
@@ -53,10 +33,7 @@ internal static partial class WireJson
         }
     }
 
-    /// <summary>A member of an object.</summary>
-    /// <param name="node">The object, or anything else.</param>
-    /// <param name="name">The member's name.</param>
-    /// <returns>Its value, or <see langword="null"/> when there is none that can be read.</returns>
+    /// <summary>A member of an object, or <see langword="null"/> when there is none that can be read.</summary>
     public static JsonNode? Member(JsonNode? node, string name)
     {
         try
@@ -69,9 +46,7 @@ internal static partial class WireJson
         }
     }
 
-    /// <summary>The text of a string value.</summary>
-    /// <param name="node">The value, or anything else.</param>
-    /// <returns>The text, or <see langword="null"/> when it is no string, or one that is no text.</returns>
+    /// <summary>The text of a string value, or <see langword="null"/> when it is no string or no text.</summary>
     public static string? Text(JsonNode? node)
     {
         try
@@ -84,15 +59,11 @@ internal static partial class WireJson
         }
     }
 
-    /// <summary>What a value holds that .NET hands over to nobody.</summary>
+    /// <summary>The first thing in a value that .NET cannot hand over, or <see langword="null"/> when all of it can be read.</summary>
     /// <remarks>
-    /// Asked at the door of a tool call, so that everything behind it can read the call and
-    /// send it on. Half a character counts wherever in the value it is, because sending the
-    /// value on writes all of it out. One name twice counts in the value itself and no deeper:
-    /// what nobody looks into goes on as it was written, both names included.
+    /// Asked before a tool call is let in. Half a character counts anywhere in the value, because sending the value on writes
+    /// all of it. A key twice counts only in the value itself: deeper ones are passed on as they were written.
     /// </remarks>
-    /// <param name="node">The value.</param>
-    /// <returns>The first of them, or <see langword="null"/> when all of it can be read.</returns>
     public static JsonFault? Fault(JsonNode? node)
     {
         try
@@ -138,13 +109,7 @@ internal static partial class WireJson
     }
 
     /// <summary>Every text block of a tool's result, joined.</summary>
-    /// <remarks>
-    /// <b>Half a character is read as U+FFFD</b>, which is what Chromium hands over for one in
-    /// a page's title. The whole block was unreadable for it otherwise, and a list of tabs in
-    /// which one title is cut in two is still the list of tabs.
-    /// </remarks>
-    /// <param name="result">The result.</param>
-    /// <returns>The text, or an empty string when there is none.</returns>
+    /// <remarks>Half a character reads as U+FFFD, as Chromium gives it in a page's title, so that one cut title does not cost the whole list of tabs.</remarks>
     public static string TextOf(JsonNode? result) =>
         string.Join(
             "\n",
@@ -171,18 +136,15 @@ internal static partial class WireJson
         }
     }
 
-    /// <summary>How long one escape of four digits is, which is what half of a pair on its own matches as.</summary>
+    /// <summary>The length of one <c>\uXXXX</c> escape, which is what half of a pair on its own matches as.</summary>
     private const int HalfAPair = 6;
 
-    /// <summary>
-    /// The escapes in a string as JSON writes it: a whole pair, half of one, or any other,
-    /// matched so that a backslash that is itself escaped starts nothing.
-    /// </summary>
+    /// <summary>The escapes in a string: a whole pair, half of one, or any other. An escaped backslash starts nothing.</summary>
     [GeneratedRegex(@"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[dD][89a-fA-F][0-9a-fA-F]{2}|\\.")]
     private static partial Regex Escapes();
 }
 
-/// <summary>What a value of JSON holds that .NET hands over to nobody.</summary>
-/// <param name="NameTwice">Whether it is an object with one name twice, and not half a character.</param>
-/// <param name="Member">The member of the value that holds it, or <see langword="null"/> when that is the value itself or one of its names.</param>
+/// <summary>What a value of JSON holds that .NET cannot hand over.</summary>
+/// <param name="NameTwice">Whether it is an object with one key twice, and not half a character.</param>
+/// <param name="Member">The member of the value that holds it, or <see langword="null"/> when that is the value itself or one of its keys.</param>
 internal readonly record struct JsonFault(bool NameTwice, string? Member);

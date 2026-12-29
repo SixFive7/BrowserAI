@@ -14,31 +14,18 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Background;
 
 /// <summary>What the roster asks of one relay's connection.</summary>
-/// <remarks>
-/// <b>Added 2026-10-10</b> so the roster's ends can be held against a connection that
-/// fails in a way a pipe of the in-process rig never does: <see cref="RelayLink"/> in
-/// the product, a double in the suite.
-/// </remarks>
 internal interface IRelayLink
 {
-    /// <summary>Whether a call of the client's is in flight.</summary>
+    /// <summary>Whether a call of the client's is in flight, or was answered with <c>still_running</c> and still runs.</summary>
     bool CallInFlight { get; }
 
-    /// <summary>The connection's end: the relay has gone.</summary>
+    /// <summary>Completes when the relay has gone.</summary>
     Task Closed { get; }
 
     /// <summary>Asks the relay something of BrowserAI's own and waits for its answer.</summary>
-    /// <param name="method">The method.</param>
-    /// <param name="parameters">Its parameters.</param>
-    /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>The relay's answer.</returns>
     Task<JsonRpcMessage> AskAsync(string method, JsonNode? parameters, CancellationToken cancellationToken);
 
-    /// <summary>Tells the relay something of BrowserAI's own, expecting no answer.</summary>
-    /// <param name="method">The method.</param>
-    /// <param name="parameters">Its parameters.</param>
-    /// <param name="cancellationToken">Ends the send.</param>
-    /// <returns>A task that completes once the frame is written.</returns>
+    /// <summary>Tells the relay something of BrowserAI's own; completes once the frame is written.</summary>
     Task TellAsync(string method, JsonNode? parameters, CancellationToken cancellationToken);
 }
 
@@ -51,18 +38,10 @@ internal interface IRelayLink
 /// <param name="Folder">The folder the client runs in.</param>
 /// <param name="Reconnect">What the client needs once an update has ended the relay, as the relay judged it.</param>
 /// <param name="Conversation">
-/// Where the relay said its client keeps the conversation it serves, or
-/// <see langword="null"/>. <i>Corrected 2026-10-10 (previously "Which conversation of the
-/// client the relay serves, when its greeting said; room for the measurement running on
-/// 2026-10-08")</i>: the measurement found the conversation moves at <c>/clear</c> with no
-/// message to the relay, so the greeting carries where to read it and the background
-/// reads it when it draws.
+/// Where the client keeps the conversation it serves, or <see langword="null"/>. It is the place and
+/// not the conversation, because Claude Code moves to another one at <c>/clear</c> without telling the relay.
 /// </param>
-/// <param name="Window">
-/// The VS Code window the client is a tab of, as the relay read it, or <see langword="null"/>.
-/// <i>Replaced 2026-10-10 (previously a <c>Label</c>, "What the person sees that
-/// conversation called, when its greeting said")</i>, for the reason above.
-/// </param>
+/// <param name="Window">The VS Code window the client is a tab of, as the relay read it, or <see langword="null"/>.</param>
 internal sealed record RelayGreeting(
     string Id,
     int RelayPid,
@@ -74,7 +53,7 @@ internal sealed record RelayGreeting(
     ConversationFacts? Conversation = null,
     string? Window = null);
 
-/// <summary>One relay as a reader of the roster draws it: its greeting, its countdown, its call, and its conversation as read now.</summary>
+/// <summary>One relay as a page or a toast draws it.</summary>
 /// <param name="Greeting">What the relay said about itself.</param>
 /// <param name="IdleAt">When its countdown runs out.</param>
 /// <param name="CallInFlight">Whether a call of its client is running.</param>
@@ -85,33 +64,13 @@ internal sealed record NamedRelay(RelayGreeting Greeting, DateTimeOffset IdleAt,
     public ClientWindow? Window => Greeting.Window is { Length: > 0 } key ? new ClientWindow(key, Greeting.Folder) : null;
 }
 
-/// <summary>
-/// Every relay connected to the background, with what the update needs to know of
-/// each: its countdown, whether a call is in flight, and how to ask it to end.
-/// </summary>
+/// <summary>Every relay connected to the background: its countdown, whether a call is in flight, and how to ask it to end.</summary>
 /// <remarks>
-/// <para>
-/// <b>H1 and RESOLUTIONS 13</b>: a relay holds an update while its countdown runs or a
-/// call is in flight, and the background asks every relay whether it may end before it
-/// installs. This is the update core's <see cref="IUpdateRelays"/> over the real
-/// connections: each question is one <c>browserai/ready-to-end</c> request on the
-/// relay's own pipe, and the answer is the relay's, read here and never judged.
-/// </para>
-/// <para>
-/// <b>Every change is told to the update core at once</b>, through the callback, which
-/// records and returns: a relay connecting or going, a countdown moving, a call
-/// starting or ending.
-/// </para>
-/// <para>
-/// <b>Which conversation each relay serves is read when somebody draws it, and only
-/// then</b> (1.3 c, the maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept
-/// all your recommendations"</i>): <see cref="ConnectedWithNamesAsync"/>, which the snapshot
-/// the dashboard and the toast draw is made from, and <see cref="NamedAsync"/>, which the
-/// sessions page reads, each ask the <see cref="ConversationReader"/> for every relay, out
-/// of the lock. <see cref="Connected"/>, which the update core decides by, reads no file.
-/// The log says where a relay's conversation and its name were found each time that
-/// moves, and never what they are.
-/// </para>
+/// A relay holds an update back while its countdown runs or a call is in flight, and the relay itself
+/// answers whether it may end. Every change is told to the update core at once. A relay's conversation is
+/// read from its client's files only when somebody draws it, by <see cref="ConnectedWithNamesAsync"/>
+/// and <see cref="NamedAsync"/>. The log says where a conversation and its name were found, never what
+/// they are.
 /// </remarks>
 internal sealed class RelayRoster : IUpdateRelays
 {
@@ -124,8 +83,8 @@ internal sealed class RelayRoster : IUpdateRelays
     private Action<string> _withdrew = static _ => { };
 
     /// <summary>Creates an empty roster.</summary>
-    /// <param name="clock">The clock a relay with no countdown reads as run out against.</param>
-    /// <param name="reader">What reads each relay's conversation from its client's records, or <see langword="null"/> for the files themselves.</param>
+    /// <param name="clock">The clock.</param>
+    /// <param name="reader">Reads each relay's conversation from its client's records; <see langword="null"/> reads the files themselves.</param>
     /// <param name="logger">Where the roster says where a conversation was found, or <see langword="null"/> for nowhere.</param>
     public RelayRoster(TimeProvider clock, ConversationReader? reader = null, ILogger? logger = null)
     {
@@ -135,7 +94,6 @@ internal sealed class RelayRoster : IUpdateRelays
         _logger = logger ?? NullLogger.Instance;
     }
 
-    /// <summary>How many relays are connected.</summary>
     public int Count
     {
         get
@@ -149,7 +107,7 @@ internal sealed class RelayRoster : IUpdateRelays
 
     /// <summary>Wires the roster to the update core, once both exist.</summary>
     /// <param name="changed">Told of every change.</param>
-    /// <param name="withdrew">Told of a relay that withdrew its yes.</param>
+    /// <param name="withdrew">Told of a relay that took back its yes.</param>
     public void TellUpdatesThrough(Action changed, Action<string> withdrew)
     {
         ArgumentNullException.ThrowIfNull(changed);
@@ -164,9 +122,8 @@ internal sealed class RelayRoster : IUpdateRelays
     /// <param name="link">Its connection.</param>
     /// <param name="idleAt">When its countdown runs out, from its greeting.</param>
     /// <param name="process">
-    /// The relay's process, held open from its connection, which the page's CPU and memory
-    /// reading reads (65 a); the roster closes it when the relay is removed. <see langword="null"/>
-    /// where it could not be held.
+    /// The relay's process, for the page's CPU and memory reading; the roster closes it when the relay is
+    /// removed. <see langword="null"/> where it could not be held.
     /// </param>
     public void Add(RelayGreeting greeting, IRelayLink link, DateTimeOffset idleAt, HeldProcess? process = null)
     {
@@ -185,12 +142,11 @@ internal sealed class RelayRoster : IUpdateRelays
         _changed();
     }
 
-    /// <summary>Every relay's process the roster holds, for the page's CPU and memory reading (65 a).</summary>
+    /// <summary>Every relay's process the roster holds, for the page's CPU and memory reading.</summary>
     /// <remarks>
-    /// <b>Added 2026-10-12.</b> A relay removed while a reading uses its process has its handle
-    /// closed under the reading, which then meets a disposed handle and leaves that relay out.
+    /// A relay removed while a reading uses its process has the handle closed under it; the reading has
+    /// to expect that and leave the relay out.
     /// </remarks>
-    /// <returns>The processes, in no particular order.</returns>
     public IReadOnlyList<HeldProcess> Processes()
     {
         lock (_gate)
@@ -199,13 +155,7 @@ internal sealed class RelayRoster : IUpdateRelays
         }
     }
 
-    /// <summary>Whether the update told this relay to end, so that its connection's end is the update's.</summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10 for the texts review's #24</b>: what the relay drove records the
-    /// update as its reason, and not a client that went away.
-    /// </remarks>
-    /// <param name="id">The relay.</param>
-    /// <returns>Whether <see cref="EndAllAsync"/> told it to end.</returns>
+    /// <summary>Whether the update told this relay to end, so that its sessions record the update as the reason and not a client that went away.</summary>
     public bool WasToldToEnd(string id)
     {
         lock (_gate)
@@ -215,7 +165,6 @@ internal sealed class RelayRoster : IUpdateRelays
     }
 
     /// <summary>Removes a relay whose connection has closed.</summary>
-    /// <param name="id">Its id.</param>
     public void Remove(string id)
     {
         Entry? removed;
@@ -229,9 +178,7 @@ internal sealed class RelayRoster : IUpdateRelays
         _changed();
     }
 
-    /// <summary>What a relay's connection reported.</summary>
-    /// <param name="id">The relay.</param>
-    /// <param name="notice">What it reported.</param>
+    /// <summary>Takes in what a relay's connection reported.</summary>
     public void Heard(string id, RelayNotice notice)
     {
         lock (_gate)
@@ -243,8 +190,7 @@ internal sealed class RelayRoster : IUpdateRelays
                     entry.IdleAt = idleAt;
                 }
 
-                // 1.4 a: the thread of the first call that names one, kept for the
-                // relay's life, since one Codex server serves one thread.
+                // The first thread named stays for the relay's life: one Codex server serves one thread.
                 if (notice.Kind is RelayNoticeKind.Conversation && notice.Thread is { Length: > 0 } thread)
                 {
                     entry.ThreadId ??= thread;
@@ -261,7 +207,6 @@ internal sealed class RelayRoster : IUpdateRelays
     }
 
     /// <summary>Every relay, for the dashboard: who it is and how long it holds the update.</summary>
-    /// <returns>The relays, in no particular order.</returns>
     public IReadOnlyList<(RelayGreeting Greeting, DateTimeOffset IdleAt, bool CallInFlight)> Read()
     {
         lock (_gate)
@@ -310,16 +255,11 @@ internal sealed class RelayRoster : IUpdateRelays
         }),
     ];
 
-    /// <summary>
-    /// Every relay, each with its conversation and what the person sees it called, read
-    /// from its client's records now: what the dashboard and the toast draw.
-    /// </summary>
+    /// <summary>Every relay with its conversation and what the person sees it called, read from its client's records now.</summary>
     /// <remarks>
-    /// <b>The reads run out of the lock</b>, so a slow file never holds up a relay that
-    /// connects, reports or goes meanwhile; a relay that went during the read is drawn one
-    /// last time.
+    /// The files are read outside the lock, so a slow one never holds up a relay that connects or goes. A
+    /// relay that went during the read is drawn one last time.
     /// </remarks>
-    /// <returns>The relays, in no particular order.</returns>
     public async Task<IReadOnlyList<NamedRelay>> NamedAsync()
     {
         List<(RelayGreeting Greeting, DateTimeOffset IdleAt, bool CallInFlight, string? ThreadId, ConversationMemo Memo)> entries;
@@ -335,7 +275,7 @@ internal sealed class RelayRoster : IUpdateRelays
         {
             var reading = await _reader.ReadAsync(greeting.ClientName, greeting.Conversation, greeting.ClientPid, threadId, greeting.Folder, memo).ConfigureAwait(false);
 
-            // Where it was found, each time that moves; never what it is.
+            // Logged each time the place moves; never what the conversation is.
             if (reading.Name is not null && memo.Moved(reading.Source, reading.NameSource))
             {
                 var found = FoundIn(reading.Source);
@@ -350,9 +290,7 @@ internal sealed class RelayRoster : IUpdateRelays
         return named;
     }
 
-    /// <summary>Where a conversation was found, as the log line says it.</summary>
-    /// <param name="source">Where it was found.</param>
-    /// <returns>A clause that follows "was".</returns>
+    /// <summary>Where a conversation was found, as a clause that follows "was" in the log line.</summary>
     internal static string FoundIn(ConversationSource source) => source switch
     {
         ConversationSource.ProcessFile => "found in the file Claude Code keeps for its process",
@@ -362,9 +300,7 @@ internal sealed class RelayRoster : IUpdateRelays
         _ => "not found",
     };
 
-    /// <summary>Where a conversation's name was found, as the log line says it.</summary>
-    /// <param name="name">Where it was found.</param>
-    /// <returns>A clause.</returns>
+    /// <summary>Where a conversation's name was found, as a clause of the log line.</summary>
     internal static string NamedBy(NameSource name) => name switch
     {
         NameSource.CustomTitle => "its name is the title the person gave it",
@@ -375,11 +311,7 @@ internal sealed class RelayRoster : IUpdateRelays
         NameSource.CodexIndex => "its name is from Codex's index of named threads",
         NameSource.CodexState => "its name is the thread's first message, from Codex's state database",
         NameSource.CodexRollout => "its name is the thread's first message, from its rollout",
-        // The words of the label, since the on-screen check of 2026-10-10 (previously "a new
-        // conversation in its folder").
         NameSource.NoRecordYet => "it has no record yet, so it is called an unnamed conversation in its folder",
-        // The texts polish, 2026-10-10, page #201 (previously "BrowserAI cannot tell which
-        // it is"), which a line that also says where the conversation was found contradicted.
         NameSource.ClientAndFolder => "BrowserAI has no name for it, so it is called by its client and folder",
         NameSource.WholeApp => "one connection serves its whole app, so it is called by the app",
         _ => "it has no name",
@@ -411,19 +343,12 @@ internal sealed class RelayRoster : IUpdateRelays
                 : entry.IdleAt;
         var callInFlight = result["callInFlight"] is JsonValue busy && busy.TryGetValue<bool>(out var inFlight) && inFlight;
 
-        // ⚠️ AND WHAT THE BACKGROUND STILL RUNS FOR IT, since 2026-12-28: a relay holds no call
-        // once it was answered with `still_running`, or once the relay answered it itself
-        // because the background was silent, and either call may still be running here.
+        // The relay holds no call that was answered with still_running, or that it answered itself
+        // because the background was silent. Either may still run here, so the link is asked too.
         return new RelayReadiness(ready, idleAt, callInFlight || entry.Link.CallInFlight);
     }
 
     /// <inheritdoc />
-    /// <remarks>
-    /// ⚠️ <b>Every relay's notice is watched to its end</b>, and one that fails is a
-    /// record naming the relay. <i>Corrected 2026-10-10 (previously each task was
-    /// discarded, so a failure was never seen by anybody), found by a reading of the
-    /// code on 2026-10-09.</i>
-    /// </remarks>
     public void CallOff(string version)
     {
         foreach (var entry in Snapshot())
@@ -434,22 +359,15 @@ internal sealed class RelayRoster : IUpdateRelays
 
     /// <inheritdoc />
     /// <remarks>
-    /// ⚠️ <b>A relay whose end fails costs that relay alone</b>: every relay after it is
-    /// still told, and a connection that faults as it goes is waited for as gone.
-    /// <i>Corrected 2026-10-10 (previously only an <see cref="IOException"/> was caught,
-    /// so a link already disposed stopped the loop and every relay after it ended only
-    /// with the background), found by a reading of the code on
-    /// 2026-10-09 and held by
-    /// <c>BackgroundServerTests.ARelayWhoseLinkFailsKeepsNoOtherFromBeingToldToEnd</c>.</i>
-    /// The caller's own token is the one thing that ends the loop early: its bound has
-    /// run out, and the install goes ahead without the rest.
+    /// A relay that cannot be told costs that relay alone; the ones after it are still told. Only the
+    /// caller's token ends the loop early, and the install then goes ahead without the rest.
     /// </remarks>
     public async Task EndAllAsync(string version, bool now, CancellationToken cancellationToken)
     {
         var entries = Snapshot();
 
-        // Marked before any is told, so a connection that closes on the notice is always
-        // read as the update's end.
+        // Marked before any is told, so a connection that closes on the notice is always read as the
+        // update's end.
         lock (_gate)
         {
             foreach (var entry in entries)
@@ -463,17 +381,11 @@ internal sealed class RelayRoster : IUpdateRelays
             await TellAsync(entry, RelayProtocol.End, new JsonObject { ["now"] = now, ["version"] = version }, cancellationToken).ConfigureAwait(false);
         }
 
-        // Each relay answers what it holds and closes its end; the background waits
-        // for that, within the caller's bound.
+        // Each relay answers what it holds and then closes its end.
         await Task.WhenAll(entries.Select(Gone)).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Tells one relay something, and records it when that fails for any reason but its having gone.</summary>
-    /// <param name="entry">The relay.</param>
-    /// <param name="method">The method.</param>
-    /// <param name="parameters">Its parameters.</param>
-    /// <param name="cancellationToken">The caller's bound, which alone ends the call with an exception.</param>
-    /// <returns>A task that completes once the frame is written or the relay could not be told.</returns>
+    /// <summary>Tells one relay something, and logs a failure unless the relay has simply gone. Throws only when the caller's token fires.</summary>
     private async Task TellAsync(Entry entry, string method, JsonNode parameters, CancellationToken cancellationToken)
     {
         try
@@ -486,8 +398,7 @@ internal sealed class RelayRoster : IUpdateRelays
         }
         catch (IOException)
         {
-            // That relay has gone already, which is what an end asks of it and what a
-            // call-off no longer needs to reach.
+            // The relay has gone already, which is what an end asks and what a call-off no longer needs to reach.
         }
 #pragma warning disable CA1031 // One relay that cannot be told costs that relay alone, never the relays after it.
         catch (Exception failure)
@@ -499,9 +410,7 @@ internal sealed class RelayRoster : IUpdateRelays
         }
     }
 
-    /// <summary>One relay's connection, waited for as gone whether it closed or faulted.</summary>
-    /// <param name="entry">The relay.</param>
-    /// <returns>A task that completes once its connection has ended, and never faults.</returns>
+    /// <summary>Completes once the relay's connection has ended, and never faults.</summary>
     private async Task Gone(Entry entry)
     {
         try
@@ -516,13 +425,7 @@ internal sealed class RelayRoster : IUpdateRelays
         }
     }
 
-    /// <summary>What a relay was to be told, in words, for the line that says it could not be.</summary>
-    /// <remarks>
-    /// <i>Added 2026-10-10, the texts polish, page #202 (previously the wire's method name,
-    /// "could not be told 'browserai/called-off'")</i>.
-    /// </remarks>
-    /// <param name="method">The method.</param>
-    /// <returns>The words, after "could not be told".</returns>
+    /// <summary>What a relay was to be told, as words that follow "could not be told" in the log line.</summary>
     internal static string Told(string method) => method switch
     {
         RelayProtocol.CalledOff => "that the update was called off",
@@ -557,7 +460,7 @@ internal sealed class RelayRoster : IUpdateRelays
         /// <summary>The thread of Codex's first call that named one, or <see langword="null"/>.</summary>
         public string? ThreadId { get; set; }
 
-        /// <summary>Whether the update told this relay to end. Under the roster's gate.</summary>
+        /// <summary>Whether the update told this relay to end. Read and written under the roster's gate.</summary>
         public bool ToldToEnd { get; set; }
 
         /// <summary>What the reader keeps of this relay between two draws.</summary>
@@ -568,32 +471,16 @@ internal sealed class RelayRoster : IUpdateRelays
     }
 }
 
-/// <summary>Source-generated log messages for <see cref="RelayRoster"/>.</summary>
-/// <remarks>
-/// <b>From 30 since 2026-10-10</b>, round 2 of the texts review, #191 (previously
-/// <c>ConversationFound</c> was 1): the roster writes under the background's logger, so it
-/// shares <c>BackgroundLog</c>'s category, whose 1 is <c>Started</c>.
-/// </remarks>
+/// <summary>Log messages for <see cref="RelayRoster"/>.</summary>
+/// <remarks>The ids start at 30, because the roster writes under the background's logger and shares its category with <c>BackgroundLog</c>.</remarks>
 internal static partial class RelayRosterLog
 {
-    /// <summary>Where a relay's conversation and its name were found, never what they are.</summary>
-    /// <remarks>
-    /// <b>In words since 2026-10-10</b>, round 2 of the texts review, #191 (previously
-    /// "Relay {Relay}'s conversation was found by {Source} and named by {Name}.", with the
-    /// two enums' member names, such as <i>found by None and named by ClientAndFolder</i>).
-    /// </remarks>
-    /// <param name="logger">Where the record goes.</param>
-    /// <param name="relay">The relay.</param>
-    /// <param name="found">Where the conversation was found, as a clause.</param>
-    /// <param name="named">Where its name was found, as a clause.</param>
     [LoggerMessage(EventId = 30, Level = LogLevel.Information, Message = "Relay {Relay}'s conversation was {Found}, and {Named}.")]
     public static partial void ConversationFound(ILogger logger, string relay, string found, string named);
 
     [LoggerMessage(EventId = 31, Level = LogLevel.Warning, Message = "Relay {Relay} could not be told {What}; every other relay is still told.")]
     public static partial void NotTold(ILogger logger, string relay, string what, Exception failure);
 
-    // The texts polish, 2026-10-10, page #203 (previously "; it has gone all the same."):
-    // what the update's wait does with it.
     [LoggerMessage(EventId = 32, Level = LogLevel.Warning, Message = "Relay {Relay}'s connection ended with a fault, and the relay is counted as gone.")]
     public static partial void EndedWithAFault(ILogger logger, string relay, Exception failure);
 }

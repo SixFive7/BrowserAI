@@ -7,16 +7,7 @@ using BrowserAI.Updates;
 
 namespace BrowserAI.Background;
 
-/// <summary>
-/// The background's sessions as the update core reads them: each open session's
-/// countdown, and a way to close them all.
-/// </summary>
-/// <remarks>
-/// <b>The session code's seam, read as it is</b>: <c>SessionManager.Countdowns</c> lists every
-/// open session with the moment its countdown closes its browser, <see langword="null"/>
-/// exactly when the agent set it to never (H1). Closing them all closes each cleanly within
-/// the minute's cap, as the host's own shutdown does, and leaves the host serving.
-/// </remarks>
+/// <summary>The background's sessions as the update core sees them: each open session's countdown, and a way to close them all.</summary>
 /// <param name="host">The sessions.</param>
 internal sealed class BackgroundSessions(SessionHost host) : IUpdateSessions
 {
@@ -26,20 +17,9 @@ internal sealed class BackgroundSessions(SessionHost host) : IUpdateSessions
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The sessions and never their host</b>, since 2026-12-28. <i>Corrected (previously
-    /// the host was disposed, on the ground that "the background exits right after it, so
-    /// nothing is served from a closed host")</i>: a hand-over that fails exits nothing, and
-    /// the background then served from a closed host for the rest of its life. A visible
-    /// session's first call threw on the watch the host had disposed, and at the background's
-    /// own end no session was closed cleanly, because a host is disposed once.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Every session records the update as its reason</b>, which every later
-    /// refusal, resume and <c>browserai_catch_up</c> quotes. <i>Corrected 2026-10-10
-    /// (previously the host was disposed with no reason given, so each session read as
-    /// shut down when its client went away)</i>, the texts review's #24.
-    /// </para>
+    /// Closes the sessions and leaves their host alone: when the hand-over to the installer fails, the
+    /// background goes on serving, and a disposed host can neither serve nor close its sessions cleanly
+    /// later. Each session records the update as the reason, which later refusals and resumes quote.
     /// </remarks>
     public Task CloseAllAsync(CancellationToken cancellationToken) =>
         host.Sessions.CloseEverySessionAsync(SessionCloseCause.Updating).WaitAsync(cancellationToken);

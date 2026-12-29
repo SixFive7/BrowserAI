@@ -5,20 +5,13 @@ using BrowserAI.Updates;
 
 namespace BrowserAI.Background;
 
-/// <summary>
-/// The update core's holds, handed to the toasts before the core exists.
-/// </summary>
+/// <summary>The update core's holds, handed to the toasts before the core exists.</summary>
 /// <remarks>
-/// <b>The two need each other</b>: the update core raises the toasts, and the ready
-/// toast reads the core's holds once a second for its live countdown. The toasts are
-/// built first and read through this; until <see cref="Target"/> is set, which the
-/// background does on the next line after building the core, there is nothing held.
-/// <i>Since 2026-10-10 it only reads</i> (#101 of the texts review): the toasts never
-/// install, and its answer to an install-now could never be shown.
+/// The two need each other: the core raises the toasts, and the ready toast reads the core's holds once
+/// a second for its countdown. Until <see cref="Target"/> is set, nothing reads as held.
 /// </remarks>
 internal sealed class DeferredUpdateHolds : IUpdateHoldsReader
 {
-    /// <summary>The holds every read goes to, once they exist.</summary>
     public IUpdateHoldsReader? Target { get; set; }
 
     /// <inheritdoc />

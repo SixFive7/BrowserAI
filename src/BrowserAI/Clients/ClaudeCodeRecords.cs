@@ -9,63 +9,39 @@ using BrowserAI.Relay;
 namespace BrowserAI.Clients;
 
 /// <summary>
-/// Where Claude Code keeps what BrowserAI reads to name a conversation: its file per
-/// running process, each session's record, and its file for a session a person renamed.
+/// Where Claude Code keeps what BrowserAI reads to name a conversation: its file per running process,
+/// each session's record, and its file for a session a person renamed.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Measured 2026-10-08 at Claude Code 2.1.292 to 2.1.295, the file seen from 2.1.288</b>
-/// (<see href="../../../internals/kb/mcp/protocol.md">internals/kb/mcp/protocol.md</see>), and read again in
-/// a live 2.1.296 on 2026-10-10. <c>&lt;config&gt;\sessions\&lt;pid&gt;.json</c> is written
-/// by every mode of Claude Code, deleted when it exits, and its <c>sessionId</c> follows
-/// the live conversation, through <c>/clear</c> within a second (6 of 6) and through a
-/// resume (12 of 12). It is accepted only when its <c>procStart</c>, the process's
-/// creation time as a decimal FILETIME, is the creation time of the process that started
-/// the relay, which held in 284 of 284 reads. ⚠️ <b>A <c>.key</c> file sits beside it
-/// and is never opened</b>: this class composes exactly <c>&lt;pid&gt;.json</c> and lists
-/// nothing in that folder.
+/// All of it is undocumented and may change in any release, so a read that fails answers
+/// <see langword="null"/> and the caller falls back. Checked with Claude Code 2.1.288 to 2.1.358;
+/// internals/kb/mcp/protocol.md says how to check it again.
 /// </para>
-/// <para>
-/// <b>A session's record is <c>&lt;config&gt;\projects\&lt;slug&gt;\&lt;id&gt;.jsonl</c></b>,
-/// the slug being the folder Claude Code runs in with every character that is not a
-/// letter or a digit made a hyphen, and past 200 characters cut there and followed by a
-/// hash of the whole path; read in the VS Code extension at 2.1.296. A new conversation
-/// has no record until its first prompt (24 of 24). When the folder the slug names is not
-/// there, the record is looked for under every project folder, one level deep, because a
-/// session id is unique and the slug's rule is Claude Code's to change.
-/// </para>
-/// <para>
-/// <b>A rename has a file of its own</b>, <i>added 2026-12-26</i>:
-/// <c>&lt;config&gt;\projects\&lt;slug&gt;\&lt;id&gt;\custom-title.json</c>, the folder
-/// beside the record, which a renamed terminal session of Claude Code 2.1.358 left as
-/// <c>{"customTitle": ..., "by": "user", "at": ...}</c>, 3 of 3 on 2026-12-25. The VS Code
-/// extension at 2.1.358 reads the member <c>customTitle</c> of it and needs no other; at
-/// 2.1.296 it read no such file.
-/// </para>
-/// <para>
-/// <b>Every one of these is undocumented and may change in any release</b>, so each read
-/// that fails answers <see langword="null"/> and the caller falls back.
-/// </para>
+/// <list type="bullet">
+/// <item><c>&lt;config&gt;\sessions\&lt;pid&gt;.json</c>: every mode of Claude Code writes it and deletes it
+/// at its exit, and its <c>sessionId</c> follows the live conversation through <c>/clear</c> and a resume. A
+/// secret <c>.key</c> file lies beside it, so this class composes exactly that one name and never lists
+/// the folder.</item>
+/// <item><c>&lt;config&gt;\projects\&lt;slug&gt;\&lt;id&gt;.jsonl</c>: a session's record. It does not exist
+/// before the first prompt.</item>
+/// <item><c>&lt;config&gt;\projects\&lt;slug&gt;\&lt;id&gt;\custom-title.json</c>: the title a person gave the
+/// session, in <c>customTitle</c>. The VS Code extension 2.1.358 reads it; 2.1.296 did not.</item>
+/// </list>
 /// </remarks>
 internal static class ClaudeCodeRecords
 {
-    /// <summary>The longest slug before Claude Code cuts it and adds a hash: 200 characters.</summary>
-    /// <remarks><b>Upstream</b>, read as <c>KJ=200</c> in the extension's <c>extension.js</c> at 2.1.296 on 2026-10-10.</remarks>
+    /// <summary>The longest slug before Claude Code cuts it and adds a hash of the whole path (VS Code extension 2.1.296).</summary>
     public const int SlugWidth = 200;
 
     /// <summary>Claude Code's file for a session a person renamed, in a folder named after the session beside its record.</summary>
-    /// <remarks><b>Upstream</b>, read in the extension's <c>extension.js</c> at 2.1.358 on 2026-12-26.</remarks>
     public const string TitleFileName = "custom-title.json";
 
-    /// <summary>
-    /// The session the per-process file of the client names, when that file is the
-    /// client's: its <c>procStart</c> is the creation time the relay read.
-    /// </summary>
+    /// <summary>The session and folder that the client's per-process file names, or <see langword="null"/> when the file is not the client's.</summary>
     /// <remarks>
-    /// <b>A parse that fails is read again, once</b>: Claude Code rewrites the file on
-    /// every change of its status, and a read can meet it half written. None did in 54
-    /// servers polling it once a second for the measurement, which is why once is
-    /// enough.
+    /// Windows reuses pids, so the file counts only when its <c>procStart</c> is the creation time of the client
+    /// that started the relay. Claude Code rewrites the file at every change of its status, so a read can meet
+    /// it half written; a parse that fails is tried once more.
     /// </remarks>
     /// <param name="config">Claude Code's configuration folder.</param>
     /// <param name="clientPid">The client's pid.</param>
@@ -114,12 +90,16 @@ internal static class ClaudeCodeRecords
         return null;
     }
 
-    /// <summary>Where a session's record is, when it has one.</summary>
+    /// <summary>Where a session's record is, or <see langword="null"/> when it has none yet.</summary>
+    /// <remarks>
+    /// When the folder the slug names is not there, every project folder is searched: a session id is unique,
+    /// and the slug's rule is Claude Code's to change.
+    /// </remarks>
     /// <param name="config">Claude Code's configuration folder.</param>
     /// <param name="sessionId">The session, a valid id.</param>
     /// <param name="folder">The folder Claude Code runs in, which the slug is made of, or <see langword="null"/>.</param>
     /// <param name="foldersIn">How the folders inside a folder are listed.</param>
-    /// <returns>The record's path, or <see langword="null"/> when the session has none yet.</returns>
+    /// <returns>The record's path, or <see langword="null"/>.</returns>
     public static string? RecordOf(string config, string sessionId, string? folder, Func<string, IReadOnlyList<string>> foldersIn)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -133,9 +113,7 @@ internal static class ClaudeCodeRecords
         {
             var project = Path.Combine(projects, Slug(folder));
 
-            // The folder the rule names is there: the record is in it, or there is none
-            // yet. A file system that ignores case finds the folder whichever case the
-            // drive letter was written in.
+            // The folder is there: the record is in it, or there is none yet.
             if (Directory.Exists(project))
             {
                 var record = Path.Combine(project, name);
@@ -157,13 +135,10 @@ internal static class ClaudeCodeRecords
         return null;
     }
 
-    /// <summary>The title Claude Code's own file for a rename holds, for the session a record is of.</summary>
+    /// <summary>The title a person gave the session of a record, from Claude Code's own file for it, or <see langword="null"/>.</summary>
     /// <remarks>
-    /// <b>A blank title is none</b>, as it is to the extension, which also turns format
-    /// characters into spaces and cuts the title at 200 characters. Neither is copied: the
-    /// extension does neither to a title it takes from the record, and every title is put on
-    /// one line by <see cref="Updates.ConversationName.Titled"/>. <b>A parse that fails is
-    /// read again, once</b>, as every other file of the client's is.
+    /// A blank title is none, as it is to the VS Code extension. A parse that fails is tried once more, because
+    /// the file can be read half written.
     /// </remarks>
     /// <param name="record">The session's record, as <see cref="RecordOf"/> found it.</param>
     /// <param name="readAll">How a whole file is read.</param>
@@ -201,9 +176,7 @@ internal static class ClaudeCodeRecords
         return null;
     }
 
-    /// <summary>The name Claude Code gives a folder's project folder.</summary>
-    /// <param name="folder">The folder Claude Code runs in, as it spells it.</param>
-    /// <returns>The slug.</returns>
+    /// <summary>The name Claude Code gives a folder's project folder: every character that is no ASCII letter or digit becomes a hyphen.</summary>
     internal static string Slug(string folder)
     {
         ArgumentNullException.ThrowIfNull(folder);
@@ -220,8 +193,8 @@ internal static class ClaudeCodeRecords
             return slug.ToString();
         }
 
-        // The extension's own hash: a 32-bit string hash over the UTF-16 code units of
-        // the whole path, its absolute value in base 36.
+        // The extension's own hash: a 32-bit string hash over the UTF-16 code units of the whole path, its
+        // absolute value in base 36.
         var hash = 0;
 
         foreach (var character in folder)
@@ -260,8 +233,7 @@ internal static class ClaudeCodeRecords
             return false;
         }
 
-        // Written as text by every version measured; a number is read too, in case a
-        // release changes that.
+        // Claude Code writes text; a number is read too, in case a release changes that.
         return start.ValueKind switch
         {
             JsonValueKind.String => long.TryParse(start.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var text) && text == clientStarted,

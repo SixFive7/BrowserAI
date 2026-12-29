@@ -7,68 +7,22 @@ using System.Runtime.InteropServices;
 
 namespace BrowserAI.Interop;
 
-/// <summary>
-/// Which live processes hold a given file open, asked of Windows' Restart
-/// Manager: <c>RmStartSession</c> → <c>RmRegisterResources</c> →
-/// <c>RmGetList</c>.
-/// </summary>
+/// <summary>Which live processes hold a file open, asked of Windows' Restart Manager.</summary>
 /// <remarks>
 /// <para>
-/// <b>This is the file → process direction, and Windows offers exactly one
-/// supported way to ask it.</b> A sharing violation says <i>somebody</i> has the
-/// file; it never says who. The Restart Manager does, and it is the same
-/// mechanism an installer uses to name the applications it would have to close --
-/// so it is documented, stable, and needs no privilege beyond opening the
-/// processes it reports.
+/// This is for Firefox. Chromium publishes its profile in a window's title (<see cref="MessageWindows"/>);
+/// Firefox publishes nothing, and it never deletes its <c>parent.lock</c>, so only an open handle on that file
+/// says which profile a Firefox is on.
 /// </para>
 /// <para>
-/// <b>It exists here for Firefox, whose profile lock is the only thing that can
-/// say which profile a Firefox is on.</b> Chromium publishes its
-/// <c>userDataDir</c> as a message-only window's title
-/// (<see cref="MessageWindows"/>); Firefox publishes nothing at all, and its
-/// <c>parent.lock</c> is <i>never deleted</i> -- Mozilla keeps it deliberately and
-/// reads its mtime to detect startup crashes -- so the file's existence proves
-/// nothing and only a live handle on it does.
-/// </para>
-/// <para>
-/// ⚠️ <b>Written from the behaviour of Mozilla's <c>ProfileUnlockerWin::
-/// TryToTerminate</c>, never from its text.</b> That file is MPL-2.0 and this
-/// repository is <c>LicenseRef-BrowserAI-FSL-1.1-MIT-5yr</c>; the plan's
-/// suggestion to copy it "line for line" is a licence incompatibility as well as
-/// a design note. What is reproduced is the <i>sequence</i>, which is the
-/// documented API contract and belongs to nobody: start a session, register the
-/// one file, ask for the list, end the session. The same route
-/// <see cref="Protocol.JsonLinesTransport"/> took when it implemented
-/// parse-error recovery from the MCP SDK's observed behaviour and not from
-/// its Apache-2.0 source.
-/// </para>
-/// <para>
-/// <b>Every holder carries its process start time, and that is not decoration.</b>
-/// <c>RM_UNIQUE_PROCESS</c> is <c>(pid, ProcessStartTime)</c> precisely because a
-/// pid alone identifies nothing: Windows reuses pids, and a stale pid acted on
-/// after a reuse is how a janitor terminates a stranger. The start time is the
-/// same <c>FILETIME</c> <c>GetProcessTimes</c> reports, so it compares directly
-/// against <see cref="StrayCandidate.CreatedFileTime"/> and
-/// <see cref="ProcessLiveness"/>'s pairs.
-/// </para>
-/// <para>
-/// <b>A failure throws instead of returning "nobody".</b> An error path that
-/// resolves to the permissive answer is the shape this project exists to
-/// eliminate: "nobody holds it" is what the caller acts on, and a caller that
-/// learns it from a failed query would launch into the collision the query was
-/// asked to prevent.
+/// This follows the documented API. Do not copy Mozilla's own version of it, <c>ProfileUnlockerWin</c>: that is
+/// MPL-2.0, which this repository's licence does not allow. A failed query throws and never reads as "nobody",
+/// because a caller launches a browser on that answer.
 /// </para>
 /// </remarks>
 internal static partial class RestartManager
 {
-    /// <summary>
-    /// The most holders that will be reported for one file.
-    /// </summary>
-    /// <remarks>
-    /// A bound, not an unbounded retry loop: the answer for a browser
-    /// profile lock is one process, and a machine that reports thousands is
-    /// something going wrong and not something to allocate for.
-    /// </remarks>
+    /// <summary>The most holders accepted for one file. A profile lock has one; thousands mean that something is wrong with the PC.</summary>
     public const int MaximumHolders = 256;
 
     private const int ErrorSuccess = 0;
@@ -80,28 +34,15 @@ internal static partial class RestartManager
     /// <summary><c>CCH_RM_MAX_APP_NAME</c> + 1.</summary>
     private const int AppNameLength = 256;
 
-    /// <summary>Every live process holding <paramref name="path"/> open.</summary>
-    /// <param name="path">
-    /// An absolute path. A file that does not exist has no holders and is not an
-    /// error -- the Restart Manager registers the <i>name</i>, so the answer is
-    /// simply empty.
-    /// </param>
-    /// <returns>
-    /// The holders, each with the <c>(pid, start time)</c> pair that identifies
-    /// it. Empty when nothing holds the file.
-    /// </returns>
-    /// <exception cref="Win32Exception">
-    /// The Restart Manager refused the question. <b>Never confused with an empty
-    /// answer</b>, because the two mean opposite things to a caller.
-    /// </exception>
+    /// <summary>Every live process that holds <paramref name="path"/> open. Empty when nothing does or the file does not exist.</summary>
+    /// <param name="path">An absolute path.</param>
+    /// <returns>The holders.</returns>
+    /// <exception cref="Win32Exception">The Restart Manager refused the question.</exception>
     public static unsafe IReadOnlyList<FileHolder> HoldersOf(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        // The session key buffer is written by RmStartSession and must be
-        // CCH_RM_SESSION_KEY + 1 wide characters. Passing anything shorter
-        // corrupts the caller's stack, which is why the size is a named constant
-        // and not a literal at the call site.
+        // RmStartSession writes CCH_RM_SESSION_KEY + 1 characters here; a shorter buffer corrupts the stack.
         var key = stackalloc char[SessionKeyLength];
         var started = RmStartSession(out var session, 0, key);
 
@@ -119,8 +60,7 @@ internal static partial class RestartManager
         }
         finally
         {
-            // Unconditional: a session that is never ended leaks a registry key
-            // under RestartManager\Session0000.. for the life of the machine.
+            // A session that is not ended leaves a registry key behind.
             _ = RmEndSession(session);
         }
     }
@@ -147,10 +87,8 @@ internal static partial class RestartManager
 
     private static unsafe List<FileHolder> List(uint session, string path)
     {
-        // Two steps, which is the documented shape: ask with no buffer to learn
-        // the count, then ask again with one. The count can change between the
-        // two calls -- a process opening the file in the gap -- so ERROR_MORE_DATA
-        // on the second call is a real outcome and not an impossible one.
+        // The first call has no buffer and gives the count. A process can open the file between the two calls,
+        // so ERROR_MORE_DATA is possible on the second one too.
         uint capacity = 0;
         var sized = RmGetList(session, out var needed, ref capacity, null, out _);
 
@@ -182,8 +120,7 @@ internal static partial class RestartManager
 
             if (listed is ErrorMoreData)
             {
-                // The set grew between the two calls. Reporting the short list
-                // would be an answer that reads complete and is not.
+                // The short list would read as complete.
                 throw new Win32Exception(
                     listed,
                     $"The set of processes holding '{path}' grew while it was being read, so the list would have been incomplete. Ask again.");
@@ -212,19 +149,7 @@ internal static partial class RestartManager
         return holders;
     }
 
-    /// <summary>
-    /// The description Windows attaches to a holder.
-    /// </summary>
-    /// <remarks>
-    /// <b>Diagnostic text and nothing else.</b> It is shown to a person so a
-    /// refusal names something recognisable; nothing in this repository compares
-    /// it, filters on it or acts on it, which is the whole of the distinction
-    /// between <i>observing</i> a name and <i>choosing</i> a process by one.
-    /// BrowserAI may only terminate a process belonging to a job it created or
-    /// one whose full image path it verified against a binary it installed --
-    /// asserted at zero occurrences by <c>NeverByImageNameTests</c>, because a
-    /// name-keyed kill would one day close the developer's own browser.
-    /// </remarks>
+    /// <summary>What Windows calls a holder. Text for a person; never choose a process by it.</summary>
     private static unsafe string NameOf(RmProcessInfo entry)
     {
         var characters = new char[AppNameLength];
@@ -272,16 +197,10 @@ internal static partial class RestartManager
     [LibraryImport("rstrtmgr.dll")]
     private static partial int RmEndSession(uint dwSessionHandle);
 
-    /// <summary>
-    /// <c>RM_UNIQUE_PROCESS</c> -- a pid and the <c>FILETIME</c> it started at.
-    /// </summary>
+    /// <summary><c>RM_UNIQUE_PROCESS</c>: a pid and the <c>FILETIME</c> it started at.</summary>
     /// <remarks>
-    /// ⚠️ <b>The start time is two <c>uint</c>s and not a <c>long</c>, and
-    /// that is layout, not style.</b> <c>FILETIME</c> is two
-    /// <c>DWORD</c>s and aligns to 4; a <c>long</c> field would align the struct
-    /// to 8 and make the compiler insert four bytes of padding after the pid,
-    /// producing a 16-byte struct where Windows writes a 12-byte one. Every
-    /// field after it would then be read from the wrong offset, silently.
+    /// The start time is two <c>uint</c>s, because a <c>long</c> would align the struct to 8 bytes and put four bytes
+    /// of padding after the pid, and every later field would be read from the wrong offset.
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     private struct RmUniqueProcess
@@ -292,21 +211,14 @@ internal static partial class RestartManager
     }
 
     /// <summary><c>RM_PROCESS_INFO</c>, 668 bytes.</summary>
-    /// <remarks>
-    /// The two name buffers are <c>ushort</c> fixed buffers and not
-    /// <c>char</c> ones: a fixed buffer of <c>char</c> drags the whole struct
-    /// into the marshaller's character-set rules, and this type has to stay
-    /// blittable for <c>[LibraryImport]</c> under NativeAOT. They are decoded by
-    /// hand, which is one loop.
-    /// </remarks>
+    /// <remarks>The names are <c>ushort</c> buffers, because <c>char</c> ones would make the struct not blittable, which <c>[LibraryImport]</c> needs.</remarks>
     [StructLayout(LayoutKind.Sequential)]
     private unsafe struct RmProcessInfo
     {
         public RmUniqueProcess Process;
         public fixed ushort AppName[AppNameLength];
 
-        // CCH_RM_MAX_SVC_NAME + 1. Present for its SIZE and nothing else: every
-        // field after it would be read from the wrong offset without it.
+        // CCH_RM_MAX_SVC_NAME + 1. Here for its size: the fields after it depend on it.
         public fixed ushort ServiceShortName[64];
         public int ApplicationType;
         public uint AppStatus;
@@ -316,13 +228,7 @@ internal static partial class RestartManager
 }
 
 /// <summary>One live process holding a file open.</summary>
-/// <param name="ProcessId">Its pid, meaningful only with <paramref name="StartedFileTime"/>.</param>
-/// <param name="StartedFileTime">
-/// When it started, as a <c>FILETIME</c>. The pid-reuse guard: the same value
-/// <c>GetProcessTimes</c> reports, so it compares directly against the creation
-/// time recorded anywhere else in this process.
-/// </param>
-/// <param name="Description">
-/// What Windows calls it. <b>Diagnostic only</b> -- never matched on.
-/// </param>
+/// <param name="ProcessId">Its pid, meaningful only with <paramref name="StartedFileTime"/>, because Windows reuses pids.</param>
+/// <param name="StartedFileTime">When it started, as the <c>FILETIME</c> that <c>GetProcessTimes</c> reports.</param>
+/// <param name="Description">What Windows calls it. Never matched on.</param>
 internal sealed record FileHolder(int ProcessId, long StartedFileTime, string Description);

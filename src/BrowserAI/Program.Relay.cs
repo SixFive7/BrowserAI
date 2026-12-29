@@ -14,30 +14,14 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI;
 
-/// <summary>The relay: what a client starts, <c>BrowserAI.exe --mcp</c>.</summary>
+/// <summary>The relay: what an AI app starts, <c>BrowserAI.exe --mcp</c>.</summary>
 internal static partial class Program
 {
     /// <summary>
-    /// The relay: answers the handshake and the tool list from the binary, and passes
-    /// every call to the background, holding it while there is none.
+    /// The relay: answers the handshake and the tool list from the binary, and passes every call to the
+    /// background, holding it while there is none.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>One relay per client process, and it starts nothing</b> (S a and R, decided
-    /// 2026-10-08): no background, no task, no child, no sweep. What it does when there
-    /// is no background is <see cref="RelayEngine"/>'s, and what it learns about why is
-    /// <see cref="BackgroundFinder"/>'s.
-    /// </para>
-    /// <para>
-    /// <b>The tool list is compiled into the binary</b> (step 1), rewritten the way every
-    /// session's list is, so a client lists BrowserAI's tools with no background at all.
-    /// </para>
-    /// </remarks>
-    /// <param name="args">The command line.</param>
-    /// <param name="paths">The data root the relay was registered for.</param>
-    /// <param name="log">The process log.</param>
-    /// <param name="logger">Startup's logger.</param>
-    /// <returns>The exit code.</returns>
+    /// <remarks>There is one relay per client process, and it starts nothing: no background, no task, no child.</remarks>
     private static async Task<int> RunTheRelayAsync(string[] args, LocalAppDataPaths paths, ProcessLog log, ILogger logger)
     {
         var relayLogger = log.Factory.CreateLogger("BrowserAI.Relay");
@@ -58,8 +42,7 @@ internal static partial class Program
                 Build = BuildVersion.Current,
                 LogPath = log.CurrentFile ?? paths.LogDirectory,
 
-                // 21, 2026-10-10: a shipping copy outside the standard folder answers every
-                // call with why it was not set up and what puts it right.
+                // A shipping copy outside the standard folder answers every call with why it was not set up.
                 NotSetUp = StandardLocation.Judge(InstallLocation.AppId, installRoot)?.AsRootRefusal(),
             },
             relayLogger);
@@ -79,9 +62,8 @@ internal static partial class Program
             handshake,
             static () => SessionToolSurface.Rewrite(UpstreamToolList.Compiled.Result(), ToolVerdicts.Compiled),
 
-            // The parent is read whole here, off the loop: its command line decides the
-            // kind under option d, and its creation time and its own parent tell the
-            // background which conversation and which VS Code window (2026-10-10).
+            // The parent is read here and not in the loop: its command line decides how the client reconnects,
+            // and its creation time and its own parent say which conversation and which VS Code window it is.
             static clientName => ClientRecognition.Read(clientName, ProcessLiveness.ReadParent(), Environment.GetEnvironmentVariable),
             new RelayFacts(
                 BuildVersion.Current,
@@ -91,17 +73,15 @@ internal static partial class Program
                 paths.RootAppDir,
                 log.CurrentFile ?? paths.LogDirectory,
 
-                // A build that is not installed names the command that starts its own
-                // background wherever an installed one names the Start Menu (round 2 of
-                // the texts review, 2026-10-10, #136 to #139).
+                // A build that is not installed names the command that starts its own background, where an installed
+                // one names the Start Menu.
                 installRoot is null ? RelayErrors.DeveloperStart(Environment.ProcessPath ?? string.Empty, paths.RootAppDir) : null),
 
-            // 127 c, 2026-10-12: the tool list this relay's client was last answered, kept
-            // under the data root for the client process and this relay's command line.
+            // The tool list this relay's client was last answered.
             new ToolListRecordFile(paths.RootAppDir, ToolListRecordFile.Parent, Environment.CommandLine),
 
-            // 246, 2026-12-28: Main left this process at the levels its client gave it, and the
-            // relay lowers both behind its first tool list.
+            // The relay lowers its own priority after its first tool list, so that the app does not wait longer
+            // for it.
             ProcessPriority.Lower,
             TimeProvider.System,
             relayLogger);
@@ -116,13 +96,8 @@ internal static partial class Program
     }
 }
 
-/// <summary>Source-generated log messages for the relay mode.</summary>
-/// <remarks>
-/// <b>25 since 2026-10-10</b>, round 2 of the texts review, #194 (previously 1): this
-/// writes under the relay's logger, so it shares <c>RelayLog</c>'s category, whose 1 is
-/// <c>Connected</c>. And the reason is in words since the same day (previously the
-/// <c>RelayEnding</c> member's name, such as <c>ClientWentAway</c>).
-/// </remarks>
+/// <summary>Log messages for the relay mode.</summary>
+/// <remarks>The ids start at 25, because this writes under the relay's logger and shares its category with <c>RelayLog</c>.</remarks>
 internal static partial class RelayModeLog
 {
     [LoggerMessage(EventId = 25, Level = LogLevel.Information, Message = "The relay ended: {Why}.")]

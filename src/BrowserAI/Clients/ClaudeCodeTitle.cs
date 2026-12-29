@@ -8,96 +8,47 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Clients;
 
 /// <summary>
-/// The title the VS Code extension gives a Claude Code conversation, from the first and
-/// the last 64 KB of its record and Claude Code's own file for a rename: the rule 1.2 a
-/// takes as BrowserAI's label.
+/// The title the VS Code extension gives a Claude Code conversation, from the first and last 64 KB of its
+/// record and Claude Code's own file for a rename.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all your
-/// recommendations"</i></b>, of which 1.2 a is <i>the extension's own rule over the first
-/// and last 64 KB of the record</i>. Read in the extension's <c>extension.js</c>, its
-/// session list's <c>fetchSessionsInDir</c>, at 2.1.292 on 2026-10-08 and again at
-/// 2.1.296 on 2026-10-10, unchanged: the custom title from the end, then from the
-/// start; the AI title from the end, then from the start; the last prompt; the summary;
-/// the first real prompt; then <i>Image</i> or <i>Document</i> for a first prompt that was
-/// one. It named 21 of 21 emulated tabs as their tab showed them, and agreed with a read
-/// of the whole file in 138 of 138 real records.
+/// This copies the rule in the extension's <c>extension.js</c> (<c>fetchSessionsInDir</c>, read at 2.1.358),
+/// so that BrowserAI calls a conversation what its tab does. The first of these that is not empty: the
+/// custom title at the end, in <see cref="ClaudeCodeRecords.TitleFileName"/>, at the start; the AI title at the
+/// end, at the start; the last prompt; the summary; the first real prompt; <c>Image</c> or <c>Document</c>.
+/// The file matters because Claude Code repeats the title in the record only at the end of a turn, and a
+/// long turn puts it further than 64 KB from both ends.
 /// </para>
 /// <para>
-/// ⚠️ <b>Corrected 2026-12-26, read in <c>extension.js</c> at 2.1.358</b> (previously
-/// <i>"the custom title from the end, then from the start"</i>, and an empty title ending
-/// the search for one). <b>A rename has a file of its own now</b>,
-/// <see cref="ClaudeCodeRecords.TitleFileName"/> in a folder named after the session
-/// beside its record, and it answers between the record's two ends: the custom title from
-/// the end, then that file's, then the start's, then the AI title from the end and from
-/// the start. The file is asked only when the end holds no custom title at all, and the
-/// first of the five that is not empty is the title. <b>The order was read in the
-/// extension's source and not measured on a screen</b>, and Claude Code's own reader was
-/// not read, its program holding no source text. Why the file matters: in three renamed
-/// terminal sessions, 2026-12-25, Claude Code wrote the title into the record again only at
-/// the end of each turn, up to 512,671 bytes apart, so far into a long turn it can stand
-/// further than 64 KB from both ends.
-/// </para>
-/// <para>
-/// <b>Copied in its quirks, because the label is only right while it is the
-/// extension's</b>: a field is found as text, <c>"customTitle":"</c> or
-/// <c>"customTitle": "</c>, and the occurrence that starts last wins; and a value whose
-/// closing quote the window cut off is skipped. <b>Two of its steps are left out</b>,
-/// because they decide which conversations the extension's history lists and not what a
-/// live conversation is called: it skips a record whose first line is a side chain, and
-/// one written by the SDK or a daemon. <i>Added 2026-12-26</i>: at 2.1.358 it reads the two
-/// titles from whole lines whose <c>type</c> is the title's own, where this still finds
-/// the field as text; the two differ where another record carries a field of that name,
-/// and where the window cuts a title's own line at its start.
-/// </para>
-/// <para>
-/// <b>Where it cuts, BrowserAI writes three full stops</b> and the extension an
-/// ellipsis character, the house rule for every character BrowserAI writes.
-/// </para>
-/// <para>
-/// <b>Undocumented, and any release may change it</b>: the record's layout is Claude
-/// Code's own, so a record this rule cannot read names nothing, and the caller falls
-/// back to its own words.
+/// The quirks are copied on purpose: a field is found as text, the occurrence that starts last wins, and a
+/// value whose closing quote the window cut off is skipped. Two differences: BrowserAI writes three full
+/// stops where the extension writes an ellipsis character, and it finds the two titles anywhere in the
+/// text, where the extension takes them from whole lines of their own <c>type</c>.
 /// </para>
 /// </remarks>
 internal static partial class ClaudeCodeTitle
 {
-    /// <summary>How much of each end of a record the rule reads: 64 KB, the extension's own window.</summary>
-    /// <remarks>
-    /// <b>Upstream</b>, read in <c>extension.js</c> as <c>m7=65536</c> at 2.1.292 and
-    /// 2.1.296. Over the maintainer's 138 records of 14 days, every title was within the
-    /// last 64 KB, the furthest 33,411 bytes from the end, in a file of 80 MB.
-    /// </remarks>
+    /// <summary>How much of each end of a record is read: 64 KB, as the extension does.</summary>
     public const int Window = 64 * 1024;
 
-    /// <summary>The longest first prompt the rule keeps whole: 200 characters, then a cut.</summary>
-    /// <remarks><b>Upstream</b>, read in the same function at 2.1.296.</remarks>
+    /// <summary>The longest first prompt that is kept whole, in characters, as in the extension.</summary>
     public const int PromptWidth = 200;
 
-    /// <summary>
-    /// Whether the end of a record leaves the custom title to Claude Code's own file for a
-    /// rename: it holds none, not even an empty one.
-    /// </summary>
-    /// <param name="tail">The record's last bytes.</param>
-    /// <returns>Whether that file is to be read, and handed to <see cref="Of"/>.</returns>
+    /// <summary>Whether <see cref="Of"/> needs the title file: the end of the record holds no custom title, not even an empty one.</summary>
     public static bool AsksTheTitleFile(string tail) => Field(tail, "customTitle") is null;
 
-    /// <summary>
-    /// The title, from the first and the last <see cref="Window"/> bytes of a record and
-    /// from Claude Code's own file for a rename.
-    /// </summary>
-    /// <param name="head">The record's first bytes, as UTF-8 text.</param>
+    /// <summary>The title of a conversation and the rule that gave it, or <see langword="null"/> when nothing names it.</summary>
+    /// <param name="head">The record's first <see cref="Window"/> bytes, as UTF-8 text.</param>
     /// <param name="tail">Its last bytes, the same text when the record is no longer than the window.</param>
     /// <param name="titleFile">The title in <see cref="ClaudeCodeRecords.TitleFileName"/>, or <see langword="null"/> when there is none or <see cref="AsksTheTitleFile"/> did not ask for it.</param>
-    /// <returns>The title, and which rule gave it; or <see langword="null"/> when nothing names the conversation.</returns>
+    /// <returns>The title and its source, or <see langword="null"/>.</returns>
     public static (string Title, TitleSource Source)? Of(string head, string tail, string? titleFile)
     {
         ArgumentNullException.ThrowIfNull(head);
         ArgumentNullException.ThrowIfNull(tail);
 
-        // The first that is not empty, `||` as the extension writes it at 2.1.358. An empty
-        // custom title in the tail keeps the file from being asked, and hides nothing else.
+        // An empty custom title at the end keeps the file from being asked, and hides nothing else.
         if (Field(tail, "customTitle") is { Length: > 0 } custom)
         {
             return (custom, TitleSource.CustomTitle);
@@ -136,13 +87,7 @@ internal static partial class ClaudeCodeTitle
         return ImageOrDocument(head) is { Length: > 0 } attachment ? (attachment, TitleSource.FirstPrompt) : null;
     }
 
-    /// <summary>
-    /// The value of the last occurrence of a string field in a window, found as text the
-    /// way the extension finds it.
-    /// </summary>
-    /// <param name="text">The window.</param>
-    /// <param name="key">The field.</param>
-    /// <returns>The value, its escapes decoded; or <see langword="null"/> when no occurrence has its closing quote.</returns>
+    /// <summary>The value of the last occurrence of a string field, found as text; <see langword="null"/> when no occurrence has its closing quote.</summary>
     internal static string? Field(string text, string key)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -196,9 +141,7 @@ internal static partial class ClaudeCodeTitle
         return found;
     }
 
-    /// <summary>The first real prompt in a record's first window, the way the extension finds it.</summary>
-    /// <param name="head">The window.</param>
-    /// <returns>The prompt, cut at <see cref="PromptWidth"/>; a command's name when no prompt is real; or <see langword="null"/>.</returns>
+    /// <summary>The first real prompt in a record's first window, cut at <see cref="PromptWidth"/>; a command's name when no prompt is real; or <see langword="null"/>.</summary>
     internal static string? FirstPrompt(string head)
     {
         ArgumentNullException.ThrowIfNull(head);
@@ -235,9 +178,7 @@ internal static partial class ClaudeCodeTitle
         return commandFallback is { Length: > 0 } ? commandFallback : null;
     }
 
-    /// <summary><i>Image</i> or <i>Document</i>, when the first prompt in a record's first window was one.</summary>
-    /// <param name="head">The window.</param>
-    /// <returns>The word, or <see langword="null"/>.</returns>
+    /// <summary><c>Image</c> or <c>Document</c>, when the first prompt in a record's first window was one.</summary>
     internal static string? ImageOrDocument(string head)
     {
         ArgumentNullException.ThrowIfNull(head);
@@ -263,14 +204,14 @@ internal static partial class ClaudeCodeTitle
         return null;
     }
 
-    /// <summary>A line the extension reads for a prompt: a user's, carrying no tool result, and not one Claude Code wrote for itself.</summary>
+    /// <summary>Whether a line is a user's prompt: it carries no tool result, and Claude Code did not write it for itself.</summary>
     private static bool IsAUsersLine(string line) =>
         (line.Contains("\"type\":\"user\"", StringComparison.Ordinal) || line.Contains("\"type\": \"user\"", StringComparison.Ordinal))
         && !line.Contains("\"tool_result\"", StringComparison.Ordinal)
         && !line.Contains("\"isMeta\":true", StringComparison.Ordinal)
         && !line.Contains("\"isMeta\": true", StringComparison.Ordinal);
 
-    /// <summary>The prompt one user record carries, or <see langword="null"/>, keeping the first command's name for when none does.</summary>
+    /// <summary>The prompt a user record carries, or <see langword="null"/>. Keeps the first command's name for when no prompt is real.</summary>
     private static string? PromptOf(JsonElement record, ref string? commandFallback)
     {
         if (record.ValueKind is not JsonValueKind.Object
@@ -344,13 +285,7 @@ internal static partial class ClaudeCodeTitle
         return null;
     }
 
-    /// <summary>A prompt cut the way the extension cuts a first prompt: past <see cref="PromptWidth"/> characters, to that many and three full stops.</summary>
-    /// <remarks>
-    /// <i>Added 2026-10-10</i>, when a Codex thread's first message became a name too and
-    /// it was asked for cut like the Claude Code titles.
-    /// </remarks>
-    /// <param name="prompt">The prompt, on one line.</param>
-    /// <returns>It, or its cut form.</returns>
+    /// <summary>A prompt cut as the extension cuts a first prompt: to <see cref="PromptWidth"/> characters and three full stops.</summary>
     internal static string CutPrompt(string prompt)
     {
         ArgumentNullException.ThrowIfNull(prompt);
@@ -369,7 +304,7 @@ internal static partial class ClaudeCodeTitle
         return char.IsHighSurrogate(kept[^1]) ? kept[..^1] : kept;
     }
 
-    /// <summary>A JSON string's escapes decoded, as the extension decodes them; the text as it is when it does not parse.</summary>
+    /// <summary>A JSON string's escapes decoded; the text as it is when it does not parse.</summary>
     private static string Unescape(string value)
     {
         if (!value.Contains('\\', StringComparison.Ordinal))
@@ -388,16 +323,11 @@ internal static partial class ClaudeCodeTitle
         }
     }
 
-    /// <summary>
-    /// A prompt with each pasted block opened: the extension shows what was pasted and
-    /// not the marks around it.
-    /// </summary>
+    /// <summary>A prompt with the marks around each pasted block removed, as the extension shows it.</summary>
     /// <remarks>
-    /// Its <c>bU4</c> and <c>ec</c>, read at 2.1.296: a block opens with
-    /// <c>&lt;pasted_content id="abcd"&gt;</c> and a line break, four lower-case hex
-    /// digits for its id, and closes with a line holding
-    /// <c>&lt;/pasted_content id="abcd"&gt;</c>; up to two line breaks either side go with
-    /// the marks.
+    /// A block opens with <c>&lt;pasted_content id="abcd"&gt;</c> and a line break, its id four lower-case hex
+    /// digits, and closes with a line holding <c>&lt;/pasted_content id="abcd"&gt;</c>. Up to two line breaks
+    /// either side go with the marks (extension 2.1.296).
     /// </remarks>
     private static string WithPastesOpened(string text)
     {
@@ -486,7 +416,7 @@ internal static partial class ClaudeCodeTitle
         return true;
     }
 
-    /// <summary>A slash command's own record: its name stands in when no prompt is real.</summary>
+    /// <summary>The record of a slash command.</summary>
     [GeneratedRegex("<command-name>(.*?)</command-name>", RegexOptions.CultureInvariant)]
     private static partial Regex CommandName();
 
@@ -499,7 +429,7 @@ internal static partial class ClaudeCodeTitle
     private static partial Regex NotAPrompt();
 }
 
-/// <summary>Which part of the title rule named a conversation, which is what a log record may say of it.</summary>
+/// <summary>Which rule named a conversation. The log says this and not the title.</summary>
 internal enum TitleSource
 {
     /// <summary>A title the person gave it.</summary>
