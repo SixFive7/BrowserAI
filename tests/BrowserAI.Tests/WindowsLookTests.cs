@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using Microsoft.Win32;
 
 namespace BrowserAI.Tests;
 
@@ -94,6 +95,34 @@ internal sealed partial class WindowsLookTests
 
         await Assert.That(leftOut.Contains("--disable-popup-blocking")).IsEqualTo(browser is ProvisionedBrowsers.Chromium);
         await Assert.That((bool?)options["firefoxUserPrefs"]?["dom.disable_open_during_load"]).IsEqualTo(browser is ProvisionedBrowsers.Chromium ? null : true);
+    }
+
+    /// <summary>A theme that Windows does not let this account read is the light one, as a missing one is, and nothing fails.</summary>
+    [Test]
+    public async Task AThemeThatMayNotBeReadIsTheLightOne()
+    {
+        var key = $@"Software\BrowserAI-suite-{Guid.NewGuid():N}";
+
+        await Assert.That(WindowsLook.IsDark(key)).IsFalse();
+
+        using (var theme = Registry.CurrentUser.CreateSubKey(key, writable: true))
+        {
+            theme.SetValue("AppsUseLightTheme", 0);
+        }
+
+        try
+        {
+            await Assert.That(WindowsLook.IsDark(key)).IsTrue();
+
+            using (RegistryDenial.Apply(key))
+            {
+                await Assert.That(WindowsLook.IsDark(key)).IsFalse();
+            }
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+        }
     }
 
     /// <summary>

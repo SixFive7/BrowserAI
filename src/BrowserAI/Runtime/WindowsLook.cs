@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Security;
 using BrowserAI.Interop;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -33,13 +34,25 @@ internal sealed record WindowsLook(ViewportSize? Monitor, bool Dark)
     /// <summary>The theme as Playwright names it in a context's <c>colorScheme</c>.</summary>
     public string ColorScheme => Dark ? "dark" : "light";
 
-    public static WindowsLook Read()
-    {
-        using var theme = Registry.CurrentUser.OpenSubKey(ThemeKey);
+    public static WindowsLook Read() =>
+        new(MainMonitor.Size() is var (width, height) ? new ViewportSize(width, height) : null, IsDark(ThemeKey));
 
-        return new WindowsLook(
-            MainMonitor.Size() is var (width, height) ? new ViewportSize(width, height) : null,
-            theme?.GetValue(ThemeValue) is 0);
+    /// <summary>
+    /// Whether a key of this user says dark. One that is not there, or that Windows does not let this
+    /// account read, says light, as Windows does: no session may fail to open over a theme.
+    /// </summary>
+    internal static bool IsDark(string key)
+    {
+        try
+        {
+            using var theme = Registry.CurrentUser.OpenSubKey(key);
+
+            return theme?.GetValue(ThemeValue) is 0;
+        }
+        catch (Exception failure) when (failure is SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
     }
 }
 

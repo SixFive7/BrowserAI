@@ -103,6 +103,9 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A network recording never takes the place of an older one.**
   Its name had the local time and nothing else, and that comes twice when the clock is set back.
 
+- 🐛 **A session opens also when Windows does not say whether its theme is dark.**
+  Some companies close that setting. The browser is then light.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

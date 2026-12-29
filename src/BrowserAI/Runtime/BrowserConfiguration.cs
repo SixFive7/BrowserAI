@@ -791,7 +791,7 @@ internal sealed record BrowserConfigurationRequest
     public bool StartsOnAnAppPage { get; init; }
 
     /// <summary>The theme a page is told, <c>light</c> or <c>dark</c>: see <see cref="WindowsLook"/>.</summary>
-    public string ColorScheme { get; init; } = WindowsLook.Read().ColorScheme;
+    public string ColorScheme { get; init; } = "light";
 
     /// <summary>The BCP-47 locale the browser reports and formats with.</summary>
     public string Locale { get; init; } = BrowserConfiguration.HostLocale;
