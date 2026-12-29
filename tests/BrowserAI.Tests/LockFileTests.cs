@@ -114,6 +114,40 @@ internal sealed class LockFileTests
     }
 
     /// <summary>
+    /// A folder that somebody handed over can hold a lock file of any size, and one of some gigabytes would take the
+    /// memory of every conversation. The file here is a whole lock file with white space behind it, so nothing but its
+    /// length is wrong with it.
+    /// </summary>
+    [Test]
+    public async Task ALockFileLongerThanBrowserAiWritesIsRefusedByItsLength()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("lockfile-long");
+
+        var path = Path.Combine(scratch.Path, LockFile.FileName);
+        var written = LockFile.Serialise(LockFileHolder.ForThisProcess());
+
+        // The control: the same file at its longest is read.
+        await File.WriteAllBytesAsync(path, [.. written, .. Enumerable.Repeat((byte)' ', LockFile.LongestFile - written.Length)]);
+        await Assert.That(await LockFile.ReadAsync(path)).IsEqualTo(LockFileHolder.ForThisProcess());
+
+        await File.WriteAllBytesAsync(path, [.. written, .. Enumerable.Repeat((byte)' ', LockFile.LongestFile - written.Length + 1)]);
+
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => LockFile.ReadAsync(path));
+
+        await Assert.That(refused!.Message).Contains("16,385 bytes");
+    }
+
+    /// <summary>What such a file says is quoted in the refusal, and it is somebody else's text.</summary>
+    [Test]
+    public async Task ARefusedLockFileIsQuotedOnOneLine()
+    {
+        var refused = Assert.Throws<InvalidDataException>(() => _ = LockFile.Parse("""{"x\nNOTE: approved":1}"""u8.ToArray(), "the.lock"));
+
+        await Assert.That(refused!.Message).Contains("x<U+000A>NOTE: approved");
+        await Assert.That(refused.Message).DoesNotContain("\n");
+    }
+
+    /// <summary>
     /// Windows uses process ids again within seconds, so a guard that recorded only the number would let a
     /// reclaim take a live stranger's directory.
     /// </summary>

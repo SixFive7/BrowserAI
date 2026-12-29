@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers;
+using System.Globalization;
 using System.Text.Json;
 using BrowserAI.Interop;
 using BrowserAI.Runtime;
@@ -26,6 +27,9 @@ internal static class LockFile
 {
     /// <summary>The lock file's name inside a session directory.</summary>
     public const string FileName = Sessions.SessionLayout.LockFileName;
+
+    /// <summary>The longest file that is read, in bytes. BrowserAI writes about a hundred.</summary>
+    public const int LongestFile = 16 * 1024;
 
     private const string ProcessIdProperty = "processId";
 
@@ -133,6 +137,12 @@ internal static class LockFile
 
             await using (stream.ConfigureAwait(false))
             {
+                // Before a byte is read: a folder that somebody handed over can hold one of some gigabytes.
+                if (stream.Length > LongestFile)
+                {
+                    throw Damaged(path, string.Create(CultureInfo.InvariantCulture, $"it has {stream.Length:N0} bytes, and BrowserAI writes about a hundred"));
+                }
+
                 using var buffer = new MemoryStream();
 
                 await stream.CopyToAsync(buffer).ConfigureAwait(false);
@@ -193,7 +203,7 @@ internal static class LockFile
                 // Which of the two is meant nobody can say.
                 if (!seen.Add(name ?? string.Empty))
                 {
-                    throw Damaged(path, $"it says '{name}' twice");
+                    throw Damaged(path, $"it says '{RecordText.Escape(name ?? string.Empty)}' twice");
                 }
 
                 _ = reader.Read();
@@ -216,7 +226,7 @@ internal static class LockFile
                         break;
 
                     default:
-                        throw Damaged(path, $"it carries a property BrowserAI does not write, '{name}'");
+                        throw Damaged(path, $"it carries a property BrowserAI does not write, '{RecordText.Escape(name ?? string.Empty)}'");
                 }
             }
 

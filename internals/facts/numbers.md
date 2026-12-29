@@ -222,6 +222,7 @@ These stay in the type that uses them.
 | `SessionStore.MostStatements` | `1,000,000` | How many statements a session's record may hold before it is refused | **Chosen** | Never measured. An opening writes a handful. |
 | `SessionStore.MostLogRows` | `100,000,000` | How many calls its log may hold before it is refused | **Chosen** | Never measured. It is a call every second for three years. |
 | `SessionStore.MostReadAtOnce` | `256 MiB` | How much text one read of a record returns before it is refused | **Chosen** | Never measured. One failed call can hold a very long error, and this holds any that was seen. |
+| `LockFile.LongestFile` | `16 KiB` | The longest `browserai.lock` that is read; a longer one is refused as somebody else's | **Chosen** | Look at the size of one: about a hundred bytes. |
 | `SessionAnswers.SurvivorsNamed` | `20` | How many files that could not be removed `browserai_destroy` names; it always counts them all | **Chosen** | Never measured. |
 | `CatchUpText.PageSize` | `100` | How many entries of the log one page of `browserai_catch_up` holds, after the first | **Chosen** | Never measured. |
 | `CatchUpText.FoldersNamedPerKind` | `3` | How many folders `browserai_catch_up` names for one kind of files | **Chosen** | Never measured. BrowserAI's own tools write one kind into one folder. |

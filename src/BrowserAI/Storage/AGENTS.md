@@ -19,7 +19,7 @@ The record cannot be the lock as well: a reader of a database sees only what is 
 
 - **`LockFile.Hold` opens the file for writing and lets others only read.** So Windows refuses a second owner, shows a third process at once that there is one, and lets go when the owner dies. `LockFileTests.AHolderRefusesASecondWriterAndAdmitsEveryReader`.
 - **`LockFile.Probe` has four answers**: free (there is no file), released (a file nobody holds), held, and undetermined. Undetermined is never free. `LockFileTests.TheProbeTellsFreeFromHeldFromReleased` and `.AProbeThatCannotAnswerSaysSoRatherThanSayingFree`.
-- **It names its owner by pid and creation time.** A file with a name BrowserAI does not know, or without the creation time, is refused and not guessed at. `LockFileTests.ALockFileThatIsNotOursIsRefusedRatherThanGuessedAt`.
+- **It names its owner by pid and creation time.** A file with a name BrowserAI does not know, without the creation time, or longer than `LockFile.LongestFile`, is refused and not guessed at. `LockFileTests.ALockFileThatIsNotOursIsRefusedRatherThanGuessedAt` and `.ALockFileLongerThanBrowserAiWritesIsRefusedByItsLength`.
 - **It is written once, through to the disk.** `LockFileTests.TheLockFileIsWrittenOnceAndNeverRewrittenMidSession` and `HouseRuleTests.TheSettingsAndALockFileReachTheDiskBeforeTheyAreMovedIntoPlace`.
 
 ## The record
