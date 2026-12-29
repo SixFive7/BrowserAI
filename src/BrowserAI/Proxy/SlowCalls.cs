@@ -111,15 +111,18 @@ internal sealed class SlowCalls : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(work);
 
-        // Await nothing before this. A connection's messages are handled one by one up to their first wait, and
-        // that is what keeps the calls in the order they came.
+        // The SDK handles the calls of a connection side by side, so nothing here knows which came first. For what
+        // goes on to a browser, the call's turn does.
         var arrived = Time.GetTimestamp();
-        var call = new CallInHand(this, connection, caller, request, arrived, connection.TakeWaited(request.Id));
+        var call = new CallInHand(this, connection, caller, request, arrived, connection.TakeWaited(request.Id), connection.TakeTurn(request.Id));
         var first = TheFirstOf(call);
 
         if (first is not null)
         {
             call.JoinsAnother = true;
+
+            // It waits for a result and sends nothing.
+            call.PassesItsTurn();
         }
         else if (call.MayTurnLate)
         {
@@ -481,6 +484,7 @@ internal sealed class CallInHand
     private readonly JsonObject? _asks;
     private readonly long _arrived;
     private readonly TimeSpan _waited;
+    private readonly CallTurn? _turn;
     private readonly CancellationTokenSource _work;
     private readonly TaskCompletionSource _nothingIsOwed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _workIsDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -499,7 +503,7 @@ internal sealed class CallInHand
     private ITimer? _askedTimer;
     private ITimer? _hour;
 
-    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, TimeSpan waited)
+    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, TimeSpan waited, CallTurn? turn)
     {
         _calls = calls;
         _caller = caller;
@@ -507,6 +511,7 @@ internal sealed class CallInHand
         _asks = WhatItAsks(request);
         _arrived = arrived;
         _waited = waited;
+        _turn = turn;
         _work = CancellationTokenSource.CreateLinkedTokenSource(calls.Ending);
         Work = _work.Token;
         Connection = connection;
@@ -612,6 +617,14 @@ internal sealed class CallInHand
     /// <summary>Records what the call waits for before it can begin, such as a download, for the <c>still_running</c> answers.</summary>
     /// <param name="sentence">One or two sentences, or <see langword="null"/> once it waits for nothing.</param>
     public void WaitsFor(string? sentence) => Volatile.Write(ref _waitingFor, sentence);
+
+    /// <summary>Waits until every call to the same session that came before this one has gone to the browser, or will not go.</summary>
+    /// <remarks>It waits for the others to be sent and not for their answers. The turn passes on by itself when the call's work ends.</remarks>
+    public Task ItsTurnAsync(CancellationToken cancellationToken) =>
+        _turn?.Comes.WaitAsync(cancellationToken) ?? Task.CompletedTask;
+
+    /// <summary>Lets the session's next call go to the browser.</summary>
+    public void PassesItsTurn() => _turn?.Pass();
 
     /// <summary>How long ago the call reached the relay.</summary>
     public TimeSpan SinceItCame() => _waited + _calls.Time.GetElapsedTime(_arrived);
@@ -791,6 +804,9 @@ internal sealed class CallInHand
     /// <param name="failure">What it threw, or <see langword="null"/>.</param>
     public void WorkEnded(Exception? failure)
     {
+        // For a call that was refused, cancelled or failed before it was sent.
+        PassesItsTurn();
+
         bool wasLate;
 
         lock (_gate)

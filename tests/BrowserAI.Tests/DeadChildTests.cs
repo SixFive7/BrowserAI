@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -155,6 +156,63 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
+    /// The row in the session's log is written between the look at the child and the call to it, which a slow disk
+    /// makes long. A child that ends in that time must not leave a call that nothing ever ends, because such a call
+    /// also holds every update back.
+    /// </summary>
+    [Test]
+    public async Task ACallWhoseChildEndsWhileItsRowIsWrittenComesBack()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "row-waits");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "the session whose browser server ends while a call's row is written",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        const string Why = "the suite holding the row of this call back";
+
+        Task<JsonObject> call;
+
+        using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile))
+        {
+            // Holds the store's write lock, so the call waits with its row and has already looked at the child.
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            call = CallAsync(rig, "browser_navigate", new JsonObject
+            {
+                ["session"] = directory,
+                ["why"] = Why,
+                ["url"] = "data:text/html,<h1>ok</h1>",
+            });
+
+            await WaitUntilLoggedAsync(rig, Why);
+
+            await sessions.SessionChildren[0].DisposeAsync();
+            await WaitUntilTheTransportNoticedAsync(rig);
+
+            writer.Execute("COMMIT;");
+        }
+
+        var answer = await call.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That((bool?)answer["isError"]).IsTrue();
+        await Assert.That(TextOf(answer)).Contains(SessionErrors.BrowserServerHasGone("browser_navigate", SessionPath.For(directory).FullPath));
+        await Assert.That(sessions.SessionChildren[0].ToolCallsReceived).DoesNotContain("browser_navigate");
+    }
+
+    /// <summary>
     /// The control: a check that asked a busy child, or a clock, would turn every long page action into a refusal.
     /// </summary>
     [Test]
@@ -222,11 +280,14 @@ internal sealed class DeadChildTests
     /// Waits until the child's transport has logged the end of its stream, which is what makes the child dead for
     /// BrowserAI.
     /// </summary>
-    private static async Task WaitUntilTheTransportNoticedAsync(McpTestHarness rig)
+    private static Task WaitUntilTheTransportNoticedAsync(McpTestHarness rig) =>
+        WaitUntilLoggedAsync(rig, "the peer closed its end of the connection");
+
+    private static async Task WaitUntilLoggedAsync(McpTestHarness rig, string text)
     {
         using var patience = new CancellationTokenSource(TestDefaults.InProcessHang);
 
-        while (!rig.Logs.Logged("the peer closed its end of the connection"))
+        while (!rig.Logs.Logged(text))
         {
             await Task.Delay(TimeSpan.FromMilliseconds(10), patience.Token);
         }

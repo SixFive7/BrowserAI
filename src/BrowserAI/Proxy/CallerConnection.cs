@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using BrowserAI.Protocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -22,6 +23,7 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     private readonly Dictionary<string, DateTimeOffset> _created = [with(StringComparer.Ordinal)];
     private readonly ConcurrentDictionary<CallInHand, byte> _calls = new();
     private readonly ConcurrentDictionary<RequestId, TimeSpan> _waited = new();
+    private readonly CallTurns _turns = new();
     private readonly TaskCompletionSource _gone = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private McpServer? _server;
     private int _ended;
@@ -108,6 +110,8 @@ internal sealed class CallerConnection(int? clientProcessId = null)
 
         _ = _gone.TrySetResult();
 
+        _turns.End();
+
         foreach (var call in _calls.Keys)
         {
             call.TheClientWent();
@@ -152,6 +156,33 @@ internal sealed class CallerConnection(int? clientProcessId = null)
 
     /// <summary>How long the relay had held a request before it passed it on. Read once; zero for one it passed on at once.</summary>
     public TimeSpan TakeWaited(RequestId request) => _waited.TryRemove(request, out var waited) ? waited : TimeSpan.Zero;
+
+    /// <summary>Gives a call that goes on to a session's browser its turn there. The pump calls this in the order of the wire.</summary>
+    /// <remarks>
+    /// Not BrowserAI's own tools: closing a session has to get past a call that waits for the session's browser to be
+    /// installed.
+    /// </remarks>
+    public void Arrived(JsonRpcRequest call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        var tool = BrowserProxy.ToolNameOf(call);
+
+        if (Sessions.SessionToolSurface.IsAuthored(tool) && !string.Equals(tool, Sessions.SessionToolSurface.PageTool, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var session = WireJson.Text(WireJson.Member(WireJson.Member(call.Params, "arguments"), Sessions.SessionToolSurface.SessionParameter));
+
+        if (Sessions.SessionManager.Located(session) is { } location)
+        {
+            _turns.Arrived(call.Id, location.Key);
+        }
+    }
+
+    /// <summary>The turn of a call among its session's, or <see langword="null"/> for one that waits for no other. Read once.</summary>
+    public CallTurn? TakeTurn(RequestId request) => _turns.Take(request);
 
     /// <summary>Why the background ended this connection itself, or <see langword="null"/> when its client went.</summary>
     public Sessions.SessionCloseCause? EndedFor { get; private set; }

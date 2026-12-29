@@ -170,7 +170,17 @@ internal sealed class ChildConnection : IAsyncDisposable
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>A result, the child's own error, or a failure to answer at all.</returns>
     /// <exception cref="OperationCanceledException">The caller cancelled. The SDK has told the child.</exception>
-    public async Task<ChildAnswer> AskAsync(string method, JsonNode? parameters, CancellationToken cancellationToken)
+    public Task<ChildAnswer> AskAsync(string method, JsonNode? parameters, CancellationToken cancellationToken) =>
+        AskInTurnAsync(method, parameters, placed: null, cancellationToken);
+
+    /// <summary>Sends one request to the child, says when nothing can go out before it any more, and returns what came back.</summary>
+    /// <param name="method">The JSON-RPC method.</param>
+    /// <param name="parameters">Its parameters, sent as they are.</param>
+    /// <param name="placed">Told once the request has its place on the wire, or <see langword="null"/>. Not told of a request that is never sent.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>A result, the child's own error, or a failure to answer at all.</returns>
+    /// <exception cref="OperationCanceledException">The caller cancelled. The SDK has told the child.</exception>
+    public async Task<ChildAnswer> AskInTurnAsync(string method, JsonNode? parameters, Action? placed, CancellationToken cancellationToken)
     {
         // A request whose caller has already gone is not sent at all.
         cancellationToken.ThrowIfCancellationRequested();
@@ -186,6 +196,11 @@ internal sealed class ChildConnection : IAsyncDisposable
         };
 
         _link.Session.Watch(childId);
+
+        if (placed is not null)
+        {
+            _link.Session.TellWhenPlaced(childId, placed);
+        }
 
         ProxyLog.Forwarding(_logger, method, name, cancellationToken.CanBeCanceled);
 
@@ -273,6 +288,9 @@ internal sealed record ChildAnswer
 
     /// <summary>Why the child did not answer at all.</summary>
     public Exception? TransportFailure { get; init; }
+
+    /// <summary>Whether the child had gone before the request, so that nothing of it can have happened.</summary>
+    public bool WasNotSent => TransportFailure is PeerHasGoneException;
 
     /// <summary>The exact bytes of the child's <c>result</c> or <c>error</c>, when the transport kept them.</summary>
     public VerbatimPayload? Payload { get; init; }

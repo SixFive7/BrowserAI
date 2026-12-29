@@ -38,6 +38,7 @@ internal abstract class JsonLinesTransport : TransportBase
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ConcurrentDictionary<RequestId, VerbatimPayload?> _watched = new();
+    private readonly ConcurrentDictionary<RequestId, Action> _placed = new();
     private readonly ConditionalWeakTable<JsonRpcNotification, Arrival> _arrival = [];
     private readonly Dictionary<long, TaskCompletionSource> _waitingForTurn = [];
     private readonly Lock _relayGate = new();
@@ -81,13 +82,26 @@ internal abstract class JsonLinesTransport : TransportBase
 
         if (!IsConnected)
         {
-            // Dropped and not thrown: during a teardown the peer has gone, and exceptions here would hide why the
-            // session ended.
+            // A request to a child that has gone is refused. The SDK fails its open requests once, at the end of the
+            // connection, and one that it adds later would wait for ever (2.5.0). One that passes here is among them.
+            if (_role is JsonLinesRole.ChildFacing && message is JsonRpcRequest)
+            {
+                throw new PeerHasGoneException($"'{Name}' did not send the request, because the child has gone.");
+            }
+
+            // Everything else is dropped and not thrown: during a teardown the peer has gone, and exceptions here
+            // would hide why the session ended.
             TransportLog.SendOnDisconnectedTransport(Log, Name);
             return;
         }
 
         await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        // With the lock held, everything sent from now on goes out behind this message.
+        if (message is JsonRpcRequest request && _placed.TryRemove(request.Id, out var placed))
+        {
+            placed();
+        }
 
         await FinishFrameAsync(message, ShutdownToken).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -287,6 +301,11 @@ internal abstract class JsonLinesTransport : TransportBase
 
     public void Watch(RequestId id) => _watched[id] = null;
 
+    /// <summary>Says when a request has its place on the wire, so that whatever is sent after that goes out behind it.</summary>
+    /// <param name="id">The id of a request that is about to be sent. <see cref="Forget"/> takes this back.</param>
+    /// <param name="placed">Told once, at the start of the write. It must not throw and must not wait.</param>
+    public void TellWhenPlaced(RequestId id, Action placed) => _placed[id] = placed;
+
     /// <summary>Takes back what <see cref="Watch"/> asked for, and stops watching.</summary>
     /// <param name="id">The id the proxy put on the outgoing request.</param>
     /// <param name="payload">The response's <c>result</c> or <c>error</c>, exactly as it arrived.</param>
@@ -303,8 +322,12 @@ internal abstract class JsonLinesTransport : TransportBase
         return false;
     }
 
-    /// <summary>Stops watching an id whose call ended without a response.</summary>
-    public void Forget(RequestId id) => _watched.TryRemove(id, out _);
+    /// <summary>Stops watching an id whose call has ended.</summary>
+    public void Forget(RequestId id)
+    {
+        _ = _watched.TryRemove(id, out _);
+        _ = _placed.TryRemove(id, out _);
+    }
 
     /// <summary>Writes one encoded frame and its newline, and flushes.</summary>
     /// <param name="utf8Payload">The frame, without a newline.</param>
@@ -504,6 +527,24 @@ internal abstract class JsonLinesTransport : TransportBase
         {
             TransportLog.ParseErrorNotAnswered(Log, Name, ex);
         }
+    }
+}
+
+/// <summary>A request that was not sent, because its peer had gone before it.</summary>
+internal sealed class PeerHasGoneException : IOException
+{
+    public PeerHasGoneException()
+    {
+    }
+
+    public PeerHasGoneException(string message)
+        : base(message)
+    {
+    }
+
+    public PeerHasGoneException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 }
 

@@ -232,6 +232,9 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                 return true;
 
             case JsonRpcRequest { Method: RequestMethods.ToolsCall } call:
+                // Here, because nothing behind this pump knows the order the calls came in.
+                _connection.Arrived(call);
+
                 if (_calls.TryAdd(call.Id, 0))
                 {
                     _notice(this, RelayNotice.CallsChanged);

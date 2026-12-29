@@ -686,9 +686,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
         var waitsForItsBrowser = waitsFor is not null;
         call.WaitsFor(waitsFor);
 
-        // Ask the child whether it is still there before every call: the SDK never completes a request that
-        // is sent after the child's end was seen, and the caller would wait for ever. A child that ends during
-        // a call is no problem, because the SDK fails its pending requests then.
+        // Asked before the wait for a browser and before the row, so that a call to a child that has gone is
+        // refused at once. One that ends after this answers as ChildAnswer.WasNotSent, or fails the call.
         if (live.Child.ChildHasGone)
         {
             // The next BrowserAI to open the session says why it was closed.
@@ -733,6 +732,13 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // settled the call counts as running on the session, also when its client has gone.
         using var running = live.Running(onlyWaits: waitsForItsBrowser);
         long row;
+
+        // The calls to one session go into its record and to its browser in the order they came. One whose browser
+        // is still being installed takes its turn after that, so that the calls behind it can say what they wait for.
+        if (!waitsForItsBrowser)
+        {
+            await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         try
         {
@@ -786,6 +792,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 }
 
                 running.GoesOn();
+
+                await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
             }
 
             // From here on an earlier tab close no longer explains why the browser ends.
@@ -822,7 +830,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
             try
             {
-                answer = await live.Child.AskAsync(request.Method, forwarded, budget?.Token ?? cancellationToken).ConfigureAwait(false);
+                answer = await live.Child.AskInTurnAsync(request.Method, forwarded, call.PassesItsTurn, budget?.Token ?? cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (budget is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
             {
@@ -839,6 +847,22 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 payload = Encoding.UTF8.GetBytes(abandoned);
 
                 await RefuseAsync(live, call, abandoned).ConfigureAwait(false);
+                return;
+            }
+
+            if (answer.WasNotSent)
+            {
+                // The child ended after the look at it above. The answer is the same, because nothing reached it.
+                await live.RecordTheServerEndedAsync().ConfigureAwait(false);
+
+                var gone = SessionErrors.BrowserServerHasGone(tool, live.Location.FullPath);
+
+                ProxyLog.ChildHasGone(live.Logger, tool, live.Location.FullPath);
+
+                outcome = SessionStore.Failed;
+                payload = Encoding.UTF8.GetBytes(gone);
+
+                await RefuseAsync(live, call, gone).ConfigureAwait(false);
                 return;
             }
 

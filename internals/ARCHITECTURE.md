@@ -182,7 +182,7 @@ sequenceDiagram
 
 BrowserAI's own tools leave that path early, for `SessionManager.InvokeAsync`. `browserai_page_tool` keeps to it, because it ends in a call to Playwright's server: it runs a tool that the open page itself offers.
 
-Then the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
+Then the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. The library handles every message on the thread pool, so `CallTurns` notes the order in which a session's calls arrived, and each is sent on after the one before it. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
 
 **The answer goes back as the bytes that came in** (`VerbatimPayload`). Five things are exceptions:
 

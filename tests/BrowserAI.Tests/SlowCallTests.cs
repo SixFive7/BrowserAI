@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -876,6 +877,13 @@ internal sealed partial class SlowCallTests
 
         return (await relay.AnswerToAsync(id)).Before;
     }
+
+    /// <summary>The address of every <see cref="Navigate"/> that a session's browser server was asked for, in the order it read them.</summary>
+    private static List<string> AddressesAt(FakePlaywrightChild child) =>
+        [.. child.FramesReceived
+            .Select(frame => JsonNode.Parse(frame)!["params"])
+            .Where(asked => (string?)asked?["name"] is Navigate)
+            .Select(asked => (string)asked!["arguments"]!["url"]!)];
 
     private static async Task<(WireFrame Answer, List<WireFrame> Before)> FetchAsync(BackgroundPipeClient relay, string id, string value)
     {
