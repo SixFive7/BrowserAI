@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using BrowserAI.Coordination;
+using BrowserAI.Interop;
 using BrowserAI.Proxy;
 using BrowserAI.Sessions;
 
@@ -104,6 +106,26 @@ internal static class RelayErrors
             : $"The person at this computer needs to read {logPath} and do what it says. ")
         + "Only that person can do this: do not start BrowserAI or change its settings yourself.";
 
+    /// <summary>The name of the background's pipe is another Windows account's, or closed to this relay. Nothing was sent to it.</summary>
+    /// <remarks>
+    /// Said at once: the background cannot start while its name is taken. A relay that was started with fewer rights
+    /// than its user has meets the same refusal without anybody else's doing, so the row for an account nobody knows
+    /// names that too.
+    /// </remarks>
+    public static string PipeNotOurs(string tool, OtherAccount other, string? developerStart = null)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        return $"{BackgroundPipe.TakenBy(other)} '{tool}' was NOT run: nothing reached a browser, and waiting cannot help while this is so. "
+            + (other.Name is { } account
+                ? $"The person at this computer needs to end that program of '{account}', which restarting the computer does too, and then "
+                : "The person at this computer needs to restart the computer if somebody else uses it too, or let your client start BrowserAI outside its sandbox, and then ")
+            + (developerStart is { Length: > 0 } command
+                ? $"a developer starts BrowserAI's background process with {command}. "
+                : "start BrowserAI from the Start Menu. ")
+            + "Only that person can do this: do not start BrowserAI yourself, and do not retry this call until they have.";
+    }
+
     /// <summary>The background has answered no liveness probe for <see cref="RelayConstants.HangBound"/>.</summary>
     /// <remarks>
     /// Nothing is ended and nothing restarts by itself: the person's Start Menu start ends a stuck background and
@@ -204,6 +226,11 @@ internal static class RelayErrors
                 $"Its scheduled task, '{taskName}', is missing, so nothing starts BrowserAI at sign-in. "
                 + "The person at this computer needs to start BrowserAI from the Start Menu, which registers the task again from the copy the install saved and starts BrowserAI. "
                 + "If that copy cannot be read or the Task Scheduler refuses it, the start registers nothing and says why in BrowserAI's log, and the person needs to reinstall BrowserAI. ",
+
+            // A start from the Start Menu finds the same task, so it has to go first.
+            TaskState.NotOurs =>
+                $"A scheduled task with its task's name, '{taskName}', belongs to another Windows account on this PC, and BrowserAI neither starts nor replaces it. "
+                + $"The person at this computer needs to delete it in Task Scheduler (Task Scheduler Library, '{taskName}', Delete), which takes administrator rights, and then start BrowserAI from the Start Menu, which registers BrowserAI's own. ",
 
             // With no pack id the task has no name, and a Start Menu start runs nothing.
             TaskState.Unnamed =>

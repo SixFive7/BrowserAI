@@ -226,6 +226,13 @@ The five that can cost a user the most:
 - **Why it stays:** accepted. Asking Windows which account is at the other end of a connection was considered and not taken. The page keeps its port because a browser remembers *Always allow* for one address, port included.
 - **What softens it:** without the page's token there is no answer but "not found" (`PageGate`). Only the user's own account can get the token, and it is a new one at every start of BrowserAI. A browser does not send the page's cookie to a server on another port, because the cookie is for a path that nobody else knows. BrowserAI starts when the user signs in. None of this gives anyone a way to drive a browser.
 
+### Another account on the PC can keep BrowserAI from working
+
+- **You notice:** every call is answered with the name of another Windows account, and BrowserAI does not start. Or one session does not open, with that name in the answer.
+- **When:** a program of another account makes the pipe, the sign-in task or a session's lock under BrowserAI's name before BrowserAI does. Windows gives a name to whoever comes first, and names are no secret.
+- **Why it stays:** two processes of BrowserAI have to find each other by a name, and any other program can find that name too.
+- **What softens it:** the other program is told nothing, and only learns which account called (`NamedPipes.OpenClient`, `ObjectOwner`). A pipe that its maker keeps busy cannot be asked whose it is: a call then ends after the ordinary wait for a background.
+
 ### A browser dies at its start when Windows' room for windows is used up
 
 - **You notice:** a session does not open, and the answer has no reason. Memory, disk and processor look healthy.

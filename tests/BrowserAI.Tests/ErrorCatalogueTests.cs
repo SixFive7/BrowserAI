@@ -659,6 +659,28 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That(refused.Message).Contains("SeCreateGlobalPrivilege");
         Record(nameof(SessionErrors.NoMachineWideLock));
 
+        // The machine-wide lock is there and lets this process not in, as one does that another account has.
+        var closed = Path.Combine(root, "closed");
+        _ = Directory.CreateDirectory(closed);
+
+        var closedLocation = SessionPath.For(closed);
+
+        using (MutexOfAnother.ThatRefusesThisUser(closedLocation.MutexName))
+        {
+            var notOurs = await SessionLock.TryAcquireAsync(closedLocation, request, logger);
+
+            await Assert.That(notOurs.Acquired).IsNull();
+            await Assert.That(notOurs.Message).Contains("exists and is not this user's to take");
+            await Assert.That(notOurs.Message).DoesNotContain("SeCreateGlobalPrivilege");
+            Record(nameof(SessionErrors.LockNotOurs));
+        }
+
+        // Once it has gone, the directory opens.
+        await using (var opened = (await SessionLock.TryAcquireAsync(closedLocation, request, logger)).Acquired)
+        {
+            await Assert.That(opened).IsNotNull();
+        }
+
         _ = ScratchDirectory.RemoveTree(root);
     }
 
@@ -2572,7 +2594,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(59);
+        await Assert.That(rows.Count).IsEqualTo(60);
     }
 
     /// <summary>

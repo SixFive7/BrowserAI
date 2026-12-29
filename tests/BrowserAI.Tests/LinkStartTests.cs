@@ -44,6 +44,23 @@ internal sealed class LinkStartTests
         await Assert.That(logs.Records[0].Message).DoesNotContain(token);
     }
 
+    /// <summary>The link's token is worth something to whoever reads it, so another account's pipe is sent nothing.</summary>
+    [Test]
+    public async Task ALinkThatMeetsAnotherAccountsPipeAsksNothingAndSaysWhoseItIs()
+    {
+        using var logs = new CapturingLoggerProvider();
+
+        var desktop = new RecordingDesktop();
+        var token = PageGate.NewToken();
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=data&t={token}", Scheme, AnotherAccountsPipe.Name, desktop.AsDesktop(), logs.CreateLogger("link"));
+
+        await Assert.That(exit).IsEqualTo(1);
+        await Assert.That(desktop.Opened).IsEmpty();
+        await Assert.That(logs.Records.Count).IsEqualTo(1);
+        await Assert.That(logs.Records[0].Message).Contains(BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner()));
+        await Assert.That(logs.Records[0].Message).DoesNotContain(token);
+    }
+
     /// <summary>The background is asked with the link's own token and what the link names.</summary>
     [Test]
     public async Task ALinkTheBackgroundRefusesWritesOneLineAndOpensNothing()

@@ -1112,6 +1112,19 @@ internal static class SessionErrors
         + "This needs SeCreateGlobalPrivilege, which an interactive user has and a low-integrity or AppContainer process does not -- there is no reduced-protection mode to fall back to, because a logon-session-scoped lock would report success while allowing a second BrowserAI to open the same browser profile. "
         + "Run BrowserAI as an ordinary interactive user.";
 
+    /// <summary>The session's machine-wide lock exists, and it is not this user's or does not let him in.</summary>
+    /// <remarks>
+    /// Its usual cause is no attack: two people of one PC, each with a BrowserAI, name the same folder. The lock is
+    /// there for as long as the other one has the session open.
+    /// </remarks>
+    /// <param name="path">The session directory.</param>
+    /// <param name="mutexName">The lock.</param>
+    /// <param name="why">Who has it, as a clause.</param>
+    public static string LockNotOurs(string path, string mutexName, string why) =>
+        $"'{path}' cannot be opened now: BrowserAI's machine-wide lock for that folder, '{mutexName}', exists and is not this user's to take ({why}). Nothing was changed. "
+        + "Most likely that account has the same session open in a BrowserAI of its own; a program that only took the lock's name looks the same from here. "
+        + "Give this work a directory of its own, or ask the person at this computer to end what the other account runs, and call again after that.";
+
     /// <summary>The lock file is there, this process cannot open it, and nobody holds it.</summary>
     /// <remarks>
     /// It says that this is no holder, because a model would otherwise wait for one, and waiting

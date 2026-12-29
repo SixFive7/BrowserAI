@@ -48,12 +48,19 @@ internal enum ScheduledTaskState
 
     /// <summary>The scheduler could not be asked, or did not say.</summary>
     Unknown,
+
+    /// <summary>
+    /// A task of that name is another Windows account's, or closed to this user, who can read every task
+    /// that runs as him.
+    /// </summary>
+    NotOurs,
 }
 
 /// <summary>What a look at a task found.</summary>
 /// <param name="State">Where it stands.</param>
 /// <param name="Detail">
-/// The scheduler's own failure when it could not be asked; otherwise <see langword="null"/>.
+/// The scheduler's own failure when it could not be asked, or whose the task is when it is not this
+/// user's; otherwise <see langword="null"/>.
 /// </param>
 internal sealed record ScheduledTaskReading(ScheduledTaskState State, string? Detail);
 
@@ -81,11 +88,19 @@ internal interface ILogonTasks
 
 /// <summary>The real Task Scheduler, through its COM interface.</summary>
 /// <remarks>
+/// <para>
 /// The calls of <see cref="ILogonTasks"/> never throw, because that would break an installer's
 /// hook. Every failure is a <see cref="TaskChange.Failed"/> with the scheduler's own <c>HRESULT</c>
 /// in its sentence.
+/// </para>
+/// <para>
+/// All accounts share the scheduler's root folder, and each can work out the name of BrowserAI's task. So
+/// a task is looked at before it is started, replaced or removed, and one that another account made is
+/// left as it is: it would start that account's program, as that account.
+/// </para>
 /// </remarks>
-internal sealed class ScheduledTasks : ILogonTasks
+/// <param name="user">The SID to take for this user's, for the tests, which have one account.</param>
+internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
 {
     /// <summary>
     /// The folder every BrowserAI task is registered in: the root, which an ordinary user may write to.
@@ -109,6 +124,11 @@ internal sealed class ScheduledTasks : ILogonTasks
 
         return Call($"register '{name}'", folder =>
         {
+            if (Look(folder, name, user).Other is { } other)
+            {
+                return NotOurs($"register '{name}'", other);
+            }
+
             _ = folder.RegisterTask(
                 name,
                 definition,
@@ -129,6 +149,11 @@ internal sealed class ScheduledTasks : ILogonTasks
 
         return Call($"remove '{name}'", folder =>
         {
+            if (Look(folder, name, user).Other is { } other)
+            {
+                return NotOurs($"remove '{name}'", other);
+            }
+
             try
             {
                 folder.DeleteTask(name, 0);
@@ -149,13 +174,14 @@ internal sealed class ScheduledTasks : ILogonTasks
 
         return Call($"start '{name}'", folder =>
         {
-            IRegisteredTask task;
+            var (found, other) = Look(folder, name, user);
 
-            try
+            if (other is not null)
             {
-                task = folder.GetTask(name);
+                return NotOurs($"start '{name}'", other);
             }
-            catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.NotFound)
+
+            if (found is not { } task)
             {
                 return new TaskReport(TaskChange.NotRegistered, $"There is no task '{name}' to start.");
             }
@@ -235,7 +261,10 @@ internal sealed class ScheduledTasks : ILogonTasks
     /// The state and the enabled flag are both read, and either one makes a task disabled. A scheduler
     /// that could not be asked is <see cref="ScheduledTaskState.Unknown"/>.
     /// </remarks>
-    public static async Task<ScheduledTaskReading> StateOfAsync(string name)
+    public static Task<ScheduledTaskReading> StateOfAsync(string name) => StateOfAsync(name, user: null);
+
+    /// <summary>The same, with the SID to take for this user's.</summary>
+    internal static async Task<ScheduledTaskReading> StateOfAsync(string name, string? user)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -243,25 +272,53 @@ internal sealed class ScheduledTasks : ILogonTasks
 
         var report = await Call($"read '{name}'", folder =>
         {
-            try
-            {
-                var task = folder.GetTask(name);
+            var (task, other) = Look(folder, name, user);
 
-                reading = task.GetEnabled() is 0 || task.GetState() is TaskSchedulerInterop.StateDisabled
+            reading =
+                other is not null ? new ScheduledTaskReading(ScheduledTaskState.NotOurs, other.Name is { } account ? $"That account is '{account}'." : null)
+                : task is null ? new ScheduledTaskReading(ScheduledTaskState.Missing, null)
+                : task.GetEnabled() is 0 || task.GetState() is TaskSchedulerInterop.StateDisabled
                     ? new ScheduledTaskReading(ScheduledTaskState.Disabled, null)
                     : new ScheduledTaskReading(ScheduledTaskState.Ready, null);
 
-                return new TaskReport(TaskChange.Registered, name);
-            }
-            catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.NotFound)
-            {
-                reading = new ScheduledTaskReading(ScheduledTaskState.Missing, null);
-                return new TaskReport(TaskChange.Absent, name);
-            }
+            return new TaskReport(task is null ? TaskChange.Absent : TaskChange.Registered, name);
         }).ConfigureAwait(false);
 
         return reading ?? new ScheduledTaskReading(ScheduledTaskState.Unknown, report.Detail);
     }
+
+    /// <summary>
+    /// The task of a name when it is this user's, whose it is when it is not, or neither when there is none.
+    /// </summary>
+    /// <remarks>
+    /// Windows lets a user read every task that runs as him, so a task that refuses to be read is not his.
+    /// </remarks>
+    private static (IRegisteredTask? Task, OtherAccount? Other) Look(ITaskFolder folder, string name, string? user)
+    {
+        IRegisteredTask task;
+
+        try
+        {
+            task = folder.GetTask(name);
+        }
+        catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.NotFound)
+        {
+            return (null, null);
+        }
+        catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.AccessDenied)
+        {
+            return (null, new OtherAccount(null));
+        }
+
+        return ObjectOwner.OtherThanThisUser(task.GetSecurityDescriptor(TaskSchedulerInterop.OwnerInformation), user) is { } other
+            ? (null, other)
+            : (task, null);
+    }
+
+    /// <summary>What was not done to a task because it is another account's.</summary>
+    private static TaskReport NotOurs(string what, OtherAccount other) => Failed(what, other.Name is { } account
+        ? $"the task of that name belongs to another Windows account, '{account}'"
+        : "the task of that name belongs to another Windows account, which does not let this one read it");
 
     /// <summary>Runs one call against the root folder on a thread of its own, and awaits it.</summary>
     /// <remarks>

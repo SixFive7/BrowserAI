@@ -15,7 +15,7 @@ internal interface IBackgroundFinder
     /// <param name="cancellationToken">Ends the attempt when the relay ends.</param>
     /// <returns>
     /// A connected duplex stream of newline-delimited JSON-RPC, which the caller owns and disposes; or
-    /// <see langword="null"/> when no background serves the pipe.
+    /// <see langword="null"/> when no background of this user serves the pipe.
     /// </returns>
     Task<Stream?> TryConnectAsync(CancellationToken cancellationToken);
 
@@ -45,14 +45,20 @@ internal enum TaskState
     /// runs nothing then; only a reinstall registers the task.
     /// </summary>
     Unnamed,
+
+    /// <summary>
+    /// A task of that name is another Windows account's. BrowserAI neither starts nor replaces it.
+    /// </summary>
+    NotOurs,
 }
 
 /// <summary>Why a relay has no background to talk to.</summary>
 /// <remarks>
 /// The cases below are every case, and the engine decides from each whether waiting can help. A call
 /// is answered at once when nothing that happens while it is held can change the reason: a crash, a
-/// refused root, a build that is not installed, an update that is installing, and an end that the
-/// relay's own version wrote and cannot read. The other cases hold the call.
+/// refused root, a build that is not installed, an update that is installing, a pipe that another
+/// account has, and an end that the relay's own version wrote and cannot read. The other cases hold the
+/// call.
 /// </remarks>
 internal abstract record BackgroundAbsence
 {
@@ -89,6 +95,13 @@ internal abstract record BackgroundAbsence
 
     /// <summary>This install's updater runs.</summary>
     internal sealed record UpdateInstalling : BackgroundAbsence;
+
+    /// <summary>
+    /// The background's pipe is another Windows account's, or closed to this relay. The background cannot
+    /// start while its name is taken, and the relay sends nothing to a pipe that is not its user's.
+    /// </summary>
+    /// <param name="Other">Who has it.</param>
+    internal sealed record PipeNotOurs(Interop.OtherAccount Other) : BackgroundAbsence;
 
     /// <summary>The background's record names an end this build cannot read.</summary>
     /// <remarks>

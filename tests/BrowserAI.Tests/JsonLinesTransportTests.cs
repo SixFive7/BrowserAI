@@ -41,7 +41,7 @@ internal sealed class JsonLinesTransportTests
 
         var name = PublishedBackground.NewPipeName();
         using var server = NamedPipes.CreateStreamServer(name);
-        using var client = NamedPipes.OpenClient(name, out var error);
+        using var client = NamedPipes.OpenClient(name, out var error, out _);
 
         await Assert.That(error).IsEqualTo(0);
         await Assert.That(await NamedPipes.WaitForClientAsync(server, hang.Token)).IsTrue();

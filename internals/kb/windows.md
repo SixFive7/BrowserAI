@@ -267,6 +267,18 @@ The default gives Everyone and Anonymous read access. BrowserAI's pipe admits on
 - **Relied on by:** `NamedPipes.CreateStreamServer`, `BackgroundServer`
 - **Check again:** `BackgroundServerTests.ASecondBackgroundOnTheSameNameFailsWithAccessDeniedAndTheFirstServesOn`. Read the descriptor of a pipe made without one for the default.
 
+### Windows writes down who made a pipe, a mutex, a task or a folder
+Its owner is the account of the process that made it, and the Administrators group when that process ran as administrator. An account without administrator rights cannot make an object that belongs to somebody else, so the owner tells another account's pipe from the user's own. A pipe opened for reading and writing may be asked for its owner through the same handle. `epmapper`, a pipe of Windows itself, belongs to the account NETWORK SERVICE and lets every user in, so it stands for a stranger's pipe in the tests.
+- **Holds for:** build 26300
+- **Relied on by:** `ObjectOwner`, `NamedPipes.OpenClient`, `MachineMutex.Create`, `ScheduledTasks`
+- **Check again:** `ObjectOwnerTests` and `MachineMutexTests`.
+
+### A pipe's server can act as its client, unless the client opens it otherwise
+`ImpersonateNamedPipeClient` gives the server the client's rights after the first read. With `SECURITY_SQOS_PRESENT` and `SECURITY_IDENTIFICATION` in the open it only learns who the client is.
+- **Holds for:** build 26300
+- **Relied on by:** `NamedPipes.OpenClient`
+- **Check again:** `ObjectOwnerTests.TheServerOfAPipeLearnsWhoTheClientIsAndCannotActAsHim`.
+
 ### A client that wrote and left before the server waited is reported with 232
 `ConnectNamedPipe` answers `ERROR_NO_DATA`, and what the client wrote can still be read. A server that takes the answer for a failure stops listening.
 - **Holds for:** build 26300, .NET 11.0.1

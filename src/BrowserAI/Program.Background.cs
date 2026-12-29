@@ -123,9 +123,18 @@ internal static partial class Program
                 }
                 catch (IOException taken) when (taken.HResult == NamedPipes.HResultFromWin32(NamedPipes.ErrorAccessDenied))
                 {
-                    // The pipe already exists: another background serves this user, install root and data root.
                     var how = HowStarted(startedBy);
 
+                    // Opened to see whose it is, and closed at once.
+                    using var there = NamedPipes.OpenClient(pipeName, out _, out var other);
+
+                    if (other is not null)
+                    {
+                        BackgroundLog.PipeNotOurs(backgroundLogger, how, BackgroundPipe.TakenBy(other));
+                        return Refused;
+                    }
+
+                    // The pipe already exists: another background serves this user, install root and data root.
                     BackgroundLog.AlreadyServed(backgroundLogger, pipeName, how);
                     return 0;
                 }
@@ -447,4 +456,7 @@ internal static partial class BackgroundLog
 
     [LoggerMessage(EventId = 6, Level = LogLevel.Error, Message = "The background's record at {Path} could not be written, so a relay does not know that this start was refused and holds its calls as though no background had started.")]
     public static partial void RefusalNotRecorded(ILogger logger, string path, Exception failure);
+
+    [LoggerMessage(EventId = 7, Level = LogLevel.Error, Message = "This background, started {How}, exits. {Why}")]
+    public static partial void PipeNotOurs(ILogger logger, string how, string why);
 }

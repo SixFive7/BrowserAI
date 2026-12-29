@@ -885,7 +885,7 @@ internal sealed class BackgroundServerTests
 
         await using var rig = await BackgroundServerRig.StartAsync(beforeItAccepts: name =>
         {
-            using var client = NamedPipes.OpenClient(name, out gone);
+            using var client = NamedPipes.OpenClient(name, out gone, out _);
         });
 
         await Assert.That(gone).IsEqualTo(0).Because("the client that left must have connected first");

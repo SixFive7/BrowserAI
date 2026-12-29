@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using BrowserAI.Interop;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Sessions;
@@ -162,6 +163,7 @@ internal sealed partial class RelayTests
         const string Tool = "browser_navigate";
         const string TaskName = FakeBackgroundFinder.TaskName;
         const string Detail = "The task last ran at sign-in and exited 0.";
+        const string Whose = @"That account is 'PC\bob'.";
         var held = RelayConstants.HoldBound;
 
         (BackgroundAbsence Absence, string Row, string Expected)[] cases =
@@ -170,6 +172,7 @@ internal sealed partial class RelayTests
             (new BackgroundAbsence.NotRunning(TaskState.Missing, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Missing, TaskName, null, held)),
             (new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, Detail), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Ready, TaskName, Detail, held)),
             (new BackgroundAbsence.NotRunning(TaskState.Unknown, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, TaskName, null, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.NotOurs, TaskName, Whose), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.NotOurs, TaskName, Whose, held)),
             (new BackgroundAbsence.CleanEnd(), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, string.Empty, null, held)),
             (new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound), nameof(RelayErrors.NoPipe), RelayErrors.NoPipe(Tool, 4321, RelayRig.Facts.LogPath, held)),
         ];
@@ -584,6 +587,59 @@ internal sealed partial class RelayTests
         await Assert.That(answered.IdText).IsEqualTo("1");
         await Assert.That(answered.ToolText).Contains($"\"{Executable}\" --background --data-root \"{RelayRig.Facts.DataRoot}\"");
         Match(answered.ToolText, nameof(RelayErrors.NotInstalled), RelayErrors.NotInstalled("browser_navigate", Executable, RelayRig.Facts.DataRoot));
+    }
+
+    /// <summary>
+    /// A pipe that another Windows account has is answered at once, with whose it is and what the person can
+    /// do. Without a name the relay may itself be the one with too few rights, and the answer says both.
+    /// </summary>
+    [Test]
+    public async Task AnotherAccountsPipeIsAnsweredAtOnceWithWhoseItIs()
+    {
+        const string Tool = "browser_navigate";
+
+        var named = new OtherAccount(@"PC\bob", 4321);
+        var unnamed = new OtherAccount(null);
+
+        var bob = await answeredAtOnceAsync(RelayRig.Facts, named);
+
+        Match(bob, nameof(RelayErrors.PipeNotOurs), RelayErrors.PipeNotOurs(Tool, named));
+        await Assert.That(bob).IsEqualTo(
+            @"Another Windows account on this PC, 'PC\bob' (pid 4321), has taken the name of the pipe BrowserAI's background answers on, so nothing was sent to it and no background of yours can start. "
+            + "'browser_navigate' was NOT run: nothing reached a browser, and waiting cannot help while this is so. "
+            + @"The person at this computer needs to end that program of 'PC\bob', which restarting the computer does too, and then start BrowserAI from the Start Menu. "
+            + "Only that person can do this: do not start BrowserAI yourself, and do not retry this call until they have.");
+
+        var somebody = await answeredAtOnceAsync(RelayRig.Facts, unnamed);
+
+        Match(somebody, nameof(RelayErrors.PipeNotOurs), RelayErrors.PipeNotOurs(Tool, unnamed));
+        await Assert.That(somebody).Contains("or this BrowserAI was started with fewer rights than you have");
+
+        // A build that is not installed has no Start Menu entry of its own.
+        var developers = await answeredAtOnceAsync(RelayRig.NotInstalledFacts, named);
+
+        await Assert.That(developers).Contains(RelayRig.NotInstalledFacts.DeveloperStart!);
+        await Assert.That(developers).DoesNotContain("Start Menu");
+
+        // A local function, so each case has a rig of its own and disposes it. The clock never moves, so an answer
+        // here was not held.
+        static async Task<string> answeredAtOnceAsync(RelayFacts facts, OtherAccount other)
+        {
+            await using var rig = RelayRig.Start(facts: facts);
+            rig.Finder.Absence = new BackgroundAbsence.PipeNotOurs(other);
+
+            _ = await rig.InitializeAsync();
+            _ = await rig.ListAsync();
+
+            await rig.SendAsync(RelayRig.CallFrame("1"));
+
+            var answered = await rig.NextAsync();
+
+            await Assert.That(answered.IdText).IsEqualTo("1");
+            await Assert.That(answered.IsToolError).IsTrue();
+
+            return answered.ToolText;
+        }
     }
 
     /// <summary>

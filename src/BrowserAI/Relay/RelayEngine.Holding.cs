@@ -233,7 +233,7 @@ internal sealed partial class RelayEngine
     /// <summary>Whether waiting cannot change the reason, so that every held call is answered now.</summary>
     private static bool AnswersAtOnce(BackgroundAbsence absence) =>
         absence is BackgroundAbsence.Crashed or BackgroundAbsence.RootRefused or BackgroundAbsence.NotInstalled or BackgroundAbsence.UpdateInstalling
-            or BackgroundAbsence.UnreadableEnd { ThisBuild: true };
+            or BackgroundAbsence.PipeNotOurs or BackgroundAbsence.UnreadableEnd { ThisBuild: true };
 
     /// <summary>The sentence for a reason that is answered at once.</summary>
     private string AtOnce(BackgroundAbsence absence, string tool) => absence switch
@@ -241,6 +241,7 @@ internal sealed partial class RelayEngine
         BackgroundAbsence.Crashed crashed => RelayErrors.Crashed(crashed.At, crashed.ExitCode, crashed.LogPath, _facts.DeveloperStart),
         BackgroundAbsence.RootRefused refused => RelayErrors.RootRefused(tool, refused.Refusal, refused.LogPath),
         BackgroundAbsence.NotInstalled build => RelayErrors.NotInstalled(tool, build.Executable, build.DataRoot),
+        BackgroundAbsence.PipeNotOurs taken => RelayErrors.PipeNotOurs(tool, taken.Other, _facts.DeveloperStart),
         BackgroundAbsence.UnreadableEnd { ThisBuild: true } bug => RelayErrors.UnreadableEnd(bug.At, bug.Build, bug.LogPath, _facts.DeveloperStart),
         _ => RelayErrors.UpdateInstalling(tool, null, _clientName),
     };

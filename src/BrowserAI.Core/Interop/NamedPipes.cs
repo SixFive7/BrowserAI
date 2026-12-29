@@ -21,7 +21,8 @@ namespace BrowserAI.Interop;
 /// Every pipe is created with <c>PIPE_REJECT_REMOTE_CLIENTS</c> and with an access list whose one
 /// entry is the current user: the default list also lets everyone read. A first instance is created
 /// with <c>FILE_FLAG_FIRST_PIPE_INSTANCE</c>, so that this process never joins a pipe somebody else
-/// made under the same name.
+/// made under the same name. The client end looks the other way: <see cref="OpenClient"/> hands out no
+/// connection to a pipe that another account made.
 /// </para>
 /// </remarks>
 internal static partial class NamedPipes
@@ -50,12 +51,21 @@ internal static partial class NamedPipes
     /// <summary><c>CreateFileW</c>'s disposition for a pipe: it has to exist.</summary>
     public const uint OpenExisting = 3;
 
+    /// <summary>
+    /// The client end says what the server may do with who the client is. Without it a server may act as
+    /// the client.
+    /// </summary>
+    private const uint SecuritySqosPresent = 0x00100000;
+
+    /// <summary>The server may see who the client is, and may not act as him.</summary>
+    private const uint SecurityIdentification = 0x00010000;
+
     /// <summary>No pipe of that name exists: nobody serves it.</summary>
     public const int ErrorFileNotFound = 2;
 
     /// <summary>
     /// What <c>CreateNamedPipeW</c> answers with <c>FILE_FLAG_FIRST_PIPE_INSTANCE</c> when somebody
-    /// already serves the name.
+    /// already serves the name, and <see cref="OpenClient"/> for a pipe that is not this user's.
     /// </summary>
     public const int ErrorAccessDenied = 5;
 
@@ -100,7 +110,6 @@ internal static partial class NamedPipes
     private const int TokenUserClass = 1;
     private const int ErrorInsufficientBuffer = 122;
     private const uint SddlRevision1 = 1;
-
 
     /// <summary>
     /// How much a stream pipe buffers in each direction. A larger write waits until the reader has
@@ -362,16 +371,54 @@ internal static partial class NamedPipes
     /// <summary>Ends the current client's connection, so that the instance can serve the next.</summary>
     public static void Disconnect(SafeFileHandle server) => _ = DisconnectNamedPipe(server);
 
-    /// <summary>Opens the client end of a pipe, overlapped, for reading and writing.</summary>
+    /// <summary>
+    /// Opens the client end of a pipe of this user, overlapped, for reading and writing. A pipe that
+    /// another account made is not handed out.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The name of the background's pipe can be worked out by every account on the PC, and Windows gives it
+    /// to whoever makes it first. What goes over the pipe holds logins, so its owner is looked at before
+    /// anything is sent.
+    /// </para>
+    /// <para>
+    /// A refusal of access counts as another account's pipe too: <see cref="CurrentUserOnlyDescriptor"/>
+    /// lets every program of this user in.
+    /// </para>
+    /// </remarks>
     /// <param name="name">The full pipe name.</param>
-    /// <param name="error">The Win32 error when the open failed; zero when it did not.</param>
+    /// <param name="error">
+    /// The Win32 error when the open failed, <see cref="ErrorAccessDenied"/> for another account's pipe;
+    /// zero when it did not fail.
+    /// </param>
+    /// <param name="other">The other account when the pipe is not this user's; otherwise <see langword="null"/>.</param>
     /// <returns>The client end, or an invalid handle that the caller must still dispose.</returns>
-    public static SafeFileHandle OpenClient(string name, out int error)
+    public static SafeFileHandle OpenClient(string name, out int error, out OtherAccount? other)
     {
-        var handle = CreateFileW(name, GenericRead | GenericWrite, 0, nint.Zero, OpenExisting, FileFlagOverlapped, nint.Zero);
+        const uint Flags = FileFlagOverlapped | SecuritySqosPresent | SecurityIdentification;
 
-        error = handle.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
-        return handle;
+        var handle = CreateFileW(name, GenericRead | GenericWrite, 0, nint.Zero, OpenExisting, Flags, nint.Zero);
+
+        if (handle.IsInvalid)
+        {
+            error = Marshal.GetLastPInvokeError();
+            other = error is ErrorAccessDenied ? new OtherAccount(null) : null;
+            return handle;
+        }
+
+        other = ObjectOwner.OtherThanThisUser(handle);
+
+        if (other is null)
+        {
+            error = 0;
+            return handle;
+        }
+
+        other = other with { ProcessId = ServerProcessIdOf(handle) };
+        handle.Dispose();
+        error = ErrorAccessDenied;
+
+        return new SafeFileHandle();
     }
 
     /// <summary>
@@ -420,13 +467,16 @@ internal static partial class NamedPipes
     {
         var sddl = $"D:P(A;;GA;;;{CurrentUserSid()})";
 
-        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SddlRevision1, out var descriptor, nint.Zero))
-        {
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not build the security descriptor for BrowserAI's pipe.");
-        }
-
-        return descriptor;
+        return TryReadDescriptor(sddl, out var descriptor)
+            ? descriptor
+            : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not build the security descriptor for BrowserAI's pipe.");
     }
+
+    /// <summary>
+    /// Makes a security descriptor out of its text form. The caller frees it with <see cref="LocalFree"/>.
+    /// </summary>
+    internal static bool TryReadDescriptor(string text, out nint descriptor) =>
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(text, SddlRevision1, out descriptor, nint.Zero);
 
     /// <summary>
     /// The user SID of this process's token, in its string form, such as <c>S-1-5-21-...-1001</c>.
@@ -456,26 +506,37 @@ internal static partial class NamedPipes
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read this process's token user.");
             }
 
-            var user = MemoryMarshal.Read<TokenUser>(buffer);
+            var sid = SpelledSid(MemoryMarshal.Read<TokenUser>(buffer).Sid)
+                ?? throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not spell this process's user SID.");
 
-            if (!ConvertSidToStringSidW(user.Sid, out var text))
-            {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not spell this process's user SID.");
-            }
-
-            try
-            {
-                return Marshal.PtrToStringUni(text)
-                    ?? throw new Win32Exception("Windows spelled this process's user SID as nothing at all.");
-            }
-            finally
-            {
-                _ = LocalFree(text);
-            }
+            // The SID lies in the buffer, which nothing else refers to by now.
+            GC.KeepAlive(buffer);
+            return sid;
         }
         finally
         {
             _ = CloseHandle(token);
+        }
+    }
+
+    /// <summary>
+    /// A SID in its string form, or <see langword="null"/> when Windows could not spell it, with the reason
+    /// as the last error.
+    /// </summary>
+    internal static string? SpelledSid(nint sid)
+    {
+        if (!ConvertSidToStringSidW(sid, out var text))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Marshal.PtrToStringUni(text);
+        }
+        finally
+        {
+            _ = LocalFree(text);
         }
     }
 
@@ -619,7 +680,7 @@ internal static partial class NamedPipes
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial nint LocalFree(nint hMem);
+    internal static partial nint LocalFree(nint hMem);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("advapi32.dll", SetLastError = true)]

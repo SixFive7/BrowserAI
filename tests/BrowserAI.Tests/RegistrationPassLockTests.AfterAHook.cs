@@ -493,6 +493,20 @@ internal sealed partial class RegistrationPassLockTests
         }
     }
 
+    /// <summary>
+    /// A lock that another account has under this name is no pass of this user, so no pass waits for it. One account
+    /// cannot make such a lock, so this asks the decision and not the wait.
+    /// </summary>
+    [Test]
+    public async Task ALockKnownToBeAnotherAccountsIsNotWaitedFor()
+    {
+        await Assert.That(RegistrationPassLock.MayEnd(LockNotOursException.For(new OtherAccount(@"PC\bob")))).IsFalse();
+
+        await Assert.That(RegistrationPassLock.MayEnd(LockNotOursException.For(new OtherAccount(null)))).IsTrue();
+        await Assert.That(RegistrationPassLock.MayEnd(LockNotOursException.For(other: null))).IsTrue();
+        await Assert.That(RegistrationPassLock.MayEnd(new UnauthorizedAccessException())).IsTrue();
+    }
+
     private static bool Says(CapturingLoggerProvider log, string what) =>
         log.Records.Any(record => record.Message.Contains(what, StringComparison.Ordinal));
 

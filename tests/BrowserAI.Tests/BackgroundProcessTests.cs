@@ -384,6 +384,42 @@ internal sealed class BackgroundProcessTests
     }
 
     /// <summary>
+    /// A background whose name another account has cannot serve anybody. It ends as a start that failed, and its log says
+    /// who has the name: to say that another background of this user runs would be untrue.
+    /// </summary>
+    [Test]
+    public async Task ABackgroundWhoseNameAnotherAccountHasEndsAndSaysWhoHasIt()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+        PublishedSlice.EnsureFresh();
+
+        using var root = await ScratchDirectory.CreateUnderProfileAsync("background-name-taken");
+
+        List<string> arguments =
+        [
+            Program.BackgroundArgument,
+            BackgroundPipe.PipeArgument,
+            AnotherAccountsPipe.Name,
+            Program.DataRootArgument,
+            root.Path,
+            .. (await PublishedBackground.HomesAsync()).Homes.Arguments,
+        ];
+
+        using var job = JobObject.CreateKillOnClose();
+        using var process = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, root.Path, PublishedSlice.InheritedEnvironment());
+
+        await Assert.That(await process.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+        await Assert.That(process.TryReadExitCode()).IsEqualTo(1);
+
+        var logs = Path.Combine(root.Path, "logs");
+        var said = string.Join(Environment.NewLine, await Task.WhenAll(Directory.EnumerateFiles(logs).Select(path => File.ReadAllTextAsync(path))));
+
+        await Assert.That(said).Contains(BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner()));
+        await Assert.That(said).DoesNotContain("Another background already serves");
+        await Assert.That(File.Exists(BackgroundRecord.PathFor(root.Path, AnotherAccountsPipe.Name))).IsFalse();
+    }
+
+    /// <summary>
     /// A recorded crash is answered at once and never held for, because waiting cannot change it, and the relay
     /// starts nothing.
     /// </summary>

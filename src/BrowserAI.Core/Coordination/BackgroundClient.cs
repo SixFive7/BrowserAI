@@ -21,6 +21,12 @@ internal enum BackgroundAnswerOutcome
     NoBackground,
 
     /// <summary>
+    /// The pipe's name is another Windows account's, or closed to this process, so nothing was asked.
+    /// <see cref="BackgroundAnswer.Sentence"/> says whose it is.
+    /// </summary>
+    NotOurs,
+
+    /// <summary>
     /// A background serves the pipe and did not answer in time: it took the connection and said nothing, or
     /// every place on its pipe stayed taken.
     /// </summary>
@@ -80,7 +86,7 @@ internal static class BackgroundClient
 
         while (true)
         {
-            var handle = NamedPipes.OpenClient(pipeName, out var error);
+            var handle = NamedPipes.OpenClient(pipeName, out var error, out var other);
 
             try
             {
@@ -102,6 +108,11 @@ internal static class BackgroundClient
             }
 
             var left = deadline - Environment.TickCount64;
+
+            if (other is not null)
+            {
+                return new BackgroundAnswer(BackgroundAnswerOutcome.NotOurs, null, BackgroundPipe.TakenBy(other), null);
+            }
 
             if (error is not NamedPipes.ErrorPipeBusy)
             {

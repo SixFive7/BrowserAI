@@ -180,6 +180,16 @@ puts each headline on the release page, with a link to its details.
   with every browser an agent had open. Now your click ends at once, and BrowserAI's log has the reason.
   The page also no longer waits for a small file of its own that Windows does not hand over.
 
+- 🔒 **BrowserAI sends nothing to a program of another account that took its place.**
+  On a PC that more people use, a program of somebody else could wait under the name of BrowserAI's
+  background and receive what your agent sends, passwords included. BrowserAI now looks whose program
+  it is before it says anything, and that program can no longer act with your rights either.
+
+- 🐛 **When another Windows account has something under BrowserAI's name, the answer names that account.**
+  That can be its background, its sign-in task or the lock of a session's folder. The agent was told
+  that BrowserAI was not running, or got an error of Windows. It now hears which account it is and what
+  you can do.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

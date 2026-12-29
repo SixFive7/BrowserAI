@@ -16,8 +16,8 @@ namespace BrowserAI.Relay;
 /// repairs anything. The one thing it writes is how a background ended, into that background's record.
 /// </para>
 /// <para>
-/// <see cref="ExplainAsync"/> asks in order of what outranks what: this copy was never set up, an update is running, what
-/// the background's record says, this build is not installed, and last the task.
+/// <see cref="ExplainAsync"/> asks in order of what outranks what: this copy was never set up, an update is running, the
+/// pipe is not this user's, what the background's record says, this build is not installed, and last the task.
 /// </para>
 /// <para>
 /// It keeps a handle to the background it connected to, so that it can read the exit code after a crash that logged
@@ -37,6 +37,9 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
     private readonly Lock _gate = new();
 
     private HeldProcess? _background;
+
+    /// <summary>Who had the pipe at the last look, when that was not this user.</summary>
+    private OtherAccount? _other;
 
     public BackgroundFinder(BackgroundFinderSettings settings, ILogger logger)
     {
@@ -65,6 +68,12 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         if (_settings.InstallRoot is { } installRoot && UpdaterRuns(installRoot))
         {
             return new BackgroundAbsence.UpdateInstalling();
+        }
+
+        if (WhoHasThePipe() is { } other)
+        {
+            // Before the record: whatever became of the last background, none can start while the name is taken.
+            return new BackgroundAbsence.PipeNotOurs(other);
         }
 
         var record = await BackgroundRecord.ReadAsync(_settings.RecordPath).ConfigureAwait(false);
@@ -124,6 +133,7 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
                 ScheduledTaskState.Ready => TaskState.Ready,
                 ScheduledTaskState.Disabled => TaskState.Disabled,
                 ScheduledTaskState.Missing => TaskState.Missing,
+                ScheduledTaskState.NotOurs => TaskState.NotOurs,
                 _ => TaskState.Unknown,
             },
             taskName,
@@ -145,14 +155,20 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
     /// With a delay and not with Windows' own <c>WaitNamedPipe</c>, which has no asynchronous form. A busy pipe is soon free: the
     /// background makes the next instance before it hands a connection over.
     /// </remarks>
-    /// <returns>The connected stream, or <see langword="null"/> when no background serves the pipe.</returns>
+    /// <returns>The connected stream, or <see langword="null"/> when no background of this user serves the pipe.</returns>
     private async Task<FileStream?> ConnectAsync(CancellationToken cancellationToken)
     {
         var deadline = Environment.TickCount64 + (long)BusyBound.TotalMilliseconds;
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var handle = NamedPipes.OpenClient(_settings.PipeName, out var error);
+            var handle = NamedPipes.OpenClient(_settings.PipeName, out var error, out var other);
+
+            if (error is not NamedPipes.ErrorPipeBusy)
+            {
+                // A busy pipe does not say whose it is, so what is known about it stays.
+                NoteWhoHasThePipe(other);
+            }
 
             try
             {
@@ -191,6 +207,33 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         }
 
         return null;
+    }
+
+    private OtherAccount? WhoHasThePipe()
+    {
+        lock (_gate)
+        {
+            return _other;
+        }
+    }
+
+    /// <summary>Keeps what the last look at the pipe said about its owner, and logs it once for each other account.</summary>
+    private void NoteWhoHasThePipe(OtherAccount? other)
+    {
+        lock (_gate)
+        {
+            if (_other == other)
+            {
+                return;
+            }
+
+            _other = other;
+        }
+
+        if (other is not null)
+        {
+            FinderLog.PipeNotOurs(_logger, _settings.PipeName, BackgroundPipe.TakenBy(other));
+        }
     }
 
     /// <summary>Holds the process that serves the pipe. Call it while connected: only then is the pid surely still its own.</summary>
@@ -332,4 +375,7 @@ internal static partial class FinderLog
 
     [LoggerMessage(EventId = 24, Level = LogLevel.Warning, Message = "The background's record at {Path} could not be written, so another relay may report the same crash at a different time.")]
     public static partial void RecordNotWritten(ILogger logger, string path, Exception failure);
+
+    [LoggerMessage(EventId = 25, Level = LogLevel.Warning, Message = "The relay sent nothing to {Pipe}. {Why}")]
+    public static partial void PipeNotOurs(ILogger logger, string pipe, string why);
 }

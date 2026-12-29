@@ -114,7 +114,7 @@ Every call into Windows is a hand-written `[LibraryImport]` declaration in one o
 
 ## How the processes find each other
 
-**The pipe's name follows from the two root folders.** `BackgroundPipe.NameFor` makes `\\.\pipe\BrowserAI-Background-<key>-<key>` from the install root and the data root. So there is one background for each pair of the two, and a test install has its own beside yours. The pipe is open to its own user only.
+**The pipe's name follows from the two root folders.** `BackgroundPipe.NameFor` makes `\\.\pipe\BrowserAI-Background-<key>-<key>` from the install root and the data root. So there is one background for each pair of the two, and a test install has its own beside yours. The pipe is open to its own user only. A name can be taken by another account first, so whoever connects looks at the owner before it sends anything (`NamedPipes.OpenClient`, `ObjectOwner`); the locks and the sign-in task are looked at the same way.
 
 **The first background wins.** It creates the pipe before anything else. A second one is refused that name by Windows, logs it and exits. It never takes a session from the first.
 
@@ -172,7 +172,7 @@ sequenceDiagram
 `RelayEngine` is one loop over one queue. A message of the app, a message of the background and a timer that went off are all events in it, so nothing in the relay needs a lock. Its parts are in files of their own: `Client` (what the app sends), `Background` (the link), `Holding` (calls without a background), `Guard` (an answer in time), `Update` and `Revisions` (the two versions of MCP it speaks).
 
 - It answers `initialize`, `ping` and `tools/list` itself, and passes `tools/call` on.
-- **No background:** the call is held for `RelayConstants.HoldBound` and answered with why there is none. When waiting cannot help, such as after a crash or with a disabled task, it is answered at once.
+- **No background:** the call is held for `RelayConstants.HoldBound` and answered with why there is none. When waiting cannot help, such as after a crash, with a disabled task or when another account has the pipe's name, it is answered at once.
 - **A silent background:** while a call runs, the relay pings. Without any sign of life for `RelayConstants.HangBound`, it answers every waiting call with that and lets go of the background.
 - **A background that keeps no promise:** when an answer is due and does not come, the relay answers itself a few seconds later.
 
@@ -361,6 +361,7 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 | The environment of Playwright's server | [`ChildEnvironment.cs`](../src/BrowserAI/Protocol/ChildEnvironment.cs) | `ChildEnvironmentTests` |
 | Downloading, reinstalling or pruning a browser | [`BrowserProvisioner.cs`](../src/BrowserAI/Runtime/BrowserProvisioner.cs), [`RevisionPrune.cs`](../src/BrowserAI/Runtime/RevisionPrune.cs) | `ProvisioningTests`, `ReinstallBrowserTests`, `RevisionPruneTests` |
 | How a process is started or ended | [`JobLauncher.cs`](../src/BrowserAI.Core/Interop/JobLauncher.cs), [`JobObject.cs`](../src/BrowserAI.Core/Interop/JobObject.cs) | `JobObjectTests`, `JobContainmentTests`, `BrowserContainmentTests` |
+| Whose a pipe, a lock or a task is | [`ObjectOwner.cs`](../src/BrowserAI.Core/Interop/ObjectOwner.cs) | `ObjectOwnerTests`, `MachineMutexTests` |
 | The stray sweep | [`StraySweep.cs`](../src/BrowserAI/Sessions/StraySweep.cs) | `StraySweepTests`, `FirefoxTests` |
 | A person's start | [`PersonStart.cs`](../src/BrowserAI.App/PersonStart.cs) | `PersonStartTests` |
 | A page's content | [`src/BrowserAI.App/Page`](../src/BrowserAI.App/Page) | `HomeTests`, `ConversationsMapTests`, `PageRegistrationTests`, `UsageTests`, `UpdatePageTests` |

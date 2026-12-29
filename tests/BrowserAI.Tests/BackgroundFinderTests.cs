@@ -294,6 +294,7 @@ internal sealed class BackgroundFinderTests
     [Arguments(ScheduledTaskState.Disabled, TaskState.Disabled)]
     [Arguments(ScheduledTaskState.Missing, TaskState.Missing)]
     [Arguments(ScheduledTaskState.Unknown, TaskState.Unknown)]
+    [Arguments(ScheduledTaskState.NotOurs, TaskState.NotOurs)]
     public async Task TheTaskIsReadWithoutChangingItAndEachOfItsStatesIsNamed(ScheduledTaskState read, TaskState named)
     {
         using var data = await ScratchDirectory.CreateAsync("finder-task");
@@ -371,6 +372,44 @@ internal sealed class BackgroundFinderTests
 
         await Assert.That(connected).IsNotNull();
         await Assert.That(connected!.CanRead && connected.CanWrite).IsTrue();
+    }
+
+    /// <summary>
+    /// A pipe that another account serves is no background: nothing is sent to it, and it is the reason, before a
+    /// recorded crash and the task, because no background can start while it is there. The log says so once and not
+    /// at every look.
+    /// </summary>
+    [Test]
+    public async Task AnotherAccountsPipeIsNoBackgroundAndIsTheReasonThereIsNone()
+    {
+        using var data = await ScratchDirectory.CreateAsync("finder-not-ours");
+        using var install = await ScratchDirectory.CreateAsync("finder-not-ours-install");
+
+        using var logs = new CapturingLoggerProvider();
+        var seams = new FinderSeams();
+        var settings = Settings(data.Path, install.Path, TaskName, seams, new ManualClock()) with { PipeName = AnotherAccountsPipe.Name };
+
+        await HandWrittenRecord.GoneAsync(settings.RecordPath);
+
+        using var finder = new BackgroundFinder(settings, logs.CreateLogger("BrowserAI.Relay"));
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        // Until the first look nothing is known about the pipe.
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.Crashed>();
+
+        await Assert.That(await finder.TryConnectAsync(hang.Token)).IsNull();
+        await Assert.That(await finder.TryConnectAsync(hang.Token)).IsNull();
+
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.PipeNotOurs(AnotherAccountsPipe.Owner()));
+        await Assert.That(seams.TasksRead).IsEmpty();
+
+        await Assert.That(string.Join(" | ", logs.Records.Where(record => record.EventId.Id is 25).Select(record => record.Message)))
+            .IsEqualTo($"The relay sent nothing to {AnotherAccountsPipe.Name}. {BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner())}");
+
+        // An update that is installing is still said first: it ends by itself.
+        seams.UpdaterRuns = true;
+
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.UpdateInstalling>();
     }
 
     /// <summary>The settings of a finder whose every look goes through the seams, on a pipe of its own.</summary>

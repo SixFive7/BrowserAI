@@ -64,6 +64,18 @@ internal sealed class BackgroundStopTests
         await Assert.That(background.Verbs.Stops).IsEqualTo(2).Because("the background was not asked both times");
     }
 
+    /// <summary>The hook goes on without the background, and its log says whose the pipe is.</summary>
+    [Test]
+    public async Task AStopThatMeetsAnotherAccountsPipeAsksNothingAndSaysWhoseItIs()
+    {
+        using var data = await ScratchDirectory.CreateAsync("background-stop-not-ours");
+
+        var (outcome, detail) = await BackgroundStop.AskAndWaitAsync(AnotherAccountsPipe.Name, BackgroundRecord.PathFor(data.Path, AnotherAccountsPipe.Name), TestDefaults.InProcessHang);
+
+        await Assert.That(outcome).IsEqualTo(BackgroundStopOutcome.NotAsked).Because(detail);
+        await Assert.That(detail).IsEqualTo($"BrowserAI's background could not be asked to stop: {BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner())}");
+    }
+
     /// <summary>
     /// Both are the server end of a pipe that this test holds: one never reads, and one reads the question and
     /// writes a refusal.
@@ -197,7 +209,7 @@ internal sealed class BackgroundStopTests
 
         using var over = new CancellationTokenSource();
         using var taken = NamedPipes.CreateStreamServer(pipe);
-        using var taker = NamedPipes.OpenClient(pipe, out var error);
+        using var taker = NamedPipes.OpenClient(pipe, out var error, out _);
 
         await Assert.That(taker.IsInvalid).IsFalse().Because(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the arm could not take the pipe's one place: Windows error {error}"));
 

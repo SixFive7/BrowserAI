@@ -499,7 +499,7 @@ internal sealed class BackgroundPipeClient : IDisposable
 
         while (true)
         {
-            var handle = NamedPipes.OpenClient(pipeName, out var error);
+            var handle = NamedPipes.OpenClient(pipeName, out var error, out _);
 
             try
             {

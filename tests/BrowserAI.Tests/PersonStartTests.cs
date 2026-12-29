@@ -507,7 +507,7 @@ internal sealed class PersonStartTests
         await BackgroundServerRig.WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
 
-        using var another = NamedPipes.OpenClient(scratch.PipeName, out var error);
+        using var another = NamedPipes.OpenClient(scratch.PipeName, out var error, out _);
 
         await Assert.That(another.IsInvalid).IsFalse().Because($"the place on the pipe was not taken: error {error}");
 
@@ -574,6 +574,49 @@ internal sealed class PersonStartTests
             + $" | BrowserAI could not open its page: BrowserAI could not open its page, and its log says why:\n\n{LogPath}");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6114)).IsEqualTo(installed ? 2 : 1).Because("an installed start waits a second time, for the background the task was asked for");
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo(installed ? $"run {TaskName} {PersonStart.StartedByPerson}" : string.Empty);
+    }
+
+    /// <summary>
+    /// A start that meets another account's pipe asks it nothing, ends nothing and runs no task: a background
+    /// of this user cannot take the name. The person is told whose it is, in the only box there is.
+    /// </summary>
+    [Test]
+    public async Task AStartThatMeetsAnotherAccountsPipeStartsNothingAndTellsThePersonWhoseItIs()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-not-ours");
+
+        var told = new ConcurrentQueue<string>();
+        var ended = new ConcurrentQueue<int>();
+        var tasks = new ScriptedLogonTasks();
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        using var logs = new CapturingLoggerProvider();
+
+        var settings = scratch.Settings(tasks) with
+        {
+            PipeName = AnotherAccountsPipe.Name,
+            TellThePerson = (title, message) =>
+            {
+                told.Enqueue($"{title}: {message}");
+                return Task.CompletedTask;
+            },
+            EndProcess = (processId, _, _) =>
+            {
+                ended.Enqueue(processId);
+                return "the suite ends nothing";
+            },
+        };
+
+        var whose = BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner());
+        var shown = await ShowAsync(settings, page: null, logs);
+
+        await Assert.That(shown).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(string.Join(" | ", told)).IsEqualTo(
+            $"BrowserAI could not open its page: {whose}\n\nEnd the program of that account, or restart the PC. Then start BrowserAI from the Start Menu again.");
+        await Assert.That(Lines(logs, 6118)).IsEqualTo($"This start opens no page and starts no background. {whose}");
+        await Assert.That(tasks.Events).IsEmpty();
+        await Assert.That(ended).IsEmpty();
     }
 
     /// <summary>

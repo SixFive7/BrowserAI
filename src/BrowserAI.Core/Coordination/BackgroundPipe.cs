@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 
 namespace BrowserAI.Coordination;
 
@@ -56,6 +57,20 @@ internal static class BackgroundPipe
         return installRoot is { Length: > 0 }
             ? $"{NamePrefix}{RootKey.For(installRoot)}-{RootKey.For(dataRoot)}"
             : $"{NamePrefix}{RootKey.For(dataRoot)}";
+    }
+
+    /// <summary>
+    /// What to say when the name of the pipe is not this user's to connect to, as one sentence. Without a
+    /// name for the account, the cause can also be on this side: a program that was started with fewer
+    /// rights than its user has.
+    /// </summary>
+    public static string TakenBy(OtherAccount other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        return other.Name is null
+            ? "Windows does not let this BrowserAI use the pipe its background answers on: another Windows account on this PC has taken its name, or this BrowserAI was started with fewer rights than you have."
+            : $"{char.ToUpperInvariant(other.Said[0])}{other.Said[1..]} has taken the name of the pipe BrowserAI's background answers on, so nothing was sent to it and no background of yours can start.";
     }
 
     /// <summary>Whether a JSON-RPC method is one of BrowserAI's own; <see langword="null"/> stands for a response.</summary>

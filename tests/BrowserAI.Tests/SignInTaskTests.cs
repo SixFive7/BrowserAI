@@ -447,6 +447,59 @@ internal sealed class SignInTaskTests
         await Assert.That(File.Exists(Path.Combine(install.Path, SignInTask.SavedDefinitionFileName))).IsFalse();
     }
 
+    /// <summary>
+    /// All accounts share the folder the task is in, so a task of this name can be another account's, and starting it
+    /// would start that account's program. It is neither started nor replaced nor removed, and a look says whose it is.
+    /// </summary>
+    /// <remarks>
+    /// The task is this user's and the scheduler is told to take another SID for the user, because a test has one
+    /// account. Its program does not exist, so a start that came through all the same would start nothing.
+    /// </remarks>
+    [Test]
+    public async Task ATaskThatAnotherAccountMadeIsLeftAsItIsAndNamedAsThatAccounts()
+    {
+        using var root = await ScratchDirectory.CreateAsync("sign-in-not-ours");
+
+        var name = SignInTask.NameFor(ReleaseLayout.TestPackId, root.Path);
+        var image = Path.Combine(root.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
+        var definition = SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path);
+        var elsewhere = new PatientScheduler(new ScheduledTasks(AnotherAccountsPipe.NobodyHere), TimeProvider.System);
+
+        try
+        {
+            // The name is free, so anybody registers it.
+            await Assert.That((await elsewhere.RegisterAsync(name, definition)).Change).IsEqualTo(TaskChange.Registered);
+
+            var before = await ScheduledTasks.DefinitionOfAsync(name);
+            var started = await elsewhere.RunAsync(name, App.PersonStart.StartedByPerson);
+            var registered = await elsewhere.RegisterAsync(name, definition.Replace("sign in", "sign in, changed", StringComparison.Ordinal));
+            var removed = await elsewhere.RemoveAsync(name);
+
+            foreach (var (what, report) in ((string, TaskReport)[])[("start", started), ("register", registered), ("remove", removed)])
+            {
+                await Assert.That(report.Change).IsEqualTo(TaskChange.Failed).Because(report.Detail);
+                await Assert.That(report.Detail).StartsWith($"The Task Scheduler could not {what} '{name}': the task of that name belongs to another Windows account, '");
+                await Assert.That(report.Detail).EndsWith($@"\{Environment.UserName}'.", StringComparison.OrdinalIgnoreCase);
+            }
+
+            await Assert.That(await ScheduledTasks.DefinitionOfAsync(name)).IsEqualTo(before);
+
+            var read = await ScheduledTasks.StateOfAsync(name, AnotherAccountsPipe.NobodyHere);
+
+            await Assert.That(read.State).IsEqualTo(ScheduledTaskState.NotOurs).Because(read.Detail ?? "it said nothing");
+            await Assert.That(read.Detail).StartsWith("That account is '");
+
+            // The control: its own user reads it, and removes it below.
+            await Assert.That((await ScheduledTasks.StateOfAsync(name)).State).IsEqualTo(ScheduledTaskState.Ready);
+        }
+        finally
+        {
+            var removed = await PatientScheduler.Real.RemoveAsync(name);
+
+            await Assert.That(removed.Change).IsEqualTo(TaskChange.Removed).Because(removed.Detail);
+        }
+    }
+
     /// <summary>The reason is often an exception's message, which already ends in a full stop.</summary>
     [Test]
     public async Task ASchedulerFailureEndsInOneFullStopWhateverItsReasonEndsIn()

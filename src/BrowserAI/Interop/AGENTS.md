@@ -12,6 +12,10 @@ For whoever adds or changes a `[LibraryImport]` declaration. The rules hold for 
 - **BrowserAI ends only processes in a job it made, or one whose path and creation time it has checked.** `JobObjectTests` and `JobContainmentTests` hold the job.
 - **A program is started without a window.** `HouseRuleTests.EveryProcessLaunchInTheTreeSuppressesTheConsoleWindow`.
 
+## Names that another account can take
+
+- **A pipe, a mutex or a task that is found under BrowserAI's name is asked whose it is before it is used**, through `ObjectOwner`. Open a pipe with `NamedPipes.OpenClient` and a mutex with `MachineMutex`, which do so. `ObjectOwnerTests` and `MachineMutexTests` hold these two; nothing sees a third way.
+
 ## Declarations
 
 - **Every declaration here carries `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`**, so that a DLL of the same name beside the program is never loaded. No test reads the attribute.

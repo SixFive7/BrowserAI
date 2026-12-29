@@ -185,7 +185,9 @@ internal sealed class SessionLock : IAsyncDisposable
 
                 return new SessionLockResult(
                     SessionLockOutcome.Refused,
-                    SessionErrors.NoMachineWideLock(location.FullPath, location.MutexName, failure.Message));
+                    failure is LockNotOursException
+                        ? SessionErrors.LockNotOurs(location.FullPath, location.MutexName, failure.Message)
+                        : SessionErrors.NoMachineWideLock(location.FullPath, location.MutexName, failure.Message));
             }
 
             // `gate` is set to null when ownership moves, and the release below still needs the object.

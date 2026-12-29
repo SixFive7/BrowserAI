@@ -56,8 +56,8 @@ internal sealed record PersonStartSettings
     /// <summary>
     /// Shows the person a box with a title and a text, and completes once it is closed, or
     /// <see langword="null"/> for a start that nobody watches. It is called at most twice: after
-    /// <see cref="HandOutBound"/>, to say that BrowserAI has not answered yet, and after that box alone, to
-    /// say that no page came. Only the second is waited for.
+    /// <see cref="HandOutBound"/>, to say that BrowserAI has not answered yet, and to say that no page came,
+    /// after that box or when only the person can change the reason. Only the second is waited for.
     /// </summary>
     public required Func<string, string, Task>? TellThePerson { get; init; }
 
@@ -169,6 +169,10 @@ internal static partial class PersonStart
                 PersonStartLog.Refused(logger, answer.Sentence ?? "no reason given");
                 return (PersonStartOutcome.NotShown, null);
 
+            case BackgroundAnswerOutcome.NotOurs:
+                // Nothing is started: a background of this user finds the name taken and ends.
+                return ThePipeIsNotOurs(answer, box, logger);
+
             case BackgroundAnswerOutcome.NoAnswer:
                 if (!await EndTheHungBackgroundAsync(settings, answer.ServerProcessId, answer.Sentence, logger).ConfigureAwait(false))
                 {
@@ -183,6 +187,17 @@ internal static partial class PersonStart
         }
 
         return await StartThroughTheTaskAsync(settings, parameters, box, logger).ConfigureAwait(false);
+    }
+
+    /// <summary>The start ends here, and the box says why: only the person can find out what the other account runs.</summary>
+    private static (PersonStartOutcome Outcome, string? Address) ThePipeIsNotOurs(BackgroundAnswer answer, WaitingBox box, ILogger logger)
+    {
+        var why = answer.Sentence ?? "The pipe of BrowserAI's background is not this user's.";
+
+        PersonStartLog.PipeNotOurs(logger, why);
+        box.OnlyThePersonCanHelp(why);
+
+        return (PersonStartOutcome.NotShown, null);
     }
 
     /// <summary>
@@ -233,6 +248,12 @@ internal static partial class PersonStart
     {
         private bool _shown;
 
+        /// <summary>Why no page can come until the person has done something, or <see langword="null"/>.</summary>
+        private string? _blocked;
+
+        /// <summary>Has the last box say this, also when there was no box before it.</summary>
+        public void OnlyThePersonCanHelp(string why) => _blocked = why;
+
         /// <summary>
         /// Tells the person that the background has not answered, once <see cref="PersonStartSettings.HandOutBound"/>
         /// has passed and <paramref name="over"/> has not said that the answer is there.
@@ -263,12 +284,19 @@ internal static partial class PersonStart
         }
 
         /// <summary>
-        /// Says that no page came, to a person who was told that it would. It waits until that box is closed,
-        /// because this process ends after it and takes both boxes along.
+        /// Says that no page came, to a person who was told that it would or who has to do something first. It
+        /// waits until that box is closed, because this process ends after it and takes both boxes along.
         /// </summary>
-        public Task SayThatNoPageCameAsync() =>
-            _shown && settings.TellThePerson is { } tell ? tell(NoPageTitle, NoPageSentence(settings.LogPath)) : Task.CompletedTask;
+        public Task SayThatNoPageCameAsync() => (_blocked, settings.TellThePerson) switch
+        {
+            ({ } why, { } tell) => tell(NoPageTitle, BlockedSentence(why)),
+            (null, { } tell) when _shown => tell(NoPageTitle, NoPageSentence(settings.LogPath)),
+            _ => Task.CompletedTask,
+        };
     }
+
+    internal static string BlockedSentence(string why) =>
+        $"{why}\n\nEnd the program of that account, or restart the PC. Then start BrowserAI from the Start Menu again.";
 
     internal static string NoPageSentence(string logPath) => $"BrowserAI could not open its page, and its log says why:\n\n{logPath}";
 
@@ -347,6 +375,9 @@ internal static partial class PersonStart
                 case BackgroundAnswerOutcome.Refused:
                     PersonStartLog.Refused(logger, answer.Sentence ?? "no reason given");
                     return (PersonStartOutcome.NotShown, null);
+
+                case BackgroundAnswerOutcome.NotOurs:
+                    return ThePipeIsNotOurs(answer, box, logger);
 
                 case BackgroundAnswerOutcome.NoAnswer:
                     PersonStartLog.NewBackgroundHung(logger, answer.Sentence ?? "no reason given");
@@ -524,6 +555,9 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6117, Level = LogLevel.Warning, Message = "BrowserAI's updater still runs after {Seconds} s, so this start opens no page and starts no background. BrowserAI starts again by itself once an update is installed.")]
     public static partial void UpdaterStillRuns(ILogger logger, double seconds);
+
+    [LoggerMessage(EventId = 6118, Level = LogLevel.Error, Message = "This start opens no page and starts no background. {Why}")]
+    public static partial void PipeNotOurs(ILogger logger, string why);
 
     [LoggerMessage(EventId = 6116, Level = LogLevel.Warning, Message = "This start could not check whether BrowserAI's updater is running, so it goes on as if it is not.")]
     public static partial void UpdaterNotChecked(ILogger logger, Exception failure);

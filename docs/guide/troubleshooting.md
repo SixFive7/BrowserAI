@@ -34,6 +34,7 @@ An agent cannot start it: only you can, or Windows at your next sign-in.
 
 - **The task is disabled.** The agent's answer says so and names the task. Enable it in Task Scheduler, under *Task Scheduler Library*, and open BrowserAI again.
 - **The task is missing.** Opening BrowserAI from the Start Menu puts it back.
+- **The answer names another Windows account.** A program of that account has taken a name that BrowserAI needs, and BrowserAI tells it nothing. End that program or restart the PC, and open BrowserAI again.
 - **It crashed.** The answer names the log. Open BrowserAI, and please [report it](#report-it) with that log.
 
 ## An app was not set up
@@ -64,7 +65,7 @@ Read the answer first: for some faults in the list below a new download does not
 
 ## A session is in use
 
-One conversation uses a session at a time. The answer names the app that has it, and **Conversations and browsers** shows which conversation. End that conversation, or give the agent a session of its own. The chats of DeepSeek Harness count as one conversation, which ends when the app does. A session whose conversation has ended is free at the next call.
+One conversation uses a session at a time. The answer names the app that has it, and **Conversations and browsers** shows which conversation. End that conversation, or give the agent a session of its own. The chats of DeepSeek Harness count as one conversation, which ends when the app does. A session whose conversation has ended is free at the next call. When the answer names another Windows account, somebody else on your PC has that same folder open in a BrowserAI of their own.
 
 ## BrowserAI is gone
 

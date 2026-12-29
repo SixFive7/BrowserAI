@@ -171,7 +171,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// <remarks>
     /// A refusal of access means that another sign-in of this user holds the lock, such as a Setup that
     /// runs as administrator there. It cannot be waited on, so it is asked for again until it is gone.
-    /// Any other failure is thrown, because no wait ends it.
+    /// Any other failure is thrown, because no wait ends it: a lock that is known to be another account's too.
     /// </remarks>
     private async Task<bool> OpenAsync(string name)
     {
@@ -182,7 +182,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
                 _mutex = MachineMutex.Create(name);
                 return true;
             }
-            catch (UnauthorizedAccessException)
+            catch (UnauthorizedAccessException refused) when (MayEnd(refused))
             {
                 if (!await WaitsAsync().ConfigureAwait(false))
                 {
@@ -201,6 +201,9 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>Whether a refused lock may be a pass of this user that ends: one that is known to be another account's is not.</summary>
+    internal static bool MayEnd(UnauthorizedAccessException refused) => refused is not LockNotOursException { Account: not null };
 
     /// <summary>The first try, and the wait after it when another pass holds the lock.</summary>
     private async Task<bool> TakeOrSayWhyAsync()

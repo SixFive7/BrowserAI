@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Interop;
+
 namespace BrowserAI.Sessions;
 
 /// <summary>How a wait on a <see cref="MachineMutex"/> ended.</summary>
@@ -25,6 +27,11 @@ internal enum MutexAcquisition
 /// When the object cannot be created there is no lock, and so no session: <see cref="Create"/>
 /// throws and never tries <c>Local\</c>, which would give two logon sessions two locks for one
 /// directory.
+/// </para>
+/// <para>
+/// Every account on the PC can work out these names, and a mutex that another one made can be held for as
+/// long as that one likes, or closed to this user. So one that is not this user's is refused with
+/// <see cref="LockNotOursException"/>, which says whose it is, and not waited for.
 /// </para>
 /// <para>
 /// Windows lets only the thread that took a mutex release it, and code after an <c>await</c> can
@@ -54,13 +61,15 @@ internal sealed class MachineMutex : IDisposable
 
     /// <summary>Creates or opens the named mutex.</summary>
     /// <param name="name">A <c>Global\</c>-prefixed name.</param>
+    /// <param name="user">The SID to take for this user's, for the tests, which have one account.</param>
     /// <returns>The mutex.</returns>
     /// <exception cref="ArgumentException"><paramref name="name"/> is not <c>Global\</c> prefixed.</exception>
-    /// <exception cref="UnauthorizedAccessException">An object of that name exists and this token cannot open it.</exception>
+    /// <exception cref="LockNotOursException">A mutex of that name exists, and it is another account's or closed to this process.</exception>
+    /// <exception cref="UnauthorizedAccessException">There is no mutex of that name, and this process may not make one.</exception>
     /// <exception cref="WaitHandleCannotBeOpenedException">The name is taken by a different kind of object.</exception>
     /// <exception cref="IOException">The object manager refused the name.</exception>
     /// <exception cref="NotSupportedException">The name cannot be created on this platform.</exception>
-    public static MachineMutex Create(string name)
+    public static MachineMutex Create(string name, string? user = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -72,17 +81,39 @@ internal sealed class MachineMutex : IDisposable
                 nameof(name));
         }
 
-        var mutex = new Mutex(initiallyOwned: false, name, out _);
+        var mutex = Open(name, out var created);
 
         try
         {
-            return new MachineMutex(mutex, name);
+            // What this call made is this user's.
+            return created || ObjectOwner.OtherThanThisUser(mutex.SafeWaitHandle, user) is not { } other
+                ? new MachineMutex(mutex, name)
+                : throw LockNotOursException.For(other);
         }
         catch
         {
             mutex.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Creates or opens the kernel object, and says of a refusal whether there is one.</summary>
+    private static Mutex Open(string name, out bool created)
+    {
+        try
+        {
+            return new Mutex(initiallyOwned: false, name, out created);
+        }
+        catch (UnauthorizedAccessException refused)
+        {
+            if (ObjectOwner.HasAMutex(name, out var other))
+            {
+                throw LockNotOursException.For(other, refused);
+            }
+        }
+
+        // The mutex has gone since, or this process may not make one. The second try tells which.
+        return new Mutex(initiallyOwned: false, name, out created);
     }
 
     /// <summary>
@@ -104,6 +135,51 @@ internal sealed class MachineMutex : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _mutex.Dispose();
+}
+
+/// <summary>A machine-wide lock exists under BrowserAI's name, and this process cannot use it.</summary>
+/// <remarks>
+/// A refusal of access like the one Windows gives, so that whoever reports that one reports this one, with a
+/// message that says whose the lock is.
+/// </remarks>
+internal sealed class LockNotOursException : UnauthorizedAccessException
+{
+    /// <summary>Creates the refusal.</summary>
+    public LockNotOursException()
+        : base("a lock of that name exists, and this process cannot use it")
+    {
+    }
+
+    /// <summary>Creates the refusal, with a clause that says whose the lock is.</summary>
+    public LockNotOursException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>Creates the refusal, with a clause that says whose the lock is and what was under it.</summary>
+    public LockNotOursException(string message, Exception? innerException)
+        : base(message, innerException)
+    {
+    }
+
+    /// <summary>The account that has the lock, or <see langword="null"/> when it is not known to be another one's.</summary>
+    public string? Account { get; private init; }
+
+    /// <summary>
+    /// The refusal for one lock. No <paramref name="other"/> means that a program of this user made it, with
+    /// other rights than this one has.
+    /// </summary>
+    internal static LockNotOursException For(OtherAccount? other, Exception? refused = null) => new(
+        other switch
+        {
+            null => "a program that runs as administrator has it, and does not let this one use it",
+            { Name: null } => "another Windows account on this PC has it, or a program that runs as administrator, and does not let this one use it",
+            _ => $"{other.Said} has it",
+        },
+        refused)
+    {
+        Account = other?.Name,
+    };
 }
 
 /// <summary>A machine-wide mutex held by a thread of its own until this is disposed.</summary>

@@ -39,6 +39,12 @@ internal static partial class TaskSchedulerInterop
     /// <summary>What the scheduler answers for a task or folder that is not there.</summary>
     public const int NotFound = unchecked((int)0x80070002);
 
+    /// <summary>What the scheduler answers for a task that this user may not read.</summary>
+    public const int AccessDenied = unchecked((int)0x80070005);
+
+    /// <summary><c>OWNER_SECURITY_INFORMATION</c>: of a security descriptor, the owner alone.</summary>
+    public const int OwnerInformation = 1;
+
     /// <summary><c>TASK_STATE_DISABLED</c>.</summary>
     public const int StateDisabled = 1;
 
@@ -205,7 +211,7 @@ internal partial interface ITaskFolder : IDispatchSlots
         TaskSchedulerInterop.Variant descriptor);
 }
 
-/// <summary><c>IRegisteredTask</c>, to its fourteenth method.</summary>
+/// <summary><c>IRegisteredTask</c>, to its fifteenth method.</summary>
 [GeneratedComInterface]
 [Guid("9c86f320-dee3-4dd1-b972-a303f26b061e")]
 internal partial interface IRegisteredTask : IDispatchSlots
@@ -257,6 +263,10 @@ internal partial interface IRegisteredTask : IDispatchSlots
     /// <summary>The task's definition as the scheduler stored it, in XML.</summary>
     [return: MarshalAs(UnmanagedType.BStr)]
     string GetXml();
+
+    /// <summary>The parts of the task's security descriptor that are asked for, in the text form of Windows.</summary>
+    [return: MarshalAs(UnmanagedType.BStr)]
+    string GetSecurityDescriptor(int securityInformation);
 }
 
 /// <summary><c>IRunningTask</c>, which <see cref="IRegisteredTask.Run"/> returns.</summary>
