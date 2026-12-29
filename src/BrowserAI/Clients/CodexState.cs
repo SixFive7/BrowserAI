@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text;
 using BrowserAI.Runtime;
 using BrowserAI.Storage;
 
@@ -66,8 +65,8 @@ internal static class CodexState
             try
             {
                 using var connection = logged
-                    ? SqliteDatabase.Open(database, Sqlite.OpenReadOnly)
-                    : SqliteDatabase.Open(Immutable(database), Sqlite.OpenReadOnly | Sqlite.OpenUri);
+                    ? SqliteDatabase.OpenForReading(database)
+                    : SqliteDatabase.OpenImmutable(database);
                 using var statement = connection.Prepare("SELECT title FROM threads WHERE id = ?1");
 
                 return statement.BindText(1, threadId).Step() ? statement.TextAt(0) : null;
@@ -79,30 +78,5 @@ internal static class CodexState
         }
 
         return null;
-    }
-
-    /// <summary>A path as a <c>file:</c> URI that opens the database immutable.</summary>
-    /// <remarks>Percent-encoded, so that a <c>?</c>, <c>#</c> or <c>%</c> in a folder's name stays part of the path.</remarks>
-    internal static string Immutable(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-
-        var slashed = path.Replace('\\', '/');
-        var uri = new StringBuilder("file://", slashed.Length + 32);
-
-        if (!slashed.StartsWith('/', StringComparison.Ordinal))
-        {
-            _ = uri.Append('/');
-        }
-
-        foreach (var value in Encoding.UTF8.GetBytes(slashed))
-        {
-            _ = value is (>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9')
-                or (byte)'-' or (byte)'.' or (byte)'_' or (byte)'~' or (byte)'/' or (byte)':'
-                ? uri.Append((char)value)
-                : uri.Append('%').Append(value.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        return uri.Append("?immutable=1").ToString();
     }
 }

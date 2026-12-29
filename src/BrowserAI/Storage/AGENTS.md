@@ -39,7 +39,7 @@ The record cannot be the lock as well: a reader of a database sees only what is 
 
 ## Calls into SQLite
 
-- **Open through `SqliteDatabase.Open`, always.** It calls `Sqlite.EnsureInitialized` first. Without that the published program ends with an access violation, and the tests do not show it, because they load another build of the library. `HouseRuleTests.SqliteIsInitialisedBeforeAnythingElseOfItIsCalled`.
+- **Open through `SqliteDatabase`, always.** Every way it has to open one calls `Sqlite.EnsureInitialized` first. Without that the published program ends with an access violation, and the tests do not show it, because they load another build of the library. `HouseRuleTests.SqliteIsInitialisedBeforeAnythingElseOfItIsCalled`.
 - **Every declaration carries `DllImportSearchPath.SafeDirectories`**, all of them the same. `System32`, right in [`Interop\`](../Interop/AGENTS.md), is wrong here. The library is looked up once per process, so one wrong declaration can work for as long as another runs first. `HouseRuleTests.EveryNativeDeclarationLooksForItsLibraryInTheOnePlaceItIsIn`.
 - **Pass the length of a text in bytes and bind it with `Sqlite.Transient`.** With a length of -1 a value ends at its first zero byte. `SqliteStorageTests.AStoredValueCarryingAZeroByteComesBackWhole`.
 - **One statement for each `Prepare`; several go through `Execute`.** SQLite compiles the first and says nothing of the rest.

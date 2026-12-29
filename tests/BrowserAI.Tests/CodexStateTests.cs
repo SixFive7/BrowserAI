@@ -79,9 +79,9 @@ internal sealed class CodexStateTests
     [Test]
     public async Task APathIsAFileUriThatKeepsEveryCharacterOfItsName()
     {
-        await Assert.That(CodexState.Immutable(@"C:\Users\Zo" + "\u00EB" + @"\.codex #1\100%\state_5.sqlite"))
+        await Assert.That(SqliteDatabase.ImmutableUri(@"C:\Users\Zo" + "\u00EB" + @"\.codex #1\100%\state_5.sqlite"))
             .IsEqualTo("file:///C:/Users/Zo%C3%AB/.codex%20%231/100%25/state_5.sqlite?immutable=1");
-        await Assert.That(CodexState.Immutable(@"\\server\share\state_5.sqlite"))
+        await Assert.That(SqliteDatabase.ImmutableUri(@"\\server\share\state_5.sqlite"))
             .IsEqualTo("file:////server/share/state_5.sqlite?immutable=1");
     }
 

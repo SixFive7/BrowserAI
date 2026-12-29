@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace BrowserAI.Storage;
 
@@ -54,13 +55,46 @@ internal sealed class SqliteDatabase : IDisposable
     public static SqliteDatabase OpenForReading(string path) =>
         Open(path, Sqlite.OpenReadOnly);
 
+    /// <summary>Opens an existing database for reading as a file that nobody writes: without a lock and without another file.</summary>
+    /// <remarks>
+    /// SQLite does not look whether that is so, and it does not read a write-ahead log. So the caller has to
+    /// know both: that nothing writes the file meanwhile, and that no row is still in the log.
+    /// </remarks>
+    public static SqliteDatabase OpenImmutable(string path) =>
+        Open(ImmutableUri(path), Sqlite.OpenReadOnly | Sqlite.OpenUri);
+
+    /// <summary>A path as a <c>file:</c> URI that opens the database immutable.</summary>
+    /// <remarks>Percent-encoded, so that a <c>?</c>, <c>#</c> or <c>%</c> in a folder's name stays part of the path.</remarks>
+    internal static string ImmutableUri(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        var slashed = path.Replace('\\', '/');
+        var uri = new StringBuilder("file://", slashed.Length + 32);
+
+        if (!slashed.StartsWith('/', StringComparison.Ordinal))
+        {
+            _ = uri.Append('/');
+        }
+
+        foreach (var value in Encoding.UTF8.GetBytes(slashed))
+        {
+            _ = value is (>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9')
+                or (byte)'-' or (byte)'.' or (byte)'_' or (byte)'~' or (byte)'/' or (byte)':'
+                ? uri.Append((char)value)
+                : uri.Append('%').Append(value.ToString("X2", CultureInfo.InvariantCulture));
+        }
+
+        return uri.Append("?immutable=1").ToString();
+    }
+
     /// <summary>Opens a database with an explicit set of <c>SQLITE_OPEN_*</c> flags.</summary>
     /// <remarks>
     /// <c>sqlite3_open_v2</c> normally yields a handle on failure too, and only that handle can say what went
     /// wrong. So the message is read from it first, and then it is closed, or the connection leaks. There is
     /// no handle only when the allocation itself failed; <see cref="Sqlite.Describe"/> is for that case.
     /// </remarks>
-    public static SqliteDatabase Open(string path, int flags)
+    private static SqliteDatabase Open(string path, int flags)
     {
         Sqlite.EnsureInitialized();
 

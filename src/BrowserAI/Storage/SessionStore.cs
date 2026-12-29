@@ -4,7 +4,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using BrowserAI.Clients;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 
@@ -301,7 +300,7 @@ internal sealed partial class SessionStoreConnection
         {
             StoreAccess.Write => OpenForWriting(path, thread, first),
             StoreAccess.OneRow => OpenAsItIs(SqliteDatabase.OpenExistingForWriting(path), SessionTimes.LookRecordPatience, writable: true, thread),
-            StoreAccess.Immutable => OpenAsItIs(SqliteDatabase.Open(CodexState.Immutable(path), Sqlite.OpenReadOnly | Sqlite.OpenUri), SessionStore.BusyTimeout, writable: false, thread),
+            StoreAccess.Immutable => OpenAsItIs(SqliteDatabase.OpenImmutable(path), SessionStore.BusyTimeout, writable: false, thread),
             _ => OpenAsItIs(SqliteDatabase.OpenForReading(path), busy, writable: false, thread),
         };
     }
