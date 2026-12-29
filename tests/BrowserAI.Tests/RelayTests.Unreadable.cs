@@ -163,11 +163,9 @@ internal sealed partial class RelayTests
     [Test]
     public async Task ARequestWithAnIdThatIsNoStringAndNo64BitIntegerIsRefused()
     {
-        (string Id, string Answered)[] ids =
-        [
-            .. new[] { "9223372036854775808", "-9223372036854775809", "1.0", "1.5", "1e3" }.Select(static number => (number, number)),
-            .. new[] { "{\"a\":1}", "[1]", "true", "false" }.Select(static other => (other, "null")),
-        ];
+        string[] numbers = ["9223372036854775808", "-9223372036854775809", "1.0", "1.5", "1e3"];
+        string[] others = ["{\"a\":1}", "[1]", "true", "false"];
+        List<(string Id, string Answered)> ids = [.. numbers.Select(static number => (number, number)), .. others.Select(static other => (other, "null"))];
 
         string[] methods = ["initialize", "ping", "tools/list", "tools/call", "no/such-method"];
 
