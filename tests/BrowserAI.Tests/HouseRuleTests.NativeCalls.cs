@@ -20,10 +20,10 @@ internal sealed partial class HouseRuleTests
     private const string SqliteDeclarations = @"src\BrowserAI\Storage\Sqlite.cs";
 
     /// <summary>
-    /// The two methods of <c>VolumeIdentity</c> that hand the last error on to their caller: the first
-    /// returns as soon as its own call has failed, and the second is the read itself.
+    /// The methods that hand the last error on to their caller: each returns right after its own native call,
+    /// and <c>NameDoesNotExist</c> is the read itself.
     /// </summary>
-    private static readonly string[] HandsTheErrorOn = ["FinalNameOf", "NameDoesNotExist"];
+    private static readonly string[] HandsTheErrorOn = ["FinalNameOf", "NameDoesNotExist", "TryReadDescriptor", "SpelledSid"];
 
     /// <summary>The methods that are safe for one caller only, each with that caller and the reason.</summary>
     private static readonly (string Method, string Caller, string Because)[] ForOneCallerOnly =
