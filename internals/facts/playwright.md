@@ -233,7 +233,7 @@ An image in an answer has as many pixels as the page or the element, or as `full
 
 ### One answer of `browser_tabs` can hold two lists
 
-The tool writes its own list under `### Result`. When a tab changed before the answer was finished, a second and newer list follows under `### Open tabs`. A tab that is still opening is listed without an address. The current tab carries `(current)`. A title and an address stand on the line as the page wrote them, so a page can put the mark between the two into its own title, and then no reading of the line says for certain where the address begins.
+The tool writes its own list under `### Result`. When a tab changed before the answer was finished, a second and newer list follows under `### Open tabs`. A tab that is still opening is listed without an address. The current tab carries `(current)`, and the line of a tab in an isolated context ends with `[isolatedContext: name]`. What comes after the lists can hold a page's own text: the message of an open dialog stands under `### Modal state` as the page wrote it, line breaks and headings included. A title and an address stand on the line as the page wrote them, so a page can put the mark between the two into its own title, and then no reading of the line says for certain where the address begins.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `UpstreamTab.ParseList`, `PageTools.CurrentTabUrl`, `TabRestoreTests.TheTabListIsReadTheWayUpstreamWritesIt`

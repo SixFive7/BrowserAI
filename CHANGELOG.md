@@ -148,6 +148,10 @@ puts each headline on the release page, with a link to its details.
   name is now refused at once, in every tool that takes one. A drive letter of your own for a network folder
   is not affected.
 
+- 🔒 **A page can no longer pass itself off as another one with the text of a dialog.**
+  An agent can say for which page a page's tool is meant, and BrowserAI then checks the address. The text of
+  an open dialog could give it a wrong one. A tab in an isolated context can be named as well now.
+
 - 🐛 **A browser that lost its session is found in more cases, and never mistaken for another one's.**
   BrowserAI now also ends one of an earlier version, and a Firefox when the data folder is reached through
   a link. A session inside the `profile` folder of another one no longer costs that one its browser.
