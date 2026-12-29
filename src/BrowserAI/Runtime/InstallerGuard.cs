@@ -12,10 +12,14 @@ namespace BrowserAI.Runtime;
 /// </summary>
 internal static partial class InstallerGuard
 {
-    /// <summary>The module's file name.</summary>
+    /// <summary>The module's file name in the source, and the end of the one it gets on the disk.</summary>
     public const string FileName = "installer-guard.cjs";
 
-    /// <summary>Writes the module into the folder of one install.</summary>
+    /// <summary>Writes the module into the folder of one install, under a name of its own.</summary>
+    /// <remarks>
+    /// That folder is emptied before each install, and a program that has the module of the last one open keeps that file
+    /// there. Under the same name it would stop this install, after a reinstall has deleted the browser.
+    /// </remarks>
     /// <param name="directory">The folder that the installer downloads into, which is emptied before each install.</param>
     /// <returns>The module's path, for Node's <c>--require</c>.</returns>
     public static async Task<string> WriteAsync(string directory)
@@ -23,7 +27,7 @@ internal static partial class InstallerGuard
         var module = EmbeddedResource.BytesOf(typeof(InstallerGuard).Assembly, "BrowserAI." + FileName)
             ?? throw new InvalidOperationException($"This build of BrowserAI does not carry {FileName}.");
 
-        var path = Path.Combine(directory, FileName);
+        var path = Path.Combine(directory, $"{Guid.NewGuid():N}-{FileName}");
 
         await File.WriteAllBytesAsync(path, module).ConfigureAwait(false);
         return path;

@@ -667,6 +667,42 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
+    /// A file of the last install that another program holds open does not stop the next one. A reinstall has deleted
+    /// the browser by then.
+    /// </summary>
+    /// <remarks>The preparation is the product's own, with a script in the place of Playwright's.</remarks>
+    [Test]
+    public async Task AFileOfTheLastInstallThatIsHeldOpenStopsNoInstall()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-held-module");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var helpers = BrowserAiPaths.SharedComponentDirectoriesIn(root);
+        var payload = await ScriptedPayload.CreateAsync(
+            Path.Combine(scratch.Path, "payload"),
+            ScriptedPayload.Bringing(helpers.Select(static helper => Path.GetFileName(helper)).Append(RigSessionEnvironment.ChromiumDirectoryName)));
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (browser, into) => NodeInstallerRun.StartAsync(payload, browser, into, NullLogger.Instance, static _ => null),
+            PruneRevisions = static _ => Task.CompletedTask,
+        };
+
+        var first = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);
+        await Assert.That(first.State).IsEqualTo(ProvisioningState.Installed).Because(first.Detail);
+
+        var module = Directory.EnumerateFiles(BrowserProvisioner.DownloadDirectoryOf(root, ProvisionedBrowsers.Chromium), "*.cjs").Single();
+
+        await using var holder = new FileStream(module, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous);
+
+        var again = await provisioner.ReinstallAsync(ProvisionedBrowsers.Chromium);
+
+        await Assert.That(again.Status.State).IsEqualTo(ProvisioningState.Installed).Because(again.Status.Detail);
+        await Assert.That(File.Exists(module)).IsTrue();
+    }
+
+    /// <summary>
     /// The folder that a broken install left does not start the time for unpacking, whether it goes
     /// before the next download or only after it.
     /// </summary>
