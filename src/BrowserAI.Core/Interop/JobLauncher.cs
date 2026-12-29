@@ -212,8 +212,8 @@ internal static partial class JobLauncher
             // Nothing needs the thread handle: the child is running.
             _ = CloseHandle(information.Thread);
 
-            // The child's ends must not stay open here, or a read of its output never sees the end of it and
-            // hangs without an error.
+            // Disposing the pipes below closes the child's ends, which must not stay open here, or a read of its
+            // output never sees the end of it and hangs without an error.
             var (standardInput, standardOutput, standardError) = pipes.ReleaseParentEnds();
 
 #pragma warning disable CA2000 // LaunchedProcess takes ownership of the handle and the three streams.
@@ -713,11 +713,14 @@ internal static partial class JobLauncher
     /// The three pipe pairs. The child's ends are inheritable and synchronous; the parent's are
     /// neither, so a read that waits on a quiet child blocks no thread.
     /// </summary>
-    private sealed class ChildPipes : IDisposable
+    internal sealed class ChildPipes : IDisposable
     {
         private SafeFileHandle? _parentStandardInput;
         private SafeFileHandle? _parentStandardOutput;
         private SafeFileHandle? _parentStandardError;
+        private Stream? _standardInput;
+        private Stream? _standardOutput;
+        private Stream? _standardError;
         private nint _childStandardInput;
         private nint _childStandardOutput;
         private nint _childStandardError;
@@ -728,15 +731,27 @@ internal static partial class JobLauncher
 
         public nint ChildStandardError => _childStandardError;
 
-        public static ChildPipes Create()
+        /// <summary>Makes the three pipes, and the stream of each of the parent's ends.</summary>
+        /// <remarks>
+        /// The streams are made here, before there is a child: one that cannot be made after the launch would
+        /// leave a child running that nobody holds, and in no job nobody could end it.
+        /// </remarks>
+        /// <param name="streamOf">Makes a stream of one of the parent's ends. Only a test gives another.</param>
+        public static ChildPipes Create(Func<SafeFileHandle, FileAccess, Stream>? streamOf = null)
         {
             var pipes = new ChildPipes();
+
+            streamOf ??= static (end, access) => new FileStream(end, access, bufferSize: 0, isAsync: true);
 
             try
             {
                 (pipes._parentStandardInput, pipes._childStandardInput) = NamedPipes.CreateChildPipe(childReads: true);
                 (pipes._parentStandardOutput, pipes._childStandardOutput) = NamedPipes.CreateChildPipe(childReads: false);
                 (pipes._parentStandardError, pipes._childStandardError) = NamedPipes.CreateChildPipe(childReads: false);
+
+                pipes._standardInput = streamOf(pipes._parentStandardInput, FileAccess.Write);
+                pipes._standardOutput = streamOf(pipes._parentStandardOutput, FileAccess.Read);
+                pipes._standardError = streamOf(pipes._parentStandardError, FileAccess.Read);
 
                 return pipes;
             }
@@ -748,27 +763,24 @@ internal static partial class JobLauncher
         }
 
         /// <summary>
-        /// Hands the parent's three ends to the caller as streams, so that <see cref="Dispose"/> closes
-        /// only the child's.
+        /// Hands the parent's three ends to the caller, so that <see cref="Dispose"/> closes only the
+        /// child's.
         /// </summary>
         public (Stream StandardInput, Stream StandardOutput, Stream StandardError) ReleaseParentEnds()
         {
-#pragma warning disable CA2000 // The FileStream takes ownership of the SafeFileHandle, and the caller owns the stream.
-            var input = new FileStream(_parentStandardInput!, FileAccess.Write, bufferSize: 0, isAsync: true);
-            _parentStandardInput = null;
+            var released = (_standardInput!, _standardOutput!, _standardError!);
 
-            var output = new FileStream(_parentStandardOutput!, FileAccess.Read, bufferSize: 0, isAsync: true);
-            _parentStandardOutput = null;
+            (_standardInput, _standardOutput, _standardError) = (null, null, null);
+            (_parentStandardInput, _parentStandardOutput, _parentStandardError) = (null, null, null);
 
-            var error = new FileStream(_parentStandardError!, FileAccess.Read, bufferSize: 0, isAsync: true);
-            _parentStandardError = null;
-#pragma warning restore CA2000
-
-            return (input, output, error);
+            return released;
         }
 
         public void Dispose()
         {
+            _standardInput?.Dispose();
+            _standardOutput?.Dispose();
+            _standardError?.Dispose();
             _parentStandardInput?.Dispose();
             _parentStandardOutput?.Dispose();
             _parentStandardError?.Dispose();

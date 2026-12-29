@@ -27,6 +27,28 @@ internal sealed partial class JobObjectTests
     /// </summary>
     private const uint KillOnJobCloseAndPriorityClass = 0x00002020;
 
+    /// <summary>
+    /// The streams over a child's pipes are made before the child, and one that cannot be made leaves no pipe open.
+    /// Made after the launch, that failure would leave a running child that nobody holds.
+    /// </summary>
+    [Test]
+    public async Task APipeWhoseStreamCannotBeMadeStopsTheLaunchBeforeThereIsAChild()
+    {
+        var ends = new List<Microsoft.Win32.SafeHandles.SafeFileHandle>();
+
+        await Assert.That(() => JobLauncher.ChildPipes.Create((end, access) =>
+        {
+            ends.Add(end);
+
+            return ends.Count is 2
+                ? throw new IOException("the second stream cannot be made")
+                : new FileStream(end, access, bufferSize: 0, isAsync: true);
+        })).Throws<IOException>();
+
+        await Assert.That(ends.Count).IsEqualTo(2);
+        await Assert.That(ends.TrueForAll(static end => end.IsClosed)).IsTrue();
+    }
+
     [Test]
     public async Task TheJobCarriesKillOnJobCloseAndNothingElse()
     {
