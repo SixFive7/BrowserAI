@@ -1237,30 +1237,17 @@ internal sealed class SessionManager : IAsyncDisposable
                 "there is no purpose to set and nothing was changed",
                 $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and has no purpose to set. Nothing was changed."));
 
-        SessionLockResult taken;
-
-        try
-        {
-            taken = await SessionLock.TryAcquireAsync(
-                location,
-                new SessionLockRequest
-                {
-                    Browser = recorded.Browser,
-                    Purpose = purpose,
-                    Entry = new SessionCall(SessionToolSurface.ChangePurpose, why),
-                    Origin = claimed.Origin ?? recorded.Origin,
-                },
-                _logger).ConfigureAwait(false);
-        }
-        catch (SqliteException halfway)
-        {
-            // The new purpose goes in as the folder is taken, and the call's entry after it. When
-            // the entry fails, the purpose has changed, which is an answer and no exception.
-            return new ToolOutcome(
-                $"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {RecordText.OneLine(recorded.Purpose)}\n"
-                + $"But this call's entry could not be written to '{location.DataFile}' ({halfway.Message}), so the session's log does not show the change or why it was made. {WhatStopsARecord}",
-                IsError: true);
-        }
+        // The new purpose and the call's entry go in together as the folder is taken, or neither does.
+        var taken = await SessionLock.TryAcquireAsync(
+            location,
+            new SessionLockRequest
+            {
+                Browser = recorded.Browser,
+                Purpose = purpose,
+                Entry = new SessionCall(SessionToolSurface.ChangePurpose, why),
+                Origin = claimed.Origin ?? recorded.Origin,
+            },
+            _logger).ConfigureAwait(false);
 
         if (taken.Acquired is not { } held)
         {

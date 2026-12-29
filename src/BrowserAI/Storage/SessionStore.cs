@@ -328,10 +328,11 @@ internal sealed partial class SessionStoreConnection
 
             if (version is 0)
             {
-                opened.InOneTransaction(() =>
+                _ = opened.InOneTransaction(() =>
                 {
                     Create(database);
                     first?.Invoke(opened);
+                    return true;
                 });
             }
             else
@@ -376,23 +377,34 @@ internal sealed partial class SessionStoreConnection
         Require();
         ArgumentNullException.ThrowIfNull(statements);
 
-        InOneTransaction(() =>
+        _ = InOneTransaction(() =>
         {
             foreach (var statement in statements)
             {
                 Insert(statement);
             }
+
+            return true;
         });
     }
 
-    /// <summary>Makes statements that belong together, all of them or none. <c>IMMEDIATE</c> takes the write lock first, so a refusal comes before any row.</summary>
-    /// <remarks>Inside a transaction already, the work joins that one.</remarks>
-    private void InOneTransaction(Action work)
+    /// <summary>Does work that belongs together, all of it or nothing. <c>IMMEDIATE</c> takes the write lock first, so a refusal comes before any row.</summary>
+    /// <remarks>
+    /// Inside a transaction already, the work joins that one. A writer that reads the record again does both in here,
+    /// because a record that was written and cannot be read any more has lost its session.
+    /// </remarks>
+    /// <typeparam name="T">What the work gives back.</typeparam>
+    /// <param name="work">The work. What it wrote is undone when it throws.</param>
+    /// <returns>What it gave back, once all of it is committed.</returns>
+    /// <exception cref="SqliteException">SQLite refused; nothing was written.</exception>
+    public T InOneTransaction<T>(Func<T> work)
     {
+        Require();
+        ArgumentNullException.ThrowIfNull(work);
+
         if (_inTransaction)
         {
-            work();
-            return;
+            return work();
         }
 
         _database.Execute("BEGIN IMMEDIATE;");
@@ -400,9 +412,11 @@ internal sealed partial class SessionStoreConnection
 
         try
         {
-            work();
+            var done = work();
 
             _database.Execute("COMMIT;");
+
+            return done;
         }
         catch
         {
@@ -463,10 +477,17 @@ internal sealed partial class SessionStoreConnection
 
     /// <summary>Appends one log row and answers with its id.</summary>
     /// <remarks>It is written before the call is forwarded, so a call that never comes back has still left its row. The id is what <see cref="Settle"/> needs.</remarks>
-    /// <exception cref="SqliteException">SQLite refused.</exception>
-    public long AppendLog(string at, string tool, string why, string outcome)
+    /// <param name="at">When the call was made.</param>
+    /// <param name="tool">The tool.</param>
+    /// <param name="why">What the caller said it was for.</param>
+    /// <param name="outcome">How it stands.</param>
+    /// <param name="most">How many rows the log may hold. Only a test gives another number.</param>
+    /// <returns>The row's id.</returns>
+    /// <exception cref="SqliteException">SQLite refused, or the log is full.</exception>
+    public long AppendLog(string at, string tool, string why, string outcome, long most = SessionStore.MostLogRows)
     {
         Require();
+        RefuseAFullLog(most);
 
         using (var statement = _database.Prepare(
             "INSERT INTO log (at, tool, why, outcome, settled_at, failure) VALUES (?, ?, ?, ?, NULL, NULL);"))
@@ -511,22 +532,26 @@ internal sealed partial class SessionStoreConnection
     /// </remarks>
     /// <param name="look">The look.</param>
     /// <param name="between">What happens between the first question for the column and the write lock. Only a test gives one.</param>
-    /// <exception cref="SqliteException">SQLite refused.</exception>
-    public void AppendLook(StoredLook look, Action? between = null)
+    /// <param name="most">How many rows the log may hold. Only a test gives another number.</param>
+    /// <exception cref="SqliteException">SQLite refused, or the log is full.</exception>
+    public void AppendLook(StoredLook look, Action? between = null, long most = SessionStore.MostLogRows)
     {
         Require();
         ArgumentNullException.ThrowIfNull(look);
+        RefuseAFullLog(most);
 
         if (!KeepsLooks())
         {
             between?.Invoke();
 
-            InOneTransaction(() =>
+            _ = InOneTransaction(() =>
             {
                 if (!KeepsLooks())
                 {
                     _database.Execute("ALTER TABLE log ADD COLUMN look TEXT;");
                 }
+
+                return true;
             });
         }
 
@@ -542,6 +567,29 @@ internal sealed partial class SessionStoreConnection
             .BindBlob(6, look.Failure)
             .BindText(7, look.Who)
             .Run();
+    }
+
+    /// <summary>Refuses a row that would make the log longer than a reader accepts, because its session could then not be opened any more.</summary>
+    /// <remarks>
+    /// The highest id is asked first, which costs nothing however long the log is. It is the number of rows, as rows are
+    /// never removed, and only a log that somebody prepared can have a high one with few rows. So the count decides.
+    /// </remarks>
+    /// <exception cref="SqliteException">The log is full, or SQLite refused.</exception>
+    private void RefuseAFullLog(long most)
+    {
+        if (_database.QueryInt64("SELECT MAX(id) FROM log;") is not { } highest || highest < most)
+        {
+            return;
+        }
+
+        using var statement = _database.Prepare("SELECT COUNT(*) FROM (SELECT 1 FROM log LIMIT ?);");
+
+        if (statement.BindInt64(1, most).Step() && statement.Int64At(0) >= most)
+        {
+            throw new SqliteException(
+                Sqlite.GenericError,
+                $"the log in '{Path}' is full: it holds {most.ToString("N0", CultureInfo.InvariantCulture)} calls, and BrowserAI reads no longer one. Start a new session directory.");
+        }
     }
 
     /// <summary>Every statement, oldest first.</summary>

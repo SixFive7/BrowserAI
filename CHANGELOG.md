@@ -460,7 +460,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **`browserai_close` closes the browser also when the session's log cannot be written.**
   On a full disk the close was refused, and the browser stayed open. The answer now says that the
-  call is missing from the log.
+  call is missing from the log. And a closed session never gets a new purpose without the entry in its log
+  that says why.
 
 - 🐛 **Opening a session no longer waits without end for a browser server that hangs.**
   After five minutes the answer says so. A close that waited for it goes on, and a session that was not

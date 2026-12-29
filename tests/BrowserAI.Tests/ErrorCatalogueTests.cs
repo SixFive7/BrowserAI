@@ -2643,13 +2643,13 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
-    /// For a session that is open the call's entry is written first and then the purpose. For one that is not open the
-    /// purpose goes first, as its directory is taken. A failure in between leaves a different half in the record each
-    /// time. A second connection makes one of the two tables anew, with a column that every row leaves empty and that
-    /// may not be empty.
+    /// For a session that is open the call's entry is written first and then the purpose, so a failure in between leaves
+    /// the entry. For one that is not open both go in together as its directory is taken, so a failure leaves neither. A
+    /// second connection makes one of the two tables anew, with a column that every row leaves empty and that may not be
+    /// empty.
     /// </summary>
     [Test]
-    public async Task AChangeOfPurposeThatFailsHalfwaySaysWhichHalfIsInTheRecord()
+    public async Task AChangeOfPurposeThatFailsSaysWhatOfItIsInTheRecord()
     {
         const string Before = "the purpose from before";
         const string Refusal = "refused_by_the_suite";
@@ -2723,9 +2723,7 @@ internal sealed partial class ErrorCatalogueTests
             await Assert.That((await SessionLock.ReadRecordAsync(open))!.Purpose).IsEqualTo(Before);
         }
 
-        // Open nowhere: the purpose first, then the entry, which is refused.
-        const string After = "the purpose from after";
-
+        // Open nowhere: the entry is refused, and the purpose with it.
         var closed = SessionPath.For(Directory.CreateDirectory(Path.Combine(sessions.Root, "entry-refused")).FullName);
 
         await (await SessionLock.TryAcquireAsync(
@@ -2738,17 +2736,16 @@ internal sealed partial class ErrorCatalogueTests
         var changed = await CallAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
         {
             ["session"] = closed.FullPath,
-            ["purpose"] = After,
+            ["purpose"] = "a purpose that must not be recorded",
             ["why"] = "the work has changed",
         });
         var said = TextOf(changed);
 
         await Assert.That((bool?)changed["isError"]).IsTrue().Because(said);
-        await Assert.That(said).StartsWith($"Purpose of '{closed.FullPath}' is now: {After}\nIt was: {Before}\n");
-        await Assert.That(said).Contains($"this call's entry could not be written to '{closed.DataFile}' (").Because(said);
+        await Assert.That(said).StartsWith($"The purpose of '{closed.FullPath}' was not changed. ");
+        await Assert.That(said).Contains($"could not then write '{closed.DataFile}' (").Because(said);
         await Assert.That(said).Contains(Refusal).Because(said);
-        await Assert.That(said).DoesNotContain("nothing was changed").Because(said);
-        await Assert.That((await SessionLock.ReadRecordAsync(closed))!.Purpose).IsEqualTo(After);
+        await Assert.That((await SessionLock.ReadRecordAsync(closed))!.Purpose).IsEqualTo(Before);
         await Assert.That(await RecordedSession.LogOfAsync(closed.FullPath)).IsEmpty();
     }
 

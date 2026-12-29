@@ -326,7 +326,7 @@ internal sealed class SessionLock : IAsyncDisposable
         var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
         var said = why is null ? null : RecordText.Sanitise(why);
 
-        await WriteAsync(store =>
+        await WriteAndReadAsync(store =>
         {
             store.Append(new StoredStatement(RecordFields.Closed, at, closed));
 
@@ -336,8 +336,6 @@ internal sealed class SessionLock : IAsyncDisposable
 
                 _ = store.Settle(row, SessionStore.Successful, at, failure: null);
             }
-
-            return _record = SessionRecordReader.Read(store);
         }).ConfigureAwait(false);
     }
 
@@ -360,9 +358,7 @@ internal sealed class SessionLock : IAsyncDisposable
                 return false;
             }
 
-            store.Append(new StoredStatement(RecordFields.Settings, at, value));
-
-            _record = SessionRecordReader.Read(store);
+            _record = WrittenAndRead(store, opened => opened.Append(new StoredStatement(RecordFields.Settings, at, value)));
 
             return true;
         }).ConfigureAwait(false);
@@ -370,11 +366,23 @@ internal sealed class SessionLock : IAsyncDisposable
 
     /// <summary>Writes one statement and reads the record again after it.</summary>
     private Task<SessionRecord> AppendStatementAsync(StoredStatement statement) =>
-        WriteAsync(store =>
-        {
-            store.Append(statement);
+        WriteAndReadAsync(store => store.Append(statement));
 
-            return _record = SessionRecordReader.Read(store);
+    /// <summary>Writes into the record and reads it again.</summary>
+    private Task<SessionRecord> WriteAndReadAsync(Action<SessionStoreConnection> write) =>
+        WriteAsync(store => _record = WrittenAndRead(store, write));
+
+    /// <summary>The record after a write, or an exception and the record as it was.</summary>
+    /// <remarks>
+    /// One transaction, so that a write whose record cannot be read again is undone. The caller hears that nothing
+    /// was changed, and a record past the sizes a reader accepts could not even be destroyed.
+    /// </remarks>
+    private static SessionRecord WrittenAndRead(SessionStoreConnection store, Action<SessionStoreConnection> write) =>
+        store.InOneTransaction(() =>
+        {
+            write(store);
+
+            return SessionRecordReader.Read(store);
         });
 
     /// <summary>Hands one writer's work to the store's thread before this returns its task, and awaits it outside <see cref="_inProcess"/>.</summary>
@@ -904,15 +912,37 @@ internal sealed class SessionLock : IAsyncDisposable
                     + $"A peer that merely looked at the file is already waited out for {RenameWindow.Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}s before this is said, so if the call fails the same way, something on this machine is denying that file or holding it open for longer than that.");
             }
 
+            // The row is written as in-flight and settled by the caller: the directory is taken, but the browser has
+            // not started.
+            var opening = 0L;
+            SessionRecord record;
+
             try
             {
                 // In the same work item as the open, so that a peer that finds the lock held meets a record without its
                 // holder for as short as possible.
                 var statements = Compose(location, request, previous, holder, now);
+                SessionRecord? written = null;
 
 #pragma warning disable CA2000 // The finally below awaits its disposal, which the rule's dataflow does not follow into an await.
-                store = await SessionStore.OpenForWritingAsync(location.DataFile, opened => opened.RecordAcquisition(statements)).ConfigureAwait(false);
+                store = await SessionStore.OpenForWritingAsync(
+                    location.DataFile,
+                    opened => written = WrittenAndRead(opened, writing =>
+                    {
+                        writing.RecordAcquisition(statements);
+
+                        if (request.Entry is { } entry)
+                        {
+                            opening = writing.AppendLog(
+                                SessionRecordReader.Stamp(now),
+                                RecordText.Sanitise(entry.Tool),
+                                RecordText.Sanitise(entry.Why),
+                                SessionStore.InFlight);
+                        }
+                    })).ConfigureAwait(false);
 #pragma warning restore CA2000
+
+                record = written!;
             }
             catch (SqliteException refused)
             {
@@ -925,20 +955,6 @@ internal sealed class SessionLock : IAsyncDisposable
                     + $"Nothing holds '{location.FullPath}', so call again. "
                     + "Check that the volume has space, that the directory is writable, and that it is not on a filesystem without shared memory -- a network share is the usual cause.");
             }
-
-            // Written as in-flight and settled by the caller: the directory is taken, but the browser has not started.
-            var (opening, record) = await store.RunAsync(opened =>
-            {
-                var row = request.Entry is { } entry
-                    ? opened.AppendLog(
-                        SessionRecordReader.Stamp(now),
-                        RecordText.Sanitise(entry.Tool),
-                        RecordText.Sanitise(entry.Why),
-                        SessionStore.InFlight)
-                    : 0;
-
-                return (row, SessionRecordReader.Read(opened));
-            }).ConfigureAwait(false);
 
             // Ownership moves into the returned result, which the rule's dataflow cannot see.
 #pragma warning disable CA2000
