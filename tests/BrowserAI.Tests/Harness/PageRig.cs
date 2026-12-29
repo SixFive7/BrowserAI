@@ -31,12 +31,13 @@ internal sealed class PageRig : IAsyncDisposable
         IReadOnlyList<ChangelogSection>? releases = null,
         Func<PageRig, TraceViewers>? traces = null,
         Func<TimeZoneInfo>? zone = null,
-        Func<PageRig, TraceEntry, Task<string?>>? opensTrace = null)
+        Func<PageRig, TraceEntry, Task<string?>>? opensTrace = null,
+        bool prepared = true)
     {
         var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, registration, occasion, holds, changelog, install, installed, facts, memory, releases, traces, zone, opensTrace);
 
-        // The background prepares the page before it hands out any tab, so the rig does too.
-        await rig.Page.PrepareAsync();
+        // The background prepares the page before it hands out any tab, so the rig does too, unless a test does it.
+        await (prepared ? rig.Page.PrepareAsync() : Task.CompletedTask);
         return rig;
     }
 

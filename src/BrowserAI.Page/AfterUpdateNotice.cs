@@ -33,6 +33,12 @@ internal sealed class AfterUpdateNotice(PageFacts facts, bool afterAnUpdate, Pag
     }
 
     /// <summary>
+    /// The read of the notice's record that has begun, with its write after an update, or a finished task before
+    /// that. The write stands outside the turn of the page's other writes, so that a slow one holds up no click.
+    /// </summary>
+    public Task Loading => Volatile.Read(ref _loaded)?.Task ?? Task.CompletedTask;
+
+    /// <summary>
     /// Waits for the notice's record, for no longer than <see cref="ProcessBounds.PageReadPatience"/>. A page that
     /// is drawn without it gets the notice in a new state once the record is read.
     /// </summary>

@@ -331,6 +331,53 @@ internal sealed class HomeTests
         })).IsTrue();
     }
 
+    /// <summary>
+    /// The notice of an update that nobody has seen is written as the background starts, and a slow disk can hold that
+    /// up. A background that is stopped meanwhile waits for it, or the next one would not know of it.
+    /// </summary>
+    /// <remarks>A reader of the old record holds the write up, because Windows does not replace a file that is open.</remarks>
+    [Test]
+    public async Task ABackgroundThatStopsAtOnceKeepsTheNoticeThatNobodyHasSeen()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("notice-at-a-stop");
+
+        var record = Path.Combine(scratch.Path, UpdateNoticeFile.FileName);
+
+        await File.WriteAllTextAsync(record, "8.0.0 seen\n");
+
+        await using var updated = await PageRig.CreateAsync(occasion: Occasion.AfterUpdate, facts: facts => facts with { DataRoot = scratch.Path }, prepared: false);
+        var reader = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
+
+        try
+        {
+            var prepared = updated.Page.PrepareAsync();
+
+            await Assert.That(await WaitForAsync(() =>
+            {
+                updated.Clock.Advance(ProcessBounds.PageReadPatience);
+                return prepared.IsCompleted;
+            })).IsTrue().Because("the background answers nobody before this returns");
+
+            var stopped = updated.Page.DisposeAsync().AsTask();
+
+            // Long enough for a stop that waits for nothing.
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await Assert.That(stopped.IsCompleted).IsFalse().Because("the notice is not written yet");
+            await reader.DisposeAsync();
+            await stopped;
+
+            await Assert.That((await File.ReadAllTextAsync(record)).Trim()).IsEqualTo("9.0.0 waiting");
+        }
+        finally
+        {
+            await reader.DisposeAsync();
+        }
+
+        await using var next = await PageRig.CreateAsync(facts: facts => facts with { DataRoot = scratch.Path });
+
+        await Assert.That((await PageRig.GetAsync(await next.HandOutAsync())).Body).Contains("Updated to BrowserAI 9.0.0");
+    }
+
     [Test]
     public async Task AReadingThatFailsIsLoggedAndTheFiguresStay()
     {

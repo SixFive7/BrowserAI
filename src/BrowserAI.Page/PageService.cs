@@ -457,8 +457,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         await Traces.DisposeAsync().ConfigureAwait(false);
 
-        // The next background reads what was written last: the port, the tab and the notice.
-        _ = await _patience.EndsWithinAsync(_writes.Last, ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
+        // The next background reads what was written last: the port, the tab and the notice. One that is stopped as it
+        // starts can still be writing that a notice waits to be seen.
+        _ = await _patience.EndsWithinAsync(Task.WhenAll(_notice.Loading, _writes.Last), ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
 
         _figures.Dispose();
         _starting.Dispose();
