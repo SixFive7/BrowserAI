@@ -134,7 +134,7 @@ The five that can cost a user the most:
 | IndexedDB | nothing | nothing |
 
 - **Why it stays:** the browsers write in their own rhythm. For Chromium's `localStorage` a switch makes it faster (`BrowserConfiguration.AggressiveDomStorageFlushingSwitch`), for its cookies there is none.
-- **What softens it:** every ordinary end asks the browser to close first: a close, a countdown, a resume with other settings, an update, signing out of Windows. The times are in `SessionTimes`.
+- **What softens it:** every ordinary end asks the browser to close first: a close, a countdown, a resume with other settings, an update, signing out of Windows. The times are in `SessionTimes`. When the browser did not confirm its close, or had already gone, the answer and the next resume say what may be lost. One that crashes after it was asked, and whose browser server then answers as if all went well, is still said to have closed.
 
 ### A new Chromium session that is killed in its first ten seconds loses its tabs
 
