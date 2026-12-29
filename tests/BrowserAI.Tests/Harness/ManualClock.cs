@@ -32,7 +32,6 @@ internal sealed class ManualClock : TimeProvider
 {
     private readonly Lock _gate = new();
     private readonly List<ManualTimer> _timers = [];
-    private readonly List<ManualTimer> _disposed = [];
 
     private long _now;
     private long _asleep;
@@ -229,33 +228,6 @@ internal sealed class ManualClock : TimeProvider
     }
 
     /// <summary>
-    /// Runs the callback of every timer that was disposed since the last call, once each, and
-    /// returns how many ran.
-    /// </summary>
-    /// <remarks>
-    /// A system timer's <c>Dispose</c> does not wait for a tick that the thread pool already has,
-    /// so a callback can run after it. A timer of this clock never fires once it is disposed, so
-    /// this is how a test delivers that tick.
-    /// </remarks>
-    public int FireAfterDispose()
-    {
-        List<ManualTimer> late;
-
-        lock (_gate)
-        {
-            late = [.. _disposed];
-            _disposed.Clear();
-        }
-
-        foreach (var timer in late)
-        {
-            timer.FireLate();
-        }
-
-        return late.Count;
-    }
-
-    /// <summary>
     /// Moves the clock one step for each timer that the code under test arms on it, until a task has ended.
     /// </summary>
     /// <remarks>
@@ -364,11 +336,7 @@ internal sealed class ManualClock : TimeProvider
     {
         lock (_gate)
         {
-            // For FireAfterDispose, and only at the first Dispose.
-            if (_timers.Remove(timer))
-            {
-                _disposed.Add(timer);
-            }
+            _ = _timers.Remove(timer);
         }
     }
 
@@ -460,12 +428,6 @@ internal sealed class ManualClock : TimeProvider
 
             callback(state);
         }
-
-        /// <summary>
-        /// Runs the callback once, also when the timer is disposed, for
-        /// <see cref="ManualClock.FireAfterDispose"/>.
-        /// </summary>
-        public void FireLate() => callback(state);
 
         /// <inheritdoc />
         public void Dispose()
