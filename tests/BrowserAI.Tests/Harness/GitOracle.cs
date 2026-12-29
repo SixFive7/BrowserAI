@@ -73,6 +73,20 @@ internal static class GitOracle
             : throw new InvalidOperationException($"'git ls-files --ignored' exited {exitCode.ToString(CultureInfo.InvariantCulture)} in '{RepositoryLayout.Root.FullName}': {error}");
     }
 
+    /// <summary>
+    /// Which of these paths a rule of the ignore file covers. None of them has to exist. What a person ignores in every
+    /// repository does not count.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> IgnoredAsync(params string[] paths)
+    {
+        var (exitCode, output, error) = await RunAsync(["-c", "core.excludesFile=", "-c", "core.quotePath=false", "check-ignore", "--no-index", "--", .. paths]);
+
+        // One is its answer when no rule covers any of them.
+        return exitCode is 0 or 1
+            ? output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : throw new InvalidOperationException($"'git check-ignore' exited {exitCode.ToString(CultureInfo.InvariantCulture)} in '{RepositoryLayout.Root.FullName}': {error}");
+    }
+
     /// <summary>The tag that is exactly at HEAD, or <see langword="null"/>.</summary>
     /// <remarks>
     /// <c>--exact-match</c> makes a commit past the tag an error and not a name like

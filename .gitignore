@@ -527,26 +527,25 @@ id_ed25519
 *_ed25519
 
 # --- BrowserAI session folders -----------------------------------------------
-# A session can be opened in any folder, this repository included, so what it
-# leaves is ignored by name. `storage-state` files hold the cookies of a signed-in
-# browser, which nobody may commit.
+# A session can be opened in any folder, this repository included, so everything it
+# leaves is ignored by name. Its files can hold the logins of a browser and what was
+# typed into a page, which nobody may commit.
 #
-# The folders of `output/` carry that parent, so that a source folder called `Page`
-# or `Result` is not ignored with them.
+# `output` and `temp` are ignored whole, because an agent and the browser choose the
+# names of the files in them. So no source folder here can have one of these four names.
+# BuildersPagesTests.NothingThatASessionLeavesInThisCheckoutGoesIntoACommit holds the
+# list to the names the program uses.
+browserai.lock
+browserai.lock.new-*
+browserai.data
+browserai.data-*
 browserai.json
 session.json
 storage-state*
 profile/
+output/
 downloads/
-**/output/console/
-**/output/network/
-**/output/page/
-**/output/request/
-**/output/response/
-**/output/result/
-**/output/storage-state/
-**/output/video/
-**/output/traces/
+temp/
 
 # What each release was made from is committed (internals/releasing.md), and so are the
 # scripts that make one. Rules at the top of this file ignore every folder with these names.

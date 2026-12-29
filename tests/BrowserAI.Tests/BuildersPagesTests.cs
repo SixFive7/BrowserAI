@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using BrowserAI.Proxy;
 using BrowserAI.Registration;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
@@ -290,6 +291,43 @@ internal sealed partial class BuildersPagesTests
 
         await Assert.That(string.Join(", ", await GitOracle.HeldAndIgnoredAsync())).IsEmpty();
         await Assert.That(await GitOracle.HeldAndIgnoredAsync("LICENSE")).Contains("LICENSE");
+    }
+
+    /// <summary>
+    /// A session can lie in a folder of this checkout. What it leaves can hold logins and typed passwords, so no commit may
+    /// take any of it along, also not a file to which an agent gave a name of its own.
+    /// </summary>
+    [Test]
+    public async Task NothingThatASessionLeavesInThisCheckoutGoesIntoACommit()
+    {
+        await SuiteEnvironment.RequireGitAsync();
+
+        const string Session = "tests/some session/";
+
+        string[] left =
+        [
+            .. from name in (string[])
+               [
+                   SessionLayout.LockFileName,
+                   SessionLayout.NewLockFilePattern.Replace("*", "1a2b", StringComparison.Ordinal),
+                   SessionLayout.DataFileName,
+                   .. SessionLayout.DataCompanionFileNames,
+                   SessionLayout.LegacyRecordFileName,
+                   $"{SessionLayout.ProfileFolderName}/Default/Network/Cookies",
+                   $"{SessionLayout.DownloadsFolderName}/invoice.pdf",
+                   $"{SessionLayout.TemporaryFolderName}/a page.tmp",
+                   $"{SessionLayout.OutputFolderName}/session-1767000000000/session.md",
+                   $"{SessionLayout.OutputFolderName}/{BrowserConfiguration.NewHarName(DateTimeOffset.UnixEpoch)}",
+                   $"{SessionLayout.OutputFolderName}/console-2027-01-01T00-00-00-000Z.log",
+                   $"{SessionLayout.OutputFolderName}/a name of the agent's own.txt",
+               ]
+               select Session + name,
+        ];
+
+        await Assert.That(string.Join(", ", left.Except(await GitOracle.IgnoredAsync(left), StringComparer.Ordinal))).IsEmpty();
+
+        // What belongs in a commit stays visible.
+        await Assert.That(string.Join(", ", await GitOracle.IgnoredAsync("src/BrowserAI/Sessions/SessionLock.cs", "src/BrowserAI/packages.lock.json", "upstream/payload/package-lock.json", "docs/a new page.md"))).IsEmpty();
     }
 
     /// <summary>
