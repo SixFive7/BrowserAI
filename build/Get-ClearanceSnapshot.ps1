@@ -3,197 +3,63 @@
 
 <#
 .SYNOPSIS
-    Writes the clearance snapshot the gate compares either side of every run.
+    Writes down everything of this user's own that a run of the suite must not change.
 
 .DESCRIPTION
-    The suite installs a real pack under a test id, and the things below are the
-    ones a run must not disturb. They are read before and after each run and
-    compared; a difference stops the gate instead of being reported at the end.
-    *Corrected 2026-10-13 (previously "the eight things below"), when the
-    eleventh reading arrived: the ninth and the tenth had already left the
-    number behind.*
+    The suite installs a real installer under an id of its own. A gate driver takes this
+    snapshot before and after each run and stops on a difference. In each snapshot what
+    belongs to the shipping install must stay the same, and what belongs to the suite's
+    test install must be absent.
 
-      1. HKCU Uninstall\BrowserAI.app -- the maintainer's own Add/Remove entry,
-         every value, because Velopack writes one key per pack id per user and an
-         install under --installto still rewrites it.
-      2. HKCU Uninstall\BrowserAI.app.test -- the suite's own, which must be
-         ABSENT: every key under the test id is one the suite wrote, so one that
-         outlives a run is a run that did not clean up.
-      3. The real registration, which the install and uninstall hooks rewrite:
-         the `browserai` entry of `mcpServers` in ~/.claude.json, READ AS A FILE
-         AND PARSED, never asked of the client. Q281, decided 2026-09-24 by the
-         maintainer, verbatim: "Q281 a". Until then this reading ran the client's
-         own `mcp get` verb, which starts the client, health-checks the server it
-         names, and may write ~/.claude.json, the one file every run has to be
-         shown not to change. `SuiteCoverageTests.
-         TheClearanceSnapshotReadsTheRegistrationWithoutStartingTheClient` holds
-         it that way.
-      4. %TEMP%\velopack_BrowserAI.app -- present means an apply was interrupted.
-      5. The Start Menu shortcut, by length and SHA-256, because Velopack names
-         it after the pack TITLE and removes shortcuts by target.
-         AND THE SUITE'S OWN MUST BE ABSENT since 2026-12-25: the test pack is titled
-         `BrowserAI (suite)`, its uninstall removes that shortcut, and a test host ended
-         in the middle of a real-installer arm leaves it in the Start Menu.
-         `SuiteCoverageTests.TheClearanceNamesTheSuitesOwnShortcutLeftBehind` holds it.
-      6. ~\.codex\config.toml -- ADDED 2026-09-24 with the Codex half of
-         registration. The hooks register with Codex now, and `codex mcp add`
-         has no scope flag: it writes whichever configuration CODEX_HOME names,
-         so a suite arm that forgot to move it writes the maintainer's own. Read
-         as a FILE and not through `codex mcp get`, so the reading works on a
-         machine with no CLI on it.
-         ⚠️ THE ENTRY AND NOT THE FILE since 2026-09-24 -- Q292, the
-         maintainer's words verbatim: "Q292 a - Same for claude code".
-         (Previously "by length and SHA-256".) The Codex desktop app rewrites
-         this file when it starts, so a whole-file hash stopped a gate on a
-         change that was not BrowserAI's. What is compared now is the
-         `[mcp_servers.browserai]` entry, line for line, and reading 3 is the
-         same rule for Claude Code: the `browserai` entry and no other part of
-         ~/.claude.json. `SuiteCoverageTests.
-         TheClearanceComparesOnlyEachClientsBrowserAiEntry` runs this script
-         against a scratch profile and holds both halves.
+      1. The Add/Remove entry `BrowserAI.app`, every value. Velopack keeps one entry per
+         pack id, whatever folder an install went to.
+      2. The Add/Remove entry `BrowserAI.app.test`: absent.
+      3. The `browserai` entry of `mcpServers` in ~/.claude.json. The file is read and
+         Claude Code is never started, because a start can write that file.
+      4. %TEMP%\velopack_BrowserAI.app, which an interrupted update leaves behind.
+      5. The Start Menu entry `BrowserAI`, by length and SHA-256, and the test pack's
+         `BrowserAI (suite)`: absent.
+      6. The `browserai` entry of ~/.codex/config.toml, and nothing else of the file,
+         which Codex rewrites by itself.
+      7. The user's PATH in HKCU\Environment, unexpanded: kind, length, SHA-256, and the
+         entries that name BrowserAI. An entry under the suite's scratch folder: absent.
+      8. The sign-in tasks in the Task Scheduler's root folder: the shipping install's by
+         name and the SHA-256 of its definition; a task of any `BrowserAI.app.<more>`
+         id: absent. And no process may run from the suite's scratch folder: the Task
+         Scheduler starts the background of a test install, which no job of the suite
+         holds. build/Get-ScratchProcesses.ps1 lists those. A run under way has such
+         processes of its own, so this reading counts only under the installer lock.
+      9. The COM class behind the toasts under HKCU\Software\Classes: the shipping id's
+         unchanged, the test pack's absent.
+     10. The scheme of the folder links there: `browserai` unchanged, `browserai-test`
+         absent.
+     11. In the data folder's `tool-lists`, the records of this checkout's test hosts:
+         absent. Others belong to this user's own sessions, which come and go.
+     12. The permission rules that name `mcp__browserai` in ~/.claude/settings.json.
+     13. The lines that name `browserai` in DeepSeek Harness's two settings files under
+         ~/.dsh.
 
-      7. HKCU\Environment\Path, read raw -- ADDED 2026-09-24 with Q294 b, the
-         maintainer's words verbatim: "Q294 b". The hooks put the install's
-         `current\` folder on the user's PATH and take it off again, and the test
-         pack runs them in every gate, so the value must come out of every run
-         byte-identical. Kind, length and SHA-256 of the unexpanded text, and the
-         entries that name BrowserAI; `SuiteCoverageTests.
-         TheClearanceReadsTheUserPathByteForByte` holds the line against the test
-         host's own read.
-         AND AN ENTRY UNDER THE SUITE'S SCRATCH FOLDER MUST BE ABSENT since
-         2026-12-21 -- 230 a, the maintainer's words verbatim: "230 *". A
-         real-installer arm's hooks put its scratch install's `current\` folder
-         on this value and the arm's reclaim takes it off, so an entry under
-         %LOCALAPPDATA%\BrowserAI-test-scratch is one a cut-off run left behind;
-         until then such an entry compared equal either side of a run, and one
-         was removed on 2026-12-15. Each is named with a line that removes it:
-         the raw entry compared case for case, every other entry and the value's
-         kind left as they were. That line writes the registry and announces
-         nothing, so a program started from Explorer keeps the old value until
-         the next sign-in or the next announcement of a change. `-EnvironmentKey`
-         points this reading at a scratch key for `SuiteCoverageTests.
-         TheClearanceNamesAUserPathEntryUnderTheSuitesScratchFolderWithTheLineThatRemovesIt`;
-         the gate never passes it.
+    It reads and never repairs, because a repair would remove the evidence. Under every
+    reading that must be absent stands a line `remove with: <command>`; a gate that finds
+    one before its first run prints it and starts nothing. A reading that fails is
+    flagged like something left behind, because it does not show that nothing is there.
 
-      8. The Task Scheduler's root folder -- ADDED 2026-09-25 with Q282 a, the
-         maintainer's words verbatim: "Q282 a". The install and update hooks
-         register a per-user logon task named `<pack id> sign-in <root key>` and
-         the uninstall hook removes it, and the test pack runs those hooks from
-         scratch roots in every gate: each `BrowserAI.app sign-in` task by name
-         and the SHA-256 of its stored definition, which must not move, and every
-         `BrowserAI.app.test` task, of which there must be none.
-         `SuiteCoverageTests.TheClearanceNamesATestPackTaskLeftBehind` holds it.
-         EVERY ID THAT EXTENDS THE SHIPPING ONE since 2026-12-25 (previously
-         `BrowserAI.app.test *`, with a space, which a task of an id such as
-         `BrowserAI.app.test.planted` does not match): a task whose name begins
-         `BrowserAI.app.` is a test pack's, whatever its id, and must be absent. The
-         shipping install's begins `BrowserAI.app sign-in` and is never among them.
-         AND NO PROCESS MAY RUN FROM THE SUITE'S SCRATCH FOLDER since 2026-12-25. The
-         Task Scheduler starts the background of a scratch install, so it is in no job
-         of the suite and outlives a test host that is ended, with the node and the
-         browser it started. Every process whose full image path lies under
-         %LOCALAPPDATA%\BrowserAI-test-scratch is named with its pid, its creation time
-         and that path, selected by the path and never by an image name, in
-         `build/Get-ScratchProcesses.ps1`; a process Windows does not let this user
-         open, an elevated one among them, is not seen. ONE LEFT SUSPENDED IS, since
-         2026-12-26 (previously it was read as having no path, and the reading said
-         `none`): a client or a RegisterAI whose starter was ended inside its start is
-         left that way, and holds the folder. A run under way has such processes of
-         its own, so this reading says something only under the lock that keeps other
-         runs away, which is where a gate driver takes it.
-         `SuiteCoverageTests.TheClearanceNamesAProcessLeftRunningFromTheScratchFolder`
-         and `.TheClearanceNamesAProcessLeftSuspendedInTheScratchFolder` hold it.
-
-      9. The toasts' activator under HKCU\Software\Classes -- ADDED 2026-10-10 with
-         the maintainer's 9 a. The install and update hooks register a COM class for
-         the application id the toasts are raised under, derived from that id, and
-         the uninstall hook takes it back; the test pack's hooks do the same for
-         `velopack.BrowserAI.app.test` in every gate. So the real id's class must
-         come out of a run unchanged, and the test pack's must be absent: its
-         `CustomActivator` value and the class it derives, read whether or not the
-         value is still there, since an uninstall stopped half way can leave either.
-         The tests may not write where Windows reads the class, so `-ClassesKey`
-         points the reading at a scratch key for
-         `SuiteCoverageTests.TheClearanceNamesATestPacksActivatorLeftBehind`; the gate
-         never passes it.
-
-     10. The folder links' scheme under HKCU\Software\Classes -- ADDED 2026-10-12 with
-         the maintainer's 55 a and 72 a. The install and update hooks register a scheme
-         whose command starts the install's own BrowserAI.exe, `browserai` for the
-         shipping pack and `browserai-test` for the suite's test pack, and the uninstall
-         hook takes it back. So `browserai` must come out of a run exactly as it went in,
-         and `browserai-test` must be absent. `-ClassesKey` points this reading at a
-         scratch key too, for `SuiteCoverageTests.TheClearanceNamesATestPacksLinkSchemeLeftBehind`.
-
-     11. The tool-list records of this checkout's test hosts -- ADDED 2026-10-13 with
-         the maintainer's 160 c, verbatim: "160 c". A relay keeps the tool list its
-         client was last answered under the data root's `tool-lists`, in a file named
-         for the client's pid and creation time (127 c), and a relay the suite starts
-         is its test host's child. A session's start records its test host under
-         `.work/clearance/test-hosts` by the same pid and creation time, and its end
-         removes the records keyed by it, so a record keyed by a recorded test host
-         is one a run left behind, and it must be absent. Only those: the installed
-         BrowserAI keeps the maintainer's own records in the same folder, and every
-         relay removes the records of clients that have gone, so the folder as a
-         whole changes in a gate for reasons that are not the suite's. `-DataRoot`
-         points the reading at a scratch data root for
-         `SuiteCoverageTests.TheClearanceNamesAToolListRecordATestHostLeftBehind`; the
-         gate never passes it.
-
-     12. The permission rules about BrowserAI in ~/.claude/settings.json -- ADDED
-         2026-12-25 for RegisterAI 1.0.0, whose register writes the rule
-         `mcp__browserai__*` under `permissions.allow` in the user's own settings and
-         whose unregister takes it out. A run that starts one without a scratch
-         CLAUDE_CONFIG_DIR changes the maintainer's file, so every allow, ask and deny
-         entry that names `mcp__browserai` must come out of a run exactly as it went
-         in: a rule left behind and a rule taken away are both a difference. Those
-         entries and nothing else of the file, which holds his other rules and his
-         environment. Always the file under the profile, whatever CLAUDE_CONFIG_DIR
-         says here. `SuiteCoverageTests.
-         TheClearanceNamesEveryRuleAboutBrowserAiInClaudeCodesOwnSettings` runs the
-         script against a scratch profile and holds it.
-
-     13. The lines about BrowserAI in DeepSeek Harness's own settings -- ADDED
-         2026-12-26 for RegisterAI 1.0.0, which BrowserAI calls without naming an app
-         since that day, so that it writes this app's settings as well. Its entry is a
-         row of ~/.dsh/cordis.patch.yml, and what the app's own pages write is in
-         ~/.dsh/profiles/desktop/cordis.patch.yml. A run that starts a RegisterAI without
-         a scratch DSH_HOME changes the maintainer's, so every line of the two that names
-         `browserai`, in any case, must come out of a run exactly as it went in. Those
-         lines and nothing else of the files, which hold his other servers and their
-         variables. Always the files under the profile, whatever DSH_HOME says here.
-         `SuiteCoverageTests.TheClearanceNamesEveryLineAboutBrowserAiInDeepSeekHarnessesOwnSettings`
-         runs the script against a scratch profile and holds it.
-
-    ⚠️ IT READS AND NEVER REPAIRS. A snapshot that fixed what it found would
-    destroy the evidence of the run that broke it. On a difference the gate
-    stops and a human looks; internals/TESTING.md says how to clear a dangling key.
-    ⚠️ AND IT NAMES THE COMMAND THAT DOES -- 212 c, the maintainer's words
-    verbatim: "212 c". Every reading flagged as one that must be absent is
-    followed by a line `  remove with: <command>`, the PowerShell or `reg` line
-    that clears it, which the four drivers print when their before snapshot
-    flags anything and they refuse to start. Printed, never run.
-    ⚠️ AND A READING OF SOMETHING THAT MUST BE ABSENT IS FLAGGED WHEN IT FAILS, since
-    2026-12-26. It wrote `UNREADABLE` and the reason until then, the same line either
-    side of a run, so the two compared equal and the gate called the machine clean.
-    Such a line has no `remove with:`, because nobody knows yet what is there.
-    `SuiteCoverageTests.AReadingOfWhatMustBeAbsentThatFailsIsFlagged` holds it.
+    SuiteCoverageTests drives the readings against scratch keys and folders.
 
 .PARAMETER Tag
     Names the snapshot file under `.work/clearance/`.
 
 .PARAMETER ClassesKey
-    The key under HKCU the activator reading and the scheme reading read,
-    `Software\Classes` unless a test names a scratch key of its own.
+    The key under HKCU that readings 9 and 10 read. Defaults to `Software\Classes`; a
+    gate never passes it.
 
 .PARAMETER DataRoot
-    The data root the tool-list reading reads, the one every BrowserAI resolves
-    when nothing names another, `%LOCALAPPDATA%\BrowserAI`, unless a test names a
-    scratch one of its own.
+    The data folder reading 11 reads. Defaults to `%LOCALAPPDATA%\BrowserAI`; a gate
+    never passes it.
 
 .PARAMETER EnvironmentKey
-    The key under HKCU the PATH reading reads, `Environment` unless a test names a
-    scratch key of its own; the gate never passes it.
+    The key under HKCU that reading 7 reads. Defaults to `Environment`; a gate never
+    passes it.
 
 .EXAMPLE
     pwsh -File build/Get-ClearanceSnapshot.ps1 -Tag ord-ps-1-before
@@ -206,20 +72,16 @@ param(
     [string] $EnvironmentKey = 'Environment'
 )
 
-# Continue and not Stop: a snapshot that throws half way through reports
-# nothing, and every reading below is allowed to be absent.
+# Not 'Stop': every reading may find nothing, and a snapshot that stops half way says
+# nothing about the rest.
 $ErrorActionPreference = 'Continue'
 $PSStyle.OutputRendering = 'PlainText'
 
-# A path in a printed command, single-quoted the way PowerShell reads it back.
+# A path in a printed command, quoted the way PowerShell reads it back.
 function Quote([string] $text) { "'" + $text.Replace("'", "''") + "'" }
 
-# A reading that says whether something is left behind which must be absent. One that
-# fails says nothing about that, so its failure is flagged the way a leftover is and the
-# drivers start nothing on it: until 2026-12-26 it printed a line no driver looked for, or
-# the word a clean reading prints. Every error stops it, one a cmdlet only reports
-# included, and the lines it wrote before that are kept. `SuiteCoverageTests.
-# AReadingOfWhatMustBeAbsentThatFailsIsFlagged` holds it.
+# Runs a reading of something that must be absent. A failure is flagged the way a
+# leftover is, also one a cmdlet only reports, and the lines written before it are kept.
 function Read-WhatMustBeAbsent([scriptblock] $Reading) {
     $ErrorActionPreference = 'Stop'
     try { & $Reading }
@@ -250,11 +112,9 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 3. The registration, out of the client's own file and never by starting the
-# client (Q281 a). Opened for reading with every sharing mode, so a client
-# writing the file at the same moment is neither blocked nor raced by a lock.
-# -AsHashtable because the file can carry keys that differ only by case, and it
-# returns an ordered table, so two snapshots print the keys in the same order.
+# 3. Claude Code's registration, opened with every sharing mode so that a program
+# writing the file is not held up. -AsHashtable, because the file can hold keys that
+# differ only in case, and it keeps their order.
 $claudeJson = Join-Path $env:USERPROFILE '.claude.json'
 $out += '--- ~/.claude.json mcpServers.browserai, parsed read-only ---'
 if (Test-Path -LiteralPath $claudeJson) {
@@ -304,7 +164,7 @@ else {
     $out += 'StartMenu BrowserAI.lnk ABSENT'
 }
 
-# The suite's own, which Velopack names after the test pack's title.
+# The suite's own, named after the test pack's title.
 $suiteShortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\BrowserAI (suite).lnk'
 $out += Read-WhatMustBeAbsent {
     $suiteShortcutLeft = Test-Path -LiteralPath $suiteShortcut
@@ -314,17 +174,11 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 6. The Codex registration: the browserai entry of ~/.codex/config.toml and
-# nothing else in that file (Q292 a). The whole file was hashed until
-# 2026-09-24, and the Codex desktop app rewrites it when it starts, so a gate
-# that spanned a Codex start stopped on a change that was not BrowserAI's.
-# Read as text, every line of the entry verbatim, with the file opened under
-# every sharing mode so a client writing it is neither blocked nor raced:
-#   - a `[mcp_servers.browserai]` table and any `[mcp_servers.browserai.*]` sub-table,
-#     which is the shape `codex mcp add` writes;
-#   - a `browserai` key inside a `[mcp_servers]` table, and a top-level
-#     `mcp_servers.browserai` key, which a person may write by hand.
-# A value that runs over several lines is followed until its brackets close.
+# 6. Codex's registration: the browserai entry line for line, in each shape it can have:
+#   - a `[mcp_servers.browserai]` table with its sub-tables, which `codex mcp add` writes;
+#   - a `browserai` key in a `[mcp_servers]` table, or a top-level `mcp_servers.browserai`
+#     key, which a person may write.
+# A value over several lines is followed until its brackets close.
 $codex = Join-Path $env:USERPROFILE '.codex\config.toml'
 $out += '--- ~/.codex/config.toml [mcp_servers.browserai], read as text ---'
 if (Test-Path -LiteralPath $codex) {
@@ -351,7 +205,7 @@ if (Test-Path -LiteralPath $codex) {
 
         foreach ($line in ($toml -split "`r?`n")) {
             if ($open -gt 0) {
-                # Inside a value that began on an earlier line of the entry.
+                # Inside a value that began on an earlier line.
                 $entry += '  ' + $line.Trim()
                 $open += ([regex]::Matches($line, '[\[{]').Count - [regex]::Matches($line, '[\]}]').Count)
                 continue
@@ -392,17 +246,11 @@ else {
     $out += '  ~/.codex/config.toml ABSENT'
 }
 
-# 7. The user's own PATH, read raw (Q294 b). The install and update hooks put
-# the install's `current\` folder on HKCU\Environment\Path and the uninstall hook
-# takes exactly that entry off, and the suite's test pack runs both hooks from
-# scratch roots in every gate: the value has to come out of every run exactly as
-# it went in. Its kind, its length and the SHA-256 of its unexpanded UTF-16 text,
-# and every entry naming BrowserAI -- not the whole value, which lists the
-# software installed on this machine.
+# 7. The user's PATH, unexpanded. The whole value is not printed, because it lists what
+# is installed on this PC.
 #
-# Whether a PATH entry names the suite's scratch folder or a folder under it: the
-# entry with its quotes and the blanks around it dropped, its variables expanded and
-# its path made full. An entry that is not a full path names no folder here.
+# Whether an entry lies under the suite's scratch folder: without its quotes and blanks,
+# expanded and made full. An entry that is no full path names no folder here.
 function Test-UnderScratch([string] $entry, [string] $scratch) {
     $folder = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"').Trim())
     if (-not [System.IO.Path]::IsPathFullyQualified($folder)) { return $false }
@@ -427,9 +275,8 @@ $out += Read-WhatMustBeAbsent {
         $ours = @($text.Split(';') | Where-Object { $_ -match 'BrowserAI' })
         '  entries naming BrowserAI: ' + $(if ($ours.Count -gt 0) { $ours -join ' | ' } else { 'none' })
 
-        # 230 a, 2026-12-15: an entry under the suite's scratch folder is one a cut-off run
-        # left behind, and it must be absent. Each distinct entry is named once, with a line
-        # that removes every occurrence of it, compared as the value holds it, case for case.
+        # Each distinct entry once, with a line that removes every copy of it, compared case
+        # for case.
         $scratch = Join-Path ([System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData, [System.Environment+SpecialFolderOption]::DoNotVerify)) 'BrowserAI-test-scratch'
         $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         $left = @($text.Split(';') | Where-Object { (Test-UnderScratch $_ $scratch) -and $seen.Add($_) })
@@ -443,14 +290,8 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 8. The per-user logon task (Q282 a). The install and update hooks register one
-# task per install root in the scheduler's root folder, named for the pack id and
-# the root's key, and the uninstall hook removes it; the suite's test pack runs
-# those hooks from scratch roots in every gate. So the real install's task, if
-# there is one, must come out of a run byte-identical, and no task under the test
-# pack's id may be left, nor under any other id that extends the shipping one, which
-# is how a planted build derives its own. Read through the scheduler's own COM object,
-# which only reads here; each task by name and the SHA-256 of the definition it stores.
+# 8. The sign-in tasks, through the scheduler's own COM object, which only reads here.
+# An id that extends the shipping one is a test's, whatever follows the dot.
 $out += '--- Task Scheduler root folder, the sign-in tasks ---'
 $out += Read-WhatMustBeAbsent {
     $scheduler = New-Object -ComObject Schedule.Service
@@ -471,20 +312,15 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# And what such a task starts: a process running from the suite's scratch folder. The
-# listing is a script of its own, because it reads processes and this one compares the
-# names of tasks and files, and NeverByImageNameTests refuses the two in one file.
+# What such a task started. In a script of its own, because this one compares names of
+# files and tasks, and NeverByImageNameTests refuses that beside reading processes.
 $out += '--- processes running from %LOCALAPPDATA%\BrowserAI-test-scratch ---'
 $out += Read-WhatMustBeAbsent {
     @(& (Join-Path $PSScriptRoot 'Get-ScratchProcesses.ps1'))
 }
 
-# 9. The toasts' activator (9 a, 2026-10-10). The class an application id's toasts
-# start for a click is derived from the id the way ToastActivatorRegistration.ClassFor
-# derives it: the SHA-256 of a fixed namespace and the id's UTF-8, cut to 128 bits,
-# with the version and variant bits RFC 9562 gives a version 8. Derived here and not
-# read off the id's CustomActivator value, so a class whose value is gone is still
-# found. The real id's reading must not move; the test pack's must be absent.
+# 9. The toasts' COM class, derived from the id the way ToastActivatorRegistration.ClassFor
+# does it, so that a class is found after its CustomActivator value has gone.
 function Get-ActivatorClass([string] $id) {
     $namespace = [System.Convert]::FromHexString('8C1E1B8D5D864C479F2B6A0F3B1D2E71')
     $name = [System.Text.Encoding]::UTF8.GetBytes($id)
@@ -548,10 +384,7 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 10. The folder links' scheme (55 a and 72 a, 2026-10-11). The shipping pack's is
-# `browserai`, the maintainer's, and LinkScheme.NameFor gives every other pack one of its
-# own; the test pack's is `browserai-test`. The real one's reading must not move; the test
-# pack's must be absent.
+# 10. The folder links' scheme. LinkScheme.NameFor gives each pack its own.
 function Get-SchemeReading([string] $scheme) {
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$ClassesKey\$scheme")
     $command = $null
@@ -578,14 +411,10 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 11. The tool-list records of this checkout's test hosts (160 c, 2026-10-13). A
-# record's name is `<client pid>-<client creation FILETIME>-<digest>.json`, and a
-# file a write of one left beside it begins the same way (127 c). A session's start
-# writes one file named `<pid>-<creation FILETIME>` under .work\clearance\test-hosts
-# for its test host, and every relay the suite starts is that test host's child, so
-# a record whose name begins with a recorded test host is the suite's. The names are
-# split as ToolListRecordFile.ClientOf splits them. Nothing else in the folder is
-# read: the maintainer's own records are his clients', and they come and go.
+# 11. The tool-list records of this checkout's test hosts. A record's name begins with
+# its client's pid and creation time, and a run notes its test host under
+# .work\clearance\test-hosts by the same two, which is how a record is known as the
+# suite's.
 $out += "--- the data root's tool-lists, the records of this checkout's test hosts ---"
 $out += Read-WhatMustBeAbsent {
     $hostsFolder = Join-Path $root '.work' 'clearance' 'test-hosts'
@@ -609,12 +438,8 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 12. The permission rules about BrowserAI in the user's own Claude Code settings
-# (RegisterAI 1.0.0, 2026-12-25). Read as reading 3 reads its file, with every sharing
-# mode, and printed in the file's order. A rule names the server `browserai` as
-# `mcp__browserai` or `mcp__browserai__` and more; `mcp__browserai2` is another
-# server's, and `mcp__*` names no server. Nothing else of the file is printed, a
-# parser's complaint included, since that quotes the text it stopped at.
+# 12. The permission rules about BrowserAI, in the file's order. `mcp__browserai2` is
+# another server's. A parser's complaint is not printed, because it quotes the file.
 $claudeSettings = Join-Path $env:USERPROFILE '.claude\settings.json'
 $out += '--- ~/.claude/settings.json, the permission rules naming mcp__browserai ---'
 if (Test-Path -LiteralPath $claudeSettings) {
@@ -655,10 +480,8 @@ else {
     $out += '  ~/.claude/settings.json ABSENT'
 }
 
-# 13. The lines about BrowserAI in DeepSeek Harness's own settings (RegisterAI 1.0.0,
-# 2026-12-26). Read as reading 12 reads its file, with every sharing mode, and as lines and
-# not as YAML: the app breaks a long row over several when it writes the file itself, and the
-# lines that name the server or its program are what a run can leave behind or take away.
+# 13. DeepSeek Harness's settings, as lines and not as YAML: the app breaks a long row
+# over several lines when it writes the file.
 $out += '--- ~/.dsh, the lines naming browserai in cordis.patch.yml and profiles/desktop/cordis.patch.yml ---'
 foreach ($name in 'cordis.patch.yml', 'profiles/desktop/cordis.patch.yml') {
     $file = Join-Path $env:USERPROFILE '.dsh' $name

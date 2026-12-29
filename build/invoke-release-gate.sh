@@ -2,27 +2,17 @@
 # SPDX-FileCopyrightText: 2026 Jori Huisman
 # SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 #
-# The Git Bash half of the RELEASE gate: three full runs under
-# BROWSERAI_RELEASE_RUN, each forcing a LOWER-case drive letter and declaring it.
+# The Git Bash half of the release gate: three full runs of the suite with a lower-case
+# drive letter. It is invoke-ordinary-gate.sh with two differences:
 #
-# internals/RELEASING.md item 8 owns when this is run; internals/TESTING.md owns how. It is
-# invoke-ordinary-gate.sh three times with the release variable set, and the two
-# differences are the whole point:
+#   - three runs, which find a failure that shows up once in a few runs;
+#   - BROWSERAI_RELEASE_RUN=1, which turns every test that would skip for a missing
+#     capability into a failure and refuses a filtered run.
 #
-#   - THREE RUNS, because the repetition buys the flake that appears once in
-#     three. That is how the probe-report race was found on 2026-08-19. On an
-#     intermediate batch it buys nothing, which is why the ordinary gate is a
-#     separate file and not a switch.
-#   - BROWSERAI_RELEASE_RUN=1, which turns every capability skip into a failure
-#     and makes a filtered run refuse itself from the session hook.
+# It stops at the first difference in the clearance: a run that changed something of
+# this user's install leaves the next one a changed PC to test on.
 #
-# NOT THE SHARED WRAPPER AGENTS.md FORBIDS, for the reason the ordinary half
-# gives: the PowerShell half forces the other spelling and is a different
-# instrument, and nothing here stands in for it.
-#
-# IT STOPS ON THE FIRST CLEARANCE DIFFERENCE and does not run the rest: a run
-# that disturbed the maintainer's Add/Remove entry, registration or Start Menu
-# shortcut is a run whose successors would be measuring a changed machine.
+# internals/RELEASING.md says when it runs and internals/TESTING.md how.
 #
 # Usage: build/invoke-release-gate.sh [runs] [prefix]
 set -u
@@ -33,20 +23,15 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 cd "$root" || exit 1
 
-# The forced spelling, as an argument and not a `cd` -- see
-# invoke-ordinary-gate.sh for why that is the only place it can be forced.
+# Forced in an argument; see invoke-ordinary-gate.sh.
 forced=$(cygpath -m "$root")
 forced="$(printf %s "${forced:0:1}" | tr 'A-Z' 'a-z')${forced:1}"
 windows=$(cygpath -w "$root")
 
 mkdir -p .work/suite
 
-# EVERY FOLDER UNDER .work/kept GOES INTO EACH RUN'S RECORDS, BESIDE ITS LOG -- 119, the
-# maintainer's words verbatim: "119 your recommendation". See Invoke-OrdinaryGate.ps1:
-# after each run and before its clearance comparison, each one is copied into
-# .work/suite/<tag>-kept, made fresh for the run, and named in the run's log and in this
-# driver's output, with whether that run kept it. A folder the first run kept is copied
-# again by the second and the third, which name it as kept before them.
+# The scratch folders of red tests; see Invoke-OrdinaryGate.ps1. A folder an earlier
+# run kept is copied again and named as kept before.
 kept_names() {
   find .work/kept -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort
 }
@@ -69,13 +54,8 @@ copy_kept() {
   done <<< "$names"
 }
 
-# THE INSTALLER LOCK, BEFORE THE FIRST CLEARANCE SNAPSHOT AND LET GO AFTER THE
-# LAST -- Q291, the maintainer's words verbatim: "Q291 a". The suite takes
-# .work/installer.lock itself when a session starts; this driver takes it first,
-# for the Windows pid of this bash process, which lives for the whole gate, and
-# declares the token so the test host it starts finds the holder it was told
-# about instead of waiting for it. A live holder is waited for, and a gate that
-# could not take it runs nothing. The trap lets it go on every way out.
+# The installer lock, held across all runs by this bash process under its Windows pid.
+# The trap lets it go on every way out.
 winpid=$(cat /proc/$$/winpid)
 token=$(pwsh -NoProfile -File "$windows\\build\\InstallerLock.ps1" -Take -HolderPid "$winpid") || {
   echo 'RELEASE-BASH-ABORTED-ON-LOCK'
@@ -85,10 +65,8 @@ export BROWSERAI_INSTALLER_LOCK_HELD="$token"
 trap 'pwsh -NoProfile -File "$windows\\build\\InstallerLock.ps1" -Release -HolderPid "$winpid" >/dev/null 2>&1' EXIT
 echo "installer lock held: $token"
 
-# A MACHINE THAT IS NOT CLEAN RUNS NOTHING -- 212 c, the maintainer's words verbatim:
-# "212 c". See Invoke-OrdinaryGate.ps1. One snapshot before the test pack, under the
-# gate's own prefix; each run still takes its own before and after. A reading it flags
-# as one that must be absent stops the gate with the command that removes it.
+# A PC with something left on it runs nothing; see Invoke-OrdinaryGate.ps1. Each run
+# still takes its own snapshots.
 pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$prefix-before" >/dev/null
 if grep -q -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$prefix-before.txt"; then
   echo "=== CLEARANCE BEFORE $prefix FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
@@ -97,14 +75,7 @@ if grep -q -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$
   exit 1
 fi
 
-# THE SUITE'S INSTALLER, PACKED FROM THIS TREE UNDER THE LOCK AND BEFORE THE FIRST
-# RUN -- Q287, the maintainer's words verbatim: "Q287 a". See
-# Invoke-OrdinaryGate.ps1: New-Release.ps1 -TestPackOnly packs Releases/test-pack
-# from the publish this run tests (two until 2026-10-08) and touches nothing a release is made of.
-# Publish the slice before starting a gate (both slices until 2026-10-08): this reads it and does not make it.
-# FROM THE RELEASE PUBLISH, -FromReleasePublish -- Q305, 2026-09-25, the maintainer's
-# words: "Q305 a". See Invoke-ReleaseGate.ps1: a release gate packs the suite's
-# installer from artifacts/publish-release, the bytes the release ships.
+# Packed from the release publish, so the installer tests install the bytes that ship.
 pack_log=".work/suite/$prefix-testpack.log"
 if ! pwsh -NoProfile -File "$windows\\build\\New-Release.ps1" -TestPackOnly -FromReleasePublish > "$pack_log" 2>&1; then
   tail -20 "$pack_log"
@@ -128,21 +99,14 @@ while [ "$n" -le "$runs" ]; do
   done
   echo "scratch released after ${waited}s"
 
-  # The kept folders there before the run, and the run's copy of them made fresh, 119.
+  # What was kept before this run, and a fresh folder for its own copies.
   kept_before=$(kept_names)
   rm -rf -- ".work/suite/$tag-kept"
 
   log=".work/suite/$tag.log"
-  # THE RUN WRITES TO A FILE, AND THIS DRIVER WAITS FOR THE RUN'S PROCESS -- 64 c, the
-  # maintainer's words verbatim: "64 c now". Until 2026-10-11 a run was read through a
-  # pipe into tee, and a pipe ends only once every process holding its write end has
-  # closed it. Twice that day a frozen child of a test host held it after the run had
-  # printed its summary, a suspended git (pid 102292) and a suspended cmd.exe (pid
-  # 23920), and the driver waited on them with nothing in any log to say why. The run's
-  # output is a FILE now, which a child that inherits it cannot hold anybody up with;
-  # the driver waits for the run's own process, and `tail --pid` copies the log into the
-  # driver's output as it grows and stops once that process has gone. GateDriverTests
-  # runs each driver against a run that leaves such a child behind.
+  # The run writes to a file and this script waits for its process, never for the end of
+  # a pipe; see Invoke-OrdinaryGate.ps1. `tail --pid` copies the log out and stops when
+  # the run has ended.
   : > "$log"
   BROWSERAI_RELEASE_RUN=1 BROWSERAI_DRIVE_CASE=lower dotnet test "$forced/BrowserAI.slnx" > "$log" 2>&1 &
   run=$!

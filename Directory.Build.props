@@ -3,124 +3,71 @@
 <Project>
 
   <!--
-    Shared build settings, declared once. Nothing here is a dependency version;
-    every version lives in Directory.Packages.props.
-
-    Native compilation is configured in src/BrowserAI/BrowserAI.csproj and not
-    here, because AOT and trim analysis must be scoped per-assembly and
-    never repo-wide (internals/TESTING.md, "What the build itself must fail on").
-    A repo-wide setting is permanent and invisible: it applies to every
-    assembly added afterwards, including the one it will be wrong for.
-  -->
+      Build settings that every project shares. Package versions live in
+      Directory.Packages.props. The native compilation is set in
+      src/BrowserAI/BrowserAI.csproj alone, because trim and AOT settings belong to
+      one program and would hit every project added later.
+    -->
 
   <PropertyGroup Label="Target and language">
-    <!-- Newest GA major, `-windows` suffixed: Velopack's hook callbacks are
-         [SupportedOSPlatform("windows")] on the update path, and the suffix
-         is also what keeps CA1416 quiet across the Win32 interop this product
-         is largely made of. .NET 11 is not GA on 2026-08-16.
-
-         Corrected 2026-11-17 (previously net10.0-windows): .NET 11 is GA, and
-         the maintainer moved the tree to it that day, in his words verbatim,
-         "Update the project to .net 11. Tell me if anything breaks unfixable
-         or if it requires large changes." internals/DECISIONS.md records the move. -->
+    <!-- The newest released .NET. The `-windows` half is what Velopack's hooks and
+             the Win32 calls need: without it every one of them gives CA1416. -->
     <TargetFramework>net11.0-windows</TargetFramework>
-    <!-- `latestMajor`, never `preview`: internals/DECISIONS.md, "Versioning policy". -->
+    <!-- The newest released C#, never `preview`. -->
     <LangVersion>latestMajor</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!--
-      Required, not cosmetic: without it Roslyn refuses to run IDE0005 (remove
-      unnecessary usings) on build and fails with EnableGenerateDocumentationFile
-      instead (measured 2026-08-16, SDK 10.0.302; dotnet/roslyn#41640). It also
-      turns on CS1591, so anything publicly visible must be documented, which
-      with TreatWarningsAsErrors is an error. That is the desired trade, not the
-      price of one: an exported surface with no XML doc is a surface nobody
-      described.
-    -->
+          Without a documentation file Roslyn does not run IDE0005 (unused usings) in
+          a build (dotnet/roslyn#41640). It also turns on CS1591, so everything that
+          is public carries a description.
+        -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <PropertyGroup Label="Warnings are errors">
     <!--
-      THIS PROPERTY ALSO GATES THE AOT PUBLISH, which is not obvious from its
-      name or its location. Established 2026-08-17 on SDK 10.0.400 / ILC
-      10.0.11, win-x64, against a probe emitting 14 IL2xxx/IL3xxx diagnostics:
-      with ILLinkTreatWarningsAsErrors=true and this property absent, the
-      publish emitted 14 warnings and EXITED 0 with a working binary; with this
-      property alone it emitted 14 errors and failed with MSB3077. Neither, and
-      ILLink-true-plus-this-false, both behaved exactly like the first case.
-
-      The "ILC output must be empty" guarantee documented in
-      src/BrowserAI/BrowserAI.csproj is carried by THIS line, not by the
-      ILLinkTreatWarningsAsErrors beside it. Turning this off to quiet an
-      ordinary CS warning would silently also stop trim and AOT warnings
-      failing the publish, which is the founding failure class of this project.
-      If that is ever wanted, narrow it with WarningsNotAsErrors for the
-      specific code, never by clearing this.
-    -->
+          Keep this on. It is also what makes a trim or AOT warning fail the publish:
+          ILLinkTreatWarningsAsErrors in BrowserAI.csproj does not do that by itself
+          (SDK 10.0.400), the publish then ends with exit code 0 and a program whose
+          code was cut. When one warning has to be let through, name that code in
+          WarningsNotAsErrors.
+        -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!--
-      CS0162 (unreachable code) is named explicitly. This is not a tidiness
-      rule: unreachable code means the compiler PROVED a branch cannot execute,
-      and in this codebase that branch is usually a guard, a catch, or a
-      cleanup path. The recovery path that was never going to run is the
-      founding failure class of this project.
-
-      What naming it here buys, precisely: CS0162 stays an error even if
-      TreatWarningsAsErrors above is ever turned off.
-
-      What it does NOT buy, measured 2026-08-16 on SDK 10.0.302, correcting
-      what was asserted when this landed: it does not survive a NoWarn. With
-      `NoWarn` set to CS0162, a full rebuild of a method containing a statement
-      after a `return` reported 0 warnings and 0 errors. An `.editorconfig`
-      entry of `dotnet_diagnostic.CS0162.severity = error` did not survive it
-      either. NoWarn wins over both, so the protection had to be something
-      NoWarn cannot defeat, and it is a test:
-      BuildConfigurationTests.NoBuildFileSuppressesWarnings.
-    -->
+          CS0162, code that can never run, stays an error also when the line above is
+          switched off: here such code is usually a guard or a cleanup path. A NoWarn
+          still beats it, so BuildConfigurationTests.NoBuildFileSuppressesWarnings
+          refuses every NoWarn.
+        -->
     <WarningsAsErrors>$(WarningsAsErrors);CS0162</WarningsAsErrors>
-    <!-- No NoWarn and no WarningsNotAsErrors anywhere, asserted by that test.
-         A suppression belongs at the site that needs it, with its reason
-         beside it, never in a shared property. -->
+    <!-- No NoWarn and no WarningsNotAsErrors stands in a shared file. A suppression
+             belongs at the place that needs it, with its reason beside it. -->
   </PropertyGroup>
 
   <PropertyGroup Label="Analyzers">
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
-    <!-- Every rule on as a build warning, which TreatWarningsAsErrors turns
-         into an error. Opting a rule out is a deliberate, visible edit to
-         .editorconfig carrying a written reason, never a bulk relaxation. -->
+    <!-- Every analyzer rule is on. One is switched off in .editorconfig, with its
+             reason. -->
     <AnalysisMode>All</AnalysisMode>
-    <!-- Makes the IDExxxx code-style rules configured in .editorconfig run on
-         build and not only inside an IDE. -->
+    <!-- Runs the IDExxxx style rules in a build and not only in an editor. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup Label="Never by image name">
     <!--
-      The banned-API analyzer is declared HERE and not in one project,
-      because the rule it carries has no exception for test code: never match,
-      count or terminate a process by image name. A project added later must be
-      covered by construction and not by somebody remembering, which is
-      what putting it in this file buys. NeverByImageNameTests asserts exactly
-      that: every project in the tree reads this file.
+          The bans of build/BannedSymbols.txt hold for every project, tests included,
+          so the analyzer is declared here and a new project gets it by itself. A
+          project may add a BannedSymbols.txt of its own; the analyzer reads every
+          additional file of that name and joins them.
 
-      The product adds its own bans (Console, Debug) in
-      src/BrowserAI/BannedSymbols.txt. Both files carry that name deliberately;
-      the analyzer reads every additional file called BannedSymbols.txt and
-      merges them, which is measured and not assumed
-      (internals/kb/windows/processes.md).
-
-      NOTE FOR ANYONE EDITING THE COMMENT ABOVE: an XML comment cannot contain
-      a double hyphen. Measured twice, 2026-08-16: one in this file makes
-      MSBuild fail to load it, and `dotnet build` then reports
-      `NETSDK1207: Ahead-of-time compilation is not supported for the target
-      framework` from the product project, because a Directory.Build.props that
-      does not load takes TargetFramework with it. Only
-      `dotnet msbuild <project> -getProperty:TargetFramework` names the real
-      cause.
-    -->
+          When you edit a comment in this file: an XML comment may hold no double
+          hyphen. With one, MSBuild does not load this file, and the build then
+          complains about the target framework of the product (NETSDK1207) and not
+          about the comment.
+        -->
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -129,72 +76,27 @@
   </ItemGroup>
 
   <PropertyGroup Label="Restore">
-    <!-- Writes packages.lock.json beside each project. This is what makes the
-         two-step resolve described in Directory.Packages.props possible, and
-         it yields the cheapest drift detector there is: after a resolve, ask
-         git whether any lock file changed. -->
+    <!-- Writes packages.lock.json beside each project, which records what the
+             floating versions of Directory.Packages.props resolved to. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <PropertyGroup Label="Never">
     <!--
-      THE SHIPPED VERSION STRING IS A WIRE VALUE, AND THE SDK MUST NOT DECORATE
-      IT.
-
-      By default the SDK appends the SourceRevisionId to InformationalVersion
-      even when the build sets that property explicitly. MEASURED HERE
-      2026-08-18, correcting the separator this comment used to assert: with a
-      SourceRevisionId supplied and this property forced true, the product's
-      InformationalVersion came back as `1.0.1-alpha.0.104+<sha>` and with the
-      property as set below it came back as `1.0.1-alpha.0.104`. The separator
-      is `+` when the string carries no build metadata yet and `.` only when it
-      already does, which is the shape the shipped product below hit. A shipped product
-      observed doing exactly this records what it cost: a release published as
-      0.0.0+<sha> reported itself as 0.0.0+<sha> followed by the 40-character
-      sha, the updater MATCHES the served version against the reported one
-      instead of comparing them, so the two could never be equal, and every
-      client in the fleet downloaded the binary it was already running, swapped
-      it, restarted, and did it again an hour later. Fleet wide, forever,
-      presenting only as "the clients restart every hour".
-
-      BrowserAI's update path matches too, so the same
-      trade applies here, and the property is turned off REPOSITORY WIDE and not
-      in the product project: a global property passed with `-p:` reaches
-      every referenced project, and a project still carrying a decorated string
-      is linked into the same AOT binary.
-
-      SourceRevisionId is populated in every git repository, by the SourceLink
-      the SDK itself brings, so this property is the one thing that stops the
-      decoration. Corrected 2026-12-25 at SDK 11.0.101 (previously "Nothing
-      populates SourceRevisionId in this repository today, so the decoration
-      cannot currently fire"), where a new repository with nothing set came out
-      decorated. The guard is BuildVersionTests, which asserts the shipped
-      attribute carries no build metadata at all, so this property being
-      dropped is a red suite and not an hourly restart.
-    -->
+          The version of BrowserAI is compared with the version on the update feed for
+          being equal. By default the SDK appends `+` and the commit to it, so the two
+          would never be equal and every client would download and install the same
+          version again and again. It is off for every project, because the libraries
+          are linked into the same program. BuildVersionTests holds it.
+        -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
     <!--
-      UseSystemResourceKeys strips the framework's exception message strings
-      and leaves bare resource keys behind. It is a real NativeAOT size win and
-      completely wrong here: this product's error text is read by a MODEL
-      deciding what to do next (SessionErrors, the error catalogue).
-      `Arg_DirectoryNotFound` in place of a sentence naming the path is an
-      error catalogue that has been silently emptied.
-
-      Set explicitly to false and not left at its default, so it cannot
-      arrive later as somebody's size optimisation.
-
-      BOTH HALVES OF THAT TRADE ARE NOW MEASURED, 2026-08-18, and until then
-      neither was: the numerator was the word "kilobytes" and the denominator
-      was a payload figure nobody had weighed. Publishing this project twice on
-      SDK 10.0.400 / ILC 10.0.11, win-x64, changing only this property:
-      BrowserAI.exe is 17,954,304 bytes with it false and 17,793,024 with it
-      true, so the whole saving is 161,280 bytes (157.5 KiB, 0.9% of the
-      binary). The payload that actually ships alongside it is 111,984,018
-      bytes, or 106.8 MiB. So the trade is 157.5 KiB against 106.8 MiB, and the
-      conclusion is unchanged.
-    -->
+          Stays false. True saves 0.9 percent of the program (SDK 10.0.400) and
+          replaces the message of every framework exception by a bare key such as
+          Arg_DirectoryNotFound, while an AI reads those messages to decide what to do
+          next.
+        -->
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
   </PropertyGroup>
 

@@ -4,163 +4,63 @@
 
   <PropertyGroup>
     <!--
-      ⚠️ ONE WINDOWLESS FILE SINCE 2026-10-08, D7 a, the maintainer's words
-      verbatim: "d7 a". (Previously "<OutputType>Exe</OutputType>", a console
-      binary named BrowserAI.Server beside a window binary named BrowserAI.)
-
-      The Windows subsystem is the configuration app's old reason, measured: a
-      non-silent Setup.exe starts the main executable with
-      CREATE_UNICODE_ENVIRONMENT and nothing else, and a console binary started
-      that way from a windowless parent is given a console window. A
-      Windows-subsystem file is never given one, by any starter. A client still
-      reaches it over stdio: every client gave a windowless build of the server
-      a pipe on all three standard handles, 54 of 54 runs, measured 2026-10-04
-      (internals/design/one-binary). What a start does is decided by its argument and
-      never by what its handles happen to be: see Program.Main.
-    -->
+          A Windows program and not a console program: Velopack's Setup.exe starts
+          this file without a choice about the console, and a console program started
+          by a windowless parent gets a console window on the user's screen. An AI app
+          still talks to it over the pipes it hands over. The arguments decide what a
+          start does, see Program.Main.
+        -->
     <OutputType>WinExe</OutputType>
     <RootNamespace>BrowserAI</RootNamespace>
-    <!--
-      ⚠️ BrowserAI AGAIN SINCE 2026-10-08 (previously BrowserAI.Server, renamed
-      on 2026-09-15 when the name went to the configuration app). Velopack
-      derives the root stub, the Start Menu shortcut, the icon and all four
-      hook invocations from the pack tool's mainExe flag and from nothing else,
-      and there is one file to name now, so it carries the name a person sees.
-
-      The project DIRECTORY is deliberately unchanged. Renaming it would move
-      every file in the tree's largest project and make the diff of this batch
-      unreadable, for a directory name nothing reads.
-    -->
+    <!-- The name of the Start Menu entry, the icon and the program that the
+             installer's hooks start all follow from this one. -->
     <AssemblyName>BrowserAI</AssemblyName>
     <ApplicationIcon>..\..\assets\BrowserAI.ico</ApplicationIcon>
-    <!-- longPathAware. Session directories are the caller's choice and nothing
-         constrains their depth, so a path crossing MAX_PATH must not become a
-         mystery failure somewhere inside a browser profile tree. The common
-         controls, the DPI awareness and the rest came with the configuration
-         app on 2026-10-08, and their reasons are in the manifest. -->
+    <!-- Long paths, because the caller chooses the session folder and its depth.
+             The rest is explained in the manifest itself. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!--
-      Required by [LibraryImport]. The source generator emits unsafe marshalling
-      stubs and the build fails with SYSLIB1062 without this. Not a licence to
-      hand-write unsafe code: every use is a P/Invoke declaration under Interop\.
-
-      WHY [LibraryImport] AND NOT [DllImport]. Corrected 2026-08-17
-      (previously: "because DllImport relies on runtime IL-stub generation that
-      NativeAOT does not do"). THAT REASON IS FALSE ON WINDOWS and was never
-      measured. ILC compiles DllImport marshalling stubs ahead of time, exactly
-      as it does LibraryImport's. Measured 2026-08-17 on SDK 10.0.400 / ILC
-      10.0.11, win-x64, net10.0-windows: a probe carrying 38 [DllImport]
-      declarations across kernel32, user32, ntdll and rstrtmgr, SetLastError
-      true throughout and including StringBuilder marshalling and a managed
-      callback delegate, published NativeAOT with ZERO trim or AOT warnings and
-      returned correctly from all 41 runtime checks.
-
-      The rule survives; only its justification was wrong. The real reasons are
-      that [LibraryImport] is Microsoft's documented first recommendation for
-      .NET 7 and later, that the marshalling it generates is ordinary C# that a
-      human can read and step through, not a stub the toolchain hides,
-      and that SYSLIB1054 exists to move code toward it.
-
-      Recorded at this length because a false reason is worse than no reason:
-      anyone asking "could we use a generator that emits [DllImport]?" would
-      have read the old sentence and concluded "impossible under AOT". It is
-      not impossible, and the answer to that question has to be reached on
-      other grounds. See TODO.md, "Audit the repository for justifications
-      that are stated as fact and were never measured".
-    -->
+          [LibraryImport] generates unsafe code and gives SYSLIB1062 without this.
+          Unsafe code is not written by hand: every use is a declaration under
+          Interop\.
+        -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <PropertyGroup Label="Version">
     <!--
-      THE VERSION IS DERIVED FROM THE NEAREST GIT TAG AND IS TYPED NOWHERE.
-
-      MinVer reads `git describe` at build time. CITATION CORRECTED 2026-08-18
-      (previously plan/stack.md, "Versions come from git tags"): that file was
-      deleted with the rest of the implementation plan on 2026-08-17 and this
-      pointer was left aimed at nothing. The surviving statement of the same
-      decision is internals/STACK.md, "Versions come from git tags"; the measured
-      behaviour is internals/kb/packaging/velopack.md.
-
-        on the tag v0.1.0                  = 0.1.0
-        five commits later, no new tag     = 0.1.1 with an alpha.0.5 suffix
-        no tag reachable at all            = 0.0.0 with an alpha.0.N suffix
-
-      The prefix is `v`, which is the house prefix across the repositories this
-      one shares conventions with. It is a tag prefix, not a version, so
-      it is not a pin and carries no digits.
-
-      On the PRODUCT PROJECT ONLY. Versioning the test project buys nothing: no
-      artifact is cut from it and no caller ever sees its version.
-    -->
+          MinVer reads the version from the nearest git tag: on `v1.2.0` it is 1.2.0,
+          five commits later 1.2.1 with the suffix alpha.0.5, and without any tag
+          0.0.0. `v` is the prefix of the tag.
+        -->
     <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
 
   <PropertyGroup Label="Native compilation">
     <!--
-      AOT IS GATED TO PUBLISH, and this single property is what does it:
-      `dotnet build` never invokes ILC, `dotnet publish` does. Everyday builds
-      stay fast; only a release pays for native compilation and the MSVC link.
+          `dotnet publish` compiles to native code, `dotnet build` does not. The
+          publish needs the C++ linker of Visual Studio ("Desktop development with
+          C++"); without it the error reads as a fault in the SDK.
 
-      PREREQUISITE, recorded here because its absence presents as the wrong
-      diagnosis: ILC's final step is a native link, so a publish needs the MSVC
-      toolchain (link.exe, located through vswhere, installed by Visual
-      Studio's "Desktop development with C++" workload). Without it the publish
-      fails in a way that reads as an SDK or library incompatibility, and that
-      wrong diagnosis leads straight to the wrong fix. A shipped product
-      settled for self-contained single-file instead of AOT for exactly this
-      reason, and only worked out why afterwards.
-
-      Set unconditionally and not under a publish-only condition: the
-      trimming feature switches key off this property, so conditioning it would
-      make `dotnet build` and `dotnet publish` behave differently.
-    -->
+          Set without a condition: the trimming switches follow from it, so with a
+          condition a build and a publish would behave differently.
+        -->
     <PublishAot>true</PublishAot>
 
-    <!-- Analyse on every build, not only at publish. PublishAot already turns
-         these on; they are named so the guarantee survives someone toggling
-         PublishAot, and so that what is enforced is readable here. -->
+    <!-- Named here although PublishAot switches them on, so that a build reports the
+             same warnings as a publish whatever happens to PublishAot. -->
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
 
     <!--
-      ILC OUTPUT MUST BE EMPTY. A trim or AOT warning fails the publish; it is
-      a silent-failure warrant, not advice.
-
-      WHICH PROPERTY ACTUALLY DOES THAT, corrected 2026-08-17 (previously the
-      three properties below were described as though ILLinkTreatWarningsAsErrors
-      were the one that fails the publish). IT IS NOT. The property that
-      promotes an ILC warning to an error is TreatWarningsAsErrors, set
-      repository wide in Directory.Build.props.
-
-      Measured 2026-08-17, SDK 10.0.400 / ILC 10.0.11, win-x64, on a probe
-      emitting 14 IL2xxx/IL3xxx diagnostics, five variants:
-
-        ILLinkTreatWarningsAsErrors alone   exit 0, 14 warnings, binary produced
-        TreatWarningsAsErrors alone         exit 1, 14 errors,   MSB3077, no binary
-        both                                exit 1, 14 errors,   MSB3077, no binary
-        neither                             exit 0, 14 warnings, binary produced
-        ILLink true + TreatWarnings false   exit 0, 14 warnings, binary produced
-
-      So ILLinkTreatWarningsAsErrors had NO observable effect at all here: rows
-      1, 4 and 5 are identical. TreatWarningsAsErrors alone is both necessary
-      and sufficient.
-
-      THE CURRENT CONFIGURATION IS SAFE AND NOTHING NEEDS CHANGING.
-      Directory.Build.props sets TreatWarningsAsErrors true for every project,
-      so the publish does fail on ILC warnings today. The property below is kept
-      and not deleted: it is asserted by BuildConfigurationTests as one of
-      the per-assembly-only knobs, it is harmless, and it is the documented knob
-      for this intent even though this toolchain does not appear to honour it on
-      its own. What is corrected is the ATTRIBUTION, because someone tuning
-      either property later would otherwise draw the wrong conclusion, and
-      removing TreatWarningsAsErrors while trusting the property below would
-      silently reopen the exact hole this block exists to close.
-
-      TrimmerSingleWarn=false is what makes the report name the member instead
-      of emitting one line per assembly.
-    -->
+          A trim or AOT warning means that code was cut or cannot work, so none is
+          allowed. TreatWarningsAsErrors in Directory.Build.props is what makes one
+          fail the publish; ILLinkTreatWarningsAsErrors has no effect of its own (SDK
+          10.0.400) and stands here because it is the documented switch.
+          TrimmerSingleWarn=false makes the report name the member and not only the
+          assembly.
+        -->
     <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
@@ -168,118 +68,57 @@
 
   <ItemGroup>
     <!--
-      THE EXECUTABLE NAMES ITS PDB BY FILE NAME AND BY NO FOLDER, added
-      2026-12-28. Left to itself the linker writes the PDB's full path into the
-      debug record, so every shipped binary carried the folder it was built in.
-      It was the one such path in the file: the same object linked again with
-      this argument holds none. AppBinaryTests reads the published binary for it.
-    -->
+          Without this the linker writes the full path of the .pdb into the program,
+          and with it the folder it was built in. AppBinaryTests reads the published
+          file for it.
+        -->
     <LinkerArg Include="/PDBALTPATH:$(AssemblyName).pdb" />
   </ItemGroup>
 
   <ItemGroup>
     <!--
-      THE BROWSER TAB'S LISTENER, Kestrel, which BrowserAI.App links, so the one
-      executable carries the ASP.NET Core shared framework since 2026-10-08.
-      ⚠️ That is why Microsoft.Extensions.Logging and its console provider are NOT
-      package references here any more (previously both were): the framework
-      carries them, and a direct reference to a package the framework provides is
-      NU1510, an error under this repository's settings
-      (internals/kb/windows/loopback-page.md).
-    -->
+          Kestrel, for BrowserAI's own page. The framework also brings
+          Microsoft.Extensions.Logging, so a package reference to that is NU1510, an
+          error here.
+        -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="Velopack" />
-    <!-- Build-time only. PrivateAssets="all" keeps it out of the dependency
-         graph entirely, so nothing ships and ILC never sees it. -->
+    <!-- Build time only: nothing of it ships. -->
     <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The product's own bans. The analyzer itself, and the repository-wide
-         never-by-image-name file it reads alongside this one, are declared in
-         Directory.Build.props so that every project is covered. -->
+    <!-- The product's own bans. The bans for every project, and the analyzer, come
+             from Directory.Build.props. -->
     <AdditionalFiles Include="BannedSymbols.txt" />
   </ItemGroup>
 
-  <!-- SQLite is compiled from the vendored amalgamation and linked into the
-       executable, so the publish output stays one file. Imported and not
-       inlined for the same reason UpstreamSnapshots.targets is: it is a build
-       step with its own toolchain discovery, and it is deleted whole on the day
-       upstream ships a win-x64 static library (drift-check.json carries the
-       watch). Imported HERE, above the SDK's own targets, because the items it
-       declares are read by IlcCompile and SetupOSSpecificProps and both run
-       before the link. -->
+  <!-- Links SQLite into the program. Imported at this place because the items it
+         declares are read before the link. -->
   <Import Project="..\..\build\Sqlite.targets" />
 
   <ItemGroup>
-    <!-- The data root, the registration, the update feed, the task scheduler,
-         the log and the Win32 pieces those need. BrowserAI.Core's types are
-         internal and reach this assembly through an InternalsVisibleTo declared
-         there. -->
+    <!-- The data folder, the registration, the updates, the scheduled task, the log
+             and the Win32 calls those need. -->
     <ProjectReference Include="..\BrowserAI.Core\BrowserAI.Core.csproj" />
-    <!-- The person's start, the coordinator's loop, the browser tab and the
-         status report: the configuration app until 2026-10-08, a library linked
-         into this one file since. -->
+    <!-- What a person's start does, the background, BrowserAI's page and the status
+             report. -->
     <ProjectReference Include="..\BrowserAI.App\BrowserAI.App.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The suite asserts on internals by design: the point of the app-paths
-         seam and the stdio wrapper is that they are testable, and exporting
-         them publicly to achieve that would be a worse trade. -->
+    <!-- The tests look at internals. Making them public would be a promise to
+             nobody. -->
     <InternalsVisibleTo Include="BrowserAI.Tests" />
     <InternalsVisibleTo Include="BrowserAI.TestProbe" />
   </ItemGroup>
 
   <!--
-    THE PAYLOAD SHIPS BESIDE THE BINARY, AND ONLY ON PUBLISH.
-
-    PayloadLayout resolves node.exe and cli.js from <binary>\payload, which is
-    what the installed artifact looks like: the payload is a directory tree
-    inside current\, replaced wholesale by each update, which is what keeps
-    Velopack's per-file delta cheap.
-
-    Publish-only, for the same reason native compilation is: `dotnet build` must
-    stay fast and must not copy ~107 MB. Build-Payload.ps1 assembles the tree
-    and is not wired into either. On a clean clone there is no payload/, the
-    condition below is false, and the publish still succeeds, which build-order
-    step 1's done-test requires.
-
-    (No double hyphen anywhere in this comment: one makes MSBuild fail to load
-    the file, and `dotnet build` then reports NETSDK1207 from somewhere else
-    entirely. Measured twice on 2026-08-16, and hit again writing this target.)
-
-    ResolvedFileToPublish and not Content: Content copies on build as well,
-    and there is no way to say "publish but not build" for it that survives the
-    single-file and AOT publish paths.
-  -->
-  <!--
-    A BUILD THAT DOES NOT KNOW WHAT IT IS MUST NOT PRODUCE A BINARY.
-
-    `0.0.0` is what MinVer emits when no tag is reachable: an unfetched tag, a
-    shallow clone, a tarball with no `.git` at all. Nothing about that build is
-    wrong until it ships, and then it is unbisectable, and
-    indistinguishable in a feed from every other build that also found no tag.
-    CITATION CORRECTED 2026-08-18 (previously "plan/pre-release.md item 9
-    refuses it"): that file went with the implementation plan on 2026-08-17.
-    The surviving checklist is internals/RELEASING.md; this target is that refusal moved
-    from a checklist a human reads to the build that produces the artifact,
-    which is why deleting the checklist item did not delete the guarantee.
-
-    It fails the BUILD and not the publish, deliberately. A check that only
-    fired at publish would leave every test in this suite running against a
-    binary whose version nobody had established.
-
-    The remedy is in the message because the cause is never local: the fix for
-    a CI checkout is `fetch-depth: 0`, and the fix for a hand-made clone is a
-    tag fetch. Neither is guessable from the number 0.0.0.
-
-    (No double hyphen anywhere in this comment. One makes MSBuild fail to load
-    the file, and the error names a different project entirely. Measured three
-    times before today and hit a fourth time writing this target, on the very
-    flag the message below names.)
-  -->
+      0.0.0 is what MinVer gives when no tag can be reached: a clone without tags, a
+      shallow clone, a source archive. Such a build cannot be told from any other, so
+      it fails here, and in a build already, so that no test runs against it.
+    -->
   <Target Name="RefuseAVersionDerivedFromNoTag" AfterTargets="MinVer">
     <Error Condition="'$(MinVerVersion)' == ''"
            Text="MinVer produced no version at all, so this build cannot say what it is. Check that the MinVer package restored and that this project is inside a git working tree." />
@@ -288,29 +127,10 @@
   </Target>
 
   <!--
-    THE NOTICES SHIP WITH THE BINARY, AND THIS IS THE ONLY THING THAT PUTS THEM
-    THERE.
-
-    Four redistribution obligations attach at first installer handoff.
-    CITATION CORRECTED 2026-08-18 (previously "plan/pre-release.md item 13"),
-    deleted with the plan on 2026-08-17; the surviving statement is
-    internals/RELEASING.md and internals/kb/packaging/dependencies.md, which carries the licence
-    texts themselves. Three of them travel by themselves: node's
-    LICENSE and the two Playwright packages' notices are files inside the
-    payload tree, which the target below copies whole. The fourth does not.
-    Velopack is a NuGet dependency compiled INTO BrowserAI.exe, so its licence
-    stays in the package cache and nothing ever copies it into the artifact,
-    and MIT requires the notice to travel with the binary. The trademark
-    disclaimer has no upstream file at all.
-
-    Found 2026-08-16 by the first run of the pre-release checklist, reading the
-    packed .nupkg and not the source tree: both were absent from a package
-    that was otherwise releasable, and no test looked.
-
-    Unconditional, unlike the payload: a publish with no payload/ assembled is
-    a real state that must still succeed, but a publish with no notices in it
-    is never one.
-  -->
+      The notices that Velopack and the others ask for have to ship with the program.
+      Those of Node.js and Playwright are files in the payload; the packages compiled
+      into BrowserAI.exe leave none behind, so this file is added on every publish.
+    -->
   <Target Name="AddNoticesToPublish" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
       <ResolvedFileToPublish Include="$(MSBuildThisFileDirectory)..\..\THIRD-PARTY-NOTICES.txt">
@@ -321,19 +141,10 @@
   </Target>
 
   <!--
-    THE TOOL LIST AND THE VERDICTS ARE COMPILED INTO THE BINARY, added
-    2026-10-08: step 1 of the one-binary plan, the maintainer's words of
-    2026-10-04 verbatim: "I'd argue that the relay always answers the tool list
-    from the binary. I see no reason why it would ever defer to Playwright, as
-    the Playwright version is bound to that binary version is it not?"
-
-    The snapshot is what build/upstream-snapshots.mjs wrote from the payload's
-    own child, and the build compares it with the payload on every run, so the
-    list compiled in and the Playwright beside it cannot come from two versions.
-    UpstreamToolList reads it, and ToolVerdicts reads the verdicts beside it.
-    Both are read from the repository root and from nowhere else; a missing file
-    is a build that fails naming it.
-  -->
+      The tool list and the verdicts are part of the program. Every build compares the
+      snapshot with the payload, so the list in the program and the Playwright beside
+      it belong together. UpstreamToolList and ToolVerdicts read them.
+    -->
   <ItemGroup>
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\upstream-snapshots\tools-list.json"
                       LogicalName="BrowserAI.upstream-snapshots.tools-list.json" />
@@ -342,13 +153,9 @@
   </ItemGroup>
 
   <!--
-    THE PAYLOAD'S COPY OF THE VERDICTS IS GONE, 2026-10-08. Corrected
-    (previously the target CopyToolVerdictsIntoThePayload, "The verdicts file
-    travels INSIDE the payload, so the tracked copy at the repository root is
-    copied in on every build"): the binary carries the file now. A payload
-    assembled before that day still holds a copy, which nothing reads and which
-    would ship and go stale beside the binary that does, so the build removes it.
-  -->
+      An older payload folder may still hold a copy of the verdicts, which nothing
+      reads. It is removed, so that it does not ship.
+    -->
   <Target Name="RemoveTheVerdictsLeftInThePayload"
           BeforeTargets="Build"
           Condition="Exists('$(MSBuildThisFileDirectory)..\..\payload\tool-verdicts.json')">
@@ -360,17 +167,14 @@
           Condition="Exists('$(MSBuildThisFileDirectory)..\..\payload\payload.json')">
     <ItemGroup>
       <!--
-        ⚠️ .cache IS EXCLUDED, AND IT WAS SHIPPING. Found 2026-08-16 at
-        build-order step 19, on the first real `vpk pack`: Build-Payload.ps1
-        keeps the downloaded Node archive at payload\.cache\node-<ver>-win-x64.zip
-        so a re-run does not re-download it, and the unfiltered glob below put
-        all 37,304,352 bytes of it into the published artifact. That is 31% of
-        the payload, shipped to every machine, for a file nothing reads at
-        runtime, and it compresses badly because it is already compressed. It
-        was invisible because every other signal was green: the publish
-        succeeded, the tests passed, and the only symptom was a number nobody
-        had measured yet.
-      -->
+              The payload stands beside the program in what is installed, and
+              PayloadLayout finds it there. It is added on a publish only, because it is
+              over 100 MB. ResolvedFileToPublish and not Content, which copies on a
+              build as well.
+
+              .cache holds the Node.js archive that Build-Payload.ps1 downloaded, and
+              would add a third to the payload.
+            -->
       <PayloadFile Include="$(MSBuildThisFileDirectory)..\..\payload\**\*"
                    Exclude="$(MSBuildThisFileDirectory)..\..\payload\.cache\**\*" />
       <ResolvedFileToPublish Include="@(PayloadFile)">

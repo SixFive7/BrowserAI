@@ -3,68 +3,29 @@
 
 <#
 .SYNOPSIS
-    Clears the SECOND Velopack feed -- the suite's own, never-published one --
-    so that a stale test pack can never refuse a release again.
+    Clears the feed of the suite's own installer, `Releases/test-pack/`.
 
 .DESCRIPTION
-    `Releases/test-pack/` is not a directory the checklist happens to keep. It
-    is a FEED, with the same shape as the shipping one: `.nupkg`s, a
-    `releases.<channel>.json`, a legacy `RELEASES` file and an
-    `assets.<channel>.json`. Every gate pack writes a pre-release into it, and a
-    gate runs far more often than a release is cut.
+    vpk refuses to pack a version that is not higher than what a feed holds. Every gate
+    packs a pre-release into this feed, so when a release is cut it holds versions above
+    the release, and the pack would stop after the release itself was built.
 
-    SO AT THE MOMENT A RELEASE IS CUT IT HOLDS VERSIONS NEWER THAN THE RELEASE,
-    and `vpk` refuses it exactly the way it refuses one in `Releases/`:
-
-        There is a release in channel win which is equal or greater to the
-        current version 1.0.0
-
-    Because the running order packs the shipping artifacts FIRST, that refusal
-    fires after the real pack has already succeeded -- so the non-zero exit
-    names the suite's installer while the release itself is sitting finished on
-    disk, which reads as a broken release and not as a dirty scratch
-    directory. It refused the 2026-09-16 cut in precisely that shape.
-
-    Q200, decided 2026-09-17: the script clears its own regenerated output
-    instead of a checklist item asking a human to remember.
-
-    WHAT IT DELETES IS EXACTLY WHAT THE NEXT PACK REGENERATES, BY NAME. Not the
-    directory. A directory wipe would be a wider promise than this step can
-    keep -- somebody may have left a note, a log or a downloaded artifact in
-    there -- and the thing that must go is specifically the set `vpk` reads when
-    it decides whether the version being packed is newer than the feed.
-
-    WHAT IT MUST NEVER TOUCH is the shipping feed above it or `archive/` beside
-    it. The first is the release; the second is the only copy of a released
-    package this project keeps. This script is handed the test directory and never derives
-    the shipping one, so there is no path by which an argument mistake reaches
-    them -- and the suite asserts both survive, byte for byte.
-
-    IT IS A SEPARATE SCRIPT FOR THE SAME REASON Test-ReleaseVersion.ps1 and
-    Write-ReleaseManifest.ps1 are: the suite has to be able to DRIVE it. A
-    deletion written inline in New-Release.ps1 could only ever be asserted by
-    reading the file for a line, which proves the line was typed and not that it
-    removes anything.
-
-    NOTHING TO CLEAR IS NOT A FAILURE. The first cut on a machine meets an
-    absent directory and the second meets an empty one; a step that refused
-    either would refuse every release on a fresh clone.
+    It deletes, by name, exactly the files the next pack writes again, and never the
+    folder, in which somebody may have left something. It is handed the folder and never
+    works out the shipping feed or `archive/`, so a wrong argument cannot reach them. An
+    absent or empty folder is no error.
 
 .PARAMETER Directory
-    The test feed's directory -- `Releases/test-pack` under an ordinary cut.
-    Absent or empty is fine and is reported, not refused.
+    The feed's folder, `Releases/test-pack` in a normal run.
 
 .PARAMETER PackId
-    The pack id the test artifacts carry (`BrowserAI.app.test`). Passed in
-    and not hard-coded, so the id lives in exactly one place:
-    New-Release.ps1 hands it its own `$testPackId`.
+    The pack id of the suite's installer, `BrowserAI.app.test`.
 
 .PARAMETER DownloadId
-    The download id the two renamed artifacts carry (`BrowserAI.test`), for the
-    same reason.
+    The name the two renamed files carry, `BrowserAI.test`.
 
 .PARAMETER Channel
-    The Velopack channel, which names two of the files.
+    The Velopack channel, which is part of two of the names.
 
 .EXAMPLE
     ./Clear-TestPackFeed.ps1 -Directory ./Releases/test-pack -PackId BrowserAI.app.test -DownloadId BrowserAI.test -Channel win
@@ -91,11 +52,8 @@ if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
     exit 0
 }
 
-# Every name here is one `vpk pack` writes again on the next run. The two
-# `-Setup.exe` / `-Portable.zip` entries are the PRE-RENAME names: a run that
-# died between the pack and the rename leaves those instead, and `vpk` reads the
-# `.nupkg` and not the renamed executable, so either shape refuses the next
-# cut and both have to go.
+# The `-Setup.exe` and `-Portable.zip` names are the ones before the rename: a run that
+# stopped between the pack and the rename leaves those.
 $regenerated = @(
     "$PackId-*.nupkg"
     "releases.$Channel.json"
@@ -110,9 +68,7 @@ $regenerated = @(
 $removed = @()
 
 foreach ($pattern in $regenerated) {
-    # -File: a directory that happens to carry one of these names is not this
-    # step's business, and deleting one would need a recursive delete, which is
-    # a wider promise than clearing a feed.
+    # Files only, so nothing here ever needs a recursive delete.
     $matched = Get-ChildItem -LiteralPath $Directory -Filter $pattern -File -Force -ErrorAction SilentlyContinue
 
     foreach ($file in $matched) {

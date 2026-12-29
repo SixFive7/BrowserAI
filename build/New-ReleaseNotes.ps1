@@ -3,78 +3,44 @@
 
 <#
 .SYNOPSIS
-    Turns one version's CHANGELOG.md section into the body of a GitHub release.
+    Turns one version's section of CHANGELOG.md into the body of a GitHub release.
 
 .DESCRIPTION
-    A release body is not a changelog section. The section is the record -- every
-    fact, every stamp, every link, written as the work landed -- and the body is
-    what somebody reads once, on the release page, to find out whether they want
-    this version. Until 2026-09-15 the body WAS the section, cut at a heading
-    boundary because 236,567 characters do not fit in a field that holds 125,000,
-    and what a reader met first was seventy screens of the middle of an argument.
-
-    This reads the shape CHANGELOG.md is written in --
+    Each entry of the changelog reads
 
         - <icon> **One-sentence headline.** the whole of what happened
 
-    -- and emits ONE SHAPE for every release: the headline as the line, and a
-    `read more` link beside it carrying the entry's own LINE RANGE in the tagged
-    changelog. The icon is the entry's own; nothing here chooses one.
+    and becomes its headline with a `read more` link to the entry's own lines in the
+    tagged changelog. The body stays one page however much a release holds, and the
+    detail stays in one place.
 
-    ⚠️ ONE SHAPE, AND THE FOLD IS GONE -- 2026-09-16, the maintainer's choice
-    (Q197 b). Previously each detail was emitted behind an HTML `<details>` fold
-    and the whole body fell back to headlines-only over the size limit, so a
-    reader met one of two documents depending on how much had happened that
-    release. The fold was also the thing that made the body long: the detail was
-    in it twice over, once in the release and once in the file it was copied
-    from. A line range points AT the record instead of copying it, so the body
-    stays a page whatever the release holds, and `?plain=1#L<first>-L<last>`
-    lands a reader on the exact lines with the source view's own highlight.
+    The line numbers are true of one file only, so the script refuses when the changelog
+    differs from HEAD, or when the tag `v<version>` exists and is not at HEAD. A change
+    elsewhere in the tree is reported and not refused: it cannot move a line of this file.
 
-    ⚠️ THE LINE NUMBERS ARE ONLY TRUE OF ONE FILE, which is why this refuses
-    instead of guessing. They are computed from the changelog on disk and read
-    against the changelog the tag carries, so the two must be the same document:
-    the working copy must match HEAD, and a tag `v<version>`, if it exists, must
-    be at HEAD. Either failing is a refusal naming both. A dirty tree ELSEWHERE
-    is reported and not refused -- this runs inside `New-Release.ps1` after a
-    publish that can leave restore artifacts behind, and none of those can move a
-    line number in a file that matches HEAD.
+    GitHub accepts a body of 125,000 characters and refuses a longer one. Above that the
+    links are left out and only the headlines remain; the script says which of the two it
+    wrote. Check the limit again by sending a longer body with `gh release create --draft`
+    in a repository of your own.
 
-    THE SIZE GUARD IS NOT AN ESTIMATE. GitHub's release body limit is 125,000
-    characters ([FLOATS]: it is their field, not ours, and nothing here can make
-    them keep it). A body over the limit falls back to the headlines with no
-    per-entry links at all, leaving the footer's section link as the only way in,
-    and the script SAYS WHICH SHAPE IT PRODUCED. It is a pathological fallback
-    and not a second design: the linked shape is roughly a tenth of the size
-    the folded one was, so reaching the limit now takes a release of a size this
-    project has never cut.
-
-    THE ANCHOR IS COMPUTED THE WAY GITHUB COMPUTES IT, by the same rule
-    DocumentationLinkTests applies to every relative link in this repository --
-    a link becomes its own text, inline HTML disappears, code and emphasis
-    markers are dropped, then lower-case; letters, digits, hyphens and
-    underscores survive, spaces become hyphens, everything else is dropped.
-    `ChangelogTests` holds the two implementations against each other, because a
-    footer link nobody checks is exactly the link that rots.
+    The link to the section uses the heading's anchor by GitHub's rule, the same one
+    DocumentationLinkTests applies to every link here. ChangelogTests holds the two
+    against each other.
 
 .PARAMETER Path
     The changelog. Defaults to CHANGELOG.md at the repository root.
 
 .PARAMETER Version
-    The version whose section becomes the body, bare and without the tag's `v`.
+    The version whose section becomes the body, without the tag's `v`.
 
 .PARAMETER Destination
-    Where the body is written. The file is UTF-8 without a BOM and LF, which is
-    what `gh release create --notes-file` sends.
+    Where the body is written, as UTF-8 without a byte order mark and with line feeds.
 
 .PARAMETER Limit
-    The size at which the per-entry links are abandoned for headlines alone.
-    Defaults to the 125,000 characters GitHub's own refusal names, which its
-    documentation does not; a parameter so a test can drive the fallback without
-    a 125,000-character fixture.
+    The size above which the links are left out. Defaults to 125,000.
 
 .PARAMETER Repository
-    The repository the footer link points into.
+    The repository the links point into.
 
 .EXAMPLE
     pwsh -File build/New-ReleaseNotes.ps1 -Version 1.0.0 -Destination .work/body.md
@@ -90,8 +56,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-# The same two lines every script in build/ carries: a redirected stream gets no
-# ANSI colour, and a refusal is the sentence and not caret art around it.
+# No colour codes and the plain error form, as in every script here.
 $PSStyle.OutputRendering = 'PlainText'
 $ErrorView = 'NormalView'
 
@@ -103,21 +68,9 @@ if (-not (Test-Path -LiteralPath $Path)) {
 }
 
 # --- The line numbers have to be the tag's ------------------------------------
-# ⚠️ EVERY ENTRY LINK IS A LINE RANGE INTO A TAGGED FILE, so a body generated
-# from a changelog that differs from the one the tag carries points at the wrong
-# lines -- silently, and in a document nobody re-reads. The link still resolves,
-# still highlights, and highlights something else.
-#
-# What is asserted is the property itself and not a proxy for it: the file
-# this reads is byte-for-byte what HEAD holds, and when a tag `v<version>` exists
-# it is at HEAD. A dirty tree ELSEWHERE is reported and not refused -- this
-# script runs inside `New-Release.ps1` step 9, after a publish that can leave
-# restore artifacts in the working tree, and refusing on those would stop a
-# release for something that cannot move one line number.
-#
-# Outside a repository there is nothing to check and nothing to claim. It says
-# so, in the same sentence it says what it produced, instead of passing
-# silently.
+# A body made from another changelog points at the wrong lines, and the links still
+# open and still mark something. Outside a repository there is nothing to compare, and
+# the script says so.
 function Invoke-Git {
     param([Parameter(Mandatory)] [string[]] $Arguments)
 
@@ -137,11 +90,8 @@ if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
 if ($inRepository) {
     $relative = (Invoke-Git @('-C', $directory, 'ls-files', '--full-name', '--error-unmatch', $Path))
 
-    # ⚠️ TRACKED OR NOT IS A STATE, NOT A FAILURE. An untracked changelog has no
-    # committed version for anything to be compared against, so there is nothing
-    # to claim and nothing to refuse -- which is exactly a fixture under a
-    # gitignored scratch directory. It is announced and not passed over: the
-    # provenance line says the numbers are pinned to nothing.
+    # An untracked changelog, such as a test's, has no committed version to compare with.
+    # That is said and not refused.
     if ($relative.ExitCode -ne 0) {
         $inRepository = $false
         $provenance = "'$Path' is not tracked by the repository it sits in, so nothing here pins these line numbers to a tag."
@@ -195,8 +145,7 @@ if (-not $heading.Success) {
     exit 1
 }
 
-# The heading's own 1-based line number, which every entry range is measured
-# from.
+# The heading's own line number, from which every range is counted.
 $headingLine = ([regex]::Matches($content.Substring(0, $heading.Index), "`n")).Count + 1
 
 $rest = $content.Substring($heading.Index + $heading.Length)
@@ -204,19 +153,8 @@ $next = [regex]::Match($rest, '(?m)^\#\#[ \t]')
 $section = if ($next.Success) { $rest.Substring(0, $next.Index) } else { $rest }
 
 # --- The legend, read out of the changelog and not written here ----------------
-# Two copies of a palette would eventually disagree, and the one in the file is
-# the one a reader of the changelog sees.
-#
-# WARNING: A TABLE, AND THE NEWLINES ARE THE POINT -- 2026-09-17, the
-# maintainer's instruction: "The legend at the bottom of the release notes that
-# explains the icons is missing newlines. Give it a nice yet compact layout."
-# Until today the legend was one paragraph of twelve entries separated by an
-# interpunct, and this script FLATTENED it further, joining its wrapped lines
-# with spaces -- so a reader of the release page met one unbroken line. It is
-# read as a Markdown table now and emitted line for line. A legend that is not a
-# table is REFUSED and not flattened: this is the only place the shape can be
-# held, because the body carries the changelog's legend and not one of its
-# own.
+# The legend has to be a table, and its lines are copied as they are. Any other shape is
+# refused, because a release page would show it as one unbroken line.
 $head = $content.Substring(0, [regex]::Match($content, '(?m)^\#\#[ \t]').Index)
 $legendBlock = ($head -split "`n`n" | Where-Object {
         $rows = @($_ -split "`n" | Where-Object { $_.Trim().Length -gt 0 })
@@ -234,9 +172,8 @@ $legend = (($legendBlock -split "`n" | ForEach-Object { $_.Trim() } | Where-Obje
 function Get-GitHubAnchor {
     param([Parameter(Mandatory)] [string] $Heading)
 
-    # CODE SPANS FIRST, emptied of their angle brackets: to a renderer
-    # `<args>` inside a span is four literal characters, to an HTML stripper it
-    # is a tag, and stripping tags first makes the two rules disagree.
+    # Code spans first: `<args>` in a span is text, and the step that removes tags would
+    # take it out.
     $text = [regex]::Replace($Heading, '`([^`]*)`', {
         param($match)
         $match.Groups[1].Value -replace '[<>]', ''
@@ -244,9 +181,7 @@ function Get-GitHubAnchor {
 
     $text = [regex]::Replace($text, '\[([^\]]*)\]\([^)]*\)', '$1')   # a link is its own text
     $text = [regex]::Replace($text, '<[^>]*>', '')                   # inline HTML disappears
-    # ONLY the backtick and the asterisk, which is exactly what the C# side
-    # strips: GitHub KEEPS an underscore in a slug, so removing one here would
-    # be a rule that is nearly right and disagrees on one heading in a hundred.
+    # The backtick and the asterisk only: GitHub keeps an underscore in an anchor.
     $text = [regex]::Replace($text, '[`*]', '')                      # emphasis and code markers
 
     $slug = [System.Text.StringBuilder]::new()
@@ -271,9 +206,7 @@ function Get-GitHubAnchor {
     return $slug.ToString()
 }
 
-# The name the links use. The body always points at the repository's own
-# changelog, whatever file this run was handed -- a fixture is a stand-in for
-# that document and not a different one.
+# The links always point at the repository's own changelog, whatever file was handed in.
 $ChangelogName = 'CHANGELOG.md'
 
 $anchor = Get-GitHubAnchor -Heading ($heading.Value -replace '^\#\#[ \t]+', '')
@@ -289,12 +222,8 @@ $entry = $null
 function Complete-Entry {
     if ($null -eq $script:entry) { return }
 
-    # WARNING: AN ENTRY BEFORE THE FIRST '### ' HEADING -- 2026-09-16. $group is
-    # $null here, and `$null.Entries.Add(...)` under Set-StrictMode throws
-    # "You cannot call a method on a null-valued expression", which names a
-    # variable nobody reading a changelog has heard of. The body is generated
-    # per group, so an entry outside one has nowhere to go; that is the sentence
-    # to print.
+    # The body is made per group, so an entry above the first '### ' heading has no place in
+    # it. Refused here with a sentence, where StrictMode would name a null variable.
     if ($null -eq $script:group) {
         Write-Error "The [$Version] section has an entry before its first '### ' group heading: '$($script:entry.Lines[0].Trim())'. Every entry belongs to a Keep a Changelog group -- Added, Changed, Deprecated, Removed, Fixed or Security -- because the release body is generated group by group, so an entry above the first heading has nowhere to be written."
         exit 1
@@ -307,10 +236,8 @@ function Complete-Entry {
 for ($index = 0; $index -lt $lines.Count; $index++) {
     $line = $lines[$index]
 
-    # ⚠️ ABSOLUTE, AND THAT IS THE WHOLE POINT OF THE for LOOP. $lines[0] is
-    # whatever followed the heading on its own line -- nothing -- so $lines[$i]
-    # is line ($headingLine + $i) of the file itself. A range computed against
-    # the SECTION would be right about a document nobody can open.
+    # The line number in the file and not in the section, because the file is what the link
+    # opens.
     $number = $headingLine + $index
 
     if ($line -match '^\#\#\#[ \t]+(?<name>.+?)[ \t]*$') {
@@ -331,9 +258,8 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
         if ($line.Trim().Length -eq 0 -or $line -match '^[ \t]') {
             $entry.Lines.Add($line)
 
-            # The blank line before the next entry belongs to nobody, so the
-            # range ends at the last line that carries text. A range ending on a
-            # blank line highlights one line of somebody else's entry.
+            # The blank line before the next entry belongs to neither, so a range ends at the last
+            # line with text.
             if ($line.Trim().Length -gt 0) { $entry.Last = $number }
 
             continue
@@ -347,14 +273,8 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
         continue
     }
 
-    # WARNING: A PARAGRAPH UNDER A GROUP HEADING -- 2026-09-16. It is not a
-    # preamble (that is above the first heading), it is not an entry, and there
-    # is nowhere in a folded body for it: every group renders as its heading and
-    # its entries. It used to be DROPPED here, silently, and a release body that
-    # quietly omits a paragraph somebody wrote is worse than one that refuses.
-    # Refusing instead of carrying is the choice: inventing a rendering for a
-    # shape nothing else in this repository reads would make the changelog's
-    # format wider than the one ChangelogTests holds it to.
+    # A paragraph under a group heading has no place in the body either. It is refused and
+    # never dropped without a word.
     if ($line.Trim().Length -gt 0) {
         Write-Error "The [$Version] section has a paragraph under the '### $($group.Name)' heading that is not an entry: '$($line.Trim())'. A group holds entries and nothing else -- prose belongs in the section's preamble, above the first '### ' heading, which is where the body renders it."
         exit 1
@@ -364,8 +284,7 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
 Complete-Entry
 
 # --- Each entry, split at its headline -----------------------------------------
-# The shape is the changelog's own and is asserted there; a line that does not
-# carry it is a defect in the changelog and not something to paper over.
+# An entry without the headline shape is refused.
 $rendered = [System.Collections.Generic.List[object]]::new()
 
 foreach ($g in $groups) {
@@ -381,8 +300,7 @@ foreach ($g in $groups) {
             exit 1
         }
 
-        # Paragraphs, unwrapped: the changelog is hard-wrapped at 80 columns for
-        # a reader of the file, and a release body is read in a browser column.
+        # The changelog is wrapped at a fixed width and a release page is not.
         $detail = ($match.Groups['detail'].Value -split "`n[ \t]*`n" |
             ForEach-Object { ($_ -replace '\s+', ' ').Trim() } |
             Where-Object { $_.Length -gt 0 })
@@ -405,9 +323,7 @@ function New-Body {
 
     $out = [System.Collections.Generic.List[string]]::new()
 
-    # Unwrapped, like every detail below: the changelog is hard-wrapped at 80
-    # columns for whoever reads the file, and a release body is read in a
-    # browser column that is not 80 characters wide.
+    # Unwrapped, like the details below.
     $intro = (($preamble -join "`n") -split "`n[ 	]*`n" |
         ForEach-Object { ($_ -replace '\s+', ' ').Trim() } |
         Where-Object { $_.Length -gt 0 })
@@ -422,9 +338,7 @@ function New-Body {
         $out.Add('')
 
         foreach ($item in $g.Items) {
-            # ONE SHAPE, and the link is part of the line and not a fold
-            # under it. The two halves are never adjacent in this SOURCE for the
-            # reason the footer's own line gives.
+            # The two halves of the link are written apart; see the last line of the body.
             $line = "- $($item.Icon) **$($item.Headline)**"
 
             if ($Linked) {
@@ -442,15 +356,9 @@ function New-Body {
     $out.Add('')
     $out.Add($legend)
     $out.Add('')
-    # ⚠️ The two halves of the link are never adjacent in this SOURCE, and that
-    # is deliberate and not fussy: DocumentationLinkTests reads every file in
-    # the tree as text, a `](` in a script is a relative link to it, and
-    # `$permalink` is not a path that exists.
-    # WARNING: PLAIN WORDS -- 2026-09-17, the maintainer's release directive,
-    # "Ensure there is no trace of AI both in wording and character use." This
-    # line used to read "Every entry in full, with its evidence:", which is a
-    # sentence nobody says out loud. It is what a reader clicks to get the
-    # detail, so it says that.
+    # The two halves of the link are never next to each other in this file:
+    # DocumentationLinkTests reads scripts as text, takes a closing bracket followed by an
+    # opening parenthesis for a link, and would look for a file called `$permalink`.
     $out.Add('The full changelog for this release: [' + $ChangelogName + ']' + '(' + $permalink + ')')
 
     return (($out -join "`n") -replace "`n{3,}", "`n`n").Trim() + "`n"
@@ -471,7 +379,7 @@ if ($directory -and -not (Test-Path -LiteralPath $directory)) {
     $null = New-Item -ItemType Directory -Force -Path $directory
 }
 
-# LF and no BOM: `gh release create --notes-file` sends the bytes as they are.
+# Line feeds and no byte order mark: gh sends the bytes as they are.
 [System.IO.File]::WriteAllText($Destination, $body, (New-Object System.Text.UTF8Encoding($false)))
 
 $entries = ($rendered | ForEach-Object { $_.Items.Count } | Measure-Object -Sum).Sum
@@ -487,5 +395,5 @@ Write-Host $provenance
 
 Write-Host "Wrote $Destination."
 
-# Last, and to stdout: the shape and the size, for whoever is scripting this.
+# The shape and the size, for a caller.
 "$shape $($body.Length)"

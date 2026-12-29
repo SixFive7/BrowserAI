@@ -3,30 +3,26 @@
 
 <#
 .SYNOPSIS
-    Takes or lets go of `.work/installer.lock` on behalf of a gate driver.
+    Takes or lets go of `.work/installer.lock` for a gate driver.
 
 .DESCRIPTION
-    Q291, decided 2026-09-24 by the maintainer, verbatim: "Q291 a". The suite takes
-    the lock itself when a session starts (tests/BrowserAI.Tests/Harness/
-    InstallerLock.cs), and a gate driver takes it before its first clearance
-    snapshot and declares itself in BROWSERAI_INSTALLER_LOCK_HELD, so the test host
-    it starts finds the holder it was told about and neither waits for it nor lets
-    it go. This script is that driver half, shared by the four drivers because the
-    protocol is one protocol; the drive-letter spelling each driver forces is not in
-    here and stays in each driver.
+    One lock for this checkout and all its worktrees, so that two gates never install
+    over each other.
+    The suite takes it when a session starts (tests/BrowserAI.Tests/Harness/InstallerLock.cs).
+    A gate driver takes it earlier, before its first clearance snapshot, and passes the
+    token on in BROWSERAI_INSTALLER_LOCK_HELD, so the test host it starts knows the
+    holder and does not wait for it.
 
-    THE PROTOCOL, and the suite's reader holds the same one:
-      - the file is created with CreateNew and carries one line naming the holder's
-        pid and its creation time as a FILETIME;
-      - a file whose holder is gone is stale and is taken over;
-      - a live holder is waited for, and past the wait this script exits 1 naming it;
-      - the holder deletes the file when it is done, and only a file that still
-        names it.
+    The rules are the same in both:
+      - the file is created with CreateNew and holds one line, the holder's pid and its
+        creation time as a FILETIME;
+      - a file whose holder is gone is taken over;
+      - a live holder is waited for, and after the wait this script exits 1 naming it;
+      - the holder deletes the file, and only a file that still names it.
 
-    `-Take` prints the declaration token on success and nothing else on stdout, so a
-    driver can capture it. The holder is a pid the caller names: a PowerShell driver
-    passes its own `$PID`, a Git Bash driver passes the Windows pid of its own bash
-    process, because that is the process that lives for the whole gate.
+    `-Take` prints the token on stdout and nothing else. The holder is a pid the caller
+    names, which has to live for the whole gate: `$PID` for a PowerShell driver, the
+    Windows pid of the bash process for a Git Bash one.
 
 .PARAMETER Take
     Take the lock for -HolderPid, waiting for a live holder.
@@ -41,8 +37,8 @@
     The lock file. Defaults to the main checkout's `.work/installer.lock`.
 
 .PARAMETER WaitSeconds
-    How long to wait for a live holder. Defaults to the suite's own
-    TestDefaults.InstallerLockWait, thirty minutes.
+    How long to wait for a live holder. Defaults to thirty minutes, the suite's
+    TestDefaults.InstallerLockWait.
 
 .EXAMPLE
     $token = & build/InstallerLock.ps1 -Take -HolderPid $PID
@@ -61,8 +57,8 @@ $PSStyle.OutputRendering = 'PlainText'
 if (-not $Path) {
     $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 
-    # A linked worktree's .git is a file naming its git directory, whose
-    # `commondir` names the main checkout's: one lock for every checkout.
+    # In a linked worktree .git is a file that names its git folder, whose `commondir`
+    # names the main checkout's. All checkouts share one lock.
     $dotGit = Join-Path $root '.git'
     if (Test-Path -LiteralPath $dotGit -PathType Leaf) {
         $pointer = (Get-Content -LiteralPath $dotGit -Raw).Trim()
@@ -165,17 +161,17 @@ while ($true) {
     $holder = Read-Holder $text
 
     if ($holder -and $holder.Pid -eq $HolderPid -and $holder.Created -eq $created) {
-        # Already this holder's: taking it twice is taking it once.
+        # Taking it twice is taking it once.
         Write-Output $token
         exit 0
     }
 
-    # Gone between the read and here: look again.
+    # Gone since the read, so look again.
     $item = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
     if (-not $item) { continue }
 
-    # A file with no holder in it is a holder mid-write for a moment, and debris
-    # after ten seconds: the suite's reader gives it the same grace.
+    # A file without a holder is one being written; after ten seconds it is left over. The
+    # suite's reader waits as long.
     $age = (Get-Date).ToUniversalTime() - $item.LastWriteTimeUtc
     $stale = if ($holder) { -not (Test-Alive $holder) } else { $age.TotalSeconds -ge 10 }
 

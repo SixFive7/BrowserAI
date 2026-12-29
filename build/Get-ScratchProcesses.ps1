@@ -6,34 +6,31 @@
     Names every process that runs from the suite's scratch folder.
 
 .DESCRIPTION
-    Part of the clearance's eighth reading, build/Get-ClearanceSnapshot.ps1, which prints
-    what this writes. A real-installer arm installs into a scratch folder, and the Task
-    Scheduler starts the background of that install, so the background is in no job of the
-    suite: it outlives a test host that is ended, with the node and the browser it started.
+    Get-ClearanceSnapshot.ps1 prints what this writes. The installer tests install into a
+    scratch folder, and the Task Scheduler starts the background of that install. That
+    background is in no job of the suite, so it outlives a test host that is ended,
+    together with the node and the browser it started.
 
     One line per process, with its pid, its creation time in UTC and its full image path,
-    marked as one that must be absent, and a line under it that ends that process. The
-    processes are chosen by their full image path and never by an image name.
+    marked as one that must be absent, and under it a line that ends that process. With
+    none, the one line `  none`. The lines are printed and never run.
 
-    The path is the one Windows itself keeps of the process, asked through a handle to it,
-    so a process that was created suspended and never ran is named like any other. WMI's
-    ExecutablePath and the Path of a .NET Process are both empty for such a one, because both read
-    it out of the process's own memory, which nothing has filled in yet.
+    A process is chosen by its full image path, never by its name. The path is the one
+    Windows keeps, asked through a handle, because WMI's ExecutablePath and .NET's Path
+    are read from the process's own memory and are empty for one that was created
+    suspended and never ran.
 
-    With none, the one line `  none`. A process Windows does not let this user open is not
-    seen, such as one of another user's. A process that runs no file has no path and is not
-    one of the suite's: System and Memory Compression are two.
-
-    It ends nothing unless it is told to: the lines are printed, never run.
+    A process this user may not open is not seen. A process without a file, such as
+    System, is not one of the suite's.
 
 .PARAMETER Scratch
-    The folder, `%LOCALAPPDATA%\BrowserAI-test-scratch` unless a caller names another.
+    The folder. Defaults to `%LOCALAPPDATA%\BrowserAI-test-scratch`.
 
 .PARAMETER End
-    What the printed line passes: the pid of the one process to end. The process is held
-    open and ended only while its creation time is -Created and its path is -Image, both
-    read through that one handle, so a pid that Windows gave to another process since then
-    ends nothing. The call returns once the process has gone.
+    The pid of the one process to end, which is what the printed line passes. It is ended
+    only when its creation time is -Created and its path is -Image, read through the same
+    handle, so a pid Windows has reused ends nothing. The call returns once the process
+    has gone.
 
 .PARAMETER Created
     The creation time the process must have, as a FILETIME.
@@ -165,12 +162,11 @@ foreach ($process in [System.Diagnostics.Process]::GetProcesses()) {
     $id = $process.Id
     $process.Dispose()
 
-    # One that Windows does not let this user open is not seen, and one that ended since it
-    # was listed is not left behind.
+    # One that may not be opened is not seen; one that has ended is not left behind.
     $held = [BrowserAI.Build.HeldProcess]::Read($id)
     if ($null -eq $held) { continue }
     try {
-        # The path first, so that one with no path because it ended in between is read as ended.
+        # The path first: a process that ended in between then reads as ended.
         $path = $held.Path()
         $created = $held.CreatedWhileRunning()
         if ($created -ne 0 -and $path -and $path.StartsWith($under, [System.StringComparison]::OrdinalIgnoreCase)) {

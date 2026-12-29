@@ -3,41 +3,34 @@
 
 <#
 .SYNOPSIS
-    Regenerates the four upstream snapshots and compares them with the
-    committed copies.
+    Makes the four upstream snapshots again and compares them with the committed ones.
 
 .DESCRIPTION
-    Build-order step 4 -- the tripwire. Four files are regenerated from the
-    ASSEMBLED payload on every build and diffed against the committed copies:
+    The build runs this whenever the payload or a snapshot changed:
 
-        tools-list.json      a tool added, removed, renamed, or its schema changed
-        cli-help.txt         a flag that vanished (the --output-mode class)
-        config-schema.d.ts   a renamed or removed config key (the SILENT class:
-                             loadConfig is a bare JSON.parse with no validation)
-        browsers.json        a moved browser revision
+        tools-list.json      a tool added, removed or renamed, or a schema changed
+        cli-help.txt         a command line switch that came or went
+        config-schema.d.ts   a configuration key renamed or removed, which Playwright
+                             accepts without a word because it checks no key
+        browsers.json        another browser revision
 
-    A difference exits non-zero and prints the diff itself. Not "someone should
-    look" -- "here is precisely what moved, adjudicate it". The adjudication is
-    internals/UPSTREAM-REVIEW.md, and accepting a diff here IS adopting an upstream
-    version.
+    A difference exits non-zero and prints the diff. Accepting one is taking a new
+    upstream version, for which internals/UPSTREAM-REVIEW.md is the procedure.
 
-    Generation and comparison are deliberately in different files. The node
-    script says what upstream says; this script says whether that matches what
-    we committed. One code path doing both could only ever agree with itself.
+    upstream-snapshots.mjs says what upstream says, and this script says whether it is
+    what was committed. One program for both could only agree with itself.
 
 .PARAMETER Accept
-    Overwrite the committed snapshots with what upstream now says, after the
-    review in internals/UPSTREAM-REVIEW.md has been done. Prints what it replaced.
+    Overwrite the committed snapshots, after the review.
 
 .PARAMETER PayloadRoot
-    The assembled payload. Built by build/Build-Payload.ps1; gitignored.
+    The payload, made by Build-Payload.ps1. Ignored by git.
 
 .PARAMETER SnapshotRoot
-    Where the committed snapshots live.
+    Where the committed snapshots are.
 
 .PARAMETER ScratchRoot
-    Working directory for the regenerated copies and the rendered diff. Under
-    .work/, per AGENTS.md.
+    Where the new copies and the diff are written.
 
 .EXAMPLE
     pwsh -File build/Update-UpstreamSnapshots.ps1
@@ -57,17 +50,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $PSNativeCommandUseErrorActionPreference = $false
-# This script's output IS the build's failure message. ANSI colour codes in an
-# MSBuild error read as line noise, and PowerShell 7 emits them even when
-# redirected unless told otherwise.
+# This output becomes the build's error message, where colour codes are noise.
 $PSStyle.OutputRendering = 'PlainText'
 
 $PayloadRoot = [System.IO.Path]::GetFullPath($PayloadRoot)
 $SnapshotRoot = [System.IO.Path]::GetFullPath($SnapshotRoot)
 $ScratchRoot = [System.IO.Path]::GetFullPath($ScratchRoot)
 
-# The four, by name. A fifth file appearing in either directory is a
-# difference like any other -- see the comparison below.
+# The four by name; a fifth file in the folder is reported below.
 $snapshots = @('tools-list.json', 'cli-help.txt', 'config-schema.d.ts', 'browsers.json')
 
 $nodeExe = Join-Path $PayloadRoot 'node' 'node.exe'
@@ -99,10 +89,8 @@ function Get-FileSha256 {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
-# Rendered by git when git is available, because a unified diff is what a
-# reviewer can act on. The Compare-Object fallback exists so that a machine
-# without git gets a usable answer instead of a confusing one -- the gate is
-# about what moved, and it must not be defeated by the absence of a diff tool.
+# A diff by git where there is one, and a plain comparison where there is none, so that
+# a PC without git still gets an answer.
 function Get-RenderedDiff {
     param(
         [AllowEmptyString()][string] $Committed = '',
@@ -112,9 +100,7 @@ function Get-RenderedDiff {
         return '  (no committed copy exists)'
     }
 
-    # -First 1 is required, not tidiness: Git for Windows puts git.exe on PATH
-    # twice (cmd\ and mingw64\bin\), Get-Command returns both, and `$git.Source`
-    # on the pair is one string naming two executables.
+    # The first one: Git for Windows puts git.exe on the PATH twice.
     $git = Get-Command 'git' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($git) {
         $output = & $git.Source -c 'core.autocrlf=false' diff --no-index --no-color --unified=3 -- $Committed $Generated 2>&1
@@ -151,8 +137,7 @@ foreach ($name in $snapshots) {
     }
 }
 
-# A file in the snapshot directory that the generator does not produce is a
-# stale snapshot, and a stale snapshot is one nobody is diffing.
+# A file nothing makes is a file nothing compares.
 $unexpected = @(Get-ChildItem -LiteralPath $SnapshotRoot -File -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notin $snapshots } |
     ForEach-Object { $_.Name })

@@ -3,85 +3,38 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    A test asset, not a product component. It exists because some of this
-    product's guarantees are only true at process scope and cannot be asserted
-    from inside the test host: an unhandled exception that leaves its last log
-    line on disk kills whatever process runs it, and concurrent appends from
-    ~100 processes are not observable from one.
-
-    The alternative was a hidden switch or an environment-variable backdoor in
-    BrowserAI itself. That would put test-only surface in the product, and the
-    product's argument surface is model-facing. A separate executable keeps the
-    product clean and grows with the suite: step 16 already needs a child that
-    creates a message-only window suppressing WM_GETTEXT.
-
-    It drives the REAL product code, through the real app-paths seam, with a
-    scratch root. Only the root differs from production, which is what the seam
-    is for.
-  -->
+      The second program of the tests: it does what can only be shown in a process of
+      its own, such as dying on an unhandled exception or being one of a hundred
+      writers of one log. It runs the product's own code against a scratch folder, so
+      the product needs no switch that only tests use.
+    -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>BrowserAI.TestProbe</RootNamespace>
     <AssemblyName>BrowserAI.TestProbe</AssemblyName>
     <IsPackable>false</IsPackable>
-    <!-- Required by [LibraryImport] in JobProbe.cs, which reads the job's
-         membership and walks a process tree from inside the process that owns
-         the job. Same limit as the other two projects: every use is a P/Invoke
-         declaration, never hand-written unsafe code. -->
+    <!-- For the code that [LibraryImport] generates in the probes; unsafe code is not
+             written by hand. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <!--
-      The native SQLite this probe loads, for the same reason the test host
-      references it and with the same limits. Nothing here calls into it by
-      name: the product's own [LibraryImport] declarations bind the module
-      e_sqlite3, which under a publish is a symbol linked into the binary and
-      under CoreCLR is a DLL that has to exist beside the exe. This probe drives
-      SessionLock, and since the cutover SessionLock opens a database, so
-      without this every probe mode that takes a session dies on
-      `DllNotFoundException` and reports as a race that nobody won. Versions
-      live in Directory.Packages.props and nowhere else.
-    -->
+    <!-- The e_sqlite3.dll that the product's declarations load outside a NativeAOT
+             publish. Every probe that opens a session needs it. -->
     <PackageReference Include="SourceGear.sqlite3" />
     <ProjectReference Include="..\..\src\BrowserAI\BrowserAI.csproj" />
-    <!--
-      THE SAME SHARED FRAMEWORK THE TEST HOST RUNS ON, added 2026-10-03. The
-      probe runs from the test host's own folder, and since the configuration app
-      took ASP.NET Core's framework for the browser tab's listener (Q340 b), the
-      test host gets Microsoft.Extensions.Logging from that framework and the
-      build copies no package copy of it beside the host. A probe whose runtime
-      configuration named the base framework alone then failed to load
-      Microsoft.Extensions.Logging.Abstractions at its first log line, in every
-      mode: the ordinary gate of 2026-10-03 on the tab's first step read eleven
-      reds of that shape before it was stopped. With this the probe resolves the
-      assembly where the host does.
-    -->
+    <!-- The probe runs from the folder of the test host, where the logging assembly
+             comes from this framework and is not copied. Without this line the probe
+             does not find it. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <!-- The suite's own bans, the same file the test host reads: a probe is
-         test code, and a toast raised from one would reach the screen the same
-         way. Added 2026-09-24 with Q278. -->
+    <!-- The bans for the tests, which hold for a probe too. -->
     <AdditionalFiles Include="..\BrowserAI.Tests\BannedSymbols.txt" />
   </ItemGroup>
 
   <ItemGroup>
-    <!--
-      THE HOST SEES THIS PROBE'S INTERNALS, so a decision the probe takes can be
-      asserted where it is taken and not only through the report it writes.
-
-      Added 2026-09-17 for ProcessQueryVerdict, which decides what a failed
-      OpenProcess over an already-walked pid means. That decision used to be an
-      inline `note` string in the launcher, reachable only by running the whole
-      acceptance test and reading report.json, so a synthetic control could not
-      be planted against it at all and the one shape that mattered showed up as
-      a flake once in a working week.
-
-      INTERNAL, NOT PUBLIC, IS NOT A STYLE CHOICE: CA1515 is an error here,
-      because a public type on an application assembly advertises an API this
-      executable does not have. The grant is how a test asset stays an
-      application and is still testable.
-    -->
+    <!-- The tests check decisions of a probe where it takes them. A public type in a
+             program is refused by CA1515. -->
     <InternalsVisibleTo Include="BrowserAI.Tests" />
   </ItemGroup>
 

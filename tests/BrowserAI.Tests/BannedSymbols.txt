@@ -1,69 +1,30 @@
 ; SPDX-FileCopyrightText: 2026 Jori Huisman
 ; SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 ;
-; Format: <DocumentationCommentId>;<message shown at the call site>
+; What the tests and the probes may not call, beside the bans of
+; build/BannedSymbols.txt: whatever appears on the screen of the person who uses this
+; PC, and whatever changes the BrowserAI that is installed on it.
 ;
-; THE SUITE'S OWN BANS, read by both test projects and by nothing that ships.
-; Added 2026-09-24 with Q278, the maintainer's rule, verbatim: "make sure this
-; focus stealing is not something that ends up in the testbed."
+; A line is <documentation id>;<what the compiler shows at the call>.
 ;
-; NO ORDINARY TEST RAISES A REAL TOAST. A toast is drawn by the shell, so the
-; suite's window watch cannot attribute it to the run that raised it: the banner
-; appears over whatever the person at the machine is doing and nothing in the run
-; says so. The release-run exception, one suppressed toast read back from the
-; notification history, arrives with the toast work and not before.
-; Added 2026-10-08 by addition: the toast work arrived WITHOUT it. The one-binary
-; build's rule is that nothing a run starts shows a toast, a suppressed one in the
-; Notification Centre included, so ToastInteropTests composes a real toast object
-; and reads every setting back without ever showing it.
-;
-; ⚠️ WHAT THIS FILE CAN AND CANNOT SEE, stated here because an entry for a type
-; that does not resolve matches nothing and reads as coverage anyway, which is
-; ForbiddenDependencyTests' own observation about banned symbols. The two test
-; projects target net11.0-windows (net10.0-windows until 2026-11-17) with no
-; Windows SDK version, so the WinRT projection below does not resolve in either
-; of them today: these entries go live the day a projection is referenced, at
-; edit time. The route that needs no
-; projection at all, handing the runtime class name to RoGetActivationFactory,
-; is held by HouseRuleTests.NoTestRaisesARealToast, which reads the tests' code
-; for that name.
+; The Windows.UI.Notifications entries work only once a project references the Windows
+; SDK projection, which none does. Until then HouseRuleTests.NoTestRaisesARealToast
+; finds the call that needs no projection.
 
-T:Windows.UI.Notifications.ToastNotificationManager;No ordinary test raises a real toast: the shell draws it over whatever the person at the machine is doing, and the window watch cannot attribute it to the run. Test through the notifier seam the toast work brings; one suppressed toast read back from history is a release-run arm, not an ordinary one.
-T:Windows.UI.Notifications.ToastNotificationManagerForUser;No ordinary test raises a real toast. Same rule as ToastNotificationManager.
-T:Windows.UI.Notifications.ToastNotifier;No ordinary test raises a real toast. Same rule as ToastNotificationManager.
-;
-; NO TEST OPENS A BROWSER TAB OR AN EXPLORER WINDOW. Added
-; 2026-10-03 with the browser tab (Q315 a). The shell hands an address to the
-; person's own default browser, which may already be running on the real desktop
-; and opens the tab there; the window watch cannot attribute that window to the
-; run, because it belongs to the person's browser. Every arm drives the page over
-; raw HTTP or through a headless session, and hands the page a desktop that
-; records what it was asked to open. A test that needs the address a real start
-; was handed passes --write-address, which writes it to a file and opens nothing.
-M:BrowserAI.App.Interop.ShellInterop.OpenUrlAsync(System.String);No test opens a real browser tab: the person's browser draws it on the real desktop, where the window watch cannot attribute it. Record the address through PageOpener.Deliver with an open delegate the test owns, or pass --write-address to a real start.
-M:BrowserAI.App.Interop.ShellInterop.OpenInExplorer(System.String);No test opens a real Explorer window. Hand the page a desktop that records the folder it was asked to open.
-M:BrowserAI.App.Interop.ShellInterop.HandOver(System.String,System.String);No test hands anything to the person's shell. The one call is the priority probe's, which hands over a copy of itself on a desktop nobody sees (added 2026-12-26).
-T:BrowserAI.App.Page.DesktopPageHost;No test uses the page's real desktop: every call it queues opens something on the person's screen. Hand the page a desktop that records what it was asked for.
-; Added 2026-12-26 with the boxes of a person's start: a box takes the foreground of the person at the machine and waits for them.
-M:BrowserAI.Interop.UserPrompt.TellAsync(System.String,System.String);No test shows a real box: it takes the person's foreground and waits for them. Hand PersonStartSettings a TellThePerson that records what it was asked to show.
-M:BrowserAI.Interop.UserPrompt.AskYesNoAsync(System.String,System.String);No test shows a real box. Same rule as TellAsync: hand the caller an answer of the arm's.
-;
-; NO TEST MAKES THE PRODUCT'S OWN TOAST SURFACE OR ITS ACTIVATOR'S REAL REGISTRATION.
-; Added 2026-10-08 with the update toasts (T). WindowsToastSurface is the one type
-; that shows a toast, and it is made by its constructor or by the two factories
-; below; every arm hands UpdateToasts a surface that records what it was asked.
-; Its static Compose builds a toast object and shows nothing, which is how
-; ToastInteropTests reads every setting back, so the type itself is not banned. The
-; activator's registration is written under a scratch key the arm hands
-; ToastActivatorRegistration.Register, never under the user's own classes, and no
-; arm registers the activator's class with COM.
-M:BrowserAI.Updates.WindowsToastSurface.#ctor(System.String);No ordinary test raises a real toast: hand UpdateToasts a surface that records what it was asked.
-M:BrowserAI.Updates.WindowsToastSurface.ForThisProcess;No ordinary test raises a real toast. Same rule as the surface's constructor.
-M:BrowserAI.Updates.UpdateToasts.ForThisProcess(BrowserAI.Updates.IUpdateHoldsReader,BrowserAI.Hosting.IAppPaths,Microsoft.Extensions.Logging.ILogger);No ordinary test raises a real toast: it makes the product's own surface. Construct UpdateToasts with a recording one.
-M:BrowserAI.Updates.ToastActivatorRegistration.UserClasses;No test writes the activator's registration where Windows reads it: hand Register a scratch key under HKCU\Software\BrowserAI.Tests.
-M:BrowserAI.Updates.ToastActivation.ReceiveAsync(System.String,Microsoft.Extensions.Logging.ILogger);No test registers the activator's class with COM: a registered class takes real clicks. Hand a click to its class object in process.
-; 55 a and 72 a, 2026-10-12: the folder links' scheme lives under the user's own classes, where his real
-; install's browserai: links point. No arm writes or removes a scheme there, and none opens what a link opens.
-M:BrowserAI.Registration.LinkScheme.UserClasses;No test writes a scheme where Windows reads it: hand LinkSchemeStep.ApplyTo a scratch key under HKCU\Software\BrowserAI.Tests.
-M:BrowserAI.Registration.LinkSchemeStep.Apply(BrowserAI.Registration.RegistrationIntent,System.String,System.String,BrowserAI.Registration.InstallerSettings);No test registers or removes a scheme under the user's own classes: it is the product's step over them. Hand LinkSchemeStep.ApplyTo a scratch key.
-P:BrowserAI.App.LinkDesktop.Windows;No test opens Explorer for a link: hand LinkStart.RunAsync a desktop that records what it was asked.
+T:Windows.UI.Notifications.ToastNotificationManager;Hand UpdateToasts a surface that records what it was asked: a real toast appears over the work of whoever uses this PC.
+T:Windows.UI.Notifications.ToastNotificationManagerForUser;Hand UpdateToasts a surface that records what it was asked: a real toast appears over the work of whoever uses this PC.
+T:Windows.UI.Notifications.ToastNotifier;Hand UpdateToasts a surface that records what it was asked: a real toast appears over the work of whoever uses this PC.
+M:BrowserAI.App.Interop.ShellInterop.OpenUrlAsync(System.String);Give PageOpener.Deliver an open delegate of the test's own, or start the program with --write-address: this opens a tab in the user's own browser.
+M:BrowserAI.App.Interop.ShellInterop.OpenInExplorer(System.String);Hand the page a desktop that records the folder it was asked to open: this opens a real Explorer window.
+M:BrowserAI.App.Interop.ShellInterop.HandOver(System.String,System.String);Hand the caller a desktop that records what it was asked to open: this hands it to the user's own shell.
+T:BrowserAI.App.Page.DesktopPageHost;Hand the page a desktop that records what it was asked for: this one opens windows on the user's screen.
+M:BrowserAI.Interop.UserPrompt.TellAsync(System.String,System.String);Give PersonStartSettings a TellThePerson that records what it was asked to show: a real box takes the foreground and waits for an answer.
+M:BrowserAI.Interop.UserPrompt.AskYesNoAsync(System.String,System.String);Hand the caller an answer of the test's own: a real box takes the foreground and waits for an answer.
+M:BrowserAI.Updates.WindowsToastSurface.#ctor(System.String);Hand UpdateToasts a surface that records what it was asked: this one shows real toasts.
+M:BrowserAI.Updates.WindowsToastSurface.ForThisProcess;Hand UpdateToasts a surface that records what it was asked: this one shows real toasts.
+M:BrowserAI.Updates.UpdateToasts.ForThisProcess(BrowserAI.Updates.IUpdateHoldsReader,BrowserAI.Hosting.IAppPaths,Microsoft.Extensions.Logging.ILogger);Construct UpdateToasts with a surface that records what it was asked: this makes the one that shows real toasts.
+M:BrowserAI.Updates.ToastActivatorRegistration.UserClasses;Hand Register a scratch key under HKCU\Software\BrowserAI.Tests: this is where Windows reads the registration of the installed BrowserAI.
+M:BrowserAI.Updates.ToastActivation.ReceiveAsync(System.String,Microsoft.Extensions.Logging.ILogger);Hand the click to its class object in the test's own process: a class registered with COM takes the user's real clicks.
+M:BrowserAI.Registration.LinkScheme.UserClasses;Hand LinkSchemeStep.ApplyTo a scratch key under HKCU\Software\BrowserAI.Tests: this is where the links of the installed BrowserAI are registered.
+M:BrowserAI.Registration.LinkSchemeStep.Apply(BrowserAI.Registration.RegistrationIntent,System.String,System.String,BrowserAI.Registration.InstallerSettings);Hand LinkSchemeStep.ApplyTo a scratch key: this changes the links of the installed BrowserAI.
+P:BrowserAI.App.LinkDesktop.Windows;Hand LinkStart.RunAsync a desktop that records what it was asked: this one opens Explorer.

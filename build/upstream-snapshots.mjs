@@ -1,18 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-// Regenerates the four upstream snapshots from the ASSEMBLED payload.
+// Writes the four upstream snapshots from the assembled payload into a folder
+// the caller names. It compares nothing: Update-UpstreamSnapshots.ps1 does that.
 //
-// Build-order step 4, and it is deliberately not written in C#: three of the
-// four snapshots can only be produced by the child itself, and the fourth --
-// the tool list -- is what a real MCP `tools/list` returns over stdio, not what
-// a static read of the bundle claims. Running under the payload's own node.exe
-// is what makes `resolvedFrom.node` the version that actually ships and not
-// whatever node happens to be on PATH; the script asserts that below.
-//
-// It writes files and compares nothing. Comparing is Update-UpstreamSnapshots.ps1's
-// job, so that "what upstream says" and "what we committed" never come from the
-// same code path.
+// Run it with the payload's own node.exe, so that `resolvedFrom.node` is the
+// version that ships and not whatever node is on PATH; the script checks it.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -45,10 +38,8 @@ const configTypes = join(modules, '@playwright', 'mcp', 'config.d.ts');
 const browsersJson = join(modules, 'playwright-core', 'browsers.json');
 const coreBundle = join(modules, 'playwright-core', 'lib', 'coreBundle.js');
 
-// The whole point of the provenance stamp is that it names the runtime that
-// produced the answer. A generator run under some other node would record the
-// payload's version while measuring a different one, which is the exact shape
-// of failure this repository exists to eliminate.
+// Another node would record the payload's version while measuring a different
+// one.
 if (process.execPath.toLowerCase() !== nodeExe.toLowerCase()) {
   throw new Error(
     `This script must run under the payload's own node.exe.\n` +
@@ -60,12 +51,9 @@ if (process.execPath.toLowerCase() !== nodeExe.toLowerCase()) {
 // The child's environment
 // ---------------------------------------------------------------------------
 
-// PLAYWRIGHT_MCP_CAPS alone would change the measured tool surface, and 42
-// PLAYWRIGHT_MCP_* variables map onto config keys (internals/kb/playwright/configuration.md).
-// A snapshot that silently depends on the operator's environment is worse than
-// no snapshot: it diffs when nothing upstream moved, and agrees when something
-// did. Stripped and not trusted, and the names are logged so a developer
-// whose shell would have changed the answer finds out.
+// Every PLAYWRIGHT_MCP_* variable is a setting of the child, and
+// PLAYWRIGHT_MCP_CAPS alone changes its tool list. The snapshot may not depend
+// on the shell of whoever builds, so they are removed, and the names are logged.
 const childEnvironment = {};
 const stripped = [];
 for (const [name, value] of Object.entries(process.env)) {
@@ -85,8 +73,8 @@ if (stripped.length > 0) {
 
 /**
  * Spawns cli.js, performs the handshake, asks for tools/list, and closes stdin.
- * No SDK: at step 4 there is no transport of ours yet, and a snapshot taken
- * through our own code would record whatever our code happened to accept.
+ * The session is written by hand: one that went through BrowserAI's own code
+ * would record only what that code accepts.
  */
 function session(label, config, protocolVersion) {
   return new Promise((succeed, fail) => {
@@ -107,8 +95,8 @@ function session(label, config, protocolVersion) {
     let stderr = '';
     let settled = false;
 
-    // Nothing here may outlive the script. A child holding the pipe open is
-    // how a build hangs past its own timeout.
+    // A child that holds the pipe open makes the build hang past its own
+        // timeout, so nothing here may outlive the script.
     const guard = setTimeout(() => {
       child.kill();
       finish(new Error(`${label}: no tools/list within 60s. stderr: ${stderr}`));
@@ -158,8 +146,7 @@ function session(label, config, protocolVersion) {
           send({ jsonrpc: '2.0', method: 'notifications/initialized' });
           send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
         } else if (message.id === 2) {
-          // Closing stdin is upstream's own shutdown path (setupExitWatchdog),
-          // not a kill.
+          // The child ends by itself when its stdin closes.
           child.stdin.end();
         }
       }
@@ -194,10 +181,8 @@ function session(label, config, protocolVersion) {
 /** Captures a CLI invocation's stdout verbatim. */
 function capture(args) {
   return new Promise((succeed, fail) => {
-    // stdout is a pipe, never a terminal, which is what makes the help text
-    // deterministic: commander wraps at process.stdout.columns and falls back
-    // to 80 when that is undefined. Inheriting a terminal here would make the
-    // snapshot depend on the window it was generated in.
+    // stdout is a pipe and never a terminal, so the help text wraps at 80
+        // columns whatever window the build runs in.
     const child = spawn(nodeExe, [cli, ...args], {
       cwd: scratchRoot,
       env: childEnvironment,
@@ -225,10 +210,9 @@ rmSync(scratchRoot, { recursive: true, force: true });
 mkdirSync(scratchRoot, { recursive: true });
 mkdirSync(outputRoot, { recursive: true });
 
-// Copied byte for byte, whatever the bytes are. Both are LF today (measured
-// 2026-08-16); .gitattributes exempts this directory from normalisation so that
-// the day either arrives CRLF, the gate reports a diff to adjudicate instead of
-// git quietly rewriting one side of the comparison.
+// Copied byte for byte. .gitattributes keeps git from changing the line ends in
+// upstream-snapshots/, so a file that arrives with other line ends shows as a
+// diff.
 writeFileSync(join(outputRoot, 'config-schema.d.ts'), readFileSync(configTypes));
 writeFileSync(join(outputRoot, 'browsers.json'), readFileSync(browsersJson));
 writeFileSync(join(outputRoot, 'cli-help.txt'), await capture(['--help']));
@@ -240,9 +224,8 @@ const resolvedFrom = {
   node: process.version,
 };
 
-// The capability list comes out of the resolved config.d.ts, never out of this
-// file: a literal here would silently stop covering a capability upstream adds,
-// which is the one thing this snapshot exists to catch.
+// The capabilities are read from the payload's config.d.ts and never typed here,
+// so one that upstream adds is covered.
 const union = /export type ToolCapability =([\s\S]*?);/.exec(readFileSync(configTypes, 'utf8'));
 if (union === null) {
   throw new Error('config.d.ts no longer declares an "export type ToolCapability" union.');
@@ -252,12 +235,13 @@ if (declaredCapabilities.length === 0) {
   throw new Error('The ToolCapability union in config.d.ts parsed to zero capabilities.');
 }
 
-// The internal registry, read in-process. This is the only route to the tools
-// that never reach `tools/list` at all, and to which capability each carries.
+// The registry inside the bundle is the only place that has the tools which never
+// reach `tools/list`, and the capability each tool carries.
 const { tools: bundle } = require(coreBundle);
 
-// Playwright's own devices, by the name `--device` takes, with the two things BrowserAI reads of one:
-// whether it is a phone or a tablet, and the user agent of its own browser.
+// Playwright's own devices, by the name `--device` takes, with the two things
+// BrowserAI reads of one: whether it is a phone or a tablet, and the user agent
+// of its own browser.
 const { devices: described } = require(join(modules, 'playwright-core'));
 const devices = Object.fromEntries(Object.entries(described)
   .map(([name, device]) => [name, { isMobile: device.isMobile, userAgent: device.userAgent }]));
@@ -282,17 +266,9 @@ const skillOnly = registry.filter((tool) => tool.skillOnly).map((tool) => tool.n
 // The artifact generator prefixes
 // ---------------------------------------------------------------------------
 
-// Read out of the bundle's SOURCE and not off the registry, because there
-// is nowhere else: every prefix lives inside a handler closure, and
-// `require(coreBundle)` hands back inert tool objects that never ran one.
-//
-// The set is derived from the resolved child, never typed into a .cs file, and
-// diffed on every build, so a prefix upstream adds or drops is a diff to
-// adjudicate. Corrected 2026-12-21 (previously "Artifact routing: a tenth
-// prefix must fail the build exactly as an unclassified tool does ... asserted
-// against the folders the layout declares by ArtifactRoutingTests"): the
-// routing and that test were deleted on 2026-08-26, and nothing reads the set
-// but the diff.
+// Read from the bundle's source text: every prefix lives inside a handler, and
+// `require(coreBundle)` gives tool objects that never ran one. Nothing but the
+// diff reads the set, so a prefix that upstream adds or drops is seen.
 
 /** The end of the expression that starts at `start`: the comma or bracket that closes it. */
 function endOfExpression(text, start) {
@@ -320,9 +296,8 @@ function endOfString(text, start) {
 }
 
 /**
- * Every string a prefix expression can evaluate to. A template literal
- * contributes the part before its first hole, which is the stem a generated
- * name actually starts with.
+ * Every string a prefix expression can evaluate to. A template literal gives the
+ * part before its first hole, which is what a generated name starts with.
  */
 function literalsIn(expression) {
   return [...expression.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)]
@@ -333,8 +308,8 @@ function literalsIn(expression) {
 /**
  * Resolves `prefix: this._member` by following the member to the constructor
  * parameter it is assigned from, and that parameter to the literals every
- * `new Class(...)` passes at its position. Throws instead of guessing: an
- * unresolvable prefix is precisely the thing this section exists to surface.
+ * `new Class(...)` passes at its position. It throws where it cannot resolve
+ * one, so that no prefix goes missing in silence.
  */
 function resolveMember(source, member) {
   const assignment = source.indexOf(`this.${member} = `);
@@ -398,13 +373,10 @@ function artifactPrefixes(source) {
     const end = endOfExpression(source, at + 'prefix:'.length);
     const expression = source.slice(at + 'prefix:'.length, end).trim();
 
-    // An artifact template is the object literal `outputFile` and
-    // `resolveClientFile` take, and every one of them carries `ext` beside
-    // `prefix`. Anything else named `prefix:` is a different key. The key is
-    // matched written out or in shorthand: `@playwright/mcp` 0.0.88 writes
-    // `{ prefix: "result", ext, suggestedFilename }`, which a search for
-    // `ext:` missed, and the "result" prefix left the snapshot with no
-    // change upstream had made to it.
+    // An artifact template is an object literal with `ext` beside `prefix`;
+        // anything else named `prefix:` is a different key. `ext` is matched
+        // written out and in shorthand: @playwright/mcp 0.0.88 writes
+        // `{ prefix: "result", ext, suggestedFilename }`.
     if (!/[{,]\s*ext\s*[:,}]/.test(source.slice(end, end + 200))) {
       continue;
     }
@@ -455,10 +427,8 @@ const echoProbe = await session('echo', {}, '2025-06-18');
 const exposed = everything.tools.map((tool) => tool.name);
 const byDefault = ceilingProbe.tools.map((tool) => tool.name);
 
-// Cross-checks between the wire and the bundle. These are the MECHANISM, not
-// the numbers: the numbers are allowed to move and are recorded so that a move
-// is a diff. If these two ever disagree, one of them is measuring something
-// else and every count in this file is suspect.
+// The wire and the bundle have to agree. When they do not, one of the two counts
+// something else and no count in this file can be trusted.
 const expectedExposed = registry.filter((tool) => !tool.skillOnly).map((tool) => tool.name);
 const expectedDefault = expectedExposed
   .filter((name) => registry.find((tool) => tool.name === name).capability.startsWith('core'));
@@ -505,13 +475,11 @@ const snapshot = {
     skillOnly: skillOnly.length,
   },
   declaredCapabilities,
-  // A capability declared in config.d.ts that no tool carries does nothing when
-  // set. Recorded and not asserted: the day upstream gives one a tool, that
-  // is a diff to adjudicate and not a build to fix.
+  // A capability that no tool carries does nothing when it is set. It is
+    // recorded and not refused: the day it gets a tool is a diff to look at.
   capabilitiesCarryingNoTool: declaredCapabilities.filter((capability) => !(capability in toolsByCapability)),
-  // Every capability whose name starts with `core` is unconditional --
-  // filteredTools() ors it with the configured list -- so these are on even
-  // when `capabilities` names something else entirely.
+  // Every capability whose name starts with `core` is always on, whatever
+    // `capabilities` names.
   unconditionalCapabilities: Object.keys(toolsByCapability).filter((capability) => capability.startsWith('core')),
   toolsByCapability,
   skillOnly,
@@ -519,12 +487,13 @@ const snapshot = {
   defaultSurface: byDefault,
   tools: everything.tools,
 
-  // After the tools, which every start reads: a start stops reading once it has them.
+  // Last, because a start of BrowserAI stops reading this file once it has the
+    // tools.
   devices,
 };
 
-// JSON.stringify's own line breaks are `\n` and it escapes any control
-// character inside a string, so this is LF by construction on every platform.
+// JSON.stringify writes `\n` and escapes control characters inside strings, so
+// this file has LF line ends on every platform.
 writeFileSync(join(outputRoot, 'tools-list.json'), `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8');
 
 rmSync(scratchRoot, { recursive: true, force: true });

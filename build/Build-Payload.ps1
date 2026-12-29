@@ -3,75 +3,37 @@
 
 <#
 .SYNOPSIS
-    Builds the BrowserAI runtime payload, and provisions one Chromium for the
-    test rig.
+    Puts together what BrowserAI ships beside its program, and downloads one Chromium
+    for the suite.
 
 .DESCRIPTION
-    Build-order step 3. Two halves that are deliberately not the same thing:
+    1. The payload, which ships: node.exe of the newest Node LTS with its licence, the
+       newest @playwright/mcp from npm with its own playwright-core, and the newest
+       RegisterAI. Everything is resolved from nothing on every run, so an old lock file
+       cannot hold a version back. The lock that comes out is copied to
+       build/payload/package-lock.json and committed, which records what was taken.
+    2. A Chromium for the suite, which does not ship. BrowserAI downloads its browsers
+       itself the first time it runs.
 
-    1. THE PAYLOAD, which ships. `node.exe` for the newest Node LTS, plus the
-       `@playwright/mcp` tree resolved from the npm `latest` dist-tag. Both are
-       re-resolved from nothing on every run -- `node_modules` and
-       `package-lock.json` are deleted first -- so a stale lock can never hold a
-       version back. The lock that comes out is copied back to
-       `build/payload/package-lock.json` and committed as the provenance stamp.
-
-       Since 2026-10-03 it also holds `registerai\RegisterAI.exe`, the program
-       BrowserAI registers itself with clients through: the newest RegisterAI
-       release, refused unless it matches the SHA256SUMS published beside it,
-       with build/payload/registerai.json as its stamp. That step is
-       build/Get-RegisterAi.ps1 and runs last (Q349 a).
-
-       Corrected 2026-09-21 (previously "Since 2026-09-17
-       `build/payload/package.json` also carries an npm `overrides` entry for
-       `playwright-core`, which is a DATED EXCEPTION with a written exit and not
-       a pin. This script reads it, requires the tree to have resolved to
-       it, and REFUSES the build on the day the wrapper's own pin catches up.").
-       That exception ENDED on 2026-09-21: @playwright/mcp 0.0.82 declares a
-       playwright-core carrying the fix the override was taken for, the
-       `overrides` block is gone from build/payload/package.json, and the
-       exit check -- with the version ordering that existed only to answer it --
-       is retired with it. Nothing here orders a version any more; versions are
-       compared for identity only, as opaque strings.
-
-    2. THE TEST RIG'S BROWSER, which does not ship. BrowserAI provisions
-       browsers on first run (internals/ARCHITECTURE.md, "The runtime it ships");
-       this is upstream's own installer, run once, so that every
-       step after this one has a real browser to test against. BrowserAI's own
-       provisioning subsystem -- the non-blocking `init`, the timers, the error
-       text, the reinstall tool -- is a different thing and is not this.
-
-    Nothing here reads a version from a file. `latest` is resolved by npm and
-    the Node LTS by nodejs.org/dist/index.json, per AGENTS.md, "Versioning:
-    everything floats, the build freezes it".
+    No version is written down here. npm's `latest` and nodejs.org's list decide.
 
 .PARAMETER PayloadRoot
-    Where the payload is assembled. Gitignored; never committed.
+    Where the payload is put together. Ignored by git.
 
 .PARAMETER BrowsersPath
-    The browsers root for the test rig. MUST be absolute: a relative value
-    resolves against INIT_CWD -- inherited from any npm ancestor -- before cwd
-    (internals/kb/playwright/provisioning-and-timings.md).
+    The browsers folder for the suite, as a full path: Playwright reads a relative one
+    against INIT_CWD, which any npm process above can have set.
 
 .PARAMETER SeedBrowsersFrom
-    An existing Playwright browsers root to hard-copy matching revisions from
-    before running the installer, so a machine that already holds the exact
-    revision does not re-download it. Only directories whose revision matches
-    the resolved `browsers.json` are copied, and the installer still runs and
-    still decides. Empty by default: the honest default is to let the installer
-    download.
+    An existing Playwright browsers folder to copy matching revisions from first, which
+    saves a download. The installer still runs and decides.
 
 .PARAMETER SkipBrowser
-    Build the payload only. For a packaging run, which needs no browser.
+    Build the payload only.
 
 .PARAMETER RegisterAiFrom
-    A folder holding RegisterAI.exe and SHA256SUMS, used in place of the newest
-    RegisterAI release. Passed to build/Get-RegisterAi.ps1, which checks the file
-    against the list either way. Added 2026-10-03 with Q349 a, for the time the
-    RegisterAI repository was private. Since 2026-10-04 (Q379 b) the release is
-    public and read with no sign-in, and this is for an offline build or for
-    trying a RegisterAI build before it is released. Corrected 2026-10-04
-    (previously "for the time the RegisterAI repository is private.").
+    A folder with RegisterAI.exe and SHA256SUMS, used in place of the newest release; see
+    Get-RegisterAi.ps1.
 
 .EXAMPLE
     pwsh -File build/Build-Payload.ps1 -SeedBrowsersFrom "$env:LOCALAPPDATA\ms-playwright"
@@ -88,8 +50,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-# Exit codes are checked by name below, so the failure says which step failed
-# and not which executable did.
+# Exit codes are checked by name below, so that a failure says which step failed.
 $PSNativeCommandUseErrorActionPreference = $false
 
 function Assert-ExitCode {
@@ -128,7 +89,7 @@ Write-Host "  payload root : $PayloadRoot"
 Write-Host "  browsers root: $BrowsersPath"
 
 # ---------------------------------------------------------------------------
-# 1. The JS tree. Resolved from empty, every time.
+# 1. The JavaScript tree, resolved from nothing.
 # ---------------------------------------------------------------------------
 
 Write-Step 'Resolving @playwright/mcp from the npm `latest` dist-tag'
@@ -141,37 +102,13 @@ Remove-Item -LiteralPath (Join-Path $mcpDir 'node_modules') -Recurse -Force -Err
 Remove-Item -LiteralPath (Join-Path $mcpDir 'package-lock.json') -Force -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath (Join-Path $sourceDir 'package.json') -Destination $mcpDir -Force
 
-# Contain anything upstream might add a postinstall for. PLAYWRIGHT_BROWSERS_PATH
-# is absolute for the reason in the parameter help; the skip flag means an
-# install script cannot quietly pull ~200 MB during `npm install`.
-#
-# All three stay set for the rest of the script, including the explicit
-# install-browser call below, and that is deliberate. *(Was "Both" until
-# 2026-09-15, when the third arrived.)* Measured 2026-08-16
-# @ playwright-core 1.63.0-alpha-2026-08-05: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD
-# gates only `installBrowsersForNpmInstall` and `ensureConfiguredBrowserInstalled`
-# -- with it set, `install-browser` against an empty root still downloaded. So
-# leaving it set costs nothing today, and if upstream ever extends it to the
-# explicit path this script fails loudly on the chrome.exe assertion instead of
-# producing a payload with no browser behind it.
-#
-# PLAYWRIGHT_SKIP_BROWSER_GC is here for a failure that HAPPENED and not one
-# that might: on 2026-09-14, rebuilding the payload for the 0.0.79 -> 0.0.80
-# review, the install-browser call below ran upstream's stale-browser collector
-# and it DELETED firefox-1539 -- a complete, provisioned Firefox tree that
-# nothing in this script installs and nothing here had asked it to touch. The
-# collector removes any registry directory not referenced by a `.links` entry,
-# so against a root that holds more than this script put there, its blast radius
-# is every browser some other tool provisioned.
-#
-# The product has been protected from exactly this since it was written --
-# ChildEnvironment.Forced sets PLAYWRIGHT_SKIP_BROWSER_GC=1 on every child -- and
-# this script was not, which is the whole of the defect: one habit kept in one of
-# the two places that start an upstream process. Set to the same value, spelled
-# the same way, for the same reason. Nothing enforces the pairing; RevisionPrune
-# is what discharges the pruning obligation skipping the GC creates, and it is
-# the product's, so a payload build that strands an old revision here is a
-# scratch tree and not a user's disk.
+# For everything of upstream's that runs below.
+#   - No browser download from an install script during `npm install`. The explicit
+#     install-browser call below still downloads, checked with playwright-core 1.63; if
+#     that changes, the check for chrome.exe fails.
+#   - No collection of old browsers: Playwright's collector deletes every browser folder
+#     it has no `.links` entry for, also one another program put there. The product sets
+#     the same variable on every child (ChildEnvironment.Forced).
 $env:PLAYWRIGHT_BROWSERS_PATH = $BrowsersPath
 $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
 $env:PLAYWRIGHT_SKIP_BROWSER_GC = '1'
@@ -187,8 +124,7 @@ finally {
 
 $lockPath = Join-Path $mcpDir 'package-lock.json'
 $resolvedLock = Get-Content -LiteralPath $lockPath -Raw
-# -AsHashtable is required, not stylistic: npm keys the root package of a lock
-# on the empty string, and ConvertFrom-Json refuses that in object mode.
+# -AsHashtable, because npm keys the root project on the empty string.
 $lock = $resolvedLock | ConvertFrom-Json -AsHashtable
 
 $packages = $lock['packages']
@@ -201,35 +137,14 @@ $mcpVersion = $mcpEntry['version']
 $coreVersion = $packages['node_modules/playwright-core']['version']
 $declaredCore = if ($mcpEntry.ContainsKey('dependencies')) { $mcpEntry['dependencies']['playwright-core'] } else { $null }
 
-# playwright-core is never resolved independently. If upstream ever loosened
-# that pin to a range, the payload would start floating on a second axis and
-# nothing else would say so.
-#
-# THERE WAS A DATED EXCEPTION HERE BETWEEN 2026-09-17 AND 2026-09-21, and it is
-# recorded and not removed without trace: an `overrides` entry in
-# build/payload/package.json pulled playwright-core ONE upstream build forward
-# of the wrapper's own pin, and this script refused to assemble a payload on the
-# day the wrapper caught up. It caught up -- @playwright/mcp 0.0.82 declares
-# playwright-core 1.64.0-alpha-1789764292000, whose bundle carries
-# microsoft/playwright#42673 -- so the override, the exit check and the
-# Compare-PlaywrightVersion ordering that existed only to answer it are all
-# gone, and the invariant is back to the one line it was before. See
-# internals/DECISIONS.md, 'The two exceptions to the versioning policy'.
-#
-# THE ORDERING IS NOT COMING BACK ON A GUESS. It parsed
-# `<major>.<minor>.<patch>[-alpha-YYYY-MM-DD]` and threw on anything else, and
-# the version the wrapper actually rolled to is a 13-digit epoch-milliseconds
-# alpha that it refused by design. The refusal was correct and the answer is not
-# a wider regex: a version here is compared for IDENTITY and never for rank, so
-# it is an opaque string.
+# playwright-core comes from @playwright/mcp's own exact pin and is never resolved by
+# itself. The two versions are compared as text, for being equal and never for order.
 if ($declaredCore -ne $coreVersion) {
     throw "@playwright/mcp $mcpVersion declares playwright-core '$declaredCore' but the tree resolved $coreVersion. Upstream's pin is no longer exact; see internals/UPSTREAM-REVIEW.md before proceeding."
 }
 
-# An install script in the shipped tree runs on the build machine with the
-# build machine's environment. Today there are none outside optional,
-# platform-excluded packages; the day there is one, that is a review item and
-# not something to discover from a payload that is already assembled.
+# An install script would run on the build PC, so a tree that brings one is a decision
+# for internals/UPSTREAM-REVIEW.md. Optional packages for other systems are left out.
 $scripted = @($packages.GetEnumerator() |
     Where-Object {
         $entry = $_.Value
@@ -263,11 +178,8 @@ if ((Get-Content -LiteralPath $lockPath -Raw) -ne $resolvedLock) {
 
 Copy-Item -LiteralPath $lockPath -Destination (Join-Path $sourceDir 'package-lock.json') -Force
 
-# `.links/` holds absolute paths of the machine that installed a browser.
-# Measured 2026-08-16: playwright-core only ever writes it into the BROWSERS
-# root, never into node_modules -- `path.join(registryDirectory, '.links')` in
-# playwright-core/lib/coreBundle.js. Asserted anyway, because the requirement is
-# about what the payload contains and a future upstream could move it.
+# `.links` holds full paths of the PC that installed a browser. playwright-core writes it
+# into the browsers folder only; this holds the payload free of it if that changes.
 $strays = @(Get-ChildItem -LiteralPath $PayloadRoot -Recurse -Force -Directory -Filter '.links' -ErrorAction SilentlyContinue)
 foreach ($stray in $strays) {
     Write-Host "Stripping $($stray.FullName)"
@@ -292,10 +204,8 @@ if ($null -eq $release) {
 $nodeVersion = $release.version
 Write-Host "node: $nodeVersion ($($release.lts), released $($release.date))"
 
-# The zip and not dist/<version>/win-x64/node.exe: measured 2026-08-16, the
-# bare node.exe has no LICENSE beside it, and the redistribution rules require Node's
-# full LICENSE to ship because it aggregates the OpenSSL, ICU, V8, zlib and
-# c-ares terms. The archive is also ~57 MB smaller than the raw binary.
+# The zip and not the bare node.exe on the same server, because only the zip brings
+# Node's LICENSE, which has to ship with it.
 $archiveName = "node-$nodeVersion-win-x64.zip"
 $archivePath = Join-Path $cacheDir $archiveName
 New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
@@ -358,16 +268,15 @@ if ($reported -ne $nodeVersion) {
 Write-Host "node.exe --version: $reported"
 
 # ---------------------------------------------------------------------------
-# 3. The test rig's browser. Not the product's provisioning subsystem.
+# 3. The suite's browser. The product downloads its own.
 # ---------------------------------------------------------------------------
 
 $browsersJson = Join-Path $mcpDir 'node_modules' 'playwright-core' 'browsers.json'
 $browsers = (Get-Content -LiteralPath $browsersJson -Raw | ConvertFrom-Json).browsers
 $chromium = $browsers | Where-Object { $_.name -ceq 'chromium' } | Select-Object -First 1
 
-# The outer directory uses underscores where the browser name uses dashes, and
-# the inner one uses dashes. A path built consistently is wrong; this is the
-# only place that conversion is written down in code.
+# The outer folder has underscores where the browser's name has dashes; the inner one
+# has dashes.
 function Get-BrowserDirectoryName {
     param([Parameter(Mandatory)][pscustomobject] $Browser)
 
@@ -396,9 +305,8 @@ else {
         }
     }
 
-    # --no-shell is load-bearing, not tidiness: chrome-headless-shell is never
-    # provisioned (internals/DECISIONS.md, "Processes, browsers and session modes" --
-    # full Chromium in every mode).
+    # --no-shell: BrowserAI runs the full Chromium in every mode and never the headless
+    # shell.
     & $nodeExe (Join-Path $mcpDir 'node_modules' '@playwright' 'mcp' 'cli.js') install-browser chromium --no-shell --no-progress
     Assert-ExitCode 'install-browser chromium'
 
@@ -453,13 +361,13 @@ $manifestPath = Join-Path $PayloadRoot 'payload.json'
 $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
 
 # ---------------------------------------------------------------------------
-# 5. RegisterAI, which registers BrowserAI with the clients. Q349 a.
+# 5. RegisterAI, which registers BrowserAI with the AI apps.
 # ---------------------------------------------------------------------------
 
 Write-Step 'Fetching RegisterAI and checking it against its release''s SHA256SUMS'
 
-# After payload.json, because the script adds its own block to it. It throws on
-# a file that does not match its list, and that stops this build here.
+# After payload.json is written, because the script adds a block to it. A file that does
+# not match its list stops this build.
 & (Join-Path $PSScriptRoot 'Get-RegisterAi.ps1') -PayloadRoot $PayloadRoot -From $RegisterAiFrom
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable

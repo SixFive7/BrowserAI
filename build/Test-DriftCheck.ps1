@@ -3,40 +3,30 @@
 
 <#
 .SYNOPSIS
-    The release rule that every dependency is the latest: the drift check was
-    taken today, and no row of it records a drift.
+    Refuses a release while a dependency is not at its latest version.
 
 .DESCRIPTION
-    The maintainer's rule, 2026-10-10, verbatim: "Before we cut any realease all
-    dependencies should always be checked if they are on the latest version.
-    Part of the upstream checks we already do."
+    AGENTS.md describes the daily drift check: somebody looks up every upstream the
+    way the build resolves it and writes the answers into drift-check.json. That
+    needs the network and judgement, so it is not repeated here. This script refuses
+    unless the file
 
-    The check itself is the daily drift check AGENTS.md describes: a person or an
-    agent resolves the six upstreams and the vendored SQLite row the way the
-    build resolves them and writes what came back into drift-check.json. That
-    reading needs the network and judgement, so it is not repeated here. What is
-    here is the refusal: a release is cut only from a tree whose drift check
+      * is stamped today, by the local clock, and
+      * has no row in `resolved` or `vendored` that records a drift.
 
-      * is stamped today, by the local clock the check is stamped by, and
-      * has no row, in `resolved` or in `vendored`, that records a drift.
-
-    A drift is not adopted by this script. A row that drifted goes through
-    internals/UPSTREAM-REVIEW.md, or for the vendored SQLite through the steps the row's
-    own `how` names, and the check is then taken again.
-
-    It is a separate script from New-Release.ps1 for the reason
-    Test-ReleaseVersion.ps1 is: the suite has to be able to drive it.
+    A drift is taken through internals/UPSTREAM-REVIEW.md, or for the vendored SQLite
+    through the steps in the row's own `how`, and the check is then taken again.
 
 .PARAMETER DriftCheck
     The file to read. Defaults to drift-check.json at the repository root.
 
 .PARAMETER Today
-    The date lastChecked has to be, as yyyy-MM-dd. Defaults to today by the local
-    clock. The suite passes one so that its arms do not depend on the day.
+    The day `lastChecked` has to be, as yyyy-MM-dd. Defaults to today by the local
+    clock.
 
 .OUTPUTS
-    `current` when the release may go ahead. A refusal is a non-zero exit and a
-    message naming every reason.
+    `current` when the release may go on. A refusal is a non-zero exit and a message
+    with every reason.
 #>
 [CmdletBinding()]
 param(
@@ -82,11 +72,7 @@ if ($stamped -ne $Today) {
 
 $rows = 0
 
-# The header names the file it read, which the suite and -DriftCheckFile set: round 2
-# of the texts review, 2026-10-10, #231 (previously the two section reasons named
-# drift-check.json whatever file was read). Corrected the same day, the texts polish,
-# page #243 (previously "Every reason names the file it read"): the header above the
-# reasons names it, so a reason that named it again repeated the whole path.
+# The message's first line names the file, so the reasons do not repeat it.
 foreach ($section in @('resolved', 'vendored')) {
     if ($names -notcontains $section) {
         $reasons.Add("There is no '$section' section, so its rows were never read.")
@@ -102,9 +88,7 @@ foreach ($section in @('resolved', 'vendored')) {
             continue
         }
 
-        # Each half says what it knows, and a row that names neither still reads as a
-        # sentence: round 2 of the texts review, 2026-10-10, #231 (previously a row with
-        # no 'resolved' read "records a drift:, the tree is ...").
+        # A row without the two versions still gives a whole sentence.
         if ($row.Value.drift -ne $false) {
             $known = [System.Collections.Generic.List[string]]::new()
             if ($fields -contains 'resolved') { $known.Add("upstream is at $($row.Value.resolved)") }
@@ -127,10 +111,6 @@ if ($reasons.Count -gt 0) {
 
 'current'
 
-# ⚠️ AND AN EXIT CODE, ADDED 2026-10-10 FROM THE FINAL GATE. New-Release.ps1 calls this
-# before any native command has run, then reads $LASTEXITCODE under StrictMode
-# Latest. A script that ends without `exit` sets no exit code, so every release
-# and every dev pack over a CURRENT check died at that line with "The variable
-# '$LASTEXITCODE' cannot be retrieved because it has not been set." Only the
-# refusal had been run end to end. Test-ReleaseVersion.ps1 ends the same way.
+# An explicit exit code: the caller reads $LASTEXITCODE under StrictMode, which fails
+# on a variable no program has set yet.
 exit 0

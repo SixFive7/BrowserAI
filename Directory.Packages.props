@@ -3,211 +3,88 @@
 <Project>
 
   <!--
-    THIS FILE IS THE FLOAT, NOT A PIN.
+      Every package version of this repository, and none of them is a number: `*` is
+      the newest released version, and pre-releases are left out. No other file may
+      name a version; BuildConfigurationTests refuses it.
 
-    Every dependency resolves to the latest release at build time and the build
-    freezes what it resolved into the artifact. `Version="*"` is what performs
-    that resolution; it is a floating version, and it excludes prerelease by
-    construction, which is how internals/DECISIONS.md's rule 3 ("GA is a hard floor") is
-    enforced mechanically and not by review.
+      What a restore resolved is recorded in packages.lock.json beside each project.
+      Taking newer versions takes two restores: `dotnet restore` with the switch
+      force-evaluate, which resolves again, and then with the switch locked-mode,
+      which checks the lock files. Locked mode alone resolves nothing and says
+      nothing about it, so the versions would stand still unnoticed.
 
-    The resolved set is RECORDED and not remembered, in packages.lock.json
-    beside each project. That is a two-step operation, and the two steps are
-    mutually exclusive in a single invocation: first a restore that forces
-    re-evaluation, which re-resolves the float, then a locked-mode restore,
-    which verifies what it resolved. With a lock file present and no forced
-    re-evaluation, NuGet does not re-resolve and the float is silently dead.
-    A one-step locked-mode build is the failure this project exists to
-    eliminate, wearing a safety helmet. Measured 2026-09-23 @ SDK 10.0.401:
-    a locked-mode restore over a feed carrying a newer version of a floated
-    package exited 0 with zero warnings and zero errors.
-
-    Corrected 2026-09-23: NU1512 was cited here for that silence and it
-    describes the opposite arrangement, both locked mode and force-evaluate
-    set, where force-evaluate wins and says so. It is loud, and it does not
-    fire in the one-step case. internals/RELEASING.md carries the measurement and the
-    control.
-
-    The two commands verbatim are in internals/DECISIONS.md, "The five rules that make
-    floating safe". They are named and not quoted here only because an XML
-    comment cannot contain a double hyphen, which is what both flags begin with.
-
-    Central management plus transitive pinning means this is the ONLY file in
-    the repository where a package version may appear. A `Version=` attribute
-    on a PackageReference anywhere else is a failing test in
-    tests/BrowserAI.Tests/BuildConfigurationTests.cs, because a hard-coded
-    version in a project file wins for that project while the lock file
-    honestly records it: the artifact then contains a version nobody chose,
-    and nothing says it is old.
-  -->
+      When you edit a comment in this file: an XML comment may hold no double
+      hyphen. With one, MSBuild does not load this file, and the restore then says of
+      every package that it has no version (NU1015).
+    -->
 
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <!--
-      Without this, central package management REFUSES a floating version:
-      NU1011, "The following PackageVersion items cannot specify a floating
-      version". Measured 2026-08-16 on SDK 10.0.302, which is why it is here
-      and not in the plan: floating is off by default under CPM, so the two
-      properties above alone give a file that looks like the float and cannot
-      restore. It is the enabling half of `Version="*"`, not a third opinion.
-    -->
+    <!-- Without this, central package management refuses a floating version with
+             NU1011. -->
     <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
   </PropertyGroup>
 
   <ItemGroup Label="Product">
-    <!-- The MCP protocol implementation. Taken whole and not as
-         ModelContextProtocol.Core: the hosting dependency it carries is
-         abstractions-only and does not drag in ASP.NET, and dropping to Core
-         buys a smaller surface at the cost of AddMcpServer() and assembly
-         scanning. Both halves of that trade are recorded in internals/STACK.md.
-
-         BrowserAI writes its own client AND server transports over this
-         package's public TransportBase, because both of the SDK's own stdio
-         transports are wrong for a proxy: the client one prepends `cmd.exe /c`
-         and the server one hard-codes an encoder that escapes every backtick,
-         apostrophe, angle bracket and non-ASCII character. See
-         internals/STACK.md deviations 1 and 5. -->
+    <!-- The MCP protocol. The whole package and not ModelContextProtocol.Core,
+             which has no AddMcpServer. The transports on both sides are BrowserAI's
+             own, over the public TransportBase: the package's client one starts
+             `cmd.exe /c`, and its server one escapes backticks, apostrophes, angle
+             brackets and every character outside ASCII. -->
     <PackageVersion Include="ModelContextProtocol" Version="*" />
-    <!-- Logging. The console provider is taken for one setting only:
-         LogToStandardErrorThreshold, which is what forces every record to
-         stderr by configuration and not by rule. The file sink is ours,
-         because the framework's queue behaviour at process exit is unverified
-         and an unverified flush is the same class of assumption as an unread
-         exit code. -->
+    <!-- Logging. The console provider is there for LogToStandardErrorThreshold,
+             which sends every record to stderr. The file sink is BrowserAI's own. -->
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="*" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="*" />
-    <!-- The update path (internals/ARCHITECTURE.md, "Updates"). MIT, per-user install to
-         %LocalAppData%, no elevation and no commercial tier, and the only
-         option with both a stable executable path and a stage-now/swap-later
-         primitive. It floats like everything else; the `vpk` CLI that produces
-         the packages is a global tool and MUST be the same version, which is
-         not something a lock file can enforce, so the release script checks it
-         and refuses on a mismatch.
-
-         NOTE FOR ANYONE EDITING THIS COMMENT: no double hyphen. One makes
-         MSBuild fail to load this file, and restore then reports NU1015 "do not
-         have a version specified" for EVERY package in the tree, naming central
-         package management and not the file that did not load. Hit while
-         writing this comment on 2026-08-16, which is the fourth time this trap
-         has cost this repository time. -->
+    <!-- Installs and updates BrowserAI per user, without administrator rights. The
+             `vpk` tool that makes the packages has to be the same version, which
+             build/New-Release.ps1 checks. -->
     <PackageVersion Include="Velopack" Version="*" />
   </ItemGroup>
 
   <ItemGroup Label="Analyzers">
-    <!-- Turns BannedSymbols.txt into build errors. This is what makes "nothing
-         anywhere in the process may reach the console" a mechanism instead of
-         a habit that fails inside a catch. -->
+    <!-- Turns the BannedSymbols.txt files into build errors. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="*" />
   </ItemGroup>
 
   <ItemGroup Label="Versioning">
-    <!-- Reads the version out of the nearest git tag at build time, so no
-         version number exists anywhere in this repository to edit, forget, or
-         get out of step with the tag (internals/STACK.md, "Versions come from git
-         tags"). Build-time only, PrivateAssets="all", no runtime dependency
-         and nothing for ILC to see.
-
-         It floats like everything else. The repository this arrangement was
-         taken from pins 6.0.0; that number was never looked up here and is
-         not what restores. What restores is whatever is latest on the day, and
-         the resolved version is recorded in packages.lock.json beside the
-         projects. -->
+    <!-- Reads the version from the nearest git tag at build time, so no version
+             number stands in this repository. Nothing of it ships. -->
     <PackageVersion Include="MinVer" Version="*" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
-    <!-- TUnit: source-generated, reflection-free, MTP-native, MIT. It carries
-         its own analyzers, which run at error severity (see .editorconfig)
-         because an assertion that is not awaited passes silently.
-         NEVER add FluentAssertions (commercial tier from 8.0.0).
-         NEVER add Microsoft.NET.Test.Sdk (TUnit is MTP-only; they conflict). -->
+    <!-- The test framework. Its analyzers run as errors, see .editorconfig. It does
+             not go together with Microsoft.NET.Test.Sdk, and FluentAssertions needs a
+             paid licence from 8.0.0 on; ForbiddenDependencyTests refuses both. -->
     <PackageVersion Include="TUnit" Version="*" />
 
     <!--
-      THE LAYOUT ORACLE, AND IT IS TEST ONLY.
+          Tests only. It generates Microsoft's own definition of the Win32 structs that
+          BrowserAI writes by hand, and InteropLayoutTests compares sizes and field
+          offsets with it.
 
-      Microsoft.Windows.CsWin32 generates Win32 declarations from Windows' own
-      metadata. BrowserAI does NOT use it for its interop and the decision not
-      to is recorded in TODO.md; it is referenced here for one job only, in
-      tests/BrowserAI.Tests/InteropLayoutTests.cs: to obtain Microsoft's
-      definition of the seven structs this product hand-writes, so their sizes
-      and field offsets are checked against the vendor and not against the
-      last person who read the header.
-
-      PrivateAssets="all" on the reference, exactly as MinVer does, so nothing
-      reaches the product, nothing reaches ILC, and nothing acquires a
-      redistribution obligation. NoticesTests asserts the second half.
-
-      A LICENCE NOTE THAT MATTERS IF THIS EVER MOVES INTO THE PRODUCT: the
-      generator is MIT, but the metadata packages it reads are not.
-      Microsoft.Windows.SDK.Win32Metadata and WDK.Win32Metadata ship under
-      Windows SDK licence terms and SDK.Win32Docs under aka.ms/WinSDKLicenseURL
-      (checked on nuget.org 2026-08-17, re-verified 2026-08-19: all three carry
-      no SPDX licence expression at all). Generated code, doc comments included,
-      compiles into whatever references it. Test-only use sidesteps that question
-      instead of answering it.
-
-      The terms themselves are now in the repository, quoted verbatim with their
-      URLs and the date they were fetched, in internals/QUESTIONS.md section 12, along
-      with the five questions they leave open and the fact that surfaced while
-      gathering them: win32metadata's own README says Windows.Win32.winmd, the
-      only file the generator reads, is MIT, while the package that delivers it
-      declares the Windows 10 SDK EULA over the whole package and requires
-      licence acceptance. Corrected 2026-08-19 (previously "and the question is
-      NOT answered anywhere in this repository"). THE LEGAL QUESTION IS STILL NOT
-      ANSWERED AND MUST NOT BE ASSERTED EITHER WAY. What changed is that it is
-      now a question for a lawyer and not a research task.
-
-      SETTLED 2026-09-24 BY THE MAINTAINER, ADDED BY ADDITION: generated code
-      may ship, CsWin32 output and C#/WinRT projections included, and the
-      contradiction above is resolved by his liberal reading of the terms (Q274,
-      verbatim: "q274 c be liberal with the license interpretation. I really
-      believe it is ok."). That is his decision, not a legal opinion. The first
-      commit that moves this generator into a project under src/ adds the notice
-      of every metadata package it reads to THIRD-PARTY-NOTICES.txt, and
-      ForbiddenDependencyTests refuses a src/ reference without them. This
-      reference stays test only until somebody needs it in the product.
-    -->
+          The generator is MIT; the metadata packages it reads carry Windows SDK
+          licence terms, and what it generates compiles into the project that uses it.
+          Moving it into a project under src/ is allowed, and that commit adds the
+          notice of every metadata package to THIRD-PARTY-NOTICES.txt;
+          ForbiddenDependencyTests refuses it without them.
+        -->
     <PackageVersion Include="Microsoft.Windows.CsWin32" Version="*" />
 
     <!--
-      THE NATIVE SQLITE THE TEST HOST LOADS, AND IT IS TEST ONLY.
+          Tests only. The program has SQLite linked in by build/Sqlite.targets, which
+          works only in a NativeAOT publish. The test host needs an e_sqlite3.dll, and
+          this package brings it.
 
-      NOTE FOR ANYONE EDITING THIS COMMENT: no double hyphen, for the reason
-      the Velopack comment above gives at length. It has now cost this
-      repository time five times.
+          A reference from src/ would put a second file beside BrowserAI.exe. The
+          package Microsoft.Data.Sqlite is used nowhere: it brings an older SQLite of
+          its own (ForbiddenDependencyTests.TheSqliteMetaPackageIsNeverReferenced).
 
-      The product compiles SQLite from the vendored amalgamation in
-      third-party/sqlite and links it into BrowserAI.exe: build/Sqlite.targets
-      does the compile, and DirectPInvoke plus NativeLibrary make ILC's linker
-      resolve every e_sqlite3 entry point out of the archive at publish time.
-      Both of those items are read only by the ILC build integration, which is
-      imported under PublishAot, so under `dotnet test` (CoreCLR) they are
-      inert and the module name falls back to an ordinary runtime load that
-      finds nothing. This package is what puts an e_sqlite3.dll beside the
-      test host, so the suite can exercise the storage layer at all.
-
-      NEVER in the product. The publish output is a single file BECAUSE the
-      product references no native package, and the absence of a reference is
-      what keeps that true by construction and not by anybody remembering.
-
-      NEVER the Microsoft.Data.Sqlite META package anywhere, either. It depends
-      on SQLitePCLRaw.bundle_e_sqlite3, which pins its own older native SQLite,
-      so adding it "for convenience" silently regresses the version this
-      repository pins in the tree.
-      ForbiddenDependencyTests.TheSqliteMetaPackageIsNeverReferenced asserts
-      that.
-
-      ITS VERSION NUMBER IS THE SQLITE VERSION. Eric Sink's own v3.md says the
-      first three numbers indicate the version of SQLite, so this floating
-      reference writes today's SQLite into
-      tests/BrowserAI.Tests/packages.lock.json on every re-resolve, and the gap
-      between that number and drift-check.json's pinned amalgamation is the
-      drift signal for a pin no registry can float. It lags sqlite.org by 3 to
-      30 days and skips some releases, so a gap is a prompt to look and not
-      a defect on its own.
-    -->
+          The first three numbers of its version are the version of SQLite. A gap with
+          the version in drift-check.json is a reason to look at sqlite.org.
+        -->
     <PackageVersion Include="SourceGear.sqlite3" Version="*" />
   </ItemGroup>
 

@@ -1,122 +1,96 @@
 ; SPDX-FileCopyrightText: 2026 Jori Huisman
 ; SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 ;
-; Format: <DocumentationCommentId>;<message shown at the call site>
+; What the product may not call, beside the bans of build/BannedSymbols.txt. It holds
+; for the three projects under src/ and not for the tests, which work with their own
+; scratch folders directly.
 ;
-; Read by Microsoft.CodeAnalysis.BannedApiAnalyzers, at error severity. This
-; file exists because the rules below cannot be enforced by review: the console
-; call this project fears most is the one inside a catch block, added under
-; pressure, by someone who has never read a design document.
+; A line is <documentation id>;<what the compiler shows at the call>. A call that has
+; to stay carries `#pragma warning disable RS0030` with its reason beside it:
+; StdioChannel takes the raw handles from Console, FileSystemThread makes the calls on
+; files and folders below, and RollingFileWriter makes the log's folder.
 ;
-; A call site that genuinely needs a banned API disables RS0030 on that line
-; with the reason beside it. Two files carry one: Protocol/StdioChannel.cs, which
-; acquires the raw handles, and Runtime/FileSystemThread.cs, below. Each exception
-; is visible in a diff. A blanket exclusion is not available. Corrected 2026-10-12
-; (previously "There is exactly one such site today --
-; Protocol/StdioChannel.cs, which acquires the raw handles -- and its exception
-; is visible in a diff").
-;
-; ADDED 2026-10-12. THE PRODUCT LISTS, CREATES, DELETES AND RENAMES ON ONE THREAD --
-; the maintainer's 80 b and 81 c, in his words verbatim: "78-82 your recommendation".
-; Every member at the end of this file lists a directory, or creates, deletes or
-; renames a file or a directory, and none has an asynchronous form in .NET or in
-; Win32. Runtime/FileSystemThread.cs is the one place they are called: its Here class
-; makes each call on the file-system thread and refuses a caller on any other thread,
-; a walk over many files is one item handed to FileSystemThread.RunAsync, and a single
-; change is awaited through that type's asynchronous members.
-;
-; KEPT, AND WHY. The metadata queries and the opens are not banned: File.Exists,
-; Directory.Exists, File.GetAttributes, FileInfo.Length, the last-write times, and the
-; open of a FileStream or of File.OpenHandle stay where they are called. Each is one
-; call with no asynchronous form, answered from memory when the file system has the
-; metadata cached and with one or two reads of the disk when it has not, about 13 ms
-; each on a 7,200 rpm disk by the 9 ms seek and 4 ms access Microsoft's capacity
-; planning page gives one; and Win32's own guidance is that for fast operations the
-; overhead of asynchronous I/O can make synchronous I/O the better choice. A hand-off to
-; a thread for each would cost more code than the wait it saves.
-;
-; THE BAN IS THE PRODUCT'S. This file reaches the three projects under src/ and not the
-; suite, which lists and deletes its own scratch through these members: the decision
-; and the inventory it answered covered the product.
+; Listing, creating, deleting and renaming have no asynchronous form in Windows, so
+; they run on one thread of their own, FileSystemThread. A walk over many files is one
+; piece of work for it. Asking for a file's attributes and opening a file are not
+; banned: each is one short call, and handing it over costs more than it saves.
 
-T:System.Console;stdout is the JSON-RPC protocol channel. Use StdioChannel for the wire and ILogger for diagnostics. MEASURED 2026-08-18 on .NET 10 with stdout redirected, which is exactly how an MCP client runs this: Console.OutputEncoding came back as code page 437 and Console.Out.NewLine as 0D-0A, and writing the two characters e-acute and a horizontal ellipsis put the bytes 82 2E on the wire - one character silently transcoded, the other replaced by a full stop. Console.OutputEncoding follows the machine's console code page even when nothing is attached, so on a machine set to 65001 the same code emits UTF-8; a wire format may not depend on that, which is why this is banned, not configured. Console.In steals bytes the client sent as JSON-RPC, and Console.ReadKey throws InvalidOperationException on a redirected stdin - inside a catch that replaces the original exception with a new one.
-T:System.Diagnostics.Debug;Debug.Assert does two different wrong things and neither is the one this ban used to claim. CORRECTED 2026-08-18 (previously 'raises a modal dialog on a machine with nobody at it, which is an invisible hang on a background MCP server') - that is .NET Framework's DefaultTraceListener and has not been true on .NET Core. Measured 2026-08-18 on .NET 10 with stdio redirected: a DEBUG build wrote 'Process terminated. / Assertion failed.' plus the message and a stack trace to stderr and DIED IMMEDIATELY with exit code 35, no dialog and no hang; a RELEASE build ran straight past it, because [Conditional("DEBUG")] compiles the call out. So the shipped artifact carries a guard that does nothing, and the suite carries one that kills the server mid-conversation. Throw, or log and carry on.
-M:System.IO.Directory.EnumerateFiles(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateFiles(System.String,System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateFiles(System.String,System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateFiles(System.String,System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateDirectories(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateDirectories(System.String,System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateDirectories(System.String,System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateDirectories(System.String,System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateFileSystemEntries(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateFileSystemEntries(System.String,System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateFileSystemEntries(System.String,System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.EnumerateFileSystemEntries(System.String,System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFiles(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFiles(System.String,System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFiles(System.String,System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFiles(System.String,System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetDirectories(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetDirectories(System.String,System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetDirectories(System.String,System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetDirectories(System.String,System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFileSystemEntries(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFileSystemEntries(System.String,System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFileSystemEntries(System.String,System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.Directory.GetFileSystemEntries(System.String,System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFiles;Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFiles(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFiles(System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFiles(System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateDirectories;Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateDirectories(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateDirectories(System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateDirectories(System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFileSystemInfos;Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFileSystemInfos(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFileSystemInfos(System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.EnumerateFileSystemInfos(System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFiles;Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFiles(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFiles(System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFiles(System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetDirectories;Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetDirectories(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetDirectories(System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetDirectories(System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFileSystemInfos;Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFileSystemInfos(System.String);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFileSystemInfos(System.String,System.IO.SearchOption);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.DirectoryInfo.GetFileSystemInfos(System.String,System.IO.EnumerationOptions);Lists a directory synchronously, and no asynchronous form exists. Call it on the file-system thread: FileSystemThread.Here, inside FileSystemThread.RunAsync (the maintainer's 80 b).
-M:System.IO.File.Delete(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.File.Move(System.String,System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.File.Move(System.String,System.String,System.Boolean);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.File.Replace(System.String,System.String,System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.File.Replace(System.String,System.String,System.String,System.Boolean);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.File.CreateSymbolicLink(System.String,System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.Directory.CreateDirectory(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.Directory.CreateDirectory(System.String,System.IO.UnixFileMode);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.Directory.CreateTempSubdirectory(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.Directory.CreateSymbolicLink(System.String,System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.Directory.Delete(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.Directory.Move(System.String,System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.FileInfo.Delete;Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.FileInfo.MoveTo(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.FileInfo.MoveTo(System.String,System.Boolean);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.FileInfo.Replace(System.String,System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.FileInfo.Replace(System.String,System.String,System.Boolean);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.DirectoryInfo.Create;Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.DirectoryInfo.CreateSubdirectory(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.DirectoryInfo.Delete;Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.DirectoryInfo.Delete(System.Boolean);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.DirectoryInfo.MoveTo(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.FileSystemInfo.Delete;Creates, deletes or renames synchronously, and no asynchronous form exists. Await the file-system thread's member for it, or call FileSystemThread.Here inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.FileSystemInfo.CreateAsSymbolicLink(System.String);Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-M:System.IO.Path.GetTempFileName;Creates, deletes or renames synchronously, and no asynchronous form exists. FileSystemThread has no member for it: add one to FileSystemThread.Here and call it inside FileSystemThread.RunAsync (the maintainer's 81 c).
-;
-; ADDED 2026-12-26. WHATEVER THE PRODUCT STARTS IN A JOB IS HELD AT BELOW NORMAL. The
-; maintainer's requirement of 2026-12-25 is quoted on ProcessPriority. A child inherits the
-; level, and Chromium raises its GPU process after its start, so the job is what holds it;
-; the plain job is the suite's, whose rigs start the product from a process at Normal.
-M:BrowserAI.Interop.JobObject.CreateKillOnClose;The product starts nothing in a job that leaves the processor priority open: a browser's process that raises itself would keep what it took. Use JobObject.CreateKillOnCloseAtLowPriority.
+T:System.Console;Use StdioChannel for the protocol and ILogger for everything else: stdout carries the protocol, and Console writes it in the console's own code page and takes bytes from stdin that the client sent.
+T:System.Diagnostics.Debug;Throw, or log and go on: in a debug build a failed Assert ends the whole process at once (exit code 35, .NET 10), and a release build has no Assert at all.
+M:System.IO.Directory.EnumerateFiles(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateFiles(System.String,System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateFiles(System.String,System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateFiles(System.String,System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateDirectories(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateDirectories(System.String,System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateDirectories(System.String,System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateDirectories(System.String,System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateFileSystemEntries(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateFileSystemEntries(System.String,System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateFileSystemEntries(System.String,System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.EnumerateFileSystemEntries(System.String,System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFiles(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFiles(System.String,System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFiles(System.String,System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFiles(System.String,System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetDirectories(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetDirectories(System.String,System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetDirectories(System.String,System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetDirectories(System.String,System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFileSystemEntries(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFileSystemEntries(System.String,System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFileSystemEntries(System.String,System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.Directory.GetFileSystemEntries(System.String,System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFiles;Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFiles(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFiles(System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFiles(System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateDirectories;Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateDirectories(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateDirectories(System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateDirectories(System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFileSystemInfos;Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFileSystemInfos(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFileSystemInfos(System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.EnumerateFileSystemInfos(System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFiles;Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFiles(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFiles(System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFiles(System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetDirectories;Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetDirectories(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetDirectories(System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetDirectories(System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFileSystemInfos;Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFileSystemInfos(System.String);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFileSystemInfos(System.String,System.IO.SearchOption);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.GetFileSystemInfos(System.String,System.IO.EnumerationOptions);Use FileSystemThread.Here inside FileSystemThread.RunAsync: a listing has no asynchronous form and would hold this thread.
+M:System.IO.File.Delete(System.String);Await FileSystemThread.DeleteFileAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.File.Move(System.String,System.String);Await FileSystemThread.MoveFileAsync, or ReplaceFileAsync to put a new version over a file others read: this has no asynchronous form and would hold this thread.
+M:System.IO.File.Move(System.String,System.String,System.Boolean);Await FileSystemThread.MoveFileAsync, or ReplaceFileAsync to put a new version over a file others read: this has no asynchronous form and would hold this thread.
+M:System.IO.File.Replace(System.String,System.String,System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.File.Replace(System.String,System.String,System.String,System.Boolean);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.File.CreateSymbolicLink(System.String,System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.Directory.CreateDirectory(System.String);Await FileSystemThread.CreateDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.Directory.CreateDirectory(System.String,System.IO.UnixFileMode);Await FileSystemThread.CreateDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.Directory.CreateTempSubdirectory(System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.Directory.CreateSymbolicLink(System.String,System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.Directory.Delete(System.String);Await FileSystemThread.DeleteEmptyDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.Directory.Move(System.String,System.String);Await FileSystemThread.MoveDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.FileInfo.Delete;Await FileSystemThread.DeleteFileAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.FileInfo.MoveTo(System.String);Await FileSystemThread.MoveFileAsync, or ReplaceFileAsync to put a new version over a file others read: this has no asynchronous form and would hold this thread.
+M:System.IO.FileInfo.MoveTo(System.String,System.Boolean);Await FileSystemThread.MoveFileAsync, or ReplaceFileAsync to put a new version over a file others read: this has no asynchronous form and would hold this thread.
+M:System.IO.FileInfo.Replace(System.String,System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.FileInfo.Replace(System.String,System.String,System.Boolean);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.Create;Await FileSystemThread.CreateDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.CreateSubdirectory(System.String);Await FileSystemThread.CreateDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.Delete;Await FileSystemThread.DeleteEmptyDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.DirectoryInfo.Delete(System.Boolean);Await TreeDelete.RemoveAsync: this names only one of the entries it could not remove, and it would hold this thread.
+M:System.IO.DirectoryInfo.MoveTo(System.String);Await FileSystemThread.MoveDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.FileSystemInfo.Delete;Await FileSystemThread.DeleteFileAsync or DeleteEmptyDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.FileSystemInfo.CreateAsSymbolicLink(System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.Path.GetTempFileName;Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
+
+; A child gets the priority of its parent, and Chromium raises its GPU process after the
+; start, so the job is what keeps it low.
+M:BrowserAI.Interop.JobObject.CreateKillOnClose;Use JobObject.CreateKillOnCloseAtLowPriority: in this one a browser process can raise its own priority and keep it.

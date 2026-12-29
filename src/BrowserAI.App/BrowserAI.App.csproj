@@ -3,73 +3,34 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    THE CONFIGURATION APP, AND THE VELOPACK MAIN EXECUTABLE.
+      What a person's start does, the loop of the background, BrowserAI's page and the
+      status report. A library, compiled into BrowserAI.exe.
 
-    It exists because of one measured fact: a non-silent Setup.exe finishes by
-    starting the main exe with CREATE_UNICODE_ENVIRONMENT and nothing else, and
-    a console-subsystem binary started that way from a windowless parent is
-    given a console. On this machine that was a 1506x1490 Windows Terminal
-    window on the user's screen, serving nobody, for 215 seconds. Nothing
-    suppresses that start: 36 vpk options, 16 manifest fields, 7 environment
-    variables and every hook return were enumerated and none of them does.
-
-    A Windows-subsystem binary is never allocated a console at all, so making
-    the main exe a window application removes the whole class instead of
-    hiding one instance of it. That the window is then USEFUL is the second
-    decision and it followed the first.
-
-    CORRECTED 2026-10-03 (previously as written above, of a window): the
-    configuration window is deleted, and a person's start opens BrowserAI's
-    page in the person's own browser (Q315 a, Q319 b). The subsystem stays for
-    the reason in the first paragraph, which never depended on the window.
-
-    CORRECTED 2026-10-08 (previously "<OutputType>WinExe</OutputType>" and
-    "<AssemblyName>BrowserAI</AssemblyName>" below, with this project as the
-    Velopack main executable): D7 a, the maintainer's words verbatim: "d7 a".
-    BrowserAI is ONE windowless file now, BrowserAI.exe, built from
-    src/BrowserAI, and its argument says which job a start does. This project is
-    a library linked into that file: the person's start, the coordinator's loop,
-    the browser tab and the status report. The Windows subsystem moved to the
-    one executable with the reason in the first paragraph, which holds for every
-    mode it has: the installer, the Start Menu and every hook start it, and a
-    client starts it with pipes on all three standard handles.
-
-    WHY NOT WPF OR WINFORMS. Neither is supported under NativeAOT: the SDK
-    disables trimming for both, which PublishAot requires
-    (Learn: dotnet/core/deploying/trimming/incompatibilities). That includes
-    System.Windows.Forms.TaskDialog, which is a wrapper over the same Win32
-    entry point this project calls directly.
-  -->
+      There is no window of its own: BrowserAI's page opens in the person's own
+      browser. WPF and Windows Forms do not work in a NativeAOT program.
+    -->
 
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <RootNamespace>BrowserAI.App</RootNamespace>
-    <!-- The assembly a library is, named for the project. The name a person sees,
-         the Start Menu entry, the root stub, the icon and all four Velopack hooks
-         belong to the one executable, src/BrowserAI, since 2026-10-08. -->
     <AssemblyName>BrowserAI.App</AssemblyName>
-    <!-- Required by [LibraryImport]. Every use is a P/Invoke declaration under
-         Interop\, never hand-written unsafe code. Corrected 2026-10-03
-         (previously "The one exception is the function pointer the task dialog
-         callback is taken as, which the runtime requires to be written in an
-         unsafe context"): the task dialog is deleted with its callback. -->
+    <!-- For the code that [LibraryImport] generates; unsafe code is not written by
+             hand. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- Published only inside the one executable, which is win-x64 NativeAOT; the
-         same reason BrowserAI.Core declares it, so a solution restore and a
-         publish restore resolve one set. -->
+    <!-- One content for packages.lock.json, whatever restores it; see
+             BrowserAI.Core.csproj. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
 
   <PropertyGroup Label="Version">
-    <!-- The same tag and prefix as the executable and BrowserAI.Core, so every
-         assembly linked into the one file carries the one version. -->
+    <!-- The same tag and prefix as in BrowserAI.csproj, so that every assembly in
+             the program carries one version. -->
     <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
 
   <PropertyGroup Label="Native compilation">
-    <!-- A library cannot set PublishAot; IsAotCompatible turns on the same three
-         analyzers, so an AOT-hostile call is an error here and not a publish error
-         in the executable that links this. -->
+    <!-- Switches on the AOT analyzers for a library, so that a call which cannot
+             work in native code is an error in the build of this project. -->
     <IsAotCompatible>true</IsAotCompatible>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
@@ -81,26 +42,18 @@
 
   <ItemGroup>
     <!--
-      THE LISTENER BEHIND THE BROWSER TAB: Kestrel from ASP.NET Core, Q340 b,
-      Q341 b and Q343. The shared framework is a runtime pack like the base
-      library, so under NativeAOT only what the listener reaches is compiled in;
-      measured 2026-09-25 at 3,490,816 bytes for the empty builder with plain
-      handlers.
-
-      Microsoft.Extensions.Logging is NOT a package reference here any more,
-      and that is not an omission: the framework carries it, and a direct
-      reference to a package the framework provides is NU1510, an error under
-      this repository's settings (internals/kb/windows/loopback-page.md).
-    -->
+          Kestrel, which serves BrowserAI's page. Only what is used is compiled in. It
+          also brings Microsoft.Extensions.Logging, so a package reference to that is
+          NU1510, an error here.
+        -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Velopack" />
     <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The stdout ban reaches this assembly too. It does not own a protocol
-         channel, but it is linked into the one that does, and the rule has no
-         per-project exception. -->
+    <!-- The product's own bans, which hold here too: this library runs in the
+             program whose stdout is the protocol. -->
     <AdditionalFiles Include="..\BrowserAI\BannedSymbols.txt" />
   </ItemGroup>
 
@@ -110,31 +63,23 @@
 
   <ItemGroup>
     <!--
-      THE CHANGELOG SHIPPED INSIDE THE BUILD, for the dashboard's changelog page,
-      which the installed toast's Changelog opens (T, decided 2026-10-08). It is the
-      file the build was made from, so a development build, which has no release
-      page, shows what it carries too. Embedded, so the executable stays one file.
-    -->
+          The changelog of this very build, for the What is new page. It is compiled in,
+          so that the program stays one file and a development build has it too.
+        -->
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="BrowserAI.CHANGELOG.md" Link="CHANGELOG.md" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The one executable calls the person's start, the coordinator and the tab,
-         and the suite asserts on them; both see internals, as BrowserAI.Core's
-         two readers always have. -->
+    <!-- The program calls into this library, and the tests look at it. -->
     <InternalsVisibleTo Include="BrowserAI" />
     <InternalsVisibleTo Include="BrowserAI.Tests" />
-    <!-- Added 2026-12-26: a probe hands a program to the shell the way a person's start
-         hands over the page's address, on a desktop nobody sees. -->
+    <!-- A probe opens the address of the page the way a person's start does, on a
+             desktop that nobody sees. -->
     <InternalsVisibleTo Include="BrowserAI.TestProbe" />
   </ItemGroup>
 
-  <!--
-    A BUILD THAT DOES NOT KNOW WHAT IT IS MUST NOT PRODUCE A BINARY.
-
-    (No double hyphen anywhere in this comment: one makes MSBuild fail to load
-    the file, and the error then names a different project entirely.)
-  -->
+  <!-- 0.0.0 is what MinVer gives when no tag can be reached; such a build is
+         refused. -->
   <Target Name="RefuseAVersionDerivedFromNoTag" AfterTargets="MinVer">
     <Error Condition="'$(MinVerVersion)' == ''"
            Text="MinVer produced no version at all, so this build cannot say what it is. Check that the MinVer package restored and that this project is inside a git working tree." />

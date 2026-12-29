@@ -3,72 +3,40 @@
 
 <#
 .SYNOPSIS
-    Puts RegisterAI.exe into the payload, checked against its release's own
-    SHA256SUMS, and records what it put there.
+    Puts RegisterAI.exe into the payload, checked against its release's SHA256SUMS.
 
 .DESCRIPTION
-    Q349, decided 2026-10-01 by the maintainer, verbatim: "Q349 a". BrowserAI
-    registers itself with Claude Code and Codex by running RegisterAI, a program
-    of its own repository and release cycle, and the build takes it the way it
-    takes node: the newest release, floating, and refused unless its bytes match
-    the checksum list published beside it.
+    BrowserAI registers itself with the AI apps by running RegisterAI, a program with a
+    repository and releases of its own. The build takes it the way it takes Node: the
+    newest release, refused unless its bytes match the list published beside it.
 
-    By default the newest release of SixFive7/RegisterAI is read from GitHub's
-    REST API and its two assets, RegisterAI.exe and SHA256SUMS, downloaded from
-    the release, with no sign-in and no gh: the repository is public since
-    2026-10-04, Q379, decided by the maintainer, verbatim: "Q379 b". -From names a
-    folder holding the same two files instead: a release downloaded by hand for
-    an offline build, or RegisterAI's own artifacts\release to try a build before
-    it is released. The check is the same either way, so the override changes
-    where the files come from and never whether they are checked.
-    Corrected 2026-10-04 (previously "By default the newest release of
-    SixFive7/RegisterAI is read and its two assets, RegisterAI.exe and
-    SHA256SUMS, downloaded with gh. While that repository is private gh must be
-    signed in to an account that can read it. -From names a folder holding the
-    same two files instead: a downloaded release, or RegisterAI's own
-    artifacts\release.").
-
-    Added 2026-10-14, the maintainer's 171, verbatim: "171 your
-    recommendations". The read is signed in when a token is handed to it in
-    REGISTERAI_GITHUB_TOKEN, a variable gh does not read, so the suite signs its
-    read in and keeps gh itself signed out. GitHub gives an address 60 unsigned
-    API calls an hour, shared with everything on the machine that reads the API
-    unsigned, and a signed-in account 5,000. The token is read once and taken out
-    of this script's environment before anything is started, and it goes on the
-    read alone: the two downloads are unsigned either way, which is what shows
-    the release is public. Handed none, the read is unsigned, as Q379 b decided.
-    Either way the script says which read it made and the hourly limit GitHub
-    answered it with.
+    The release is read from GitHub without a sign-in. With a token in
+    REGISTERAI_GITHUB_TOKEN the read is signed in, which GitHub allows far more often in
+    an hour than an unsigned one. The token is taken out of the environment before
+    anything is started and goes on that one read; the downloads are never signed.
 
     In order:
-      1. SHA256SUMS must carry a line for RegisterAI.exe, and the file must hash to
-         it. Otherwise nothing is written.
-      2. RegisterAI.exe --version must exit 0 and print a version; taken from a
-         release, it must be the release's own tag. It is started with
-         CLAUDE_CONFIG_DIR, CODEX_HOME and, since 2026-12-26, DSH_HOME and the
-         profile's own variables at folders under the payload's .cache:
-         RegisterAI 1.0.0 writes the apps' settings itself, an app keeps files of
-         its own in the profile, and no start of either by this repository names
-         the person's own.
-      3. The file is copied to <PayloadRoot>\registerai\RegisterAI.exe, and the
-         copy is hashed again.
-      4. payload.json, when it exists, gains a registerai block, and the committed
-         provenance stamp build/payload/registerai.json is rewritten, the way the
-         npm lock is copied back to build/payload/package-lock.json.
+      1. The file must hash to its line in SHA256SUMS, or nothing is written.
+      2. `RegisterAI.exe --version` must print a version, and for a release that is the
+         release's tag. It starts with every app's settings folder and the profile
+         pointed at scratch folders, because RegisterAI writes the apps' settings.
+      3. The file goes to <PayloadRoot>\registerai\RegisterAI.exe and is hashed again.
+      4. payload.json, when it exists, gains a registerai block, and the committed record
+         build/payload/registerai.json is written.
 
 .PARAMETER PayloadRoot
-    The payload being assembled. Gitignored; never committed.
+    The payload being put together. Ignored by git.
 
 .PARAMETER From
-    A folder holding RegisterAI.exe and SHA256SUMS, used in place of the newest
-    release: for an offline build, or to try a RegisterAI build before it is
-    released.
+    A folder with RegisterAI.exe and SHA256SUMS, used in place of the newest release: for
+    a build without a network, or to try a RegisterAI that is not released. The files are
+    checked in the same way.
 
 .PARAMETER Repository
     The GitHub repository the release is read from.
 
 .PARAMETER StampPath
-    The committed provenance stamp.
+    The committed record of what was taken.
 
 .EXAMPLE
     pwsh -File build/Get-RegisterAi.ps1
@@ -93,8 +61,7 @@ $sumsName = 'SHA256SUMS'
 $PayloadRoot = [System.IO.Path]::GetFullPath($PayloadRoot)
 $StampPath = [System.IO.Path]::GetFullPath($StampPath)
 
-# Read once and taken out of the environment at once, so nothing this script
-# starts inherits it (171, 2026-10-14). It signs the API read and nothing else.
+# Taken out of the environment at once, so that nothing started below inherits it.
 $token = $env:REGISTERAI_GITHUB_TOKEN
 Remove-Item -LiteralPath Env:REGISTERAI_GITHUB_TOKEN -ErrorAction SilentlyContinue
 
@@ -110,11 +77,7 @@ if ($From) {
     Write-Host "RegisterAI from the folder $folder"
 }
 else {
-    # The repository is public (Q379 b), so the read and both downloads go out
-    # with no sign-in. GitHub answers 60 unauthenticated API calls an hour from
-    # one address, and a build makes one. A token handed in
-    # REGISTERAI_GITHUB_TOKEN signs the read in, and the downloads stay unsigned
-    # (171, 2026-10-14).
+    # Unsigned unless a token was handed over. The downloads below are always unsigned.
     $api = "https://api.github.com/repos/$Repository/releases/latest"
     $headers = @{ Accept = 'application/vnd.github+json' }
     $how = 'with no sign-in'
@@ -131,8 +94,7 @@ else {
         throw "Reading $api $how failed: $($_.Exception.Message) The read needs the network, and GitHub allows 60 unauthenticated API calls an hour from one address and 5,000 to a signed-in account. Or pass -From with a folder holding $fileName and $sumsName."
     }
 
-    # GitHub's own figure for the hour this read counted against: 60 for the
-    # address when unsigned, and the account's when signed in.
+    # The hourly limit GitHub answered this read with, which tells whether it was signed in.
     $limit = $answered.Keys | Where-Object { $_ -ieq 'X-RateLimit-Limit' } | ForEach-Object { $answered[$_] } | Select-Object -First 1
 
     if ($limit) {
@@ -198,8 +160,8 @@ Write-Host "sha256: $actual (matches $sumsName)"
 # 3. What it says it is.
 # ---------------------------------------------------------------------------
 
-# With scratch homes for this one start, and the caller's own put back after it.
-# `HarnessHomesTests` holds that every app the payload's RegisterAI knows is among them.
+# Scratch homes for this one start, and the caller's own put back after it.
+# HarnessHomesTests holds that every app this RegisterAI knows is among them.
 $homes = @{}
 foreach ($name in 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'DSH_HOME', 'USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP') {
     $homes[$name] = [Environment]::GetEnvironmentVariable($name)

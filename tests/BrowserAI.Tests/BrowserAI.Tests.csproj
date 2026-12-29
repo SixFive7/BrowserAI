@@ -3,84 +3,55 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- MTP test applications are executables. The MTP mode of `dotnet test`
-         is opted into in global.json; under it, neither the
-         TestingPlatformDotnetTestSupport property nor the extra argument
-         separator is needed. -->
+    <!-- A test project of Microsoft.Testing.Platform is a program. global.json tells
+             `dotnet test` to run it that way. -->
     <OutputType>Exe</OutputType>
     <RootNamespace>BrowserAI.Tests</RootNamespace>
     <AssemblyName>BrowserAI.Tests</AssemblyName>
     <IsPackable>false</IsPackable>
-    <!--
-      Required by [LibraryImport] in Harness\ParentProcess.cs, which reads a
-      child's real parent pid so that an interposed cmd.exe fails a test
-      instead of being invisible. Same reason the product project sets it, and the
-      same limit: every use is a P/Invoke declaration, never hand-written
-      unsafe code.
-    -->
+    <!-- For the code that [LibraryImport] generates in the harness; unsafe code is
+             not written by hand. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Versions live in Directory.Packages.props and nowhere else. A Version
-         attribute here is a failing test in BuildConfigurationTests. -->
+    <!-- Versions stand in Directory.Packages.props, as for every project. -->
     <PackageReference Include="TUnit" />
-    <!-- The layout oracle for InteropLayoutTests. Build-time only:
-         PrivateAssets="all" keeps it out of the dependency graph exactly as
-         MinVer is kept out of the product's, so nothing ships and the product
-         is not compiled against it. Its full reasoning, and the licence
-         question that test-only use sidesteps, are in Directory.Packages.props. -->
+    <!-- Microsoft's own definition of the Win32 structs, which InteropLayoutTests
+             compares BrowserAI's with. Build time only, and tests only: see
+             Directory.Packages.props. -->
     <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
-    <!-- The native SQLite this test host loads. Nothing here calls into it by
-         name: the product's own [LibraryImport] declarations bind the module
-         e_sqlite3, which under a publish is a symbol linked into the binary
-         and under CoreCLR is a DLL that has to exist on disk. This reference
-         is what puts it there. Its full reasoning, and the reason it must
-         never reach the product, are in Directory.Packages.props. -->
+    <!-- The e_sqlite3.dll that the product's declarations load outside a NativeAOT
+             publish. Tests only: see Directory.Packages.props. -->
     <PackageReference Include="SourceGear.sqlite3" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The suite's own bans, beside the repository-wide file every project
-         reads through Directory.Build.props. Added 2026-09-24 with Q278: no
-         ordinary test raises a real toast. The file says what it can and cannot
-         see, and HouseRuleTests.NoTestRaisesARealToast holds that both test
-         projects read it. -->
+    <!-- The bans for the tests alone, such as raising a real toast. -->
     <AdditionalFiles Include="BannedSymbols.txt" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The repository files a static initialiser of the harness reads, compiled
-         in since 2026-10-11 with the maintainer's decision 63, so that reading one
-         is a copy of memory and never a file read. Harness/RepositoryCopy.cs says
-         why each is a build input, and names the constant each is read by. -->
+    <!-- Repository files that the harness needs in a static initialiser, where no
+             file may be read synchronously. Harness/RepositoryCopy.cs reads them. -->
     <EmbeddedResource Include="..\..\upstream-snapshots\browsers.json" LogicalName="upstream-snapshots/browsers.json" />
     <EmbeddedResource Include="..\..\build\New-Release.ps1" LogicalName="build/New-Release.ps1" />
     <EmbeddedResource Include="..\..\tool-verdicts.json" LogicalName="tool-verdicts.json" />
-    <!-- Every product project file, for the files each one compiles into the binary, which
-         PublishedSlice counts among the inputs of a publish: the maintainer's 147 b of
-         2026-10-13. A glob, so that a project added under src is carried with the rest;
-         CompiledInFilesTests holds the copies to the projects the tree holds. -->
+    <!-- Every project file of the product, because PublishedSlice reads from them
+             which files are compiled into the program and make a publish stale. The
+             pattern takes a new project along by itself. -->
     <EmbeddedResource Include="..\..\src\**\*.csproj" LogicalName="src/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- The upstream-review gate: four snapshots regenerated from the resolved
-       payload and diffed on every build, with the diff in the failure message.
-       Imported here and not in Directory.Build.props because the gate is
-       the suite, and because a shared import would run it once per project for
-       one answer. -->
+  <!-- Compares the four upstream snapshots with the payload on every build. -->
   <Import Project="..\..\build\UpstreamSnapshots.targets" />
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\BrowserAI\BrowserAI.csproj" />
-    <!-- The configuration app. Referenced for two reasons: the suite asserts on
-         its interop layout and its dialog content without opening a window, and
-         RealInstallerTests needs the binary on disk to launch. Its assembly is
-         named BrowserAI, so it lands beside the test host under that name and
-         the server lands as BrowserAI.Server. -->
+    <!-- The tests look at the background, the page and the status report. -->
     <ProjectReference Include="..\..\src\BrowserAI.App\BrowserAI.App.csproj" />
-    <!-- Referenced so it is built and copied beside the test host, which is
-         how TestProbe finds it. Nothing here calls into its types. -->
+    <!-- Only so that it is built and copied beside the test host, where TestProbe
+             finds it. -->
     <ProjectReference Include="..\BrowserAI.TestProbe\BrowserAI.TestProbe.csproj" />
   </ItemGroup>
 

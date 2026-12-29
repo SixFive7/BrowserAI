@@ -3,93 +3,56 @@
 
 <#
 .SYNOPSIS
-    Writes the resolved-set manifest beside a release's archived package.
+    Writes down what went into a release, beside its archived package.
 
 .DESCRIPTION
-    internals/RELEASING.md item 11: an artifact that cannot state exactly what went
-    into it is not releasable, because that is what makes a regression
-    bisectable.
+    Eight files are copied, and manifest.json states the version, the tag, the package
+    with its SHA-256, and the versions the copied files hold. Nothing is typed: every
+    number is read from a file. That is what makes it possible to say later which
+    dependency changed between a good release and a bad one.
 
-    NOTHING EMITTED THIS UNTIL NOW. The first run of the checklist, 2026-08-16,
-    satisfied item 11 by copying six files BY HAND into what is now
-    internals/evidence/2026-08-16-step20-manifest/ --
-    and a hand-assembled manifest is one nobody assembles twice, which is why
-    this script exists and not a paragraph of instructions.
+    `override` says whether a person held a dependency back. It is null when nobody did.
+    `pulledForward` says whether an npm `overrides` entry in build/payload/package.json
+    ships a dependency newer than the packages around it ask for. Both keys are always
+    there, because a missing key says nothing.
 
-    Eight files, copied and not transcribed, plus a manifest.json stating
-    the version, the tag it came from, the package and its SHA-256, and the
-    resolved version each copied file states. Copied is the operative word: a
-    transcribed version number is a number somebody typed, and the whole point
-    of the manifest is that it is not.
-
-    AND WHETHER A DEPENDENCY WAS PULLED FORWARD, SINCE 2026-09-18. `override`
-    below records a version a HUMAN HELD BACK. The payload has since acquired
-    the opposite: an npm `overrides` entry in build/payload/package.json pins
-    playwright-core AHEAD of the 1.64.0-alpha-2026-09-14 that @playwright/mcp
-    0.0.81 declares for itself, so the release ships a dependency no package in
-    the tree asks for. `pulledForward` is always emitted -- null when no
-    override is in force, a block per overridden package when one is -- and
-    every number in it is READ: the shipped version and the declared ones out of
-    the payload lock, the pin out of the payload manifest. NPM WRITES NO
-    `overrides` BLOCK INTO THE LOCK IT PRODUCES (measured 2026-09-17), which is
-    why build/payload/package.json is copied as the eighth file instead of read
-    and discarded: it is the only record that an override was in force at all.
-
-    AND WHETHER IT WAS A CRUNCH OVERRIDE, SINCE 2026-08-26. internals/DECISIONS.md said in
-    bold that "a release whose manifest does not say it was overridden is a
-    release claiming it was not" while no manifest could express one -- so by
-    that sentence's own logic every release claimed it was not overridden,
-    including one that was. `override` is always emitted: null for an ordinary
-    release, a five-part block for a held one.
-
-    IT REFUSES ON A MISSING FILE, NAMING IT. A manifest with seven of eight
-    files in it looks exactly like a complete one to whoever reads it a year
-    later, so a partial manifest is worse than none. In particular
-    payload/payload.json only exists once build/Build-Payload.ps1 has run, and a
-    release cut without a payload is not a release.
-
-    THIS SCRIPT IS SEPARATE FROM New-Release.ps1 SO THE SUITE CAN DRIVE IT, the
-    same reason Test-ReleaseVersion.ps1 is separate. A rule that only exists
-    inside a release script is one nobody exercises until the day it matters.
+    A missing file stops the script and is named: a manifest with seven of the eight
+    files looks complete to somebody who reads it a year later.
 
 .PARAMETER Root
-    The repository root the eight files are read from. Defaults to this script's
-    parent, which is what a release does.
+    The repository root the files are read from. Defaults to this script's parent.
 
 .PARAMETER Destination
-    Where the manifest directory is written. The release script points this
-    beside the archived .nupkg.
+    The manifest's folder.
 
 .PARAMETER Version
-    The derived version this release was packed at.
+    The version this release was packed at.
 
 .PARAMETER Tag
-    The output of `git describe --tags --long`. Read from git when omitted, and
-    recorded as null when there is no git or no tag, never invented.
+    The output of `git describe --tags --long`. Read from git when left out, and written
+    as null when git gives none.
 
 .PARAMETER Channel
-    The Velopack channel the release was packed on.
+    The Velopack channel.
 
 .PARAMETER Package
-    The full .nupkg. Its size and SHA-256 are recorded so the manifest names one
-    exact artifact and not a version.
+    The full .nupkg, recorded with its size and SHA-256.
 
 .PARAMETER OverriddenPackage
-    Which upstream a HUMAN held back for this release. See internals/DECISIONS.md, "Every
-    release builds against the latest Playwright, and only a human may say
-    otherwise". All five Override* parameters go together or none does.
+    The dependency a person held back for this release. The five Override parameters go
+    together or not at all, and an agent never decides on one.
 
 .PARAMETER OverrideHeldAt
-    The version that actually shipped.
+    The version that ships.
 
 .PARAMETER OverrideNewest
-    The newest version the resolve returned and that this release did not take.
+    The newest version, which this release does not take.
 
 .PARAMETER OverrideReason
     What broke.
 
 .PARAMETER OverrideDecidedBy
-    The human who took the decision. An agent may never take it.
+    The person who decided.
 
 .EXAMPLE
     pwsh -File build/Write-ReleaseManifest.ps1 -Destination Releases/archive/0.1.1-manifest -Version 0.1.1
@@ -115,20 +78,9 @@ $PSStyle.OutputRendering = 'PlainText'
 
 if (-not $Root) { $Root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) }
 
-# The exact eight of internals/RELEASING.md item 11, with the flattened names the first
-# hand-assembled manifest used, so the two are comparable.
-#
-# SEVEN SINCE 2026-08-26, previously six. tool-verdicts.json is part of the
-# resolved set and not documentation about it: it says which tools this build
-# forwards and which upstream versions that judgement was made against, and a
-# release whose manifest cannot state that cannot answer "why did this build
-# refuse a tool the next one allows".
-#
-# EIGHT SINCE 2026-09-18. build/payload/package.json is the payload's own
-# manifest, and it is here for one reason the lock beside it cannot serve: npm
-# writes no `overrides` block into a lock. So the lock records a playwright-core
-# version and says nothing about WHY it is that version, and the manifest is the
-# only artifact in a release that records a pull-forward was in force at all.
+# tool-verdicts.json is in the set because it decides which tools the build forwards.
+# build/payload/package.json is, because npm writes no `overrides` into a lock: the lock
+# gives a version and not that somebody chose it.
 $wanted = [ordered]@{
     'src-BrowserAI.packages.lock.json'            = 'src/BrowserAI/packages.lock.json'
     'tests-BrowserAI.Tests.packages.lock.json'    = 'tests/BrowserAI.Tests/packages.lock.json'
@@ -140,21 +92,8 @@ $wanted = [ordered]@{
     'tool-verdicts.json'                          = 'tool-verdicts.json'
 }
 
-# --- The crunch override, all five parts or none -----------------------------
-# internals/DECISIONS.md says in bold that "a release whose manifest does not say it was
-# overridden is a release claiming it was not". That sentence was false for as
-# long as this script had no field for one: no manifest COULD say it, so every
-# release claimed it was not overridden, including one that was.
-#
-# THE FIELD IS ALWAYS PRESENT. An absent key is not a statement; `"override":
-# null` is, and it is what lets a reader a year later tell "this release says it
-# was not overridden" from "this manifest was written by a build that could not
-# say".
-#
-# A HALF-STATED OVERRIDE REFUSES, for the same reason a manifest holding seven
-# of eight files does: a block saying "held at 0.0.700" with no newest version,
-# no reason and nobody's name reads exactly like a complete account of the
-# decision.
+# --- A dependency held back: all five parts or none --------------------------
+# Half a statement would read like a whole one, so it is refused.
 $overrideParts = [ordered]@{
     OverriddenPackage = $OverriddenPackage
     OverrideHeldAt    = $OverrideHeldAt
@@ -181,10 +120,7 @@ if ($missing) {
     exit 1
 }
 
-# RegisterAI runs every registration since 2026-10-03, so a payload without it is
-# not one this release can ship, and a manifest that left it out would read like a
-# complete one. build/Get-RegisterAi.ps1 writes the block. Read before anything is
-# copied, so a refusal leaves no directory behind.
+# Read before anything is copied, so that a refusal leaves no folder behind.
 $payloadRecord = Get-Content -LiteralPath (Join-Path $Root 'payload/payload.json') -Raw | ConvertFrom-Json
 if (-not ($payloadRecord.PSObject.Properties.Name -contains 'registerai')) {
     Write-Error "payload/payload.json carries no registerai block, so the RegisterAI this release carries cannot be recorded. Run build/Build-Payload.ps1, which takes it with build/Get-RegisterAi.ps1."
@@ -205,8 +141,7 @@ foreach ($entry in $wanted.GetEnumerator()) {
 }
 
 # --- What each copied file states ---------------------------------------------
-# Read back out of the COPIES, so the manifest states what it holds and not
-# what the repository held a moment ago.
+# Read from the copies, so the manifest says what it holds.
 function Get-LockVersion([string] $lockFile, [string] $package) {
     $lock = Get-Content -LiteralPath (Join-Path $destination $lockFile) -Raw | ConvertFrom-Json
     $found = $lock.dependencies.PSObject.Properties.Value | ForEach-Object {
@@ -216,13 +151,8 @@ function Get-LockVersion([string] $lockFile, [string] $package) {
     if ($found) { $found.Value.resolved } else { $null }
 }
 
-# ⚠️ -AsHashtable IS MANDATORY FOR THE NPM LOCK, and only the real file says so.
-# `packages` carries the root project under the EMPTY-STRING key, and
-# ConvertFrom-Json refuses an empty property name without it: "The provided JSON
-# includes a property whose name is an empty string". Measured 2026-08-16 on the
-# first run of this script against a real release -- the synthetic lock the suite
-# drives it with had no root entry, so the test passed where the release failed,
-# and the test's fixture now carries one.
+# -AsHashtable: npm keys the root project on the empty string, which ConvertFrom-Json
+# refuses without it.
 $npm = Get-Content -LiteralPath (Join-Path $destination 'payload.package-lock.json') -Raw | ConvertFrom-Json -AsHashtable
 $payload = Get-Content -LiteralPath (Join-Path $destination 'payload.json') -Raw | ConvertFrom-Json
 $browsers = Get-Content -LiteralPath (Join-Path $destination 'browsers.json') -Raw | ConvertFrom-Json
@@ -233,29 +163,11 @@ $npmVersion = {
     if ($npm.packages.ContainsKey("node_modules/$name")) { $npm.packages["node_modules/$name"].version } else { $null }
 }
 
-# --- The pulled-forward dependencies, and they are `override`'s opposite ------
-# `override` above is a version a HUMAN HELD BACK. This is a version the payload
-# ships AHEAD of what the packages in it declare for themselves, which is what an
-# npm `overrides` entry does and which nothing in a release could previously say.
-#
-# ⚠️ THE MANIFEST IS THE ONLY RECORD, and that is the whole reason
-# build/payload/package.json is copied and not read in passing. Measured
-# 2026-09-17: npm writes NO `overrides` block into the lock it produces -- the
-# lock's root entry carries name, version and dependencies and nothing else -- so
-# the lock states a resolved playwright-core and cannot state that anybody chose
-# it. A reader a year from now, holding the lock alone, sees a version and no
-# reason.
-#
-# EVERY NUMBER HERE IS READ, from two different files, and they are deliberately
-# different questions. `shipped` is what the lock resolved; `pinnedTo` is what
-# the override asked for -- the two agree today and would not if a later npm
-# resolved differently, which this makes visible. `declaredBy` is every
-# package in the lock that declares a dependency on the overridden name, at the
-# version IT asks for, which is the other half of the exit condition: the day
-# every declarer names a version at or above the pin, the override is deleted.
-# The root project is skipped because it declares the FLOAT (`latest`) and not
-# a pin, and reporting `latest` beside three exact versions would read as a
-# fourth measurement.
+# --- Dependencies that are newer than their neighbours ask for ----------------
+# `shipped` is what the lock resolved, `pinnedTo` what the override asked for, and
+# `declaredBy` what each package in the lock asks for itself. Once every one of those
+# reaches the pin, the override can go. The root project is left out: it asks for
+# `latest`.
 $pulledForward = $null
 $payloadManifest = Get-Content -LiteralPath (Join-Path $destination 'payload.package.json') -Raw | ConvertFrom-Json -AsHashtable
 
@@ -265,11 +177,8 @@ if ($payloadManifest.ContainsKey('overrides') -and $payloadManifest.overrides.Ke
     foreach ($name in ($payloadManifest.overrides.Keys | Sort-Object)) {
         $declaredBy = [ordered]@{}
 
-        # ⚠️ NOT $package. `-Package` is a [string] PARAMETER of this script and
-        # PowerShell variable names are case-insensitive, so `$package = <a
-        # hashtable>` assigns THROUGH the parameter's type constraint and the
-        # next line reads a String back: "[System.String] does not contain a
-        # method named 'ContainsKey'". Found 2026-09-18 on the first real run.
+        # Not `$package`: names are case-insensitive, so that would assign to the [string]
+        # parameter -Package and turn the table into text.
         foreach ($entry in ($npm.packages.Keys | Sort-Object)) {
             if ([string]::IsNullOrEmpty($entry)) { continue }
 
@@ -289,9 +198,7 @@ if ($payloadManifest.ContainsKey('overrides') -and $payloadManifest.overrides.Ke
 }
 
 if (-not $Tag) {
-    # Never invented: a tag that could not be read is recorded as null, because
-    # a manifest naming a tag nobody can check is worse than one admitting it
-    # does not know.
+    # Null when git gives no tag, and never made up.
     $described = & git -C $Root describe --tags --long 2>$null
     if ($LASTEXITCODE -eq 0 -and $described) { $Tag = $described.Trim() }
 }
@@ -345,17 +252,14 @@ $manifest = [ordered]@{
             lts     = $payload.node.lts
             sha256  = $payload.node.sha256
         }
-        # The release the payload took and the SHA-256 it was checked against,
-        # read out of the copied payload.json.
+        # The release the payload took and the hash it was checked against.
         registerai = [ordered]@{
             version = $payload.registerai.version
             tag     = $payload.registerai.tag
             source  = $payload.registerai.source
             sha256  = $payload.registerai.sha256
         }
-        # What the verdict file itself says it was judged against, read back out
-        # of the copy. A row set is only meaningful beside the upstream it was
-        # adjudicated on, and this is the pair a later comparison has to be able to see.
+        # The versions the verdicts were judged against.
         toolVerdicts = [ordered]@{
             schemaVersion = $verdicts.schemaVersion
             judgedAgainst = $verdicts.judgedAgainst

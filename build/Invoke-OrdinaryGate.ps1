@@ -3,42 +3,25 @@
 
 <#
 .SYNOPSIS
-    The PowerShell half of the ORDINARY gate: one full run, forcing an
-    UPPER-case drive letter and declaring it.
+    The PowerShell half of the ordinary gate: one full run of the suite with an
+    upper-case drive letter.
 
 .DESCRIPTION
-    internals/TESTING.md owns the invocation; this is that invocation, kept in the tree
-    instead of retyped from it. The two halves of a gate are TWO INSTRUMENTS
-    and not redundancy: this one hands the test host `C:\...` and declares
-    `upper`, the Git Bash half hands it `c:\...` and declares `lower`, and
-    `SuiteCoverageTests.TheRunReportsTheDriveLetterSpellingItActuallyReceived`
-    fails a run that did not receive what it declared.
+    A gate has two halves because a path reaches BrowserAI with either spelling of the
+    drive letter. This half gives the test host `C:\...` and declares `upper`; the Git
+    Bash half gives it `c:\...` and declares `lower`.
+    SuiteCoverageTests.TheRunReportsTheDriveLetterSpellingItActuallyReceived fails a run
+    that did not get what it declared. One script for both would run the same half twice,
+    so each keeps its own.
 
-    ⚠️ THIS IS NOT THE SHARED WRAPPER SCRIPT AGENTS.md FORBIDS. That rule is
-    about one script standing in for both halves, which would run one instrument
-    twice and report what two report. There are four gate scripts here, two per
-    shell, and each forces and declares its own spelling; the difference between
-    them is the thing being preserved.
+    BROWSERAI_RELEASE_RUN stays unset here: Invoke-ReleaseGate.ps1 is the release's.
 
-    THREE RUNS PER SHELL IS THE RELEASE GATE AND THIS IS NOT ONE.
-    `Invoke-ReleaseGate.ps1` is that. `BROWSERAI_RELEASE_RUN` is deliberately
-    NOT set here: it would make the run's own coverage block say `release run
-    YES`, which an ordinary run is not.
-
-    ⚠️ THE RUN IS DETACHED BY THE CALLER, NOT BY THIS SCRIPT. A grandchild that
-    inherits the caller's stdout handle keeps the pipe open after the command
-    itself has exited, so the caller never sees EOF and its timeout does not
-    fire. Start this with `Start-Process ... -RedirectStandardOutput` and poll
-    the file; internals/TESTING.md's "How the suite is run" owns that half.
-
-    ⚠️ AND READ THE DRIVER'S OWN LOG FOR ITS `starting` LINE BEFORE WAITING ON
-    IT. On 2026-09-22 at 19:26 a driver whose script did not exist died in
-    milliseconds and read exactly like one that was working; fourteen minutes
-    were lost to waiting on it. That is also why these files are in the tree at
-    all and not recreated from prose every session.
+    Start it detached with its output in a file, and read that file for the `starting`
+    line before waiting on it; internals/TESTING.md gives the command and the reason.
+    Publish the program first: this script packs and tests a publish and makes none.
 
 .PARAMETER Tag
-    Names the log and the clearance snapshots. Defaults to `ord-ps-1`.
+    Names the logs and the clearance snapshots. Defaults to `ord-ps-1`.
 
 .EXAMPLE
     Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/Invoke-OrdinaryGate.ps1' -RedirectStandardOutput .work/suite/ord-ps-1-driver.log
@@ -46,31 +29,22 @@
 [CmdletBinding()]
 param([string] $Tag = 'ord-ps-1')
 
-# Continue and not Stop: a red run is data, and this script's job is to
-# record it and compare the clearance, not to abort on the first non-zero exit.
+# Not 'Stop': a red run is recorded and its clearance compared like any other.
 $ErrorActionPreference = 'Continue'
 $PSStyle.OutputRendering = 'PlainText'
 
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 
-# ⚠️ THE FORCED SPELLING, AND IT IS AN ARGUMENT, NOT A `cd`. An
-# explicitly-spelled absolute path lands in MSBuildProjectDirectory, in
-# TargetPath and therefore in the test host's own AppContext.BaseDirectory,
-# whatever the working directory says. A `cd` cannot reach it: Windows always
-# answers upper for a resolved path.
+# The spelling is forced in an argument, because the test host's own folder follows the
+# path `dotnet test` was handed. Changing folder does not do it: Windows answers with
+# an upper-case letter.
 $forced = $root.Substring(0, 1).ToUpperInvariant() + $root.Substring(1)
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $root '.work' 'suite')
 
-# ⚠️ A RUN WRITES TO A FILE, AND THIS DRIVER WAITS FOR THE RUN'S PROCESS -- 64 c, the
-# maintainer's words verbatim: "64 c now". Until 2026-10-11 a run was read through a
-# pipe into Tee-Object, and a pipe ends only once every process holding its write end
-# has closed it. Twice that day a frozen child of a test host held it after the run had
-# printed its summary, a suspended git (pid 102292) and a suspended cmd.exe (pid
-# 23920), and the driver waited on them with nothing in any log to say why. The run's
-# cmd.exe opens the run's log and hands that FILE to `dotnet test`, so a child that
-# inherits it holds nothing up; the driver waits for the cmd.exe it started, and the
-# functions below copy what the run wrote into the driver's own output as the file
-# grows. GateDriverTests runs each driver against a run that leaves such a child behind.
+# The run writes to a file and this script waits for the run's process. Through a pipe
+# it would wait until every process that inherited the pipe has closed it, and one that
+# a test left behind would hold the gate for good. GateDriverTests runs each driver
+# against a run that leaves one.
 function Copy-Grown([string] $Path, [long] $From) {
     if (-not (Test-Path -LiteralPath $Path)) { return $From }
     $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
@@ -91,8 +65,7 @@ function Copy-Grown([string] $Path, [long] $From) {
     }
 }
 
-# Waits for the run's process, never for the end of a pipe, copying the run's log as
-# it grows; then copies the rest.
+# Waits for the run's process and copies its log into this script's output as it grows.
 function Wait-Run([System.Diagnostics.Process] $Run, [string] $Log) {
     $copied = 0L
     while (-not $Run.HasExited) {
@@ -102,8 +75,8 @@ function Wait-Run([System.Diagnostics.Process] $Run, [string] $Log) {
     $null = Copy-Grown -Path $Log -From $copied
 }
 
-# Appends one file to a run's log while a child the run left behind may still hold the
-# log open: shared for reading, writing and deletion, as the run's own handle is.
+# Appends a file to the run's log, which a process the run left behind may still hold
+# open, so it is shared for everything.
 function Add-Shared([string] $Path, [string] $Source) {
     if (-not (Test-Path -LiteralPath $Source)) { return }
     $bytes = [System.IO.File]::ReadAllBytes($Source)
@@ -111,8 +84,8 @@ function Add-Shared([string] $Path, [string] $Source) {
     try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
 }
 
-# The run itself, through cmd.exe, whose redirection opens the log and hands its handle
-# to the run for both of its output streams.
+# The run goes through cmd.exe, whose redirection hands the open log to it for both
+# output streams.
 function Start-Run([string] $Command, [string] $Log) {
     $start = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $env:SystemRoot 'System32' 'cmd.exe'))
     $start.Arguments = '/d /s /c "' + $Command + ' > "' + $Log + '" 2>&1"'
@@ -121,14 +94,9 @@ function Start-Run([string] $Command, [string] $Log) {
     return [System.Diagnostics.Process]::Start($start)
 }
 
-# ⚠️ EVERY FOLDER UNDER .work\kept\ GOES INTO THE RUN'S RECORDS, BESIDE ITS LOG -- 119, the
-# maintainer's words verbatim: "119 your recommendation". A red arm moves its scratch folder
-# there (tests/BrowserAI.Tests/Harness/KeptOnRed.cs), where neither the reclaim at the head
-# of a run nor this driver's clearing of the scratch reaches it, and until 2026-10-12
-# nothing collected it. After the run and before the clearance comparison, each one is
-# copied into .work\suite\<tag>-kept\, made fresh for the run, and named in the run's log
-# and in this driver's output, with whether this run kept it. Nothing deletes a kept
-# folder, so a later run copies it again. GateDriverTests runs each driver over three.
+# A red test moves its scratch folder to .work\kept\ (Harness/KeptOnRed.cs), out of
+# reach of the clearing at the start of a run. After the run each one is copied to
+# .work\suite\<tag>-kept\ and named in the run's log.
 function Get-Kept([string] $Kept) {
     if (-not (Test-Path -LiteralPath $Kept)) { return @() }
     return @(Get-ChildItem -LiteralPath $Kept -Directory -Force | ForEach-Object { $_.Name } | Sort-Object)
@@ -166,12 +134,8 @@ function Copy-Kept([string] $Root, [string] $Tag, [string[]] $Before, [string] $
 
 Write-Host "=== ORDINARY RUN $Tag starting $(Get-Date -Format HH:mm:ss) ==="
 
-# ⚠️ THE INSTALLER LOCK, BEFORE THE FIRST CLEARANCE SNAPSHOT AND LET GO AFTER THE
-# LAST -- Q291, the maintainer's words verbatim: "Q291 a". The suite takes
-# .work\installer.lock itself when a session starts; this driver takes it first,
-# for its own pid, and declares the token so the test host it starts finds the
-# holder it was told about instead of waiting for it. A live holder is waited
-# for, and a gate that could not take it runs nothing.
+# The installer lock, from before the first clearance snapshot to after the last. The
+# suite takes the same lock; the token tells the test host who holds it.
 $token = & (Join-Path $PSScriptRoot 'InstallerLock.ps1') -Take -HolderPid $PID
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'ORDINARY-PS-ABORTED-ON-LOCK'
@@ -180,13 +144,8 @@ if ($LASTEXITCODE -ne 0) {
 $env:BROWSERAI_INSTALLER_LOCK_HELD = $token
 Write-Host "installer lock held: $token"
 
-# ⚠️ A MACHINE THAT IS NOT CLEAN RUNS NOTHING -- 212 c, the maintainer's words
-# verbatim: "212 c". The two snapshots either side of a run are compared, and a
-# reading flagged on both sides compares equal: on 2026-11-18 a gate's driver called
-# its clearance clean while both of its snapshots flagged browserai-test. So the
-# before snapshot is taken here, before the test pack, and a reading it flags as one
-# that must be absent stops the gate with the command that removes it, which the
-# snapshot prints beside the reading.
+# A PC with something left on it runs nothing. The snapshots before and after a run are
+# compared, and something left behind would stand in both and compare equal.
 & (Join-Path $PSScriptRoot 'Get-ClearanceSnapshot.ps1') -Tag "$Tag-before" | Out-Null
 $flagged = @(Get-Content -LiteralPath (Join-Path $root '.work' 'clearance' "$Tag-before.txt") | Where-Object { $_ -match '<<< MUST BE ABSENT|^\s+remove with: ' })
 if ($flagged.Count -gt 0) {
@@ -197,20 +156,11 @@ if ($flagged.Count -gt 0) {
     exit 1
 }
 
-# ⚠️ THE SUITE'S INSTALLER, PACKED FROM THIS TREE UNDER THE LOCK AND BEFORE THE
-# FIRST RUN -- Q287, the maintainer's words verbatim: "Q287 a". The real-installer
-# arms install Releases\test-pack, which only a release cut used to write, so
-# they ran the last release's hooks. `-TestPackOnly` packs it from the two
-# publishes this run tests, refuses a publish that is not the tree's version,
-# and touches nothing a release is made of; the release installer capability
-# refuses a pack that is not those bytes. Publish the slice before starting a
-# gate: this reads the publish and does not make it.
+# The installer tests install Releases\test-pack, so it is packed from the publish this
+# run tests.
 $packLog = Join-Path $root '.work' 'suite' "$Tag-testpack.log"
-# ⚠️ IN A PWSH OF ITS OWN, as the Git Bash drivers run it -- added 2026-10-11. The
-# release script stops with a terminating error, and run here with `&` that error
-# ended this driver as well, before the test of the exit code below and outside the
-# `finally` that lets the lock go: the log had no abort line, and the lock named a pid
-# that was gone until the next take found it stale.
+# In a process of its own: the release script stops with a terminating error, which
+# would end this script as well, before it can say so and let the lock go.
 & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'New-Release.ps1') -TestPackOnly *> $packLog
 if ($LASTEXITCODE -ne 0) {
     Get-Content -LiteralPath $packLog -Tail 20 | Write-Host
@@ -223,11 +173,8 @@ Get-Content -LiteralPath $packLog | Where-Object { $_ -match '^vpk pack of .* to
 $outcome = 'ORDINARY-PS-DONE'
 
 try {
-    # ⚠️ WAIT FOR THE RIG TREE TO BE RELEASED, NOT FOR THE PREVIOUS RUN TO REPORT. A
-    # test host that has printed its summary has not necessarily let go of its
-    # handles: on the 2026-09-15 release gate 137 rig directories were still held
-    # after run 1 reported. The piped form is used because the harness path guard
-    # refuses a wildcard argument to Remove-Item.
+    # A test host that has printed its summary can still hold files open, so the scratch
+    # folder is waited for and not the summary.
     $scratch = Join-Path $root '.work' 'test-scratch'
     $waited = 0
     while ((Get-ChildItem $scratch -Force -ErrorAction SilentlyContinue).Count -gt 0 -and $waited -lt 120) {
@@ -237,7 +184,7 @@ try {
     }
     Write-Host "scratch released after ${waited}s"
 
-    # The kept folders there before the run, and the run's copy of them made fresh, 119.
+    # What was kept before this run, and a fresh folder for its own copies.
     $keptBefore = @(Get-Kept (Join-Path $root '.work' 'kept'))
     Remove-Item -LiteralPath (Join-Path $root '.work' 'suite' "$Tag-kept") -Recurse -Force -ErrorAction SilentlyContinue
 
@@ -245,9 +192,8 @@ try {
     $env:BROWSERAI_DRIVE_CASE = 'upper'
     Wait-Run -Run (Start-Run -Command ('dotnet test "' + (Join-Path $forced 'BrowserAI.slnx') + '"') -Log $log) -Log $log
 
-    # The coverage block reaches `.work\suite-coverage.txt` and never a `dotnet
-    # test` log: neither real stream survives the MTP integration. Appending it is
-    # what gives a multi-run gate one block per run instead of one in total.
+    # The coverage block goes to .work\suite-coverage.txt and never into the output of
+    # `dotnet test`. Appended, so that each run's log holds its own.
     Add-Shared -Path $log -Source (Join-Path $root '.work' 'suite-coverage.txt')
     Copy-Kept -Root $root -Tag $Tag -Before $keptBefore -Log $log
 

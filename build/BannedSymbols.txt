@@ -1,429 +1,268 @@
 ; SPDX-FileCopyrightText: 2026 Jori Huisman
 ; SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 ;
-; Format: <DocumentationCommentId>;<message shown at the call site>
+; What no code in this repository may call. Directory.Build.props hands this file to
+; every project, product and tests. src/BrowserAI/BannedSymbols.txt adds the bans of
+; the product, tests/BrowserAI.Tests/BannedSymbols.txt those of the tests.
 ;
-; NEVER BY IMAGE NAME -- the repository-wide half of the banned list, applied to
-; every project by Directory.Build.props, product and test alike. The rule has
-; no exception for test code: a harness that counts chrome.exe is a harness that
-; will one day be adapted into a sweep that kills one.
+; A line is <documentation id>;<what the compiler shows at the call>. The analyzer
+; passes over an id that names nothing; BannedSymbolTests finds those.
 ;
-; It is a STRUCTURAL rule and not a review item because a review already
-; passed on code that violated it. The Chromium probes this project grew out of
-; counted and killed by image name -- harmless for Chromium on that machine, and
-; the same code adapted to Firefox would have killed ~40 of the maintainer's own
-; firefox.exe processes.
-;
-; The invariant: BrowserAI can only terminate a process that belongs to a job
-; object it created, or whose identity it verified against a path it owns. Two
-; mechanisms, no third.
-;
-; What an analyzer cannot see -- `taskkill /IM`, a WMI query filtered on Name, a
-; toolhelp walk that matches szExeFile -- is covered by NeverByImageNameTests,
-; which reads the tree as text. The two together are the mechanism; neither on
-; its own is.
-;
-; Corrected 2026-08-16: the sentence above was true of three of those four and
-; NOT of the toolhelp one, for as long as it existed. The test's needle list
-; carried taskkill, GetProcessesByName, Win32_Process and Get-Process and
-; nothing for toolhelp, so this file asserted a coverage nobody had written --
-; which is worse than an admitted gap, because it stops the next reader looking.
-; Found by the plan's final audit; the needle is szExeFile, the one member a
-; toolhelp walk can learn a name from.
-;
-; The product's own additional bans (Console, Debug) live beside it in
-; src/BrowserAI/BannedSymbols.txt. Both files are named BannedSymbols.txt
-; because that is the name the analyzer looks for, and it reads every one it is
-; given.
+; A call that has to stay carries `#pragma warning disable RS0030` with its reason
+; beside it.
 ;
 ; -----------------------------------------------------------------------------
-; ADDED 2026-08-17. Two more rules, both repository-wide for the same reason the
-; one above is: the violation each exists to prevent has already happened here,
-; and one of the two happened in TEST code.
+; Processes and folders.
 ;
-; NEVER Directory.Delete(recursive: true). Every tree delete goes through
-; Runtime/TreeDelete.cs. This file is the EDIT-time half -- the message appears
-; in the IDE before the edit is saved -- and it is the half that was missing:
-; ScratchRoot's reclaim pass used the framework primitive until 2026-08-17 and
-; was caught by a manual audit, which is not a mechanism. A ban scoped to src/
-; would not have caught the only violation of this rule this repository has.
+; BrowserAI ends a process only through a job object it made, or after it checked the
+; path of that process against a folder of its own. The other ways to pick one by
+; name, on a command line or through a native call, are found by
+; NeverByImageNameTests, which reads the code as text.
 ;
-; It takes ZERO suppressions, and that is stated here because it is not what
-; anyone expects. TreeDelete itself calls the SINGLE-argument overload -- the
-; non-recursive one, post-order, at the last step of each level -- which is a
-; different symbol and is not banned. Banning it would be wrong: it is the
-; correct primitive inside a per-node walk. The suite's five call sites went to
-; ScratchDirectory.RemoveTree, so there is no exception anywhere.
-;
-; CORRECTED 2026-08-18: this ban justified itself on REPORTING alone, and that
-; was incomplete in the one direction that matters -- it named what the banned
-; call does worse and nothing it does BETTER, so a reader comparing the two
-; would have concluded the replacement was a superset. It was not. The framework
-; call checks FILE_ATTRIBUTE_REPARSE_POINT while it walks and unlinks a junction
-; instead of descending into it; TreeDelete.Remove did not, and on a
-; caller-named path -- browserai_destroy takes the directory from the model --
-; one junction inside a browser profile emptied the target. Fixed the same day
-; and asserted by TreeDeleteTests with a real junction. The rule for whoever
-; replaces this routine next: a replacement must keep BOTH properties, or the
-; ban is protecting a downgrade.
-;
-; NEVER the timed Process.WaitForExit overload alone. It returns as soon as the
-; process is gone and does NOT drain the asynchronous output readers, so stderr
-; is silently truncated -- a green build that loses the line explaining a
-; failure, which is this project's founding defect class. The parameterless
-; overload is what flushes the event queue. No call site is left in src/ since
-; 2026-10-03, when Registration/ClientCommandLine.cs went to RegisterAI with the
-; rest of the registration code (previously "There is exactly one legitimate call
-; site, Registration/ClientCommandLine.cs"). A new one carries an RS0030
-; suppression with the reason beside it AND a bare WaitForExit() on the next
-; statement. The suppression permits the timed call and cannot require the flush,
-; so the pairing has a test of its own:
-; ProcessLogTests.EveryTimedWaitForExitIsFollowedByABareOne, added 2026-08-17,
-; which fails if the second call is ever deleted. Without it, deleting that line
-; leaves the suppression, its comment and the whole build intact.
-;
-; CORRECTED 2026-10-11 (previously the rule above was "NEVER the timed
-; Process.WaitForExit overload alone", with a suppression and a bare
-; WaitForExit() after it as the way to keep one): every overload is banned
-; since the maintainer's decision 54, below. WaitForExitAsync waits for the
-; process and then for the end of both event-driven readers, read in .NET
-; 10.0.12's own System.Diagnostics.Process on 2026-10-11 and held by
-; ProcessLogTests.WaitForExitAsyncWaitsForTheEndOfBothRedirectedReaders, so
-; nothing a timed wait used to lose is lost, and a bound is a CancellationToken.
-;
-; NOT HERE: the Microsoft.Playwright package. A banned symbol is the wrong
-; mechanism for a dependency -- with no PackageReference the type does not
-; resolve, the analyzer matches nothing, and the entry reads as coverage while
-; providing none until somebody has already added the package AND written code
-; against it. The reference itself is the earlier and stronger signal, so it is
-; asserted over Directory.Packages.props by
-; ForbiddenDependencyTests.NoProjectDrivesPlaywrightDirectly.
+; Whatever replaces TreeDelete one day has to do both things it does: name every entry
+; that stayed, and remove a junction itself without emptying the folder it points at.
 ; -----------------------------------------------------------------------------
 
-M:System.Diagnostics.Process.GetProcessesByName(System.String);Never by image name. Act only on a job object BrowserAI created, or on a pid whose identity was verified against a path BrowserAI owns. This call cannot tell our browser from the user's, and the user has ~40 of them.
-M:System.Diagnostics.Process.GetProcessesByName(System.String,System.String);Never by image name, and never on another machine either. Same rule as the single-argument overload.
-M:System.Diagnostics.Process.Kill(System.Boolean);Never Process.Kill(entireProcessTree: true). It walks parent-child links, which are re-parentable and pid-reusable, and it loses the race against anything that respawns while it walks. Dispose the JobObject instead: KILL_ON_JOB_CLOSE tears the whole job down at once and contains anything spawned mid-teardown.
-M:System.IO.Directory.Delete(System.String,System.Boolean);Never Directory.Delete(recursive: true). It reports ONE failed node where a tree may hold many, and a caller whose answer is 'what survived' then cannot give one. Use Runtime/TreeDelete.Remove, which walks post-order and names every node it could not remove. In the suite, ScratchDirectory.RemoveTree. The single-argument overload is not banned: it is the correct primitive inside that walk. NOTE what this call does BETTER, because until 2026-08-18 the replacement did not do it: it checks FILE_ATTRIBUTE_REPARSE_POINT during its walk and unlinks a junction or directory symlink instead of descending into it and deleting the target's files. TreeDelete.Remove checks it too now, and TreeDeleteTests proves it with a real junction. A future replacement must keep BOTH properties -- the per-node report and the reparse-point check -- or it is a downgrade wearing a house rule.
-M:System.Diagnostics.Process.WaitForExit(System.Int32);Never WaitForExit, any overload (decision 54): await WaitForExitAsync with a CancellationToken for the bound; it waits for the end of both event-driven readers as well. Corrected 2026-10-11 (previously "Never the timed overload on its own", kept beside a suppression and a bare WaitForExit()).
-;
+M:System.Diagnostics.Process.GetProcessesByName(System.String);Act on a job object BrowserAI made, or on a pid whose path and creation time were checked: a name also matches the user's own browser.
+M:System.Diagnostics.Process.GetProcessesByName(System.String,System.String);Never find a process by its name, on another PC either: a name does not say whose process it is.
+M:System.Diagnostics.Process.Kill(System.Boolean);Dispose the JobObject instead: this walks from parent to child, misses what starts meanwhile, and can follow a pid that Windows gave out again.
+M:System.IO.Directory.Delete(System.String,System.Boolean);Use TreeDelete.RemoveAsync, or ScratchDirectory.RemoveTree in the tests: this call names only one of the entries it could not remove.
+M:System.Diagnostics.Process.WaitForExit(System.Int32);Await WaitForExitAsync, with a CancellationToken for a bound: this holds the thread, and a wait with a time limit can lose the end of the output.
+
 ; -----------------------------------------------------------------------------
-; ADDED 2026-10-11. NEVER BLOCK A WORKER -- the maintainer's decision 54, in his
-; words verbatim: "54 Wow that is unexpected! I cannot fathom any good reason to
-; ever use .GetAwaiter().GetResult() or Thread.Sleep() anywhere ever when we are
-; building on the TPL or similar framework. Remove all such occurances and go
-; fully async like a nice person. Never block a worker anywhere. Fix all
-; occurances throughout the entire codebase. While scanning if you ever deem
-; there to be any good reason for it in this goodbase I want to review your
-; reasoning. Otherwise make it fully async."
+; Waiting, reading and writing.
 ;
-; Why it is a rule and not a habit: the release gates of that day went red on a
-; starved thread pool in the test host. A sync-over-async pipe read parked two
-; pool threads per byte, retry loops slept on pool threads, and the pool injects
-; a thread a second past its minimum for a blocked worker it cannot see waiting
-; on a task. Every call below parks the thread that makes it until something
-; else happens, so each is banned here, repository-wide, product and suite
-; alike, and the build is red wherever one stands.
+; No thread is held while something else happens: a thread pool with waiting threads
+; stops doing work, and a slow disk makes every synchronous read a wait.
 ;
-; FIVE PLACES KEEP A WAIT, ALL APPROVED, AND ONE KIND OF THREAD WAITS FOR ITS
-; WORK. Corrected 2026-10-12 (previously "FIVE PLACES KEEP A WAIT, and four of
-; them are approved", with SessionLockTests' four waits the fourth place and the
-; relay's standard input and output measured before he decided). The maintainer's
-; answers of that day, in his words verbatim: "78-82 your recommendation". 78 a
-; approved the fifth: StdioChannel's read and its write and flush carry their
-; suppression, with the measured reason that both clients hand a synchronous pipe
-; end Windows refuses to reopen overlapped (231), switch in place or bind to a
-; completion port (87). 79 c freed SessionLockTests' four: the destroy's delete
-; is awaited outside the session's lock, and the two arms await. So the places
-; are the mutex's owner thread, the log's sink, JobContainmentTests' read of an
-; anonymous pipe and the relay's standard input and output; and
-; Runtime/DedicatedThread's wait for its next item, the thread 78 b, 80 b, 81 c
-; and 82 b run their synchronous calls on (the relay's output, the file system,
-; each session store), carries one suppression of its own.
+; These places wait all the same, with the reason beside them. On a thread of their
+; own: the owner of a named mutex (MachineMutex), the relay's stdin and stdout
+; (StdioChannel), a DedicatedThread that waits for its next item, and in the tests the
+; read of an anonymous pipe (JobContainmentTests) and the wait for the events of a
+; debugged process (EndingProbe). On the thread of the caller: the log
+; (RollingFileWriter), so that a line is in the file before the next one runs.
 ;
-; The approval of 2026-10-11, 76 b, in his words verbatim: "76 b - but also, why is the session-delete path not async? Is it just the test that is sync or is there another path still not async?"
-; Corrected 2026-10-11 (previously
-; "SIX PLACES KEEP A WAIT, ten calls in all, and each is listed for his review
-; and carries no suppression until he has read the reasoning, so the build
-; stays red at every one until then"). The owner thread of a named kernel mutex
-; (Sessions/MachineMutex.cs, two calls): a Win32 mutex belongs to the thread
-; that took it and only that thread can release it, so a mutex held across an
-; await needs a thread that takes it, parks until the hold ends and releases
-; it, and that thread is the mutex's own, never a pool worker. The process
-; log's sink (Logging/RollingFileWriter.cs): ILogger.Log is synchronous, and a
-; record must be in the file before Log returns, so that a process that dies
-; on the next line leaves the line that explains it. The relay's standard
-; input and output (Protocol/StdioChannel.cs, a read and a write): the handles
-; are the client's and none of them was opened for overlapped I/O, so each is
-; read and written on a thread of its own. Corrected the same day (previously
-; "TWO PLACES KEEP A WAIT", the mutex and the log), when the conversion reached
-; the channel and the suite: the suite's read of an anonymous pipe
-; (JobContainmentTests, whose subject is one, and an anonymous pipe has no
-; overlapped read), and the four waits two arms of SessionLockTests make from
-; inside the product's synchronous delete callback, which runs under its lock,
-; to watch a second thread contend for it.
-;
-; ADDED 2026-12-26 BY ADDITION, one wait this list cannot see, approved by the
-; maintainer on 2026-12-28 as 249 a, in his words verbatim: "249*", the asterisk
-; being the option that the arm stays with this one wait and that it is named
-; here (previously "for the maintainer's review"): the suite's probe waits in WaitForDebugEvent
-; (tests/BrowserAI.TestProbe/EndingProbe.cs), on a thread made for it and never
-; on a worker. Windows gives the events of a process that is debugged to the
-; thread that attached to it alone, through that one call, and has no form of it
-; that can be awaited. It holds a process at its end, for the arms that see a
-; teardown and a sweep wait for one.
-;
-; NEVER READ OR WRITE A FILE SYNCHRONOUSLY -- the maintainer's decision 63, in
-; his words verbatim: "convert disk writes as well. Some users have slow
-; spinning rust." Reads are converted with the writes, for the same disks.
-; Every call below is a synchronous read or write of a file or of a stream, so
-; each is banned; File.ReadAllTextAsync, File.WriteAllBytesAsync and their kin,
-; or a FileStream opened with FileOptions.Asynchronous and its async methods,
-; are the replacements. A FileStream constructor that cannot open for
-; asynchronous I/O is banned with them, and HouseRuleTests holds the ones that
-; can to FileOptions.Asynchronous, which an analyzer cannot read off an
-; argument.
-;
-; WHAT THIS LIST CANNOT SEE, stated so that it does not read as coverage: a
-; call through a TextReader or TextWriter reference (Console's streams among
-; them), a P/Invoke that waits (WaitForSingleObject, LockFileEx, ReadFile on a
-; synchronous handle), SQLite's own file I/O, which is native and has no
-; asynchronous form, and the file system's metadata calls (File.Exists,
-; File.GetLastWriteTime), which Windows offers synchronously only. Corrected
-; 2026-10-12 (previously "SQLite's own file I/O ... and the file system's metadata
-; calls (File.Exists, a directory listing, File.Move)"): since 80 b and 81 c the
-; product's listings, creations, deletions and renames are banned by
-; src/BrowserAI/BannedSymbols.txt and made on Runtime/FileSystemThread, and since
-; 82 b a session store's statements run on the store's own thread, which
-; Storage/SessionStoreConnection checks at run time, as no list can. And an
-; asynchronous read or write of a stream that was not opened for overlapped
-; I/O, which the framework serves as a synchronous call on a pool thread: a
-; System.Diagnostics.Process's redirected streams are such streams (kb,
-; windows/processes.md, measured 2026-10-11). The product and the suite read
-; their children through Interop/JobLauncher's overlapped pipes, the suite
-; through Harness/ChildRunner, and the one Process whose redirected streams the
-; suite still reads is ProcessLogTests' measurement of Process itself.
-; Corrected 2026-10-11 (previously "and the suite still reads its own children
-; through them, where the product reads its children through
-; Interop/JobLauncher's overlapped pipes"), when the suite's runs moved.
-; Re-measured 2026-11-17 by addition: on .NET 11 only a Process's redirected
-; standard input is such a stream; its standard output and error are opened for
-; overlapped I/O (kb, windows/processes.md).
+; What this list cannot see: a call through a TextReader or a TextWriter, a native
+; call that waits, SQLite's own reads and writes, calls that only ask for a file's
+; attributes, and an async read or write of a stream that was not opened for it, which
+; holds a pool thread. A FileStream without FileOptions.Asynchronous is found by
+; HouseRuleTests.EveryFileStreamInTheTreeIsOpenedForAsynchronousIo.
 ; -----------------------------------------------------------------------------
 
-M:System.Runtime.CompilerServices.TaskAwaiter.GetResult;Never block a worker on a task (decision 54): await it. GetResult on a task that has not finished parks this thread until another thread finishes it, and on a pool thread the task's own completion may need the thread GetResult holds.
-M:System.Runtime.CompilerServices.TaskAwaiter`1.GetResult;Never block a worker on a task (decision 54): await it.
-M:System.Runtime.CompilerServices.ValueTaskAwaiter.GetResult;Never block a worker on a task (decision 54): await it.
-M:System.Runtime.CompilerServices.ValueTaskAwaiter`1.GetResult;Never block a worker on a task (decision 54): await it.
-M:System.Runtime.CompilerServices.ConfiguredTaskAwaitable.ConfiguredTaskAwaiter.GetResult;Never block a worker on a task (decision 54): await it.
-M:System.Runtime.CompilerServices.ConfiguredTaskAwaitable`1.ConfiguredTaskAwaiter.GetResult;Never block a worker on a task (decision 54): await it.
-M:System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter.GetResult;Never block a worker on a task (decision 54): await it.
-M:System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable`1.ConfiguredValueTaskAwaiter.GetResult;Never block a worker on a task (decision 54): await it.
-P:System.Threading.Tasks.Task`1.Result;Never read a task's result by waiting for it (decision 54): await the task.
-P:System.Threading.Tasks.ValueTask`1.Result;Never read a task's result by waiting for it (decision 54): await the task.
-M:System.Threading.Tasks.Task.Wait;Never block a worker on a task (decision 54): await it.
-M:System.Threading.Tasks.Task.Wait(System.Int32);Never block a worker on a task (decision 54): await it, with WaitAsync for a bound.
-M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Never block a worker on a task (decision 54): await it, with WaitAsync for a bound.
-M:System.Threading.Tasks.Task.Wait(System.Threading.CancellationToken);Never block a worker on a task (decision 54): await it, with WaitAsync for a token.
-M:System.Threading.Tasks.Task.Wait(System.Int32,System.Threading.CancellationToken);Never block a worker on a task (decision 54): await it, with WaitAsync.
-M:System.Threading.Tasks.Task.Wait(System.TimeSpan,System.Threading.CancellationToken);Never block a worker on a task (decision 54): await it, with WaitAsync.
-M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[]);Never block a worker on tasks (decision 54): await Task.WhenAll.
-M:System.Threading.Tasks.Task.WaitAll(System.ReadOnlySpan{System.Threading.Tasks.Task});Never block a worker on tasks (decision 54): await Task.WhenAll.
-M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32);Never block a worker on tasks (decision 54): await Task.WhenAll, with WaitAsync for a bound.
-M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.TimeSpan);Never block a worker on tasks (decision 54): await Task.WhenAll, with WaitAsync for a bound.
-M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Threading.CancellationToken);Never block a worker on tasks (decision 54): await Task.WhenAll, with WaitAsync for a token.
-M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Never block a worker on tasks (decision 54): await Task.WhenAll, with WaitAsync.
-M:System.Threading.Tasks.Task.WaitAll(System.Collections.Generic.IEnumerable{System.Threading.Tasks.Task},System.Threading.CancellationToken);Never block a worker on tasks (decision 54): await Task.WhenAll, with WaitAsync for a token.
-M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[]);Never block a worker on tasks (decision 54): await Task.WhenAny.
-M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32);Never block a worker on tasks (decision 54): await Task.WhenAny.
-M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.TimeSpan);Never block a worker on tasks (decision 54): await Task.WhenAny.
-M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Threading.CancellationToken);Never block a worker on tasks (decision 54): await Task.WhenAny.
-M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Never block a worker on tasks (decision 54): await Task.WhenAny.
-M:System.Threading.Thread.Sleep(System.Int32);Never sleep a thread (decision 54): await Task.Delay, through the TimeProvider where the code has one.
-M:System.Threading.Thread.Sleep(System.TimeSpan);Never sleep a thread (decision 54): await Task.Delay, through the TimeProvider where the code has one.
-M:System.Threading.Thread.SpinWait(System.Int32);Never spin a thread waiting for something (decision 54): await what it waits for.
-M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean});Never spin a thread waiting for something (decision 54): await what it waits for.
-M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.Int32);Never spin a thread waiting for something (decision 54): await what it waits for.
-M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.TimeSpan);Never spin a thread waiting for something (decision 54): await what it waits for.
-M:System.Threading.SpinWait.SpinOnce;Never spin a thread waiting for something (decision 54): await what it waits for.
-M:System.Threading.SpinWait.SpinOnce(System.Int32);Never spin a thread waiting for something (decision 54): await what it waits for.
-M:System.Threading.Thread.Join;Never park a thread on another thread's end (decision 54): have that thread complete a TaskCompletionSource, and await it.
-M:System.Threading.Thread.Join(System.Int32);Never park a thread on another thread's end (decision 54): have that thread complete a TaskCompletionSource, and await it with WaitAsync.
-M:System.Threading.Thread.Join(System.TimeSpan);Never park a thread on another thread's end (decision 54): have that thread complete a TaskCompletionSource, and await it with WaitAsync.
-M:System.Threading.WaitHandle.WaitOne;Never park a thread on a handle (decision 54): Interop/HandleWaits.WhenSignaledAsync waits through a thread-pool registration, which holds no worker.
-M:System.Threading.WaitHandle.WaitOne(System.Int32);Never park a thread on a handle (decision 54): Interop/HandleWaits.WhenSignaledAsync, with a bound.
-M:System.Threading.WaitHandle.WaitOne(System.TimeSpan);Never park a thread on a handle (decision 54): Interop/HandleWaits.WhenSignaledAsync, with a bound.
-M:System.Threading.WaitHandle.WaitOne(System.Int32,System.Boolean);Never park a thread on a handle (decision 54): Interop/HandleWaits.WhenSignaledAsync, with a bound.
-M:System.Threading.WaitHandle.WaitOne(System.TimeSpan,System.Boolean);Never park a thread on a handle (decision 54): Interop/HandleWaits.WhenSignaledAsync, with a bound.
-M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[]);Never park a thread on handles (decision 54): await one WhenSignaledAsync per handle with Task.WhenAll.
-M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.Int32);Never park a thread on handles (decision 54): await one WhenSignaledAsync per handle with Task.WhenAll.
-M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.TimeSpan);Never park a thread on handles (decision 54): await one WhenSignaledAsync per handle with Task.WhenAll.
-M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.Int32,System.Boolean);Never park a thread on handles (decision 54): await one WhenSignaledAsync per handle with Task.WhenAll.
-M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.TimeSpan,System.Boolean);Never park a thread on handles (decision 54): await one WhenSignaledAsync per handle with Task.WhenAll.
-M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[]);Never park a thread on handles (decision 54): await Task.WhenAny over one WhenSignaledAsync per handle.
-M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.Int32);Never park a thread on handles (decision 54): await Task.WhenAny over one WhenSignaledAsync per handle.
-M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.TimeSpan);Never park a thread on handles (decision 54): await Task.WhenAny over one WhenSignaledAsync per handle.
-M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.Int32,System.Boolean);Never park a thread on handles (decision 54): await Task.WhenAny over one WhenSignaledAsync per handle.
-M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.TimeSpan,System.Boolean);Never park a thread on handles (decision 54): await Task.WhenAny over one WhenSignaledAsync per handle.
-M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle);Never park a thread on a handle (decision 54).
-M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle,System.Int32,System.Boolean);Never park a thread on a handle (decision 54).
-M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle,System.TimeSpan,System.Boolean);Never park a thread on a handle (decision 54).
-M:System.Threading.ManualResetEventSlim.Wait;Never park a thread on an event (decision 54): await a TaskCompletionSource.
-M:System.Threading.ManualResetEventSlim.Wait(System.Int32);Never park a thread on an event (decision 54): await a TaskCompletionSource, with WaitAsync for a bound.
-M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan);Never park a thread on an event (decision 54): await a TaskCompletionSource, with WaitAsync for a bound.
-M:System.Threading.ManualResetEventSlim.Wait(System.Threading.CancellationToken);Never park a thread on an event (decision 54): await a TaskCompletionSource.
-M:System.Threading.ManualResetEventSlim.Wait(System.Int32,System.Threading.CancellationToken);Never park a thread on an event (decision 54): await a TaskCompletionSource.
-M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Never park a thread on an event (decision 54): await a TaskCompletionSource.
-M:System.Threading.SemaphoreSlim.Wait;Never park a thread on a semaphore (decision 54): await WaitAsync.
-M:System.Threading.SemaphoreSlim.Wait(System.Int32);Never park a thread on a semaphore (decision 54): await WaitAsync.
-M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan);Never park a thread on a semaphore (decision 54): await WaitAsync.
-M:System.Threading.SemaphoreSlim.Wait(System.Threading.CancellationToken);Never park a thread on a semaphore (decision 54): await WaitAsync.
-M:System.Threading.SemaphoreSlim.Wait(System.Int32,System.Threading.CancellationToken);Never park a thread on a semaphore (decision 54): await WaitAsync.
-M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Never park a thread on a semaphore (decision 54): await WaitAsync.
-M:System.Threading.CountdownEvent.Wait;Never park a thread on a countdown (decision 54): await a TaskCompletionSource.
-M:System.Threading.CountdownEvent.Wait(System.Int32);Never park a thread on a countdown (decision 54): await a TaskCompletionSource.
-M:System.Threading.CountdownEvent.Wait(System.TimeSpan);Never park a thread on a countdown (decision 54): await a TaskCompletionSource.
-M:System.Threading.CountdownEvent.Wait(System.Threading.CancellationToken);Never park a thread on a countdown (decision 54): await a TaskCompletionSource.
-M:System.Threading.CountdownEvent.Wait(System.Int32,System.Threading.CancellationToken);Never park a thread on a countdown (decision 54): await a TaskCompletionSource.
-M:System.Threading.CountdownEvent.Wait(System.TimeSpan,System.Threading.CancellationToken);Never park a thread on a countdown (decision 54): await a TaskCompletionSource.
-M:System.Threading.Barrier.SignalAndWait;Never park a thread at a barrier (decision 54).
-M:System.Threading.Barrier.SignalAndWait(System.Int32);Never park a thread at a barrier (decision 54).
-M:System.Threading.Barrier.SignalAndWait(System.TimeSpan);Never park a thread at a barrier (decision 54).
-M:System.Threading.Barrier.SignalAndWait(System.Threading.CancellationToken);Never park a thread at a barrier (decision 54).
-M:System.Threading.Barrier.SignalAndWait(System.Int32,System.Threading.CancellationToken);Never park a thread at a barrier (decision 54).
-M:System.Threading.Barrier.SignalAndWait(System.TimeSpan,System.Threading.CancellationToken);Never park a thread at a barrier (decision 54).
-M:System.Threading.Monitor.Wait(System.Object);Never park a thread on a monitor (decision 54): await a TaskCompletionSource.
-M:System.Threading.Monitor.Wait(System.Object,System.Int32);Never park a thread on a monitor (decision 54): await a TaskCompletionSource.
-M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan);Never park a thread on a monitor (decision 54): await a TaskCompletionSource.
-M:System.Threading.Monitor.Wait(System.Object,System.Int32,System.Boolean);Never park a thread on a monitor (decision 54): await a TaskCompletionSource.
-M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan,System.Boolean);Never park a thread on a monitor (decision 54): await a TaskCompletionSource.
-M:System.Collections.Concurrent.BlockingCollection`1.Take;Never park a thread on a queue (decision 54): await a Channel's reader.
-M:System.Collections.Concurrent.BlockingCollection`1.Take(System.Threading.CancellationToken);Never park a thread on a queue (decision 54): await a Channel's reader.
-M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.Int32);Never park a thread on a queue (decision 54): await a Channel's reader.
-M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.TimeSpan);Never park a thread on a queue (decision 54): await a Channel's reader.
-M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.Int32,System.Threading.CancellationToken);Never park a thread on a queue (decision 54): await a Channel's reader.
-M:System.Collections.Concurrent.BlockingCollection`1.GetConsumingEnumerable;Never park a thread on a queue (decision 54): await a Channel's reader.
-M:System.Collections.Concurrent.BlockingCollection`1.GetConsumingEnumerable(System.Threading.CancellationToken);Never park a thread on a queue (decision 54): await a Channel's reader.
-M:System.Collections.Concurrent.BlockingCollection`1.TakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@);Never park a thread on queues (decision 54): await Channels' readers.
-M:System.Collections.Concurrent.BlockingCollection`1.TakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.Threading.CancellationToken);Never park a thread on queues (decision 54): await Channels' readers.
-M:System.Collections.Concurrent.BlockingCollection`1.TryTakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.Int32);Never park a thread on queues (decision 54): await Channels' readers.
-M:System.Collections.Concurrent.BlockingCollection`1.TryTakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.TimeSpan);Never park a thread on queues (decision 54): await Channels' readers.
-M:System.Collections.Concurrent.BlockingCollection`1.TryTakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.Int32,System.Threading.CancellationToken);Never park a thread on queues (decision 54): await Channels' readers.
-M:System.Diagnostics.Process.WaitForExit;Never WaitForExit, any overload (decision 54): await WaitForExitAsync, which also waits for the end of both event-driven readers, and give it a CancellationToken for a bound.
-M:System.Diagnostics.Process.WaitForExit(System.TimeSpan);Never WaitForExit, any overload (decision 54): await WaitForExitAsync with a CancellationToken for the bound.
-M:System.Diagnostics.Process.WaitForInputIdle;Never park a thread on another process's message loop (decision 54).
-M:System.Diagnostics.Process.WaitForInputIdle(System.Int32);Never park a thread on another process's message loop (decision 54).
-M:System.Diagnostics.Process.WaitForInputIdle(System.TimeSpan);Never park a thread on another process's message loop (decision 54).
-M:System.IO.Pipes.NamedPipeServerStream.WaitForConnection;Never park a thread on a pipe's connect (decision 54): Interop/NamedPipes.WaitForClientAsync.
-M:System.IO.Pipes.NamedPipeClientStream.Connect;Never park a thread on a pipe's connect (decision 54).
-M:System.IO.Pipes.NamedPipeClientStream.Connect(System.Int32);Never park a thread on a pipe's connect (decision 54).
-M:System.IO.Pipes.NamedPipeClientStream.Connect(System.TimeSpan);Never park a thread on a pipe's connect (decision 54).
-M:System.IO.Pipes.PipeStream.WaitForPipeDrain;Never park a thread until the other end has read (decision 54).
-M:System.IO.File.ReadAllText(System.String);Never read a file synchronously (decision 63): await File.ReadAllTextAsync.
-M:System.IO.File.ReadAllText(System.String,System.Text.Encoding);Never read a file synchronously (decision 63): await File.ReadAllTextAsync.
-M:System.IO.File.ReadAllBytes(System.String);Never read a file synchronously (decision 63): await File.ReadAllBytesAsync.
-M:System.IO.File.ReadAllLines(System.String);Never read a file synchronously (decision 63): await File.ReadAllLinesAsync.
-M:System.IO.File.ReadAllLines(System.String,System.Text.Encoding);Never read a file synchronously (decision 63): await File.ReadAllLinesAsync.
-M:System.IO.File.ReadLines(System.String);Never read a file synchronously (decision 63): await foreach over File.ReadLinesAsync.
-M:System.IO.File.ReadLines(System.String,System.Text.Encoding);Never read a file synchronously (decision 63): await foreach over File.ReadLinesAsync.
-M:System.IO.File.WriteAllText(System.String,System.String);Never write a file synchronously (decision 63): await File.WriteAllTextAsync.
-M:System.IO.File.WriteAllText(System.String,System.ReadOnlySpan{System.Char});Never write a file synchronously (decision 63): await File.WriteAllTextAsync.
-M:System.IO.File.WriteAllText(System.String,System.String,System.Text.Encoding);Never write a file synchronously (decision 63): await File.WriteAllTextAsync.
-M:System.IO.File.WriteAllText(System.String,System.ReadOnlySpan{System.Char},System.Text.Encoding);Never write a file synchronously (decision 63): await File.WriteAllTextAsync.
-M:System.IO.File.WriteAllBytes(System.String,System.Byte[]);Never write a file synchronously (decision 63): await File.WriteAllBytesAsync.
-M:System.IO.File.WriteAllBytes(System.String,System.ReadOnlySpan{System.Byte});Never write a file synchronously (decision 63): await File.WriteAllBytesAsync.
-M:System.IO.File.WriteAllLines(System.String,System.String[]);Never write a file synchronously (decision 63): await File.WriteAllLinesAsync.
-M:System.IO.File.WriteAllLines(System.String,System.Collections.Generic.IEnumerable{System.String});Never write a file synchronously (decision 63): await File.WriteAllLinesAsync.
-M:System.IO.File.WriteAllLines(System.String,System.String[],System.Text.Encoding);Never write a file synchronously (decision 63): await File.WriteAllLinesAsync.
-M:System.IO.File.WriteAllLines(System.String,System.Collections.Generic.IEnumerable{System.String},System.Text.Encoding);Never write a file synchronously (decision 63): await File.WriteAllLinesAsync.
-M:System.IO.File.AppendAllText(System.String,System.String);Never write a file synchronously (decision 63): await File.AppendAllTextAsync.
-M:System.IO.File.AppendAllText(System.String,System.ReadOnlySpan{System.Char});Never write a file synchronously (decision 63): await File.AppendAllTextAsync.
-M:System.IO.File.AppendAllText(System.String,System.String,System.Text.Encoding);Never write a file synchronously (decision 63): await File.AppendAllTextAsync.
-M:System.IO.File.AppendAllText(System.String,System.ReadOnlySpan{System.Char},System.Text.Encoding);Never write a file synchronously (decision 63): await File.AppendAllTextAsync.
-M:System.IO.File.AppendAllLines(System.String,System.Collections.Generic.IEnumerable{System.String});Never write a file synchronously (decision 63): await File.AppendAllLinesAsync.
-M:System.IO.File.AppendAllLines(System.String,System.Collections.Generic.IEnumerable{System.String},System.Text.Encoding);Never write a file synchronously (decision 63): await File.AppendAllLinesAsync.
-M:System.IO.File.AppendAllBytes(System.String,System.Byte[]);Never write a file synchronously (decision 63): await File.AppendAllBytesAsync.
-M:System.IO.File.AppendAllBytes(System.String,System.ReadOnlySpan{System.Byte});Never write a file synchronously (decision 63): await File.AppendAllBytesAsync.
-M:System.IO.File.Copy(System.String,System.String);Never copy a file synchronously (decision 63): await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous.
-M:System.IO.File.Copy(System.String,System.String,System.Boolean);Never copy a file synchronously (decision 63): await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous.
-M:System.IO.File.OpenRead(System.String);Never open a file for synchronous reads (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.File.OpenWrite(System.String);Never open a file for synchronous writes (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.File.OpenText(System.String);Never read a file synchronously (decision 63): a StreamReader over a FileStream with FileOptions.Asynchronous, read with its async methods.
-M:System.IO.File.Create(System.String);Never open a file for synchronous writes (decision 63): File.Create with FileOptions.Asynchronous, or a FileStream with it.
-M:System.IO.File.Create(System.String,System.Int32);Never open a file for synchronous writes (decision 63): File.Create with FileOptions.Asynchronous, or a FileStream with it.
-M:System.IO.File.CreateText(System.String);Never write a file synchronously (decision 63): await File.WriteAllTextAsync.
-M:System.IO.File.AppendText(System.String);Never write a file synchronously (decision 63): await File.AppendAllTextAsync.
-M:System.IO.File.Open(System.String,System.IO.FileMode);Never open a file for synchronous I/O (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.File.Open(System.String,System.IO.FileMode,System.IO.FileAccess);Never open a file for synchronous I/O (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.File.Open(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Never open a file for synchronous I/O (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.FileInfo.OpenRead;Never open a file for synchronous reads (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.FileInfo.OpenWrite;Never open a file for synchronous writes (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.FileInfo.OpenText;Never read a file synchronously (decision 63): a StreamReader over a FileStream with FileOptions.Asynchronous, read with its async methods.
-M:System.IO.FileInfo.Create;Never open a file for synchronous writes (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.FileInfo.CreateText;Never write a file synchronously (decision 63): await File.WriteAllTextAsync.
-M:System.IO.FileInfo.AppendText;Never write a file synchronously (decision 63): await File.AppendAllTextAsync.
-M:System.IO.FileInfo.Open(System.IO.FileMode);Never open a file for synchronous I/O (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.FileInfo.Open(System.IO.FileMode,System.IO.FileAccess);Never open a file for synchronous I/O (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.FileInfo.Open(System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Never open a file for synchronous I/O (decision 63): a FileStream with FileOptions.Asynchronous.
-M:System.IO.FileInfo.CopyTo(System.String);Never copy a file synchronously (decision 63): await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous.
-M:System.IO.FileInfo.CopyTo(System.String,System.Boolean);Never copy a file synchronously (decision 63): await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous.
-M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode);Never open a file for synchronous I/O (decision 63): pass FileOptions.Asynchronous.
-M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess);Never open a file for synchronous I/O (decision 63): pass FileOptions.Asynchronous.
-M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Never open a file for synchronous I/O (decision 63): pass FileOptions.Asynchronous.
-M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.Int32);Never open a file for synchronous I/O (decision 63): pass FileOptions.Asynchronous.
-M:System.IO.FileStream.#ctor(Microsoft.Win32.SafeHandles.SafeFileHandle,System.IO.FileAccess);Never wrap a handle for synchronous I/O (decision 63): pass isAsync for a handle opened for overlapped I/O.
-M:System.IO.FileStream.#ctor(Microsoft.Win32.SafeHandles.SafeFileHandle,System.IO.FileAccess,System.Int32);Never wrap a handle for synchronous I/O (decision 63): pass isAsync for a handle opened for overlapped I/O.
-M:System.IO.FileStream.Read(System.Byte[],System.Int32,System.Int32);Never read a file synchronously (decision 63): await ReadAsync on a stream opened with FileOptions.Asynchronous.
-M:System.IO.FileStream.Read(System.Span{System.Byte});Never read a file synchronously (decision 63): await ReadAsync on a stream opened with FileOptions.Asynchronous.
-M:System.IO.FileStream.ReadByte;Never read a file synchronously (decision 63): await ReadAsync on a stream opened with FileOptions.Asynchronous.
-M:System.IO.FileStream.Write(System.Byte[],System.Int32,System.Int32);Never write a file synchronously (decision 63): await WriteAsync on a stream opened with FileOptions.Asynchronous.
-M:System.IO.FileStream.Write(System.ReadOnlySpan{System.Byte});Never write a file synchronously (decision 63): await WriteAsync on a stream opened with FileOptions.Asynchronous.
-M:System.IO.FileStream.WriteByte(System.Byte);Never write a file synchronously (decision 63): await WriteAsync on a stream opened with FileOptions.Asynchronous.
-M:System.IO.FileStream.Flush;Never flush a file synchronously (decision 63): await FlushAsync.
-M:System.IO.FileStream.Flush(System.Boolean);Never flush a file synchronously (decision 63). FlushAsync cannot ask for the disk, so a durable write opens its stream with FileOptions.WriteThrough beside FileOptions.Asynchronous: each write then completes only once Windows has written it, and the metadata it changed, through the file system cache to the device.
-M:System.IO.FileStream.CopyTo(System.IO.Stream,System.Int32);Never copy a file synchronously (decision 63): await CopyToAsync.
-M:System.IO.Stream.Read(System.Byte[],System.Int32,System.Int32);Never read a stream synchronously (decisions 54 and 63): await ReadAsync.
-M:System.IO.Stream.Read(System.Span{System.Byte});Never read a stream synchronously (decisions 54 and 63): await ReadAsync.
-M:System.IO.Stream.ReadByte;Never read a stream synchronously (decisions 54 and 63): await ReadAsync.
-M:System.IO.Stream.ReadExactly(System.Span{System.Byte});Never read a stream synchronously (decisions 54 and 63): await ReadExactlyAsync.
-M:System.IO.Stream.ReadExactly(System.Byte[],System.Int32,System.Int32);Never read a stream synchronously (decisions 54 and 63): await ReadExactlyAsync.
-M:System.IO.Stream.ReadAtLeast(System.Span{System.Byte},System.Int32,System.Boolean);Never read a stream synchronously (decisions 54 and 63): await ReadAtLeastAsync.
-M:System.IO.Stream.Write(System.Byte[],System.Int32,System.Int32);Never write a stream synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.Stream.Write(System.ReadOnlySpan{System.Byte});Never write a stream synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.Stream.WriteByte(System.Byte);Never write a stream synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.Stream.Flush;Never flush a stream synchronously (decisions 54 and 63): await FlushAsync.
-M:System.IO.Stream.CopyTo(System.IO.Stream);Never copy a stream synchronously (decisions 54 and 63): await CopyToAsync.
-M:System.IO.Stream.CopyTo(System.IO.Stream,System.Int32);Never copy a stream synchronously (decisions 54 and 63): await CopyToAsync.
-M:System.IO.StreamReader.ReadToEnd;Never read synchronously (decisions 54 and 63): await ReadToEndAsync on a reader over an asynchronous stream.
-M:System.IO.StreamReader.ReadLine;Never read synchronously (decisions 54 and 63): await ReadLineAsync on a reader over an asynchronous stream.
-M:System.IO.StreamReader.Read;Never read synchronously (decisions 54 and 63): await ReadAsync on a reader over an asynchronous stream.
-M:System.IO.StreamReader.Read(System.Char[],System.Int32,System.Int32);Never read synchronously (decisions 54 and 63): await ReadAsync on a reader over an asynchronous stream.
-M:System.IO.StreamReader.Read(System.Span{System.Char});Never read synchronously (decisions 54 and 63): await ReadAsync on a reader over an asynchronous stream.
-M:System.IO.StreamReader.ReadBlock(System.Char[],System.Int32,System.Int32);Never read synchronously (decisions 54 and 63): await ReadBlockAsync on a reader over an asynchronous stream.
-M:System.IO.StreamReader.ReadBlock(System.Span{System.Char});Never read synchronously (decisions 54 and 63): await ReadBlockAsync on a reader over an asynchronous stream.
-M:System.IO.StreamReader.Peek;Never read synchronously (decisions 54 and 63): Peek reads the stream when the buffer is empty.
-P:System.IO.StreamReader.EndOfStream;Never read synchronously (decisions 54 and 63): EndOfStream reads the stream when the buffer is empty; test what an async read returns.
-M:System.IO.StreamWriter.Write(System.Char);Never write synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.StreamWriter.Write(System.Char[]);Never write synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.StreamWriter.Write(System.Char[],System.Int32,System.Int32);Never write synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.StreamWriter.Write(System.ReadOnlySpan{System.Char});Never write synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.StreamWriter.Write(System.String);Never write synchronously (decisions 54 and 63): await WriteAsync.
-M:System.IO.StreamWriter.Write(System.String,System.Object);Never write synchronously (decisions 54 and 63): await WriteAsync with the text composed first.
-M:System.IO.StreamWriter.Write(System.String,System.Object,System.Object);Never write synchronously (decisions 54 and 63): await WriteAsync with the text composed first.
-M:System.IO.StreamWriter.Write(System.String,System.Object,System.Object,System.Object);Never write synchronously (decisions 54 and 63): await WriteAsync with the text composed first.
-M:System.IO.StreamWriter.Write(System.String,System.Object[]);Never write synchronously (decisions 54 and 63): await WriteAsync with the text composed first.
-M:System.IO.StreamWriter.Write(System.String,System.ReadOnlySpan{System.Object});Never write synchronously (decisions 54 and 63): await WriteAsync with the text composed first.
-M:System.IO.StreamWriter.WriteLine(System.String);Never write synchronously (decisions 54 and 63): await WriteLineAsync.
-M:System.IO.StreamWriter.WriteLine(System.ReadOnlySpan{System.Char});Never write synchronously (decisions 54 and 63): await WriteLineAsync.
-M:System.IO.StreamWriter.WriteLine(System.String,System.Object);Never write synchronously (decisions 54 and 63): await WriteLineAsync with the text composed first.
-M:System.IO.StreamWriter.WriteLine(System.String,System.Object,System.Object);Never write synchronously (decisions 54 and 63): await WriteLineAsync with the text composed first.
-M:System.IO.StreamWriter.WriteLine(System.String,System.Object,System.Object,System.Object);Never write synchronously (decisions 54 and 63): await WriteLineAsync with the text composed first.
-M:System.IO.StreamWriter.WriteLine(System.String,System.Object[]);Never write synchronously (decisions 54 and 63): await WriteLineAsync with the text composed first.
-M:System.IO.StreamWriter.WriteLine(System.String,System.ReadOnlySpan{System.Object});Never write synchronously (decisions 54 and 63): await WriteLineAsync with the text composed first.
-M:System.IO.StreamWriter.Flush;Never flush synchronously (decisions 54 and 63): await FlushAsync.
-M:System.IO.RandomAccess.Read(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Span{System.Byte},System.Int64);Never read a file synchronously (decision 63): await RandomAccess.ReadAsync on a handle opened for asynchronous I/O.
-M:System.IO.RandomAccess.Read(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Collections.Generic.IReadOnlyList{System.Memory{System.Byte}},System.Int64);Never read a file synchronously (decision 63): await RandomAccess.ReadAsync on a handle opened for asynchronous I/O.
-M:System.IO.RandomAccess.Write(Microsoft.Win32.SafeHandles.SafeFileHandle,System.ReadOnlySpan{System.Byte},System.Int64);Never write a file synchronously (decision 63): await RandomAccess.WriteAsync on a handle opened for asynchronous I/O.
-M:System.IO.RandomAccess.Write(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Collections.Generic.IReadOnlyList{System.ReadOnlyMemory{System.Byte}},System.Int64);Never write a file synchronously (decision 63): await RandomAccess.WriteAsync on a handle opened for asynchronous I/O.
-M:System.IO.RandomAccess.FlushToDisk(Microsoft.Win32.SafeHandles.SafeFileHandle);Never flush a file to disk synchronously (decision 63): a durable write opens its handle with FileOptions.WriteThrough beside FileOptions.Asynchronous.
-M:System.Xml.Linq.XDocument.Load(System.String);Never read a file synchronously (decision 63): await XDocument.LoadAsync over a FileStream with FileOptions.Asynchronous.
-M:System.Xml.Linq.XDocument.Load(System.String,System.Xml.Linq.LoadOptions);Never read a file synchronously (decision 63): await XDocument.LoadAsync over a FileStream with FileOptions.Asynchronous.
+M:System.Runtime.CompilerServices.TaskAwaiter.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Runtime.CompilerServices.TaskAwaiter`1.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Runtime.CompilerServices.ValueTaskAwaiter.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Runtime.CompilerServices.ValueTaskAwaiter`1.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Runtime.CompilerServices.ConfiguredTaskAwaitable.ConfiguredTaskAwaiter.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Runtime.CompilerServices.ConfiguredTaskAwaitable`1.ConfiguredTaskAwaiter.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable`1.ConfiguredValueTaskAwaiter.GetResult;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+P:System.Threading.Tasks.Task`1.Result;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+P:System.Threading.Tasks.ValueTask`1.Result;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Threading.Tasks.Task.Wait;Await the task: this holds the thread until the task ends, and the task may need that very thread to end.
+M:System.Threading.Tasks.Task.Wait(System.Int32);Await the task, with WaitAsync for a time limit or a token: this holds the thread until the task ends.
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Await the task, with WaitAsync for a time limit or a token: this holds the thread until the task ends.
+M:System.Threading.Tasks.Task.Wait(System.Threading.CancellationToken);Await the task, with WaitAsync for a time limit or a token: this holds the thread until the task ends.
+M:System.Threading.Tasks.Task.Wait(System.Int32,System.Threading.CancellationToken);Await the task, with WaitAsync for a time limit or a token: this holds the thread until the task ends.
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan,System.Threading.CancellationToken);Await the task, with WaitAsync for a time limit or a token: this holds the thread until the task ends.
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[]);Await Task.WhenAll: this holds the thread until every task has ended.
+M:System.Threading.Tasks.Task.WaitAll(System.ReadOnlySpan{System.Threading.Tasks.Task});Await Task.WhenAll: this holds the thread until every task has ended.
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32);Await Task.WhenAll, with WaitAsync for a time limit or a token: this holds the thread until every task has ended.
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.TimeSpan);Await Task.WhenAll, with WaitAsync for a time limit or a token: this holds the thread until every task has ended.
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Threading.CancellationToken);Await Task.WhenAll, with WaitAsync for a time limit or a token: this holds the thread until every task has ended.
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Await Task.WhenAll, with WaitAsync for a time limit or a token: this holds the thread until every task has ended.
+M:System.Threading.Tasks.Task.WaitAll(System.Collections.Generic.IEnumerable{System.Threading.Tasks.Task},System.Threading.CancellationToken);Await Task.WhenAll, with WaitAsync for a time limit or a token: this holds the thread until every task has ended.
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[]);Await Task.WhenAny: this holds the thread until one of the tasks has ended.
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32);Await Task.WhenAny: this holds the thread until one of the tasks has ended.
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.TimeSpan);Await Task.WhenAny: this holds the thread until one of the tasks has ended.
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Threading.CancellationToken);Await Task.WhenAny: this holds the thread until one of the tasks has ended.
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Await Task.WhenAny: this holds the thread until one of the tasks has ended.
+M:System.Threading.Thread.Sleep(System.Int32);Await Task.Delay, through the TimeProvider where the code has one: this holds the thread and does nothing with it.
+M:System.Threading.Thread.Sleep(System.TimeSpan);Await Task.Delay, through the TimeProvider where the code has one: this holds the thread and does nothing with it.
+M:System.Threading.Thread.SpinWait(System.Int32);Await what you wait for: this holds the thread and keeps a processor busy.
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean});Await what you wait for: this holds the thread and keeps a processor busy.
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.Int32);Await what you wait for: this holds the thread and keeps a processor busy.
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.TimeSpan);Await what you wait for: this holds the thread and keeps a processor busy.
+M:System.Threading.SpinWait.SpinOnce;Await what you wait for: this holds the thread and keeps a processor busy.
+M:System.Threading.SpinWait.SpinOnce(System.Int32);Await what you wait for: this holds the thread and keeps a processor busy.
+M:System.Threading.Thread.Join;Let that thread complete a TaskCompletionSource and await it: this holds one thread until another has ended.
+M:System.Threading.Thread.Join(System.Int32);Let that thread complete a TaskCompletionSource and await it with WaitAsync: this holds one thread until another has ended.
+M:System.Threading.Thread.Join(System.TimeSpan);Let that thread complete a TaskCompletionSource and await it with WaitAsync: this holds one thread until another has ended.
+M:System.Threading.WaitHandle.WaitOne;Await HandleWaits.WhenSignaledAsync: this holds the thread until the handle is signaled.
+M:System.Threading.WaitHandle.WaitOne(System.Int32);Await HandleWaits.WhenSignaledAsync: this holds the thread until the handle is signaled.
+M:System.Threading.WaitHandle.WaitOne(System.TimeSpan);Await HandleWaits.WhenSignaledAsync: this holds the thread until the handle is signaled.
+M:System.Threading.WaitHandle.WaitOne(System.Int32,System.Boolean);Await HandleWaits.WhenSignaledAsync: this holds the thread until the handle is signaled.
+M:System.Threading.WaitHandle.WaitOne(System.TimeSpan,System.Boolean);Await HandleWaits.WhenSignaledAsync: this holds the thread until the handle is signaled.
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[]);Await Task.WhenAll over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until all of them are signaled.
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.Int32);Await Task.WhenAll over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until all of them are signaled.
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.TimeSpan);Await Task.WhenAll over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until all of them are signaled.
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.Int32,System.Boolean);Await Task.WhenAll over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until all of them are signaled.
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.TimeSpan,System.Boolean);Await Task.WhenAll over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until all of them are signaled.
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[]);Await Task.WhenAny over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until one of them is signaled.
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.Int32);Await Task.WhenAny over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until one of them is signaled.
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.TimeSpan);Await Task.WhenAny over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until one of them is signaled.
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.Int32,System.Boolean);Await Task.WhenAny over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until one of them is signaled.
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.TimeSpan,System.Boolean);Await Task.WhenAny over one HandleWaits.WhenSignaledAsync per handle: this holds the thread until one of them is signaled.
+M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle);Signal the first handle and await HandleWaits.WhenSignaledAsync for the second: this holds the thread until that one is signaled.
+M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle,System.Int32,System.Boolean);Signal the first handle and await HandleWaits.WhenSignaledAsync for the second: this holds the thread until that one is signaled.
+M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle,System.TimeSpan,System.Boolean);Signal the first handle and await HandleWaits.WhenSignaledAsync for the second: this holds the thread until that one is signaled.
+M:System.Threading.ManualResetEventSlim.Wait;Await a TaskCompletionSource: this holds the thread until the event is set.
+M:System.Threading.ManualResetEventSlim.Wait(System.Int32);Await a TaskCompletionSource, with WaitAsync for a time limit or a token: this holds the thread until the event is set.
+M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan);Await a TaskCompletionSource, with WaitAsync for a time limit or a token: this holds the thread until the event is set.
+M:System.Threading.ManualResetEventSlim.Wait(System.Threading.CancellationToken);Await a TaskCompletionSource, with WaitAsync for a time limit or a token: this holds the thread until the event is set.
+M:System.Threading.ManualResetEventSlim.Wait(System.Int32,System.Threading.CancellationToken);Await a TaskCompletionSource, with WaitAsync for a time limit or a token: this holds the thread until the event is set.
+M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Await a TaskCompletionSource, with WaitAsync for a time limit or a token: this holds the thread until the event is set.
+M:System.Threading.SemaphoreSlim.Wait;Await WaitAsync: this holds the thread until the semaphore has room.
+M:System.Threading.SemaphoreSlim.Wait(System.Int32);Await WaitAsync: this holds the thread until the semaphore has room.
+M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan);Await WaitAsync: this holds the thread until the semaphore has room.
+M:System.Threading.SemaphoreSlim.Wait(System.Threading.CancellationToken);Await WaitAsync: this holds the thread until the semaphore has room.
+M:System.Threading.SemaphoreSlim.Wait(System.Int32,System.Threading.CancellationToken);Await WaitAsync: this holds the thread until the semaphore has room.
+M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Await WaitAsync: this holds the thread until the semaphore has room.
+M:System.Threading.CountdownEvent.Wait;Await a TaskCompletionSource: this holds the thread until the count is zero.
+M:System.Threading.CountdownEvent.Wait(System.Int32);Await a TaskCompletionSource: this holds the thread until the count is zero.
+M:System.Threading.CountdownEvent.Wait(System.TimeSpan);Await a TaskCompletionSource: this holds the thread until the count is zero.
+M:System.Threading.CountdownEvent.Wait(System.Threading.CancellationToken);Await a TaskCompletionSource: this holds the thread until the count is zero.
+M:System.Threading.CountdownEvent.Wait(System.Int32,System.Threading.CancellationToken);Await a TaskCompletionSource: this holds the thread until the count is zero.
+M:System.Threading.CountdownEvent.Wait(System.TimeSpan,System.Threading.CancellationToken);Await a TaskCompletionSource: this holds the thread until the count is zero.
+M:System.Threading.Barrier.SignalAndWait;Await a TaskCompletionSource that the last one to arrive completes: this holds the thread until all have arrived.
+M:System.Threading.Barrier.SignalAndWait(System.Int32);Await a TaskCompletionSource that the last one to arrive completes: this holds the thread until all have arrived.
+M:System.Threading.Barrier.SignalAndWait(System.TimeSpan);Await a TaskCompletionSource that the last one to arrive completes: this holds the thread until all have arrived.
+M:System.Threading.Barrier.SignalAndWait(System.Threading.CancellationToken);Await a TaskCompletionSource that the last one to arrive completes: this holds the thread until all have arrived.
+M:System.Threading.Barrier.SignalAndWait(System.Int32,System.Threading.CancellationToken);Await a TaskCompletionSource that the last one to arrive completes: this holds the thread until all have arrived.
+M:System.Threading.Barrier.SignalAndWait(System.TimeSpan,System.Threading.CancellationToken);Await a TaskCompletionSource that the last one to arrive completes: this holds the thread until all have arrived.
+M:System.Threading.Monitor.Wait(System.Object);Await a TaskCompletionSource: this holds the thread until another one pulses the lock.
+M:System.Threading.Monitor.Wait(System.Object,System.Int32);Await a TaskCompletionSource: this holds the thread until another one pulses the lock.
+M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan);Await a TaskCompletionSource: this holds the thread until another one pulses the lock.
+M:System.Threading.Monitor.Wait(System.Object,System.Int32,System.Boolean);Await a TaskCompletionSource: this holds the thread until another one pulses the lock.
+M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan,System.Boolean);Await a TaskCompletionSource: this holds the thread until another one pulses the lock.
+M:System.Collections.Concurrent.BlockingCollection`1.Take;Await the reader of a Channel: this holds the thread until the queue has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.Take(System.Threading.CancellationToken);Await the reader of a Channel: this holds the thread until the queue has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.Int32);Await the reader of a Channel: this holds the thread until the queue has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.TimeSpan);Await the reader of a Channel: this holds the thread until the queue has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.Int32,System.Threading.CancellationToken);Await the reader of a Channel: this holds the thread until the queue has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.GetConsumingEnumerable;Await the reader of a Channel: this holds the thread until the queue has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.GetConsumingEnumerable(System.Threading.CancellationToken);Await the reader of a Channel: this holds the thread until the queue has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@);Await the readers of Channels: this holds the thread until one of the queues has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.Threading.CancellationToken);Await the readers of Channels: this holds the thread until one of the queues has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TryTakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.Int32);Await the readers of Channels: this holds the thread until one of the queues has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TryTakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.TimeSpan);Await the readers of Channels: this holds the thread until one of the queues has an item.
+M:System.Collections.Concurrent.BlockingCollection`1.TryTakeFromAny(System.Collections.Concurrent.BlockingCollection{`0}[],`0@,System.Int32,System.Threading.CancellationToken);Await the readers of Channels: this holds the thread until one of the queues has an item.
+M:System.Diagnostics.Process.WaitForExit;Await WaitForExitAsync, with a CancellationToken for a bound: this holds the thread, and a wait with a time limit can lose the end of the output.
+M:System.Diagnostics.Process.WaitForExit(System.TimeSpan);Await WaitForExitAsync, with a CancellationToken for a bound: this holds the thread, and a wait with a time limit can lose the end of the output.
+M:System.Diagnostics.Process.WaitForInputIdle;Await a sign that the other program gives, such as a line or a file: this holds the thread until that program is idle.
+M:System.Diagnostics.Process.WaitForInputIdle(System.Int32);Await a sign that the other program gives, such as a line or a file: this holds the thread until that program is idle.
+M:System.Diagnostics.Process.WaitForInputIdle(System.TimeSpan);Await a sign that the other program gives, such as a line or a file: this holds the thread until that program is idle.
+M:System.IO.Pipes.NamedPipeServerStream.WaitForConnection;Await NamedPipes.WaitForClientAsync: this holds the thread until a client connects.
+M:System.IO.Pipes.NamedPipeClientStream.Connect;Open the pipe with NamedPipes.OpenClient, which answers at once, and try again after an awaited delay: this holds the thread until the pipe is free.
+M:System.IO.Pipes.NamedPipeClientStream.Connect(System.Int32);Open the pipe with NamedPipes.OpenClient, which answers at once, and try again after an awaited delay: this holds the thread until the pipe is free.
+M:System.IO.Pipes.NamedPipeClientStream.Connect(System.TimeSpan);Open the pipe with NamedPipes.OpenClient, which answers at once, and try again after an awaited delay: this holds the thread until the pipe is free.
+M:System.IO.Pipes.PipeStream.WaitForPipeDrain;Await an answer from the other end: this holds the thread until that end has read everything.
+M:System.IO.File.ReadAllText(System.String);Await File.ReadAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.ReadAllText(System.String,System.Text.Encoding);Await File.ReadAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.ReadAllBytes(System.String);Await File.ReadAllBytesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.ReadAllLines(System.String);Await File.ReadAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.ReadAllLines(System.String,System.Text.Encoding);Await File.ReadAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.ReadLines(System.String);Use await foreach over File.ReadLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.ReadLines(System.String,System.Text.Encoding);Use await foreach over File.ReadLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllText(System.String,System.String);Await File.WriteAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllText(System.String,System.ReadOnlySpan{System.Char});Await File.WriteAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllText(System.String,System.String,System.Text.Encoding);Await File.WriteAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllText(System.String,System.ReadOnlySpan{System.Char},System.Text.Encoding);Await File.WriteAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllBytes(System.String,System.Byte[]);Await File.WriteAllBytesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllBytes(System.String,System.ReadOnlySpan{System.Byte});Await File.WriteAllBytesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllLines(System.String,System.String[]);Await File.WriteAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllLines(System.String,System.Collections.Generic.IEnumerable{System.String});Await File.WriteAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllLines(System.String,System.String[],System.Text.Encoding);Await File.WriteAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.WriteAllLines(System.String,System.Collections.Generic.IEnumerable{System.String},System.Text.Encoding);Await File.WriteAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllText(System.String,System.String);Await File.AppendAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllText(System.String,System.ReadOnlySpan{System.Char});Await File.AppendAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllText(System.String,System.String,System.Text.Encoding);Await File.AppendAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllText(System.String,System.ReadOnlySpan{System.Char},System.Text.Encoding);Await File.AppendAllTextAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllLines(System.String,System.Collections.Generic.IEnumerable{System.String});Await File.AppendAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllLines(System.String,System.Collections.Generic.IEnumerable{System.String},System.Text.Encoding);Await File.AppendAllLinesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllBytes(System.String,System.Byte[]);Await File.AppendAllBytesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.AppendAllBytes(System.String,System.ReadOnlySpan{System.Byte});Await File.AppendAllBytesAsync: this holds the thread as long as the disk takes.
+M:System.IO.File.Copy(System.String,System.String);Await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous: this holds the thread for the whole copy.
+M:System.IO.File.Copy(System.String,System.String,System.Boolean);Await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous: this holds the thread for the whole copy.
+M:System.IO.File.OpenRead(System.String);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.File.OpenWrite(System.String);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.File.OpenText(System.String);Read with the async methods of a StreamReader over a FileStream opened with FileOptions.Asynchronous: this one reads synchronously.
+M:System.IO.File.Create(System.String);Pass FileOptions.Asynchronous, to File.Create or to a FileStream: without it every write holds a thread.
+M:System.IO.File.Create(System.String,System.Int32);Pass FileOptions.Asynchronous, to File.Create or to a FileStream: without it every write holds a thread.
+M:System.IO.File.CreateText(System.String);Await File.WriteAllTextAsync: this one writes synchronously.
+M:System.IO.File.AppendText(System.String);Await File.AppendAllTextAsync: this one writes synchronously.
+M:System.IO.File.Open(System.String,System.IO.FileMode);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.File.Open(System.String,System.IO.FileMode,System.IO.FileAccess);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.File.Open(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileInfo.OpenRead;Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileInfo.OpenWrite;Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileInfo.OpenText;Read with the async methods of a StreamReader over a FileStream opened with FileOptions.Asynchronous: this one reads synchronously.
+M:System.IO.FileInfo.Create;Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileInfo.CreateText;Await File.WriteAllTextAsync: this one writes synchronously.
+M:System.IO.FileInfo.AppendText;Await File.AppendAllTextAsync: this one writes synchronously.
+M:System.IO.FileInfo.Open(System.IO.FileMode);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileInfo.Open(System.IO.FileMode,System.IO.FileAccess);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileInfo.Open(System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Use a FileStream opened with FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileInfo.CopyTo(System.String);Await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous: this holds the thread for the whole copy.
+M:System.IO.FileInfo.CopyTo(System.String,System.Boolean);Await CopyToAsync between two FileStreams opened with FileOptions.Asynchronous: this holds the thread for the whole copy.
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode);Use a constructor that takes FileOptions and pass FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess);Use a constructor that takes FileOptions and pass FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Use a constructor that takes FileOptions and pass FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.Int32);Use a constructor that takes FileOptions and pass FileOptions.Asynchronous: without it every read and write holds a thread.
+M:System.IO.FileStream.#ctor(Microsoft.Win32.SafeHandles.SafeFileHandle,System.IO.FileAccess);Use the constructor that takes isAsync, on a handle opened for overlapped I/O: without it every read and write holds a thread.
+M:System.IO.FileStream.#ctor(Microsoft.Win32.SafeHandles.SafeFileHandle,System.IO.FileAccess,System.Int32);Use the constructor that takes isAsync, on a handle opened for overlapped I/O: without it every read and write holds a thread.
+M:System.IO.FileStream.Read(System.Byte[],System.Int32,System.Int32);Await ReadAsync on a stream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.
+M:System.IO.FileStream.Read(System.Span{System.Byte});Await ReadAsync on a stream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.
+M:System.IO.FileStream.ReadByte;Await ReadAsync on a stream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.
+M:System.IO.FileStream.Write(System.Byte[],System.Int32,System.Int32);Await WriteAsync on a stream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.
+M:System.IO.FileStream.Write(System.ReadOnlySpan{System.Byte});Await WriteAsync on a stream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.
+M:System.IO.FileStream.WriteByte(System.Byte);Await WriteAsync on a stream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.
+M:System.IO.FileStream.Flush;Await FlushAsync: this holds the thread as long as the disk takes.
+M:System.IO.FileStream.Flush(System.Boolean);Open the stream with FileOptions.WriteThrough beside FileOptions.Asynchronous, so that every write is on the disk when it completes: this holds the thread, and FlushAsync cannot ask for the disk.
+M:System.IO.FileStream.CopyTo(System.IO.Stream,System.Int32);Await CopyToAsync: this holds the thread for the whole copy.
+M:System.IO.Stream.Read(System.Byte[],System.Int32,System.Int32);Await ReadAsync: this holds the thread until bytes arrive.
+M:System.IO.Stream.Read(System.Span{System.Byte});Await ReadAsync: this holds the thread until bytes arrive.
+M:System.IO.Stream.ReadByte;Await ReadAsync: this holds the thread until bytes arrive.
+M:System.IO.Stream.ReadExactly(System.Span{System.Byte});Await ReadExactlyAsync: this holds the thread until all bytes have arrived.
+M:System.IO.Stream.ReadExactly(System.Byte[],System.Int32,System.Int32);Await ReadExactlyAsync: this holds the thread until all bytes have arrived.
+M:System.IO.Stream.ReadAtLeast(System.Span{System.Byte},System.Int32,System.Boolean);Await ReadAtLeastAsync: this holds the thread until enough bytes have arrived.
+M:System.IO.Stream.Write(System.Byte[],System.Int32,System.Int32);Await WriteAsync: this holds the thread until the bytes are taken.
+M:System.IO.Stream.Write(System.ReadOnlySpan{System.Byte});Await WriteAsync: this holds the thread until the bytes are taken.
+M:System.IO.Stream.WriteByte(System.Byte);Await WriteAsync: this holds the thread until the bytes are taken.
+M:System.IO.Stream.Flush;Await FlushAsync: this holds the thread until the bytes are taken.
+M:System.IO.Stream.CopyTo(System.IO.Stream);Await CopyToAsync: this holds the thread for the whole copy.
+M:System.IO.Stream.CopyTo(System.IO.Stream,System.Int32);Await CopyToAsync: this holds the thread for the whole copy.
+M:System.IO.StreamReader.ReadToEnd;Await ReadToEndAsync on a reader over an asynchronous stream: this holds the thread until the stream ends.
+M:System.IO.StreamReader.ReadLine;Await ReadLineAsync on a reader over an asynchronous stream: this holds the thread until a line has arrived.
+M:System.IO.StreamReader.Read;Await ReadAsync on a reader over an asynchronous stream: this holds the thread until text has arrived.
+M:System.IO.StreamReader.Read(System.Char[],System.Int32,System.Int32);Await ReadAsync on a reader over an asynchronous stream: this holds the thread until text has arrived.
+M:System.IO.StreamReader.Read(System.Span{System.Char});Await ReadAsync on a reader over an asynchronous stream: this holds the thread until text has arrived.
+M:System.IO.StreamReader.ReadBlock(System.Char[],System.Int32,System.Int32);Await ReadBlockAsync on a reader over an asynchronous stream: this holds the thread until the text has arrived.
+M:System.IO.StreamReader.ReadBlock(System.Span{System.Char});Await ReadBlockAsync on a reader over an asynchronous stream: this holds the thread until the text has arrived.
+M:System.IO.StreamReader.Peek;Look at what an async read returned: with an empty buffer this reads the stream and holds the thread.
+P:System.IO.StreamReader.EndOfStream;Look at what an async read returned: with an empty buffer this reads the stream and holds the thread.
+M:System.IO.StreamWriter.Write(System.Char);Await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.Char[]);Await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.Char[],System.Int32,System.Int32);Await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.ReadOnlySpan{System.Char});Await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.String);Await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.String,System.Object);Compose the text first and await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.String,System.Object,System.Object);Compose the text first and await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.String,System.Object,System.Object,System.Object);Compose the text first and await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.String,System.Object[]);Compose the text first and await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Write(System.String,System.ReadOnlySpan{System.Object});Compose the text first and await WriteAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.WriteLine(System.String);Await WriteLineAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.WriteLine(System.ReadOnlySpan{System.Char});Await WriteLineAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.WriteLine(System.String,System.Object);Compose the text first and await WriteLineAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.WriteLine(System.String,System.Object,System.Object);Compose the text first and await WriteLineAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.WriteLine(System.String,System.Object,System.Object,System.Object);Compose the text first and await WriteLineAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.WriteLine(System.String,System.Object[]);Compose the text first and await WriteLineAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.WriteLine(System.String,System.ReadOnlySpan{System.Object});Compose the text first and await WriteLineAsync: this holds the thread until the text is taken.
+M:System.IO.StreamWriter.Flush;Await FlushAsync: this holds the thread until the text is taken.
+M:System.IO.RandomAccess.Read(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Span{System.Byte},System.Int64);Await RandomAccess.ReadAsync on a handle opened for asynchronous I/O: this holds the thread as long as the disk takes.
+M:System.IO.RandomAccess.Read(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Collections.Generic.IReadOnlyList{System.Memory{System.Byte}},System.Int64);Await RandomAccess.ReadAsync on a handle opened for asynchronous I/O: this holds the thread as long as the disk takes.
+M:System.IO.RandomAccess.Write(Microsoft.Win32.SafeHandles.SafeFileHandle,System.ReadOnlySpan{System.Byte},System.Int64);Await RandomAccess.WriteAsync on a handle opened for asynchronous I/O: this holds the thread as long as the disk takes.
+M:System.IO.RandomAccess.Write(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Collections.Generic.IReadOnlyList{System.ReadOnlyMemory{System.Byte}},System.Int64);Await RandomAccess.WriteAsync on a handle opened for asynchronous I/O: this holds the thread as long as the disk takes.
+M:System.IO.RandomAccess.FlushToDisk(Microsoft.Win32.SafeHandles.SafeFileHandle);Open the handle with FileOptions.WriteThrough beside FileOptions.Asynchronous, so that every write is on the disk when it completes: this holds the thread.
+M:System.Xml.Linq.XDocument.Load(System.String);Await XDocument.LoadAsync over a FileStream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.
+M:System.Xml.Linq.XDocument.Load(System.String,System.Xml.Linq.LoadOptions);Await XDocument.LoadAsync over a FileStream opened with FileOptions.Asynchronous: this holds the thread as long as the disk takes.

@@ -3,31 +3,24 @@
 <Project>
 
   <!--
-    Build-order step 4. Regenerates the four upstream snapshots from the
-    assembled payload and diffs them against the committed copies, ON THE
-    BUILD, with the diff itself in the failure message.
+      Regenerates the four upstream snapshots from the assembled payload and fails
+      the build with the diff when they differ from the committed copies.
 
-    Imported by the test project and not by Directory.Build.props, for two
-    reasons. The gate is the suite (AGENTS.md), so the project that owns the
-    suite owns the gate; and a shared import would run it three times per
-    build, once per project, for one answer.
+      Only the test project imports it: Directory.Build.props would run it once per
+      project for one answer.
 
-    Incremental on purpose, and the input list is what makes that honest: the
-    payload's own files AND the committed snapshots. Bump the payload and it
-    re-runs; hand-edit a snapshot and it re-runs. Nothing else can make the
-    answer change.
-  -->
+      The inputs are the payload's own files and the committed snapshots, because
+      nothing else can change the answer.
+    -->
 
   <PropertyGroup>
     <BrowserAIRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</BrowserAIRepositoryRoot>
     <UpstreamPayloadRoot>$(BrowserAIRepositoryRoot)payload\</UpstreamPayloadRoot>
     <UpstreamSnapshotRoot>$(BrowserAIRepositoryRoot)upstream-snapshots\</UpstreamSnapshotRoot>
     <UpstreamSnapshotScript>$(MSBuildThisFileDirectory)Update-UpstreamSnapshots.ps1</UpstreamSnapshotScript>
-    <!-- BaseIntermediateOutputPath, not IntermediateOutputPath. The latter is
-         defined by Microsoft.Common.CurrentVersion.targets, which the SDK
-         imports AFTER the project body, so at this point it expands to nothing
-         and the stamp lands in the project directory as an untracked file.
-         Measured 2026-08-16: that is exactly what it did. -->
+    <!-- BaseIntermediateOutputPath and not IntermediateOutputPath: the SDK sets the
+             second one after this file, so here it is empty and the stamp would land
+             in the project folder. -->
     <UpstreamSnapshotStamp>$(BaseIntermediateOutputPath)upstream-snapshots.stamp</UpstreamSnapshotStamp>
     <UpstreamPayloadPresent Condition="Exists('$(UpstreamPayloadRoot)node\node.exe')">true</UpstreamPayloadPresent>
   </PropertyGroup>
@@ -51,11 +44,10 @@
           Outputs="$(UpstreamSnapshotStamp)">
 
     <!--
-      2>&1 folds the generator's progress into the captured output, so a
-      failure inside node.exe reaches the error text instead of vanishing.
-      The exit code is inspected and not trusted to fail the task, because
-      the diff has to be turned into an <Error> to be readable.
-    -->
+          2>&1 brings the generator's own messages into the captured output, so a
+          failure inside node.exe reaches the error text. The exit code is read here
+          and does not fail the task, because the diff has to become an <Error>.
+        -->
     <Exec Command="pwsh -NoProfile -NonInteractive -File &quot;$(UpstreamSnapshotScript)&quot; 2>&amp;1"
           WorkingDirectory="$(BrowserAIRepositoryRoot)"
           ContinueOnError="true"
@@ -67,9 +59,8 @@
       <Output TaskParameter="ExitCode" PropertyName="UpstreamSnapshotExitCode" />
     </Exec>
 
-    <!-- 9009 is cmd.exe's "not recognized". Everything in this repository's
-         build scripting is PowerShell 7; saying so beats a build log that
-         reads as an upstream diff failure. -->
+    <!-- 9009 is cmd.exe's "not recognized": PowerShell 7 is missing, which would
+             otherwise read as a difference in the snapshots. -->
     <Error Condition="'$(UpstreamSnapshotExitCode)' == '9009'"
            Text="pwsh (PowerShell 7) was not found on PATH, so the upstream snapshot gate could not run. It is a prerequisite of this build, like link.exe is of the publish." />
 
@@ -82,13 +73,10 @@
   </Target>
 
   <!--
-    Absent payload: say so, loudly, and write no stamp. A clean clone has no
-    payload/ (it is gitignored and costs an npm install plus a download), so
-    failing here would mean `dotnet build` on a clean clone could never pass,
-    which is exactly what build-order step 1's done-test requires of it. The
-    next build after build/Build-Payload.ps1 runs the gate, because no stamp
-    was written.
-  -->
+      Without a payload the build says so and goes on, so that a fresh clone builds.
+      No stamp is written, so the first build after build/Build-Payload.ps1 makes
+      the comparison.
+    -->
   <Target Name="ReportMissingPayloadForUpstreamSnapshots"
           Condition="'$(UpstreamPayloadPresent)' != 'true'"
           BeforeTargets="Build">

@@ -3,89 +3,55 @@
 <Project>
 
   <!--
-    SQLITE IS COMPILED FROM VENDORED SOURCE AND LINKED INTO THE EXECUTABLE.
+      Compiles SQLite from the source in third-party/sqlite and links it into
+      BrowserAI.exe, so that no library stands beside the program.
 
-    The requirement is one file: BrowserAI.exe and no library beside it. Under
-    NativeAOT that is four lines of MSBuild, and it costs one thing: nobody
-    publishes a win-x64 static SQLite on NuGet, so the .lib is built here from
-    the amalgamation in third-party/sqlite. That absence is measured, not
-    assumed, and it is upstream's own open request, SQLitePCL.raw issue 657; the
-    drift row in drift-check.json carries the watch, and the day a win-x64
-    e_sqlite3.lib ships inside SourceGear.sqlite3 this whole file is deleted and
-    NativeLibrary points into the restored package instead.
+      NuGet has no static win-x64 SQLite. The day SourceGear.sqlite3 carries a
+      win-x64 e_sqlite3.lib (SQLitePCL.raw issue 657, watched by the SQLite row of
+      drift-check.json), this file goes and NativeLibrary points into that package.
 
-    WHAT MAKES THE STATIC LINK HAPPEN is the pair of items below and nothing
-    else. DirectPInvoke switches the module from the default lazy binding to a
-    call bound at compile time, and NativeLibrary hands ILC's link.exe an
-    archive to resolve the entry point out of. Neither has any effect outside a
-    publish: both are read by the ILC build integration, which is imported under
-    PublishAot only, so `dotnet build` and `dotnet test` leave them as inert
-    items and the module name falls back to an ordinary runtime load.
+      The two items below make the static link. DirectPInvoke binds the calls at
+      compile time and NativeLibrary hands the linker the archive. Only a NativeAOT
+      publish reads them; in a build and in the test host the same declarations load
+      a DLL.
 
-    THE MODULE IS NAMED e_sqlite3 AND NOT sqlite3, and the archive's own
-    name has nothing to do with it. Resolution is by entry-point symbol through
-    the linker, so a sqlite3.lib satisfies a declaration naming e_sqlite3 as
-    long as sqlite3_libversion exists in some input. The name is chosen so that
-    the same declarations bind against the loose e_sqlite3.dll that every
-    package in this ecosystem ships, which is what a CoreCLR test host would
-    need; picking our own name would orphan that.
+      The module is named e_sqlite3 because that is the name of the DLL the test
+      host loads. The linker goes by the names of the functions, so the file name of
+      the archive does not matter.
 
-    ITEMS AT EVALUATION TIME, NOT INSIDE THE TARGET. DirectPInvoke is consumed
-    by IlcCompile and NativeLibrary by SetupOSSpecificProps, and both of those
-    run BEFORE LinkNative, so an ItemGroup inside the target below would be
-    written after the only two readers had already looked. That is why the
-    library path has to be computable during evaluation, and why it is composed
-    out of BaseIntermediateOutputPath (set by Microsoft.Common.props, which the
-    SDK imports above this file) and not IntermediateOutputPath (set by
-    Microsoft.Common.CurrentVersion.targets, which the SDK imports below it and
-    which is therefore EMPTY here, silently, producing a relative path that
-    lands the archive in the project root).
-  -->
+      The items stand outside the target because ILC reads them before LinkNative
+      runs. The path of the archive therefore has to be known at evaluation, and is
+      built from BaseIntermediateOutputPath: IntermediateOutputPath is still empty
+      here.
+    -->
 
   <PropertyGroup>
     <SqliteAmalgamationDirectory>$(MSBuildThisFileDirectory)..\third-party\sqlite\</SqliteAmalgamationDirectory>
 
-    <!-- Path.Combine and not string concatenation: BaseIntermediateOutputPath
-         is `obj\` by default and may be set absolute, and a naive join would
-         then produce a path with two roots in it. RID-scoped because the
-         archive is architecture-specific and an x64 one left behind would link
-         silently into an arm64 publish. -->
+    <!-- Path.Combine, because BaseIntermediateOutputPath may be set absolute. The
+             runtime identifier is in the path because the archive holds code for one
+             processor type only. -->
     <SqliteBuildDirectory>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'sqlite', '$(RuntimeIdentifier)'))</SqliteBuildDirectory>
     <SqliteObject>$(SqliteBuildDirectory)\sqlite3.obj</SqliteObject>
     <SqliteLibrary>$(SqliteBuildDirectory)\sqlite3.lib</SqliteLibrary>
 
     <!--
-      SQLITE.ORG'S RECOMMENDED SET, MINUS SQLITE_THREADSAFE=0.
+          The set that sqlite.org recommends for a build (sqlite.org/compile.html),
+          without its THREADSAFE=0: that one is right only when every call is made on
+          one thread, and BrowserAI has several.
 
-      Every one of these comes from sqlite.org/compile.html's "Recommended
-      Compile-time Options", and the one deliberate deviation is the one that
-      would be a correctness bug and not a size choice: THREADSAFE=0 is
-      correct only where every call is provably on one thread, and this process
-      serves an async message loop with a background sweep, a background update
-      check and an idle timer in it. The default serialized mode is kept.
+          OMIT_AUTOINIT: opening a database does not initialize SQLite by itself, so whoever
+          opens the first one calls sqlite3_initialize first.
 
-      SQLITE_OMIT_AUTOINIT is in the set and it has a consequence a caller has
-      to know: sqlite3_initialize() is no longer called for you by
-      sqlite3_open_v2 and friends, so whoever opens the first connection must
-      call it. It does NOT affect sqlite3_libversion, which reads a string
-      constant and touches no global state, which is why the single
-      declaration this build has is safe with the flag on.
+          OMIT_DECLTYPE: no code here asks for the declared type of a column. It has
+          to go when Microsoft.Data.Sqlite is ever used, which does ask.
 
-      SQLITE_OMIT_DECLTYPE is taken because the interop here is hand-written and
-      never asks for a column's declared type. It would have to come back out if
-      Microsoft.Data.Sqlite were ever put on top, because SqliteDataRecord calls
-      sqlite3_column_decltype.
+          No /Zi: the archive would point at a .pdb the linker does not get, link.exe
+          warns with LNK4099, and a warning fails the publish. /Z7 puts the debug
+          information in the object file and can be used.
 
-      NOT /Zi, and this is not a preference. A .lib compiled with /Zi carries a
-      reference to a PDB the linker is not given, link.exe raises LNK4099, and
-      TreatWarningsAsErrors turns the publish red on a missing debug file and not
-      on a defect. /Z7 embeds the same information in the object and is the
-      flag to reach for if debug info is ever wanted.
-
-      /MT matches what ILC's own C shim compile uses, and ILC forces the
-      Universal CRT dynamic at link (/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib),
-      so the two flavours mesh instead of colliding.
-    -->
+          /MT is what ILC compiles its own C code with.
+        -->
     <SqliteCompileOptions>/nologo /c /MT /O2</SqliteCompileOptions>
     <SqliteCompileDefinitions>/DSQLITE_DQS=0 /DSQLITE_DEFAULT_MEMSTATUS=0 /DSQLITE_DEFAULT_WAL_SYNCHRONOUS=1 /DSQLITE_LIKE_DOESNT_MATCH_BLOBS /DSQLITE_MAX_EXPR_DEPTH=0 /DSQLITE_OMIT_DECLTYPE /DSQLITE_OMIT_DEPRECATED /DSQLITE_OMIT_PROGRESS_CALLBACK /DSQLITE_OMIT_SHARED_CACHE /DSQLITE_OMIT_AUTOINIT /DSQLITE_USE_ALLOCA /DSQLITE_STRICT_SUBTYPE=1</SqliteCompileDefinitions>
   </PropertyGroup>
@@ -96,35 +62,18 @@
   </ItemGroup>
 
   <!--
-    THE TOOLCHAIN IS FOUND THE WAY ILC FINDS IT, and that is the whole reason
-    this step adds no prerequisite. NativeAOT cannot publish at all without the
-    "Desktop development with C++" workload, because ILC's final step is a native
-    link, and cl.exe, link.exe and lib.exe all ship in the same VC component. So
-    the machine that can run the publish already has the compiler; what is
-    needed is only to find it the same way.
+      Finds the C++ compiler the way ILC finds its linker, so this step needs
+      nothing that a NativeAOT publish does not need already: cl.exe, link.exe and
+      lib.exe come in one Visual Studio component.
 
-    ILC asks vswhere for Microsoft.VisualStudio.Component.VC.Tools.x86.x64 and
-    then reads back link.exe's directory and %LIB%, in commands that stand in
-    Microsoft.NETCore.Native.Windows.targets since 11.0.0 (corrected 2026-12-25,
-    previously "ILC runs findvcvarsall.bat", which the package no longer has).
-    They are not reusable here for one reason: they echo LIB and NOT
-    INCLUDE, and a cl.exe with no INCLUDE cannot find stdio.h. So the same
-    vswhere query is made here and vcvarsall.bat is called directly, which sets PATH, INCLUDE and LIB together.
+      ILC's own commands cannot be used here: they give LIB and no INCLUDE, and
+      without INCLUDE cl.exe finds no stdio.h. So this asks vswhere the same
+      question and calls vcvarsall.bat, which sets PATH, INCLUDE and LIB. ILC's own
+      property $(_CppToolsDirectory) is private and carries no INCLUDE either.
 
-    Reading ILC's own private $(_CppToolsDirectory) was the other candidate and
-    was rejected: it is an underscore-prefixed property of a file whose header
-    says not to modify it, it carries no INCLUDE either, and depending on it
-    would make this target break on an ILC refactor with no message naming the
-    cause.
-
-    ACCEPTED AS DOCUMENTED-UNTESTED, 2026-08-27. None of the three Error
-    branches below has ever been executed: every machine that can publish this
-    project already carries the workload, so vswhere has never returned empty
-    here, and nothing can plant that state short of uninstalling the workload
-    the publish itself needs. The maintainer accepted the branch as untested on
-    that date instead of requiring a rig for it, so the three messages are
-    reviewed prose and not a tested path. Read them as such if one ever fires.
-  -->
+      The three errors below have never been seen to fire: a machine without the
+      component cannot publish at all.
+    -->
   <Target Name="LocateTheVisualCppToolchainForSqlite" Condition="'$(PublishAot)' == 'true'">
 
     <PropertyGroup>
@@ -144,9 +93,8 @@
     </Exec>
 
     <PropertyGroup>
-      <!-- ConsoleOutput joins lines with a semicolon when it is captured into a
-           property. -latest returns one installation, and taking the first is
-           what makes a machine with several behave like ILC's own script. -->
+      <!-- ConsoleOutput joins lines with a semicolon. The first one is taken, as
+                 ILC does on a machine with several installations. -->
       <_SqliteVcVarsAll Condition="'$(_SqliteVsInstallations)' != ''">$(_SqliteVsInstallations.Split(';')[0])\VC\Auxiliary\Build\vcvarsall.bat</_SqliteVcVarsAll>
     </PropertyGroup>
 
@@ -158,18 +106,12 @@
   </Target>
 
   <!--
-    INCREMENTAL ON THE SOURCE AND ON THIS FILE. The compile is about twelve
-    seconds on the reference machine and the amalgamation changes when a human
-    swaps it, so Inputs/Outputs makes it run once. This file is one of the
-    inputs deliberately: a change to the flags is a change to the archive, and
-    without it a re-published binary would carry the previous build's options
-    while every signal read green.
+      Runs only when the source or this file changed. This file is an input because
+      another compile option is another archive.
 
-    BeforeTargets="LinkNative" is what actually gates this to a publish: that
-    target exists only when the ILC integration is imported, and `dotnet build`
-    never invokes it. The PublishAot condition is belt and braces and says the
-    intent out loud.
-  -->
+      LinkNative exists only in a NativeAOT publish, so an ordinary build never
+      comes here.
+    -->
   <Target Name="CompileTheVendoredSqliteAmalgamation"
           Condition="'$(PublishAot)' == 'true'"
           BeforeTargets="LinkNative"
@@ -182,10 +124,8 @@
 
     <MakeDir Directories="$(SqliteBuildDirectory)" />
 
-    <!-- `call`, and it is load-bearing: Exec runs this through a temporary .cmd,
-         and a .bat invoked from a .cmd without `call` transfers control and
-         never comes back, so the compile would silently not happen and the link
-         would fail somewhere else entirely. -->
+    <!-- Exec runs this from a .cmd file, and a .bat started from there without
+             `call` never comes back: nothing would be compiled. -->
     <Exec Command="call &quot;$(_SqliteVcVarsAll)&quot; x64 &gt;nul &amp;&amp; cl $(SqliteCompileOptions) $(SqliteCompileDefinitions) /Fo&quot;$(SqliteObject)&quot; &quot;$(SqliteAmalgamationDirectory)sqlite3.c&quot; &amp;&amp; lib /nologo /out:&quot;$(SqliteLibrary)&quot; &quot;$(SqliteObject)&quot;"
           EchoOff="true"
           StandardOutputImportance="Low" />

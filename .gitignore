@@ -85,38 +85,9 @@ BenchmarkDotNet.Artifacts/
 # .NET Core
 project.lock.json
 project.fragment.lock.json
-# ROOT-ANCHORED, and the anchor is load-bearing and not tidy. These name the
-# SDK's `ArtifactsPath` output folder, which is at the repository root. Left
-# unanchored, `artifacts/` matches a directory of that name at ANY depth -- and
-# on case-insensitive Windows it matched `src/BrowserAI/Artifacts/`, so five
-# product source files were invisible to git while every other signal read
-# healthy. Caught 2026-08-16, at build-order step 14, by `git check-ignore`
-# and not by anything the build does.
-#
-# !! THIS COMMENT IS NOW THE ONLY THING GUARDING IT, AND A COMMENT IS NOT A
-# MECHANISM. Corrected 2026-08-19 (previously "it is now
-# `BuildConfigurationTests.NoSourceFileIsInvisibleToGit`, because a comment is
-# not a mechanism"). That test was DELETED on 2026-08-19, deliberately, by the
-# maintainer -- not lost in a refactor and not an oversight. The reasoning is in
-# internals/QUESTIONS.md, judgement call E.
-#
-# !! CORRECTED 2026-08-24 (previously "What went with it: nothing now compares
-# the `.cs` files on disk under `src/` and `tests/` against `git ls-files`, so a
-# source file swallowed by an ignore rule is invisible again, exactly as it was
-# on 2026-08-15"). Something compares them again, from the other end and by
-# accident: HouseRuleTests.TheScannedCorpusIsExactlyWhatGitSaysTheRepositoryHolds
-# asserts that the corpus every tree-as-text scan reads is exactly what
-# `git ls-files --cached --others --exclude-standard` holds, so a swallowed
-# `.cs`, `.ps1`, `.psm1`, `.mjs`, `.js` or `.md` ANYWHERE in the tree is a red
-# build naming the file. What is STILL invisible is every other extension -- a
-# swallowed `.json`, `.txt`, `.props` or `.targets`, or a data folder holding no
-# prose -- and `git status --porcelain` still reports clean either way, because
-# an ignored file is not untracked. 64 unanchored directory rules remain in the
-# upstream half above -- the predicate is "a line above the BrowserAI marker
-# that ends in `/`, does not begin with `/` and is not a negation", re-counted
-# 2026-08-19; only these two are anchored. `[Ll]og/`, `[Oo]ut/`, `[Rr]elease/`
-# and `[Oo]bj/` are the ones a .NET source folder could realistically collide
-# with on case-insensitive Windows.
+# These two are anchored to the root, unlike upstream's own lines: unanchored,
+# `artifacts/` also ignores `src/BrowserAI/Artifacts/` on Windows, and its source
+# files then never reach a commit.
 /artifacts/
 /.artifacts/
 
@@ -460,144 +431,44 @@ FodyWeavers.xsd
 ###############################################################################
 # BrowserAI
 #
-# Everything above this line is github/gitignore's VisualStudio.gitignore as of
-# 2026-04-17 -- re-fetched and compared 2026-08-19 against upstream HEAD
-# (VisualStudio.gitignore blob d5a18de, last touched by commit 61268c1e on
-# 2026-04-17), which has not moved since.
+# Everything above this line is github/gitignore's VisualStudio.gitignore, with
+# one difference: `/artifacts/` and `/.artifacts/` are anchored to the root.
 #
-# !! CORRECTED 2026-11-17 (previously "which has not moved since"). Upstream moved
-# after that reading, six times by 2026-11-17, read at its HEAD b71db924 (blob
-# bbcb2d2): github/gitignore#4839 adds a commented *.lscache (2026-09-04), #4777
-# reverts the *.snk lines above that cite #2483 (2026-10-02), #4806 adds *_i.h
-# (2026-10-30), #4938 rewords the .vs/ comment (2026-11-04), #4912 removes a
-# duplicated *.ncb and *.aps block (2026-11-07) and #4941 adds *.msixbundle
-# (2026-11-13). Verified the same day: this half is upstream's file at 61268c1e
-# but for the anchoring the next paragraph describes. It was not re-synced, by
-# the maintainer's 175 a of 2026-11-17, which put the re-sync in TODO.md as an
-# item of its own.
+# To refresh it, paste upstream's newer file over that half, anchor those two lines
+# again, and run `git check-ignore -v` over every tracked file under `src/` and
+# `tests/`, which has to name none.
+# HouseRuleTests.TheScannedCorpusIsExactlyWhatGitSaysTheRepositoryHolds finds an
+# ignored source, script or Markdown file, and no other kind.
 #
-# !! RE-SYNCED 2026-12-25, which ends that item. Corrected that day (previously
-# "Everything above this line is github/gitignore's VisualStudio.gitignore as of
-# 2026-04-17"): this half is upstream's file at its HEAD 2dd7806f of 2026-12-11
-# (blob bbcb2d2, last touched by commit 90e1bba3), but for the anchoring the next
-# paragraph describes. The six moves above are all that had changed. With them the
-# commented *.snk lines and the second *.ncb and *.aps block went, and *_i.h and
-# *.msixbundle came. `git check-ignore -v` over every tracked file under `src/`
-# and `tests/` named none that day, and with the anchor dropped it named a path
-# under `src/BrowserAI/Artifacts/`, the control.
-#
-# !! IT IS NOT VERBATIM, AND THE ONE DEVIATION IS LOAD-BEARING. Corrected
-# 2026-08-19 (previously "verbatim as of 2026-04-17, so the upstream half can be
-# refreshed wholesale"). Upstream's `artifacts/` and `.artifacts/` are
-# ROOT-ANCHORED here, with the reason beside them at the line itself. Refreshing
-# this half wholesale, which is exactly what that sentence invited, silently
-# reverts that -- and unanchored, `artifacts/` matched `src/BrowserAI/Artifacts/`
-# on case-insensitive Windows and made five product source files invisible to git
-# while the build, the suite and `git status --porcelain` all read green.
-#
-# So the refresh procedure is: paste, then RE-APPLY the anchoring, then run
-# `git check-ignore -v` over `src/` and `tests/` BY HAND. Corrected 2026-08-19
-# (previously "then run the suite.
-# `BuildConfigurationTests.NoSourceFileIsInvisibleToGit` is what makes forgetting
-# a red build rather than a silent loss"). That test was deleted on 2026-08-19 --
-# the maintainer's decision, recorded as judgement call E in internals/QUESTIONS.md.
-#
-# !! CORRECTED 2026-08-24 (previously "so forgetting the re-anchor is a silent
-# loss again and the suite will stay green through it. This comment is all there
-# is"). The suite does NOT stay green through it for a source or prose file:
-# HouseRuleTests.TheScannedCorpusIsExactlyWhatGitSaysTheRepositoryHolds fails and
-# names it. It stays green for every other extension, so the by-hand
-# `git check-ignore -v` above is still the step, and this comment is still what
-# asks for it.
-#
-# Everything below is project-specific.
-#
-# Patterns here are anchored with a leading slash wherever a bare directory
-# name could collide with a source folder -- Git honours core.ignorecase on
-# Windows, so an unanchored `node/` or `mcp/` would also swallow `Node/` and
-# `Mcp/` anywhere in the tree.
+# Everything below belongs to this project. Git ignores the case of names on
+# Windows, so a rule for a folder starts with a slash where a source folder could
+# have the same name.
 ###############################################################################
 
 # --- Workspace MCP registration ----------------------------------------------
-# `.vscode/*` above ignores everything the upstream half does not re-admit, and
-# `mcp.json` is not on its list. For a project that IS an MCP server, a workspace
-# registration used for testing would therefore be silently untracked -- the
-# failure mode this file's own header is about.
-#
-# Upstream proposes fixing it: github/gitignore#4735, open since 2025-09-23, last
-# touched 2026-07-24, still unmerged when checked 2026-11-17. Corrected 2026-11-17
-# (previously "last touched 2025-07-24, still unmerged when checked 2026-08-19"):
-# the year was wrong, since the pull request was opened in 2025-09, and its last
-# touch is the stale bot's comment and label of 2026-07-24, after changes were
-# requested on 2026-04-24. Re-admitted here in
-# the meantime, below the marker, so a wholesale refresh of the upstream half
-# cannot drop it. If that PR merges, this line becomes redundant and not
-# wrong, and the upstream half's own negation takes over.
-#
-# Corrected 2026-12-25 (previously "still unmerged when checked 2026-11-17"): the
-# stale bot closed it unmerged on 2026-11-21, so upstream re-admits nothing here
-# and this line is the one that does.
+# `.vscode/*` above ignores this file, and this project is an MCP server that a
+# workspace registers for testing.
 !.vscode/mcp.json
 
 # --- Bundled payload ---------------------------------------------------------
-# The installer payload (node.exe ~88 MB + the @playwright/mcp JS tree ~18 MB +
-# BrowserAI itself) is assembled at build time and never committed. Browsers are
-# NOT in it -- they are provisioned on first run, so no Chromium tree is ever
-# staged here. See PLAN.md section A.
-#
-# Observed 2026-08-16, build-order step 3: build/Build-Payload.ps1 assembles
-# exactly one of these three, /payload/, laid out as
-#
-#   payload/node/{node.exe,LICENSE}   payload/mcp/node_modules/...
-#   payload/.cache/node-<ver>-win-x64.zip   payload/payload.json
-#
-# so /payload/ is now a real path and not a guess.
-#
-# /staging/ and /.staging/ are GONE, deleted 2026-08-16 at build-order step 19.
-# They were kept "as spare conventions" on the theory that packaging would claim
-# one; packaging landed and claimed neither. The release script publishes to
-# /artifacts/ (the SDK's own folder, already ignored above) and packs into
-# /Releases/. An ignore rule for a path nothing emits is a rule that can only
-# ever hide something nobody expected.
-#
-# The tracked half lives at build/payload/ -- package.json and the resolved
-# package-lock.json -- and is deliberately OUTSIDE this rule: the lock is the
-# provenance stamp and must be committed.
-#
-# Verified 2026-08-15: vpk emits none of these three.
+# build/Build-Payload.ps1 fills this folder: Node.js, @playwright/mcp and
+# RegisterAI. What it resolved is recorded in build/payload/, which is committed.
 /payload/
 
-# playwright-core writes .links/ into the BROWSERS root -- never into
-# node_modules, measured 2026-08-16 (kb: first-run provisioning). Browsers are
-# provisioned on first run and live outside the repository entirely, so this
-# rule has nothing to match today. Kept as a cheap backstop against an upstream
-# that moves it into the package tree, which is the only way it could ever
-# reach a commit.
+# playwright-core writes this folder where the browsers are, which is outside the
+# repository. The rule is for the day it writes one inside its package.
 .links/
 
-# node_modules/ is already ignored by the upstream template (~line 316), which
-# is what keeps the assembled tree out of history. If it is ever committed
-# instead, for reproducibility, negate it -- note the real path:
-#   !/payload/mcp/node_modules/
-# and remember that Git does not descend into an excluded directory, so
-# /payload/ itself has to be negated back on first.
-
 # --- Velopack ----------------------------------------------------------------
-# *.nupkg (full and delta packages) and *.msi come from the upstream template.
-#
-# Verified 2026-08-15 against a real `vpk pack`, which emits into Releases/:
-#   {id}-{version}-full.nupkg   {id}-{version}-delta.nupkg
-#   {id}-{channel}-Setup.exe    {id}-{channel}-Portable.zip
-#   releases.{channel}.json     assets.{channel}.json     RELEASES
-# vpk does NOT prune: after five versions all five fulls and four deltas remain.
+# What `vpk pack` writes. The packages (*.nupkg) are ignored by the half above.
 /Releases/
 /releases/
 /RELEASES
-# Bare `Setup.exe` never matches -- the real name carries the app id and channel.
+# The real name carries the app id and the channel.
 *-Setup.exe
 Setup.exe.log
 *-Portable.zip
-# Feed manifests, emitted beside the packages.
+# The feed, written beside the packages.
 releases.*.json
 assets.*.json
 
@@ -607,59 +478,33 @@ trace.zip
 *.trace.zip
 
 # --- Test output -------------------------------------------------------------
-# *.received.* is already ignored above by the Approval Tests rule, which is
-# exactly what Verify.TUnit needs. *.verified.* is deliberately NOT ignored:
-# approved snapshots are committed.
 TestResults/
 *.trx
 
-# --- Agent scratch space -----------------------------------------------------
-# AGENTS.md, "Scratch work": agent-produced temporary files go here. In practice
-# that means multi-gigabyte browser trees and probe output, so leaving it
-# untracked and not ignored puts the whole lot one `git add -A` away from
-# history. Deliberately not slash-anchored, unlike the paths above -- a leading
-# dot already rules out the source-folder collision this file's header warns
-# about, and every other repo in the estate writes it bare.
+# --- Scratch space -----------------------------------------------------------
+# Every temporary file of this repository goes here: test runs, logs, browser
+# profiles.
 .work/
 
 # --- Claude Code local state -------------------------------------------------
-# Deny-by-default, then re-admit the two shared files. Ignoring only
-# settings.local.json is the older habit here and it leaks: runtime state
-# (session locks, MCP approval caches) is not covered by that one name and
-# reaches a commit. `hooks/` must be negated as a directory -- Git does not
-# descend into an excluded one, so a file inside cannot be negated back on
-# its own.
+# Everything but the two shared entries, because Claude Code writes files of its
+# own here. `hooks/` is named as a folder: git does not look inside an ignored one.
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
 
-# Instructions live in AGENTS.md; a CLAUDE.md makes Claude Code skip it
+# The instructions are in AGENTS.md. Beside a CLAUDE.md, Claude Code does not read
+# that file.
 CLAUDE.md
 CLAUDE.local.md
 
 # --- Secrets: certificates, keys and signing material ------------------------
-# Matched by artifact class, never by filename. The evidence is from this
-# estate: a repository ignored `key.properties` -- the passwords file -- and
-# carried no `*.jks` rule at all, so the release-signing keystore those
-# passwords protected sat committed while the ignore rules read as complete
-# cover. A filename list is only ever as good as the names someone thought of;
-# an extension class does not depend on anyone having thought of them.
+# By the kind of file and not by name, because a list of names misses the next one.
+# `*.pfx` stands in the half above too; it is repeated here so that a refresh of
+# that half cannot drop it.
 #
-# `*.pfx` already appears in the upstream half above, and `*.snk` does not.
-# Both are asserted here on purpose: this half is the one
-# that gets read, and re-fetching the upstream half wholesale (TODO.md) must not
-# be able to quietly drop either. `.gitattributes` already calls most of these
-# binary -- that suppresses a diff, not a commit. Added 2026-11-17: the TODO.md
-# item this points at is "Re-sync the upstream half of `.gitignore`", written
-# that day by the maintainer's 175 a; until then TODO.md held no such item.
-# Corrected 2026-12-25 (previously "and `*.snk` is there commented out", and
-# "The re-sync will drop the commented `*.snk` above, which upstream reverted on
-# 2026-10-02"): the re-sync of that day dropped it, so the `*.snk` rule below is
-# the only one, and it still ignores the class.
-#
-# Nothing in this project needs a committed certificate today. If a test fixture
-# ever does, negate it by exact path (`!tests/Fixtures/localhost.pfx`), so the
-# exception is visible in the diff and not implied by a missing rule.
+# A test that needs a certificate gets an exact exception
+# (`!tests/Fixtures/localhost.pfx`), so that it shows in the diff.
 
 # Key stores and certificate containers.
 *.jks
@@ -686,32 +531,13 @@ id_ed25519
 *_rsa
 *_ed25519
 
-# --- BrowserAI session directories -------------------------------------------
-# BrowserAI requires an explicit session directory and accepts any path the
-# caller names (internals/DECISIONS.md, "Shape and packaging"), so a session driven
-# repository during development -- which will happen -- lands its tree wherever
-# it was pointed. There is no path to anchor to, only names. These are the real
-# names, taken from the plan's session-directory and artifact-management
-# sections and not guessed:
+# --- BrowserAI session folders -----------------------------------------------
+# A session can be opened in any folder, this repository included, so what it
+# leaves is ignored by name. `storage-state` files hold the cookies of a signed-in
+# browser, which nobody may commit.
 #
-#   <session-dir>\  browserai.json  session.json  profile\  downloads\
-#                   output\{console,network,page,request,response,result,
-#                           storage-state,video,traces}\
-#
-# `storage-state` is the one that matters most: those files are live session
-# bearer tokens, including the httpOnly cookies JavaScript cannot read, so it is
-# matched as a loose name-class too and not only as a folder. The per-session
-# log sits beside `browserai.json` and is already covered by the upstream half's
-# `*.log`.
-#
-# `browserai.json` is a whole-name match: it does not touch `packages.lock.json`,
-# which must stay tracked because the floating-dependency check diffs it.
-#
-# The typed folders carry their `output/` parent so a future `src\...\Page\` or
-# `Result\` is not swallowed -- core.ignorecase applies, per this section's
-# header. `profile/` and `downloads/` sit at the session root and cannot be
-# scoped that way; if this repository ever grows source folders by those names,
-# negate them here.
+# The folders of `output/` carry that parent, so that a source folder called `Page`
+# or `Result` is not ignored with them.
 browserai.json
 session.json
 storage-state*
@@ -728,16 +554,6 @@ downloads/
 **/output/traces/
 
 ###############################################################################
-# The persisted record. `internals/evidence/` is what a measurement was taken from --
-# logs, registry exports, feed manifests, machine inventories -- and several of
-# those file names collide with patterns above that exist for build output and
-# for a live session's own artifacts: `*.log` (line 153), and `releases.*.json`
-# and `assets.*.json` in the session section. Nothing under `docs/` is ever
-# produced by a build or by a running BrowserAI, so the negation is safe to make
-# whole-subtree and not pattern by pattern.
-#
-# ⚠️ This must stay the LAST rule in this file. A negation only survives if no
-# later pattern re-matches the path, so anything appended below it silently
-# un-persists the record. `internals/evidence/README.md` says what belongs there.
+# This stays the last rule: a later one that matches would ignore the files again.
 ###############################################################################
 !internals/evidence/**

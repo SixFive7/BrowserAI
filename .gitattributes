@@ -1,14 +1,12 @@
-###############################################################################
-# Line-ending & attribute policy. The baseline below MUST stay the first rule.
-# LF in history and working tree, every OS. text=auto auto-exempts binaries.
-###############################################################################
+# How git treats the line ends of every file: LF in the history and in the working
+# tree, on every system. This rule stays the first one, because a later rule wins.
 * text=auto eol=lf
 
-# Windows batch files -- keep CRLF (cheap insurance for older cmd.exe hosts).
+# Windows batch files keep CRLF, which cmd.exe expects.
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
-# Explicit text intent.
+# Text.
 *.cs      text diff=csharp
 *.csproj  text
 *.slnx    text
@@ -20,28 +18,13 @@
 *.ps1     text
 *.md      text
 
-# Upstream snapshots -- foreign bytes, never normalized, never hand-edited.
-#
-# These four files are regenerated from the resolved payload on every build and
-# diffed against what is committed (plan/testing.md, "The upstream-review
-# gate"). A byte comparison only means something if both sides are governed by
-# the same rules, and without this line they are not: the committed copy passes
-# through git's normalization and the regenerated one does not.
-#
-# Measured 2026-08-16: all four are LF today -- config.d.ts and browsers.json as
-# npm installs them, cli.js's --help output, and our own generated JSON -- so
-# this line changes nothing right now. It is here for the day one of them
-# arrives CRLF, which is upstream's to decide: `*.json text` two blocks above
-# would rewrite it to LF on the way in, the regenerated copy would stay CRLF,
-# and the build would be permanently red on a difference that is not one. The
-# tempting fix then is to normalize the generator's output, which would make an
-# upstream line-ending change invisible instead.
-#
-# `-text` and not `binary`: no conversion in either direction, and git still
-# renders a readable diff, which is the whole point of the gate.
+# The four upstream snapshots are compared byte for byte with what the payload
+# gives at every build (internals/TESTING.md), so git changes nothing in them. Were
+# one of them normalised here, a file that upstream writes with CRLF would differ
+# for ever. `-text` and not `binary`, so that git still shows a readable diff.
 upstream-snapshots/** -text
 
-# Binary -- never normalize, never diff.
+# Binary: never changed, never shown as a diff.
 *.exe    binary
 *.dll    binary
 *.pdb    binary

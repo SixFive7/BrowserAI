@@ -3,29 +3,18 @@
 
 <#
 .SYNOPSIS
-    Refuses a publish log that shows no full ILC pass.
+    Refuses a publish log that shows no full pass of the native compiler.
 
 .DESCRIPTION
-    HALT-A -- the ILC-output scan in New-Release.ps1 -- reads ILC's own console
-    output and fails the release on anything it complains about. That check has a
-    premise: that ILC ran. `IlcCompile` is an MSBuild target with Inputs and
-    Outputs, so a publish whose managed assemblies have not moved SKIPS it and
-    relinks last run's native object file. The publish then succeeds, the binary
-    is fine, and the scan sweeps a log ILC never wrote -- a check that cannot
-    fail, reporting clean.
+    New-Release.ps1 fails a release on anything ILC complains about in its console
+    output. `IlcCompile` is an incremental target: when the assemblies did not change,
+    MSBuild skips it and links the old object file. The publish succeeds, the log holds
+    nothing of ILC's, and the scan would pass without having read a compilation.
 
-    Measured 2026-09-15 on Windows 11 Pro 26200, SDK 10.0.400, ILC 10.0.12, at
-    `-v:normal`, over `dotnet publish src/BrowserAI/BrowserAI.csproj -c Release
-    -r win-x64 --self-contained`:
-
-      full pass          95 lines   `IlcCompile:` + `Generating native code` + the ilc invocation
-      incremental        75 lines   `Skipping target "IlcCompile" because all output files are up-to-date`
-
-    The MARKER is asserted and not the line count. A count is a property of
-    the verbosity, the project and the SDK all at once, and the one thing it
-    would not survive is the thing this check exists for: a future publish that
-    legitimately prints more. `Generating native code` is ILC's own line and is
-    printed when, and only when, the compilation happens.
+    ILC prints `Generating native code` when, and only when, it compiles. This script
+    looks for that line and not for a number of lines, which changes with the SDK and
+    the verbosity. Holds for ILC 11.0 at `-v:normal`; check again by publishing twice
+    without a change between and comparing the two logs.
 
 .PARAMETER Log
     The publish log to read.
@@ -48,8 +37,8 @@ if (-not (Test-Path -LiteralPath $Log)) {
 
 $text = Get-Content -LiteralPath $Log -Raw
 
-# ILC's own line, and the target header that carries it. Both, because the
-# header alone appears in a skip message too.
+# Both the line and the target's header: the header also stands in a message that the
+# target was skipped.
 $compiled = ($text -match '(?m)^\s*Generating native code\s*$') -and ($text -match '(?m)^\s*IlcCompile:\s*$')
 $skipped = $text -match 'Skipping target "IlcCompile"'
 
