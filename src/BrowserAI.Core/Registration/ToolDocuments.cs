@@ -60,41 +60,22 @@ internal static class ToolDocuments
     {
         ArgumentNullException.ThrowIfNull(run);
 
-        ids = [];
-
-        if (NotRun(run) is { } start)
-        {
-            problem = start;
-            return false;
-        }
-
-        try
-        {
-            using var parsed = JsonDocument.Parse(run.Output);
-            var root = parsed.RootElement;
-
-            if (NotRead(run, root) is { } refusal)
+        ids = Read<IReadOnlyList<string>>(
+            run,
+            static root =>
             {
-                problem = refusal;
-                return false;
-            }
+                if (!root.TryGetProperty(KnownKey, out var known))
+                {
+                    return (null, Older(root, KnownKey));
+                }
 
-            if (!root.TryGetProperty(KnownKey, out var known))
-            {
-                problem = Older(root, KnownKey);
-                return false;
-            }
+                string[] named = [.. known.EnumerateArray().Select(static app => app.GetProperty(KnownIdKey).GetString()!)];
 
-            ids = [.. known.EnumerateArray().Select(static app => app.GetProperty(KnownIdKey).GetString()!)];
-            problem = ids.Count > 0 ? string.Empty : "its answer named no app";
+                return named.Length > 0 ? (named, string.Empty) : (null, "its answer named no app");
+            },
+            out problem) ?? [];
 
-            return ids.Count > 0;
-        }
-        catch (Exception failure) when (failure is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
-        {
-            problem = Unreadable(run, failure);
-            return false;
-        }
+        return ids.Count > 0;
     }
 
     /// <summary>Reads one run's output.</summary>
@@ -106,54 +87,58 @@ internal static class ToolDocuments
     {
         ArgumentNullException.ThrowIfNull(run);
 
-        document = null;
+        document = Read<ToolDocument>(
+            run,
+            static root =>
+            {
+                var exitCode = root.GetProperty("exitCode").GetInt32();
 
+                if (exitCode is 2)
+                {
+                    return (null, $"it did not understand the command line BrowserAI gave it: {Text(root, "error") ?? "<no reason given>"}");
+                }
+
+                var results = root.GetProperty("results").EnumerateArray().ToList();
+
+                return results.Select(Missing).FirstOrDefault(static key => key is not null) is { } missing
+                    ? (null, Older(root, missing))
+                    : (new ToolDocument(exitCode, Text(root, "error"), [.. results.Select(Result)], Text(root, "version")), string.Empty);
+            },
+            out problem);
+
+        return document is not null;
+    }
+
+    /// <summary>
+    /// What a run's document holds, or <see langword="null"/> and why not. What <paramref name="read"/> throws
+    /// over a key or a value is an answer that could not be read, and that is said with what was printed.
+    /// </summary>
+    private static T? Read<T>(ToolRun run, Func<JsonElement, (T? Value, string Problem)> read, out string problem)
+        where T : class
+    {
         if (NotRun(run) is { } start)
         {
             problem = start;
-            return false;
+            return null;
         }
 
         try
         {
             using var parsed = JsonDocument.Parse(run.Output);
-            var root = parsed.RootElement;
 
-            if (NotRead(run, root) is { } refusal)
+            if (NotRead(run, parsed.RootElement) is { } refusal)
             {
                 problem = refusal;
-                return false;
+                return null;
             }
 
-            var exitCode = root.GetProperty("exitCode").GetInt32();
-
-            if (exitCode is 2)
-            {
-                problem = $"it did not understand the command line BrowserAI gave it: {Text(root, "error") ?? "<no reason given>"}";
-                return false;
-            }
-
-            var results = root.GetProperty("results").EnumerateArray().ToList();
-
-            if (results.Select(Missing).FirstOrDefault(static key => key is not null) is { } missing)
-            {
-                problem = Older(root, missing);
-                return false;
-            }
-
-            document = new ToolDocument(
-                exitCode,
-                Text(root, "error"),
-                [.. results.Select(Result)],
-                Text(root, "version"));
-            problem = string.Empty;
-
-            return true;
+            (var value, problem) = read(parsed.RootElement);
+            return value;
         }
         catch (Exception failure) when (failure is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
             problem = Unreadable(run, failure);
-            return false;
+            return null;
         }
     }
 

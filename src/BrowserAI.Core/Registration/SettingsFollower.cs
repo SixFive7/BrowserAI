@@ -149,7 +149,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
 
         try
         {
-            return (Publish(await SettingsRegistration.FollowAsync(intent, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false)), false);
+            return (await PassAsync(intent).ConfigureAwait(false), false);
         }
         finally
         {
@@ -175,25 +175,11 @@ internal sealed class SettingsFollower : IAsyncDisposable
 
         try
         {
-            var file = Settings;
-            var reading = await file.ReadAsync().ConfigureAwait(false);
+            var changed = await ChangeSettingsAsync(change).ConfigureAwait(false);
 
-            if (reading.Settings is not { } current)
-            {
-                var why = reading.Unreadable ?? "BrowserAI's settings could not be read.";
-
-                RegistrationLog.SettingsUnreadable(_logger, RegistrationIntent.Settings, why);
-                return Publish(new FollowOutcome(RegistrationIntent.Settings, _clock.GetLocalNow(), why, [], Wrote: false));
-            }
-
-            var next = change(current);
-
-            if (!next.Equals(current))
-            {
-                await file.WriteAsync(next).ConfigureAwait(false);
-            }
-
-            return Publish(await SettingsRegistration.FollowAsync(RegistrationIntent.Settings, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false));
+            return changed.Unreadable is { } why
+                ? Publish(new FollowOutcome(RegistrationIntent.Settings, _clock.GetLocalNow(), why, [], Wrote: false))
+                : await PassAsync(RegistrationIntent.Settings).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // A change on the page is a sentence on the page, never an exception into the handler.
         catch (Exception failure)
@@ -247,7 +233,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
             return new SettingsReset
             {
                 KeptAs = kept,
-                Followed = Publish(await SettingsRegistration.FollowAsync(RegistrationIntent.Settings, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false)),
+                Followed = await PassAsync(RegistrationIntent.Settings).ConfigureAwait(false),
             };
         }
         finally
@@ -294,26 +280,11 @@ internal sealed class SettingsFollower : IAsyncDisposable
                 return refused(uninstalling);
             }
 
-            var file = Settings;
-            var reading = await file.ReadAsync().ConfigureAwait(false);
+            var changed = await ChangeSettingsAsync(change).ConfigureAwait(false);
 
-            if (reading.Settings is not { } current)
-            {
-                var why = reading.Unreadable ?? "BrowserAI's settings could not be read.";
+            wrote = changed.Wrote;
 
-                RegistrationLog.SettingsUnreadable(_logger, RegistrationIntent.Settings, why);
-                return refused(why);
-            }
-
-            var next = change?.Invoke(current) ?? current;
-
-            if (!next.Equals(current))
-            {
-                await file.WriteAsync(next).ConfigureAwait(false);
-                wrote = true;
-            }
-
-            return await run(next).ConfigureAwait(false);
+            return changed.Unreadable is { } why ? refused(why) : await run(changed.Settings!).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // A change on the page is a sentence on the page, never an exception into the handler.
         catch (Exception failure)
@@ -332,6 +303,38 @@ internal sealed class SettingsFollower : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Reads the settings, changes them, and writes them when that made them another. Settings that cannot be
+    /// read are not written over: the answer then says why, and holds no settings.
+    /// </summary>
+    private async Task<(RegistrationSettings? Settings, bool Wrote, string? Unreadable)> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings>? change)
+    {
+        var file = Settings;
+        var reading = await file.ReadAsync().ConfigureAwait(false);
+
+        if (reading.Settings is not { } current)
+        {
+            var why = reading.Unreadable ?? "BrowserAI's settings could not be read.";
+
+            RegistrationLog.SettingsUnreadable(_logger, RegistrationIntent.Settings, why);
+            return (null, false, why);
+        }
+
+        var next = change?.Invoke(current) ?? current;
+
+        if (next.Equals(current))
+        {
+            return (next, false, null);
+        }
+
+        await file.WriteAsync(next).ConfigureAwait(false);
+        return (next, true, null);
+    }
+
+    /// <summary>Makes the entries follow the settings, with the gate and the lock held.</summary>
+    private async Task<FollowOutcome> PassAsync(RegistrationIntent intent) =>
+        Publish(await SettingsRegistration.FollowAsync(intent, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false));
 
     /// <summary>Keeps every pass and run from starting, and waits for the run under way.</summary>
     public async ValueTask DisposeAsync()
