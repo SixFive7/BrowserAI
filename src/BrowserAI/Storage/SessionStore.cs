@@ -481,7 +481,11 @@ internal sealed partial class SessionStoreConnection
     }
 
     /// <summary>Appends one log row and answers with its id.</summary>
-    /// <remarks>It is written before the call is forwarded, so a call that never comes back has still left its row. The id is what <see cref="Settle"/> needs.</remarks>
+    /// <remarks>
+    /// It is written before the call is forwarded, so a call that never comes back has still left its row. The id is what
+    /// <see cref="Settle"/> needs. The question whether there is room is asked inside the write lock, because a look
+    /// writes through a connection of its own.
+    /// </remarks>
     /// <param name="at">When the call was made.</param>
     /// <param name="tool">The tool.</param>
     /// <param name="why">What the caller said it was for.</param>
@@ -491,27 +495,29 @@ internal sealed partial class SessionStoreConnection
     /// <exception cref="SqliteException">SQLite refused, or the log is full.</exception>
     public long AppendLog(string at, string tool, string why, string outcome, long most = SessionStore.MostLogRows)
     {
-        Require();
-        RefuseAFullLog(most);
-
-        // Asked of the times as moments, because their text also holds the PC's distance from UTC.
-        if (SessionRecordReader.Moment(NewestStatementAt()) > SessionRecordReader.Moment(at))
+        return InOneTransaction(() =>
         {
-            Insert(new StoredStatement(RecordFields.ClockSetBack, at, string.Empty));
-        }
+            RefuseAFullLog(most);
 
-        using (var statement = _database.Prepare(
-            "INSERT INTO log (at, tool, why, outcome, settled_at, failure) VALUES (?, ?, ?, ?, NULL, NULL);"))
-        {
-            statement
-                .BindText(1, at)
-                .BindText(2, tool)
-                .BindText(3, why)
-                .BindText(4, outcome)
-                .Run();
-        }
+            // Asked of the times as moments, because their text also holds the PC's distance from UTC.
+            if (SessionRecordReader.Moment(NewestStatementAt()) > SessionRecordReader.Moment(at))
+            {
+                Insert(new StoredStatement(RecordFields.ClockSetBack, at, string.Empty));
+            }
 
-        return _database.LastInsertRowId;
+            using (var statement = _database.Prepare(
+                "INSERT INTO log (at, tool, why, outcome, settled_at, failure) VALUES (?, ?, ?, ?, NULL, NULL);"))
+            {
+                statement
+                    .BindText(1, at)
+                    .BindText(2, tool)
+                    .BindText(3, why)
+                    .BindText(4, outcome)
+                    .Run();
+            }
+
+            return _database.LastInsertRowId;
+        });
     }
 
     /// <summary>Settles a log row that was written before its call was forwarded, and answers whether there was such a row.</summary>
@@ -538,46 +544,44 @@ internal sealed partial class SessionStoreConnection
     /// <remarks>
     /// A record that BrowserAI 2.0.0 made has no <c>look</c> column, and gets it here. The schema version stays,
     /// because 2.0.0 names every column it uses and refuses any other version, so it can go on using the
-    /// record. The column is asked for again inside the write lock: two looks at once both find it missing,
-    /// and the second <c>ALTER</c> would be refused.
+    /// record. The questions for the column and for room are asked inside the write lock: of two looks at once
+    /// the second <c>ALTER</c> would be refused, and of two rows at once both would take the last place.
     /// </remarks>
     /// <param name="look">The look.</param>
-    /// <param name="between">What happens between the first question for the column and the write lock. Only a test gives one.</param>
+    /// <param name="between">What happens before the write lock is asked for. Only a test gives one.</param>
     /// <param name="most">How many rows the log may hold. Only a test gives another number.</param>
     /// <exception cref="SqliteException">SQLite refused, or the log is full.</exception>
     public void AppendLook(StoredLook look, Action? between = null, long most = SessionStore.MostLogRows)
     {
         Require();
         ArgumentNullException.ThrowIfNull(look);
-        RefuseAFullLog(most);
 
-        if (!KeepsLooks())
+        between?.Invoke();
+
+        _ = InOneTransaction(() =>
         {
-            between?.Invoke();
-
-            _ = InOneTransaction(() =>
+            if (!KeepsLooks())
             {
-                if (!KeepsLooks())
-                {
-                    _database.Execute("ALTER TABLE log ADD COLUMN look TEXT;");
-                }
+                _database.Execute("ALTER TABLE log ADD COLUMN look TEXT;");
+            }
 
-                return true;
-            });
-        }
+            RefuseAFullLog(most);
 
-        using var statement = _database.Prepare(
-            "INSERT INTO log (at, tool, why, outcome, settled_at, failure, look) VALUES (?, ?, ?, ?, ?, ?, ?);");
+            using var statement = _database.Prepare(
+                "INSERT INTO log (at, tool, why, outcome, settled_at, failure, look) VALUES (?, ?, ?, ?, ?, ?, ?);");
 
-        statement
-            .BindText(1, look.At)
-            .BindText(2, SessionToolSurface.CatchUp)
-            .BindText(3, look.Why)
-            .BindText(4, look.Outcome)
-            .BindText(5, look.SettledAt)
-            .BindBlob(6, look.Failure)
-            .BindText(7, look.Who)
-            .Run();
+            statement
+                .BindText(1, look.At)
+                .BindText(2, SessionToolSurface.CatchUp)
+                .BindText(3, look.Why)
+                .BindText(4, look.Outcome)
+                .BindText(5, look.SettledAt)
+                .BindBlob(6, look.Failure)
+                .BindText(7, look.Who)
+                .Run();
+
+            return true;
+        });
     }
 
     /// <summary>Refuses a row that would make the log longer than a reader accepts, because its session could then not be opened any more.</summary>

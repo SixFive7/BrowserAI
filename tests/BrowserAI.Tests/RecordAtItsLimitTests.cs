@@ -97,6 +97,42 @@ internal sealed class RecordAtItsLimitTests
     }
 
     /// <summary>
+    /// A look and a call write through connections of their own, so the last row that fits can come from the other one
+    /// after the look began. The look is then refused, or the log would hold one row more than anybody reads.
+    /// </summary>
+    [Test]
+    public async Task ALookLeavesTheLastRowToACallThatCameBeforeIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("record-last-row");
+        var file = Path.Combine(scratch.Path, SessionStore.DataFileName);
+        var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
+
+        await using var store = await SessionStore.OpenForWritingAsync(file);
+
+        for (var row = 0; row < 2; row++)
+        {
+            _ = await store.RunAsync(opened => opened.AppendLog(at, "browser_snapshot", "a call", SessionStore.InFlight, most: 3));
+        }
+
+        using var beside = SqliteDatabase.OpenForWriting(file);
+
+        // As in a record that nobody has looked into yet.
+        beside.Execute("ALTER TABLE log DROP COLUMN look;");
+
+        var look = await Assert.ThrowsAsync<SqliteException>(() => store.RunAsync(opened =>
+        {
+            opened.AppendLook(
+                new StoredLook(at, "one look too many", SessionStore.Successful, at, Failure: null, "{}"),
+                between: () => beside.Execute($"INSERT INTO log (at, tool, why, outcome) VALUES ('{at}', 'browser_snapshot', 'the last call', '{SessionStore.InFlight}');"),
+                most: 3);
+            return true;
+        }));
+
+        await Assert.That(look!.Message).Contains("is full: it holds 3 calls");
+        await Assert.That(await store.RunAsync(static opened => opened.LogLength(most: 3))).IsEqualTo(3);
+    }
+
+    /// <summary>
     /// At its limit a session takes no new purpose and says so, keeps the one it had, and can still be
     /// destroyed. Its close and the destroy both write a statement, and neither may pass the limit.
     /// </summary>
