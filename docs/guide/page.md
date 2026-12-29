@@ -72,7 +72,7 @@ BrowserAI shows a Windows notification when an update is ready, while it install
 
 ## Who can open the page
 
-The page is on your own PC and not on the internet. The Start Menu opens it with a key that is new each time BrowserAI starts, and without that key it shows nothing. A bookmark therefore stops working after a while: open the page from the Start Menu. It can be open in as many tabs as you like, and every one stays up to date.
+The page is on your own PC and not on the internet. The Start Menu opens it with a key that is new each time BrowserAI starts, and without that key it shows nothing. A bookmark therefore stops working after a while: open the page from the Start Menu. That replaces the tabs in which it is open: each closes, or says that you can close it. A copy that you make of a tab stays, and you can make as many as you like; every one stays up to date.
 
 ---
 

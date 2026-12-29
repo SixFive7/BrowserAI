@@ -12,8 +12,8 @@ internal sealed record UpdateNotice(string Version, bool Seen);
 /// <remarks>
 /// <para>
 /// The notice shows until the person opens the changelog page or dismisses it, and comes back only when
-/// a newer version is installed. A browser cannot remember that, because every listener is a new
-/// origin, so the background does.
+/// a newer version is installed. The background remembers that, because a person can open the page in
+/// another browser, and the listener can get another port, where a browser remembers nothing.
 /// </para>
 /// <para>
 /// The file is not in the install root, because an update replaces <c>current\</c> there. It holds the
