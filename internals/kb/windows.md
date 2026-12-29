@@ -160,6 +160,12 @@ It deletes all it can and throws one exception for the first thing that stayed. 
 - **Relied on by:** `TreeDelete`, `InstanceDirectory.Claim`
 - **Check again:** `TreeDeleteTests` and `InstanceDirectoryTests.ARunThatIsStillGoingKeepsItsInstanceDirectoryAndEverythingInIt`.
 
+### A folder made with rights of its own keeps them when it is moved on the same drive
+Everything made in it takes them over. A copy, and a move to another drive, take the rights of the place they come to. A folder that somebody makes on `C:\` lets every account of the PC read and change what is in it, and the user's own folder lets in the user, Windows and the administrators.
+- **Holds for:** build 26300
+- **Relied on by:** `FolderRights`, `FileSystemThread.CreatePrivateDirectoryAsync`, `SessionLayout.CreateAsync`
+- **Check again:** `ProfileFolderTests.TheProfileOfANewSessionIsOpenToItsUserAloneAndTheOtherFoldersAreAsTheOneAroundThem`. `icacls C:\` shows the rights of a drive.
+
 ### What keeps a folder from being renamed
 | Somebody has | The rename |
 |---|---|

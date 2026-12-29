@@ -106,6 +106,12 @@ internal static class FileSystemThread
     public static Task<DirectoryInfo> CreateDirectoryAsync(string path) => RunAsync(() => Here.CreateDirectory(path));
 
     /// <summary>
+    /// Creates a directory that only this user, Windows and the administrators can open
+    /// (<see cref="FolderRights.OfThisUserAlone"/>). One that is there keeps the rights it has.
+    /// </summary>
+    public static Task CreatePrivateDirectoryAsync(string path) => RunAsync(() => Here.CreatePrivateDirectory(path));
+
+    /// <summary>
     /// The calls that may only run on the file-system thread. Each refuses a caller on any other
     /// thread, and each listing is read to its end before it returns, so that no enumeration carries
     /// its I/O off this thread.
@@ -154,6 +160,27 @@ internal static class FileSystemThread
             Require();
 #pragma warning disable RS0030 // The file-system thread is the one place the product creates a directory.
             return Directory.CreateDirectory(path);
+#pragma warning restore RS0030
+        }
+
+        /// <summary>
+        /// Creates a directory with the rights of <see cref="FolderRights.OfThisUserAlone"/>, and every missing
+        /// parent with the rights of its own parent. One that is there keeps the rights it has.
+        /// </summary>
+        /// <remarks>It has these rights from the moment it exists, so nobody can open it in between.</remarks>
+        public static void CreatePrivateDirectory(string path)
+        {
+            Require();
+
+            var directory = new DirectoryInfo(path);
+
+            if (directory.Parent is { } parent)
+            {
+                _ = CreateDirectory(parent.FullName);
+            }
+
+#pragma warning disable RS0030 // The file-system thread is the one place the product creates a directory.
+            directory.Create(FolderRights.OfThisUserAlone());
 #pragma warning restore RS0030
         }
 

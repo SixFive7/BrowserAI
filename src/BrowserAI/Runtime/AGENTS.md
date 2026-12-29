@@ -9,6 +9,7 @@ For whoever changes what BrowserAI unpacks, downloads, deletes or hands to a ses
 
 - **Listing, creating, deleting and renaming happen on one thread, through `FileSystemThread`.** Work over many files is one item for `RunAsync`, written against `Here`; a single step has a member of its own. `src/BrowserAI/BannedSymbols.txt` stops the direct calls, and `DedicatedThreadTests` holds the thread.
 - **A folder with its content is deleted through `TreeDelete` alone.** It removes a junction or link without following it, and it names everything it could not remove. `TreeDeleteTests` holds both with a real junction. `build/BannedSymbols.txt` stops `Directory.Delete` with `true`, and nothing sees a loop written by hand.
+- **A folder for logins is made with `CreatePrivateDirectory`**, which leaves other accounts out. It changes no folder that is there. `ProfileFolderTests`.
 - **A file that replaces an older one is moved there with `FileSystemThread.ReplaceFileAsync`**, which waits while a reader has the old one open. `HouseRuleTests.EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces`.
 - **Files are read and written asynchronously.** `HouseRuleTests.EveryFileStreamInTheTreeIsOpenedForAsynchronousIo`.
 

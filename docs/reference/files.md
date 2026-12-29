@@ -58,7 +58,7 @@ An agent chooses where it is. Inside it:
 |---|---|
 | `browserai.data` | The session's record: its purpose, its settings and the log of every call. A SQLite database, with `browserai.data-wal` and `browserai.data-shm` beside it while it is open |
 | `browserai.lock` | Says who has the session open |
-| `profile\` | The browser's profile: logins, cookies, site data, open tabs |
+| `profile\` | The browser's profile: logins, cookies, site data, open tabs. Other accounts on the PC cannot open it, unless you copied the session here or the drive has no permissions, as many USB sticks do |
 | `output\` | Everything a browser tool writes, and every downloaded file. The browser tools read files only from here, but for `browser_run_code_unsafe` |
 | `downloads\` | A download that is still on its way |
 | `temp\` | The browser's temporary files |

@@ -133,6 +133,7 @@ internal sealed class DedicatedThreadTests
 
         await Assert.That(FileSystemThread.IsCurrent).IsFalse();
         _ = Assert.Throws<InvalidOperationException>(() => _ = FileSystemThread.Here.CreateDirectory(directory));
+        _ = Assert.Throws<InvalidOperationException>(() => FileSystemThread.Here.CreatePrivateDirectory(directory));
         await Assert.That(Directory.Exists(directory)).IsFalse();
         _ = Assert.Throws<InvalidOperationException>(() => _ = FileSystemThread.Here.Entries(scratch.Path, 1));
 

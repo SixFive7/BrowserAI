@@ -29,6 +29,8 @@ BrowserAI sends no usage data and no fault reports. It has no account and no ser
 
 The folder holds the logins made in that session. **Any program that runs under your Windows account can read them**, as it can those of your own browser. BrowserAI puts no password on the folder and does not encrypt it. It stays until somebody deletes it.
 
+**The logins are in the folder `profile`, which only your account, Windows itself and the administrators of the PC can open.** Everything else in a session's folder, and a session that an older version made, can be read by whoever can read the folder around it. When other people use your PC too, keep sessions inside your own user folder.
+
 The session's log holds which tool was called, when, and the reason the agent gave. Of a call that worked it does not hold what was typed, which address was opened or what came back, unless the agent wrote that in its reason. **Of a call that failed it keeps the error**, and an error can name an address or repeat typed text.
 
 ### What can hold a password or a login

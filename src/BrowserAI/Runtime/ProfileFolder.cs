@@ -31,7 +31,7 @@ internal static class ProfileFolder
 
         try
         {
-            _ = await FileSystemThread.CreateDirectoryAsync(profileDirectory).ConfigureAwait(false);
+            await FileSystemThread.CreatePrivateDirectoryAsync(profileDirectory).ConfigureAwait(false);
 
             using var probe = File.OpenHandle(
                 Path.Combine(profileDirectory, $"browserai-{Guid.NewGuid():N}.tmp"),

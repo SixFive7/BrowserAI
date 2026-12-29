@@ -228,7 +228,7 @@ Why a browser closed is one value, `SessionCloseCause`, and `CloseReasons` turns
 |---|---|
 | `browserai.lock` | Who owns the session: process id, start time, app. Written once when it is taken. **The open handle is the ownership**, and the text only names the owner |
 | `browserai.data` | A SQLite database: `statements` (purpose, browser, settings, closes; never changed, only added to) and `log` (every call with its `why`, its outcome and its error) |
-| `profile` | The browser's profile |
+| `profile` | The browser's profile. It has rights of its own (`FolderRights`): the user, Windows and the administrators. The other folders take theirs from the folder around the session |
 | `output` | What Playwright's tools write: screenshots, traces, videos, snapshots |
 | `downloads` | A download that is still on its way. A finished one goes to `output` |
 | `temp` | The temporary folder of the session's processes |
@@ -362,6 +362,7 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 | Downloading, reinstalling or pruning a browser | [`BrowserProvisioner.cs`](../src/BrowserAI/Runtime/BrowserProvisioner.cs), [`RevisionPrune.cs`](../src/BrowserAI/Runtime/RevisionPrune.cs) | `ProvisioningTests`, `ReinstallBrowserTests`, `RevisionPruneTests` |
 | How a process is started or ended | [`JobLauncher.cs`](../src/BrowserAI.Core/Interop/JobLauncher.cs), [`JobObject.cs`](../src/BrowserAI.Core/Interop/JobObject.cs) | `JobObjectTests`, `JobContainmentTests`, `BrowserContainmentTests` |
 | Whose a pipe, a lock or a task is | [`ObjectOwner.cs`](../src/BrowserAI.Core/Interop/ObjectOwner.cs) | `ObjectOwnerTests`, `MachineMutexTests` |
+| Who may open a session's profile | [`FolderRights.cs`](../src/BrowserAI.Core/Runtime/FolderRights.cs) | `ProfileFolderTests` |
 | The stray sweep | [`StraySweep.cs`](../src/BrowserAI/Sessions/StraySweep.cs) | `StraySweepTests`, `FirefoxTests` |
 | A person's start | [`PersonStart.cs`](../src/BrowserAI.App/PersonStart.cs) | `PersonStartTests` |
 | A page's content | [`src/BrowserAI.App/Page`](../src/BrowserAI.App/Page) | `HomeTests`, `ConversationsMapTests`, `PageRegistrationTests`, `UsageTests`, `UpdatePageTests` |

@@ -73,6 +73,8 @@ M:System.IO.File.Replace(System.String,System.String,System.String,System.Boolea
 M:System.IO.File.CreateSymbolicLink(System.String,System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
 M:System.IO.Directory.CreateDirectory(System.String);Await FileSystemThread.CreateDirectoryAsync: this has no asynchronous form and would hold this thread.
 M:System.IO.Directory.CreateDirectory(System.String,System.IO.UnixFileMode);Await FileSystemThread.CreateDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.FileSystemAclExtensions.Create(System.IO.DirectoryInfo,System.Security.AccessControl.DirectorySecurity);Await FileSystemThread.CreatePrivateDirectoryAsync: this has no asynchronous form and would hold this thread.
+M:System.IO.FileSystemAclExtensions.CreateDirectory(System.Security.AccessControl.DirectorySecurity,System.String);Await FileSystemThread.CreatePrivateDirectoryAsync: this has no asynchronous form and would hold this thread.
 M:System.IO.Directory.CreateTempSubdirectory(System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
 M:System.IO.Directory.CreateSymbolicLink(System.String,System.String);Add a member for it to FileSystemThread.Here and call that inside FileSystemThread.RunAsync: this has no asynchronous form and would hold this thread.
 M:System.IO.Directory.Delete(System.String);Await FileSystemThread.DeleteEmptyDirectoryAsync: this has no asynchronous form and would hold this thread.

@@ -104,6 +104,11 @@ internal static class SessionLayout
     /// to exist before the child starts: it is the child's working directory, and the root upstream's
     /// file-access check measures against.
     /// </summary>
+    /// <remarks>
+    /// <c>profile\</c> holds the logins, so it is open to this user alone. The others have the rights of the
+    /// folder the session is made in: an agent may run its commands as another account, as the sandbox of
+    /// Codex 0.166 does on Windows, and it has to be able to read what a session saves in <c>output\</c>.
+    /// </remarks>
     public static Task CreateAsync(SessionPath path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -111,7 +116,7 @@ internal static class SessionLayout
         return FileSystemThread.RunAsync(() =>
         {
             _ = FileSystemThread.Here.CreateDirectory(path.FullPath);
-            _ = FileSystemThread.Here.CreateDirectory(Path.Combine(path.FullPath, ProfileFolderName));
+            FileSystemThread.Here.CreatePrivateDirectory(Path.Combine(path.FullPath, ProfileFolderName));
             _ = FileSystemThread.Here.CreateDirectory(Path.Combine(path.FullPath, OutputFolderName));
             _ = FileSystemThread.Here.CreateDirectory(Path.Combine(path.FullPath, DownloadsFolderName));
         });

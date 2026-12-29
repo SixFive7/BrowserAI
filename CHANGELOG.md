@@ -190,6 +190,13 @@ puts each headline on the release page, with a link to its details.
   that BrowserAI was not running, or got an error of Windows. It now hears which account it is and what
   you can do.
 
+- 🔒 **Other accounts on your PC can no longer read the logins of a new session.**
+  A session in a folder that others can read, such as one made on `C:\`, let them read its cookies and
+  site data too. The folder `profile`, which holds them, is now open to your account, Windows and the
+  administrators only. What the session writes for the agent, such as screenshots and downloads, keeps
+  the permissions of the folder around it. A session you already have stays as it is: to protect its
+  logins, copy its folder into your own user folder and delete the old one.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.
