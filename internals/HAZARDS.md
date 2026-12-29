@@ -233,10 +233,10 @@ The five that can cost a user the most:
 - **Why it stays:** two processes of BrowserAI have to find each other by a name, and any other program can find that name too.
 - **What softens it:** the other program is told nothing, and only learns which account called (`NamedPipes.OpenClient`, `ObjectOwner`). A pipe that its maker keeps busy cannot be asked whose it is: a call then ends after the ordinary wait for a background.
 
-### Another account can read what a session wrote
+### Another account can read and change what a session wrote
 
 - **You notice:** nothing.
-- **When:** a session lies in a folder that other accounts can read, which is so for a folder somebody made on `C:\`. They can then read the screenshots, downloads, page snapshots, transcripts, network recordings and traces in `output`, and some of those hold a login.
+- **When:** a session lies in a folder that other accounts can read, which is so for a folder somebody made on `C:\`. They can then read the screenshots, downloads, page snapshots, transcripts, network recordings and traces in `output`, and some of those hold a login. On `C:\` they can also put files there, and move the whole session folder away and another one in its place.
 - **Why it stays:** accepted. Codex 0.166 can run an agent's commands on Windows under an account of its own, and that account has to read `output`.
 - **What softens it:** the logins themselves are in `profile`, which is closed to other accounts (`FolderRights`). A profile that an older version made is not, nor is a copy of a session, or one on a drive without permissions. [The guide](../docs/guide/privacy.md#what-a-session-folder-holds) tells a user where to keep sessions.
 

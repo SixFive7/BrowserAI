@@ -194,13 +194,6 @@ puts each headline on the release page, with a link to its details.
   that BrowserAI was not running, or got an error of Windows. It now hears which account it is and what
   you can do.
 
-- 🔒 **Other accounts on your PC can no longer read the logins of a new session.**
-  A session in a folder that others can read, such as one made on `C:\`, let them read its cookies and
-  site data too. The folder `profile`, which holds them, is now open to your account, Windows and the
-  administrators only. What the session writes for the agent, such as screenshots and downloads, keeps
-  the permissions of the folder around it. A session you already have stays as it is: to protect its
-  logins, copy its folder into your own user folder and delete the old one.
-
 - 🐛 **An update leaves BrowserAI's task in the Task Scheduler as you set it.**
   It switched a task on again that you had switched off, and made one again that you had deleted. Without
   that task BrowserAI does not come back by itself after an update. Open it from the Start Menu, and enable
@@ -301,6 +294,14 @@ puts each headline on the release page, with a link to its details.
 
 - 🔒 **A web page can no longer pass for another one through its title when a tool of a page is called.**
   The call is refused when the list of tabs does not say for certain which page is in front.
+
+- 🔒 **Other accounts on your PC can no longer read the logins of a new session.**
+  A session in a folder that others can read, such as one made on `C:\`, let them into the browser's
+  profile: what sites keep there to know you, and in Firefox the cookies as well. The folder `profile`
+  is now open to your account, Windows and the administrators only. What the session writes for the
+  agent, such as screenshots and downloads, keeps the permissions of the folder around it. A session
+  you already have stays as it is: to protect its logins, copy its folder into your own user folder
+  and delete the old one.
 
 ## [2.1.0] - 2026-12-29
 
