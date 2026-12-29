@@ -391,6 +391,6 @@ internal static partial class FinderLog
     [LoggerMessage(EventId = 24, Level = LogLevel.Warning, Message = "The background's record at {Path} could not be written, so another relay may report the same crash at a different time.")]
     public static partial void RecordNotWritten(ILogger logger, string path, Exception failure);
 
-    [LoggerMessage(EventId = 25, Level = LogLevel.Warning, Message = "The relay sent nothing to {Pipe}. {Why}")]
+    [LoggerMessage(EventId = 37, Level = LogLevel.Warning, Message = "The relay sent nothing to {Pipe}. {Why}")]
     public static partial void PipeNotOurs(ILogger logger, string pipe, string why);
 }

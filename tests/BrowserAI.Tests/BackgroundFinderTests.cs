@@ -475,7 +475,7 @@ internal sealed class BackgroundFinderTests
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.PipeNotOurs(AnotherAccountsPipe.Owner()));
         await Assert.That(seams.TasksRead).IsEmpty();
 
-        await Assert.That(string.Join(" | ", logs.Records.Where(record => record.EventId.Id is 25).Select(record => record.Message)))
+        await Assert.That(string.Join(" | ", logs.Records.Where(record => record.EventId.Id is 37).Select(record => record.Message)))
             .IsEqualTo($"The relay sent nothing to {AnotherAccountsPipe.Name}. {BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner())}");
 
         // An update that is installing is still said first: it ends by itself.
