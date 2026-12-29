@@ -405,6 +405,81 @@ internal sealed class SessionIndexTests
     }
 
     /// <summary>
+    /// Whatever following an entry finds, it says which file it is, what that file holds, which folder it
+    /// names and what is wrong there. A list that opens the records and a sweep that opens none say the same,
+    /// but for a record that is made and not yet written: the sweep does not open it, and keeps it as a
+    /// session.
+    /// </summary>
+    [Test]
+    public async Task EveryFollowedEntrySaysWhichFileItIsAndWhichFolderItNames()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("index-whole-entries");
+        var index = NewIndex(scratch);
+        var held = SessionPath.For(Path.Combine(scratch.Path, "held"));
+        var closed = SessionPath.For(Path.Combine(scratch.Path, "closed"));
+        var older = SessionPath.For(Path.Combine(scratch.Path, "older"));
+        var made = SessionPath.For(Path.Combine(scratch.Path, "made"));
+        var plain = SessionPath.For(Path.Combine(scratch.Path, "plain"));
+        var gone = SessionPath.For(Path.Combine(scratch.Path, "gone"));
+        SessionPath[] all = [held, closed, older, made, plain, gone];
+
+        foreach (var path in all)
+        {
+            if (path != gone)
+            {
+                SessionFolders.Create(path);
+            }
+
+            await index.RecordAsync(path);
+        }
+
+        var open = await SessionLock.TryAcquireAsync(held, Request("is open"), NullLogger.Instance);
+
+        await using var _ = open.Acquired!;
+        await (await SessionLock.TryAcquireAsync(closed, Request("was closed"), NullLogger.Instance)).Acquired!.DisposeAsync();
+        await File.WriteAllTextAsync(Path.Combine(older.FullPath, SessionLayout.LegacyRecordFileName), "{}");
+        await File.WriteAllBytesAsync(made.DataFile, []);
+
+        // The sweep last, because it removes the entries that lead nowhere.
+        var listed = await index.FollowAsync();
+        var sweep = await index.SweepAsync();
+        IReadOnlyList<SessionIndexEntry> swept = [.. sweep.Removed, .. sweep.Kept];
+
+        foreach (var (entries, ofAnUnwrittenRecord) in new[] { (listed, SessionIndexEntryState.RecordInFlight), (swept, SessionIndexEntryState.Session) })
+        {
+            await Assert.That(entries.Count).IsEqualTo(all.Length);
+
+            foreach (var path in all)
+            {
+                var entry = entries.Single(one => one.Key == path.IndexKey);
+
+                await Assert.That(entry.EntryFile).IsEqualTo(Path.Combine(index.Root, path.IndexKey));
+                await Assert.That(entry.Pointer).IsEqualTo(path.FullPath);
+                await Assert.That(entry.Session?.Key).IsEqualTo(path.Key);
+            }
+
+            (SessionIndexEntryState State, string? Problem) of(SessionPath path)
+            {
+                var entry = entries.Single(one => one.Key == path.IndexKey);
+
+                return (entry.State, entry.Problem);
+            }
+
+            await Assert.That(of(held)).IsEqualTo((SessionIndexEntryState.Session, null));
+            await Assert.That(of(closed)).IsEqualTo((SessionIndexEntryState.Session, null));
+            await Assert.That(of(older)).IsEqualTo((SessionIndexEntryState.LockUnreadable, SessionLayout.OldFormatRefusal(older)));
+            await Assert.That(of(plain)).IsEqualTo((SessionIndexEntryState.NotASession, $"'{plain.FullPath}' exists but has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session"));
+            await Assert.That(of(gone)).IsEqualTo((SessionIndexEntryState.DirectoryMissing, "the directory it names no longer exists"));
+            await Assert.That(of(made).State).IsEqualTo(ofAnUnwrittenRecord);
+            await Assert.That(of(made).Problem is null).IsEqualTo(ofAnUnwrittenRecord is SessionIndexEntryState.Session);
+        }
+
+        // Only a look that opened the records has them.
+        await Assert.That(string.Join(", ", listed.Where(static entry => entry.Record is not null).Select(static entry => entry.Record!.Purpose).Order())).IsEqualTo("is open, was closed");
+        await Assert.That(swept.All(static entry => entry.Record is null)).IsTrue();
+    }
+
+    /// <summary>
     /// A session whose record cannot be read cannot be opened, so nothing would ever write its index entry
     /// again.
     /// </summary>

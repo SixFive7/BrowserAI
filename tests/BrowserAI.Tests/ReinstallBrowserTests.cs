@@ -238,6 +238,42 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
+    /// A program that runs out of a tree while no session is open is named with its path, and nothing is
+    /// deleted or ended. For the shared programs that goes for every one of their folders.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task AReinstallNamesTheProgramThatRunsFromATreeNoSessionClaims(string target)
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        IReadOnlyList<string> directories = target == ProvisionedBrowsers.Shared ? await SharedDirectoriesInAsync(sessions) : [sessions.ChromiumDirectory];
+
+        using var scope = new JobObjectScope();
+        var (running, _) = await PlantedProcess.StartInAsync(scope, Path.Combine(directories[^1], "in-use"), directories[^1]);
+
+        // As Windows spells its path, which can differ from the test's own spelling in the drive letter.
+        var seen = BrowserProcesses.RunningFrom(directories[^1]).Single(one => one.ProcessId == running.Id).ImagePath;
+
+        var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
+        var text = TextOf(answer);
+
+        await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
+        await Assert.That(text).IsEqualTo(
+            SessionErrors.UnattributableBrowserRunning(SessionToolSurface.ReinstallBrowser, string.Join("' and '", directories), [(running.Id, seen)]));
+        await Assert.That(ProcessIdentity.IsAlive(running.Id, ProcessIdentity.CreationTimeOf(running.Id))).IsTrue();
+
+        foreach (var directory in directories)
+        {
+            await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+        }
+    }
+
+    /// <summary>
     /// A reinstall deletes nothing while another process is installing into the tree.
     /// </summary>
     /// <remarks>
