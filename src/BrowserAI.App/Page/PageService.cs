@@ -113,7 +113,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// </summary>
     private readonly Dictionary<string, Task<string?>> _openingTraces = [with(StringComparer.OrdinalIgnoreCase)];
 
-    /// <summary>What the watch last saw of the sessions, without the names.</summary>
+    /// <summary>
+    /// What the watch compares the sessions with, without the names: what it last saw itself, or what the page
+    /// shows since a later read. Without the second, a call that ran during that read only would stay on the page.
+    /// </summary>
     private string? _sessionsSignature;
 
     /// <summary>The words the watch last found for the moments a page names (<see cref="AgingWords"/>).</summary>
@@ -2049,13 +2052,20 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         lock (_gate)
         {
-            _snapshot = peeked with { Servers = [.. peeked.Servers.Select(server => server with { Conversation = nameIn(_snapshot, server) })] };
+            Show(peeked with { Servers = [.. peeked.Servers.Select(server => server with { Conversation = nameIn(_snapshot, server) })] });
         }
 
         Push();
 
         static ConversationName? nameIn(SessionsSnapshot last, ServerEntry server) =>
             last.Servers.FirstOrDefault(other => string.Equals(other.Marker, server.Marker, StringComparison.Ordinal))?.Conversation;
+    }
+
+    /// <summary>Takes a reading of the sessions as what the page shows, and as what the watch compares with. Called under the lock.</summary>
+    private void Show(SessionsSnapshot read)
+    {
+        _snapshot = read;
+        _sessionsSignature = ConversationsContent.Signature(read, _clock.GetUtcNow());
     }
 
     /// <summary>
@@ -2104,7 +2114,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             lock (_gate)
             {
-                _snapshot = read ?? _snapshot;
+                if (read is not null)
+                {
+                    Show(read);
+                }
 
                 // A read that worked also takes away the sentence of one that failed.
                 _notes[PageKind.Sessions] = note;

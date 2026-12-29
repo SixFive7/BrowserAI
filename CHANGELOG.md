@@ -133,6 +133,9 @@ puts each headline on the release page, with a link to its details.
   That could happen when an AI app had just lost its connection to BrowserAI and made a new one: the
   figures and charts then stood still until BrowserAI started again.
 
+- 🐛 **A conversation no longer stays marked *Working* on BrowserAI's page after its call has ended.**
+  That happened when you loaded the page during a call that was over within a second.
+
 - 🐛 **A trace that BrowserAI needs a second to find opens.**
   Its tab could say for good that BrowserAI is busy, because BrowserAI began the search anew at each try.
 

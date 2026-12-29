@@ -431,6 +431,53 @@ internal sealed class DashboardTests
         await Assert.That(await StateContainingAsync(home, "All quiet")).IsNotNull();
     }
 
+    /// <summary>
+    /// A call that runs only while a page is loaded, between two looks of the watch, does not stay on the page
+    /// as one that runs.
+    /// </summary>
+    [Test]
+    public async Task ACallThatEndsBeforeTheNextLookOfTheWatchDoesNotStayOnThePage()
+    {
+        const string Running = "<span class=\"tag live\">Working</span>";
+
+        static SessionsSnapshot calling(bool running)
+        {
+            var busy = Busy();
+
+            return busy with
+            {
+                Servers = [.. busy.Servers.Select(server => server with { Description = server.Description with { CallsInFlight = running && server.Description.ProcessId is 301 ? 1 : 0 } })],
+            };
+        }
+
+        var holds = new ScriptedHolds();
+
+        await using var rig = await PageRig.CreateAsync(holds: holds);
+
+        rig.Sessions.Snapshot = calling(running: false);
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
+
+        using var conversations = await rig.StreamAsync(rig.Gate.Root, 1, "sessions");
+
+        await Assert.That(await StateContainingAsync(conversations, "checkout-rounding")).DoesNotContain(Running);
+
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        rig.Sessions.Snapshot = calling(running: true);
+
+        await Assert.That((await PageRig.GetAsync(rig.Root + "sessions?tab=1")).Body).Contains(Running);
+
+        rig.Sessions.Snapshot = calling(running: false);
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        // The barrier is a change of another kind, a downloaded version.
+        holds.Snapshot = new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "9.9.9", [], [], []);
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        await Assert.That(await StateContainingAsync(conversations, "9.9.9")).DoesNotContain(Running);
+    }
+
     /// <summary>The page deletes nothing. Only the agent that made a session, or the person, deletes its folder.</summary>
     [Test]
     public async Task ThePageOffersNoDeleteAndADeleteSentIsRefused()
