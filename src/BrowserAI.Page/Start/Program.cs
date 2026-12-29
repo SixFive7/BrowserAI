@@ -244,7 +244,7 @@ internal static class Program
             ScheduledTasks.Instance,
             name,
             () => SignInTask.SavedDefinitionAsync(installRoot),
-            () => SignInTask.WasDeletedBeforeTheUpdate(installRoot),
+            () => SignInTask.WasNotRegisteredByTheHook(installRoot),
             startedBy,
             ProcessBounds.AfterUpdateAskPause,
             TimeProvider.System,
@@ -253,20 +253,20 @@ internal static class Program
 
     /// <summary>
     /// Asks for the background until the task has started, for
-    /// <see cref="ProcessBounds.AfterUpdateAskBound"/> at most, and registers a missing task again from its
-    /// saved copy. Answers whether the task was started.
+    /// <see cref="ProcessBounds.AfterUpdateAskBound"/> at most, and registers a task that the hook could not
+    /// register from its saved copy. Answers whether the task was started.
     /// </summary>
     /// <remarks>
     /// It asks more than once, because the update ended every BrowserAI and nothing else starts the
     /// background before the next sign-in or a person's own start. A second ask after one that answered too
     /// late starts no second background: the task ignores a start while it runs. A disabled task stays
-    /// disabled, and one that a person had deleted before the update stays deleted.
+    /// disabled, and a missing one that no hook failed to register was deleted by a person and stays deleted.
     /// </remarks>
     internal static async Task<bool> AskTheTaskForTheBackgroundAsync(
         ILogonTasks tasks,
         string name,
         Func<Task<string?>> definition,
-        Func<bool> deletedBeforeTheUpdate,
+        Func<bool> notRegisteredByTheHook,
         string startedBy,
         TimeSpan pause,
         TimeProvider clock,
@@ -274,7 +274,7 @@ internal static class Program
     {
         ArgumentNullException.ThrowIfNull(tasks);
         ArgumentNullException.ThrowIfNull(definition);
-        ArgumentNullException.ThrowIfNull(deletedBeforeTheUpdate);
+        ArgumentNullException.ThrowIfNull(notRegisteredByTheHook);
         ArgumentNullException.ThrowIfNull(clock);
 
         var began = clock.GetTimestamp();
@@ -286,7 +286,7 @@ internal static class Program
 
             if (run.Change is TaskChange.NotRegistered)
             {
-                if (deletedBeforeTheUpdate())
+                if (!notRegisteredByTheHook())
                 {
                     AppLog.TaskStaysDeleted(logger, name);
                     return false;

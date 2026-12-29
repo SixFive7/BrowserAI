@@ -19,8 +19,8 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
         (await AskAsync(() => inner.RegisterAsync(name, definition))).Report;
 
     /// <inheritdoc />
-    public async Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition) =>
-        (await AskAsync(() => inner.ReplaceAsync(name, definition, disabledDefinition))).Report;
+    public async Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false) =>
+        (await AskAsync(() => inner.ReplaceAsync(name, definition, disabledDefinition, orCreate))).Report;
 
     /// <inheritdoc />
     /// <remarks>

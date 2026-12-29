@@ -49,7 +49,7 @@ internal sealed class ScratchLogonTasks : ILogonTasks
 
     /// <inheritdoc />
     /// <remarks>A task is disabled when the definition it was last registered with says so, as in the real scheduler.</remarks>
-    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition)
+    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false)
     {
         Calls.Enqueue($"replace {name}");
 
@@ -58,12 +58,12 @@ internal sealed class ScratchLogonTasks : ILogonTasks
             return Task.FromResult(new TaskReport(TaskChange.Failed, why));
         }
 
-        if (!Registered.TryGetValue(name, out var before))
+        if (!Registered.TryGetValue(name, out var before) && !orCreate)
         {
             return Task.FromResult(new TaskReport(TaskChange.NotRegistered, $"no {name}"));
         }
 
-        Registered[name] = IsDisabled(before) ? disabledDefinition : definition;
+        Registered[name] = before is not null && IsDisabled(before) ? disabledDefinition : definition;
         return Task.FromResult(new TaskReport(TaskChange.Registered, $"registered {name}"));
     }
 

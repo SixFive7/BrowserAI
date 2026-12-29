@@ -98,7 +98,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     /// The look and the change are one call with one <see cref="CallBound"/>, which is all the time
     /// the update hook counts on.
     /// </remarks>
-    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition)
+    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(definition);
@@ -113,17 +113,17 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
                 return NotOurs($"replace '{name}'", other);
             }
 
-            if (task is null)
+            if (task is null && !orCreate)
             {
                 return new TaskReport(TaskChange.NotRegistered, $"There is no task '{name}' to replace.");
             }
 
-            var disabled = IsDisabled(task);
+            var disabled = task is not null && IsDisabled(task);
 
             _ = folder.RegisterTask(
                 name,
                 disabled ? disabledDefinition : definition,
-                TaskSchedulerInterop.Update,
+                task is null ? TaskSchedulerInterop.CreateOrUpdate : TaskSchedulerInterop.Update,
                 default,
                 default,
                 TaskSchedulerInterop.InteractiveToken,

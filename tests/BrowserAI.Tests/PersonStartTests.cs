@@ -1216,7 +1216,7 @@ internal sealed class PersonStartTests
         }
 
         /// <inheritdoc />
-        public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition) => throw new InvalidOperationException("A person's start replaces no task.");
+        public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false) => throw new InvalidOperationException("A person's start replaces no task.");
 
         /// <inheritdoc />
         public Task<TaskReport> RemoveAsync(string name) => throw new InvalidOperationException("A person's start removes no task.");

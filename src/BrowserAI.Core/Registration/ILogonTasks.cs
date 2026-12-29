@@ -45,9 +45,9 @@ internal interface ILogonTasks
     /// <summary>
     /// Replaces a task that is there, and leaves it as a person left it: a disabled one gets the
     /// second definition, and one that is gone is <see cref="TaskChange.NotRegistered"/> and is not
-    /// made.
+    /// made, unless <paramref name="orCreate"/> asks for that.
     /// </summary>
-    Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition);
+    Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false);
 
     /// <summary>
     /// Removes a task from the root folder. A task that was not there is

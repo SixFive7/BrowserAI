@@ -657,10 +657,10 @@ internal sealed partial class RegistrationPassLockTests
             return await _tasks.RegisterAsync(name, definition);
         }
 
-        public async Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition)
+        public async Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false)
         {
             await look();
-            return await _tasks.ReplaceAsync(name, definition, disabledDefinition);
+            return await _tasks.ReplaceAsync(name, definition, disabledDefinition, orCreate);
         }
 
         public Task<TaskReport> RemoveAsync(string name) => _tasks.RemoveAsync(name);

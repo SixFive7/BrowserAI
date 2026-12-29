@@ -414,7 +414,7 @@ internal sealed class ScriptedLogonTasks(ConcurrentQueue<string>? events = null)
     }
 
     /// <inheritdoc />
-    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition)
+    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false)
     {
         Events.Enqueue($"replace {name}");
 
