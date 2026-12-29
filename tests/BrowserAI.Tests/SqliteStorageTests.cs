@@ -106,6 +106,8 @@ internal sealed class SqliteStorageTests
             (nameof(SessionStoreConnection.Log), () => _ = escaped.Log()),
             (nameof(SessionStoreConnection.LogLength), () => _ = escaped.LogLength()),
             (nameof(SessionStoreConnection.NewestUseAt), () => _ = escaped.NewestUseAt()),
+            (nameof(SessionStoreConnection.HoldsAnything), () => _ = escaped.HoldsAnything()),
+            (nameof(SessionStoreConnection.Origin), () => _ = escaped.Origin()),
             (nameof(SessionStoreConnection.AppendLook), () => escaped.AppendLook(new StoredLook(string.Empty, string.Empty, SessionStore.Successful, string.Empty, null, "{}"))),
             (nameof(SessionStoreConnection.BusyTimeoutInMilliseconds), () => _ = escaped.BusyTimeoutInMilliseconds()),
             (nameof(SessionStoreConnection.Append), () => escaped.Append(new StoredStatement("purpose", at, "made off the store's thread"))),

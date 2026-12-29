@@ -224,7 +224,7 @@ Six calls are held back once, with a question to the agent, and get past that qu
 
 **One conversation drives a session.** A conversation is one connection of a relay (`CallerConnection`). `LiveSession.Claim` refuses a call from another one while the first is still connected. When a relay goes away, `SessionClaims` lets go of its sessions that have no browser up and no call running. The others keep their browser until it is idle or its window is closed, and the next conversation that calls takes them over.
 
-**Destroying** deletes the folder and nothing outside it. It refuses a folder that holds no record of a session, and one in which another session lies (`NestedSessions`). The record is deleted last, so that a delete that was cut short is still a session and can be destroyed again.
+**Destroying** deletes the folder and nothing outside it. It refuses a folder that holds no record of a session, and one in which another session lies (`NestedSessions`). It is about the session that was there when the call came, and it asks again about each folder as it comes to it: what it cannot tell from a session stays, and the answer says so. The record is deleted last, so that a delete that was cut short is still a session and can be destroyed again.
 
 Why a browser closed is one value, `SessionCloseCause`, and `CloseReasons` turns it into the sentence that the next call reads.
 
@@ -241,7 +241,7 @@ Why a browser closed is one value, `SessionCloseCause`, and `CloseReasons` turns
 
 The two files are apart on purpose. A lock inside the database would keep readers out, or let go at each commit.
 
-Taking and creating a session is one step at a time for each folder, under a mutex named after the folder's real path (`MachineMutex`, `SessionPath`). `CanonicalPath` finds that path, so that two spellings of one folder are one session. A session is known by the time of its first statement (`SessionRecord.Origin`): a call that waited for the folder and finds another session there does nothing and says so.
+Taking and creating a session is one step at a time for each folder, under a mutex named after the folder's real path (`MachineMutex`, `SessionPath`). `CanonicalPath` finds that path, so that two spellings of one folder are one session. A session is known by the time of its first statement and by the file that statement stands in (`SessionRecord.Origin`, `FileIdentity`), so a copy is another session: a call that waited for the folder and finds another session there does nothing and says so.
 
 The index (`SessionIndex`) is a folder of small files, each holding the path of one session, so that `browserai_list` can find them. It is a help and never the truth: a session missing from it still opens, and an entry without a session is swept away.
 

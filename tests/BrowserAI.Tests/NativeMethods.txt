@@ -29,8 +29,9 @@ JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
 PROCESS_BASIC_INFORMATION
 PROCESS_MEMORY_COUNTERS_EX2
 
-// Links at a program's path, and the programs that keep a file open.
+// Links at a program's path, which file stands at a path, and the programs that keep a file open.
 FILE_ATTRIBUTE_TAG_INFO
+BY_HANDLE_FILE_INFORMATION
 RM_UNIQUE_PROCESS
 RM_PROCESS_INFO
 

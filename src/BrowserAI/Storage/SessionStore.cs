@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using BrowserAI.Interop;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 
@@ -261,14 +262,18 @@ internal sealed partial class SessionStoreConnection
     private readonly SqliteDatabase _database;
     private readonly DedicatedThread _thread;
 
+    /// <summary>The path of the store. <see cref="Path"/> is what SQLite was given, which can be an address made from it.</summary>
+    private readonly string _file;
+
     /// <summary>Whether the store has no tables that can be read: its creation was cut off, or is not committed yet. It reads as a record without a row.</summary>
     private readonly bool _isUnfinished;
 
     private bool _inTransaction;
 
-    private SessionStoreConnection(SqliteDatabase database, DedicatedThread thread, bool isUnfinished = false)
+    private SessionStoreConnection(SqliteDatabase database, string file, DedicatedThread thread, bool isUnfinished = false)
     {
         _database = database;
+        _file = file;
         _thread = thread;
         _isUnfinished = isUnfinished;
     }
@@ -290,9 +295,9 @@ internal sealed partial class SessionStoreConnection
         return access switch
         {
             StoreAccess.Write => OpenForWriting(path, thread, first),
-            StoreAccess.OneRow => OpenAsItIs(SqliteDatabase.OpenExistingForWriting(path), SessionTimes.LookRecordPatience, writable: true, thread),
-            StoreAccess.Immutable => OpenAsItIs(SqliteDatabase.OpenImmutable(path), SessionStore.BusyTimeout, writable: false, thread),
-            _ => OpenAsItIs(SqliteDatabase.OpenForReading(path), busy, writable: false, thread),
+            StoreAccess.OneRow => OpenAsItIs(SqliteDatabase.OpenExistingForWriting(path), path, SessionTimes.LookRecordPatience, writable: true, thread),
+            StoreAccess.Immutable => OpenAsItIs(SqliteDatabase.OpenImmutable(path), path, SessionStore.BusyTimeout, writable: false, thread),
+            _ => OpenAsItIs(SqliteDatabase.OpenForReading(path), path, busy, writable: false, thread),
         };
     }
 
@@ -324,7 +329,7 @@ internal sealed partial class SessionStoreConnection
             database.Execute("PRAGMA synchronous=NORMAL;");
 
             var version = CheckedVersionOf(database);
-            var opened = new SessionStoreConnection(database, thread);
+            var opened = new SessionStoreConnection(database, path, thread);
 
             if (version is 0)
             {
@@ -350,7 +355,7 @@ internal sealed partial class SessionStoreConnection
     }
 
     /// <summary>Opens a store as it is: it creates nothing and accepts only this build's schema, or a store that has none yet. It closes the database when it cannot be used.</summary>
-    private static SessionStoreConnection OpenAsItIs(SqliteDatabase database, TimeSpan patience, bool writable, DedicatedThread thread)
+    private static SessionStoreConnection OpenAsItIs(SqliteDatabase database, string file, TimeSpan patience, bool writable, DedicatedThread thread)
     {
         try
         {
@@ -361,7 +366,7 @@ internal sealed partial class SessionStoreConnection
 
             return unfinished && writable
                 ? throw new SqliteException(Sqlite.NotADatabase, $"'{database.Path}' has no record in it yet, so nothing can be added to it.")
-                : new SessionStoreConnection(database, thread, unfinished);
+                : new SessionStoreConnection(database, file, thread, unfinished);
         }
         catch
         {
@@ -637,7 +642,23 @@ internal sealed partial class SessionStoreConnection
         return rows;
     }
 
-    /// <summary>The time of the first statement as it is stored, which is <see cref="SessionRecord.Origin"/>, or an empty text when there is none.</summary>
+    /// <summary>Whether anything was ever recorded in it.</summary>
+    /// <remarks>It asks for one row and reads nothing, so it answers for a record as well that is longer than anybody reads.</remarks>
+    /// <exception cref="SqliteException">SQLite refused.</exception>
+    public bool HoldsAnything()
+    {
+        Require();
+
+        return !_isUnfinished && _database.QueryInt64("SELECT EXISTS (SELECT 1 FROM statements) OR EXISTS (SELECT 1 FROM log);") is 1;
+    }
+
+    /// <summary>Which file this is, as <see cref="FileIdentity"/> says it. While it is open here Windows neither deletes it nor moves a folder around it.</summary>
+    public string FileId => field ??= FileIdentity.Of(_file);
+
+    /// <summary><see cref="SessionRecord.Origin"/> of a store whose first statement was made at <paramref name="first"/>, as that is stored.</summary>
+    public string OriginOf(string first) => $"{first} in {FileId}";
+
+    /// <summary>The <see cref="SessionRecord.Origin"/> of the record, or an empty text when it has no statement.</summary>
     /// <exception cref="SqliteException">SQLite refused.</exception>
     public string Origin()
     {
@@ -650,7 +671,7 @@ internal sealed partial class SessionStoreConnection
 
         using var statement = _database.Prepare("SELECT at FROM statements ORDER BY rowid LIMIT 1;");
 
-        return statement.Step() ? statement.TextAt(0) ?? string.Empty : string.Empty;
+        return statement.Step() ? OriginOf(statement.TextAt(0) ?? string.Empty) : string.Empty;
     }
 
     private string? NewestStatementAt()

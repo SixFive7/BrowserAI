@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -19,23 +20,45 @@ internal sealed class SessionClaimTests
 {
     /// <summary>
     /// The test holds the folder's gate, waits until the call has read the record, and then takes that session away
-    /// or puts another in its place. The folder itself stays, because a call also asks for it before the gate.
+    /// or puts another in its place, which can be a copy of it that was used by itself. The folder itself stays, because
+    /// a call also asks for it before the gate.
     /// </summary>
     [Test]
-    [Arguments(SessionToolSurface.Destroy, true)]
-    [Arguments(SessionToolSurface.Destroy, false)]
-    [Arguments(SessionToolSurface.Resume, true)]
-    [Arguments(SessionToolSurface.Resume, false)]
-    [Arguments(SessionToolSurface.ChangePurpose, true)]
-    [Arguments(SessionToolSurface.ChangePurpose, false)]
-    public async Task ACallThatWaitedForTheFolderDoesNothingToAnotherSessionThere(string tool, bool another)
+    [Arguments(SessionToolSurface.Destroy, true, false)]
+    [Arguments(SessionToolSurface.Destroy, true, true)]
+    [Arguments(SessionToolSurface.Destroy, false, false)]
+    [Arguments(SessionToolSurface.Resume, true, false)]
+    [Arguments(SessionToolSurface.Resume, true, true)]
+    [Arguments(SessionToolSurface.Resume, false, false)]
+    [Arguments(SessionToolSurface.ChangePurpose, true, false)]
+    [Arguments(SessionToolSurface.ChangePurpose, true, true)]
+    [Arguments(SessionToolSurface.ChangePurpose, false, false)]
+    public async Task ACallThatWaitedForTheFolderDoesNothingToAnotherSessionThere(string tool, bool another, bool aCopy)
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var path = await PlantAsync(Path.Combine(sessions.Root, "one-folder"), "the first session here");
-        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready"), "the second session here");
+        var ready = SessionPath.For(Path.Combine(sessions.Root, "ready"));
+
+        if (aCopy)
+        {
+            SessionFolders.Create(ready);
+            await TestFiles.CopyAsync(path.DataFile, ready.DataFile);
+        }
+
+        _ = await PlantAsync(ready.FullPath, "the second session here");
+
         var second = (await SessionLock.ReadRecordAsync(ready))!;
+
+        // The control: only a copy began when the first session did.
+        await Assert.That(second.Created == (await SessionLock.ReadRecordAsync(path))!.Created).IsEqualTo(aCopy);
+
+        foreach (var file in new[] { $"{path.DataFile}-shm", $"{path.DataFile}-wal" })
+        {
+            File.Delete(file);
+        }
+
         Task<JsonObject> asking;
 
         using (var gate = MachineMutex.Create(path.MutexName))
@@ -86,6 +109,51 @@ internal sealed class SessionClaimTests
             await Assert.That(there).IsNull();
             await Assert.That(File.Exists(path.LockFile)).IsFalse().Because("the refused call left a lock file in a folder without a session");
         }
+    }
+
+    /// <summary>
+    /// Before a destroy takes the folder it looks through it, and asks the index, for other sessions. The session it
+    /// means is the one that stood there when the call came, and not the one it finds when it has looked.
+    /// </summary>
+    [Test]
+    public async Task ADestroyThatLookedThroughTheFolderDoesNothingToAnotherSessionThere()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var path = await PlantAsync(Path.Combine(sessions.Root, "one-folder"), "the first session here");
+        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready"), "the second session here");
+        var second = (await SessionLock.ReadRecordAsync(ready))!;
+        var asked = Path.Combine(Directory.CreateDirectory(Path.Combine(path.FullPath, "work")).FullName, SessionLayout.DataFileName);
+
+        // The look opens this file, after which it asks the index. A read leaves the other file beside it.
+        using (var another = SqliteDatabase.OpenForWriting(asked))
+        {
+            _ = another.Query("PRAGMA journal_mode=WAL;");
+            another.Execute("CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, url TEXT);");
+        }
+
+        await new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).RecordAsync(await PlantAsync(Path.Combine(sessions.Root, "listed"), "a session in the index"));
+
+        Task<JsonObject> asking;
+
+        // The index waits for an entry that it may not read just now.
+        using (DirectoryDenial.Apply(sessions.Environment.Paths.IndexDirectory, FileSystemRights.ReadData, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
+        {
+            asking = CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, path.FullPath));
+
+            await WaitUntilAsync(() => File.Exists($"{asked}-shm"), "the destroy never looked through the folder");
+            await WaitUntilAsync(() => IsMoved(path.FullPath, Path.Combine(sessions.Root, "moved-away")), "the folder could never be moved away");
+            Directory.Move(ready.FullPath, path.FullPath);
+        }
+
+        var refused = await asking.WaitAsync(TestDefaults.InProcessHang);
+        var there = await SessionLock.ReadRecordAsync(path);
+
+        await Assert.That(there?.Purpose).IsEqualTo("the second session here").Because(TextOf(refused));
+        await Assert.That((there!.Origin, there.HolderHistory.Count, there.LogLength)).IsEqualTo((second.Origin, second.HolderHistory.Count, second.LogLength));
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+        await Assert.That(TextOf(refused)).Contains(SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: true));
     }
 
     /// <summary>
@@ -298,6 +366,20 @@ internal sealed class SessionClaimTests
             NullLogger.Instance)).Acquired!.DisposeAsync();
 
         return path;
+    }
+
+    /// <summary>Moves a folder, which Windows refuses while a program has a file in it open.</summary>
+    private static bool IsMoved(string from, string to)
+    {
+        try
+        {
+            Directory.Move(from, to);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static bool IsDeleted(string file)

@@ -476,7 +476,9 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **Destroying a session no longer deletes other sessions that lie in its folder.**
   The destroy is refused and names them, also those that BrowserAI's own list does not have, and a
   copy of a session's files without the browser's own folder. One that is moved in while the destroy
-  is at work is left as it is, and the answer says so.
+  is at work is left as it is, and the answer says so. So is a folder that somebody puts in the place of
+  the session's own. A file that a page lets the browser download counts for nothing, whatever its name
+  and what is in it.
 
 - 🐛 **No session is made any more in BrowserAI's own program folder, where an update deleted it.**
   The answer says why and asks for another folder. A session that is there already still opens, and
@@ -494,7 +496,7 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A call that had to wait never acts on another session that is in the folder by then.**
   It can wait for a session, for a reinstall or for a browser that is being downloaded. A destroy could
   delete the new session, and a resume or a new purpose could change it. The answer now says that the
-  first one is gone.
+  first one is gone. The same goes when a copy of the session has taken its place.
 
 - 🐛 **A session whose making was cut off can be made again or destroyed.**
   A full disk or a crash at that moment left a folder that every call refused. Some of the answers also

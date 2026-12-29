@@ -170,7 +170,7 @@ internal static class SessionErrors
     /// then could delete a session the caller never meant.
     /// </remarks>
     public static string SessionWasDeletedWhileTheCallWaited(string path, bool another) =>
-        $"The session at '{path}' was deleted while this call waited for it{(another ? ", and another session has been made in the same folder since" : string.Empty)}. Nothing in the folder was changed. "
+        $"The session at '{path}' was deleted or moved while this call waited for it{(another ? ", and another session is at that path now" : string.Empty)}. Nothing in the folder was changed. "
         + (another
             ? $"Call {SessionToolSurface.CatchUp} on it to see what the new session is for before you use it, or {SessionToolSurface.Init} with another directory to have one of your own."
             : $"Call {SessionToolSurface.Init} with directory='{path}' to make a new session there, or {SessionToolSurface.List} with a directory to see the sessions beneath it.");

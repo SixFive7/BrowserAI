@@ -863,7 +863,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // copy is told and not refused: its record keeps the original's path.
             if (!isWhereItWasMade)
             {
-                var original = await TheSessionAtAsync(before, record.Origin).ConfigureAwait(false);
+                var original = await TheSessionAtAsync(before, record.Created).ConfigureAwait(false);
 
                 notes.Add(original is SessionThere.Stands
                     ? $"This directory is a copy of the session at '{RecordText.Escape(before)}', which still exists. The two are now separate sessions, and the process named in the copied record may still be using the original. Its recorded purpose and history describe the original, not this copy: read them below before acting on them, and call {SessionToolSurface.ChangePurpose} to say what this copy is for."
@@ -1362,7 +1362,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// that server. So only a path on a local volume is asked for. A folder there without a record
     /// is not the original.
     /// </remarks>
-    private static async Task<SessionThere> TheSessionAtAsync(string recorded, string origin)
+    private static async Task<SessionThere> TheSessionAtAsync(string recorded, DateTimeOffset created)
     {
         if (Located(recorded) is not { } path)
         {
@@ -1382,7 +1382,7 @@ internal sealed class SessionManager : IAsyncDisposable
             try
             {
                 return await SessionLock.ReadRecordAsync(path).ConfigureAwait(false) is not { } there ? SessionThere.Gone
-                    : string.Equals(there.Origin, origin, StringComparison.Ordinal) ? SessionThere.Stands
+                    : there.Created == created ? SessionThere.Stands
                     : SessionThere.AnotherOne;
             }
             catch (SessionRecordException)

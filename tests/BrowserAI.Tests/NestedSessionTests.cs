@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Hosting;
 using BrowserAI.Sessions;
@@ -209,6 +211,160 @@ internal sealed class NestedSessionTests
     }
 
     /// <summary>
+    /// A page chooses what is in such a file as well, so it can be a whole record. In the folder that takes the
+    /// downloads it is no session, unless a folder of a session's own stands beside it, which no page can make.
+    /// </summary>
+    [Test]
+    [Arguments(SessionLayout.OutputFolderName)]
+    [Arguments(SessionLayout.DownloadsFolderName)]
+    public async Task AWholeRecordAmongTheDownloadsIsNoSession(string folder)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var original = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "original"));
+        var directory = Path.Combine(sessions.Root, "downloaded-a-whole-record");
+        var downloads = Path.Combine(directory, folder);
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Init, Init(directory));
+
+        foreach (var file in new[] { original.DataFile, original.LockFile })
+        {
+            await TestFiles.CopyAsync(file, Path.Combine(downloads, Path.GetFileName(file)));
+        }
+
+        // The control: it is a record that can be read.
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(downloads)))?.Purpose).IsEqualTo("a session the suite put there");
+
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Init, Init(Path.Combine(downloads, "deeper")))))
+            .Contains($"lies in the session at '{directory}'");
+
+        var asASessionHas = Directory.CreateDirectory(Path.Combine(downloads, SessionLayout.OutputFolderName));
+        var refused = await CallAsync(rig, SessionToolSurface.Destroy, Destroy(directory));
+
+        await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionsInTheWayOfADestroy(directory, [downloads]));
+
+        asASessionHas.Delete();
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(directory));
+
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+    }
+
+    /// <summary>
+    /// The names in a folder decide whether the delete leaves it, so a file that is only named like a record goes
+    /// first. While another program keeps that file, nothing says that the folder may go, and the answer names it.
+    /// </summary>
+    [Test]
+    public async Task AFileNamedLikeARecordThatWillNotGoKeepsItsFolderAndIsNamed()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TimeSpan.FromMilliseconds(200));
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var outer = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "holds-a-kept-file"));
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(outer.FullPath, "work")).FullName, SessionLayout.DataFileName);
+
+        await File.WriteAllTextAsync(file, "another program's");
+
+        await using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1, FileOptions.Asynchronous))
+        {
+            var kept = await CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+            await Assert.That((bool?)kept["isError"]).IsTrue().Because(TextOf(kept));
+            await Assert.That(TextOf(kept)).Contains($"  {file}: ").Because(TextOf(kept));
+            await Assert.That(TextOf(kept)).Contains("The session is NOT destroyed yet").Because(TextOf(kept));
+            await Assert.That(File.Exists(outer.DataFile)).IsTrue();
+        }
+
+        // What the answer says to do.
+        _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+        await Assert.That(Directory.Exists(outer.FullPath)).IsFalse();
+    }
+
+    /// <summary>
+    /// A destroy tries again for as long as a file of the session will not go. A person can move that folder away in
+    /// between and put another one at its path. The next pass leaves that one alone, and the answer says that the
+    /// session went along with its folder, because its record still stands there.
+    /// </summary>
+    [Test]
+    [Arguments("a session")]
+    [Arguments("a folder")]
+    [Arguments("nothing")]
+    public async Task AFolderThatTookThePlaceOfTheSessionIsLeftAsItIs(string inItsPlace)
+    {
+        var aSession = inItsPlace is "a session";
+        var aFolder = inItsPlace is not "nothing";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var outer = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "moved-away-while-destroyed"));
+        var ready = Path.Combine(sessions.Root, "ready");
+        var away = Path.Combine(sessions.Root, "moved-away");
+        var saved = Path.Combine("work", "saved.txt");
+
+        if (aSession)
+        {
+            _ = await SessionFolders.PlantAsync(ready);
+        }
+
+        _ = Directory.CreateDirectory(Path.Combine(ready, "work"));
+        await File.WriteAllTextAsync(Path.Combine(ready, saved), "somebody's work");
+
+        Task<JsonObject> destroying;
+        var denials = new List<DirectoryDenial>();
+
+        try
+        {
+            await using (var look = await SessionStore.OpenForReadingAsync(outer.DataFile))
+            {
+                _ = await look.LogRowsAsync(0, -1);
+
+                destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+                await WaitUntilAsync(async () => await LockFile.ReadAsync(outer.LockFile) is null, "the destroy never came to its last pass");
+
+                // The record stays without anybody having it open, so that Windows lets the folder be moved.
+                denials.Add(DirectoryDenial.Apply(outer.FullPath, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly));
+                denials.Add(DirectoryDenial.Apply(outer.FullPath, FileSystemRights.DeleteSubdirectoriesAndFiles, InheritanceFlags.None, PropagationFlags.None));
+            }
+
+            await WaitUntilAsync(() => IsMoved(outer.FullPath, away), "the folder could never be moved away");
+
+            if (aFolder)
+            {
+                Directory.Move(ready, outer.FullPath);
+            }
+
+            var answer = await destroying.WaitAsync(TestDefaults.InProcessHang);
+
+            await Assert.That(File.Exists(Path.Combine(outer.FullPath, saved))).IsEqualTo(aFolder).Because(TextOf(answer));
+            await Assert.That(File.Exists(outer.DataFile)).IsEqualTo(aSession).Because(TextOf(answer));
+            await Assert.That(File.Exists(Path.Combine(away, SessionLayout.DataFileName))).IsTrue();
+            await Assert.That(TextOf(answer)).Contains("BUT its folder was moved away while this call was at work");
+        }
+        finally
+        {
+            // The folder with the denials goes back to where they are lifted.
+            if (Directory.Exists(away))
+            {
+                if (Directory.Exists(outer.FullPath))
+                {
+                    Directory.Move(outer.FullPath, ready);
+                }
+
+                Directory.Move(away, outer.FullPath);
+            }
+
+            foreach (var denial in denials)
+            {
+                denial.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
     /// A copy of only the files at the top of a session's folder is a session: a tool reads and changes it, and the
     /// first browser makes the profile again. What was written for it since is nowhere else, and the index does not know
     /// the copy.
@@ -258,10 +414,13 @@ internal sealed class NestedSessionTests
     }
 
     /// <summary>
-    /// A record of a later BrowserAI cannot be read here, and there is a session behind it all the same.
+    /// A record of a later BrowserAI cannot be read here, and one with more statements than any session makes is
+    /// refused. There is a session behind it all the same.
     /// </summary>
     [Test]
-    public async Task ARecordOfALaterVersionWithoutItsProfileFolderIsASessionToo()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ARecordThatIsRefusedWithoutItsProfileFolderIsASessionToo(bool ofALaterVersion)
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
 
@@ -273,21 +432,32 @@ internal sealed class NestedSessionTests
 
         using (var stamped = SqliteDatabase.OpenForWriting(Path.Combine(later, SessionLayout.DataFileName)))
         {
-            stamped.Execute("PRAGMA user_version = 9999;");
+            stamped.Execute(ofALaterVersion
+                ? "PRAGMA user_version = 9999;"
+                : $"""
+                    INSERT INTO statements (field, at, value)
+                    WITH RECURSIVE numbered (number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM numbered WHERE number < {SessionStore.MostStatements.ToString(CultureInfo.InvariantCulture)})
+                    SELECT 'filler', '{SessionRecordReader.Stamp(DateTimeOffset.Now)}', '' FROM numbered;
+                    """);
         }
 
-        var (inside, _, noSessions) = await NestedSessions.InTheWayOfADestroyAsync(outer, new SessionIndex(sessions.Environment.Paths, NullLogger.Instance));
+        // The control: it is the refusal that is asked about.
+        _ = await Assert.ThrowsAsync<SessionRecordException>(() => SessionLock.ReadRecordAsync(SessionPath.For(later)));
+
+        var (inside, _) = await NestedSessions.InTheWayOfADestroyAsync(outer, new SessionIndex(sessions.Environment.Paths, NullLogger.Instance));
 
         await Assert.That(inside).IsEquivalentTo([later]);
-        await Assert.That(noSessions).IsEmpty();
     }
 
     /// <summary>
     /// The wait for somebody who reads the record is after both looks at the folder. The delete that goes on then comes
-    /// to a session that was moved in meanwhile, and leaves it with its folder, and the session around it too.
+    /// to a session that was moved in meanwhile, and leaves it with its folder, and the session around it too. The same
+    /// goes for the path of a folder that was no session when the destroy looked, and that it has deleted since.
     /// </summary>
     [Test]
-    public async Task ASessionMovedInWhileTheDestroyWaitsForTheRecordIsLeftAsItIs()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASessionMovedInWhileTheDestroyWaitsForTheRecordIsLeftAsItIs(bool whereAnotherFolderWas)
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
@@ -299,6 +469,11 @@ internal sealed class NestedSessionTests
         Task<JsonObject> destroying;
 
         await File.WriteAllTextAsync(Path.Combine(ready.FullPath, SessionLayout.ProfileFolderName, "login"), "what a person signed in with");
+
+        if (whereAnotherFolderWas)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(inner).FullName, SessionLayout.DataFileName), []);
+        }
 
         await using (var look = await SessionStore.OpenForReadingAsync(outer.DataFile))
         {
@@ -477,6 +652,20 @@ internal sealed class NestedSessionTests
 
         await Assert.That((row.Tool, row.Outcome, row.Failure)).IsEqualTo((SessionToolSurface.Destroy, SessionStore.Failed, TextOf(refused)));
         await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionsInTheWayOfADestroy(outer.FullPath, [inner]));
+    }
+
+    /// <summary>Moves a folder, which Windows refuses while a program has a file in it open.</summary>
+    private static bool IsMoved(string from, string to)
+    {
+        try
+        {
+            Directory.Move(from, to);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static JsonObject Init(string directory) => new()

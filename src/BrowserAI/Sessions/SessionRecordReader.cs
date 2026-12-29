@@ -60,7 +60,7 @@ internal static class SessionRecordReader
 
             if (++order is 1)
             {
-                origin = row.At;
+                origin = store.OriginOf(row.At);
                 created = at;
             }
 
@@ -135,6 +135,7 @@ internal static class SessionRecordReader
             LogLength = calls,
             IsEmpty = order is 0 && calls is 0,
             Origin = origin,
+            FileId = store.FileId,
             Created = created,
             LastUsed = lastUsed,
         };

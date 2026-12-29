@@ -99,7 +99,7 @@ internal static class TreeDelete
     /// The caller is asked at the moment the walk comes to a directory, so that one which came there after the
     /// caller looked is kept too. Inside an item already running on the file-system thread, as <see cref="RemoveHere"/>.
     /// </remarks>
-    /// <param name="directory">The directory to remove. The caller is not asked about this one.</param>
+    /// <param name="directory">The directory to remove. The caller is asked about this one last, when no directory in it was kept.</param>
     /// <param name="failures">As for <see cref="RemoveAsync"/>. A directory that something kept lies in is not among them.</param>
     /// <param name="keep">
     /// Whether a directory stays, with all that is in it. It is not asked about a link, which is removed as one. Of
@@ -139,6 +139,11 @@ internal static class TreeDelete
             {
                 RemoveOneFile(file, failures, calls);
             }
+        }
+
+        if (keep(directory))
+        {
+            return true;
         }
 
         RemoveOneDirectory(directory, failures, calls);

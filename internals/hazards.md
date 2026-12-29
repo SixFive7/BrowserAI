@@ -333,6 +333,13 @@ The five that can cost a user the most:
 - **Why it stays:** accepted. On one thread a slow disk never holds up the rest of the program. How long the wait can get was not measured.
 - **What softens it:** the page does not wait for more than half a second (`ProcessBounds.PageReadPatience`) and then draws with what it has. Measuring the size of folders is cut into pieces, so that other work comes between.
 
+### A session that is moved into a folder in the moment of its delete can lose files
+
+- **You notice:** a session that somebody moved while another one was being destroyed has lost files. Or the destroy was stopped by it, and the last login of the session that was to go is lost too.
+- **When:** a person moves a folder in the milliseconds between the look at the names in it and the deletion of the files directly in it, and puts another in its place. Or a session comes in file by file, as a copy or from another drive, and its record is not there yet. The login goes when a session is moved in after the first look: the destroy has cut the browser's close short by then.
+- **Why it stays:** Windows has no call that deletes a file only while its folder is still the same one. Holding every folder in turn would need a walk of its own beside the one that all deletes share, for the milliseconds of one folder.
+- **What softens it:** `DestroyTool` asks about each folder as it comes to it and keeps every one that has a record's name in it. Nobody can move the folder of the session itself while it deletes, because it holds that one. A copy's original is still there. A destroy that was stopped says that it had closed the browser.
+
 ### The answer that a session is in use can give an old purpose
 
 - **You notice:** the right holder, with the purpose the session had before.

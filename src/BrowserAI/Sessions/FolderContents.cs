@@ -113,7 +113,7 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
     /// <summary>
     /// The folders an init makes before the session's record, and the one its child's start makes.
     /// </summary>
-    private static readonly string[] OwnFolders =
+    public static IReadOnlyList<string> OwnFolders { get; } =
     [
         SessionLayout.ProfileFolderName,
         SessionLayout.OutputFolderName,

@@ -66,9 +66,16 @@ internal sealed class SessionRecord
     /// <summary>Whether nothing was ever recorded: the store was made and the first statements did not follow. Such a store is no session.</summary>
     public bool IsEmpty { get; init; }
 
-    /// <summary>Which session this is: the time of its first statement, as it is stored. Empty when it has none.</summary>
-    /// <remarks>A session made later in the same folder has another one. A copy keeps the original's, so ask it of one folder only.</remarks>
+    /// <summary>Which session this is: when its first statement was made, and the file it stands in. Empty when it has none.</summary>
+    /// <remarks>
+    /// It stays the same when the folder is moved on its volume. A session made later in the same folder has another one, and
+    /// so has a copy, which begins at the same time and is a session of its own. What a copy and its original share is
+    /// <see cref="Created"/>.
+    /// </remarks>
     public string Origin { get; init; } = string.Empty;
+
+    /// <summary>The file it was read from, as <see cref="Interop.FileIdentity"/> says it.</summary>
+    public string FileId { get; init; } = string.Empty;
 
     /// <summary>When this session was created: the time of the first statement in the record, also when a clock that was set back gave a later one an earlier time.</summary>
     public required DateTimeOffset Created { get; init; }

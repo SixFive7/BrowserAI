@@ -39,8 +39,8 @@ Everything made in it takes them over. A copy, and a move to another drive, take
 
 An update renames the program folder, so BrowserAI looks for such a holder before it closes any session. Opening a file with nothing shared is a quick test, which misses handles on the attributes alone. `NtQueryInformationFile` with class 47 names the processes, in about a quarter of a second for each path. Windows does not let an ordinary user open a process of a service, such as a virus scanner, but still gives its file name.
 - **Holds for:** build 26300
-- **Relied on by:** `InstallFolderLook`, `FileUsers`, `MaintenanceLock.IsHeldByAReinstallAsync`
-- **Check again:** `InstallFolderLookTests`, which holds each answer beside a real rename.
+- **Relied on by:** `InstallFolderLook`, `FileUsers`, `MaintenanceLock.IsHeldByAReinstallAsync`, `FileIdentity.Hold`
+- **Check again:** `InstallFolderLookTests`, which holds each answer beside a real rename, and `FileIdentityTests`.
 
 ### A running browser keeps its folder from being renamed or deleted
 That holds for the revision's folder and for the folder of all browsers. The `ffmpeg` and `winldd` folders are held by nobody. So removing or reinstalling a browser waits until no process runs from it.
@@ -53,6 +53,12 @@ Windows gives a file that is deleted and made again under its name within second
 - **Holds for:** build 26300, on NTFS
 - **Relied on by:** `BrowserProvisioner`, which sees by it that Playwright has begun to unpack
 - **Check again:** `ProvisioningTests.AFolderMadeAnewBetweenTwoLooksStartsTheTimeForUnpacking` for the folder. For a file: delete one, make it again at once, and read its creation time.
+
+### A file keeps its number when a folder above it is moved, and a copy has another
+`GetFileInformationByHandle` gives the number of a file or a folder on its volume. It stays when the file is written to and when a folder above it is moved on that volume. A copy has another one, and so has a file that is made again under its name. No other program's share mode refuses the question when the file is opened without any access. Microsoft says that a number can change on a FAT volume, and that on ReFS two files can have the same.
+- **Holds for:** build 26300, on NTFS
+- **Relied on by:** `FileIdentity`, and through it `SessionRecord.Origin` and `DestroyTool`
+- **Check again:** `FileIdentityTests`
 
 ### Flushing a stream does not put it on the disk
 `FlushAsync` hands the data to Windows and no further. `FileOptions.WriteThrough` at the open sends each write to the drive, although the drive's own cache can still lose the last of them in a power cut. A record that has to survive is written with it, beside the old one, and then moved into place.

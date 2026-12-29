@@ -78,6 +78,9 @@ internal sealed partial class InteropLayoutTests
         // Whether a program's file is a link, and who started a process.
         (nameof(JobLauncher), "FileAttributeTagInfo", 8),
         (nameof(ProcessLiveness), "ProcessBasicInformation", 48),
+
+        // Which file stands at a path.
+        (nameof(FileIdentity), "ByHandleFileInformation", 52),
     ];
 
     /// <summary>The program, the page and the setup, and what both stand on.</summary>
@@ -223,6 +226,14 @@ internal sealed partial class InteropLayoutTests
         await Assert.That(SizeOfMetadata("RmProcessInfo")).IsEqualTo(668);
         await Assert.That(SizeOfMetadata("FileAttributeTagInfo")).IsEqualTo(8);
         await Assert.That(SizeOfMetadata("ProcessBasicInformation")).IsEqualTo(48);
+        await Assert.That(SizeOfMetadata("ByHandleFileInformation")).IsEqualTo(52);
+
+        // The three fields that tell one file from another.
+        foreach (var (field, name) in ((string, string)[])[("VolumeSerialNumber", "dwVolumeSerialNumber"), ("FileIndexHigh", "nFileIndexHigh"), ("FileIndexLow", "nFileIndexLow")])
+        {
+            await Assert.That((name, (int)Marshal.OffsetOf(Nested(nameof(FileIdentity), "ByHandleFileInformation"), field)))
+                .IsEqualTo((name, (int)Marshal.OffsetOf<W.Storage.FileSystem.BY_HANDLE_FILE_INFORMATION>(name)));
+        }
 
         // The name a person reads for the program that keeps a file open, and the parent whose end BrowserAI
         // follows.
@@ -413,6 +424,7 @@ internal sealed partial class InteropLayoutTests
         "RmProcessInfo" => sizeof(W.System.RestartManager.RM_PROCESS_INFO),
         "FileAttributeTagInfo" => sizeof(W.Storage.FileSystem.FILE_ATTRIBUTE_TAG_INFO),
         "ProcessBasicInformation" => sizeof(W.System.Threading.PROCESS_BASIC_INFORMATION),
+        "ByHandleFileInformation" => sizeof(W.Storage.FileSystem.BY_HANDLE_FILE_INFORMATION),
         _ => throw new ArgumentOutOfRangeException(nameof(nested), nested, "Not one of the hand-written structs."),
     };
 }

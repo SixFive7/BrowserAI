@@ -141,8 +141,9 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <param name="location">The session directory.</param>
     /// <param name="logger">Where the take is recorded.</param>
     /// <param name="origin">The <see cref="SessionRecord.Origin"/> of the session the caller means, as in <see cref="SessionLockRequest.Origin"/>. Empty for a record in which nothing was recorded.</param>
+    /// <param name="file">The <see cref="SessionRecord.FileId"/> the caller means, or <see langword="null"/> when it means whatever is there. It can be known of a record that cannot be read.</param>
     /// <returns>The outcome, and the lock or a sentence for the caller.</returns>
-    public static async Task<SessionLockResult> TryTakeWithoutWritingAsync(SessionPath location, ILogger logger, string? origin = null)
+    public static async Task<SessionLockResult> TryTakeWithoutWritingAsync(SessionPath location, ILogger logger, string? origin = null, string? file = null)
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(logger);
@@ -155,7 +156,7 @@ internal sealed class SessionLock : IAsyncDisposable
         return await InsideTheGateAsync(
             location,
             logger,
-            (gate, gateWasAbandoned) => TakeAsItStandsAsync(location, logger, origin, gate, gateWasAbandoned)).ConfigureAwait(false);
+            (gate, gateWasAbandoned) => TakeAsItStandsAsync(location, logger, origin, file, gate, gateWasAbandoned)).ConfigureAwait(false);
     }
 
     /// <summary>Runs one way of taking a directory inside its gate.</summary>
@@ -995,7 +996,7 @@ internal sealed class SessionLock : IAsyncDisposable
         new(SessionLockOutcome.NotTheSession, SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: there is { IsEmpty: false }), holder: there);
 
     /// <summary>The body of <see cref="TryTakeWithoutWritingAsync"/>, inside the gate.</summary>
-    private static async Task<SessionLockResult> TakeAsItStandsAsync(SessionPath location, ILogger logger, string? origin, MachineMutex gate, bool gateWasAbandoned)
+    private static async Task<SessionLockResult> TakeAsItStandsAsync(SessionPath location, ILogger logger, string? origin, string? file, MachineMutex gate, bool gateWasAbandoned)
     {
         if (LockFile.Probe(location.LockFile).State is LockFileState.Held)
         {
@@ -1027,7 +1028,8 @@ internal sealed class SessionLock : IAsyncDisposable
                 return new SessionLockResult(SessionLockOutcome.Unreadable, $"'{location.FullPath}' could not be taken without writing into it ({failure.Message}).");
             }
 
-            if (origin is not null && !string.Equals(record.Origin, origin, StringComparison.Ordinal))
+            if ((origin is not null && !string.Equals(record.Origin, origin, StringComparison.Ordinal))
+                || (file is not null && !string.Equals(record.FileId, file, StringComparison.Ordinal)))
             {
                 return NotTheSession(location, record);
             }
