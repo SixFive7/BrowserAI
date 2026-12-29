@@ -203,6 +203,71 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
+    /// A recording that waits for the browser and its recorder has the calls behind it wait for the browser with it, and
+    /// not for the recorder, which comes after the browser.
+    /// </summary>
+    [Test]
+    public async Task ACallBehindARecordingGoesOnceTheBrowserIsThere()
+    {
+        var browser = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = await DownloadRig.StartAsync((directory, lands) => FakeInstaller.BringingTheHelpersLater(directory, lands, browser: browser.Task));
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "records-first");
+
+        await relay.SendAsync(Request("webm", Recording(directory, "clip.webm")));
+        await RowSaysAsync(directory, Record, SessionStore.InFlight);
+        await SendAndWaitAsync(relay, "behind", directory, Navigate);
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(0).Because("the browser server was asked before its browser was there");
+
+        browser.SetResult();
+
+        await Assert.That((await relay.AnswerToAsync("behind")).Answer.Text).IsEqualTo(FrameOf("behind", RawAnswer));
+        await Assert.That(rig.Received(Record)).IsEqualTo(0).Because("the browser server was asked before the recorder was there");
+
+        rig.TheBrowserLands();
+
+        await Assert.That((await relay.AnswerToAsync("webm")).Answer.Text).IsEqualTo(FrameOf("webm", RawAnswer));
+        await Assert.That(rig.Installs.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// The recordings that wait go to the browser in the order they came. One that is cancelled meanwhile is not made and
+    /// holds up neither the other tools nor the recording behind it.
+    /// </summary>
+    [Test]
+    public async Task RecordingsThatWaitKeepTheirOrderAndACancelledOneHoldsUpNobody()
+    {
+        await using var rig = await DownloadRig.StartAsync(static (directory, lands) => FakeInstaller.BringingTheHelpersLater(directory, lands));
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "records-in-order");
+
+        await Assert.That((await relay.RequestAsync("tools/call", CallOf(directory, Navigate))).ToolText).IsEqualTo("done");
+
+        foreach (var clip in new[] { "one", "two", "three" })
+        {
+            await relay.SendAsync(Request(clip, Recording(directory, $"{clip}.webm")));
+        }
+
+        await RowsInFlightAsync(directory, Record, calls: 3);
+
+        await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"one","reason":"the suite"}}""");
+        await RowsInFlightAsync(directory, Record, calls: 2);
+        await Assert.That((await relay.RequestAsync("tools/call", CallOf(directory, Navigate))).ToolText).IsEqualTo("done");
+
+        rig.TheBrowserLands();
+
+        var (last, before) = await relay.AnswerToAsync("three");
+        var second = before.SingleOrDefault(static frame => frame.IdText is "two") ?? (await relay.AnswerToAsync("two")).Answer;
+
+        await Assert.That(last.Text).IsEqualTo(FrameOf("three", RawAnswer));
+        await Assert.That(second.Text).IsEqualTo(FrameOf("two", RawAnswer));
+        await Assert.That(string.Join(' ', rig.Recorded())).IsEqualTo("two.webm three.webm");
+    }
+
+    /// <summary>
     /// A recording whose recorder cannot be downloaded is refused with what the install said, and does not say that the
     /// browser is missing. The other tools go on.
     /// </summary>
@@ -638,22 +703,29 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>Waits until a tool's newest row in the session's record has this outcome.</summary>
-    private static async Task RowSaysAsync(string directory, string tool, string outcome)
+    private static Task RowSaysAsync(string directory, string tool, string outcome) =>
+        RowsSayAsync(directory, tool, rows => rows is [.., var newest] && newest == outcome, $"end in '{outcome}'");
+
+    /// <summary>Waits until this many of a tool's rows are of calls that have not ended.</summary>
+    private static Task RowsInFlightAsync(string directory, string tool, int calls) =>
+        RowsSayAsync(directory, tool, rows => rows.Count(static outcome => outcome == SessionStore.InFlight) == calls, $"have {calls} in flight");
+
+    private static async Task RowsSayAsync(string directory, string tool, Func<List<string>, bool> asked, string what)
     {
         var waited = Stopwatch.StartNew();
 
         while (true)
         {
-            var row = (await RecordedSession.LogOfAsync(directory)).LastOrDefault(entry => entry.Tool == tool);
+            List<string> rows = [.. (await RecordedSession.LogOfAsync(directory)).Where(entry => entry.Tool == tool).Select(static entry => entry.Outcome)];
 
-            if (row is not null && row.Outcome == outcome)
+            if (asked(rows))
             {
                 return;
             }
 
             if (waited.Elapsed > TestDefaults.InProcessHang)
             {
-                throw new TimeoutException($"The row of '{tool}' says '{row?.Outcome ?? "nothing, because there is none"}' and not '{outcome}'.");
+                throw new TimeoutException($"The rows of '{tool}' say '{string.Join("', '", rows)}' and do not {what}.");
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(20));
@@ -832,6 +904,14 @@ internal sealed class DownloadWaitTests
         /// <summary>How many calls of a tool reached a browser server.</summary>
         public int Received(string tool) =>
             Sessions.SessionChildren.Sum(child => child.ToolCallsReceived.Count(received => received == tool));
+
+        /// <summary>The files of the recordings that reached a browser server, in the order they came there.</summary>
+        public IEnumerable<string> Recorded() =>
+            Sessions.SessionChildren
+                .SelectMany(static child => child.FramesReceived)
+                .Select(static frame => JsonNode.Parse(frame)!["params"])
+                .Where(static asked => (string?)asked?["name"] is Record)
+                .Select(static asked => (string)asked!["arguments"]!["filename"]!);
 
         /// <summary>
         /// Waits until a request waits for a result. Its own bound runs by then, so the test may move the clock.

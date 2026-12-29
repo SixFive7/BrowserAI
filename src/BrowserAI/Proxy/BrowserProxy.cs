@@ -491,6 +491,44 @@ internal sealed class BrowserProxy : IAsyncDisposable
         await RefuseAsync(call, refusal).ConfigureAwait(false);
     }
 
+    /// <summary>Waits until the session's browser is there, and after that until what this call alone needs beside it is.</summary>
+    /// <remarks>
+    /// The calls behind this one wait for the browser too, so it keeps its place for that. They do not need the recorder,
+    /// which can be minutes later, so for that one it steps aside.
+    /// </remarks>
+    /// <param name="call">The call.</param>
+    /// <param name="live">The session it named.</param>
+    /// <param name="tool">The tool it named.</param>
+    /// <param name="alsoNeeds">The shared component it needs beside the browser, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The call's own token.</param>
+    /// <returns>Why the call cannot run after all, or <see langword="null"/> when it goes on in its turn.</returns>
+    private async Task<string?> WaitForTheDownloadsAsync(CallInHand call, LiveSession live, string tool, string? alsoNeeds, CancellationToken cancellationToken)
+    {
+        var theBrowserIsThere = alsoNeeds is not null
+            && await _sessions.Browsers.LookForTheBrowserAsync(tool, alsoNeeds: null, live).ConfigureAwait(false) is (null, null);
+
+        if (!theBrowserIsThere
+            && await _sessions.Browsers.WaitForTheBrowserAsync(tool, alsoNeeds: null, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } noBrowser)
+        {
+            return noBrowser;
+        }
+
+        if (alsoNeeds is null)
+        {
+            return null;
+        }
+
+        await call.StepsAsideAsync(cancellationToken).ConfigureAwait(false);
+
+        if (await _sessions.Browsers.WaitForTheBrowserAsync(tool, alsoNeeds, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } incomplete)
+        {
+            return incomplete;
+        }
+
+        await call.StepsBackAsync(cancellationToken).ConfigureAwait(false);
+        return null;
+    }
+
     private async Task AnswerToolsCallAsync(CallInHand call, JsonRpcRequest request, CancellationToken cancellationToken)
     {
         // First, because nothing below can read such a call or send it on: half a character throws wherever
@@ -770,8 +808,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
         using var running = live.Running(onlyWaits: waitsForItsBrowser);
         long row;
 
-        // The calls to one session go into its record and to its browser in the order they came. One whose browser
-        // is still being installed takes its turn after that, so that the calls behind it can say what they wait for.
+        // The calls to one session go into its record and to its browser in the order they came. One that waits for a
+        // download takes its turn after that, so that the calls behind it can say what they wait for.
         if (!waitsForItsBrowser)
         {
             await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
@@ -819,7 +857,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // `still_running` meanwhile, with how far the download is.
             if (waitsForItsBrowser)
             {
-                if (await _sessions.Browsers.WaitForTheBrowserAsync(tool, alsoNeeds, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } whyNot)
+                if (await WaitForTheDownloadsAsync(call, live, tool, alsoNeeds, cancellationToken).ConfigureAwait(false) is { } whyNot)
                 {
                     outcome = SessionStore.Failed;
                     payload = Encoding.UTF8.GetBytes(whyNot);

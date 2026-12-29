@@ -144,7 +144,8 @@ internal sealed class FakeInstaller : IInstallerRun
     /// <param name="directory">The browser folder.</param>
     /// <param name="release">When the helpers are there, or fail.</param>
     /// <param name="failure">What it says when it fails on them, or <see langword="null"/> when it brings them.</param>
-    public static FakeInstaller BringingTheHelpersLater(string directory, Task release, string? failure = null)
+    /// <param name="browser">When the browser is there, or <see langword="null"/> for at once.</param>
+    public static FakeInstaller BringingTheHelpersLater(string directory, Task release, string? failure = null, Task? browser = null)
     {
         var installer = new FakeInstaller();
 
@@ -154,6 +155,7 @@ internal sealed class FakeInstaller : IInstallerRun
         {
             try
             {
+                await (browser ?? Task.CompletedTask).WaitAsync(installer._stopped.Token).ConfigureAwait(false);
                 await PlantPartialTreeAsync(directory);
                 await InstallationMarker.WriteAsync(directory);
 

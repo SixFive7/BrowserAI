@@ -484,12 +484,12 @@ internal sealed class CallInHand
     private readonly JsonObject? _asks;
     private readonly long _arrived;
     private readonly TimeSpan _waited;
-    private readonly CallTurn? _turn;
     private readonly CancellationTokenSource _work;
     private readonly TaskCompletionSource _nothingIsOwed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _workIsDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<CallAnswer?> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private CallTurn? _turn;
     private string? _named;
     private string? _waitingFor;
     private LiveSession.DrivingScope? _driving;
@@ -625,6 +625,24 @@ internal sealed class CallInHand
 
     /// <summary>Lets the session's next call go to the browser.</summary>
     public void PassesItsTurn() => _turn?.Pass();
+
+    /// <summary>Lets the calls behind this one go first, while it waits for something that they do not need.</summary>
+    public async Task StepsAsideAsync(CancellationToken cancellationToken)
+    {
+        if (_turn is { } turn)
+        {
+            _turn = await turn.StepAsideAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Takes a new turn, behind the calls that came while it stood aside.</summary>
+    public async Task StepsBackAsync(CancellationToken cancellationToken)
+    {
+        if (_turn is { } aside)
+        {
+            _turn = await aside.StepBackAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>How long ago the call reached the relay.</summary>
     public TimeSpan SinceItCame() => _waited + _calls.Time.GetElapsedTime(_arrived);

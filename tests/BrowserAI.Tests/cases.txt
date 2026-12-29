@@ -20,6 +20,7 @@ BrowserIdleTimerTests 13
 BuildConfigurationTests 12
 BuildVersionTests 9
 BuiltInToolListTests 6
+CallTurnsTests 2
 CallsThatOutlastTheEndTests 1
 CanonicalPathTests 28
 CatchUpTests 21
@@ -51,7 +52,7 @@ DirectStdioServerTransportTests 7
 DocumentationLinkTests 20
 DocumentedSymbolTests 11
 DosDeviceAliasTests 2
-DownloadWaitTests 14
+DownloadWaitTests 19
 EndedTreeTests 2
 ErrorCatalogueTests 49
 FailedUpdateTests 11
