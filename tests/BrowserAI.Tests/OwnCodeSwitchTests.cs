@@ -141,9 +141,7 @@ internal sealed class OwnCodeSwitchTests
         await sessions.OwnCode.SwitchAsync(on: true);
         await Assert.That((bool?)(await CallAsync(rig, rig.Session!))["isError"]).IsNotEqualTo(true);
 
-        FileStream? holder = null;
-
-        try
+        await using (var holder = how is "held" ? new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous) : null)
         {
             switch (how)
             {
@@ -155,11 +153,7 @@ internal sealed class OwnCodeSwitchTests
                     await File.WriteAllTextAsync(file, string.Empty);
                     break;
 
-                case "held":
-                    holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous);
-                    break;
-
-                default:
+                case "a folder":
                     File.Delete(file);
                     _ = Directory.CreateDirectory(file);
                     break;
@@ -176,13 +170,6 @@ internal sealed class OwnCodeSwitchTests
             var shown = (await PageRig.GetAsync(await page.HandOutAsync(PageKind.Setup))).Body;
 
             await Assert.That(shown).Contains(SwitchAt(on: false)).And.Contains("BrowserAI could not read this switch, so it counts as off.").And.Contains(PageContent.Text(read.Unread!));
-        }
-        finally
-        {
-            if (holder is not null)
-            {
-                await holder.DisposeAsync();
-            }
         }
 
         if (how is "a folder")

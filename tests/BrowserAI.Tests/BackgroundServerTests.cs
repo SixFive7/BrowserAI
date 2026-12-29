@@ -693,30 +693,29 @@ internal sealed class BackgroundServerTests
             var judged = JsonNode.Parse(rig.Hello())!["params"]!.AsObject();
             var both = new JsonObject { ["build"] = judged["build"]!.DeepClone(), ["dataRoot"] = judged["dataRoot"]!.DeepClone() }.ToJsonString();
 
-            using (var relay = await rig.ConnectAsync())
+            using var relay = await rig.ConnectAsync();
+
+            var answer = await firstAnswerAsync(relay, RelayProtocol.Hello, both[..^1] + (members is "{}" ? "}" : "," + members[1..]));
+
+            if (answer is null)
             {
-                var answer = await firstAnswerAsync(relay, RelayProtocol.Hello, both[..^1] + (members is "{}" ? "}" : "," + members[1..]));
-
-                if (answer is null)
-                {
-                    return "(closed)";
-                }
-
-                await Assert.That(answer.Result).IsNotNull().Because(answer.Text);
-                await WaitUntilAsync(() => rig.Roster.Count is 1, "a relay that was greeted never came into the roster");
-
-                var greeting = (await rig.Roster.NamedAsync()).Single().Greeting;
-                var facts = greeting.Conversation;
-
-                relay.Dispose();
-                await WaitUntilAsync(() => rig.Roster.Count is 0, "a relay that left stayed in the roster");
-
-                return string.Join(' ', new object?[]
-                {
-                    greeting.ClientPid, greeting.ClientName, greeting.ClientVersion, greeting.Folder, greeting.Reconnect, greeting.Window,
-                    facts?.ClaudeConfig, facts?.ClientStarted, facts?.SessionId, facts?.CommandLineSessionId, facts?.CodexHome,
-                }.Where(static value => value is not null));
+                return "(closed)";
             }
+
+            await Assert.That(answer.Result).IsNotNull().Because(answer.Text);
+            await WaitUntilAsync(() => rig.Roster.Count is 1, "a relay that was greeted never came into the roster");
+
+            var greeting = (await rig.Roster.NamedAsync()).Single().Greeting;
+            var facts = greeting.Conversation;
+
+            relay.Dispose();
+            await WaitUntilAsync(() => rig.Roster.Count is 0, "a relay that left stayed in the roster");
+
+            return string.Join(' ', new object?[]
+            {
+                greeting.ClientPid, greeting.ClientName, greeting.ClientVersion, greeting.Folder, greeting.Reconnect, greeting.Window,
+                facts?.ClaudeConfig, facts?.ClientStarted, facts?.SessionId, facts?.CommandLineSessionId, facts?.CodexHome,
+            }.Where(static value => value is not null));
         }
     }
 
