@@ -203,6 +203,19 @@ internal sealed class DedicatedThreadTests
 
         await Assert.That(once).IsEqualTo(1);
 
+        // A holder that stays is waited for as long as the caller says, and is then the answer.
+        var kept = 0;
+
+        _ = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => FileSystemThread.WaitOutABusyDestinationAsync(
+            () =>
+            {
+                kept++;
+                return Task.FromException(new UnauthorizedAccessException("Access to the path is denied."));
+            },
+            TimeSpan.FromMilliseconds(100)).WaitAsync(TestDefaults.InProcessHang));
+
+        await Assert.That(kept).IsGreaterThan(1);
+
         // A real record, held open the way a reader holds it.
         using var scratch = await ScratchDirectory.CreateAsync("file-system-thread-replace");
         var record = Path.Combine(scratch.Path, "record.txt");

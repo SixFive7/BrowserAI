@@ -1175,11 +1175,10 @@ internal sealed class SessionLockTests
     /// <remarks>
     /// Denying one right at a time tells the two failures apart: <c>ReadData</c> refuses only the open that
     /// follows the write, and <c>CreateFiles</c> stops the write. The first takes all of
-    /// <see cref="RenameWindow.Budget"/>, because a refused open is retried as if a rename were in flight.
+    /// <see cref="RenameWindow.Budget"/>, because a refused open is retried as if a rename were in flight. It is
+    /// counted on a clock that the test moves.
     /// </remarks>
     [Test]
-    // It waits out a whole budget, so it starts early: at the end of a run, everything would wait for it alone.
-    [ExecutionPriority(TUnit.Core.Enums.Priority.High)]
     public async Task AWriteThatLandedSaysSoAndOnlyAWriteThatDidNotSaysNothingChanged()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-write-landed");
@@ -1190,7 +1189,15 @@ internal sealed class SessionLockTests
         // Lifted before anything reads the file or has to delete the tree.
         using (DirectoryDenial.Apply(landed.FullPath, FileSystemRights.ReadData, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
         {
-            refused = await SessionLock.TryAcquireAsync(landed, Request("the record lands and the re-open is refused"), NullLogger.Instance);
+            var clock = new ManualClock();
+            var taking = SessionLock.TryAcquireAsync(landed, Request("the record lands and the re-open is refused") with { Clock = clock }, NullLogger.Instance);
+
+            await clock.AdvanceUntilAsync(taking, TimeSpan.FromMilliseconds(SessionTimes.RenameRetryLongestDelayMilliseconds));
+
+            refused = await taking;
+
+            // The open was tried again until the budget was over, and the message below says how long that is.
+            await Assert.That(clock.GetElapsedTime(0)).IsGreaterThanOrEqualTo(RenameWindow.Budget);
         }
 
         await refused.Acquired.DisposeIfTakenAsync();
@@ -1597,8 +1604,6 @@ internal sealed class SessionLockTests
     /// nobody else can become the owner; an open that asks who owns the directory must never wait.
     /// </remarks>
     [Test]
-    // It waits out a whole budget, so it starts early: at the end of a run, everything would wait for it alone.
-    [ExecutionPriority(TUnit.Core.Enums.Priority.High)]
     public async Task ATransientHandleIsWaitedOutByTheHoldAndAPermanentOneIsStillReported()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-transient");
@@ -1654,13 +1659,22 @@ internal sealed class SessionLockTests
             await transient.DisposeAsync();
         }
 
-        // A handle that nothing closes: the wait is bounded, and it is reported.
+        // A handle that nothing closes: it is waited for as long as the budget and no longer, and then reported.
         await using var permanent = new FileStream(path.LockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous);
 
-        var reported = await Assert.ThrowsAsync<IOException>(async () =>
-            (await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(path.LockFile))).Dispose());
+        await Assert.That(RenameWindow.Budget).IsEqualTo(TimeSpan.FromSeconds(30));
+
+        var clock = new ManualClock();
+        var pause = TimeSpan.FromMilliseconds(SessionTimes.RenameRetryLongestDelayMilliseconds);
+
+        var waiting = RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(path.LockFile), clock);
+
+        await clock.AdvanceUntilAsync(waiting, pause);
+
+        var reported = await Assert.ThrowsAsync<IOException>(async () => (await waiting).Dispose());
 
         await Assert.That(RenameWindow.IsSharingViolation(reported!)).IsTrue().Because(reported!.Message);
+        await Assert.That(clock.GetElapsedTime(0)).IsBetween(RenameWindow.Budget, RenameWindow.Budget + (2 * pause));
     }
 
     /// <summary>

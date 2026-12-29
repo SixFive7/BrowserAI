@@ -152,7 +152,7 @@ internal static class StarvedPoolProbe
         {
             await using var opened = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(
                 () => new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 1, FileOptions.Asynchronous),
-                deadline.Token);
+                cancellationToken: deadline.Token);
 
             return "ok: opened once the timer had let go of the file";
         }

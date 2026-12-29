@@ -888,7 +888,7 @@ internal sealed class SessionLock : IAsyncDisposable
             // half succeed.
             try
             {
-                hold = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(location.LockFile)).ConfigureAwait(false);
+                hold = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(location.LockFile), request.Clock).ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
@@ -1212,6 +1212,9 @@ internal sealed record SessionLockRequest
     /// gate, because the look <c>init</c> takes before that can miss a session that is just being made.
     /// </remarks>
     public bool RefuseAnExistingRecord { get; init; }
+
+    /// <summary>What <see cref="RenameWindow.Budget"/> is counted on. Only a test gives another clock.</summary>
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
 }
 
 /// <summary>One call, as it is recorded before anything is done about it.</summary>

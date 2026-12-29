@@ -827,8 +827,6 @@ internal sealed class SettingsRegistrationTests
     /// holds it in another form is still used for everything else, or no app would be set up.
     /// </summary>
     [Test]
-    // It waits out a whole budget, so it starts early: at the end of a run, everything would wait for it alone.
-    [ExecutionPriority(TUnit.Core.Enums.Priority.High)]
     public async Task ThatARemovalIsStillToBeMadeIsKeptWithItsSwitch()
     {
         var off = RegistrationSettings.Defaults.With("codex", on: false);
@@ -873,13 +871,15 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(string.Join(" ", (await file.ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("deepseek-harness");
         await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("deepseek-harness")).IsFalse();
 
-        // A file that cannot be written: the log says so, and the next start makes the removal once more.
+        // A file that cannot be written: the log says so, and the next start makes the removal once more. A folder
+        // stands where the new file is written first, so the write fails at once and not after the wait for whoever
+        // has the old file open.
         await file.WriteAsync(off);
         tool.Register("codex", InstalledLayout.ServerIn(install.Path));
 
         using var log = new CapturingLoggerProvider();
 
-        File.SetAttributes(file.Where, FileAttributes.ReadOnly);
+        var inTheWay = Directory.CreateDirectory(file.Where + ".partial");
 
         try
         {
@@ -890,7 +890,7 @@ internal sealed class SettingsRegistrationTests
         }
         finally
         {
-            File.SetAttributes(file.Where, FileAttributes.Normal);
+            inTheWay.Delete();
         }
 
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);

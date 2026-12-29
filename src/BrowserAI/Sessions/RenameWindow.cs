@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Sessions;
@@ -37,7 +36,7 @@ internal static class RenameWindow
     /// Runs an open, and tries again as long as the refusal can be a rename in flight.
     /// </summary>
     public static Task<T> WaitOutAsync<T>(Func<T> open, CancellationToken cancellationToken = default) =>
-        WaitOutAsync(open, aSharingViolationToo: false, cancellationToken);
+        WaitOutAsync(open, aSharingViolationToo: false, TimeProvider.System, cancellationToken);
 
     /// <summary>
     /// Runs an open by the only process that can own the file, and waits out a sharing violation as
@@ -55,8 +54,11 @@ internal static class RenameWindow
     /// blocks one.
     /// </para>
     /// </remarks>
-    public static Task<T> WaitOutWhereNoOwnerIsPossibleAsync<T>(Func<T> open, CancellationToken cancellationToken = default) =>
-        WaitOutAsync(open, aSharingViolationToo: true, cancellationToken);
+    /// <param name="open">The open.</param>
+    /// <param name="clock">What <see cref="Budget"/> is counted on, or <see langword="null"/> for the PC's clock.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    public static Task<T> WaitOutWhereNoOwnerIsPossibleAsync<T>(Func<T> open, TimeProvider? clock = null, CancellationToken cancellationToken = default) =>
+        WaitOutAsync(open, aSharingViolationToo: true, clock ?? TimeProvider.System, cancellationToken);
 
     /// <summary>
     /// Whether an open was refused because somebody else holds the file. Windows uses two codes for
@@ -69,11 +71,11 @@ internal static class RenameWindow
         return failure.IsSharingViolation;
     }
 
-    private static async Task<T> WaitOutAsync<T>(Func<T> open, bool aSharingViolationToo, CancellationToken cancellationToken)
+    private static async Task<T> WaitOutAsync<T>(Func<T> open, bool aSharingViolationToo, TimeProvider clock, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(open);
 
-        var clock = Stopwatch.StartNew();
+        var began = clock.GetTimestamp();
         var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
 
         while (true)
@@ -82,14 +84,14 @@ internal static class RenameWindow
             {
                 return open();
             }
-            catch (UnauthorizedAccessException) when (clock.Elapsed < Budget)
+            catch (UnauthorizedAccessException) when (clock.GetElapsedTime(began) < Budget)
             {
             }
-            catch (IOException failure) when (aSharingViolationToo && IsSharingViolation(failure) && clock.Elapsed < Budget)
+            catch (IOException failure) when (aSharingViolationToo && IsSharingViolation(failure) && clock.GetElapsedTime(began) < Budget)
             {
             }
 
-            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(delay), clock, cancellationToken).ConfigureAwait(false);
             delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
         }
     }

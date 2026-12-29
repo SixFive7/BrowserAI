@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
+
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
@@ -251,6 +253,43 @@ internal sealed class ManualClock : TimeProvider
         }
 
         return late.Count;
+    }
+
+    /// <summary>
+    /// Moves the clock one step for each timer that the code under test arms on it, until a task has ended.
+    /// </summary>
+    /// <remarks>
+    /// A step for each timer and none in between, so the clock never runs ahead of the code: when the task has
+    /// ended, the clock has moved by what the code waited, and by less than one step more.
+    /// </remarks>
+    /// <param name="waiting">The task that waits on this clock.</param>
+    /// <param name="step">The longest wait of one timer.</param>
+    /// <exception cref="TimeoutException">The task had not ended when the suite's hang detector ran out.</exception>
+    public async Task AdvanceUntilAsync(Task waiting, TimeSpan step)
+    {
+        ArgumentNullException.ThrowIfNull(waiting);
+
+        var began = Stopwatch.StartNew();
+        var answered = 0;
+
+        while (!waiting.IsCompleted)
+        {
+            var armed = TimersCreated;
+
+            if (armed != answered)
+            {
+                answered = armed;
+                Advance(step);
+            }
+            else if (began.Elapsed > TestDefaults.InProcessHang)
+            {
+                throw new TimeoutException($"What waited on this clock had not ended after {armed} timers.");
+            }
+            else
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(1));
+            }
+        }
     }
 
     /// <summary>Moves the clock forward and fires everything that becomes due, in order.</summary>
