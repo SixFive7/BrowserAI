@@ -145,6 +145,14 @@ internal sealed class BackgroundRecordTests
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitCode).IsNull();
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(exitedAt);
 
+        // Every relay that was connected writes what it saw, and an idle one does so at its next call, which can be
+        // days later. The first time stays, and so does the code, which not every relay could read.
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, 3, exitedAt.AddDays(1));
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, exitedAt.AddDays(2));
+
+        await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitCode).IsEqualTo(3);
+        await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(exitedAt);
+
         // A record that says it ended cleanly is never written over.
         await HandWrittenRecord.WriteAsync(path, Pid, Created, ended: nameof(BackgroundEnd.SessionEnding));
         before = await File.ReadAllBytesAsync(path);

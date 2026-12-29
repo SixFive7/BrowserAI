@@ -273,7 +273,8 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
 
         try
         {
-            _ = await BackgroundRecord.ExitedAsync(_settings.RecordPath, held.ProcessId, held.CreatedFileTime, code, _settings.Clock.GetUtcNow()).ConfigureAwait(false);
+            // Not the time of this look: an idle relay asks only at its client's next call.
+            _ = await BackgroundRecord.ExitedAsync(_settings.RecordPath, held.ProcessId, held.CreatedFileTime, code, held.EndedAt() ?? _settings.Clock.GetUtcNow()).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -301,14 +302,20 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
             ? its != ours
             : record.CreatedFileTime < _settings.WindowsStartedAt().ToFileTime();
 
-    /// <summary>Writes into its record that a crashed background was found gone now, and returns that moment.</summary>
+    /// <summary>Writes into its record that a crashed background was found gone now, and returns the moment that the record names, which another relay can have written first.</summary>
     private async Task<DateTimeOffset> FoundGoneAsync(BackgroundRecordState record)
     {
         var now = _settings.Clock.GetUtcNow();
 
         try
         {
-            _ = await BackgroundRecord.ExitedAsync(_settings.RecordPath, record.ProcessId, record.CreatedFileTime, exitCode: null, now).ConfigureAwait(false);
+            if (await BackgroundRecord.ExitedAsync(_settings.RecordPath, record.ProcessId, record.CreatedFileTime, exitCode: null, now).ConfigureAwait(false)
+                && await BackgroundRecord.ReadAsync(_settings.RecordPath).ConfigureAwait(false) is { ExitedAt: { } named } told
+                && told.ProcessId == record.ProcessId
+                && told.CreatedFileTime == record.CreatedFileTime)
+            {
+                return named;
+            }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {

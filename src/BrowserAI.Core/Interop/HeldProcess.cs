@@ -78,6 +78,13 @@ internal sealed class HeldProcess : WaitHandle
         GetExitCodeProcess(SafeWaitHandle, out var code) ? unchecked((int)code) : null;
 
     /// <summary>
+    /// When it ended, or <see langword="null"/> when it cannot be read. Ask only once the handle is signalled:
+    /// Windows gives no meaning to the time before.
+    /// </summary>
+    public DateTimeOffset? EndedAt() =>
+        GetProcessTimes(SafeWaitHandle, out _, out var ended, out _, out _) && ended > 0 ? DateTimeOffset.FromFileTime(ended).ToUniversalTime() : null;
+
+    /// <summary>
     /// Whether it has ended, asked without waiting, and its exit code when it has.
     /// <see langword="false"/> also when the code cannot be read.
     /// </summary>

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.ComponentModel;
+using System.Diagnostics;
 using BrowserAI.Background;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
@@ -260,8 +261,10 @@ internal sealed class BackgroundFinderTests
     }
 
     /// <summary>
-    /// A crash that wrote nothing still leaves its exit code, and only a process that holds a handle on the
-    /// background can read it. The probe stands in for the background, because it has to be a process that ends.
+    /// A crash that wrote nothing still leaves its exit code and the time it happened, and only a process that holds
+    /// a handle on the background can read them. An idle relay asks at its client's next call, which can be days
+    /// later, and names that same time and its log. The probe stands in for the background, because it has to be a
+    /// process that ends.
     /// </summary>
     [Test]
     public async Task TheExitCodeOfTheBackgroundARelayHeldIsWrittenIntoItsRecord()
@@ -271,9 +274,11 @@ internal sealed class BackgroundFinderTests
 
         const int ExitCode = 77;
 
-        var clock = new ManualClock();
-        var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), clock);
+        var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), new ManualClock()) with { LogAt = static moment => "the log of " + RelayWire.Instant(moment) };
+        var later = new ManualClock();
         var ready = Path.Combine(data.Path, "stand-in.ready");
+
+        later.Advance(TimeSpan.FromDays(2));
 
         using var scope = new JobObjectScope();
 
@@ -290,27 +295,36 @@ internal sealed class BackgroundFinderTests
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
 
         using var finder = new BackgroundFinder(settings, NullLogger.Instance);
+        using var idle = new BackgroundFinder(settings with { Clock = later }, NullLogger.Instance);
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
 
         await using (var pipe = await finder.TryConnectAsync(hang.Token))
+        await using (var other = await idle.TryConnectAsync(hang.Token))
         {
             await Assert.That(pipe).IsNotNull();
+            await Assert.That(other).IsNotNull();
         }
+
+        // Opened while it runs, because only an open handle still tells the time of its end afterwards.
+        using var watched = Process.GetProcessById(standIn.Id);
+        _ = watched.SafeHandle;
 
         // It goes with the code it was given, and nothing marked its record: a crash.
         await standIn.StandardInput.DisposeAsync();
 
         await WaitUntilAsync(() => standIn.HasExited, "the stand-in did not end when its input closed");
 
-        var absence = await finder.ExplainAsync(lastBackgroundPid: standIn.Id);
+        var endedAt = new DateTimeOffset(watched.ExitTime);
+        var crash = new BackgroundAbsence.Crashed(endedAt, ExitCode, "the log of " + RelayWire.Instant(endedAt));
 
-        await Assert.That(absence).IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), ExitCode, settings.LogAt(default)));
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: standIn.Id)).IsEqualTo(crash);
+        await Assert.That(await idle.ExplainAsync(lastBackgroundPid: standIn.Id)).IsEqualTo(crash);
 
         var record = (await BackgroundRecord.ReadAsync(settings.RecordPath))!;
 
         await Assert.That(record.ProcessId).IsEqualTo(standIn.Id);
         await Assert.That(record.ExitCode).IsEqualTo(ExitCode);
-        await Assert.That(record.ExitedAt).IsEqualTo(clock.GetUtcNow());
+        await Assert.That(record.ExitedAt).IsEqualTo(endedAt);
         await Assert.That(record.Ended).IsNull();
     }
 

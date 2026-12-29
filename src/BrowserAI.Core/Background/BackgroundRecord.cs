@@ -202,23 +202,33 @@ internal static class BackgroundRecord
 
     /// <summary>
     /// Writes what a relay saw when its background went: the exit code, or <see langword="null"/> when it
-    /// could not be read, and the time. Answers whether it was written, which it is not when the record is
+    /// could not be read, and the time. Answers whether the record tells of it, which it does not when it is
     /// another background's or already says that it ended cleanly.
     /// </summary>
-    public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset now)
+    /// <remarks>
+    /// What stands there already stays: every relay that was connected writes, some of them days later, and all of them
+    /// have to name one time and the log of that day.
+    /// </remarks>
+    public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset exitedAt)
     {
-        var written = false;
+        var tells = false;
 
         await WhileNobodyElseChangesItAsync(path, async () =>
         {
             if (await ReadAsync(path).ConfigureAwait(false) is { Ended: null } state && IsOf(state, processId, createdFileTime))
             {
-                await WriteAsync(path, state with { ExitCode = exitCode, ExitedAt = now }).ConfigureAwait(false);
-                written = true;
+                var told = state with { ExitCode = state.ExitCode ?? exitCode, ExitedAt = state.ExitedAt ?? exitedAt };
+
+                if (told != state)
+                {
+                    await WriteAsync(path, told).ConfigureAwait(false);
+                }
+
+                tells = true;
             }
         }).ConfigureAwait(false);
 
-        return written;
+        return tells;
     }
 
     /// <summary>

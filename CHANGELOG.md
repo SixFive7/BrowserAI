@@ -348,7 +348,9 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **After a crash of BrowserAI the agent hears that it crashed, and which log file says so.**
   When your PC had slept since you signed in, the agent was told that BrowserAI was not running. And a
   conversation that was open past midnight named the log file of the day it began. The same goes for the
-  sentence that BrowserAI does not answer any more. On a day with more than one log file it names them all.
+  sentence that BrowserAI does not answer any more. A conversation that asks days after the crash now
+  names the time of the crash too, and no longer the time at which it asked. On a day with more than one
+  log file it names them all.
 
 - 🐛 **A clock that is set back no longer keeps an update waiting.**
   A conversation counted as busy until the clock had caught up with its last call.

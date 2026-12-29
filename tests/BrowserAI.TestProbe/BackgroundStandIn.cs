@@ -25,12 +25,13 @@ internal static class BackgroundStandIn
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(30);
 
     /// <summary>
-    /// Takes the pipe, writes the record, writes its pid to <paramref name="readyPath"/> and waits.
+    /// Takes the pipe, with places for two relays, writes the record, writes its pid to <paramref name="readyPath"/> and waits.
     /// Answers <paramref name="exitCode"/> once standard input ends, or 2 when the patience runs out first.
     /// </summary>
     public static async Task<int> RunAsync(string pipeName, string recordPath, string readyPath, int exitCode)
     {
         using var listening = NamedPipes.CreateStreamServer(pipeName);
+        using var second = NamedPipes.CreateStreamInstance(pipeName);
 
         _ = await BackgroundRecord.StartedAsync(recordPath, "9.9.9-background-stand-in", Environment.ProcessPath ?? string.Empty, DateTimeOffset.UtcNow);
 
