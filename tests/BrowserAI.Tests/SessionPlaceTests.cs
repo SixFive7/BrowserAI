@@ -294,6 +294,48 @@ internal sealed class SessionPlaceTests
     }
 
     /// <summary>
+    /// Another session can be made at the path a session was moved from, or be half made there. The record tells which
+    /// session it is, and only the same one makes this folder a copy.
+    /// </summary>
+    [Test]
+    [Arguments("the-original", "This directory is a copy of the session at '<before>', which still exists.")]
+    [Arguments("another-session", "This directory was moved or renamed: its record said '<before>', and another session is there now.")]
+    [Arguments("an-init-that-was-cut-off", "This directory was moved or renamed: its record said '<before>', and there is no session there on this computer.")]
+    [Arguments("a-record-that-cannot-be-read", "This directory was moved, or it is a copy: its record said '<before>', and the record that is there now cannot be read.")]
+    public async Task OnlyTheSameSessionAtTheOldPathMakesAFolderACopy(string there, string said)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var before = await PlantKnownAsync(sessions, "before");
+        var after = Path.Combine(sessions.Root, "after");
+
+        Directory.Move(before.FullPath, after);
+
+        switch (there)
+        {
+            case "the-original":
+                foreach (var file in Directory.EnumerateFiles(after))
+                {
+                    await TestFiles.CopyAsync(file, Path.Combine(Directory.CreateDirectory(before.FullPath).FullName, Path.GetFileName(file)));
+                }
+
+                break;
+
+            case "another-session":
+                _ = await PlantAsync(before.FullPath);
+                break;
+
+            default:
+                _ = Directory.CreateDirectory(before.FullPath);
+                await File.WriteAllTextAsync(before.DataFile, there is "an-init-that-was-cut-off" ? string.Empty : "somebody's notes, which are no record of a session and are long enough to be looked at as one, more than a header");
+                break;
+        }
+
+        await Assert.That(TextOf(await ThroughAsync(rig, SessionToolSurface.Resume, Resume(after)))).Contains(said.Replace("<before>", before.FullPath, StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// A copy whose original lies on a drive that is not connected now is not called a move, because nobody can
     /// know. A network path out of a record is not asked for at all: Windows would sign in to that server.
     /// </summary>

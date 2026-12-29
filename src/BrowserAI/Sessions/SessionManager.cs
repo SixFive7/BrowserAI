@@ -833,17 +833,17 @@ internal sealed class SessionManager : IAsyncDisposable
             // copy is told and not refused: its record keeps the original's path.
             if (!isWhereItWasMade)
             {
-                var original = await TheSessionAtAsync(before).ConfigureAwait(false);
+                var original = await TheSessionAtAsync(before, record.Origin).ConfigureAwait(false);
 
                 notes.Add(original is SessionThere.Stands
                     ? $"This directory is a copy of the session at '{RecordText.Escape(before)}', which still exists. The two are now separate sessions, and the process named in the copied record may still be using the original. Its recorded purpose and history describe the original, not this copy: read them below before acting on them, and call {SessionToolSurface.ChangePurpose} to say what this copy is for."
-                    : original is SessionThere.CannotBeAsked
-                        ? $"This directory was moved, or it is a copy: its record said '{RecordText.Escape(before)}', and the drive or volume of that path cannot be reached now. If the original is still there, the two are now separate sessions, and the recorded purpose and history describe the original, not this copy: read them below before acting on them. The record now says '{location.FullPath}'."
-                        : $"This directory was moved or renamed: its record said '{RecordText.Escape(before)}', and there is no session there on this computer. The record has been repaired to '{location.FullPath}'.");
+                    : original is SessionThere.CannotBeAsked or SessionThere.CannotBeRead
+                        ? $"This directory was moved, or it is a copy: its record said '{RecordText.Escape(before)}', and {(original is SessionThere.CannotBeRead ? "the record that is there now cannot be read" : "the drive or volume of that path cannot be reached now")}. If the original is still there, the two are now separate sessions, and the recorded purpose and history describe the original, not this copy: read them below before acting on them. The record now says '{location.FullPath}'."
+                        : $"This directory was moved or renamed: its record said '{RecordText.Escape(before)}', and {(original is SessionThere.AnotherOne ? "another session is there now" : "there is no session there on this computer")}. The record has been repaired to '{location.FullPath}'.");
 
                 // Told later, because the session's own log exists only once OpenAsync has opened
                 // it.
-                movedFrom = original is SessionThere.Gone ? before : null;
+                movedFrom = original is SessionThere.Gone or SessionThere.AnotherOne ? before : null;
             }
 
             // Why a session this process did not hold was last closed. An opening that no close
@@ -1308,25 +1308,31 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <summary>What is at the path a record names.</summary>
     private enum SessionThere
     {
-        /// <summary>A session.</summary>
+        /// <summary>The same session, so the folder that was asked for is a copy of it.</summary>
         Stands,
 
-        /// <summary>None on this computer.</summary>
+        /// <summary>Another session, made or moved there since.</summary>
+        AnotherOne,
+
+        /// <summary>No session on this computer.</summary>
         Gone,
+
+        /// <summary>A record that cannot be read, so nobody can say which session it is.</summary>
+        CannotBeRead,
 
         /// <summary>The drive or the mounted volume of that path is away, so nobody can say.</summary>
         CannotBeAsked,
     }
 
     /// <summary>
-    /// Whether a session still stands at the path a record names.
+    /// Whether the session that began with this origin still stands at the path its record names.
     /// </summary>
     /// <remarks>
     /// Whoever prepared a record chose its path, and a network path would make Windows sign in to
     /// that server. So only a path on a local volume is asked for. A folder there without a record
     /// is not the original.
     /// </remarks>
-    private static async Task<SessionThere> TheSessionAtAsync(string recorded)
+    private static async Task<SessionThere> TheSessionAtAsync(string recorded, string origin)
     {
         if (Located(recorded) is not { } path)
         {
@@ -1336,10 +1342,24 @@ internal sealed class SessionManager : IAsyncDisposable
         return VolumeIdentity.Of(path.FullPath).Kind switch
         {
             VolumeKind.NoSuchDrive => SessionThere.CannotBeAsked,
-            VolumeKind.Local when File.Exists(path.DataFile) => SessionThere.Stands,
+            VolumeKind.Local when File.Exists(path.DataFile) => await whoseIsItAsync().ConfigureAwait(false),
             VolumeKind.Local when await SessionIndex.VolumeThatIsAwayAsync(path.FullPath).ConfigureAwait(false) is not null => SessionThere.CannotBeAsked,
             _ => SessionThere.Gone,
         };
+
+        async Task<SessionThere> whoseIsItAsync()
+        {
+            try
+            {
+                return await SessionLock.ReadRecordAsync(path).ConfigureAwait(false) is not { } there ? SessionThere.Gone
+                    : string.Equals(there.Origin, origin, StringComparison.Ordinal) ? SessionThere.Stands
+                    : SessionThere.AnotherOne;
+            }
+            catch (SessionRecordException)
+            {
+                return SessionThere.CannotBeRead;
+            }
+        }
     }
 
     /// <summary>

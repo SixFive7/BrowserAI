@@ -35,7 +35,7 @@ internal static partial class SessionToolLog
     [LoggerMessage(
         EventId = 41,
         Level = LogLevel.Warning,
-        Message = "Session directory moved: browserai.data recorded '{Recorded}', where no session is any more, and the session was opened at '{Actual}'. The record has been repaired.")]
+        Message = "Session directory moved: browserai.data recorded '{Recorded}', where this session is no longer, and it was opened at '{Actual}'. The record has been repaired.")]
     public static partial void DirectoryMoved(ILogger logger, string recorded, string actual);
 
     /// <summary>A session directory was deleted.</summary>

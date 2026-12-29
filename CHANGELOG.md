@@ -471,8 +471,9 @@ puts each headline on the release page, with a link to its details.
   Now and then the browser was closed under it.
 
 - 🐛 **A session you moved is no longer called a copy because its old folder exists again.**
-  And a copy is still called one after its purpose was changed. When the drive of the old folder is
-  not connected, the answer says that it can be either.
+  Also not when another session is in that folder by now. And a copy is still called one after its purpose
+  was changed. When the drive of the old folder is not connected, or the record there cannot be read, the
+  answer says that it can be either.
 
 - 🐛 **The same entries stay on the same page of a session's log.**
   An error that came in later could move entries from page 1 to page 2, so that a reader missed them.
