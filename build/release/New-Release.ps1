@@ -651,8 +651,7 @@ if (-not $TestPackOnly) {
 $null = New-Item -ItemType Directory -Force -Path $testOutputDir
 
 # What is made from here on is beside the release and may touch none of its files.
-$releaseFiles = @{ Directory = $OutputDir; List = "$([System.IO.Path]::TrimEndingDirectorySeparator($PackDir))-release-files.txt" }
-& (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') @releaseFiles -Take
+$releaseFiles = & (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') -Directory $OutputDir
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 # --- 6c-i. Clear the second feed before packing into it ------------------------
@@ -741,8 +740,13 @@ if ($TestPackOnly) {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
 
-    & (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') @releaseFiles
-    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') -Directory $OutputDir -Before $releaseFiles
+    if ($LASTEXITCODE -ne 0) {
+        # The suite takes a pack without its twin for one that was never finished, so it does
+        # not count this one as proof that a release is left alone.
+        Remove-Item -LiteralPath $twinOutputDir -Recurse -Force
+        exit 1
+    }
 
     [pscustomobject]@{
         Version         = $PackVersion
@@ -757,7 +761,7 @@ if ($TestPackOnly) {
     exit 0
 }
 
-& (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') @releaseFiles
+& (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') -Directory $OutputDir -Before $releaseFiles
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 # --- 7. Archive the full package ----------------------------------------------

@@ -639,11 +639,14 @@ internal sealed class ReleaseScriptTests
 
     /// <summary>
     /// The packer looks into a folder that somebody named when it starts, and fills it minutes later. A file that came in
-    /// between stays, and nothing is packed. Where none came, the folder is filled and packed.
+    /// between stays, and nothing is packed. Where none came, the folder is filled and packed. What lies beside the folder
+    /// stays as it is, and a test pack whose making changed a release ends in an error and leaves no twin.
     /// </summary>
     /// <remarks>
     /// The script runs for real in a scratch tree, with stand-ins for <c>vpk</c> and <c>dotnet</c>. One of them saves
-    /// the file, while the script waits for it. The program that is packed is a small one with a version of its own.
+    /// the file, while the script waits for it. The program that is packed is a small one with a version of its own. The
+    /// stand-in for <c>vpk</c> packs in the row where the packing itself changes a file of the release, and refuses to in
+    /// the others.
     /// </remarks>
     [Test]
     [Property("Ring", "Scripts")]
@@ -652,6 +655,7 @@ internal sealed class ReleaseScriptTests
     [Arguments(false, "the publish")]
     [Arguments(true, "nobody")]
     [Arguments(false, "nobody")]
+    [Arguments(true, "the packing")]
     public async Task AFileThatArrivesInANamedFolderStaysAndStopsThePack(bool testPack, string savedBy)
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-named-late");
@@ -660,9 +664,14 @@ internal sealed class ReleaseScriptTests
         var project = Directory.CreateDirectory(Path.Combine(tree, "src", "BrowserAI")).FullName;
         var named = Path.Combine(scratch.Path, "my folder");
         var kept = Path.Combine(named, "kept.txt");
+        var beside = named + "-release-files.txt";
+        var releases = Directory.CreateDirectory(Path.Combine(scratch.Path, "Releases")).FullName;
+        var packs = savedBy is "the packing";
         var program = SmallRealExecutable();
         var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(program).ProductVersion!;
         var save = $"@mkdir \"{named}\" 2>nul\r\n@>\"{kept}\" echo mine\r\n";
+
+        await File.WriteAllTextAsync(beside, "mine");
 
         // The folder is there and empty, or it comes with the file.
         if (savedBy is not "the publish")
@@ -684,7 +693,10 @@ internal sealed class ReleaseScriptTests
         await File.WriteAllTextAsync(Path.Combine(standIn, "git.cmd"), "@exit /b 0\r\n");
         await File.WriteAllTextAsync(
             Path.Combine(standIn, "vpk.cmd"),
-            $"@if \"%~1\"==\"pack\" echo the stand-in was asked to pack\r\n@if \"%~1\"==\"pack\" exit /b 1\r\n{(savedBy is "vpk" ? save : string.Empty)}@echo Velopack CLI 1.2.3, for distributing applications\r\n");
+            $"@if \"%~1\"==\"pack\" echo the stand-in was asked to pack\r\n@if \"%~1\"==\"pack\" {(packs ? "goto pack" : "exit /b 1")}\r\n{(savedBy is "vpk" ? save : string.Empty)}@echo Velopack CLI 1.2.3, for distributing applications\r\n"
+            + "@exit /b 0\r\n:pack\r\n@if \"%~1\"==\"--packId\" set id=%~2\r\n@if \"%~1\"==\"--outputDir\" set out=%~2\r\n@shift\r\n@if not \"%~1\"==\"\" goto pack\r\n"
+            + "@mkdir \"%out%\" 2>nul\r\n@>\"%out%\\%id%-win-Setup.exe\" echo packed\r\n@>\"%out%\\%id%-win-Portable.zip\" echo packed\r\n"
+            + $"@>\"{Path.Combine(releases, "RELEASES")}\" echo another release\r\n@exit /b 0\r\n");
         await File.WriteAllTextAsync(
             Path.Combine(standIn, "dotnet.cmd"),
             $"@mkdir \"{staged}\"\r\n@copy /y \"{Path.Combine(published, "BrowserAI.exe")}\" \"{staged}\" >nul\r\n@echo one line\r\n@echo and another\r\n{(savedBy is "the publish" ? save : string.Empty)}@exit /b 0\r\n");
@@ -700,7 +712,7 @@ internal sealed class ReleaseScriptTests
                     : ["-AllowPreRelease", "-DriftCheckFile", await WriteDriftCheckAsync(scratch.Path, "current", Today, _ => { }), "-DriftCheckToday", Today],
                 "-PackVersion", version,
                 "-PackDir", named,
-                "-OutputDir", Path.Combine(scratch.Path, "Releases"),
+                "-OutputDir", releases,
             ],
             scratch.Path,
             TestDefaults.ProcessHang,
@@ -709,8 +721,15 @@ internal sealed class ReleaseScriptTests
         var said = run.StandardOutput + run.StandardError;
 
         await Assert.That(run.ExitCode).IsEqualTo(1).Because(said);
+        await Assert.That(await File.ReadAllTextAsync(beside)).IsEqualTo("mine");
 
-        if (savedBy is "nobody")
+        if (packs)
+        {
+            await Assert.That(said).Contains("  new: RELEASES").Because(said);
+            await Assert.That(EntriesOf(Path.Combine(releases, "test-pack"))).IsEqualTo(Listed([$"{ReleaseLayout.TestDownloadId}-installer.exe", $"{ReleaseLayout.TestDownloadId}-portable.zip"]));
+        }
+
+        if (savedBy is "nobody" or "the packing")
         {
             await Assert.That(said).Contains("the stand-in was asked to pack").Because(said);
             await Assert.That(string.Join(", ", Directory.EnumerateFileSystemEntries(named).Select(Path.GetFileName))).IsEqualTo("BrowserAI.exe");
@@ -1508,7 +1527,7 @@ internal sealed class ReleaseScriptTests
         using var scratch = await ScratchDirectory.CreateAsync("release-files-left-alone");
 
         var releases = Path.Combine(scratch.Path, "Releases");
-        var list = Path.Combine(scratch.Path, "files.txt");
+        var driver = Path.Combine(scratch.Path, "driver.ps1");
         var feed = Path.Combine(releases, $"releases.{ReleaseLayout.Channel}.json");
         var archived = Path.Combine(releases, "archive", "a package-1.0.0-full.nupkg");
         var pack = Path.Combine(releases, "test-pack", "RELEASES");
@@ -1519,38 +1538,41 @@ internal sealed class ReleaseScriptTests
             await File.WriteAllTextAsync(file, $"keep {Path.GetFileName(file)}");
         }
 
-        await Assert.That(await meanwhileAsync(() => File.WriteAllTextAsync(pack, "another pack"))).IsEqualTo((0, true, string.Empty));
+        await Assert.That(await meanwhileAsync($"Set-Content -LiteralPath '{pack}' -Value 'another pack'")).IsEqualTo((0, string.Empty));
 
-        await Assert.That(await meanwhileAsync(() => File.WriteAllTextAsync(archived + ".new", "more")))
-            .IsEqualTo((1, false, $"new: {Path.GetRelativePath(releases, archived)}.new"));
+        await Assert.That(await meanwhileAsync($"Set-Content -LiteralPath '{archived}.new' -Value 'more'"))
+            .IsEqualTo((1, $"new: {Path.GetRelativePath(releases, archived)}.new"));
 
-        await Assert.That(await meanwhileAsync(async () =>
+        await Assert.That(await meanwhileAsync(
+            $"""
+            $file = Get-Item -LiteralPath '{feed}'
+            $made, $written = $file.CreationTimeUtc, $file.LastWriteTimeUtc
+            [System.IO.File]::WriteAllText($file.FullName, [System.IO.File]::ReadAllText($file.FullName).ToUpperInvariant())
+            $file.CreationTimeUtc = $made
+            $file.LastWriteTimeUtc = $written
+            """)).IsEqualTo((1, $"other bytes: {Path.GetFileName(feed)}"));
+
+        await Assert.That(await meanwhileAsync($"Remove-Item -LiteralPath '{archived}'"))
+            .IsEqualTo((1, $"gone: {Path.GetRelativePath(releases, archived)}"));
+
+        // Both looks in one PowerShell, as in the release script, with a change in between: the exit code, and which
+        // files are named.
+        async Task<(int Exit, string Named)> meanwhileAsync(string change)
         {
-            var (made, written) = (File.GetCreationTimeUtc(feed), File.GetLastWriteTimeUtc(feed));
+            await File.WriteAllTextAsync(
+                driver,
+                $"""
+                $ErrorActionPreference = 'Stop'
+                $before = & '{ShippingFilesScript}' -Directory '{releases}'
+                {change}
+                & '{ShippingFilesScript}' -Directory '{releases}' -Before $before
+                exit $LASTEXITCODE
+                """);
 
-            await File.WriteAllTextAsync(feed, (await File.ReadAllTextAsync(feed)).ToUpperInvariant());
-            File.SetCreationTimeUtc(feed, made);
-            File.SetLastWriteTimeUtc(feed, written);
-        })).IsEqualTo((1, false, $"other bytes: {Path.GetFileName(feed)}"));
-
-        await Assert.That(await meanwhileAsync(() =>
-        {
-            File.Delete(archived);
-            return Task.CompletedTask;
-        })).IsEqualTo((1, false, $"gone: {Path.GetRelativePath(releases, archived)}"));
-
-        // The exit code, whether the list is still there, and which files are named.
-        async Task<(int Exit, bool Kept, string Named)> meanwhileAsync(Func<Task> change)
-        {
-            var (taken, _, said) = await RunAsync(ShippingFilesScript, "-Directory", releases, "-List", list, "-Take");
-
-            await Assert.That(taken).IsEqualTo(0).Because(said);
-            await change();
-
-            var (exit, output, _) = await RunAsync(ShippingFilesScript, "-Directory", releases, "-List", list);
+            var (exit, output, _) = await RunAsync(driver);
             var named = output.ReplaceLineEndings("\n").Split('\n').Where(static line => line.StartsWith("  ", StringComparison.Ordinal));
 
-            return (exit, File.Exists(list), string.Join(", ", named.Select(static line => line.Trim())));
+            return (exit, string.Join(", ", named.Select(static line => line.Trim())));
         }
     }
 
@@ -1577,13 +1599,8 @@ internal sealed class ReleaseScriptTests
 
             await HoldsTheInstallerAndItsTwinAsync(ReleaseLayout.TestDirectory, ReleaseLayout.PackedBinaries);
 
-            // The run itself compared the files of a release from before it with those after it. A release that was
-            // cut since may stand there, so they are not compared again. A list that did not hold is removed.
-            var list = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "artifacts", "publish-test-pack-release-files.txt"));
-
-            await Assert.That(list.Exists).IsTrue().Because("the run that made this pack found a file of a release changed, or never looked");
-            await Assert.That(list.LastWriteTimeUtc).IsBetween(made.From, made.To);
-
+            // The run itself compared the files of a release from before it with those after it, and takes the twin
+            // away when one changed. A release that was cut since may stand there, so they are not compared again.
             // What that run said is in the gate's own log, so the lines with the times are looked for in the
             // script.
             var script = await File.ReadAllTextAsync(ReleaseScript);
@@ -1591,12 +1608,12 @@ internal sealed class ReleaseScriptTests
             // Before the first step that writes beside the release, and after the last one.
             string[] order =
             [
-                "'Test-ShippingFiles.ps1') @releaseFiles -Take",
+                "$releaseFiles = & (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') -Directory $OutputDir",
                 "'Clear-TestPackFeed.ps1')",
                 "& vpk @testPackArgs",
                 "& vpk @twinPackArgs",
                 "Remove-Item -LiteralPath $path -Force",
-                "'Test-ShippingFiles.ps1') @releaseFiles\n    if ($LASTEXITCODE -ne 0) { exit 1 }",
+                "'Test-ShippingFiles.ps1') -Directory $OutputDir -Before $releaseFiles\n    if ($LASTEXITCODE -ne 0) {",
                 "    exit 0",
             ];
 
@@ -1632,9 +1649,14 @@ internal sealed class ReleaseScriptTests
             await File.WriteAllTextAsync(file, $"keep {Path.GetFileName(file)}");
         }
 
+        // The version is that of the program that is packed. A commit that touches nothing the program is made from
+        // moves the tree's version and leaves the program good for every run but a release's, and with the tree's
+        // the script would refuse it. That the script works the version out by itself is held by every gate, which
+        // names none, and by the test of a fresh checkout.
         var (exit, _, output) = await RunAsync(
             ReleaseScript,
             "-TestPackOnly",
+            "-PackVersion", PublishedSlice.BakedVersion(),
             "-OutputDir", releases,
             "-PackDir", Path.Combine(scratch.Path, "packdir"));
 
