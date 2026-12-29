@@ -48,7 +48,6 @@ DedicatedThreadTests 8
 DestroyBesideALookTests 13
 DeviceTests 18
 DirectStdioClientTransportTests 11
-DirectStdioServerTransportTests 7
 DocumentationLinkTests 21
 DocumentedSymbolTests 12
 DosDeviceAliasTests 2
@@ -120,6 +119,7 @@ ParentProcessTests 1
 PasswordPromptTests 2
 PayloadTests 9
 PersonStartTests 19
+PipeServerTransportTests 7
 PlaywrightCommandLineTests 1
 PlaywrightRegistryTests 2
 ProcessLivenessTests 5

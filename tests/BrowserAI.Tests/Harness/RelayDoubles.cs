@@ -212,7 +212,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
                 throw new IOException("The suite's finder failed to open the pipe.");
             }
 
-            return Task.FromResult<Stream?>(_offered.TryDequeue(out var hop) ? DuplexStream.Over(hop) : null);
+            return Task.FromResult<Stream?>(_offered.TryDequeue(out var hop) ? DuplexStream.ClientEndOf(hop) : null);
         }
     }
 
@@ -481,8 +481,8 @@ internal sealed class FakeToolListRecord : IToolListRecord
 }
 
 /// <summary>
-/// The relay's end of a background hop as one stream, as a named pipe is. Disposing it ends a
-/// read in progress, as closing a pipe handle does.
+/// One end of a hop as one stream, as a named pipe is. Disposing it ends a read in progress, as
+/// closing a pipe handle does, and closes both streams.
 /// </summary>
 internal sealed class DuplexStream : Stream
 {
@@ -492,7 +492,7 @@ internal sealed class DuplexStream : Stream
     private readonly CancellationToken _closed;
     private int _disposed;
 
-    private DuplexStream(Stream reads, Stream writes)
+    public DuplexStream(Stream reads, Stream writes)
     {
         _reads = reads;
         _writes = writes;
@@ -518,7 +518,11 @@ internal sealed class DuplexStream : Stream
         set => throw new NotSupportedException();
     }
 
-    public static DuplexStream Over(PipeDuplex hop) => new(hop.ClientReads, hop.ClientWrites);
+    /// <summary>The relay's end of a hop to a background.</summary>
+    public static DuplexStream ClientEndOf(PipeDuplex hop) => new(hop.ClientReads, hop.ClientWrites);
+
+    /// <summary>The background's end of a hop to its client.</summary>
+    public static DuplexStream ServerEndOf(PipeDuplex hop) => new(hop.ServerReads, hop.ServerWrites);
 
     /// <inheritdoc />
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
@@ -546,7 +550,7 @@ internal sealed class DuplexStream : Stream
         ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     /// <inheritdoc />
-    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException("The relay reads asynchronously.");
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException("A pipe is read asynchronously.");
 
     /// <inheritdoc />
     public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
@@ -557,13 +561,13 @@ internal sealed class DuplexStream : Stream
         _writes.WriteAsync(buffer, offset, count, cancellationToken);
 
     /// <inheritdoc />
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException("The relay writes asynchronously.");
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException("A pipe is written asynchronously.");
 
     /// <inheritdoc />
     public override Task FlushAsync(CancellationToken cancellationToken) => _writes.FlushAsync(cancellationToken);
 
     /// <inheritdoc />
-    public override void Flush() => throw new NotSupportedException("The relay flushes asynchronously.");
+    public override void Flush() => throw new NotSupportedException("A pipe is flushed asynchronously.");
 
     /// <inheritdoc />
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

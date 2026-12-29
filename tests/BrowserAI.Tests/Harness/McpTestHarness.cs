@@ -17,9 +17,7 @@ namespace BrowserAI.Tests.Harness;
 /// <remarks>
 /// <para>
 /// The disposal cancels the server's token, closes both ends of the caller's hop, waits for the
-/// server task, and then disposes from the top down. Closing the hop is needed besides the
-/// cancellation, because <see cref="StdioChannel.Over(Stream, Stream)"/> does not own the streams
-/// it is given and nothing else closes them.
+/// server task, and then disposes from the top down.
 /// </para>
 /// <para>
 /// The disposal throws when something is still alive after it, so no test can leave a pipe open
@@ -37,7 +35,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
     private readonly SessionHost? _host;
     private readonly BrowserProxy? _proxy;
     private readonly McpServer? _server;
-    private readonly DirectStdioServerTransport? _serverTransport;
+    private readonly PipeServerTransport? _serverTransport;
     private readonly Task _serverTask;
     private readonly RigSessionEnvironment? _sessions;
 
@@ -160,7 +158,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
 
         SessionHost? host = null;
         BrowserProxy? proxy = null;
-        DirectStdioServerTransport? serverTransport = null;
+        PipeServerTransport? serverTransport = null;
         McpServer? server = null;
         var sessionEnvironment = sessions ?? await RigSessionEnvironment.CreateAsync(configure, toolsList: toolsList);
 
@@ -175,9 +173,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
 
             var callerHop = new PipeDuplex("caller hop (test client ↔ BrowserAI)");
 
-            serverTransport = new DirectStdioServerTransport(
-                StdioChannel.Over(callerHop.ServerReads, callerHop.ServerWrites),
-                loggerFactory);
+            serverTransport = new PipeServerTransport(DuplexStream.ServerEndOf(callerHop), callerHop.Name, loggerFactory);
 
             server = McpServer.Create(serverTransport, proxy.ServerOptions().WithTheListOfARelay(sessionEnvironment.Environment), loggerFactory);
 
@@ -433,7 +429,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
 
         public McpServer? Server { get; init; }
 
-        public DirectStdioServerTransport? ServerTransport { get; init; }
+        public PipeServerTransport? ServerTransport { get; init; }
 
         public RigSessionEnvironment? Sessions { get; init; }
 

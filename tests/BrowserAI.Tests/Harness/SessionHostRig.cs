@@ -81,7 +81,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
 
         // All three go into the HostConnection below, whose EndAsync disposes them.
 #pragma warning disable CA2000
-        var transport = new DirectStdioServerTransport(StdioChannel.Over(hop.ServerReads, hop.ServerWrites), _loggerFactory);
+        var transport = new PipeServerTransport(DuplexStream.ServerEndOf(hop), hop.Name, _loggerFactory);
 
         // A pid of its own, so that a refusal that names the client shows which one it means.
         var connection = new CallerConnection(clientProcessId: 70000 + number) { Folder = folder };
@@ -134,7 +134,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
 /// <summary>One client connection to a <see cref="SessionHostRig"/>.</summary>
 internal sealed class HostConnection(
     PipeDuplex hop,
-    DirectStdioServerTransport transport,
+    PipeServerTransport transport,
     BrowserProxy proxy,
     McpServer server,
     Task serving,

@@ -7,8 +7,10 @@ namespace BrowserAI.Protocol;
 
 /// <summary>The background's transport to one relay: a client's MCP conversation over one connected pipe.</summary>
 /// <remarks>
-/// The relay passes its client's bytes on unchanged, and a result leaves here as the bytes the child produced. Reads and
-/// writes are overlapped, so an idle connection holds no thread.
+/// The relay passes its client's bytes on unchanged, and a result leaves here as the bytes the child produced. The SDK's
+/// <c>StreamServerTransport</c> (2.2.0) escapes every backtick, apostrophe, angle bracket and non-ASCII character of a
+/// result with no option to change that, and the escapes cost the model extra tokens on every result. Reads and writes are
+/// overlapped, so an idle connection holds no thread.
 /// </remarks>
 internal sealed class PipeServerTransport : JsonLinesTransport
 {

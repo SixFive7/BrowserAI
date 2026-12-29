@@ -12,10 +12,10 @@ using ModelContextProtocol.Server;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The transport to the AI app, asserted on bytes. The MCP SDK's own server transport escapes characters without
-/// changing the meaning, so a test that decoded both sides would pass against it as well.
+/// The background's transport to a relay, asserted on bytes. The MCP SDK's own server transport escapes characters
+/// without changing the meaning, so a test that decoded both sides would pass against it as well.
 /// </summary>
-internal sealed class DirectStdioServerTransportTests
+internal sealed class PipeServerTransportTests
 {
     /// <summary>
     /// One character from each class <c>JavaScriptEncoder.Default</c> escapes: a backtick, an apostrophe, both angle
@@ -148,12 +148,8 @@ internal sealed class DirectStdioServerTransportTests
     }
 
     /// <summary>
-    /// The other end of stdin belongs to the AI app, and on .NET 10 neither a cancelled token nor a disposed stream
-    /// completes a read that is parked on it. A disposal that waited for that read would keep the process alive for as
-    /// long as nobody writes, as with the console an installer's start gets. The read can be left behind: it does not
-    /// keep the process from exiting.
-    /// <c>InstallerHandoffTests.ThePublishedBinaryExitsWhenItsLauncherIsGoneAndStdinIsAConsole</c> does this with a real
-    /// console.
+    /// The other end belongs to the relay, and a disposal that waited for a read that nothing ends would hold up the
+    /// end of the background. The read can be left behind.
     /// </summary>
     [Test]
     public async Task DisposingDoesNotWaitForAReadTheCallerWillNeverEnd()
@@ -161,7 +157,7 @@ internal sealed class DirectStdioServerTransportTests
         using var caller = new ParkedStream();
         using var answers = new MemoryStream();
 
-        var transport = new DirectStdioServerTransport(StdioChannel.Over(caller, answers));
+        var transport = new PipeServerTransport(new DuplexStream(caller, answers), "the suite's pipe");
 
         // For CA2000 only. The disposal under test is the one below, and a second one returns at once.
         await using var ownership = transport.ConfigureAwait(false);
@@ -262,9 +258,9 @@ internal sealed class DirectStdioServerTransportTests
         private readonly MemoryStream _output = new();
 
         public ServerRig() =>
-            Transport = new DirectStdioServerTransport(StdioChannel.Over(_input.Reader.AsStream(), _output));
+            Transport = new PipeServerTransport(new DuplexStream(_input.Reader.AsStream(), _output), "the suite's pipe");
 
-        public DirectStdioServerTransport Transport { get; }
+        public PipeServerTransport Transport { get; }
 
         public byte[] Written() => _output.ToArray();
 

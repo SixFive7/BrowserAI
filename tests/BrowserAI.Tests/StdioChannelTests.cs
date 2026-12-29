@@ -19,7 +19,7 @@ internal sealed class StdioChannelTests
 {
     /// <summary>
     /// One character for each way it can go wrong: <c>é</c> is one other byte in code page 437, the MCP SDK's own
-    /// transport escapes the backtick and the angle brackets (see <see cref="DirectStdioServerTransportTests"/>),
+    /// transport escapes the backtick and the angle brackets (see <see cref="PipeServerTransportTests"/>),
     /// and a CRLF writer makes two bytes of the newline.
     /// </summary>
     private const string Payload = "é`<>\n";
