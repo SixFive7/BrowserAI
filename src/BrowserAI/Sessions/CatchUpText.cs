@@ -473,18 +473,7 @@ internal static class CatchUpText
         }
     }
 
-    /// <summary>The folder as it is right now, walked at the moment of asking.</summary>
-    internal static async Task AppendWhatIsHereNowAsync(StringBuilder text, SessionPath location, DateTimeOffset now) =>
-        WhatIsHereNowInto(
-            text,
-            location,
-            await SessionInventory.OfAsync(location).ConfigureAwait(false),
-            await OutputSizeAsync(location).ConfigureAwait(false),
-            now,
-            DestroyStands.None,
-            PageRoom.Widest);
-
-    /// <summary>The same, from a walk that was already made.</summary>
+    /// <summary>What is in the folder, from a walk that was already made.</summary>
     private static void WhatIsHereNowInto(StringBuilder text, SessionPath location, SessionContents contents, string output, DateTimeOffset now, DestroyStands destroy, PageRoom room)
     {
         _ = text.Append('\n').Append("WHAT IS HERE NOW -- the directory, walked just now. This is what is true; it does not know why any of it exists.\n");

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
-using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Sessions;
@@ -511,12 +510,33 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(unreadable!.Message).Contains("could not be read for page 1");
 
         // The folder goes between the page and the walk.
-        var text = new StringBuilder();
+        var going = SessionPath.For(Path.Combine(scratch.Path, "gone-before-the-walk"));
 
-        await CatchUpText.AppendWhatIsHereNowAsync(text, gone, DateTimeOffset.Now);
+        SessionFolders.Create(going);
+        await (await SessionLock.TryAcquireAsync(
+            going,
+            new SessionLockRequest { Browser = "chromium", Purpose = "goes while it is looked at" },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!.DisposeAsync();
 
-        await Assert.That(text.ToString()).Contains("the directory is gone");
-        await Assert.That(text.ToString()).DoesNotContain("UNKNOWN");
+        var record = await SessionLock.ReadRecordAsync(going);
+
+        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(going.FullPath))).IsEmpty();
+
+        var text = CatchUpText.PageOne(static _ => string.Empty, new SessionAtOneMoment
+        {
+            Location = going,
+            Record = record!,
+            Now = DateTimeOffset.Now,
+            Destroy = SessionStanding.DestroyStands.None,
+            InUse = string.Empty,
+            IsHeld = false,
+            LastClose = null,
+            Contents = await SessionInventory.OfAsync(going),
+            Output = await CatchUpText.OutputSizeAsync(going),
+        });
+
+        await Assert.That(text).Contains("the directory is gone");
+        await Assert.That(text).DoesNotContain("UNKNOWN");
     }
 
     /// <summary>
