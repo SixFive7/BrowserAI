@@ -889,7 +889,7 @@ internal sealed class PageBoardTests
 
     /// <summary>An app's connection, through a relay with the pid given.</summary>
     internal static ConnectionEntry Connection(int pid, string? client = null, string folder = @"C:\work", bool callRuns = false) =>
-        new($"{pid}-1", pid, 0, client, client is null ? null : client is "claude-code" ? "2.1.300" : "0.165.0", folder, callRuns);
+        new($"{pid}-0", pid, client, client is null ? null : client is "claude-code" ? "2.1.300" : "0.165.0", folder, callRuns);
 
     /// <summary>Claude Code set up for all projects and Codex not set up, read as RegisterAI would answer.</summary>
     internal static AppState Apps() =>

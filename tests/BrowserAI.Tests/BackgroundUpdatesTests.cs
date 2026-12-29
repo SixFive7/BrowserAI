@@ -972,6 +972,27 @@ internal sealed class BackgroundUpdatesTests
     }
 
     /// <summary>
+    /// The installed toast counts what each app needs, and a relay that dials again is listed with both its connections.
+    /// The toast is given its conversation once.
+    /// </summary>
+    [Test]
+    public async Task AnInstallHandsTheInstalledToastARelayThatDialledAgainOnce()
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connect(BusyRelay(rig, "a") with { Reconnect = RelayReconnect.McpReconnect });
+        rig.Relays.Connect(BusyRelay(rig, "b") with { Reconnect = RelayReconnect.McpReconnect });
+        rig.Relays.OnceEach = [BusyRelay(rig, "a and b") with { Reconnect = RelayReconnect.McpReconnect }];
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        _ = updates.InstallNowAsync("1.2.0", CancellationToken.None);
+
+        await WaitUntilAsync(() => rig.EventsStartingWith("reconnects").Count > 0, "the toasts were handed nothing");
+        await Assert.That(Joined(rig.EventsStartingWith("reconnects"))).IsEqualTo("reconnects 1.2.0 [McpReconnect]");
+    }
+
+    /// <summary>
     /// Sessions, relays or a package that cannot be read hold nothing that may be installed: the update waits, and
     /// each failure is a log line.
     /// </summary>

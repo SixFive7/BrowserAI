@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Background;
@@ -60,7 +61,7 @@ internal sealed class BackgroundServerTests
 
         // The roster takes the relay after the greeting's answer is written and before the MCP server behind the
         // link exists, so the handshake's answer says that it has.
-        var (greeting, heldIdleAt, callInFlight) = rig.Roster.Read().Single();
+        var (_, greeting, heldIdleAt, callInFlight, _) = rig.Roster.Read().Single();
 
         await Assert.That(greeting.RelayPid).IsEqualTo(Environment.ProcessId).Because("the relay's pid is read off the pipe, and the greeting's own number is not believed");
         await Assert.That(greeting.ClientPid).IsEqualTo(BackgroundPipeClient.ClientPid);
@@ -1797,17 +1798,15 @@ internal sealed class BackgroundServerTests
         var page = new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock);
         var snapshot = await page.ReadAsync(hang.Token);
 
-        await Assert.That(snapshot.Connections.Count).IsEqualTo(1).Because(string.Join(" | ", snapshot.Connections.Select(connection => connection.RelayId)));
+        await Assert.That(snapshot.Connections.Count).IsEqualTo(1).Because(string.Join(" | ", snapshot.Connections.Select(connection => connection.Id)));
 
         var relayed = snapshot.Connections.Single();
 
         await Assert.That(snapshot.BackgroundProcessId).IsEqualTo(Environment.ProcessId);
         await Assert.That(snapshot.Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1);
 
-        await Assert.That(relayed.RelayId).IsEqualTo(rig.OnlyRelay().Id);
         await Assert.That(relayed.ProcessId).IsEqualTo(Environment.ProcessId).Because("a relay is named by the pid Windows read off its pipe");
-        await Assert.That(relayed.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess()).Because("Windows gives a pid to a later process again, and the page would show that one as the relay before it");
-        await Assert.That(relayed.Id).IsNotEqualTo($"{Environment.ProcessId}-0");
+        await Assert.That(relayed.Id).IsEqualTo($"{Environment.ProcessId}-{ProcessLiveness.CreationTimeOfThisProcess()}").Because("Windows gives a pid to a later process again, and the page would show that one as the relay before it");
         await Assert.That(relayed.ClientName).IsEqualTo(BackgroundPipeClient.ClientName);
         await Assert.That(relayed.Folder).IsEqualTo(BackgroundPipeClient.Folder);
         await Assert.That(PageBoard.Of(snapshot).Conversations.Single().Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1).Because("the session its client drives is not drawn under the relay");
@@ -1848,10 +1847,10 @@ internal sealed class BackgroundServerTests
         var page = new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock);
         var keys = new List<string>();
 
+        await Assert.That(rig.Roster.Read().Single().Greeting.Id).IsEqualTo(now);
+
         foreach (var snapshot in new[] { await page.ReadAsync(hang.Token), await page.PeekAsync() })
         {
-            await Assert.That(string.Join(" | ", snapshot.Connections.Select(static connection => connection.RelayId))).IsEqualTo(now);
-
             var conversation = PageBoard.Of(snapshot).Conversations.Single();
 
             await Assert.That(conversation.Sessions.Count).IsEqualTo(1);
@@ -1864,6 +1863,87 @@ internal sealed class BackgroundServerTests
         keys.Add(PageBoard.Of(await page.PeekAsync()).Conversations.Single().Key);
 
         await Assert.That(keys.Distinct().Count()).IsEqualTo(1).Because("the card that a person chose would no longer be chosen");
+    }
+
+    /// <summary>
+    /// The names of the conversations are read from files, which takes a while, and both connections of a relay can go
+    /// meanwhile. The page is then drawn with that relay one last time, as the one conversation that it was.
+    /// </summary>
+    [Test]
+    public async Task ARelayThatGoesWhileItsNameIsReadIsStillOneConversationWithTheSameKey()
+    {
+        var name = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = new ConcurrentQueue<string>();
+
+        await using var rig = await BackgroundServerRig.StartAsync(reader: new ConversationReader(ClientRecordFile.Files with
+        {
+            ReadAll = path =>
+            {
+                reads.Enqueue(path);
+                return name.Task;
+            },
+        }));
+
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+        using var lost = await connectAsync();
+        using var again = await connectAsync();
+
+        var page = new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock);
+        var key = PageBoard.Of(await page.PeekAsync()).Conversations.Single().Key;
+        var reading = page.ReadAsync(hang.Token);
+
+        await WaitUntilAsync(() => !reads.IsEmpty, "no name was read");
+        lost.Dispose();
+        again.Dispose();
+        await WaitUntilAsync(() => rig.Roster.Count is 0, "a relay that went stayed on the roster");
+        name.SetResult(null);
+
+        await Assert.That(string.Join(" | ", PageBoard.Of(await reading).Conversations.Select(static conversation => conversation.Key))).IsEqualTo(key);
+        await Assert.That(PageBoard.Of(await page.ReadAsync(hang.Token)).Conversations).IsEmpty();
+
+        async Task<BackgroundPipeClient> connectAsync()
+        {
+            var relay = await rig.ConnectAsync();
+
+            await relay.SendAsync(Hello(rig, BackgroundPipeClient.ClientName, new ConversationFacts(rig.Sessions.Root, 1, null, null, null), window: null));
+            await Assert.That((await relay.NextAsync()).Result).IsNotNull();
+            _ = await relay.InitializeAsync();
+            return relay;
+        }
+    }
+
+    /// <summary>
+    /// While a relay dials again, its conversation holds an update once: by the later of its two countdowns, under the
+    /// name that the page has for it. Whether the update may install is still asked of each connection.
+    /// </summary>
+    [Test]
+    public async Task ARelayThatDialledAgainHoldsAnUpdateAsOneConversation()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+        using var core = new BackgroundUpdateRig();
+
+        rig.Clock.Advance(core.Clock.GetUtcNow() - rig.Clock.GetUtcNow());
+
+        var now = core.Clock.GetUtcNow();
+        var later = now + TimeSpan.FromMinutes(9);
+
+        using var lost = await rig.ConnectARelayAsync(later);
+        using var again = await rig.ConnectARelayAsync(now + TimeSpan.FromMinutes(3));
+
+        core.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await core.StartAsync(relays: rig.Roster);
+        var conversation = PageBoard.Of(await new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock).PeekAsync()).Conversations.Single();
+
+        foreach (var held in new[] { updates.ReadCountdown(), await updates.ReadAsync() })
+        {
+            await Assert.That(held.State).IsEqualTo(UpdateHoldState.Held);
+            await Assert.That(held.HoldingRelaysAt(now).Count()).IsEqualTo(1).Because("the page counts one active conversation beside it");
+            await Assert.That("c-" + held.Relays.Single().Id).IsEqualTo(conversation.Key);
+            await Assert.That(held.WaitAt(now)).IsEqualTo(new UpdateWaitReading(UpdateWait.Counting, later));
+        }
+
+        await Assert.That(rig.Roster.Connected().Select(static relay => relay.IdleAt).Order()).IsEquivalentTo([now + TimeSpan.FromMinutes(3), later]);
     }
 
     /// <summary>
@@ -2035,8 +2115,8 @@ internal sealed class BackgroundServerTests
         var found = rig.Logs.Records.Where(log => log.Category.EndsWith(nameof(RelayRoster), StringComparison.Ordinal)).Select(log => log.Message).ToList();
 
         await Assert.That(string.Join(" | ", found)).IsEqualTo(
-            $"Relay {drawn.Id}'s conversation was found in the file Claude Code keeps for its process, and its name is the title the model gave it. "
-            + $"| Relay {drawn.Id}'s conversation was found in the file Claude Code keeps for its process, and its name is the title the person gave it.");
+            $"Relay {rig.OnlyRelay().Id}'s conversation was found in the file Claude Code keeps for its process, and its name is the title the model gave it. "
+            + $"| Relay {rig.OnlyRelay().Id}'s conversation was found in the file Claude Code keeps for its process, and its name is the title the person gave it.");
 
         foreach (var secret in new[] { Session, "Apple scales", "Apples, renamed", "weigh the apples" })
         {
@@ -2147,7 +2227,7 @@ internal sealed class BackgroundServerTests
 
         var found = rig.Logs.Records.Where(log => log.Category.EndsWith(nameof(RelayRoster), StringComparison.Ordinal)).Select(log => log.Message).ToList();
 
-        await Assert.That(found).Contains($"Relay {drawn.Id}'s conversation was found in the thread id of Codex's first call that carried one, and its name is the thread's first message, from its rollout.");
+        await Assert.That(found).Contains($"Relay {rig.OnlyRelay().Id}'s conversation was found in the thread id of Codex's first call that carried one, and its name is the thread's first message, from its rollout.");
 
         foreach (var secret in new[] { Thread, FirstMessage })
         {

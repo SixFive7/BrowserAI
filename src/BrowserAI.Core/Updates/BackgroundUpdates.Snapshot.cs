@@ -45,7 +45,7 @@ internal sealed partial class BackgroundUpdates
     }
 
     /// <inheritdoc />
-    public UpdateHoldSnapshot ReadCountdown() => Snapshot(_relays.Connected());
+    public UpdateHoldSnapshot ReadCountdown() => Snapshot(_relays.Conversations());
 
     /// <summary>What holds the update now, with the relays as they were read, named or not.</summary>
     private UpdateHoldSnapshot Snapshot(IReadOnlyList<RelayState> connected)

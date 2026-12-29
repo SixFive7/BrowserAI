@@ -17,7 +17,10 @@ internal sealed record UpdateInstall(bool IsInstalled, string? PackId, string Ve
 }
 
 /// <summary>One relay the background serves: one client's connection to BrowserAI.</summary>
-/// <param name="Id">The background's own name for the connection, unique while it is connected.</param>
+/// <param name="Id">
+/// The background's own name for it: for the connection in <see cref="IUpdateRelays.Connected"/>, and for the
+/// conversation in <see cref="IUpdateRelays.Conversations"/>, where it stays the same when the relay dials again.
+/// </param>
 /// <param name="ClientName">What the client put in <c>clientInfo.name</c>, or <see langword="null"/>.</param>
 /// <param name="ClientVersion">What the client put in <c>clientInfo.version</c>, or <see langword="null"/>.</param>
 /// <param name="ProjectFolder">The folder the client started BrowserAI in, or <see langword="null"/> when it is not known.</param>
@@ -69,18 +72,23 @@ internal sealed record RelayReadiness(bool Ready, DateTimeOffset IdleAt, bool Ca
 /// </remarks>
 internal interface IUpdateRelays
 {
-    /// <summary>Every relay connected now, in any order, read from memory.</summary>
+    /// <summary>
+    /// Every connection of a relay now, in any order, read from memory. For the core's own decisions, because each
+    /// connection is asked by itself whether it may end. A relay that dials again has two until the lost one has ended.
+    /// </summary>
     IReadOnlyList<RelayState> Connected();
 
     /// <summary>
-    /// Every relay connected now, each with its conversation and what the person sees it called, read
-    /// from its client's records at this moment.
+    /// The relays connected now, each once, read from memory. For what a person sees or counts: a relay that dials again
+    /// is one conversation.
     /// </summary>
-    /// <remarks>
-    /// For what a person sees. The core's own decisions read <see cref="Connected"/>, which reads no
-    /// file. This default leaves the relays unnamed.
-    /// </remarks>
-    Task<IReadOnlyList<RelayState>> ConnectedWithNamesAsync() => Task.FromResult(Connected());
+    IReadOnlyList<RelayState> Conversations();
+
+    /// <summary>
+    /// The same, each with its conversation and what the person sees it called, read from its client's records at this
+    /// moment. This default leaves the relays unnamed.
+    /// </summary>
+    Task<IReadOnlyList<RelayState>> ConnectedWithNamesAsync() => Task.FromResult(Conversations());
 
     /// <summary>Asks one relay <i>ready to end?</i> for an update to <paramref name="version"/>.</summary>
     /// <remarks>

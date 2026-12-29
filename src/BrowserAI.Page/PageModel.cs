@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Immutable;
-using System.Globalization;
 using BrowserAI.Background;
 using BrowserAI.Page.Start;
 using BrowserAI.Registration;
@@ -149,25 +148,20 @@ internal sealed record SessionEntry(
 }
 
 /// <summary>One app's connection to BrowserAI, from what its relay said and what the background sees of it. The page shows it as a conversation.</summary>
-/// <param name="RelayId">The background's name for the connection, which finds its conversation's name in an earlier read. A relay that connects again has another.</param>
+/// <param name="Id">The background's name for it, which stays the same when its relay connects again. So the page keeps the choice of its card, and finds its conversation's name in an earlier read.</param>
 /// <param name="ProcessId">The pid of its relay.</param>
-/// <param name="CreatedFileTime">When that relay started, which tells it from a later one that Windows gave the same pid.</param>
 /// <param name="ClientName">What the app called itself, or <see langword="null"/>.</param>
 /// <param name="ClientVersion">The version the app gave, or <see langword="null"/>.</param>
 /// <param name="Folder">The folder the app runs in, or an empty text where the relay named none.</param>
 /// <param name="CallRuns">Whether a call of the app runs now.</param>
 internal sealed record ConnectionEntry(
-    string RelayId,
+    string Id,
     int ProcessId,
-    long CreatedFileTime,
     string? ClientName,
     string? ClientVersion,
     string Folder,
     bool CallRuns)
 {
-    /// <summary>What the page calls it. It stays the same when the relay connects again, so the page keeps the choice of its card.</summary>
-    public string Id => string.Create(CultureInfo.InvariantCulture, $"{ProcessId}-{CreatedFileTime}");
-
     /// <summary>What the person sees this conversation called, read from the client's own records, or <see langword="null"/>.</summary>
     public ConversationName? Conversation { get; init; }
 

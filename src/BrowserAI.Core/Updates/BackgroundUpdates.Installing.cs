@@ -200,7 +200,7 @@ internal sealed partial class BackgroundUpdates
     private async Task KeepWhatTheRelaysNeedAsync(string version)
     {
         var needs = Quietly.Read<IReadOnlyList<RelayReconnect>>(
-            () => [.. _relays.Connected().Select(relay => relay.Reconnect is RelayReconnect.Unknown ? ReconnectOf(relay.ClientName) : relay.Reconnect)],
+            () => [.. _relays.Conversations().Select(relay => relay.Reconnect is RelayReconnect.Unknown ? ReconnectOf(relay.ClientName) : relay.Reconnect)],
             otherwise: [],
             failure => BackgroundUpdateLog.SeamFailed(_logger, "Reading what the relays need for the installed toast", failure));
 

@@ -3,7 +3,6 @@
 
 using BrowserAI.Page;
 using BrowserAI.Proxy;
-using BrowserAI.Updates;
 
 namespace BrowserAI.Background;
 
@@ -30,7 +29,7 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
 
         await ListTracesAsync(held).ConfigureAwait(false);
 
-        return Compose(held, named.Select(static relay => (relay.Greeting, relay.CallInFlight, (ConversationName?)relay.Reading.Name)));
+        return Compose(held, named);
     }
 
     /// <inheritdoc />
@@ -42,7 +41,7 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
     public Task<SessionsSnapshot> PeekAsync()
     {
         var held = host.Sessions.Held();
-        var peeked = Compose(held, roster.Read().Select(static relay => (relay.Greeting, relay.CallInFlight, (ConversationName?)null)));
+        var peeked = Compose(held, roster.Read());
 
         if (Interlocked.Exchange(ref _listing, 1) is 0)
         {
@@ -78,41 +77,28 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
 
     /// <summary>The page's snapshot from the sessions and the relays given, and the traces last listed.</summary>
     /// <param name="held">The sessions held.</param>
-    /// <param name="relays">Each relay's greeting, whether a call of its client runs, and its conversation's name when it was read.</param>
-    private SessionsSnapshot Compose(IReadOnlyList<HeldSession> held, IEnumerable<(RelayGreeting Greeting, bool CallInFlight, ConversationName? Name)> relays)
+    /// <param name="relays">The relays, with their conversations' names when those were read.</param>
+    private SessionsSnapshot Compose(IReadOnlyList<HeldSession> held, IReadOnlyList<NamedRelay> relays)
     {
-        // With its creation time a relay is told from a later one that Windows gave the same pid. The connection's
-        // number would do that too, but it changes when a relay dials again, and the page would lose the choice of
-        // its card.
-        var created = new Dictionary<int, long>();
-
-        foreach (var process in roster.Processes())
-        {
-            created[process.ProcessId] = process.CreatedFileTime;
-        }
-
         var traces = Volatile.Read(ref _traces);
-        var connections = relays.Select(relay => new ConnectionEntry(
-            relay.Greeting.Id,
-            relay.Greeting.RelayPid,
-            created.GetValueOrDefault(relay.Greeting.RelayPid),
-            relay.Greeting.ClientName,
-            relay.Greeting.ClientVersion,
-            relay.Greeting.Folder ?? string.Empty,
-            relay.CallInFlight)
-        {
-            Conversation = relay.Name,
-            Window = relay.Greeting.Window is { Length: > 0 } key ? new ClientWindow(key, relay.Greeting.Folder) : null,
-            Reconnect = relay.Greeting.Reconnect,
-        });
 
-        // A relay that lost its connection and dialled again is on the roster twice until the lost one has ended. It is
-        // one conversation, and the later connection is the one it speaks through. A relay whose process could not be
-        // held is told from no other, so it stands by itself.
         return new SessionsSnapshot(
             clock.GetUtcNow(),
             Environment.ProcessId,
             [.. held.Select(session => SessionEntry.Of(session, traces))],
-            [.. connections.GroupBy(static connection => connection.CreatedFileTime is 0 ? connection.RelayId : connection.Id, StringComparer.Ordinal).Select(static same => same.Last())]);
+            [
+                .. relays.Select(static relay => new ConnectionEntry(
+                    relay.Key,
+                    relay.Greeting.RelayPid,
+                    relay.Greeting.ClientName,
+                    relay.Greeting.ClientVersion,
+                    relay.Greeting.Folder ?? string.Empty,
+                    relay.CallInFlight)
+                {
+                    Conversation = relay.Reading.Name,
+                    Window = relay.Window,
+                    Reconnect = relay.Greeting.Reconnect,
+                }),
+            ]);
     }
 }

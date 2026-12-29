@@ -94,18 +94,19 @@ internal sealed class BackgroundUpdateRig : IDisposable
     /// <remarks>
     /// <paramref name="toasts"/> replaces <see cref="Toasts"/>, for a test that reads what Windows
     /// would have been asked. <paramref name="afterAnUpdate"/> is the start that Velopack makes
-    /// after an update.
+    /// after an update. <paramref name="relays"/> replaces <see cref="Relays"/>, for a test over the
+    /// background's own roster.
     /// </remarks>
-    public async Task<BackgroundUpdates> StartAsync(IUpdateToasts? toasts = null, bool afterAnUpdate = false)
+    public async Task<BackgroundUpdates> StartAsync(IUpdateToasts? toasts = null, bool afterAnUpdate = false, IUpdateRelays? relays = null)
     {
-        var updates = Build(toasts);
+        var updates = Build(toasts, relays);
         await updates.StartAsync(afterAnUpdate);
         Settle();
         return updates;
     }
 
     /// <summary>Builds a core without starting it. The rig disposes it.</summary>
-    public BackgroundUpdates Build(IUpdateToasts? toasts = null)
+    public BackgroundUpdates Build(IUpdateToasts? toasts = null, IUpdateRelays? relays = null)
     {
         var updates = new BackgroundUpdates(
             Install,
@@ -116,7 +117,7 @@ internal sealed class BackgroundUpdateRig : IDisposable
                 return Client;
             },
             Tries,
-            Relays,
+            relays ?? Relays,
             Sessions,
             Folder,
             toasts ?? Toasts,
@@ -403,6 +404,15 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
             return [.. _listed];
         }
     }
+
+    /// <summary>
+    /// What <see cref="Conversations"/> gives, or <see langword="null"/> for every relay listed. A relay that dials
+    /// again is listed once for each connection, and is one conversation.
+    /// </summary>
+    public IReadOnlyList<RelayState>? OnceEach { get; set; }
+
+    /// <inheritdoc />
+    public IReadOnlyList<RelayState> Conversations() => OnceEach ?? Connected();
 
     /// <summary>
     /// What <see cref="ConnectedWithNamesAsync"/> gives a relay, by its id, as a background

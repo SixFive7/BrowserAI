@@ -65,7 +65,7 @@ internal sealed class ShownSessions(IPageSessions source, TimeProvider clock, Pa
         push();
 
         static ConversationName? nameIn(SessionsSnapshot last, ConnectionEntry connection) =>
-            last.Connections.FirstOrDefault(other => string.Equals(other.RelayId, connection.RelayId, StringComparison.Ordinal))?.Conversation;
+            last.Connections.FirstOrDefault(other => string.Equals(other.Id, connection.Id, StringComparison.Ordinal))?.Conversation;
     }
 
     /// <summary>

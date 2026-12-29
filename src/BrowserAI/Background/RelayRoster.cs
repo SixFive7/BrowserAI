@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Clients;
 using BrowserAI.Interop;
@@ -53,12 +54,13 @@ internal sealed record RelayGreeting(
     ConversationFacts? Conversation = null,
     string? Window = null);
 
-/// <summary>One relay as a page or a toast draws it.</summary>
-/// <param name="Greeting">What the relay said about itself.</param>
-/// <param name="IdleAt">When its countdown runs out.</param>
+/// <summary>One relay as a page or a toast draws it: one conversation, however many connections it has.</summary>
+/// <param name="Key">The background's name for it, which stays the same when the relay dials again.</param>
+/// <param name="Greeting">What the relay said about itself on its latest connection.</param>
+/// <param name="IdleAt">When its countdown runs out: the last one, when it has more than one connection.</param>
 /// <param name="CallInFlight">Whether a call of its client is running.</param>
-/// <param name="Reading">Which conversation it serves and what the person sees it called, read at this moment.</param>
-internal sealed record NamedRelay(RelayGreeting Greeting, DateTimeOffset IdleAt, bool CallInFlight, ConversationReading Reading)
+/// <param name="Reading">Which conversation it serves and what the person sees it called, or <see cref="ConversationReading.Unread"/> where that was not asked.</param>
+internal sealed record NamedRelay(string Key, RelayGreeting Greeting, DateTimeOffset IdleAt, bool CallInFlight, ConversationReading Reading)
 {
     /// <summary>The VS Code window its client is a tab of, or <see langword="null"/>.</summary>
     public ClientWindow? Window => Greeting.Window is { Length: > 0 } key ? new ClientWindow(key, Greeting.Folder) : null;
@@ -298,14 +300,29 @@ internal sealed class RelayRoster : IUpdateRelays
         _changed();
     }
 
-    /// <summary>Every relay, for the page: who it is and how long it holds the update.</summary>
-    public IReadOnlyList<(RelayGreeting Greeting, DateTimeOffset IdleAt, bool CallInFlight)> Read()
+    /// <summary>Every relay as a person counts them, from memory and without its conversation's name: who it is and how long it holds the update.</summary>
+    public IReadOnlyList<NamedRelay> Read()
     {
         lock (_gate)
         {
-            return [.. _entries.Values.Select(static entry => (entry.Greeting, entry.IdleAt, entry.Link.CallInFlight))];
+            return [.. ByConversation().Select(static each => each.Relay)];
         }
     }
+
+    /// <summary>The connected relays, each once, with its latest connection.</summary>
+    /// <remarks>
+    /// A relay that lost its connection and dialled again has two entries until the lost one has ended. It is one
+    /// conversation, it speaks through the later one, and it holds an update for as long as either does. Everything
+    /// that shows or counts conversations reads them here, under the gate, because a relay that has gone meanwhile
+    /// is told from no other.
+    /// </remarks>
+    private IEnumerable<(NamedRelay Relay, Entry Latest)> ByConversation() =>
+        _entries.Values.GroupBy(static entry => entry.Key, StringComparer.Ordinal).Select(static same =>
+        {
+            var latest = same.Last();
+
+            return (new NamedRelay(same.Key, latest.Greeting, same.Max(static entry => entry.IdleAt), same.Any(static entry => entry.Link.CallInFlight), ConversationReading.Unread), latest);
+        });
 
     /// <inheritdoc />
     /// <remarks>Reads no file: the update core decides by this, and a conversation's name decides nothing.</remarks>
@@ -330,22 +347,24 @@ internal sealed class RelayRoster : IUpdateRelays
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<RelayState>> ConnectedWithNamesAsync() =>
-    [
-        .. (await NamedAsync().ConfigureAwait(false)).Select(static relay => new RelayState(
-            relay.Greeting.Id,
-            relay.Greeting.ClientName,
-            relay.Greeting.ClientVersion,
-            relay.Greeting.Folder,
-            relay.IdleAt,
-            relay.CallInFlight)
-        {
-            Reconnect = relay.Greeting.Reconnect,
-            Conversation = relay.Reading.Conversation,
-            Label = relay.Reading.Name,
-            Window = relay.Window,
-        }),
-    ];
+    public IReadOnlyList<RelayState> Conversations() => [.. Read().Select(StateOf)];
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<RelayState>> ConnectedWithNamesAsync() => [.. (await NamedAsync().ConfigureAwait(false)).Select(StateOf)];
+
+    private static RelayState StateOf(NamedRelay relay) => new(
+        relay.Key,
+        relay.Greeting.ClientName,
+        relay.Greeting.ClientVersion,
+        relay.Greeting.Folder,
+        relay.IdleAt,
+        relay.CallInFlight)
+    {
+        Reconnect = relay.Greeting.Reconnect,
+        Conversation = relay.Reading.Conversation,
+        Label = relay.Reading.Name,
+        Window = relay.Window,
+    };
 
     /// <summary>Every relay with its conversation and what the person sees it called, read from its client's records now.</summary>
     /// <remarks>
@@ -354,17 +373,18 @@ internal sealed class RelayRoster : IUpdateRelays
     /// </remarks>
     public async Task<IReadOnlyList<NamedRelay>> NamedAsync()
     {
-        List<(RelayGreeting Greeting, DateTimeOffset IdleAt, bool CallInFlight, string? ThreadId, ConversationMemo Memo)> entries;
+        List<(NamedRelay Relay, string? ThreadId, ConversationMemo Memo)> entries;
 
         lock (_gate)
         {
-            entries = [.. _entries.Values.Select(static entry => (entry.Greeting, entry.IdleAt, entry.Link.CallInFlight, entry.ThreadId, entry.Memo))];
+            entries = [.. ByConversation().Select(static each => (each.Relay, each.Latest.ThreadId, each.Latest.Memo))];
         }
 
         var named = new List<NamedRelay>(entries.Count);
 
-        foreach (var (greeting, idleAt, callInFlight, threadId, memo) in entries)
+        foreach (var (relay, threadId, memo) in entries)
         {
+            var greeting = relay.Greeting;
             var reading = await _reader.ReadAsync(greeting.ClientName, greeting.Conversation, greeting.ClientPid, threadId, greeting.Folder, memo).ConfigureAwait(false);
 
             // Logged each time the place moves; never what the conversation is.
@@ -376,7 +396,7 @@ internal sealed class RelayRoster : IUpdateRelays
                 RelayRosterLog.ConversationFound(_logger, greeting.Id, found, by);
             }
 
-            named.Add(new NamedRelay(greeting, idleAt, callInFlight, reading));
+            named.Add(relay with { Reading = reading });
         }
 
         return named;
@@ -558,6 +578,15 @@ internal sealed class RelayRoster : IUpdateRelays
         public RelayGreeting Greeting { get; } = greeting;
 
         public IRelayLink Link { get; } = link;
+
+        /// <summary>
+        /// What tells its relay from every other: the pid with the moment the process was created, because Windows gives
+        /// a pid to a later process again. The connection's number changes when a relay dials again, so it stands in
+        /// only where Windows named no pid.
+        /// </summary>
+        public string Key => Greeting.RelayPid is 0
+            ? Greeting.Id
+            : string.Create(CultureInfo.InvariantCulture, $"{Greeting.RelayPid}-{Process?.CreatedFileTime ?? 0}");
 
         /// <summary>When its countdown runs out, as it was last told.</summary>
         public required IdleMoment Idle { get; set; }

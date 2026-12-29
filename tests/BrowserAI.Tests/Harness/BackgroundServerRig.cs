@@ -47,7 +47,7 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
 
     private BackgroundServer? _server;
 
-    private BackgroundServerRig(RigSessionEnvironment sessions, bool ownsSessions, string pipeName, string? dataRoot, FakeBackgroundVerbs verbs)
+    private BackgroundServerRig(RigSessionEnvironment sessions, bool ownsSessions, string pipeName, string? dataRoot, FakeBackgroundVerbs verbs, ConversationReader reader)
     {
         Sessions = sessions;
         _ownsSessions = ownsSessions;
@@ -64,7 +64,7 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
 
         Host = SessionHost.Create(_loggerFactory, sessions.Environment);
         Identity = new BackgroundIdentity(pipeName, Build, dataRoot ?? sessions.Environment.Paths.RootAppDir);
-        Roster = new RelayRoster(Clock, ConversationReader.Files, _loggerFactory.CreateLogger<RelayRoster>());
+        Roster = new RelayRoster(Clock, reader, _loggerFactory.CreateLogger<RelayRoster>());
         Roster.TellUpdatesThrough(() => _ = Interlocked.Increment(ref _changes), _withdrawn.Enqueue);
     }
 
@@ -137,6 +137,9 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
     /// Awaited once a relay's greeting is answered and before the relay is in the roster
     /// (<see cref="BackgroundServer.Greeted"/>).
     /// </param>
+    /// <param name="reader">
+    /// Reads the conversations' names, or <see langword="null"/> for the product's own reader.
+    /// </param>
     public static async Task<BackgroundServerRig> StartAsync(
         string? pipeName = null,
         string? dataRoot = null,
@@ -147,7 +150,8 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         Func<Task>? serving = null,
         Action<string>? beforeItAccepts = null,
         Func<string, SafeFileHandle>? nextInstance = null,
-        Func<Task>? greeted = null)
+        Func<Task>? greeted = null,
+        ConversationReader? reader = null)
     {
         var pipe = pipeName ?? PublishedBackground.NewPipeName();
         var owns = sessions is null;
@@ -162,7 +166,7 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
 
         try
         {
-            rig = new BackgroundServerRig(used, owns, pipe, dataRoot, verbs ?? new FakeBackgroundVerbs());
+            rig = new BackgroundServerRig(used, owns, pipe, dataRoot, verbs ?? new FakeBackgroundVerbs(), reader ?? ConversationReader.Files);
         }
         catch
         {
