@@ -51,9 +51,6 @@ internal static partial class TaskSchedulerInterop
     /// <summary><c>TASK_STATE_DISABLED</c>.</summary>
     public const int StateDisabled = 1;
 
-    /// <summary><c>RPC_E_CHANGED_MODE</c>: the thread is already in the other apartment.</summary>
-    public const int ChangedMode = unchecked((int)0x80010106);
-
     /// <summary><c>COINIT_MULTITHREADED</c>.</summary>
     public const uint MultiThreaded = 0;
 
@@ -99,8 +96,8 @@ internal static partial class TaskSchedulerInterop
     /// <param name="reserved">Zero.</param>
     /// <param name="concurrency">One of the <c>COINIT</c> values.</param>
     /// <returns>
-    /// <c>S_OK</c> or <c>S_FALSE</c> when joined, <see cref="ChangedMode"/> when the thread is already
-    /// in another apartment.
+    /// <c>S_OK</c> or <c>S_FALSE</c> when joined, <c>RPC_E_CHANGED_MODE</c> when the thread is already in
+    /// another apartment.
     /// </returns>
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("ole32.dll", EntryPoint = "CoInitializeEx", SetLastError = false)]
