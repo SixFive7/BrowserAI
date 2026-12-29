@@ -7,14 +7,17 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Interop;
 
-/// <summary>What Windows says one process has used: its CPU time and its memory.</summary>
+/// <summary>What Windows says one process has used.</summary>
 /// <param name="CpuTicks">Its kernel and user time since it started, in 100-nanosecond ticks.</param>
-/// <param name="WorkingSet">Its working set, in bytes: the memory of it in RAM.</param>
+/// <param name="WorkingSet">The memory of it in RAM, in bytes.</param>
 /// <param name="PrivateWorkingSet">The part of its working set no other process holds, in bytes.</param>
 /// <param name="SharedCommit">The commit charge of the shared memory it maps, in bytes.</param>
 internal readonly record struct ProcessUse(long CpuTicks, long WorkingSet, long PrivateWorkingSet, long SharedCommit)
 {
-    /// <summary>The part of its working set it shares with other processes, its program files' pages among them.</summary>
+    /// <summary>
+    /// The part of its working set it shares with other processes, the pages of its program files among
+    /// them.
+    /// </summary>
     public long SharedWorkingSet => Math.Max(0, WorkingSet - PrivateWorkingSet);
 }
 
@@ -26,30 +29,16 @@ internal readonly record struct ProcessUse(long CpuTicks, long WorkingSet, long 
 internal readonly record struct JobMemberUse(int ProcessId, long CreatedFileTime, ProcessUse Use, string? ImagePath);
 
 /// <summary>
-/// What a process has used, read through <c>GetProcessTimes</c> and <c>GetProcessMemoryInfo</c>
-/// with <c>PROCESS_MEMORY_COUNTERS_EX2</c>.
+/// Reads what a process has used, through <c>GetProcessTimes</c> and <c>GetProcessMemoryInfo</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-10-12 for the page's CPU and memory</b>, the maintainer's 59 b, 62 a and 65 a.
-/// <c>PROCESS_MEMORY_COUNTERS_EX2</c> carries <c>PrivateWorkingSetSize</c> and
-/// <c>SharedCommitUsage</c> beside the working set, and needs Windows 10 22H2 or Windows 11
-/// 22H2, each with the September 2023 cumulative update, as Microsoft's page for the structure
-/// says; where Windows refuses it, a read answers nothing and the page says it could not
-/// measure. <c>GetProcessMemoryInfo</c> is <c>K32GetProcessMemoryInfo</c> in
-/// <c>kernel32.dll</c> since Windows 7, the function's page says, so no <c>psapi.dll</c> is
-/// loaded.
+/// <c>PROCESS_MEMORY_COUNTERS_EX2</c> needs Windows 10 22H2 or Windows 11 22H2 with the updates of
+/// September 2023. An older Windows refuses it, a read then answers nothing, and the page says that
+/// it could not measure.
 /// </para>
 /// <para>
-/// <b>A member of a job is read only once it is known to be one.</b> The pid comes from the
-/// job's own list, and a process that ended between the list and the open may have left its
-/// pid to a stranger, so each opened process is asked whether it is in the job before
-/// anything of it is counted, and its creation time is read off the same handle.
-/// </para>
-/// <para>
-/// <b>Every call here waits on nothing</b>: each asks the kernel about a process and answers
-/// from what the kernel keeps. None has an asynchronous form, so the reader runs them on a
-/// thread of its own and no pool worker makes them (54).
+/// These calls have no asynchronous form, so the caller runs them on a thread of its own.
 /// </para>
 /// </remarks>
 internal static partial class ProcessUsage
@@ -57,15 +46,15 @@ internal static partial class ProcessUsage
     private const uint ProcessQueryLimitedInformation = 0x00001000;
 
     /// <summary>
-    /// The longest image path a member is asked for, in characters: the extended limit and not
-    /// <c>MAX_PATH</c>, as <c>BrowserProcesses</c> sizes it, since the browsers root is under the
-    /// caller's own profile and can be deep.
+    /// The longest image path a member is asked for, in characters: sized for long paths and not for
+    /// <c>MAX_PATH</c>.
     /// </summary>
     private const int ImagePathCapacity = 32768;
 
-    /// <summary>Reads one process through a handle held open with at least <c>PROCESS_QUERY_LIMITED_INFORMATION</c>, a <see cref="HeldProcess"/>'s.</summary>
-    /// <param name="process">The handle.</param>
-    /// <returns>What it used, or <see langword="null"/> when Windows would not say.</returns>
+    /// <summary>
+    /// Reads one process through a handle with at least <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.
+    /// <see langword="null"/> when Windows would not say.
+    /// </summary>
     public static ProcessUse? Read(SafeWaitHandle process)
     {
         ArgumentNullException.ThrowIfNull(process);
@@ -82,11 +71,10 @@ internal static partial class ProcessUsage
             : null;
     }
 
-    /// <summary>Reads the process this code runs in.</summary>
-    /// <returns>What it used, or <see langword="null"/> when Windows would not say.</returns>
+    /// <summary>Reads the process this code runs in. <see langword="null"/> when Windows would not say.</summary>
     public static ProcessUse? OfThisProcess()
     {
-        // The pseudo-handle, which is not a handle anything owns or closes.
+        // The pseudo-handle, which nothing owns or closes.
         var self = GetCurrentProcess();
 
         if (!GetProcessTimes(self, out _, out _, out var kernel, out var user))
@@ -101,11 +89,19 @@ internal static partial class ProcessUsage
             : null;
     }
 
-    /// <summary>Reads one member of a job, by the pid the job's own list gave.</summary>
+    /// <summary>
+    /// Reads one member of a job. The process is asked whether it is in the job first, because a member
+    /// can end and leave its pid to a stranger.
+    /// </summary>
     /// <param name="job">The job.</param>
-    /// <param name="processId">The pid.</param>
-    /// <param name="wantsImage">Asked with the pid and the creation time read off the handle: whether to read the executable it runs as well.</param>
-    /// <returns>The member, or <see langword="null"/> when it has gone, is no longer in the job, or Windows would not say.</returns>
+    /// <param name="processId">The pid, from the job's own list.</param>
+    /// <param name="wantsImage">
+    /// Asked with the pid and the creation time: whether to read the executable it runs as well.
+    /// </param>
+    /// <returns>
+    /// The member, or <see langword="null"/> when it has gone, is no longer in the job, or its figures
+    /// could not be read. It throws when Windows does not say whether the process is in the job.
+    /// </returns>
     public static JobMemberUse? ReadMember(JobObject job, int processId, Func<int, long, bool> wantsImage)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -135,8 +131,8 @@ internal static partial class ProcessUsage
 
     private static string? ImagePathOf(SafeProcessHandle process)
     {
-        // UTF-16 code units, which a ushort carries blittably: a char is not, under the
-        // generated marshalling this project keeps.
+        // UTF-16 code units as ushort, because a char is not blittable under the generated marshalling this
+        // project uses.
         var buffer = new ushort[ImagePathCapacity];
         var length = (uint)buffer.Length;
 
@@ -145,9 +141,9 @@ internal static partial class ProcessUsage
             : null;
     }
 
-    // The documented layout of PROCESS_MEMORY_COUNTERS_EX2, 96 bytes on x64, held against
-    // Microsoft's metadata by InteropLayoutTests. CS0649 is disabled across it: the kernel
-    // fills it, and most fields exist to make it the size Windows expects.
+    // The documented layout of PROCESS_MEMORY_COUNTERS_EX2, 96 bytes on x64, which InteropLayoutTests
+    // checks against Microsoft's metadata. The kernel fills it in, so most fields are never assigned
+    // here, which is what CS0649 would report.
 #pragma warning disable CS0649
     [StructLayout(LayoutKind.Sequential)]
     private struct ProcessMemoryCountersEx2

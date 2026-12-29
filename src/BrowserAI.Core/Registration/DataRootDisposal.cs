@@ -12,19 +12,21 @@ namespace BrowserAI.Registration;
 /// <summary>What an uninstall decided about the data root.</summary>
 internal enum DataRootChoice
 {
-    /// <summary>It stays. The default, and what every unanswerable case means.</summary>
+    /// <summary>It stays: the default, and the answer whenever nobody could be asked.</summary>
     Keep,
 
-    /// <summary>The person asked for it to go, and it went.</summary>
+    /// <summary>The person asked for it to go.</summary>
     Remove,
 }
 
 /// <summary>What the uninstall hook did about the data root, for the log and the suite.</summary>
 /// <param name="Choice">Keep or remove.</param>
 /// <param name="DataRoot">The directory the question was about.</param>
-/// <param name="Bytes">What it held when the question was asked, or <c>0</c> when there was nothing to ask about.</param>
-/// <param name="Asked">Whether a human was actually asked.</param>
-/// <param name="Failures">Every node a removal could not delete. Empty on every other path.</param>
+/// <param name="Bytes">
+/// What it held when the question was asked, or <c>0</c> when there was nothing to ask about.
+/// </param>
+/// <param name="Asked">Whether a person was asked.</param>
+/// <param name="Failures">Every file and folder a removal could not delete.</param>
 internal sealed record DataRootDisposalReport(
     DataRootChoice Choice,
     string DataRoot,
@@ -33,84 +35,40 @@ internal sealed record DataRootDisposalReport(
     IReadOnlyList<string> Failures);
 
 /// <summary>
-/// The one question an uninstall asks: does BrowserAI's data go with the
-/// program?
+/// The one question an uninstall asks: whether BrowserAI's data goes with the program. Velopack
+/// removes the install root only and knows nothing of the data root.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>It exists because the two are separate directories now</b>
-/// (<see cref="Hosting.IAppPaths"/>, 2026-09-15). Velopack empties the install
-/// root and knows nothing about
-/// <c>%LocalAppData%\BrowserAI</c> -- which holds the provisioned
-/// browsers, the session index and the process log -- so without this an
-/// uninstall would silently leave all of it behind for ever. The old layout had
-/// the opposite defect and no question to ask: uninstall took the browsers with
-/// it, always, whether or not the person was about to reinstall.
+/// Everything that cannot ask keeps the data: a silent uninstall, a parent that cannot be read, a
+/// dialog that fails. Data that stays can be deleted by hand, and data that went cannot be brought
+/// back.
 /// </para>
 /// <para>
-/// <b>Keep is the default and every path that cannot ask keeps.</b> A
-/// <c>--silent</c> uninstall keeps, an unreadable parent keeps, a dialog that
-/// fails to open keeps, a closed window keeps. The asymmetry is deliberate:
-/// data that stays can be deleted by hand in one action, and data that went
-/// cannot be brought back -- the browsers have to be downloaded again and the session
-/// index is the only inventory of session directories there is.
-/// </para>
-/// <para>
-/// <b>Only the uninstall hook reaches this.</b> An update replaces
-/// <c>current\</c> and an install creates a root; neither has any business
-/// asking, and <see cref="HookRegistration"/> calls this for
-/// <see cref="RegistrationIntent.Uninstall"/> and for nothing else. That is not
-/// a matter of care at the call site -- it is what
-/// <c>RegistrationTests.AnUpdateNeverAsksAboutTheDataRootAndNeverTouchesIt</c>
-/// holds.
-/// </para>
-/// <para>
-/// ⚠️ <b>It runs inside a fast-exit callback with a 60-second budget</b>
-/// ([kb](../../../internals/kb/packaging/velopack.md#nativeaot-hooks-and-vpk-output)), and
-/// it is the one hook that may be interactive -- the rest of that rule stands.
-/// The ordering in <see cref="HookRegistration"/> is what makes that safe: the
-/// client is unregistered and the record written <i>before</i> anything is
-/// asked, so a hook killed at 60 seconds for want of an answer has already done
-/// the work an uninstall must not skip, and the data root is kept by the same
-/// default as every other unanswered case.
+/// It runs inside the uninstall hook, which Velopack ends after 60 seconds. So
+/// <see cref="HookRegistration"/> asks only when everything an uninstall must do is done.
 /// </para>
 /// </remarks>
 internal static class DataRootDisposal
 {
-    /// <summary>The window title the question is asked under.</summary>
+    /// <summary>The title of the window that asks.</summary>
     public const string PromptTitle = "Uninstalling BrowserAI";
 
-    /// <summary>
-    /// Whether the uninstall that started this hook was a silent one.
-    /// </summary>
+    /// <summary>Whether the uninstall that started this hook was a silent one.</summary>
+    /// <param name="parentCommandLine">
+    /// What started this process, or <see langword="null"/> when that could not be read.
+    /// </param>
+    /// <returns>Whether nobody is there to answer.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The parent's command line is the only place this answer exists.</b>
-    /// Velopack keeps silence in a process-wide atomic inside <c>Update.exe</c>
-    /// (<c>dialogs::set_silent</c>) and passes the hook nothing but
-    /// <c>--veloapp-uninstall &lt;version&gt;</c> -- no flag and no environment
-    /// variable, read out of 1.2.0's own <c>run_hook</c>. Windows itself keeps
-    /// the two apart in the registry: <c>UninstallString</c> is
-    /// <c>Update.exe --uninstall</c> and <c>QuietUninstallString</c> is the same
-    /// with <c>--silent</c>.
+    /// Only the parent's command line tells: Velopack 1.2 passes the hook nothing about it. A command
+    /// line that could not be read counts as silent, because the other answer puts a window on
+    /// somebody's screen and waits for it.
     /// </para>
     /// <para>
-    /// <b>An unknown command line reads as silent</b>, because the consequence
-    /// of <see langword="false"/> is putting a modal window on somebody's screen
-    /// and waiting for it. A hook that could not tell who started it has no
-    /// business doing that.
-    /// </para>
-    /// <para>
-    /// <b>Tokens, never a substring.</b> <c>--silent</c> and <c>-s</c> are the
-    /// two spellings <c>clap</c> accepts for the flag, and a substring test
-    /// would find <c>-s</c> inside every path on the line.
+    /// Whole arguments are compared, because <c>-s</c> also occurs inside paths.
     /// </para>
     /// </remarks>
-    /// <param name="parentCommandLine">
-    /// What started this process, or <see langword="null"/> when that could not
-    /// be read.
-    /// </param>
-    /// <returns>Whether to treat the uninstall as unattended.</returns>
     public static bool IsSilent(string? parentCommandLine)
     {
         if (parentCommandLine is not { Length: > 0 })
@@ -131,32 +89,20 @@ internal static class DataRootDisposal
         return false;
     }
 
-    /// <summary>The whole question, naming the directory and what it holds.</summary>
-    /// <remarks>
-    /// <b>The size is in the question because it is the whole of what makes it a
-    /// question.</b> A prompt about "application data" is answered by habit; one
-    /// that says <c>742.3 MB</c> is answered by somebody who has understood that
-    /// saying yes means downloading it again. <i>Corrected 2026-12-28 (previously "the
-    /// browsers are a ~768 MB download the next install would have to fetch again")</i>: that
-    /// size had no date, an install downloads none, and a session downloads the one it needs.
-    /// </remarks>
-    /// <param name="dataRoot">The data root.</param>
-    /// <param name="bytes">What it holds.</param>
-    /// <returns>The message.</returns>
+    /// <summary>
+    /// The whole question. It names the directory and its size, so that the person sees what would have
+    /// to be downloaded again.
+    /// </summary>
     public static string Question(string dataRoot, long bytes) =>
         $"BrowserAI's data is kept separately from the program and has not been removed:\n\n"
         + $"{dataRoot}\n{Describe(bytes)} -- downloaded browsers, the index of your session directories, and the log.\n\n"
         + "Delete it as well?\n\n"
         + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it. A session you made inside this folder is deleted with it, its logins included. Sessions anywhere else stay as they are.";
 
-    /// <summary>Keep or remove, as a function of the two inputs and nothing else.</summary>
-    /// <remarks>
-    /// <b>Pure, so that the branch a release depends on is exercised and not
-    /// only written</b> -- the same reason <c>SuiteEnvironment.Decide</c> is. The
-    /// alternative is a decision reachable only from inside a real uninstall,
-    /// which is the one context this suite may never enter.
-    /// </remarks>
-    /// <param name="silent">Whether the uninstall is unattended.</param>
+    /// <summary>
+    /// Keep or remove. A function of its own, so that a test reaches it without a real uninstall.
+    /// </summary>
+    /// <param name="silent">Whether the uninstall is silent.</param>
     /// <param name="ask">Asks the question. Never called when <paramref name="silent"/>.</param>
     /// <returns>What to do.</returns>
     public static async Task<DataRootChoice> DecideAsync(bool silent, Func<Task<bool>> ask)
@@ -166,27 +112,19 @@ internal static class DataRootDisposal
         return !silent && await ask().ConfigureAwait(false) ? DataRootChoice.Remove : DataRootChoice.Keep;
     }
 
-    /// <summary>
-    /// Asks and decides. <b>Removes nothing</b> -- see <see cref="RemoveAsync"/>.
-    /// </summary>
-    /// <remarks>
-    /// <b>Split from the removal because the log is inside the tree.</b> The
-    /// hook's own process log lives in the data root and is open while this
-    /// runs, so a delete performed here would leave exactly one node behind: the
-    /// file recording the decision. The caller closes the log and then calls
-    /// <see cref="RemoveAsync"/>, which is why the decision is logged and the outcome
-    /// of the removal is returned to be written into the installer's own log
-    /// instead -- the file that survives either answer.
-    /// </remarks>
-    /// <param name="paths">The data seam, resolved exactly as the product resolves it.</param>
-    /// <param name="silent">Whether the uninstall is unattended.</param>
+    /// <summary>Asks and decides, and removes nothing.</summary>
+    /// <param name="paths">The data paths.</param>
+    /// <param name="silent">Whether the uninstall is silent.</param>
     /// <param name="ask">
-    /// The question seam: given the composed message, whether the answer was
-    /// yes. The suite supplies its own; the product supplies
+    /// Given the question, answers whether the person said yes. The product passes
     /// <see cref="UserPrompt.AskYesNoAsync"/>.
     /// </param>
     /// <param name="logger">Where the decision is recorded.</param>
     /// <returns>What was decided.</returns>
+    /// <remarks>
+    /// The hook's own log lies in the data root and is open while this runs, so the caller closes it
+    /// first and then calls <see cref="RemoveAsync"/>.
+    /// </remarks>
     public static async Task<DataRootDisposalReport> ChooseAsync(IAppPaths paths, bool silent, Func<string, Task<bool>> ask, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -197,11 +135,8 @@ internal static class DataRootDisposal
 
         if (!HoldsAnythingWorthAsking(paths))
         {
-            // Nothing to ask about. The hook that is running created this
-            // directory itself -- a process log and a registration record, a few
-            // kilobytes of it -- and those two are exactly what somebody reads
-            // AFTER an uninstall. Putting a modal window on the screen to offer
-            // to delete them would be a question with no content.
+            // Nothing to ask about: the hook's own log and the registration record are all there is, and those
+            // are what somebody reads after an uninstall.
             DataRootLog.NothingToDispose(logger, dataRoot);
 
             return new DataRootDisposalReport(DataRootChoice.Keep, dataRoot, 0, Asked: false, []);
@@ -230,19 +165,14 @@ internal static class DataRootDisposal
     }
 
     /// <summary>
-    /// Carries out a <see cref="DataRootChoice.Remove"/>, and does nothing at
-    /// all for a <see cref="DataRootChoice.Keep"/>.
+    /// Carries out a <see cref="DataRootChoice.Remove"/>, and does nothing for a
+    /// <see cref="DataRootChoice.Keep"/>.
     /// </summary>
     /// <remarks>
-    /// <b>Through <see cref="TreeDelete"/> for the two properties the framework
-    /// call does not have together</b>: it names every node it could not remove,
-    /// and it unlinks a directory reparse point instead of descending into it.
-    /// The second matters here more than anywhere else in this product -- a
-    /// junction anywhere under a browser profile would otherwise empty whatever
-    /// it points at, on a path nobody typed.
+    /// Through <see cref="TreeDelete"/>, which removes a junction itself and never what it points at,
+    /// and names everything it could not remove. A junction inside a browser profile would otherwise
+    /// empty a folder nobody named.
     /// </remarks>
-    /// <param name="decision">What <see cref="ChooseAsync"/> returned.</param>
-    /// <returns>The same report, carrying whatever would not go.</returns>
     public static async Task<DataRootDisposalReport> RemoveAsync(DataRootDisposalReport decision)
     {
         ArgumentNullException.ThrowIfNull(decision);
@@ -260,19 +190,9 @@ internal static class DataRootDisposal
     }
 
     /// <summary>
-    /// Whether the data root holds anything a person would mind losing.
+    /// Whether the data root holds anything a person would mind losing: browsers, the session index or
+    /// a run's files. The folder itself always exists, because the hook's log is in it.
     /// </summary>
-    /// <remarks>
-    /// <b>The three data directories, asked through the seam and not by
-    /// name.</b> A data root that holds only the hook's own log and the
-    /// registration record is a BrowserAI that never ran -- the install hook
-    /// creates the log on the way in, so the directory always exists by the time
-    /// an uninstall asks. What makes the question worth asking is a provisioned
-    /// browser tree, a session index or an instance directory, and each of those
-    /// is a member of <see cref="IAppPaths"/> and not a literal spelled here.
-    /// </remarks>
-    /// <param name="paths">The data seam.</param>
-    /// <returns>Whether to ask.</returns>
     public static bool HoldsAnythingWorthAsking(IAppPaths paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -282,17 +202,11 @@ internal static class DataRootDisposal
             || Directory.Exists(paths.InstanceRoot);
     }
 
-    /// <summary>What a directory tree holds, in bytes.</summary>
+    /// <summary>What a directory tree holds, in bytes, or <c>0</c> when it could not be measured.</summary>
     /// <remarks>
-    /// <b>Reparse points are skipped, not followed</b>, for
-    /// <c>TreeDelete</c>'s reason: a junction would count somebody else's tree
-    /// into a number this hook is about to quote, and a loop would never finish
-    /// inside a 60-second budget. An unreadable file is skipped and not
-    /// thrown on -- the number is for a sentence a person reads, not for an
-    /// accounting record.
+    /// Junctions are skipped, because one could lead into another tree or in a circle. A file that
+    /// cannot be read is skipped too.
     /// </remarks>
-    /// <param name="directory">The directory.</param>
-    /// <returns>The total, or <c>0</c> when it could not be measured.</returns>
     public static Task<long> BytesUnderAsync(string directory) => FileSystemThread.RunAsync(() => BytesUnderHere(directory));
 
     private static long BytesUnderHere(string directory)
@@ -317,7 +231,7 @@ internal static class DataRootDisposal
 
             return total;
         }
-#pragma warning disable CA1031 // A size that cannot be measured is reported as zero; it can never be a reason to fail an uninstall.
+#pragma warning disable CA1031 // A size that cannot be measured counts as zero, and is no reason to fail an uninstall.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -326,8 +240,6 @@ internal static class DataRootDisposal
     }
 
     /// <summary>The size as the question states it.</summary>
-    /// <param name="bytes">The measurement.</param>
-    /// <returns>A short human string.</returns>
     private static string Describe(long bytes) => bytes switch
     {
         <= 0 => "empty",
@@ -337,12 +249,10 @@ internal static class DataRootDisposal
     };
 }
 
-/// <summary>Source-generated log messages for the data root's disposal.</summary>
+/// <summary>The log messages about the data root at an uninstall.</summary>
 internal static partial class DataRootLog
 {
-    /// <summary>There was no data root to ask about.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="dataRoot">The directory that was not there.</param>
+    /// <summary>The data root holds nothing to ask about.</summary>
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,
@@ -350,29 +260,17 @@ internal static partial class DataRootLog
     public static partial void NothingToDispose(ILogger logger, string dataRoot);
 
     /// <summary>The data root stays.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="dataRoot">The directory that stays.</param>
-    /// <param name="size">What it holds.</param>
-    /// <param name="silent">Whether the uninstall was unattended.</param>
-    /// <param name="asked">Whether a human was asked.</param>
     [LoggerMessage(
         EventId = 2,
         Level = LogLevel.Information,
         Message = "Uninstall: keeping BrowserAI's data root '{DataRoot}' ({Size}). silent={Silent} asked={Asked}. Installing BrowserAI again finds it as it is; delete it by hand to reclaim the space.")]
     public static partial void Kept(ILogger logger, string dataRoot, string size, bool silent, bool asked);
 
-    /// <summary>
-    /// The data root is about to be deleted, at the person's request.
-    /// </summary>
+    /// <summary>The data root is about to be deleted.</summary>
     /// <remarks>
-    /// <b>Written before the deletion and not after it, because this file is
-    /// inside the tree.</b> What the removal actually managed is returned to the
-    /// caller and written into the installer's own log, which survives either
-    /// answer.
+    /// Written before the deletion, because this log goes with it. What the deletion did goes into the
+    /// installer's own log.
     /// </remarks>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="dataRoot">The directory that is about to go.</param>
-    /// <param name="size">What it holds.</param>
     [LoggerMessage(
         EventId = 3,
         Level = LogLevel.Information,

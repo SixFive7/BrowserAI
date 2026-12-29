@@ -6,30 +6,19 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Logging;
 
 /// <summary>
-/// Takes out of a session's log line what the session's own record does not keep either.
+/// Takes secrets out of a session's log line, because the shared log outlives the session by a
+/// month and <c>browserai_destroy</c> does not touch it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The maintainer's 256 a brought a session's lines into the shared log</b>, which outlives
-/// the session by a month and which <c>browserai_destroy</c> does not touch. The session's own
-/// record holds each call's name and the <c>why</c> its caller gave, and never an argument or
-/// an answer, so no address and nothing a page was told is in it.
+/// BrowserAI's own lines carry none. Two kinds pass on somebody else's words: what the browser
+/// server writes to its standard error, and an exception's text. Playwright 1.67 writes the whole
+/// message of a promise nobody handled, with the full address, every request header as <c>- name:
+/// value</c>, and typed text as <c>fill("...")</c>, <c>type("...")</c> or <c>press("...")</c>.
 /// </para>
 /// <para>
-/// <b>No line of BrowserAI's own carries one. Two that pass on somebody else's words can</b>:
-/// a line the browser server wrote to its standard error, and an exception's text. Read in
-/// <c>playwright-core</c> 1.67.0-alpha-2026-12-17 on 2026-12-28: a healthy start writes nothing
-/// that is secret, and a promise nobody handled is written there with its whole message, which
-/// for a page's or a request's failure holds the address in full, every header of the request
-/// and of its answer as <c>- name: value</c>, and what was typed as <c>fill("...")</c>,
-/// <c>type("...")</c> or <c>press("...")</c>.
-/// </para>
-/// <para>
-/// So an address keeps its scheme and host and loses the rest, a <c>data:</c> address loses its
-/// content, a header of such a list loses its value, as a cookie or an authorization does
-/// anywhere, and typed text goes.
-/// ⚠️ <b>What this cannot see</b> is a secret in any other shape, such as one that code an agent
-/// ran in the browser server printed itself.
+/// So an address keeps its scheme and host, a <c>data:</c> address loses its content, a header
+/// loses its value, and typed text goes. A secret in any other shape is not seen.
 /// </para>
 /// </remarks>
 internal static partial class SessionLogText
@@ -37,9 +26,7 @@ internal static partial class SessionLogText
     /// <summary>What stands where something was taken out.</summary>
     public const string LeftOut = "...";
 
-    /// <summary>The text without addresses' paths, sign-in headers and typed text.</summary>
-    /// <param name="text">A message or an exception's text.</param>
-    /// <returns>The text to write.</returns>
+    /// <summary>The text without the paths of addresses, the values of headers and typed text.</summary>
     public static string WithoutSecrets(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -64,8 +51,8 @@ internal static partial class SessionLogText
     [GeneratedRegex("""(?<name>\s{2}- [\w-]+: |\b(?:cookie|authorization)["']?\s*[:=]\s*).+""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex Header();
 
-    // Typed text may itself span lines, so it ends at the quote and bracket that close a line,
-    // and where none does, at the end of its own.
+    // Typed text may span lines, so it ends at the quote and bracket that close a line, or at the end
+    // of its own line when none does.
     [GeneratedRegex("""(?<call>\b(?:fill|type|press)\()"(?:[\s\S]*?"\)(?=[ \t]*(?:\r?\n|\z))|.*)""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex TypedText();
 }

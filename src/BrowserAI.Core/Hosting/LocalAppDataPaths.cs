@@ -4,116 +4,34 @@
 namespace BrowserAI.Hosting;
 
 /// <summary>
-/// The data root and the layout under it: which folder each kind of state lives
-/// in.
+/// The data root and the folders under it, for each kind of state. Why the data root stands apart
+/// from the install root is said at <see cref="IAppPaths"/>.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Per-user by design -- a machine-wide install would need elevation, and a UAC
-/// prompt cannot be answered by a background MCP server.
-/// </para>
-/// <para>
-/// ⚠️ <b>Corrected 2026-09-15 (previously "The layout under an install root ...
-/// It never computed the root in the installed case -- it takes one. What step 19
-/// added is <see cref="Updates.InstallLocation"/>, which <i>locates</i> that root
-/// ... when this process is an installed one").</b> It computes it again, and that
-/// is the whole of the layout decision taken this date: <b>the data root is the
-/// constant <c>%LocalAppData%\BrowserAI</c></b> and the install root is
-/// <c>%LocalAppData%\BrowserAI.app</c>, a sibling, not a parent. The
-/// locator no longer feeds this class at all. The reason is in
-/// <see cref="IAppPaths"/>: an install root is a directory the installer
-/// destroys, twice over and by design.
-/// </para>
-/// <para>
-/// <b>The constructor still takes a root, and the one thing that supplies one is
-/// <c>--data-root</c>.</b> The suite needs an <i>empty</i> browsers root to prove
-/// first-run provisioning against, and an install may name a root of its own, so
-/// the data root can move; it never moves the install root, which is Velopack's to
-/// choose. <i>Changed 2026-10-08 by step 5 of the one-binary build (previously "the
-/// one thing that supplies one is Overridden ... a stdio server has no channel but
-/// the environment -- so BROWSERAI_ROOT survives")</i>: every start is handed
-/// <c>--data-root</c>, the hooks write it from the installer's <c>BROWSERAI_ROOT</c>,
-/// read once in <c>InstallerSettings.ReadAsync</c>, and no running BrowserAI reads the
-/// variable.
-/// </para>
-/// <para>
-/// <b>Never <c>AppContext.BaseDirectory</c>.</b> An installed BrowserAI runs out
-/// of <c>&lt;install root&gt;\current\</c>, which an update replaces wholesale --
-/// and the install root above it is renamed aside and deleted by a repair
-/// install and emptied by an uninstall. Nothing below resolves into either.
-/// </para>
-/// </remarks>
 /// <param name="rootAppDir">
-/// The data root. Tests pass a scratch directory and so does the override;
-/// everything else passes nothing and gets <c>%LocalAppData%\BrowserAI</c>.
+/// The data root: what <c>--data-root</c> or a test hands in, or <see langword="null"/> for
+/// <c>%LocalAppData%\BrowserAI</c>.
 /// </param>
 internal sealed class LocalAppDataPaths(string? rootAppDir = null) : IAppPaths
 {
     /// <summary>
-    /// The folder <c>%LocalAppData%</c> holds BrowserAI's data in, spelled once.
+    /// The folder under <c>%LocalAppData%</c> that holds BrowserAI's data. It has the plain name
+    /// because it outlives every install; the install root is the one with a suffix.
     /// </summary>
-    /// <remarks>
-    /// <b>It is deliberately the plain name, and the installer took the suffixed
-    /// one.</b> The data outlives every install: naming it for the product and
-    /// the install root for the application is the way round that leaves a
-    /// person's browsers, sessions and logs where they expect them across an
-    /// uninstall, a reinstall and a version that renames itself.
-    /// </remarks>
     public const string FolderName = "BrowserAI";
 
-    /// <summary>
-    /// The data root every process resolves when nothing overrides it.
-    /// </summary>
-    /// <remarks>
-    /// <b>Reachable without a locator, which is what a Velopack hook needs.</b>
-    /// A fast-exit callback has no <c>VelopackLocator</c> it may pay for and no
-    /// business deriving a data root from its own image path -- see
-    /// <see cref="IAppPaths"/> for why that derivation is the wrong one.
-    /// </remarks>
+    /// <summary>The data root every process uses when nothing names another.</summary>
     public static string Default { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         FolderName);
 
-    /// <summary>
-    /// The one environment variable BrowserAI reads about <b>itself</b>, and it
-    /// moves the <b>data</b> root.
-    /// </summary>
+    /// <summary>The environment variable that gives an install a data root of its own.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>It exists for one thing the suite otherwise cannot do: an empty
-    /// browsers root.</b> First-run provisioning can only be proven against a
-    /// root where nothing has ever been installed, and the alternative -- deleting
-    /// the developer's own <c>%LocalAppData%\BrowserAI\browsers</c> mid-suite --
-    /// would destroy 430 MiB and break every other browser test running beside
-    /// it. <see cref="IAppPaths"/> deliberately does not resolve relative to the
-    /// binary, so moving the executable does not move the root either.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Moved here 2026-09-15 from <c>Program.AppRootVariable</c>, which is
-    /// now an alias for it.</b> The move is what makes the cut to
-    /// <c>BrowserAI.Core</c> acyclic: this class reads the variable and lives in
-    /// the library, and <c>Program</c> lives in an executable that the library
-    /// may not see. There are now <b>two</b> executables that resolve a data
-    /// root -- the server and the configuration app -- so a constant owned by
-    /// either one of them would have been owned by the wrong one.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Narrowed 2026-09-15 (previously "it moves the whole app root").</b>
-    /// It moves the data root and <b>never the install root</b>, which is
-    /// Velopack's to choose and which this process only ever reads.
-    /// </para>
-    /// <para>
-    /// <b>Never silent.</b> A BrowserAI running against a root nobody expects
-    /// would look exactly like one that lost its sessions, so an override is
-    /// logged at Warning on the way past.
-    /// </para>
+    /// Only the installer's hooks read it, and they write it as <c>--data-root</c> into what they
+    /// register. A running BrowserAI does not read it, because a process that the Task Scheduler starts
+    /// never sees its installer's environment. The suite uses it to test a first run against an empty
+    /// browsers folder.
     /// </remarks>
     public const string RootVariable = "BROWSERAI_ROOT";
-
-    // Overridden() WENT 2026-10-08 with step 5 of the one-binary build: every start
-    // read the variable through it, and a running BrowserAI reads none now. Its one
-    // reader left is the hooks', InstallerSettings.Read, which keeps its rule that a
-    // relative value is ignored, not resolved.
 
     /// <inheritdoc />
     public string RootAppDir { get; } = rootAppDir ?? Default;

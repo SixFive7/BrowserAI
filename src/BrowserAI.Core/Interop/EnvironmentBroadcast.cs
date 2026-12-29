@@ -5,26 +5,17 @@ using System.Runtime.InteropServices;
 
 namespace BrowserAI.Interop;
 
-/// <summary>
-/// Tells every top-level window that the user's environment changed.
-/// </summary>
+/// <summary>Tells every top-level window that the user's environment changed.</summary>
 /// <remarks>
 /// <para>
-/// <b>What the shell listens for.</b> Writing an environment value to the registry
-/// changes no running program. The documented way to publish it is
-/// <c>WM_SETTINGCHANGE</c> with the string <c>Environment</c>, which lets the shell
-/// pick the change up; a program that does not act on it keeps the environment it
-/// started with, and so does everything it starts. Cited and measured in
-/// internals/kb/windows/processes.md. Added 2026-09-24 with Q294 b, whose install hook puts
-/// BrowserAI's folder on the user's PATH.
+/// Writing an environment value to the registry changes no running program. <c>WM_SETTINGCHANGE</c>
+/// with the string <c>Environment</c> is the documented way to publish it, and the shell acts on
+/// it. A program that ignores it keeps its old environment, and so does everything it starts.
 /// </para>
 /// <para>
-/// ⚠️ <b>Bounded, and a hung window is skipped.</b> A broadcast is delivered to each
-/// top-level window in turn, and every hook that sends it runs under Velopack's own
-/// timeout -- fifteen seconds for the update hook. <c>SMTO_ABORTIFHUNG</c> skips a
-/// window the system already knows is hung, and one second is the most any other
-/// window may take. Measured at 261 to 436 ms with 669 top-level windows. Nothing
-/// waits for an answer, because there is none to read.
+/// Each window gets the message in turn, and the installer's hooks run under Velopack's timeout, 15
+/// seconds for the update hook. So a hung window is skipped, and no other window gets more than
+/// <see cref="PerWindowBound"/>.
 /// </para>
 /// </remarks>
 internal static partial class EnvironmentBroadcast
@@ -36,8 +27,7 @@ internal static partial class EnvironmentBroadcast
     /// <summary>The most one window may take to handle the message, in milliseconds.</summary>
     private const uint PerWindowBound = 1000;
 
-    /// <summary>Broadcasts the change.</summary>
-    /// <returns>Whether the broadcast was sent.</returns>
+    /// <summary>Broadcasts the change, and answers whether it was sent.</summary>
     public static bool Announce() =>
         SendMessageTimeoutW(BroadcastWindow, SettingChange, 0, "Environment", AbortIfHung, PerWindowBound, out _) != 0;
 

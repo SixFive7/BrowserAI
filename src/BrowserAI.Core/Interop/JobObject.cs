@@ -11,75 +11,40 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// One Windows job object, holding one child tree, configured so that closing
-/// its handle terminates every member.
+/// A Windows job object that holds one child tree. Closing its handle ends every process in it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The intuition runs backwards, so read this before changing a flag.</b> Job
-/// membership is inherited automatically by every descendant created with
-/// <c>CreateProcess</c>. Escaping requires <c>CREATE_BREAKAWAY_FROM_JOB</c> on
-/// the child <i>and</i> a breakaway flag on the job -- and when a child asks for
-/// it from a job that does not permit it, <c>CreateProcessW</c> fails with
-/// <c>ERROR_ACCESS_DENIED</c> instead of escaping. A job granting no breakaway
-/// flags therefore converts every escape attempt into a launch failure, which is
-/// the fact the whole containment guarantee rests on.
+/// Every descendant is in the job by itself. Because the job grants no breakaway flag, a child that
+/// asks to leave it fails to start instead of escaping.
 /// </para>
 /// <para>
-/// Two configuration mistakes are proven fatal by measurement, and both are one
-/// keystroke away:
+/// Its handle must not be inheritable: a launch with redirected streams passes inheritable handles
+/// on, and a child that holds the job's handle keeps the job alive after BrowserAI's death. It must
+/// not have a name either, because any process of the same user could open it and end every
+/// browser.
 /// </para>
-/// <list type="bullet">
-/// <item>
-/// <b>An inheritable handle.</b> Redirecting stdio forces
-/// <c>bInheritHandles=TRUE</c>, so a job handle marked inheritable is duplicated
-/// into the child; ours is then no longer the last handle,
-/// <c>KILL_ON_JOB_CLOSE</c> never fires on our death, and <b>every child
-/// survives</b>. <c>CreateKillOnClose</c> passes <c>NULL</c> security
-/// attributes, and <see cref="HandleIsInheritable"/> exists so a test can prove
-/// it and not trust it.
-/// </item>
-/// <item>
-/// <b>A name.</b> An unnamed job has exactly one door -- the handle this object
-/// holds. A named one is an <c>OpenJobObject</c> away from a handle any process
-/// running as the same user can take, and a handle to this job is a handle to
-/// every browser BrowserAI has spawned.
-/// </item>
-/// </list>
 /// <para>
-/// <b>Never add a breakaway flag or a UI restriction here.</b> <c>BREAKAWAY_OK</c> does
-/// not merely permit an escape, it causes one: Firefox's <c>NeedToBreakAwayFromJob()</c>
-/// returns true only for a job carrying <i>both</i> <c>KILL_ON_JOB_CLOSE</c> and
-/// <c>BREAKAWAY_OK</c>, so ours is the configuration it checks and declines.
-/// <c>JobObjectBasicUIRestrictions</c> is equally forbidden -- jobs nest only if
-/// neither sets UI limits, and Chromium's sandbox job has to nest inside ours.
-/// ⚠️ <i>Corrected 2026-12-26 (previously "Never add a flag here.")</i>: the jobs the
-/// product starts anything in carry <see cref="LimitPriorityClass"/> as well since that
-/// day (<see cref="CreateKillOnCloseAtLowPriority"/>), a limit on the members' processor
-/// priority, which permits no escape and which a job nested inside ours can only lower.
+/// Never add a breakaway flag: Firefox leaves a job that carries both kill-on-close and
+/// <c>BREAKAWAY_OK</c>. Never add a UI restriction: Chromium's sandbox job has to nest inside this
+/// one, and jobs nest only when neither has one.
 /// </para>
 /// </remarks>
 internal sealed partial class JobObject : IDisposable
 {
     /// <summary>
-    /// The limit every job here carries. Closing the last handle terminates
-    /// every process in the job, which is what makes BrowserAI's own death -- by
-    /// crash, by <c>TerminateProcess</c>, by a session limit -- take the browser
-    /// tree with it.
+    /// Closing the last handle ends every process in the job, so that BrowserAI's own death takes its
+    /// browsers along, however it dies.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-12-26 (previously "The only limit this project sets."), when
-    /// <see cref="LimitPriorityClass"/> joined it.</i>
-    /// </remarks>
     public const uint KillOnJobClose = 0x00002000;
 
     /// <summary>
-    /// <c>JOB_OBJECT_LIMIT_PRIORITY_CLASS</c>: every member runs at the class the job
-    /// names, and a member that asks for another class stays at the job's.
+    /// <c>JOB_OBJECT_LIMIT_PRIORITY_CLASS</c>: every member runs at the class the job names, whatever
+    /// it asks for.
     /// </summary>
     public const uint LimitPriorityClass = 0x00000020;
 
-    /// <summary>Permits a member to leave the job on request. Never set here.</summary>
+    /// <summary>Lets a member leave the job on request. Never set here.</summary>
     public const uint BreakawayOk = 0x00000800;
 
     /// <summary>Lets a member leave the job silently. Never set here.</summary>
@@ -96,7 +61,7 @@ internal sealed partial class JobObject : IDisposable
     /// <summary>Whether a child started in this job is given Low disk priority.</summary>
     private readonly bool _lowersTheDisk;
 
-    /// <summary>Where a priority Windows refused is said, or <see langword="null"/>.</summary>
+    /// <summary>Where a priority Windows refused is logged, or <see langword="null"/>.</summary>
     private readonly ILogger? _logger;
 
     private JobObject(SafeJobHandle handle, bool lowersTheDisk, ILogger? logger)
@@ -107,66 +72,36 @@ internal sealed partial class JobObject : IDisposable
     }
 
     /// <summary>
-    /// Creates an unnamed job whose handle cannot be inherited, carrying
-    /// <see cref="KillOnJobClose"/> and nothing else.
+    /// Creates a job that carries <see cref="KillOnJobClose"/> and nothing else. For the test suite
+    /// only: the product's banned-symbol list refuses it, so that nothing the product starts runs
+    /// without the priority limit.
     /// </summary>
-    /// <remarks>
-    /// <b>The suite's own, since 2026-12-26</b>: a rig has to be able to start the product
-    /// from a process at Normal, which <see cref="CreateKillOnCloseAtLowPriority"/> would
-    /// not allow. The product's banned-symbol list refuses this one, so nothing the product
-    /// starts can leave the level out.
-    /// </remarks>
-    /// <returns>The new job. Hold it for the whole life of the child tree.</returns>
-    /// <exception cref="Win32Exception">Windows refused to create or configure it.</exception>
     public static JobObject CreateKillOnClose() => Create(KillOnJobClose, priorityClass: 0, lowersTheDisk: false, logger: null);
 
     /// <summary>
-    /// Creates the same job with every member held at Below Normal processor priority, or at
-    /// Idle where this process is at Idle itself: the job the product starts a child tree in.
+    /// Creates the job the product starts its children in: every member is held at Below Normal
+    /// processor priority, or at Idle where this process is at Idle itself.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Added 2026-12-26 with the requirement that BrowserAI and everything around its
-    /// browsers run at low priority</b> (<see cref="ProcessPriority"/>). A child inherits
-    /// Below Normal from the BrowserAI that starts it, and nothing but this limit keeps it
-    /// there: Chromium's GPU process puts itself at Above Normal as it starts.
+    /// The limit is needed although children inherit the priority: Chromium's GPU process raises itself
+    /// to Above Normal. Windows gives a member the lowest class in its chain of nested jobs.
     /// </para>
     /// <para>
-    /// <b>A member that asks for more is told it succeeded and keeps Below Normal</b>,
-    /// measured 2026-12-26 for a member that asks for itself, for a child asked for at a
-    /// higher class and for a process outside that sets a member's, and in a job nested
-    /// inside this one whatever class that one names: Windows gives a member the lowest
-    /// class in its chain of jobs.
-    /// </para>
-    /// <para>
-    /// <b>The disk priority is not a limit of the job</b>, because Windows documents none for
-    /// it. A child inherits Low from the BrowserAI that starts it since 2026-12-28, and
-    /// <see cref="JobLauncher"/> sets a child it starts in this job to Low right after the
-    /// start as well (<see cref="LowerTheDiskOf"/>), for a BrowserAI that Windows did not let
-    /// lower itself. What the child starts inherits it.
+    /// Windows documents no job limit for the disk priority, so <see cref="JobLauncher"/> lowers each
+    /// child right after its start.
     /// </para>
     /// </remarks>
-    /// <param name="logger">Where a priority Windows refused is said.</param>
-    /// <returns>The new job. Hold it for the whole life of the child tree.</returns>
-    /// <exception cref="Win32Exception">Windows refused to create or configure it.</exception>
     public static JobObject CreateKillOnCloseAtLowPriority(ILogger? logger) => CreateKillOnCloseHeldAt(ProcessPriority.ClassForAJob, logger);
 
     /// <summary>Creates a kill-on-close job that holds its members at one priority class.</summary>
-    /// <remarks>
-    /// <b>Containment comes first.</b> Microsoft's page for the limit says the caller needs
-    /// <c>SE_INC_BASE_PRIORITY_NAME</c>, which an ordinary user does not hold, and Windows
-    /// 10.0.26300 sets a limit of Below Normal without it, measured 2026-12-26. Where a
-    /// Windows does refuse the limit, whatever its number, the job is made with
-    /// <see cref="KillOnJobClose"/> alone and one warning gives the number: its members still
-    /// inherit the level, and one that raises itself keeps what it took, which is a worse
-    /// level and not a browser that cannot start. Where the job itself is the problem, making
-    /// it a second time fails too, and that is thrown.
-    /// </remarks>
     /// <param name="priorityClass">The class, as <c>SetPriorityClass</c> takes it.</param>
-    /// <param name="logger">Where a refusal is said.</param>
-    /// <param name="alsoAskedFor">Flags asked for beside the limit: the suite's seam, for a refusal with a number of its choosing.</param>
-    /// <returns>The job.</returns>
-    /// <exception cref="Win32Exception">Windows refused to create it, or to have it end its members.</exception>
+    /// <param name="logger">Where a refusal is logged.</param>
+    /// <param name="alsoAskedFor">Extra flags, with which a test provokes a refusal.</param>
+    /// <remarks>
+    /// Containment comes first: where Windows refuses the class, the job is made without it and a
+    /// warning says so. A browser at a higher priority is better than none.
+    /// </remarks>
     internal static JobObject CreateKillOnCloseHeldAt(uint priorityClass, ILogger? logger, uint alsoAskedFor = 0)
     {
         try
@@ -187,15 +122,9 @@ internal sealed partial class JobObject : IDisposable
     }
 
     /// <summary>
-    /// Gives a child that was just started in this job Low disk priority, when the job is one
-    /// of the product's, and says so in the log when Windows would not.
+    /// Gives a child that was just started in this job Low disk priority, when the job is one of the
+    /// product's. A refusal is logged and does not fail the start.
     /// </summary>
-    /// <remarks>
-    /// <b>A refusal does not fail the start</b>: the child runs at the disk priority it
-    /// inherited, which is a worse level and not a browser that cannot start.
-    /// </remarks>
-    /// <param name="process">The child's handle, as <c>CreateProcessW</c> gave it.</param>
-    /// <param name="processId">Its pid, for the line in the log.</param>
     internal void LowerTheDiskOf(nint process, int processId)
     {
         if (_lowersTheDisk && ProcessPriority.LowerTheDiskOf(process) is not 0 and var status && _logger is not null)
@@ -206,9 +135,8 @@ internal sealed partial class JobObject : IDisposable
 
     private static JobObject Create(uint limitFlags, uint priorityClass, bool lowersTheDisk, ILogger? logger)
     {
-        // NULL security attributes: the handle is not inheritable. NULL name:
-        // the object is anonymous. Both are the point of this call and not
-        // defaults nobody chose.
+        // No security attributes, so the handle is not inheritable, and no name. Both are on purpose; see
+        // the class remarks.
         var handle = CreateJobObjectW(nint.Zero, lpName: null);
 
         if (handle.IsInvalid)
@@ -225,9 +153,7 @@ internal sealed partial class JobObject : IDisposable
             information.BasicLimitInformation.LimitFlags = limitFlags;
             information.BasicLimitInformation.PriorityClass = priorityClass;
 
-            // Checked and thrown, never logged and continued. libuv swallows
-            // ERROR_ACCESS_DENIED from its own job calls; a swallowed failure
-            // here is a process that reports containment it does not have.
+            // Thrown and never only logged: without its limits the job contains nothing.
             if (!SetInformationJobObject(
                     handle,
                     JobObjectExtendedLimitInformationClass,
@@ -246,19 +172,13 @@ internal sealed partial class JobObject : IDisposable
         }
     }
 
-    /// <summary>
-    /// The limit flags Windows reports for this job -- read back, never the
-    /// value that was written.
-    /// </summary>
-    /// <exception cref="Win32Exception">The query failed.</exception>
+    /// <summary>The limit flags as Windows reports them, not as they were written.</summary>
     public uint LimitFlags => ReadLimits().BasicLimitInformation.LimitFlags;
 
     /// <summary>
-    /// The priority class Windows reports this job holds its members at, which means
-    /// something only while <see cref="LimitPriorityClass"/> is among
-    /// <see cref="LimitFlags"/>.
+    /// The priority class Windows reports for this job. It means something only while
+    /// <see cref="LimitPriorityClass"/> is among <see cref="LimitFlags"/>.
     /// </summary>
-    /// <exception cref="Win32Exception">The query failed.</exception>
     public uint PriorityClass => ReadLimits().BasicLimitInformation.PriorityClass;
 
     private JobObjectExtendedLimitInformation ReadLimits()
@@ -275,11 +195,7 @@ internal sealed partial class JobObject : IDisposable
             : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the job object's limits.");
     }
 
-    /// <summary>
-    /// The job's UI restriction class, which must stay zero: jobs nest only if
-    /// neither sets UI limits.
-    /// </summary>
-    /// <exception cref="Win32Exception">The query failed.</exception>
+    /// <summary>The job's UI restrictions, which must stay zero: jobs nest only when neither has any.</summary>
     public uint UiRestrictions
     {
         get
@@ -297,11 +213,7 @@ internal sealed partial class JobObject : IDisposable
         }
     }
 
-    /// <summary>
-    /// Whether this job's handle would be inherited by a child started with
-    /// <c>bInheritHandles=TRUE</c>. It must be <see langword="false"/>.
-    /// </summary>
-    /// <exception cref="Win32Exception">The query failed.</exception>
+    /// <summary>Whether a child would inherit this job's handle. It must be <see langword="false"/>.</summary>
     public bool HandleIsInheritable
     {
         get
@@ -316,18 +228,10 @@ internal sealed partial class JobObject : IDisposable
     }
 
     /// <summary>
-    /// The CPU time of every process this job has held, the ended ones included, kernel and
-    /// user together, in 100-nanosecond ticks.
+    /// The processor time of every process this job has held, kernel and user together, in
+    /// 100-nanosecond ticks. Processes that ended are counted too, which a sum over the members would
+    /// miss.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12 for the page's CPU and memory (59 b)</b>. Windows keeps the total
-    /// for the job: <c>JOBOBJECT_BASIC_ACCOUNTING_INFORMATION</c>'s <c>TotalUserTime</c> and
-    /// <c>TotalKernelTime</c> count <i>"all active processes associated with the job, as well
-    /// as all terminated processes no longer associated with the job"</i>, so a browser helper
-    /// that ended between two readings is still counted, which a sum over the members could
-    /// not do.
-    /// </remarks>
-    /// <exception cref="Win32Exception">The query failed.</exception>
     public long CpuTicks
     {
         get
@@ -345,26 +249,17 @@ internal sealed partial class JobObject : IDisposable
         }
     }
 
-    /// <summary>The raw handle, for the one call that needs it: process creation.</summary>
+    /// <summary>The raw handle, for creating a process in this job.</summary>
     internal SafeJobHandle Handle { get; }
 
     /// <summary>
-    /// Every process id the kernel currently reports as a member.
+    /// Every process id in the job at this moment. The kernel's own list, so it holds what a walk over
+    /// parents and children would lose.
     /// </summary>
-    /// <remarks>
-    /// This is the only inventory of the tree that cannot be wrong: it is not a
-    /// parent-child walk, which is re-parentable, and not a name match, which is
-    /// forbidden outright. A process that exited is simply absent.
-    /// </remarks>
-    /// <returns>The member process ids, in the order Windows reported them.</returns>
-    /// <exception cref="Win32Exception">The query failed for a reason other than a short buffer.</exception>
     public IReadOnlyList<int> ProcessIds()
     {
-        // JOBOBJECT_BASIC_PROCESS_ID_LIST is two DWORDs followed by a
-        // variable-length ULONG_PTR array, so it cannot be a struct and the
-        // buffer has to grow until it fits. Windows fills what it can and
-        // reports ERROR_MORE_DATA, so a caller that ignores the return value
-        // silently under-reports exactly when the tree is largest.
+        // JOBOBJECT_BASIC_PROCESS_ID_LIST is two DWORDs and a ULONG_PTR array of any length. Windows fills
+        // what fits and reports ERROR_MORE_DATA, so the buffer grows until all of them fit.
         var capacity = 64;
 
         while (true)
@@ -409,10 +304,7 @@ internal sealed partial class JobObject : IDisposable
         }
     }
 
-    /// <summary>Whether a process is a member of this job.</summary>
-    /// <param name="process">An open handle to the process being asked about.</param>
-    /// <returns><see langword="true"/> if the process belongs to this job.</returns>
-    /// <exception cref="Win32Exception">The query failed.</exception>
+    /// <summary>Whether a process is in this job.</summary>
     public bool Contains(SafeProcessHandle process)
     {
         ArgumentNullException.ThrowIfNull(process);
@@ -427,11 +319,9 @@ internal sealed partial class JobObject : IDisposable
     }
 
     /// <summary>
-    /// Whether a process held open to be waited on is a member of this job, one that is
-    /// ending included.
+    /// Whether a process held open to be waited on is in this job, also while it is ending.
+    /// <see langword="false"/> when Windows would not say.
     /// </summary>
-    /// <param name="process">An open handle to the process being asked about.</param>
-    /// <returns><see langword="true"/> if it belongs to this job; <see langword="false"/> if it does not or Windows would not say.</returns>
     internal bool Holds(SafeWaitHandle process)
     {
         var holds = IsProcessInJob(process, Handle.DangerousGetHandle(), out var result) && result;
@@ -439,10 +329,7 @@ internal sealed partial class JobObject : IDisposable
         return holds;
     }
 
-    /// <summary>Whether a process belongs to any job at all.</summary>
-    /// <param name="process">An open handle to the process being asked about.</param>
-    /// <returns><see langword="true"/> if the process belongs to some job.</returns>
-    /// <exception cref="Win32Exception">The query failed.</exception>
+    /// <summary>Whether a process is in any job at all.</summary>
     public static bool IsInAnyJob(SafeProcessHandle process)
     {
         ArgumentNullException.ThrowIfNull(process);
@@ -453,24 +340,14 @@ internal sealed partial class JobObject : IDisposable
     }
 
     /// <summary>
-    /// Closes the job handle, which terminates every process still in it.
+    /// Closes the job handle, which ends every process still in it. The kernel does it at once, so a
+    /// process that is started meanwhile is ended too. Listing the members and ending each could not do
+    /// that.
     /// </summary>
-    /// <remarks>
-    /// This <b>is</b> the kill path. There is no enumerate-and-terminate step
-    /// and no name match anywhere in it: the kernel tears the whole job down at
-    /// once, so a member respawned mid-teardown is already contained. An
-    /// enumerate-and-kill sweep cannot win that race at any repetition count.
-    /// </remarks>
     public void Dispose() => Handle.Dispose();
 
-    // The documented layouts. Every field is blittable and the declaration
-    // order is the header's, so Unsafe.SizeOf<T>() above equals the native
-    // size and no marshalling stub is generated -- which is what keeps this
-    // working under NativeAOT.
-    //
-    // CS0649 is disabled across them: these are filled in by the kernel, so
-    // most of their fields are never assigned in C# and several are never read
-    // at all. They exist to make the struct the size Windows expects.
+    // The documented layouts, field for field, so that Unsafe.SizeOf gives the native size. The kernel
+    // fills them in, so most fields are never assigned here, which is what CS0649 would report.
 #pragma warning disable CS0649
     [StructLayout(LayoutKind.Sequential)]
     private struct JobObjectBasicLimitInformation
@@ -514,7 +391,6 @@ internal sealed partial class JobObject : IDisposable
         public uint UiRestrictionsClass;
     }
 
-    // Added 2026-10-12 for the page's CPU and memory: the job's own totals.
     [StructLayout(LayoutKind.Sequential)]
     private struct JobObjectBasicAccountingInformation
     {
@@ -529,18 +405,8 @@ internal sealed partial class JobObject : IDisposable
     }
 #pragma warning restore CS0649
 
-    // LibraryImport and not DllImport on every declaration, because it is
-    // Microsoft's documented first recommendation for .NET 7+ and the
-    // marshalling it generates is readable C#, not a hidden stub.
-    //
-    // Corrected 2026-08-17 (previously: "DllImport relies on runtime IL-stub
-    // generation, which NativeAOT does not do"). That is false on Windows: ILC
-    // compiles DllImport stubs ahead of time. Measured on SDK 10.0.400 / ILC
-    // 10.0.11 with a 38-declaration probe that published NativeAOT with zero
-    // warnings and ran correctly. The rule is unchanged; the reason was wrong.
-    // System32 only, because without it the loader searches the application
-    // directory first and a kernel32.dll dropped beside the binary would win
-    // (CA5392).
+    // System32 only: without it the loader looks in the application's folder first, and a kernel32.dll
+    // placed beside the program would win (CA5392).
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial SafeJobHandle CreateJobObjectW(nint lpJobAttributes, string? lpName);
@@ -616,11 +482,10 @@ internal sealed partial class JobObject : IDisposable
     private static partial bool GetHandleInformation(SafeJobHandle hObject, out uint lpdwFlags);
 }
 
-/// <summary>What a job of the product's says of a priority Windows did not give.</summary>
-/// <remarks>
-/// <b>Added 2026-12-26</b>: either leaves a browser running at more than the level BrowserAI
-/// chose, and nothing else on the machine says so.
-/// </remarks>
+/// <summary>
+/// The warnings about a priority Windows did not give. Nothing else on the computer shows that a
+/// browser runs at more than the priority BrowserAI chose.
+/// </summary>
 internal static partial class JobPriorityLog
 {
     [LoggerMessage(
@@ -636,10 +501,10 @@ internal static partial class JobPriorityLog
     public static partial void DiskNotLowered(ILogger logger, int processId, int status);
 }
 
-/// <summary>A job object handle that closes itself, and kills the job when it does.</summary>
+/// <summary>A job object handle that closes itself, which ends every process in the job.</summary>
 internal sealed partial class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
-    /// <summary>Creates an unowned, invalid handle for the marshaller to fill in.</summary>
+    /// <summary>Creates an invalid handle for the marshaller to fill in.</summary>
     public SafeJobHandle()
         : base(ownsHandle: true)
     {

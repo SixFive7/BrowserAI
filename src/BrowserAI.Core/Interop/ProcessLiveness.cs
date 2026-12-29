@@ -8,35 +8,18 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// Whether a process recorded earlier is still the process that was recorded --
-/// answered by <c>(pid, creationFileTime)</c>, never by a pid alone and never by
-/// a name.
+/// Whether a process recorded earlier is still the same one, by its pid and creation time together,
+/// and what can be read about the process that started this one.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>This is what turns a stale lock into a sentence instead of a refusal.</b>
-/// <c>browserai.lock</c> keeps its holder record after the holder dies, on purpose,
-/// so a second BrowserAI can say <i>"held by PID 1234 since 14:02, no longer
-/// running -- reclaiming"</i> instead of simply failing. That sentence is only
-/// safe if "no longer running" is answered correctly, and a pid on its own
-/// cannot answer it: Windows reuses pids, and a reclaim keyed on a pid alone
-/// eventually reads a stranger as the previous holder.
+/// A pid alone is not enough, because Windows reuses pids, and a stranger would then read as the
+/// holder of a lock. No process is chosen by its name here; the parent's name is read for display
+/// only.
 /// </para>
 /// <para>
-/// <b>Nothing here matches, counts or terminates by image name, and there is no
-/// terminate at all.</b> <see cref="ClientProcessName"/> reads the parent's
-/// image path for one purpose -- writing a human-readable name into the record so
-/// that a person reading <c>browserai.lock</c> knows which client opened the session.
-/// It is display data. The rule forbids <i>choosing</i> a process by name; it
-/// does not forbid observing one, and the distinction is kept sharp here because
-/// this is exactly the file where it would erode.
-/// </para>
-/// <para>
-/// <b>A failed wait is never interpreted.</b> <c>SYNCHRONIZE</c> is not implied
-/// by <c>PROCESS_QUERY_LIMITED_INFORMATION</c>, and without it
-/// <c>WaitForSingleObject</c> returns <c>WAIT_FAILED</c>. Read as "alive" that
-/// makes every reclaim impossible; read as "gone" it makes every reclaim
-/// succeed, which is worse. It throws instead.
+/// A wait that failed is thrown and never read as an answer: "alive" would make a dead holder's
+/// lock impossible to take over, and "gone" would take over a live one's.
 /// </para>
 /// </remarks>
 internal static partial class ProcessLiveness
@@ -48,65 +31,28 @@ internal static partial class ProcessLiveness
     private const int ProcessBasicInformationClass = 0;
 
     /// <summary>
-    /// <c>ProcessCommandLineInformation</c>: a <c>UNICODE_STRING</c> holding the
-    /// command line of another process, answered since Windows 8.1 for a handle
-    /// carrying only <see cref="ProcessQueryLimitedInformation"/>.
+    /// <c>ProcessCommandLineInformation</c>: a <c>UNICODE_STRING</c> with another process's command
+    /// line. A handle with <see cref="ProcessQueryLimitedInformation"/> is enough for it.
     /// </summary>
-    /// <remarks>
-    /// The alternative is a PEB walk with <c>ReadProcessMemory</c> and 32/64-bit
-    /// pointer arithmetic, which is a great deal more code to be wrong in for the
-    /// same answer.
-    /// </remarks>
     private const int ProcessCommandLineInformationClass = 60;
 
     private const int StatusInfoLengthMismatch = unchecked((int)0xC0000004);
 
-    /// <summary>This process's creation time, to be recorded beside its pid.</summary>
-    /// <returns>A Windows FILETIME.</returns>
-    /// <exception cref="Win32Exception">The query failed.</exception>
+    /// <summary>This process's creation time, a Windows FILETIME, to be recorded beside its pid.</summary>
     public static long CreationTimeOfThisProcess() =>
         GetProcessTimes(GetCurrentProcess(), out var creation, out _, out _, out _)
             ? creation
             : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read this process's own creation time.");
 
-    /// <summary>
-    /// The creation time of a process the caller <b>already holds a handle
-    /// to</b>, which is the other half of a pid this process has just created.
-    /// </summary>
+    /// <summary>The creation time of a process the caller holds a handle to.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>A Try shape and not a throw, because of where the one caller is.</b>
-    /// <see cref="JobLauncher.StartInJob"/> has just started a process and hands its
-    /// identity on, so a creation time that cannot be read comes back as <c>0</c>,
-    /// which is what <c>@0</c> means in a record of the process log, and must not
-    /// cost the launch. <see cref="CreationTimeOfThisProcess"/> throws because its caller
-    /// is writing a lock record that would otherwise claim an identity it does not
-    /// have. <i>Corrected 2026-12-21 (previously "<c>JobLauncher.StartDetached</c> --
-    /// in the server assembly, which is why this is not a cref -- starts a process
-    /// nobody will ever wait for and records it"): that launch was deleted with the
-    /// registry reaper, its one caller, and the launch left reading this is in this
-    /// assembly.</i>
-    /// </para>
-    /// <para>
-    /// <b>The handle is the subject and it is not re-opened here</b>, for the
-    /// reason <see cref="StartedNoLaterThanThisProcess"/> gives: re-opening a pid
-    /// opens a window in which the number can already belong to somebody else.
-    /// </para>
+    /// It answers <see langword="false"/> instead of throwing, because a time that cannot be read must
+    /// not cost the start of the process it is about.
     /// </remarks>
-    /// <param name="processHandle">An open handle carrying <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.</param>
-    /// <param name="createdFileTime">Its creation time as a Windows FILETIME, when it could be read.</param>
-    /// <returns><see langword="true"/> when the time was read.</returns>
     public static bool TryCreationTimeOf(nint processHandle, out long createdFileTime) =>
         GetProcessTimes(processHandle, out createdFileTime, out _, out _, out _);
 
-    /// <summary>
-    /// Whether the exact process recorded as <paramref name="processId"/> +
-    /// <paramref name="createdFileTime"/> is still running.
-    /// </summary>
-    /// <param name="processId">The pid recorded when the lock was taken.</param>
-    /// <param name="createdFileTime">Its creation time, recorded at the same moment.</param>
-    /// <returns><see langword="true"/> only if that process is alive.</returns>
-    /// <exception cref="Win32Exception">The wait could not be interpreted.</exception>
+    /// <summary>Whether the process with this pid and this creation time still runs.</summary>
     public static bool IsAlive(int processId, long createdFileTime)
     {
         if (processId <= 0)
@@ -118,8 +64,7 @@ internal static partial class ProcessLiveness
 
         if (handle.IsInvalid)
         {
-            // No such pid, or a pid this token cannot open at all. Either way it
-            // is not a BrowserAI of ours holding this directory.
+            // No such pid, or one this token cannot open. Either way it is no BrowserAI of this user.
             return false;
         }
 
@@ -139,38 +84,24 @@ internal static partial class ProcessLiveness
     }
 
     /// <summary>
-    /// Whether the process behind an <b>already-open handle</b> existed before
-    /// this one did -- the only identity pairing available for a pid that came
-    /// out of <see cref="ParentProcessId"/>.
+    /// Whether the process behind an open handle existed before this one did, which tells the real
+    /// parent from a stranger that took its pid.
     /// </summary>
+    /// <param name="processHandle">An open handle with <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.</param>
+    /// <param name="createdFileTime">Its creation time, when both times could be read.</param>
+    /// <returns>
+    /// <see langword="true"/> only when both times were read and its is not after this process's.
+    /// </returns>
     /// <remarks>
     /// <para>
-    /// <b>It is exact for the case it exists for, and the argument is three
-    /// sentences.</b> Our parent had to exist at the instant we were created, so
-    /// a real parent's creation time is never after ours. A pid recycled from a
-    /// parent that has exited belongs to a process created after that exit --
-    /// which is after our own creation, because we existed while the parent
-    /// still did. So <i>"started after us"</i> and <i>"is not our parent"</i> are
-    /// the same set, and this test has no false answer in either direction.
+    /// A real parent existed when this process was created. A process that took over the pid of a
+    /// parent that has gone was created after that, so after this one. The two never overlap.
     /// </para>
     /// <para>
-    /// <b>The handle is the subject, not the pid.</b> Re-opening the pid here
-    /// would put a second window between the check and the use, which is the
-    /// window being closed. The caller opens once, verifies that handle, and
-    /// holds it -- and from the moment it is open Windows will not recycle the
-    /// number underneath it -- measured 2026-08-18, 6,030 spawns without a repeat
-    /// against a control that repeated at 2,010
-    /// (<see href="../../../internals/kb/windows/processes.md">kb</see>).
-    /// </para>
-    /// <para>
-    /// <b>A read that fails answers <see langword="false"/>.</b> An identity that
-    /// could not be established is not an identity, and every caller's safe
-    /// direction is to decline to watch instead of watching a stranger.
+    /// It takes a handle and not a pid, because opening the pid again would leave a moment in which it
+    /// can change hands. A time that cannot be read answers <see langword="false"/>.
     /// </para>
     /// </remarks>
-    /// <param name="processHandle">An open handle carrying <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.</param>
-    /// <param name="createdFileTime">Its creation time, when both times could be read.</param>
-    /// <returns><see langword="true"/> only when both times were read and its is not after ours.</returns>
     public static bool StartedNoLaterThanThisProcess(nint processHandle, out long createdFileTime)
     {
         createdFileTime = 0;
@@ -183,19 +114,14 @@ internal static partial class ProcessLiveness
 
         createdFileTime = created;
 
-        // Equal is allowed: FILETIME has 100 ns resolution and two processes can
-        // share a tick. Refusing on equality would refuse a real parent.
+        // Equal is allowed: a FILETIME counts in 100 ns, and two processes can share one.
         return created <= ours;
     }
 
     /// <summary>
-    /// The image name of the process that started this one -- the MCP client --
-    /// for the record only.
+    /// The image name of the process that started this one, without its extension, or
+    /// <see langword="null"/> when it cannot be read. For display only.
     /// </summary>
-    /// <returns>
-    /// The name without its extension, or <see langword="null"/> when the parent
-    /// cannot be read. A missing name is recorded as missing, not guessed.
-    /// </returns>
     public static string? ClientProcessName()
     {
         try
@@ -214,13 +140,8 @@ internal static partial class ProcessLiveness
                 return null;
             }
 
-            // ⚠️ Added 2026-08-18. Without it this reads the image name off a
-            // RECYCLED pid and writes a stranger's name into browserai.lock as the
-            // client's identity: ParentProcessId is a stale field, so between a
-            // wrapper launcher exiting and this line running, the number can
-            // already belong to somebody else
-            // (internals/reviews/2026-08-18-adversarial-processes.md, finding 1,
-            // second consumer).
+            // Without this check the name of a stranger that took the parent's pid could be recorded as the
+            // client.
             if (!StartedNoLaterThanThisProcess(handle.DangerousGetHandle(), out _))
             {
                 return null;
@@ -231,7 +152,7 @@ internal static partial class ProcessLiveness
 
             return path is null ? null : Path.GetFileNameWithoutExtension(path);
         }
-#pragma warning disable CA1031 // A display string that cannot be read is recorded as absent; it can never be a reason to refuse a session.
+#pragma warning disable CA1031 // A name for display that cannot be read is no reason to refuse a session.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -239,30 +160,12 @@ internal static partial class ProcessLiveness
         }
     }
 
-    /// <summary>
-    /// The pid of the process that started this one -- the MCP client.
-    /// </summary>
+    /// <summary>The pid of the process that started this one, or <c>0</c> when it cannot be read.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Read once and used for two different things.</b>
-    /// <see cref="ClientProcessName"/> turns it into a display string for
-    /// <c>browserai.lock</c>; <c>ClientLivenessWatcher</c> opens a handle on it
-    /// so BrowserAI is told when the client goes. Neither matches a name, and
-    /// neither terminates anything.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>What comes back is a bare pid, and it is <i>stale by design</i>.</b>
-    /// The kernel records the creator's pid at creation and never updates it,
-    /// never invalidates it when that process exits, and offers no creation time
-    /// to pair it with -- so a pid returned here may already belong to a
-    /// stranger, and there is no record anywhere that would say so. That is why
-    /// <see cref="StartedNoLaterThanThisProcess"/> exists and why <b>every
-    /// caller must verify the handle it opens before acting on it</b>: a watcher
-    /// pointed at a recycled pid fires when an unrelated process exits, and
-    /// firing it takes every session on the machine down.
-    /// </para>
+    /// The kernel records this pid once and never clears it, so it may belong to a stranger by now.
+    /// Open it and check the handle with <see cref="StartedNoLaterThanThisProcess"/> before acting on
+    /// it.
     /// </remarks>
-    /// <returns>The parent's pid, or <c>0</c> when it cannot be read.</returns>
     public static int ParentProcessId()
     {
         var status = NtQueryInformationProcess(
@@ -272,41 +175,19 @@ internal static partial class ProcessLiveness
             Marshal.SizeOf<ProcessBasicInformation>(),
             out _);
 
-        // NTSTATUS: below zero is a failure, and there is no GetLastError to
-        // consult. Reported as "no parent" and not as pid 0, which is the
-        // System process and would name the wrong thing in the record.
+        // An NTSTATUS: below zero is a failure.
         return status < 0 ? 0 : (int)information.InheritedFromUniqueProcessId;
     }
 
     /// <summary>
-    /// The command line of the process that started this one.
+    /// The command line of the process that started this one, or <see langword="null"/> when it cannot
+    /// be read, which means unknown and is no answer.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>It exists for one question, asked inside a Velopack hook: was the
-    /// uninstall silent?</b> Velopack keeps that flag in an atomic inside
-    /// <c>Update.exe</c> and passes nothing to the hook it starts -- not an
-    /// argument and not an environment variable, read out of 1.2.0's own
-    /// <c>dialogs.rs</c> and <c>run_hook</c> -- so the parent's own command line
-    /// is the only place the answer exists. <c>Update.exe --uninstall</c> and
-    /// <c>Update.exe --uninstall --silent</c> are two different registry values
-    /// (<c>UninstallString</c> and <c>QuietUninstallString</c>) and the
-    /// difference is whether anybody is there to answer a question.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The same recycled-pid rule as <see cref="ClientProcessName"/>, and
-    /// for the same reason.</b> The pid comes from a field the kernel never
-    /// invalidates, so the handle is proven to have started no later than this
-    /// process before anything is read off it. Reading a stranger's command line
-    /// would answer a question about somebody else's process, and the answer
-    /// decides whether a directory is deleted.
-    /// </para>
+    /// It is the only way for a Velopack hook to know whether an uninstall is silent: Velopack 1.2
+    /// passes that to the hook neither as an argument nor in the environment. The answer decides
+    /// whether a folder is deleted, so the parent is checked before its command line is read.
     /// </remarks>
-    /// <returns>
-    /// The command line, or <see langword="null"/> when it cannot be read.
-    /// Every caller must treat <see langword="null"/> as <i>unknown</i> and
-    /// not as an answer.
-    /// </returns>
     public static string? ParentCommandLine()
     {
         try
@@ -335,7 +216,7 @@ internal static partial class ProcessLiveness
 
             return line;
         }
-#pragma warning disable CA1031 // Inside an installer callback. An unreadable parent is 'unknown', which every caller already has to handle.
+#pragma warning disable CA1031 // Inside an installer's hook. An unreadable parent is "unknown", which every caller handles.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -344,31 +225,18 @@ internal static partial class ProcessLiveness
     }
 
     /// <summary>
-    /// The process that started this one, read through one handle: its pid, its creation
-    /// time, its command line, and the process that started it in turn.
+    /// The process that started this one, read through one handle: its pid, creation time and command
+    /// line, and the process that started it in turn.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>What a relay tells the background about its client</b> (the maintainer's answer
-    /// of 2026-10-10, 1.1 c and 1.5 a): the creation time is what Claude Code's
-    /// per-process file is accepted against, the command line is what the client's kind
-    /// and a resumed session's id are read from, and the parent's parent is the VS Code
-    /// window's extension host, which groups a window's tabs.
-    /// </para>
-    /// <para>
-    /// <b>The same recycled-pid rule one generation up, and it is exact for the same
-    /// reason.</b> The grandparent existed at the instant it created the parent, so a
-    /// real one was created no later than the parent; a pid recycled from a grandparent
-    /// that has gone belongs to a process created after it went, which is after the
-    /// parent was created. A grandparent created after the parent is therefore never the
-    /// parent's, and is not reported.
-    /// </para>
-    /// </remarks>
     /// <returns>
-    /// The reading, or <see langword="null"/> when the parent cannot be read or is not
-    /// this process's parent; its <see cref="ParentReading.Parent"/> is
-    /// <see langword="null"/> when the grandparent cannot be read or has gone.
+    /// The reading, or <see langword="null"/> when the parent cannot be read or is not this process's
+    /// parent.
     /// </returns>
+    /// <remarks>
+    /// A relay tells the background about its client with this. The command line shows the client's
+    /// kind and the id of a resumed session, and the parent's parent groups the tabs of one VS Code
+    /// window.
+    /// </remarks>
     public static ParentReading? ReadParent()
     {
         try
@@ -398,7 +266,7 @@ internal static partial class ProcessLiveness
 
             return new ParentReading(parent, created, line, grandparent);
         }
-#pragma warning disable CA1031 // An unreadable parent is 'unknown', which every reader of the reading already handles.
+#pragma warning disable CA1031 // An unreadable parent is "unknown", which every reader handles.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -406,10 +274,10 @@ internal static partial class ProcessLiveness
         }
     }
 
-    /// <summary>The process that started the one behind a handle, when it was created no later than that one.</summary>
-    /// <param name="child">The handle, carrying <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.</param>
-    /// <param name="childCreated">Its creation time.</param>
-    /// <returns>The parent's pid and creation time, or <see langword="null"/>.</returns>
+    /// <summary>
+    /// The process that started the one behind a handle, or <see langword="null"/>. A process created
+    /// after its child is not the parent but one that took its pid.
+    /// </summary>
     private static ProcessStamp? ParentOf(SafeProcessHandle child, long childCreated)
     {
         var status = NtQueryInformationProcess(
@@ -433,8 +301,7 @@ internal static partial class ProcessLiveness
             return null;
         }
 
-        // Equal is allowed, as in StartedNoLaterThanThisProcess: two processes can share
-        // a tick of FILETIME.
+        // Equal is allowed: two processes can share one FILETIME.
         var stamp = GetProcessTimes(handle.DangerousGetHandle(), out var created, out _, out _, out _) && created <= childCreated
             ? new ProcessStamp(pid, created)
             : (ProcessStamp?)null;
@@ -445,9 +312,8 @@ internal static partial class ProcessLiveness
 
     private static unsafe string? CommandLineOf(SafeProcessHandle handle)
     {
-        // The documented two-call shape: ask with nothing, be told the size, ask
-        // again. A fixed guess would truncate a long command line into something
-        // that still parses, which is the one failure mode a caller could not see.
+        // Asked twice, first for the size. A buffer of a fixed size could cut a long command line short
+        // without anybody noticing.
         var status = NtQueryInformationProcess(handle.DangerousGetHandle(), ProcessCommandLineInformationClass, null, 0, out var needed);
 
         if (status != StatusInfoLengthMismatch || needed <= 0)
@@ -464,8 +330,8 @@ internal static partial class ProcessLiveness
                 return null;
             }
 
-            // UNICODE_STRING: USHORT Length, USHORT MaximumLength, PWSTR Buffer,
-            // with the characters written into the same allocation behind it.
+            // UNICODE_STRING: USHORT Length, USHORT MaximumLength, PWSTR Buffer, with the characters behind it
+            // in the same allocation.
             var length = *(ushort*)start;
             var text = *(char**)(start + sizeof(nint));
 
@@ -475,9 +341,7 @@ internal static partial class ProcessLiveness
 
     private static unsafe string? ImagePathOf(SafeProcessHandle handle)
     {
-        // MAX_PATH is not the limit here -- the app manifest is longPathAware
-        // and a client can live anywhere -- so the buffer is sized for the
-        // extended limit and not for the documented one.
+        // Sized for long paths and not for MAX_PATH, because a client can be installed anywhere.
         var buffer = new char[32768];
         var length = (uint)buffer.Length;
 
@@ -489,8 +353,7 @@ internal static partial class ProcessLiveness
         }
     }
 
-    // The documented x64 layout, spelled with the real C types: the compiler
-    // supplies the same padding the header does.
+    // The documented x64 layout. The compiler adds the same padding as the header does.
     [StructLayout(LayoutKind.Sequential)]
     private struct ProcessBasicInformation
     {
@@ -502,9 +365,8 @@ internal static partial class ProcessLiveness
         public nuint InheritedFromUniqueProcessId;
     }
 
-    // System32 only, on every P/Invoke in this repository (CA5392). Without it
-    // the loader searches the application directory first, and a DLL dropped
-    // beside the binary would be loaded in preference to the real kernel32.
+    // System32 only, on every P/Invoke in this repository (CA5392): without it the loader looks in the
+    // application's folder first.
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial SafeProcessHandle OpenProcess(
@@ -558,14 +420,18 @@ internal static partial class ProcessLiveness
         out int returnLength);
 }
 
-/// <summary>One process, by the pair that identifies it: its pid and its creation time.</summary>
+/// <summary>One process, by its pid and its creation time.</summary>
 /// <param name="ProcessId">The pid.</param>
 /// <param name="CreatedFileTime">Its creation time, as a Windows FILETIME.</param>
 internal readonly record struct ProcessStamp(int ProcessId, long CreatedFileTime);
 
 /// <summary>The process that started this one, as <see cref="ProcessLiveness.ReadParent"/> read it.</summary>
 /// <param name="ProcessId">Its pid.</param>
-/// <param name="CreatedFileTime">Its creation time, as a Windows FILETIME, which is no later than this process's own.</param>
+/// <param name="CreatedFileTime">
+/// Its creation time, as a Windows FILETIME, which is no later than this process's own.
+/// </param>
 /// <param name="CommandLine">Its command line, or <see langword="null"/> when it could not be read.</param>
-/// <param name="Parent">The process that started it, or <see langword="null"/> when that could not be read or has gone.</param>
+/// <param name="Parent">
+/// The process that started it, or <see langword="null"/> when that could not be read or has gone.
+/// </param>
 internal sealed record ParentReading(int ProcessId, long CreatedFileTime, string? CommandLine, ProcessStamp? Parent);

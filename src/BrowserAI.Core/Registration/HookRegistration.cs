@@ -12,60 +12,44 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Registration;
 
-/// <summary>What a pass concluded for one app, carrying enough to name it.</summary>
+/// <summary>What a pass concluded for one app.</summary>
 /// <param name="Key">The app's <see cref="AiApp.Key"/>, as the record on disk spells it.</param>
-/// <param name="DisplayName">What to call it in a sentence a person reads: its <see cref="AiApp.DisplayName"/>.</param>
+/// <param name="DisplayName">What to call it in a sentence a person reads.</param>
 /// <param name="Report">What the pass concluded for it.</param>
 internal sealed record ClientRegistration(string Key, string DisplayName, RegistrationReport Report);
 
-/// <summary>Everything one Velopack lifecycle hook did.</summary>
-/// <remarks>
-/// <para>
-/// <b>Two answers instead of one, since 2026-09-15.</b> A hook used to do
-/// exactly one thing -- point a client at this build, or unpoint it -- and the
-/// uninstall hook now also decides what becomes of the data root. The second
-/// answer is returned and not only logged because the log it would be
-/// written into is inside the directory it is about: on a removal that file is
-/// gone, so the outcome goes to <c>VelopackStartup</c>, which mirrors it into
-/// the installer's own log.
-/// </para>
-/// <para>
-/// ⚠️ <b>A LIST SINCE 2026-09-24, AND THE PLURAL IS THE POINT (Q258 step 2).</b>
-/// One hook registers with every app RegisterAI knows -- each with its own ownership check and
-/// its own entry -- so a failure against one is legible without guessing which.
-/// There is deliberately no single <c>Registration</c> property any more: a
-/// caller that wants one app must name it, because the one that read
-/// <i>the</i> registration silently meant Claude Code's and would have gone on
-/// meaning it after a second app existed.
-/// </para>
-/// <para>
-/// ⚠️ <b>AN EMPTY LIST IS NOT A SUCCESS, since 2026-12-26.</b> Which apps there are is
-/// RegisterAI's answer, so a hook whose RegisterAI gave none has nothing to list, and
-/// <see cref="Problem"/> says so.
-/// </para>
-/// </remarks>
+/// <summary>Everything one Velopack hook did.</summary>
 /// <param name="Registrations">What was concluded for each app, in RegisterAI's order.</param>
 /// <param name="Disposal">
-/// What was decided about the data root, or <see langword="null"/> when the hook
-/// was not an uninstall or could not get far enough to ask.
+/// What was decided about the data root, or <see langword="null"/> when the hook was not an
+/// uninstall or did not get that far.
 /// </param>
 /// <param name="PathEntry">
-/// What became of the install's folder on the user's PATH (Q294 b), or
-/// <see langword="null"/> when the hook could not get far enough to know which
-/// folder that is.
+/// What became of the install's folder on the user's PATH, or <see langword="null"/> when the hook
+/// could not tell which folder that is.
 /// </param>
 /// <param name="SignInTask">
-/// What became of the per-user logon task (Q282 a), or <see langword="null"/> when
-/// the hook could not get far enough to know which install it runs in.
+/// What became of the logon task, or <see langword="null"/> when the hook could not tell which
+/// install it runs in.
 /// </param>
 /// <param name="NotSetUp">
-/// Why nothing was set up, when the hook ran in a shipping copy outside the standard
-/// folder (21, 2026-10-10), or <see langword="null"/>.
+/// Why nothing was set up, when the hook ran in a shipping copy outside the standard folder, or
+/// <see langword="null"/>.
 /// </param>
 /// <param name="Problem">
-/// Why the hook can say nothing about any app, or about part of what it was to do
+/// Why the hook can say nothing about any app, or about part of its work
 /// (<see cref="RegistrationPass.Problem"/>), or <see langword="null"/>.
 /// </param>
+/// <remarks>
+/// <para>
+/// It is returned and not only logged, because the log lies in the data root, which an uninstall
+/// may delete. <c>VelopackStartup</c> writes it into the installer's own log.
+/// </para>
+/// <para>
+/// An empty list of apps is no success: RegisterAI says which apps there are, and
+/// <see cref="Problem"/> says why it said nothing.
+/// </para>
+/// </remarks>
 internal sealed record HookOutcome(
     IReadOnlyList<ClientRegistration> Registrations,
     DataRootDisposalReport? Disposal,
@@ -75,77 +59,43 @@ internal sealed record HookOutcome(
     string? Problem = null)
 {
     /// <summary>
-    /// Whether every app is as asked, and every app was answered about.
+    /// Whether every app is as asked. An app that is not on this computer counts as such; a refusal, a
+    /// failure and a <see cref="Problem"/> do not.
     /// </summary>
-    /// <remarks>
-    /// <b>The one reduction across apps, and it is a boolean for a reason.</b>
-    /// An absent app is <see cref="RegistrationStatus.ClientNotFound"/> and
-    /// therefore still <i>what was asked for</i> -- a machine without one of them
-    /// is a machine BrowserAI installs correctly on. What makes this false is a
-    /// refusal, a failure, or a <see cref="Problem"/>, which are the outcomes a person has to
-    /// act on.
-    /// </remarks>
     public bool IsWhatWasAskedFor => RegistrationPass.IsAsAsked(Registrations, Problem);
 
-    /// <summary>What was concluded for one app, by key.</summary>
-    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
-    /// <returns>Its report.</returns>
-    /// <exception cref="InvalidOperationException">RegisterAI answered about no app of that key.</exception>
+    /// <summary>
+    /// What was concluded for one app, by its <see cref="AiApp.Key"/>. It throws when RegisterAI said
+    /// nothing about that app.
+    /// </summary>
     public RegistrationReport For(string key) =>
         Registrations.Single(pass => string.Equals(pass.Key, key, StringComparison.Ordinal)).Report;
 }
 
 /// <summary>
-/// The whole body of a Velopack lifecycle hook: open a log, register or
-/// unregister, write down what happened, and get out.
+/// The whole work of a Velopack hook: it opens a log, registers or unregisters, writes down what
+/// happened, and returns.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>A hook opens its own log instead of using the process's.</b>
-/// <c>Program.Main</c> buffers Velopack's own records and replays them once the
-/// install root is known -- which works for an ordinary start and cannot work for
-/// a hook, because <c>VelopackApp.Run()</c> <b>exits the process</b> when it has
-/// served one. Anything a hook merely buffers is discarded at that exit. So the
-/// destination is established here, inside the hook, and every record is on disk
-/// before the hook's process exits. <i>Corrected 2026-10-11 (previously "before the
-/// callback returns"): the work runs once <c>Run()</c> has returned and is awaited
-/// before the exit Velopack asked for (<c>VelopackStartup.RunAndServeLifecycleHooksAsync</c>).</i>
+/// A hook opens a log of its own, because Velopack ends the process once the hook is served, and
+/// what an ordinary start keeps back for its log would be lost.
 /// </para>
 /// <para>
-/// ⚠️ <b>The log and the record go to the DATA root, and the image path decides
-/// only what gets registered -- corrected 2026-09-15 (previously "the install
-/// root is derived from the running image ... so the path that is registered and
-/// the directory the record lands in cannot disagree").</b> They cannot
-/// disagree, and they were both wrong: the install root is the directory
-/// <c>Setup.exe</c> renames aside and deletes and uninstall empties, so a
-/// registration record written there is destroyed by exactly the events somebody
-/// would read it after. The data root is
-/// <see cref="Hosting.LocalAppDataPaths.Default"/> -- reachable from a hook
-/// without a locator, which is the property that made it possible to stop
-/// deriving one. The image path is still what
-/// <see cref="RegistrationTarget"/> judges, because what a client is pointed at
-/// is a fact about the binary.
+/// The log and the record go to the data root, because the installer empties the install root. The
+/// running image decides only what gets registered. <c>VelopackLocator</c> is not asked, because a
+/// hook must depend on as little as possible.
 /// </para>
 /// <para>
-/// <b>Consulting <c>VelopackLocator</c> inside a fast-exit callback would add an
-/// unproven dependency to the one code path that must not have any</b>, and it
-/// is not needed for either question: the registered path comes from
-/// <see cref="Environment.ProcessPath"/> and the data root is a constant.
-/// </para>
-/// <para>
-/// <b>Nothing here throws.</b> A hook that throws breaks the installer; a hook
-/// that swallows leaves a product nobody can reach and nothing to say so. The
-/// third option is what this is: catch, log, record, return.
+/// Nothing here throws, because that would break the installer. Every failure is logged and
+/// recorded.
 /// </para>
 /// </remarks>
 internal static class HookRegistration
 {
-    /// <summary>
-    /// Runs one pass on behalf of a hook, against the real client and the real
-    /// filesystem.
-    /// </summary>
-    /// <param name="intent">Which hook is asking.</param>
-    /// <param name="version">The version Velopack handed the callback.</param>
+    /// <summary>Runs one hook against the real apps and the real file system.</summary>
+    /// <param name="intent">Which hook is running.</param>
+    /// <param name="version">The version Velopack handed the hook.</param>
     /// <returns>What happened.</returns>
     public static async Task<HookOutcome> RunAsync(RegistrationIntent intent, string version)
     {
@@ -155,19 +105,14 @@ internal static class HookRegistration
         return await RunAsync(intent, version, overridden).ConfigureAwait(false);
     }
 
-    /// <summary>Runs one pass with what the installer's environment named, read once.</summary>
-    /// <param name="intent">Which hook is asking.</param>
-    /// <param name="version">The version Velopack handed the callback.</param>
-    /// <param name="overridden">The hooks' one read of the installer's environment, the override every start is then handed.</param>
-    /// <returns>What happened.</returns>
+    /// <summary>Runs one hook with what the installer's environment named.</summary>
     private static Task<HookOutcome> RunAsync(RegistrationIntent intent, string version, InstallerSettings overridden) =>
         RunAsync(
             intent,
             version,
             Environment.ProcessPath,
 
-            // The folders of the AI apps' settings the installer named, since 2026-12-21: the test
-            // pack's hooks run RegisterAI on those and on no others (HarnessHomes.ToolFor).
+            // The test pack's hooks run RegisterAI on the folders the installer named, and on no others.
             HarnessHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed),
             new LocalAppDataPaths(overridden.DataRoot),
             RegistryUserPathStore.User,
@@ -180,76 +125,47 @@ internal static class HookRegistration
             linkScheme: (intent, installRoot) => LinkSchemeStep.Apply(intent, installRoot, InstallLocation.AppId, overridden));
 
     /// <summary>
-    /// Runs one pass against a supplied image path and client seam.
+    /// Runs one hook against a given image path and given stand-ins, which is how the test suite runs
+    /// it.
     /// </summary>
-    /// <param name="intent">Which hook is asking.</param>
-    /// <param name="version">The version Velopack handed the callback.</param>
+    /// <param name="intent">Which hook is running.</param>
+    /// <param name="version">The version Velopack handed the hook.</param>
     /// <param name="imagePath">The running image, or what stands in for it.</param>
-    /// <param name="tool">
-    /// RegisterAI, which registers with every app it knows in one run. The hook passes the
-    /// one beside the running image; the suite passes a fake. <i>Until 2026-10-03 this
-    /// was the seam over starting each client's own command line.</i>
-    /// </param>
+    /// <param name="tool">RegisterAI, which registers with every app it knows in one run.</param>
     /// <param name="paths">
-    /// Where the log and the record go, and -- on an uninstall -- what is offered
-    /// for deletion. <b>Required, not defaulted</b>: a test that forgot
-    /// it would write into the developer's own data root and offer to delete it.
+    /// Where the log and the record go, and what an uninstall offers to delete. Required, or a test
+    /// that forgot it would use the developer's own data.
     /// </param>
-    /// <param name="userPath">
-    /// Where the user's PATH is, which the install and update hooks put this
-    /// install's folder on and the uninstall hook takes it off (Q294 b).
-    /// <b>Required, not defaulted</b>, for the reason <paramref name="paths"/> is:
-    /// a test that forgot it would write the developer's own PATH.
-    /// </param>
-    /// <param name="tasks">
-    /// The task scheduler, where the install and update hooks register the per-user
-    /// logon task and the uninstall hook removes it (Q282 a). <b>Required, not
-    /// defaulted</b>, for the same reason: a test that forgot it would register a
-    /// task in the developer's own scheduler.
-    /// </param>
-    /// <param name="appId">
-    /// The pack id the task is named for; the hook passes the locator's, and the
-    /// suite the test pack's.
-    /// </param>
+    /// <param name="userPath">Where the user's PATH is. Required for the same reason.</param>
+    /// <param name="tasks">The task scheduler. Required for the same reason.</param>
+    /// <param name="appId">The pack id the logon task is named for.</param>
     /// <param name="silent">
-    /// Whether the uninstall that started this hook was unattended. Ignored by
-    /// every other intent.
+    /// Whether the uninstall that started this hook was silent. Only an uninstall reads it.
     /// </param>
-    /// <param name="ask">The question seam. See <see cref="DataRootDisposal.ChooseAsync"/>.</param>
+    /// <param name="ask">
+    /// Asks the person about the data root. See <see cref="DataRootDisposal.ChooseAsync"/>.
+    /// </param>
     /// <param name="settings">
-    /// What the installer's environment named, read once by the caller
-    /// (<see cref="InstallerSettings.ReadAsync"/>), or <see langword="null"/> for nothing.
+    /// What the installer's environment named (<see cref="InstallerSettings.ReadAsync"/>), or
+    /// <see langword="null"/> for nothing.
     /// </param>
     /// <param name="toastActivator">
-    /// Registers or removes the toasts' activator for an install root and says what it
-    /// did, or <see langword="null"/> to leave it alone: the suite's in-process hooks
-    /// write no class into the user's registry.
+    /// Registers or removes the toasts' activator and says what it did, or <see langword="null"/> to
+    /// leave the registry alone.
     /// </param>
     /// <param name="standardRoot">
     /// The folder a shipping install has to be in, or <see langword="null"/> for this user's
-    /// <see cref="StandardLocation.InstallRoot"/>: the suite's seam, so that an arm can stand
-    /// a scratch folder in for the one under the real LocalAppData.
+    /// <see cref="StandardLocation.InstallRoot"/>.
     /// </param>
     /// <param name="linkScheme">
-    /// Registers or removes the scheme of the dashboard's folder links for an install root and
-    /// says what it did, or <see langword="null"/> to leave it alone: the suite's in-process
-    /// hooks write no scheme into the user's registry (55 a and 72 a, 2026-10-11).
+    /// Registers or removes the scheme of the page's folder links and says what it did, or
+    /// <see langword="null"/> to leave the registry alone.
     /// </param>
     /// <param name="passWait">
-    /// How long another pass is waited for, or <see langword="null"/> for what the hook's own
-    /// limit leaves (<see cref="RegistrationBudget.InstallPassWait"/>,
-    /// <see cref="RegistrationBudget.UpdatePassWaitAfter"/>,
-    /// <see cref="RegistrationBudget.UninstallPassWaitAfter"/>): the suite's seam, for the arms
-    /// in which it does not end in time.
+    /// How long another pass is waited for, or <see langword="null"/> for what the hook's own limit
+    /// leaves (<see cref="RegistrationBudget"/>).
     /// </param>
     /// <returns>What happened.</returns>
-    /// <remarks>
-    /// The overload the suite drives. It is the same body: the only things a
-    /// test replaces are the ones that need an installed Velopack layout,
-    /// somebody else's executable, and a human at the screen. <i>Until 2026-12-26 a list of
-    /// clients was one of them; which apps there are is RegisterAI's answer, and the suite's
-    /// fake gives it.</i>
-    /// </remarks>
     public static async Task<HookOutcome> RunAsync(
         RegistrationIntent intent,
         string version,
@@ -272,18 +188,12 @@ internal static class HookRegistration
         ArgumentNullException.ThrowIfNull(userPath);
         ArgumentNullException.ThrowIfNull(tasks);
 
-        // What the hook has spent of Velopack's limit, which the uninstall's registration
-        // is given the rest of (174). The process's start before this is in the margin.
+        // Counts what the hook has spent of Velopack's limit; an uninstall's registration gets the rest.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
 
-        // ⚠️ A SHIPPING COPY OUTSIDE THE STANDARD FOLDER SETS NOTHING UP -- 21, 2026-10-10,
-        // the maintainer's words verbatim: "21 refusing installing into a non-standard folder
-        // so the project specific setups always resolve on every dev's pc.", and of the way to
-        // do it the same day, "that proposal sounds go". Velopack's Setup takes --installto and
-        // a failing hook undoes nothing, so this is where the refusal is: no client entry, no
-        // task, no PATH entry, no toast activator, and on an uninstall nothing of the standard
-        // install's, its data root and the clients above all.
-        // The image is judged once, and every step of the hook reads that one judgement.
+        // A shipping copy outside the standard folder sets nothing up. The refusal is here because Setup
+        // accepts --installto and a hook that fails undoes nothing. On an uninstall such a copy must not
+        // touch the standard install's data root or its apps.
         var located = (await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false)).Target;
 
         if (located is not null
@@ -301,30 +211,23 @@ internal static class HookRegistration
             UserPathReport? pathEntry = null;
             SignInTaskReport? signIn = null;
 
-            // The log's own scope, closed before anything is deleted: the file is
-            // inside the data root, and a handle this process still holds would
-            // be the one node a removal could not remove.
+            // The log is closed before anything is deleted, because its file lies in the data root and an open
+            // file could not go.
             using (var log = ProcessLog.Create(paths, LogLevel.Information))
             {
                 var logger = log.Factory.CreateLogger("BrowserAI.Registration");
 
                 RegistrationHookLog.HookRunning(logger, intent, version, imagePath ?? "<unknown>");
 
-                // THE MARKER OF AN UNINSTALL UNDER WAY, since 2026-12-21. Written before the
-                // background is asked to stop, so that neither it nor a background started
-                // while this hook runs sets up again what the lines below take out; an install
-                // takes it away first, so that an install over an uninstall that stopped part
-                // of the way follows the settings again.
+                // The marker of an uninstall is written before the background is asked to stop, so that no
+                // background sets up again what this hook removes. An install takes it away first.
                 if (located is not null)
                 {
                     await MarkAsync(intent, located.InstallRoot, logger).ConfigureAwait(false);
                 }
 
-                // ⚠️ THE BACKGROUND STOPS FIRST, AND THROUGH ITS PIPE -- 2026-10-08, S a.
-                // An uninstall asks a running background to close every session and
-                // end, never through the task's End, which would end every browser
-                // with no clean close, and waits for it within its bound before the
-                // task, the registrations and the PATH entry go.
+                // The background stops first, and through its pipe: ending the task would end every browser without
+                // a clean close.
                 if (intent is RegistrationIntent.Uninstall && located is not null)
                 {
                     var pipe = BackgroundPipe.NameFor(located.InstallRoot, paths.RootAppDir);
@@ -333,15 +236,11 @@ internal static class HookRegistration
                     RegistrationHookLog.BackgroundStopped(logger, detail);
                 }
 
-                // ⚠️ ONE PASS AT A TIME ACROSS PROCESSES -- 2026-12-25. A background of this
-                // install can be running its own pass now: Setup over an install that is there
-                // leaves that install's logon task in the scheduler, and an uninstall goes on
-                // when the background did not end within its bound or could not be asked. After
-                // the stop, which a background's pass must be free to end inside, and until the
-                // last step but the data root's question. The update hook takes it since
-                // 2026-12-26, although it registers nothing: a client that starts its server
-                // while the update is applied starts the background, and a pass beside this hook
-                // would be ended with it once the hook has returned.
+                // One pass at a time across processes, because a background of this install can be running one now:
+                // Setup leaves the old logon task in place, and an uninstall goes on when the background did not
+                // end in time. Taken after the stop, which the background's own pass must be free to end inside.
+                // The update hook registers nothing and takes it all the same: Velopack would end a pass that runs
+                // beside it.
                 if (located is not null)
                 {
                     var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
@@ -352,15 +251,13 @@ internal static class HookRegistration
                         _ => RegistrationBudget.UninstallPassWaitAfter(elapsed),
                     };
 
-#pragma warning disable CA2000 // The finally below awaits its disposal, which the rule's dataflow does not follow into an await.
+#pragma warning disable CA2000 // The finally below disposes it, which the rule does not see through an await.
                     held = await RegistrationPassLock.TakeAsync(intent, located.InstallRoot, paths.RootAppDir, wait, logger).ConfigureAwait(false);
 #pragma warning restore CA2000
 
-                    // Each hook does its work all the same. Velopack ends every process of the
-                    // install once this one has returned, the pass that was waited for and its
-                    // RegisterAI among them, so what this hook leaves to it nobody does: a
-                    // silent install starts no BrowserAI after its hook. Corrected 2026-12-26
-                    // (previously an install that did not get the lock registered nothing).
+                    // Without the lock the hook does its work all the same. Velopack ends the other pass with its
+                    // RegisterAI once this hook has returned, and after a silent install nothing would start BrowserAI
+                    // to finish it.
                     if (held.NotHeld is { } why)
                     {
                         if (intent is RegistrationIntent.Uninstall)
@@ -374,40 +271,19 @@ internal static class HookRegistration
                     }
                 }
 
-                // ⚠️ EVERY APP REGISTERAI KNOWS, AND ONE ANSWER EACH -- 2026-09-24, Q258 step 2,
-                // and since 2026-12-26 none is named: the maintainer's words verbatim,
-                // "I'd rather have outlookai and browserai not specify any speccific harness and
-                // just call registerai." Each app has its own ownership read, so a foreign entry
-                // in one app's configuration refuses that app and says nothing
-                // about the others. The pass is bounded as a whole and never throws.
-                // ⚠️ THE INSTALLER'S SETTINGS, AS ARGUMENTS -- 2026-10-08. A running
-                // BrowserAI reads no BROWSERAI_ variable, so the data root the
-                // installer named travels in the registration's own arguments, and
-                // the relay a client starts finds the background for that root.
+                // Every app RegisterAI knows, each with its own answer: an entry that is not BrowserAI's refuses
+                // that app and says nothing about the others. The installer's settings go into the registration as
+                // arguments, because a running BrowserAI does not read the installer's environment.
                 var installed = settings ?? InstallerSettings.None;
 
-                // ⚠️ THE UPDATE HOOK REGISTERS NOTHING -- 174, 2026-11-18, the maintainer's words
-                // verbatim: "174 rec - also explain to me why velopack even has this limit and
-                // cehck if we cannot disable or increase that limit". Velopack kills this hook at
-                // 15 s and offers no way to change that, and a slow app could take the whole
-                // run past it, cutting off every step below. Every start of the background makes
-                // the apps' entries follow BrowserAI's settings with RegisterAI's own budget,
-                // the first start after an update included (SettingsFollower); corrected
-                // 2026-12-21 (previously "The background's first start after the update runs the
-                // pass with RegisterAI's own budget and writes the record
-                // (AfterUpdateRegistration)"). The install and the uninstall keep theirs here,
-                // each with a budget sized against Velopack's limit for that hook, the
-                // uninstall's by what the background's stop above has left of it.
-                // THE INSTALL FOLLOWS THE SETTINGS, since 2026-12-21 (229), through the same
-                // runs a start makes (RegistrationRuns): one register, and more only where a person
-                // switched an app off, all inside this hook's budget. What it could not finish the
-                // next start does. The uninstall takes every entry of ours out whatever the
-                // settings say, and keeps the settings. Corrected 2026-12-26 (previously an app
-                // switched off was left to the background's first start, which removed its entry).
+                // The update hook registers nothing: Velopack kills it after 15 s, and one slow app would cost
+                // every step below. The next start of the background makes the entries follow the settings, with
+                // more time. The install follows the settings a person left behind. The uninstall removes every
+                // entry of BrowserAI's whatever the settings say, and keeps the settings.
                 if (intent is RegistrationIntent.Install)
                 {
-                    // The settings are read after the wait for another pass, whether it ended or
-                    // not, so what a person switched meanwhile is what is followed.
+                    // The settings are read after the wait for the other pass, so that what a person switched meanwhile
+                    // counts.
                     var budget = RegistrationBudget.ForInstallAfter(held?.Waited ?? TimeSpan.Zero);
 
                     pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
@@ -429,61 +305,37 @@ internal static class HookRegistration
                     await WriteRecordAsync(paths.RootAppDir, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
                 }
 
-                // ⚠️ THE INSTALL'S FOLDER ON THE USER'S PATH -- Q294 b, 2026-09-24. A
-                // Codex project entry names `BrowserAI.exe --mcp` alone (since
-                // 2026-10-08, previously `BrowserAI.Server.exe`), because
-                // Codex expands no variable in a command, and Codex finds it through
-                // the PATH it hands the server. The install and update hooks put this
-                // install's own `current\` there and the uninstall hook takes exactly
-                // that entry off; another install root's entry is never touched. After
-                // the record, so a failure here cannot cost the registration its
-                // account; before the data root's question, which is the one step that
-                // may wait for a human. Added 2026-12-25 by addition: BrowserAI writes no
-                // project file any more (235), and this stays for the ones people have.
+                // A Codex project entry names the program without its folder, because Codex expands no variable in
+                // a command, so it is found through the PATH. After the record, so that a failure here does not
+                // cost that; before the question about the data, which may wait for a person.
                 pathEntry = ChangeThePath(intent, located, userPath, logger);
 
-                // ⚠️ THE PER-USER LOGON TASK -- Q282 a, 2026-09-25. The install and
-                // update hooks register one task per install root, named for the
-                // pack id and the root, and the uninstall hook removes it. After the
-                // PATH for the same reason the PATH is after the record: a failure
-                // here costs this step its own sentence and nothing before it, and
-                // SignInTask.Apply never throws.
+                // One logon task per install root. A failure costs this step alone.
                 signIn = located is not null
                     ? await SignInTask.ApplyAsync(intent, located, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
                     : null;
 
-                // ⚠️ THE TOASTS' ACTIVATOR -- T, decided 2026-10-08. A click on one of
-                // BrowserAI's toasts reaches a COM class registered under the user's own
-                // classes for this install's application id, which the install and
-                // update hooks register and the uninstall hook removes. It never fails
-                // a hook: a toast with no activator shows and opens nothing.
+                // A click on a toast reaches a COM class registered for this install. Without it a toast still
+                // shows, and a click opens nothing.
                 if (located is not null && toastActivator is not null)
                 {
                     var activator = toastActivator(intent, located.InstallRoot);
                     RegistrationHookLog.ToastActivator(logger, activator);
                 }
 
-                // ⚠️ THE FOLDER LINKS' SCHEME -- 55 a and 72 a, decided 2026-10-11. A folder
-                // link on the dashboard reaches the command registered under the user's own
-                // classes for this pack's scheme, which the install and update hooks register
-                // and the uninstall hook removes. It never fails a hook: a link with no
-                // command opens nothing, and the page still shows each folder's path.
+                // A folder link on the page reaches the command registered for this pack's scheme. Without it a
+                // link opens nothing, and the page still shows the path.
                 if (located is not null && linkScheme is not null)
                 {
                     var scheme = linkScheme(intent, located.InstallRoot);
                     RegistrationHookLog.LinkScheme(logger, scheme);
                 }
 
-                // ⚠️ LAST, AND ONLY ON AN UNINSTALL. It is the only part of a
-                // hook that may wait for a human, so everything an uninstall must
-                // not skip is already on disk above it: a hook killed at its
-                // 60-second budget for want of an answer has still unregistered
-                // the client and still written its record, and the data root is
-                // kept by the same default every other unanswered case takes.
+                // Last, because it may wait for a person. Velopack ends the hook after 60 seconds, and everything
+                // an uninstall must do is done by now.
                 if (intent is RegistrationIntent.Uninstall)
                 {
-                    // Let go before the question, which may wait for a person: the marker keeps
-                    // every pass after this one from adding an entry.
+                    // Let go before the question. The marker keeps every later pass from adding an entry.
                     if (held is not null)
                     {
                         await held.DisposeAsync().ConfigureAwait(false);
@@ -493,26 +345,20 @@ internal static class HookRegistration
                 }
                 else if (located is not null)
                 {
-                    // THE LAST THING INSIDE THE LOCK: a background that takes the lock after this
-                    // reads it, and starts no RegisterAI while Velopack ends every process of the
-                    // install (HookEnd). Every step above answers and none throws.
+                    // The last thing inside the lock: a background that takes the lock after this reads it, and starts
+                    // no RegisterAI while Velopack ends every process of the install (HookEnd).
                     await HookEnd.SayAsync(located.InstallRoot, logger).ConfigureAwait(false);
                 }
             }
 
             return new HookOutcome(pass.Clients, disposal is null ? null : await DataRootDisposal.RemoveAsync(disposal).ConfigureAwait(false), pathEntry, signIn, Problem: pass.Problem);
         }
-#pragma warning disable CA1031 // The outermost boundary of a fast-exit callback. Nothing may escape into the installer, including a failure to open a log.
+#pragma warning disable CA1031 // The outermost boundary of a hook: nothing may escape into the installer, not even a log that could not be opened.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            // The log itself could not be opened, so there is nowhere to say
-            // this. The record is the only remaining channel and it is tried
-            // anyway -- a silent install is the one outcome this whole mechanism
-            // exists to prevent.
-            //
-            // ⚠️ ONE SENTENCE AND NO APP: this path can be reached before RegisterAI was
-            // asked, so nothing is known about any app, their names included.
+            // Without a log the record is the only place left to say it. It names no app, because RegisterAI
+            // may not have been asked yet.
             var problem = $"The {intent} hook failed: {failure.Message.TrimEnd('.')}. What an AI app has registered for BrowserAI is not known{(intent is RegistrationIntent.Uninstall ? string.Empty : ", and BrowserAI's next start registers it")}.";
 
             await TryWriteWithoutALoggerAsync(paths.RootAppDir, problem, intent, version).ConfigureAwait(false);
@@ -522,10 +368,8 @@ internal static class HookRegistration
                 await HookEnd.SayAsync(located.InstallRoot, logger: null).ConfigureAwait(false);
             }
 
-            // The data root is KEPT on this path and nothing is asked. A hook
-            // that could not open a log is a hook that cannot report what it
-            // deleted, and an unreportable deletion of somebody's browsers is the
-            // one outcome that must not be reachable.
+            // The data root is kept and nothing is asked: a hook without a log could not report what it
+            // deleted.
             return new HookOutcome([], null, Problem: problem);
         }
         finally
@@ -538,35 +382,14 @@ internal static class HookRegistration
     }
 
     /// <summary>
-    /// A hook in a shipping copy outside the standard folder: nothing is set up, and what an
-    /// older build of the same copy set up of its own is taken off.
+    /// A hook in a shipping copy outside the standard folder: it sets nothing up, and removes only what
+    /// belongs to this copy alone, its folder on the PATH and its logon task.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Nothing is written into the data root</b>, neither this hook's log nor the
-    /// registration record: the shipping install's data root is the standard install's
-    /// (<see cref="StandardLocation.DataRootFor"/>), and an uninstall of a copy that never
-    /// held it must not touch it. The installer's own log carries what happened, through
-    /// <c>VelopackStartup.Mirror</c>.
-    /// </para>
-    /// <para>
-    /// <b>No client is asked, and the toasts' activator is left alone</b>: an entry named
-    /// <c>browserai</c> is the standard install's as much as this copy's, and the activator is
-    /// registered for the pack id, which the two share. What is this copy's alone is taken
-    /// off on every hook: its own folder on the user's PATH and its own task, which only a
-    /// build of before 2026-10-10 installed into the same folder can have put there, so that
-    /// the bare <c>BrowserAI.exe</c> a project's entry names never finds this copy. An
-    /// uninstall asks this copy's own background to stop first, for the same reason.
-    /// </para>
+    /// Nothing is written into the data root, and no app and no toast activator is touched: the
+    /// standard install has the same data root, the same entry name and the same pack id. The
+    /// installer's own log says what happened.
     /// </remarks>
-    /// <param name="intent">Which hook is running.</param>
-    /// <param name="notSetUp">Why nothing is set up.</param>
-    /// <param name="target">The copy.</param>
-    /// <param name="paths">The data root, read and never written: the background's record is under it.</param>
-    /// <param name="userPath">Where the user's PATH is.</param>
-    /// <param name="tasks">The task scheduler.</param>
-    /// <param name="appId">The pack id the task is named for.</param>
-    /// <returns>What happened.</returns>
     private static async Task<HookOutcome> NotSetUpAsync(
         RegistrationIntent intent,
         StandardLocationRefusal notSetUp,
@@ -599,16 +422,14 @@ internal static class HookRegistration
         }
     }
 
-    /// <summary>Puts this install's folder on the user's PATH, or takes it off.</summary>
-    /// <param name="intent">Which hook is asking.</param>
-    /// <param name="target">The install the running image is, which decides the folder, or <see langword="null"/> when it is none.</param>
-    /// <param name="userPath">Where the PATH is.</param>
-    /// <param name="logger">Where the change is reported.</param>
-    /// <returns>What happened, or <see langword="null"/> when the image is not an install.</returns>
+    /// <summary>
+    /// Puts this install's folder on the user's PATH, or takes it off. <see langword="null"/> when the
+    /// image is not an install.
+    /// </summary>
     private static UserPathReport? ChangeThePath(RegistrationIntent intent, RegistrationTarget? target, IUserPathStore userPath, ILogger logger)
     {
-        // The same refusal the registration took: an image that is not an install
-        // has no folder of its own to put anywhere, and it said why already.
+        // An image that is not an install has no folder of its own to put on the PATH. The registration has
+        // said why already.
         if (target is null)
         {
             return null;
@@ -625,16 +446,9 @@ internal static class HookRegistration
     }
 
     /// <summary>
-    /// The install's registration, by the settings a person left behind, within the install's
-    /// budget (<see cref="RegistrationRuns"/>).
+    /// The install's registration, by the settings a person left behind and within the install's budget
+    /// (<see cref="RegistrationRuns"/>).
     /// </summary>
-    /// <param name="imagePath">The running image.</param>
-    /// <param name="tool">RegisterAI.</param>
-    /// <param name="dataRoot">The data root, where the settings are.</param>
-    /// <param name="installed">What the installer named.</param>
-    /// <param name="budget">What the runs together may take: the install's, less what the hook waited for another pass.</param>
-    /// <param name="logger">Where the pass reports.</param>
-    /// <returns>What it concluded.</returns>
     private static async Task<RegistrationPass> RegisterFollowingTheSettingsAsync(
         string? imagePath,
         IRegisterAi tool,
@@ -656,11 +470,10 @@ internal static class HookRegistration
         return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget).ConfigureAwait(false);
     }
 
-    /// <summary>Writes or takes away the marker of an uninstall under way, and never throws.</summary>
-    /// <param name="intent">Which hook is running: an uninstall writes it, an install takes it away.</param>
-    /// <param name="installRoot">The install root.</param>
-    /// <param name="logger">Where a failure is said.</param>
-    /// <returns>The write or the removal.</returns>
+    /// <summary>
+    /// Writes the marker of an uninstall under way, or takes it away at an install. A failure is logged
+    /// and never thrown.
+    /// </summary>
     private static async Task MarkAsync(RegistrationIntent intent, string installRoot, ILogger logger)
     {
         var marker = SettingsRegistration.UninstallMarkerIn(installRoot);
@@ -682,21 +495,19 @@ internal static class HookRegistration
         }
     }
 
-    /// <summary>Writes the record of a pass into the data root, and says so in the log.</summary>
+    /// <summary>
+    /// Writes the record of a pass into the data root, and says so in the log. Never throws: a record
+    /// that cannot be written is a line in the log.
+    /// </summary>
     /// <param name="root">The data root.</param>
-    /// <param name="passes">What the pass concluded per app.</param>
-    /// <param name="problem">Why it says nothing about any app, or part of it, or <see langword="null"/>.</param>
-    /// <param name="intent">Which hook, or which start or setting, ran the pass.</param>
+    /// <param name="passes">What the pass concluded for each app.</param>
+    /// <param name="problem">
+    /// Why it says nothing about any app, or about part of its work, or <see langword="null"/>.
+    /// </param>
+    /// <param name="intent">Which hook, start or setting ran the pass.</param>
     /// <param name="version">The version that ran it.</param>
     /// <param name="logger">Where the outcome is said.</param>
-    /// <returns>The write. Never throws: a record that cannot be written is a line in the log.</returns>
-    /// <remarks>
-    /// <b>Internal since 2026-11-18</b>, the maintainer's 174: the background's first start
-    /// after an update writes the record the update hook wrote until that day. <i>Corrected
-    /// 2026-12-21 (previously "(<c>AfterUpdateRegistration</c>)")</i>: since that day every
-    /// start of the background and every change of a setting on the page writes it, through
-    /// <see cref="SettingsRegistration"/>, when there is something to say about it.
-    /// </remarks>
+    /// <returns>The write.</returns>
     internal static async Task WriteRecordAsync(string root, IReadOnlyList<ClientRegistration> passes, string? problem, RegistrationIntent intent, string version, ILogger logger)
     {
         var path = RegistrationRecord.PathFor(root);
@@ -707,7 +518,7 @@ internal static class HookRegistration
 
             RegistrationLog.RecordWritten(logger, path, passes.Count is 0 ? "no app was answered about" : string.Join(", ", passes.Select(static pass => $"{pass.Key}={pass.Report.Status}")));
         }
-#pragma warning disable CA1031 // A record that cannot be written must not turn an otherwise successful registration into a failed install.
+#pragma warning disable CA1031 // A record that cannot be written must not turn a good registration into a failed install.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
@@ -721,7 +532,7 @@ internal static class HookRegistration
         {
             _ = await RegistrationRecord.WriteAsync(root, [], problem, intent, version, DateTimeOffset.Now).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // Last resort. If this fails too there is nothing left that could report it, and an installer must still succeed.
+#pragma warning disable CA1031 // The last resort: nothing is left that could report a failure here, and the installer must still succeed.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -729,17 +540,10 @@ internal static class HookRegistration
     }
 }
 
-/// <summary>Source-generated log messages for the hook itself.</summary>
+/// <summary>The log messages of the hook itself.</summary>
 internal static partial class RegistrationHookLog
 {
-    /// <summary>
-    /// The first line a hook writes, and often the only evidence that a hook ran
-    /// at all.
-    /// </summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="intent">Which hook.</param>
-    /// <param name="version">The version Velopack passed.</param>
-    /// <param name="imagePath">The image the hook is running as, which is what gets registered.</param>
+    /// <summary>The first line a hook writes, and often the only evidence that it ran.</summary>
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,
@@ -747,13 +551,6 @@ internal static partial class RegistrationHookLog
     public static partial void HookRunning(ILogger logger, RegistrationIntent intent, string version, string imagePath);
 
     /// <summary>What became of the install's folder on the user's PATH.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="detail">The sentence.</param>
-    /// <remarks>
-    /// <i>Corrected 2026-10-10, the texts polish, page #176 (previously "User PATH: {Change}.
-    /// {Detail}", with the member's name, <c>Added</c> or <c>AlreadyThere</c>, before a
-    /// sentence that already says it)</i>.
-    /// </remarks>
     [LoggerMessage(
         EventId = 2,
         Level = LogLevel.Information,
@@ -761,44 +558,20 @@ internal static partial class RegistrationHookLog
     public static partial void PathChanged(ILogger logger, string detail);
 
     /// <summary>What asking the background to stop came to, at an uninstall.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="detail">What happened, as a sentence a person reads.</param>
-    /// <remarks>
-    /// <b>The sentence alone since 2026-10-10</b>, round 2 of the texts review, #168
-    /// (previously "Background stop: {Outcome}. {Detail}", which put the outcome's .NET
-    /// name, <c>NoneRunning</c> or <c>NotWaitedFor</c>, in front of a sentence that
-    /// already says it in words). Written to the process log only.
-    /// </remarks>
     [LoggerMessage(EventId = 3, Level = LogLevel.Information, Message = "Background stop: {Detail}")]
     public static partial void BackgroundStopped(ILogger logger, string detail);
 
     /// <summary>What the hook did to the toasts' activator.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="detail">
-    /// A sentence for the process log, the one place it is written. <i>Corrected
-    /// 2026-10-10, round 2 of the texts review, first page 142 (previously "A sentence for
-    /// the installer's log.")</i>: the installer's log carries no activator line.
-    /// </param>
     [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "Toast activator: {Detail}")]
     public static partial void ToastActivator(ILogger logger, string detail);
 
-    /// <summary>What the hook did with the scheme of the dashboard's folder links.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="detail">The step's sentence, <see cref="LinkSchemeStep.Apply"/>'s.</param>
+    /// <summary>What the hook did with the scheme of the page's folder links.</summary>
     [LoggerMessage(EventId = 5, Level = LogLevel.Information, Message = "Folder links: {Detail}")]
     public static partial void LinkScheme(ILogger logger, string detail);
 
-    /// <summary>The marker of an uninstall under way could not be written or taken away.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="marker">The marker's path.</param>
-    /// <param name="failure">Why.</param>
     [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "The marker of an uninstall at {Marker} could not be written or taken away.")]
     public static partial void MarkerNotChanged(ILogger logger, string marker, Exception failure);
 
-    /// <summary>The file that says when a hook ended could not be written.</summary>
-    /// <param name="logger">Where to write.</param>
-    /// <param name="path">The file's path.</param>
-    /// <param name="failure">Why.</param>
     [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "The file at {Path} that says when this hook ended could not be written, so a BrowserAI that starts in the next seconds does not wait for the installer to be done with it.")]
     public static partial void EndNotSaid(ILogger logger, string path, Exception failure);
 }

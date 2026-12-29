@@ -6,50 +6,23 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// The one question BrowserAI ever asks a human, the few notices it ever shows, and the
-/// only channel it has for them.
+/// The message boxes BrowserAI shows a person: one question, which the uninstall hook asks about
+/// the data root, and the notices of a person's start.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>There are exactly three callers.</b> The uninstall hook
-/// (<c>Registration.DataRootDisposal</c>) asks whether the data root should go with the
-/// program; since 2026-10-10 a person's start of a shipping copy outside the
-/// standard folder says why nothing was set up (<see cref="TellAsync"/>, the maintainer's 21);
-/// and since 2026-12-26 a person's start says that the background has not answered yet, and
-/// after that that no page came (<c>App.PersonStart</c>), the build's choice, for the
-/// maintainer's review.
-/// Nothing on the serving path may reach this: a dialog from a background MCP server is
-/// an invisible hang, which is the whole reason <c>Runtime.BrowserConfiguration</c>
-/// refuses the browser features that prompt. <i>Corrected 2026-10-10 (previously "There
-/// is exactly one caller and it is the uninstall hook"), and 2026-12-26 (previously "exactly
-/// two callers").</i>
+/// Never show one from the background or a relay: nobody would see it, and the process would hang
+/// on it. The uninstall hook asks only when the uninstall is not silent
+/// (<c>Registration.DataRootDisposal.IsSilent</c>), or Velopack would end the hook after 60
+/// seconds.
 /// </para>
 /// <para>
-/// <b>Why a message box at all.</b> The hook has no console -- Velopack starts it
-/// with <c>CREATE_NO_WINDOW</c>, measured in its own launch flags -- and
-/// <c>System.Console</c> is banned process-wide, so there is no text channel to
-/// ask on. A window is what is left, and it is also the right shape: the person
-/// who clicked <i>Uninstall</i> is looking at the screen.
+/// The hook has no console, so a window is the only way to ask. "No" is the default button, and a
+/// call that fails answers no, so that the data stays when in doubt.
 /// </para>
 /// <para>
-/// <b>It is never reached when nobody is there.</b> Silence is established
-/// before this is called, from the parent's own command line -- see
-/// <c>Registration.DataRootDisposal.IsSilent</c>. A dialog inside a
-/// <c>--silent</c> uninstall would be a 60-second stall ending in the hook being
-/// killed.
-/// </para>
-/// <para>
-/// <b>The default answer is the safe one, twice over.</b> The dialog opens with
-/// the second button -- <i>No</i> -- focused, and a call that fails for any reason
-/// answers <see langword="false"/>. Every path that cannot ask keeps the data.
-/// </para>
-/// <para>
-/// ⚠️ <b>The box is shown on a thread of its own, and the caller awaits it</b>, since
-/// 2026-10-11, the maintainer's decision 54, in his words verbatim: <i>"Never block a
-/// worker anywhere."</i> <c>MessageBoxW</c> returns when the person answers, which may be
-/// a minute later, and has no asynchronous form; its own modal loop runs on that thread,
-/// and no thread-pool thread waits for a human. <i>Previously the caller's own thread
-/// showed it.</i>
+/// <c>MessageBoxW</c> returns when the person answers and has no asynchronous form, so it gets a
+/// thread of its own.
 /// </para>
 /// </remarks>
 internal static partial class UserPrompt
@@ -58,26 +31,20 @@ internal static partial class UserPrompt
     private const uint IconQuestion = 0x00000020;
     private const uint IconWarning = 0x00000030;
 
-    /// <summary>The second button is the default one, so Enter keeps.</summary>
+    /// <summary>The second button, No, is the default one.</summary>
     private const uint DefaultButtonTwo = 0x00000100;
 
-    /// <summary>
-    /// Task-modal, not application-modal: this process has no window of
-    /// its own to be modal to.
-    /// </summary>
+    /// <summary>Modal to the task, because this process has no window of its own to be modal to.</summary>
     private const uint TaskModal = 0x00002000;
 
     private const uint SetForeground = 0x00010000;
     private const uint TopMost = 0x00040000;
     private const int IdYes = 6;
 
-    /// <summary>Asks a yes/no question, with <i>no</i> as the default.</summary>
-    /// <param name="title">The window title.</param>
-    /// <param name="message">The question, already composed.</param>
-    /// <returns>
-    /// Whether the answer was <i>yes</i>. Anything else -- <i>no</i>, a closed
-    /// window, a failed call -- is <see langword="false"/>.
-    /// </returns>
+    /// <summary>
+    /// Asks a yes/no question. Everything but a yes is <see langword="false"/>: no, a closed window, a
+    /// call that failed.
+    /// </summary>
     public static Task<bool> AskYesNoAsync(string title, string message) =>
         OnAThreadOfItsOwnAsync(() => MessageBoxW(
             IntPtr.Zero,
@@ -85,24 +52,17 @@ internal static partial class UserPrompt
             title,
             YesNo | IconQuestion | DefaultButtonTwo | TaskModal | SetForeground | TopMost) == IdYes);
 
-    /// <summary>Shows a notice with one button, and completes when it is closed.</summary>
-    /// <param name="title">The window title.</param>
-    /// <param name="message">The notice, already composed.</param>
-    /// <remarks>
-    /// <b>Only a person's start reaches it</b>, and never a start nobody is watching:
-    /// <c>App.Program.TellsThePersonItWasNotSetUp</c> decides that before this is called for
-    /// a copy that was not set up, and the start that writes the page's address to a file is
-    /// given no way here. A call that fails shows nothing and returns, because the line in the log says the
-    /// same.
-    /// </remarks>
-    /// <returns>The notice, which completes once it is closed.</returns>
+    /// <summary>
+    /// Shows a notice with one button, and completes when it is closed. A call that fails shows nothing
+    /// and returns, because the log says the same.
+    /// </summary>
     public static Task TellAsync(string title, string message) =>
         OnAThreadOfItsOwnAsync(() => MessageBoxW(IntPtr.Zero, message, title, IconWarning | TaskModal | SetForeground | TopMost));
 
-    /// <summary>Shows one box on a thread of its own, and completes with its answer.</summary>
-    /// <typeparam name="T">What the box answers.</typeparam>
-    /// <param name="show">The call that shows it.</param>
-    /// <returns>Its answer, or the default one when the call failed.</returns>
+    /// <summary>
+    /// Shows one box on a thread of its own, and completes with its answer, or with the default when
+    /// the call failed.
+    /// </summary>
     private static Task<T> OnAThreadOfItsOwnAsync<T>(Func<T> show)
     {
         var answered = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -113,7 +73,7 @@ internal static partial class UserPrompt
             {
                 _ = answered.TrySetResult(show());
             }
-#pragma warning disable CA1031 // A box that could not be shown answers the default, which keeps the data: the remarks' second safe default.
+#pragma warning disable CA1031 // A box that could not be shown answers the default, which keeps the data.
             catch (Exception)
 #pragma warning restore CA1031
             {
@@ -125,16 +85,12 @@ internal static partial class UserPrompt
             Name = "BrowserAI message box",
         };
 
-        // The apartment the box was shown in until 2026-10-11, Main's own.
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return answered.Task;
     }
 
-    // System32 only, on every P/Invoke in this repository (CA5392). user32 is a
-    // KnownDLL, so the attribute cannot change this one's outcome; the rule is
-    // every declaration, and the audit that plants a fake user32.dll beside the
-    // binary and sees nothing happen is the trap, not the rule.
+    // System32 only, on every P/Invoke in this repository (CA5392).
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("user32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBoxW(IntPtr hWnd, string lpText, string lpCaption, uint uType);

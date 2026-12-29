@@ -8,31 +8,18 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// A child process started by <see cref="JobLauncher"/>: its id, its three
-/// streams, and an exit code that survives the handle being closed.
+/// A child process started by <see cref="JobLauncher"/>: its id, its three streams and its exit
+/// code.
 /// </summary>
-/// <remarks>
-/// <para>
-/// This is deliberately not <see cref="System.Diagnostics.Process"/>. The
-/// framework type cannot start a process into a job, and adopting one after the
-/// fact by pid would hand back a <i>second</i> handle to the same process while
-/// leaving the first -- the one that keeps the pid from being reused -- invisible.
-/// </para>
-/// <para>
-/// Holding the process handle open is what makes every pid recorded here safe to
-/// act on: Windows will not reuse a pid while a handle to it exists, so
-/// "terminate pid 1234" cannot land on a stranger. <b>Measured 2026-08-18</b>,
-/// not assumed, with the control that makes it mean something: with the
-/// handle released at exit a pid repeated after 2,010 spawns, and with a handle
-/// held there was no repeat in 6,030
-/// (<see href="../../../internals/kb/windows/processes.md">kb</see>).
-/// </para>
-/// </remarks>
 /// <param name="handle">The process handle. This object owns it.</param>
 /// <param name="id">The child's process id.</param>
 /// <param name="standardInput">The write end of the child's stdin pipe.</param>
 /// <param name="standardOutput">The read end of the child's stdout pipe.</param>
 /// <param name="standardError">The read end of the child's stderr pipe.</param>
+/// <remarks>
+/// Not a <see cref="System.Diagnostics.Process"/>, which cannot start a process in a job. The open
+/// handle keeps Windows from giving the child's pid to another process.
+/// </remarks>
 internal sealed partial class LaunchedProcess(
     SafeProcessHandle handle,
     int id,
@@ -49,41 +36,35 @@ internal sealed partial class LaunchedProcess(
     /// <summary>The child's process id.</summary>
     public int Id { get; } = id;
 
-    /// <summary>The child's standard input, ours to write.</summary>
+    /// <summary>The child's standard input, for this process to write.</summary>
     public Stream StandardInput { get; } = standardInput;
 
-    /// <summary>The child's standard output, ours to read.</summary>
+    /// <summary>The child's standard output, for this process to read.</summary>
     public Stream StandardOutput { get; } = standardOutput;
 
-    /// <summary>The child's standard error, ours to read.</summary>
+    /// <summary>The child's standard error, for this process to read.</summary>
     public Stream StandardError { get; } = standardError;
 
-    /// <summary>Whether the child has already exited.</summary>
-    /// <exception cref="Win32Exception">The wait failed.</exception>
+    /// <summary>Whether the child has exited.</summary>
     public bool HasExited => IsSignaledNow();
 
-    /// <summary>Ends the child, which is this object's own process, by its handle.</summary>
-    /// <remarks>
-    /// <b>Added 2026-10-11 for a child started in no job of its own</b>, whose runner has to
-    /// end it when its bound has passed: the handle this object holds is the child's and no
-    /// other process's, so nothing is found by its pid or its name.
-    /// </remarks>
-    /// <returns>Whether it was ended here; <see langword="false"/> when it had already exited.</returns>
+    /// <summary>
+    /// Ends the child by its own handle, and answers whether it did. <see langword="false"/> when it
+    /// had already exited.
+    /// </summary>
+    /// <remarks>For a child in no job, whose starter has to end it when its time is up.</remarks>
     public bool TryTerminate() => TerminateProcess(handle, TerminatedExitCode);
 
-    /// <summary>The exit code a child ended by <see cref="TryTerminate"/> carries: 1, so it never reads as a clean exit.</summary>
+    /// <summary>
+    /// The exit code of a child that <see cref="TryTerminate"/> ended. Not zero, so that it never reads
+    /// as a clean exit.
+    /// </summary>
     public const uint TerminatedExitCode = 1;
 
     /// <summary>
-    /// The child's exit code, or <see langword="null"/> if it is still running.
+    /// The child's exit code, or <see langword="null"/> while it runs. Read it before this object is
+    /// disposed.
     /// </summary>
-    /// <remarks>
-    /// Callers cache this as an <see cref="int"/> the moment it exists. The
-    /// framework's equivalent throws once its <c>Process</c> is disposed, which
-    /// turns "why did the child die" into an exception on the reporting path.
-    /// </remarks>
-    /// <returns>The exit code, or <see langword="null"/>.</returns>
-    /// <exception cref="Win32Exception">The query failed.</exception>
     public int? TryReadExitCode()
     {
         if (!HasExited)
@@ -99,9 +80,7 @@ internal sealed partial class LaunchedProcess(
         return (int)code;
     }
 
-    /// <summary>Waits for the child to exit, or for the timeout to pass.</summary>
-    /// <param name="timeout">How long to wait.</param>
-    /// <returns><see langword="true"/> if the child exited within the timeout.</returns>
+    /// <summary>Waits for the child to exit, or for the timeout to pass, and answers whether it exited.</summary>
     public async Task<bool> WaitForExitAsync(TimeSpan timeout)
     {
         if (HasExited)
@@ -109,22 +88,12 @@ internal sealed partial class LaunchedProcess(
             return true;
         }
 
-        // A thread-pool wait registration and not a blocking wait on a
-        // pooled thread: with ~100 concurrent BrowserAI processes, a five-second
-        // blocking shutdown wait per child is five seconds of a thread each.
+        // A thread-pool wait registration, so that no thread is blocked for the length of the wait.
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // ⚠️ THE REF-COUNT, AND IT IS NOT THE SAME PROBLEM GC.KeepAlive SOLVED.
-        // The wait below is built over the raw handle value with
-        // ownsHandle: false, and Dispose() closes `handle` with no coordination
-        // against an in-flight registration: Dispose is idempotent against
-        // itself and not against this method. A teardown racing a shutdown wait
-        // would leave the thread pool waiting on a closed -- and, because
-        // Windows recycles handle values aggressively, possibly reused -- handle,
-        // so this would report the exit of some other object, and that answer
-        // feeds the "did the child exit gracefully" decision and therefore
-        // whether the job is closed early. Holding a reference makes Dispose's
-        // own release the one that does not close it.
+        // The wait below is built over the raw handle value, and Dispose may close the handle during the
+        // wait. Windows reuses handle values, so without this reference the wait could report the end of
+        // some other object as this child's.
         var counted = false;
         handle.DangerousAddRef(ref counted);
 
@@ -133,8 +102,8 @@ internal sealed partial class LaunchedProcess(
             using var signal = new ManualResetEvent(initialState: false);
             var placeholder = signal.SafeWaitHandle;
 
-            // ownsHandle: false -- the process handle belongs to this object and
-            // outlives the wait, which the reference above is what guarantees.
+            // ownsHandle: false, because the handle belongs to this object, and the reference above keeps it
+            // open for the wait.
             signal.SafeWaitHandle = new SafeWaitHandle(handle.DangerousGetHandle(), ownsHandle: false);
             placeholder.Dispose();
 
@@ -151,8 +120,7 @@ internal sealed partial class LaunchedProcess(
             }
             finally
             {
-                // Before the ManualResetEvent above is disposed, which is why
-                // this is a finally and not a using.
+                // Before the ManualResetEvent above is disposed, which is why this is a finally.
                 _ = registration.Unregister(null);
             }
         }
@@ -166,9 +134,7 @@ internal sealed partial class LaunchedProcess(
     }
 
     /// <summary>
-    /// Closes the streams and the process handle. It does <b>not</b> terminate
-    /// the child -- that is the job object's business, and this object has no
-    /// kill path at all by design.
+    /// Closes the streams and the process handle. It does not end the child: that is the job's part.
     /// </summary>
     public void Dispose()
     {
@@ -183,7 +149,7 @@ internal sealed partial class LaunchedProcess(
         handle.Dispose();
     }
 
-    /// <summary>Whether the process has exited, read with a zero timeout that never parks the thread.</summary>
+    /// <summary>Whether the process has exited, asked with a zero timeout so that it never waits.</summary>
     private bool IsSignaledNow()
     {
         var result = WaitForSingleObject(handle, 0);

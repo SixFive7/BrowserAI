@@ -6,26 +6,21 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Registration;
 
 /// <summary>
-/// The file an install or an update hook leaves in the install root as it ends, whose time says
-/// when Velopack is about to end every process of the install.
+/// The file an install or an update hook leaves in the install root as it ends. Its time says when
+/// Velopack is about to end every process of the install.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-12-26.</b> Velopack looks through every process once a hook has returned and
-/// ends each one that runs from the install's folder. A background that waited for the hook
-/// (<see cref="RegistrationPassLock"/>) knows that it met one; a background that started a
-/// moment later finds the lock free and would start RegisterAI inside that look, which ends it,
-/// and the app's own program it has at work with it, in the middle of a change. So every pass
-/// reads this file once it holds the lock, and begins only when
-/// <see cref="ProcessBounds.AfterAnotherPass"/> has gone by since a hook ended. <i>Corrected
-/// 2026-12-27 for RegisterAI 1.0.0 (previously "in the middle of a client's start and leaves the
-/// client suspended for good", which an older one does).</i>
+/// Velopack does that right after a hook has returned. A background that starts then would run
+/// RegisterAI inside that moment, and it would be ended in the middle of a change to an app. So a
+/// pass reads this file once it holds the lock, and begins only when
+/// <see cref="ProcessBounds.AfterAnotherPass"/> has gone by.
 /// </para>
 /// <para>
-/// <b>Written inside the lock</b>, as the last thing before the hook lets it go, so that a pass
-/// that gets the lock after the hook always reads it. The time is the file's own, the one its
-/// last write set, so no reader meets half a time. An uninstall writes none: its marker stops
-/// every pass (<see cref="SettingsRegistration.UninstallMarkerFileName"/>).
+/// The hook writes it inside the lock (<see cref="RegistrationPassLock"/>), as the last thing
+/// before it lets go, so that the next pass always reads it. Only the file's time counts, so no
+/// reader can meet half of it. An uninstall leaves a marker of its own
+/// (<see cref="SettingsRegistration.UninstallMarkerFileName"/>).
 /// </para>
 /// </remarks>
 internal static class HookEnd
@@ -34,18 +29,13 @@ internal static class HookEnd
     public const string FileName = "hook-ended";
 
     /// <summary>Where the file is.</summary>
-    /// <param name="installRoot">The install root.</param>
-    /// <returns>The path.</returns>
     public static string In(string installRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
         return Path.Combine(installRoot, FileName);
     }
 
-    /// <summary>Says that a hook ends now, and never throws.</summary>
-    /// <param name="installRoot">The install root.</param>
-    /// <param name="logger">Where a failure is said, or <see langword="null"/> when the log could not be opened.</param>
-    /// <returns>The write.</returns>
+    /// <summary>Says that a hook ends now. A failure is logged and never thrown.</summary>
     public static async Task SayAsync(string installRoot, ILogger? logger)
     {
         var path = In(installRoot);
@@ -63,13 +53,13 @@ internal static class HookEnd
         }
     }
 
-    /// <summary>How much of <see cref="ProcessBounds.AfterAnotherPass"/> is left since a hook of this install ended.</summary>
-    /// <param name="installRoot">The install root.</param>
-    /// <param name="clock">The clock.</param>
-    /// <returns>The rest, or zero when no hook has ended in that time.</returns>
+    /// <summary>
+    /// How much of <see cref="ProcessBounds.AfterAnotherPass"/> is left since a hook of this install
+    /// ended, or zero.
+    /// </summary>
     /// <remarks>
-    /// <b>A time ahead of the clock by more than the whole wait counts as none</b>: the clock was
-    /// set back since, and a pass must not wait for it to come round again.
+    /// A time far ahead of the clock counts as none: the clock was set back, and a pass must not wait
+    /// for that time to come round again.
     /// </remarks>
     public static TimeSpan LeftAfterOneIn(string installRoot, TimeProvider clock)
     {

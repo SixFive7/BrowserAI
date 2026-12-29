@@ -8,90 +8,46 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Interop;
 
 /// <summary>
-/// Opening a log file so that concurrent processes append to it under one
-/// cross-process lock, and taking that lock.
+/// Opens a log file for many processes at once, and takes the lock under which one of them at a
+/// time appends to it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Measured 2026-08-16, and it is why this file exists at all.</b> Eight
-/// processes each writing 25 records through <c>new FileStream(path,
-/// FileMode.Append, FileAccess.Write, FileShare.ReadWrite)</c> lost <b>70 of the
-/// 200</b>. .NET's append mode seeks to the end <i>at open</i> and then tracks
-/// the position itself, so two writers that opened at the same length overwrite
-/// each other's records. Nothing reports it: every write returns success and the
-/// file grows.
+/// Never use <c>FileMode.Append</c> for a shared file: .NET looks for the end once, at the open,
+/// and then keeps its own position, so two writers overwrite each other's records and every write
+/// reports success.
 /// </para>
 /// <para>
-/// ⚠️ <b>Corrected 2026-08-24 (previously <c>OpenForAtomicAppend</c> +
-/// <c>Append</c>: a handle opened <c>FILE_APPEND_DATA</c> <i>without</i>
-/// <c>FILE_WRITE_DATA</c>, whose writes the filesystem placed at the end
-/// atomically "no matter how many other handles are open", plus a completion
-/// loop that reissued <c>WriteFile</c> on a short write).</b> That guarantee is
-/// <b>per <c>WriteFile</c> call</b>, so the loop's second call landed after
-/// whatever another of the ~100 processes had written in between: the record was
-/// torn and interleaved and every call returned success
-/// ([review](../../../internals/reviews/2026-08-18-adversarial-processes.md), finding
-/// 9). The machinery is deleted, not repaired. Under the lock below there
-/// is no size bound to exceed and nothing can interleave, so a short write is
-/// resumed at the right offset by construction and
-/// <see cref="System.IO.RandomAccess"/>'s own loop is correct where ours was
-/// not. The <b>lost-record</b> measurement above still stands and is still what
-/// forbids <c>FileMode.Append</c>.
+/// A file lock and not a named semaphore, because the kernel releases it however its holder dies. A
+/// semaphore keeps the count of a crashed writer, and every other BrowserAI would wait until the
+/// next restart of the computer.
 /// </para>
 /// <para>
-/// <b>A file lock and not a named object, for the reason
-/// <c>Runtime.MaintenanceLock</c> already gives.</b> The kernel releases it
-/// however the holder dies -- clean exit, <c>TerminateProcess</c>, a bugcheck --
-/// whereas a named semaphore's count is not restored, so one crashed writer
-/// would wedge every BrowserAI on the machine until the next reboot. It has no
-/// thread affinity either, which a named mutex does.
-/// </para>
-/// <para>
-/// <b>The locked range is one byte beyond any possible end of file, and that is
-/// what keeps readers out of it.</b> A byte-range lock on Windows is enforced
-/// against <c>ReadFile</c> as well as <c>WriteFile</c>, so locking <c>[0,
-/// ∞)</c> -- the obvious spelling -- would fail every concurrent reader of the log
-/// with <c>ERROR_LOCK_VIOLATION</c>, and *a reader must never be locked out of
-/// the log it came to read*. Locking a region past the end of a file is
-/// explicitly legal and costs nothing, so the region is a pure semaphore that
-/// overlaps no byte anybody reads.
+/// The locked byte lies beyond any possible end of the file. Windows enforces a byte lock against
+/// reads too, so a lock on the content would keep people from reading the log.
 /// </para>
 /// </remarks>
 internal static partial class NativeFile
 {
     /// <summary>
-    /// The byte the writers' lock is taken on: one past the largest offset a
-    /// file can have, so it can never overlap a record.
+    /// The byte the lock is taken on: past the largest offset a file can have, so that it never covers
+    /// a record.
     /// </summary>
     private const long GateOffset = long.MaxValue;
 
     private const uint LockfileExclusiveLock = 0x00000002;
 
-    /// <summary>
-    /// Opens (or creates) a log file for appending under
-    /// <see cref="TakeGate"/>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b><c>FileAccess.Write</c> is <c>GENERIC_WRITE</c>, which
-    /// <c>LockFileEx</c> requires</b> -- it refuses a handle carrying neither
-    /// <c>GENERIC_READ</c> nor <c>GENERIC_WRITE</c>, which is exactly what the
-    /// old <c>FILE_APPEND_DATA</c>-only mask was.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b><paramref name="shareDelete"/> is a decision each caller makes and
-    /// states, not a default.</b> Granting it lets anything unlink the file out
-    /// from under every writer, after which each write succeeds into an unlinked
-    /// file object and nothing fails
-    /// ([review](../../../internals/reviews/2026-08-18-adversarial-processes.md),
-    /// finding 10); withholding it makes the file undeletable while any handle
-    /// is open. Neither is free, and which cost is the right one depends on what
-    /// the file is -- see the two call sites, which each say.
-    /// </para>
-    /// </remarks>
-    /// <param name="path">The file. Created when it is not there.</param>
-    /// <param name="shareDelete">Whether other processes may delete or rename the file while this handle is open.</param>
+    /// <summary>Opens or creates a log file for appending under <see cref="TakeGate"/>.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="shareDelete">
+    /// Whether others may delete or rename the file while this handle is open. With it, writes after a
+    /// deletion succeed and are lost; without it, nobody can delete the file while any handle is open.
+    /// </param>
     /// <returns>The handle. The caller owns it.</returns>
+    /// <remarks>
+    /// Opened for writing and not for appending only, because <c>LockFileEx</c> refuses an append-only
+    /// handle.
+    /// </remarks>
     public static SafeFileHandle OpenForLockedAppend(string path, bool shareDelete) =>
         File.OpenHandle(
             path,
@@ -101,28 +57,18 @@ internal static partial class NativeFile
                 ? FileShare.Read | FileShare.Write | FileShare.Delete
                 : FileShare.Read | FileShare.Write);
 
-    /// <summary>
-    /// Takes the cross-process write gate on a log file, waiting for it.
-    /// </summary>
+    /// <summary>Takes the write lock on a log file, waiting for it. Dispose the claim to release it.</summary>
     /// <remarks>
     /// <para>
-    /// <b>It blocks, and that is the point.</b> Every writer of this file reads
-    /// the file's length, stamps the instant and writes inside the same claim,
-    /// so write order and timestamp order coincide and the file is sorted by
-    /// construction. The hold is one <c>WriteFile</c> of a few hundred bytes,
-    /// and the kernel releases the claim however the holder dies, so there is no
-    /// shape here in which a waiter waits forever.
+    /// A writer reads the length, takes the time and writes under one claim, so the records stand in
+    /// the order of their times. The wait is short, one write of a few hundred bytes, and the kernel
+    /// releases the claim of a writer that dies.
     /// </para>
     /// <para>
-    /// <c>LockFileEx</c>, not <c>LockFile</c> or
-    /// <see cref="FileStream"/>'s <c>Lock</c>, both of which fail immediately on
-    /// a conflict and would need a retry loop -- which is a spin under exactly
-    /// the contention the lock exists for.
+    /// <c>LockFileEx</c> waits. <c>LockFile</c> and <see cref="FileStream"/>'s <c>Lock</c> fail at once
+    /// when somebody holds the lock.
     /// </para>
     /// </remarks>
-    /// <param name="handle">The open log handle.</param>
-    /// <returns>The claim. Dispose it to release.</returns>
-    /// <exception cref="Win32Exception">The lock could not be taken.</exception>
     public static WriteGate TakeGate(SafeFileHandle handle) => new(handle);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -146,19 +92,11 @@ internal static partial class NativeFile
         uint nNumberOfBytesToUnlockLow,
         uint nNumberOfBytesToUnlockHigh);
 
-    /// <summary>
-    /// <c>OVERLAPPED</c>, carrying nothing but the offset of the byte the gate
-    /// is taken on.
-    /// </summary>
+    /// <summary><c>OVERLAPPED</c>, for the offset of the locked byte only.</summary>
     /// <remarks>
-    /// <b>Hand-written instead of <see cref="NativeOverlapped"/>, and not by
-    /// preference.</b> <c>LibraryImport</c> refuses to marshal the framework's
-    /// struct without <c>DisableRuntimeMarshallingAttribute</c> on the whole
-    /// assembly (<c>SYSLIB1051</c>), which is a project-wide change to satisfy
-    /// one parameter. This is five blittable fields, and it is checked against
-    /// Microsoft's own metadata by <c>InteropLayoutTests</c> -- which is this
-    /// directory's rule for any struct written here, and the only mechanism that
-    /// can see a field that slid four bytes.
+    /// Written by hand, because <c>LibraryImport</c> takes the framework's
+    /// <see cref="NativeOverlapped"/> only with runtime marshalling switched off for the whole assembly.
+    /// <c>InteropLayoutTests</c> checks it against Microsoft's metadata.
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     private struct Overlapped
@@ -179,19 +117,16 @@ internal static partial class NativeFile
         public nint EventHandle;
     }
 
-    /// <summary>One held write gate.</summary>
+    /// <summary>One held write lock.</summary>
     /// <remarks>
-    /// A <see langword="ref"/> struct so that it cannot outlive the
-    /// <c>using</c> that took it, be boxed, or be captured by a closure that
-    /// releases it on another thread.
+    /// A <see langword="ref"/> struct, so that it cannot outlive the <c>using</c> that took it, or be
+    /// released on another thread.
     /// </remarks>
     internal readonly ref struct WriteGate
     {
         private readonly SafeFileHandle _handle;
 
-        /// <summary>Takes the gate, waiting for whoever holds it.</summary>
-        /// <param name="handle">The open log handle.</param>
-        /// <exception cref="Win32Exception">The lock could not be taken.</exception>
+        /// <summary>Takes the lock, waiting for whoever holds it.</summary>
         public WriteGate(SafeFileHandle handle)
         {
             _handle = handle;
@@ -206,8 +141,7 @@ internal static partial class NativeFile
             }
         }
 
-        /// <summary>Releases the gate.</summary>
-        /// <exception cref="Win32Exception">The unlock failed, which would leave the file gated forever.</exception>
+        /// <summary>Releases the lock.</summary>
         public void Dispose()
         {
             if (!UnlockFile(
@@ -217,10 +151,8 @@ internal static partial class NativeFile
                 1,
                 0))
             {
-                // Never swallowed. A gate that was taken and not released stalls
-                // every other BrowserAI on the machine at its next record, and
-                // the sink's own catch closes the handle -- which is what
-                // actually releases it -- only because this said so.
+                // Never swallowed: a lock that was not released stalls every other BrowserAI at its next record.
+                // The caller closes the handle on this exception, which does release it.
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not release the log file's write gate.");
             }
         }

@@ -6,61 +6,53 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Registration;
 
 /// <summary>
-/// The runs of RegisterAI that make every app follow BrowserAI's settings: one, which names no app,
-/// unless a person switched an app off.
+/// The runs of RegisterAI that make every app follow BrowserAI's settings. The install hook, every
+/// start of the background and every change on the page use them.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The maintainer's words of 2026-12-26, verbatim:</b> <i>"15 I want both browserai and outlookai
-/// to register the default registerai way (all harnesses no specific timeouts) by default. Only if
-/// the user goes into the gui of either browserai or outlookai and there specify a specific harness
-/// to be enabled/disabled do I want these apps to use the advanced registerai options to set
-/// that."</i> With no app switched off, one <c>register</c> for every app RegisterAI knows, an app
-/// added to RegisterAI later included, and nothing is read before it.
+/// With no app switched off it is one <c>register</c> that names no app, so an app that a later
+/// RegisterAI knows is included.
 /// </para>
 /// <para>
-/// ⚠️ <b>With an app switched off, the same one <c>register</c> leaves it out</b>, since 2026-12-27,
-/// the maintainer's words, verbatim: <i>"16b"</i>, which was put to him as: <i>"`register` never
-/// removes anything. The same option only skips Codex. The app takes the entry out itself with
-/// `unregister --harness codex` when the switch goes off."</i> The option is
-/// <c>--except-harness</c>, and RegisterAI refuses the whole call over an id it does not know, so
-/// <c>describe</c> comes first and an id it does not list is not passed; the settings keep it. What an
-/// app left out still has of ours, or might have because it could not be read, an <c>unregister</c>
-/// that names it takes out once the register has ended: at every start, so that a removal that
-/// failed is made again. <i>Previously a <c>status</c> came first, and the apps that are on were
-/// registered by name.</i>
-/// </para>
-/// <para>
-/// ⚠️ <b>And once for every switch that goes off, whatever is read there</b>, since the same day
-/// (<see cref="RegistrationSettings.ToTakeOut"/>): what is read says nothing of an approval that was
-/// left behind when an entry went. It is made again at each start until RegisterAI answers that
-/// nothing of ours is left, and never after that, because it takes out the same rule where a person
-/// wrote it. <i>Previously an app that read as having no entry got none.</i>
-/// </para>
-/// <para>
-/// <b>The one place where an app is named</b>, beside a person's click on one app's own button.
-/// </para>
-/// <para>
-/// <b>The install hook, every start of the background and every change on the page call this</b>.
-/// The hook hands its whole budget, and each further run is given what the runs before it left.
+/// With an app switched off, that <c>register</c> leaves it out with <c>--except-harness</c>.
+/// RegisterAI refuses the whole call over an id it does not know, so <c>describe</c> comes first,
+/// and only the ids it lists are passed. A register removes nothing, so an <c>unregister</c>
+/// follows for an app left out that still has an entry of ours or could not be read, and once for
+/// every switch that goes off, whatever is read there
+/// (<see cref="RegistrationSettings.ToTakeOut"/>): an entry that is gone can have left its approval
+/// behind. It is made again at each start until RegisterAI answers that nothing of ours is left,
+/// and never after that, because it would also take out the same rule where a person wrote it.
 /// </para>
 /// </remarks>
 internal static class RegistrationRuns
 {
-    /// <summary>What a run is told that has no time left, which only the install hook's budget can cause.</summary>
+    /// <summary>
+    /// What a run is told that has no time left, which only the install hook's budget can cause.
+    /// </summary>
     private const string OutOfTime = "This set-up ran out of time, so BrowserAI's next start does the rest.";
 
-    /// <summary>Registers BrowserAI with every app but those a person switched off, and takes it out of those.</summary>
+    /// <summary>
+    /// Registers BrowserAI with every app but those a person switched off, and takes it out of those.
+    /// It never throws.
+    /// </summary>
     /// <param name="settings">BrowserAI's settings.</param>
     /// <param name="intent">What is asking.</param>
     /// <param name="imagePath">This process's own image, which decides the command.</param>
     /// <param name="tool">RegisterAI.</param>
     /// <param name="relay">The arguments the command is registered with.</param>
     /// <param name="logger">Where the runs report.</param>
-    /// <param name="within">What all the runs together may take, or <see langword="null"/> for <see cref="RegistrationBudget.Unbounded"/> each.</param>
-    /// <param name="stopped">Asked before each run that writes, after the first run: why nothing more may be written, or <see langword="null"/> to go on.</param>
-    /// <param name="clock">What the time the runs took is read from, or <see langword="null"/> for the system's.</param>
-    /// <returns>What the runs concluded, one report per app in RegisterAI's order. Never throws.</returns>
+    /// <param name="within">
+    /// What all the runs together may take, or <see langword="null"/> for
+    /// <see cref="RegistrationBudget.Unbounded"/> each.
+    /// </param>
+    /// <param name="stopped">
+    /// Asked before each run that writes, except where one run does it all: why nothing more may be
+    /// written, or <see langword="null"/> to go on.
+    /// </param>
+    /// <param name="clock">
+    /// What the time the runs took is read from, or <see langword="null"/> for the system's clock.
+    /// </param>
     public static async Task<RegistrationPass> RegisterAsync(
         RegistrationSettings settings,
         RegistrationIntent intent,
@@ -85,7 +77,7 @@ internal static class RegistrationRuns
 
         var started = time.GetTimestamp();
 
-        // What may not be registered at all is refused before RegisterAI is started, as the one run refuses it.
+        // What may not be registered at all is refused before RegisterAI is started.
         if ((await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false)) is { Target: null } nowhere)
         {
             RegistrationLog.Refused(logger, nowhere.Refusal);
@@ -128,8 +120,8 @@ internal static class RegistrationRuns
             : RegistrationPass.NotDone(notNow);
         var owed = removals.ToDictionary(static app => app.Key, app => app.Value && answered(app.Key)?.Report.IsWhatWasAskedFor is not true, StringComparer.Ordinal);
 
-        // A pass that has to write the settings has something to say: the page reads them again, and
-        // the record stops naming a removal that was not finished once it is.
+        // A pass that has to write the settings has something to say: the page then reads them again, and
+        // the record no longer names a removal that is done.
         return new RegistrationPass(
             [.. registered.Clients.Select(client => still.Contains(client.Key) ? takenOut(client) : client)],
             registered.Problem,
@@ -142,13 +134,16 @@ internal static class RegistrationRuns
         ClientRegistration? answered(string key) =>
             removed.Clients.FirstOrDefault(answer => string.Equals(answer.Key, key, StringComparison.Ordinal));
 
-        // The unregister's answer about the app, or, where there is none, what may still be there and why.
+        // The unregister's answer about the app, or, without one, what may still be there and why.
         ClientRegistration takenOut(ClientRegistration client) =>
             answered(client.Key)
             ?? client with { Report = client.Report with { Detail = $"{client.Report.Detail} {removed.Problem}".TrimEnd() } };
     }
 
-    /// <summary>Whether there is time for another run, and what it may take: nothing to keep to where the runs have no limit together.</summary>
+    /// <summary>
+    /// Whether there is time for another run, and what it may take. Without a limit for all the runs
+    /// together there always is.
+    /// </summary>
     private static bool HasLeft(RegistrationBudget? within, TimeSpan spent, out RegistrationBudget? left)
     {
         left = within?.After(spent);

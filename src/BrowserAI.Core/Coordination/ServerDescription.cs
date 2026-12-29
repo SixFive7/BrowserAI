@@ -4,49 +4,25 @@
 namespace BrowserAI.Coordination;
 
 /// <summary>
-/// What the sessions page knows about one process: the background, or a relay
-/// connected to it, read from the background's own memory.
+/// What the sessions page knows about one process, the background or a relay connected to it, read
+/// from the background's own memory.
 /// </summary>
-/// <remarks>
-/// <para>
-/// ⚠️ <b>Corrected 2026-10-10 (previously "What one server says about itself when
-/// asked through its pipe: a snapshot of its own memory, taken at the moment of
-/// asking.")</b>. The pipe per server went with the in-process server on 2026-10-08
-/// (S a), and the background fills one of these for itself and one for each relay,
-/// in <c>BackgroundPageSessions</c>. What the pipe needed went on 2026-10-10, by the
-/// maintainer's decision <i>"9 a"</i>: the JSON this was written as and read from
-/// (<c>ToJson</c> and <c>Parse</c>), and the protocol version it carried
-/// (<c>Protocol</c>, always <c>ServerPipeProtocol.Version</c>, 1), which nothing on the
-/// page read. The paragraph below is the record of the pipe's design.
-/// </para>
-/// <para>
-/// <b>Times, never verdicts.</b> Whether a server is <i>busy</i> is the page's
-/// question, and Q269 settled how it is answered: a tool call within
-/// the browser-idle period, or one in flight. So the server reports when its
-/// last call arrived or was answered and how many are in flight, and the reader
-/// does the arithmetic against the period it knows.
-/// </para>
-/// <para>
-/// ⚠️ <b>Four fields went on 2026-10-10, round 2 of the texts review, found by the
-/// final gate of that day</b>: <c>Version</c>, the BrowserAI version it ran; <c>ImagePath</c>, the
-/// executable; <c>State</c>, one of the words of <c>States</c>, by then only
-/// <c>serving</c>, which went with it; and <c>Started</c>, when it began answering. The
-/// background wrote each for itself and for every relay, and nothing read any of them.
-/// </para>
-/// </remarks>
-/// <param name="ProcessId">The server's pid.</param>
+/// <param name="ProcessId">Its pid.</param>
 /// <param name="CreatedFileTime">Its creation time, which with the pid is its identity.</param>
-/// <param name="Client">What its client said it was at <c>initialize</c>, or <see langword="null"/> before then.</param>
+/// <param name="Client">
+/// What its client said it was at <c>initialize</c>, or <see langword="null"/> before then.
+/// </param>
 /// <param name="WorkingDirectory">The directory it was started in, which is its client's.</param>
-/// <param name="LastToolCall">When a tool call last arrived or was answered, or <see langword="null"/> when none has.</param>
+/// <param name="LastToolCall">
+/// When a tool call last arrived or was answered, or <see langword="null"/> when none has.
+/// </param>
 /// <param name="CallsInFlight">How many tool calls it is answering right now.</param>
 /// <param name="Sessions">Every session it holds.</param>
-/// <param name="Role">
-/// One of <see cref="Roles"/>: a server that holds its own sessions, the session
-/// host, or a server that relays its client to the host. <i>Added 2026-10-04 for
-/// the session host (Q366 b), so the sessions page can tell the three apart</i>; an
-/// answer without it is a server's.
-/// </param>
+/// <param name="Role">One of <see cref="Roles"/>.</param>
+/// <remarks>
+/// It carries times and no verdict: the page decides whether a process is busy, against the
+/// browser-idle period it knows.
+/// </remarks>
 internal sealed record ServerDescription(
     int ProcessId,
     long CreatedFileTime,
@@ -57,21 +33,18 @@ internal sealed record ServerDescription(
     IReadOnlyList<HeldSession> Sessions,
     string Role = ServerDescription.Roles.Server)
 {
-    /// <summary>The words <c>role</c> can carry.</summary>
+    /// <summary>What a process is to the page.</summary>
     public static class Roles
     {
-        /// <summary>A server a client started, holding its own sessions.</summary>
+        /// <summary>The default, for a description that names no role.</summary>
         public const string Server = "server";
 
-        /// <summary>
-        /// The session host the coordinator starts (Q366 b), holding the sessions of
-        /// every client that reaches it.
-        /// </summary>
+        /// <summary>The background, which holds every client's sessions.</summary>
         public const string Host = "host";
 
         /// <summary>
-        /// A server a client started that relays its client to the session host and
-        /// holds no session of its own.
+        /// A process an AI app started, which passes its client's calls to the background and holds no
+        /// session.
         /// </summary>
         public const string Relay = "relay";
     }
@@ -83,31 +56,28 @@ internal sealed record ServerDescription(
 /// <param name="Version"><c>clientInfo.version</c>.</param>
 internal sealed record ClientIdentity(string? Name, string? Title, string? Version);
 
-/// <summary>One session a server holds.</summary>
+/// <summary>One session the background holds.</summary>
 /// <param name="Directory">The session directory, which is its identity.</param>
 /// <param name="Purpose">What its record says it is for.</param>
 /// <param name="BrowserOpen">
-/// Whether its browser server has a browser up: more processes in the child's job
-/// than the child had of its own at its handshake, the same predicate a teardown
-/// uses. <i>Corrected 2026-10-03 (previously "more than the node child in the
-/// child's job"), when a console host was found beside node in every job.</i>
+/// Whether its browser is up: its job holds more processes than the child had at its handshake.
 /// </param>
-/// <param name="Headed">Whether its browser has a window, which no idle close ends (Q326 a).</param>
+/// <param name="Headed">Whether its browser has a window, which no idle close ends.</param>
 /// <param name="Kept">
-/// Whether its client has gone and the session host keeps it, browser and all, for
-/// the next client that names it (Q366 b).
+/// Whether its client has gone and the background keeps it, browser and all, for the next client
+/// that names it.
 /// </param>
-/// <param name="DrivenBy">What the client that drives it called itself, or <see langword="null"/> when none does or it has not said.</param>
-/// <param name="DrivenThrough">The pid of the BrowserAI server that client relays through, when Windows said.</param>
+/// <param name="DrivenBy">
+/// What the client that drives it called itself, or <see langword="null"/> when none does or it has
+/// not said.
+/// </param>
+/// <param name="DrivenThrough">The pid of the relay that client comes through, when Windows said.</param>
 /// <param name="IdleCloseAt">
-/// When its idle close ends it if no call comes first, or <see langword="null"/>
-/// for a headed session, while a call runs, and once the close has run.
+/// When its idle close ends it if no call comes first, or <see langword="null"/> when none is
+/// planned: a headed session, one that never closes, a running call, a close that has run.
 /// </param>
 /// <param name="LastUsedAt">When a call last named it, or the person last used its window.</param>
-/// <param name="NeverCloses">
-/// Whether an agent set its browser never to close for being idle. <i>Added 2026-12-28</i>:
-/// <paramref name="IdleCloseAt"/> is empty then, and also while a call or the idle close runs.
-/// </param>
+/// <param name="NeverCloses">Whether an agent set its browser never to close for being idle.</param>
 internal sealed record HeldSession(
     string Directory,
     string? Purpose,
