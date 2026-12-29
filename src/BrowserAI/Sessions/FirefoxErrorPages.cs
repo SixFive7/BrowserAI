@@ -4,7 +4,6 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using ModelContextProtocol.Protocol;
 
@@ -174,17 +173,11 @@ internal static class FirefoxErrorPages
             return [];
         }
 
-        if (answer.Response?.Result is not JsonObject result)
-        {
-            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, TabRestore.FirstLine(answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer"));
-            return [];
-        }
+        var (text, failure) = TabRestore.SaidBy(answer);
 
-        var text = WireJson.TextOf(result);
-
-        if (result["isError"] is JsonValue flag && flag.GetValueKind() is JsonValueKind.True)
+        if (failure is not null)
         {
-            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, TabRestore.FirstLine(text));
+            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, failure);
             return [];
         }
 

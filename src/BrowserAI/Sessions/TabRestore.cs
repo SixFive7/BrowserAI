@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
+using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -359,21 +360,24 @@ internal static class TabRestore
             },
             cancellationToken).ConfigureAwait(false);
 
+        var (text, failure) = SaidBy(answer);
+
+        return new TabsAnswer(failure is null ? UpstreamTab.ParseList(text) : [], failure);
+    }
+
+    /// <summary>
+    /// What a tool of Playwright's answered, and the first line of what went wrong when it did not do what it was asked.
+    /// </summary>
+    internal static (string Text, string? Failure) SaidBy(ChildAnswer answer)
+    {
         if (answer.Response?.Result is not JsonObject result)
         {
-            return new TabsAnswer(
-                [],
-                FirstLine(answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer"));
+            return (string.Empty, FirstLine(answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer"));
         }
 
         var text = WireJson.TextOf(result);
 
-        if (result["isError"] is JsonValue flag && flag.GetValueKind() is JsonValueKind.True)
-        {
-            return new TabsAnswer([], FirstLine(text));
-        }
-
-        return new TabsAnswer(UpstreamTab.ParseList(text), Failure: null);
+        return (text, result["isError"] is JsonValue flag && flag.GetValueKind() is JsonValueKind.True ? FirstLine(text) : null);
     }
 
     /// <summary>
