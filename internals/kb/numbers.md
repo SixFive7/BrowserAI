@@ -237,8 +237,7 @@ These stay in the type that uses them.
 | `PageListener.MaximumHeaderBytes` | `32 KiB` | How large the headers of a request to the page may be | **Chosen** | Kestrel's own limit: `MaxRequestHeadersTotalSize` in `KestrelServerLimits.cs` of ASP.NET Core. It leaves room for the cookies that other servers on `127.0.0.1` set. |
 | `LinkScheme.LongestLink` | `512` | The longest link of the page that BrowserAI opens | **Chosen** | Never measured. The link to the data folder has 79 characters. |
 | `PageAssets.MapMinimumWidth` | `1200` | The narrowest window in which the page draws the map of the conversations | **Chosen** | Add the least widths in the stylesheet up: 1,178 pixels, and the rest is for a scrollbar. |
-| `NamedPipes.OutBufferBytes` | `64 KiB` | How much of an answer a pipe holds before the writer waits | **Chosen** | Never measured for what goes through it now. |
-| `NamedPipes.InBufferBytes` | `4 KiB` | How much of a question a pipe holds | **Chosen** | Never measured. |
+| `NamedPipes.OutBufferBytes` | `64 KiB` | How much a pipe holds in each direction before the writer waits | **Chosen** | Never measured for what goes through it now. |
 | `RollingFileWriter.FilesForEverything` | `12` | How many files of the log a day fills with lines of every level: 96 MiB | **Chosen** | Look at the sizes in the `logs` folder. A day with many agents and the tests of BrowserAI beside them wrote 13 MB. |
 | `RollingFileWriter.FilesForWarnings` | `16` | How many files a day takes in all, the last four for warnings and errors: 128 MiB | **Chosen** | Follows the row above. |
 | `RollingFileWriter.FilesTried` | `3` | How many files in a row that cannot be opened one line of the log tries | **Chosen** | Never measured. One file is held at a time, by an editor or a backup. |

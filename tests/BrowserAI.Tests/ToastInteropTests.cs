@@ -104,7 +104,7 @@ internal sealed class ToastInteropTests
 
                 var replaced = map.Insert(key.Handle, value.Handle);
 
-                return (replaced, HString.Take(map.Lookup(key.Handle)));
+                return (replaced, HStringText.Take(map.Lookup(key.Handle)));
             }
             finally
             {
@@ -136,12 +136,12 @@ internal sealed class ToastInteropTests
             using var key = new HString(UpdateToastContent.StatusField);
 
             return (
-                HString.Take(second.GetTag()),
-                HString.Take(second.GetGroup()),
+                HStringText.Take(second.GetTag()),
+                HStringText.Take(second.GetGroup()),
                 second.GetSuppressPopup(),
                 ((IToastNotification6)toast).GetExpiresOnReboot(),
                 data.GetSequenceNumber(),
-                HString.Take(data.GetValues().Lookup(key.Handle)),
+                HStringText.Take(data.GetValues().Lookup(key.Handle)),
                 data.GetValues().GetSize());
         });
 

@@ -83,7 +83,7 @@ internal static class PublishedBackground
         var created = ProcessIdentity.CreationTimeOf(background.Id);
         var waited = Stopwatch.StartNew();
 
-        while (!NamedPipes.HasFreeInstanceNow(pipe) || !await NamesAsync(record, background.Id, created))
+        while (!PipeState.HasFreeInstanceNow(pipe) || !await NamesAsync(record, background.Id, created))
         {
             if (background.HasExited)
             {
@@ -95,7 +95,7 @@ internal static class PublishedBackground
             {
                 throw new InvalidOperationException(
                     $"The published background (pid {background.Id}) had not both opened {pipe} and written its record at {record} within {StartBound}: "
-                    + $"the pipe {(NamedPipes.HasFreeInstanceNow(pipe) ? "has" : "has no")} free instance, and the record {(await NamesAsync(record, background.Id, created) ? "names it" : "does not name it")}.");
+                    + $"the pipe {(PipeState.HasFreeInstanceNow(pipe) ? "has" : "has no")} free instance, and the record {(await NamesAsync(record, background.Id, created) ? "names it" : "does not name it")}.");
             }
 
             await Task.Delay(25);

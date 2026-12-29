@@ -77,9 +77,8 @@ internal sealed partial class InteropLayoutTests
         (nameof(RestartManager), "RmUniqueProcess", 12),
         (nameof(RestartManager), "RmProcessInfo", 668),
 
-        // Whether a program's file is a link, what a job may not do on the desktop, and who started a process.
+        // Whether a program's file is a link, and who started a process.
         (nameof(JobLauncher), "FileAttributeTagInfo", 8),
-        (nameof(JobObject), "JobObjectBasicUiRestrictions", 4),
         (nameof(ProcessLiveness), "ProcessBasicInformation", 48),
     ];
 
@@ -226,7 +225,6 @@ internal sealed partial class InteropLayoutTests
         await Assert.That(SizeOfMetadata("RmUniqueProcess")).IsEqualTo(12);
         await Assert.That(SizeOfMetadata("RmProcessInfo")).IsEqualTo(668);
         await Assert.That(SizeOfMetadata("FileAttributeTagInfo")).IsEqualTo(8);
-        await Assert.That(SizeOfMetadata("JobObjectBasicUiRestrictions")).IsEqualTo(4);
         await Assert.That(SizeOfMetadata("ProcessBasicInformation")).IsEqualTo(48);
 
         // The name a person reads for the program that keeps a file open, and the parent whose end BrowserAI
@@ -418,7 +416,6 @@ internal sealed partial class InteropLayoutTests
         "RmUniqueProcess" => sizeof(W.System.RestartManager.RM_UNIQUE_PROCESS),
         "RmProcessInfo" => sizeof(W.System.RestartManager.RM_PROCESS_INFO),
         "FileAttributeTagInfo" => sizeof(W.Storage.FileSystem.FILE_ATTRIBUTE_TAG_INFO),
-        "JobObjectBasicUiRestrictions" => sizeof(W.System.JobObjects.JOBOBJECT_BASIC_UI_RESTRICTIONS),
         "ProcessBasicInformation" => sizeof(W.System.Threading.PROCESS_BASIC_INFORMATION),
         _ => throw new ArgumentOutOfRangeException(nameof(nested), nested, "Not one of the hand-written structs."),
     };

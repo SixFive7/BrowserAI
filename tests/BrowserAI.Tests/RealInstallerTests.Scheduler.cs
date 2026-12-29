@@ -214,7 +214,7 @@ internal sealed partial class RealInstallerTests
         await Assert.That(still.Status).IsEqualTo(200).Because(still.Raw);
         await Assert.That(ProcessIdentity.IsAlive(background.ProcessId, background.CreatedFileTime)).IsTrue()
             .Because("the background is resident, and its tab's listener with it");
-        await Assert.That(NamedPipes.HasFreeInstanceNow(install.Pipe)).IsTrue();
+        await Assert.That(PipeState.HasFreeInstanceNow(install.Pipe)).IsTrue();
 
         // Stopped through its pipe, never through the task's End.
         var (stopped, detail) = await BackgroundStop.AskAndWaitAsync(install.Pipe, install.Record, BackgroundStop.Bound);
@@ -348,7 +348,7 @@ internal sealed partial class RealInstallerTests
         var served = await CallAsync(relay, SessionToolSurface.List, list);
 
         await Assert.That((bool?)served["isError"]).IsNotEqualTo(true)
-            .Because($"{TextOf(served)}{Environment.NewLine}--- answered after {watch.Elapsed}; an instance of {install.Pipe} free now: {NamedPipes.HasFreeInstanceNow(install.Pipe)} ---{await install.EvidenceAsync(lines: 400)}{Environment.NewLine}--- the relay's standard error ---{Environment.NewLine}{relay.StandardErrorSoFar()}");
+            .Because($"{TextOf(served)}{Environment.NewLine}--- answered after {watch.Elapsed}; an instance of {install.Pipe} free now: {PipeState.HasFreeInstanceNow(install.Pipe)} ---{await install.EvidenceAsync(lines: 400)}{Environment.NewLine}--- the relay's standard error ---{Environment.NewLine}{relay.StandardErrorSoFar()}");
 
         // Stopped through its pipe.
         var (stopped, detail) = await BackgroundStop.AskAndWaitAsync(install.Pipe, install.Record, BackgroundStop.Bound);

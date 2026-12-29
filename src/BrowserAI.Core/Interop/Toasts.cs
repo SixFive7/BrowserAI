@@ -76,14 +76,6 @@ internal static partial class ToastInterop
     [LibraryImport("combase.dll", EntryPoint = "WindowsCreateString", SetLastError = false, StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int WindowsCreateString(string source, uint length, out nint value);
 
-    /// <summary>
-    /// The characters an <c>HSTRING</c> holds, not copied: valid only while the <c>HSTRING</c> lives.
-    /// The length is in UTF-16 code units.
-    /// </summary>
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("combase.dll", EntryPoint = "WindowsGetStringRawBuffer", SetLastError = false)]
-    internal static partial nint WindowsGetStringRawBuffer(nint value, out uint length);
-
     /// <summary>Frees an <c>HSTRING</c>.</summary>
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("combase.dll", EntryPoint = "WindowsDeleteString", SetLastError = false)]
@@ -132,21 +124,6 @@ internal static partial class ToastInterop
 /// <summary>One <c>HSTRING</c>, freed when disposed.</summary>
 internal sealed class HString : IDisposable
 {
-    /// <summary>The text of an <c>HSTRING</c> the caller owns. The <c>HSTRING</c> is freed.</summary>
-    public static string Take(nint value)
-    {
-        try
-        {
-            var characters = ToastInterop.WindowsGetStringRawBuffer(value, out var length);
-
-            return length is 0 ? string.Empty : Marshal.PtrToStringUni(characters, (int)length);
-        }
-        finally
-        {
-            _ = ToastInterop.WindowsDeleteString(value);
-        }
-    }
-
     /// <summary>Makes an <c>HSTRING</c> with a copy of a string.</summary>
     public HString(string value)
     {

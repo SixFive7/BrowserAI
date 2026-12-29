@@ -50,8 +50,6 @@ internal static partial class JobProbe
     private const uint CreateBreakawayFromJob = 0x01000000;
     private const uint CreateNoWindow = 0x08000000;
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
-    private const uint JobObjectLimitBreakawayOk = 0x00000800;
-    private const uint JobObjectLimitSilentBreakawayOk = 0x00001000;
     private const int JobObjectExtendedLimitInformationClass = 9;
 
     // The files the launcher writes into its output directory. The host names none of them: it prints every
@@ -251,7 +249,7 @@ internal static partial class JobProbe
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "The probe could not create its libuv-shaped job.");
         }
 
-        SetLimitFlags(libuvShaped, JobObjectLimitKillOnJobClose | JobObjectLimitBreakawayOk | JobObjectLimitSilentBreakawayOk);
+        SetLimitFlags(libuvShaped, JobObjectLimitKillOnJobClose | JobReadings.BreakawayOk | JobReadings.SilentBreakawayOk);
 
         if (!AssignProcessToJobObject(libuvShaped, GetCurrentProcess()))
         {
@@ -719,7 +717,7 @@ internal static partial class JobProbe
         return answer switch
         {
             WaitObject0 => Reading.Exited("it had exited between the walk and the query"),
-            WaitTimeout => new Reading(ProcessQueryVerdict.Verdict.Queried, job.Contains(handle), JobObject.IsInAnyJob(handle), ImagePathOf(handle), string.Empty),
+            WaitTimeout => new Reading(ProcessQueryVerdict.Verdict.Queried, job.Contains(handle), JobReadings.IsInAnyJob(handle), ImagePathOf(handle), string.Empty),
             _ => Reading.Unreadable(
                 $"WaitForSingleObject answered 0x{answer.ToString("X8", CultureInfo.InvariantCulture)} with error {Marshal.GetLastPInvokeError().ToString(CultureInfo.InvariantCulture)}"),
         };

@@ -655,7 +655,7 @@ internal sealed class LowPriorityTests
                 var record = PublishedBackground.RecordFor([], pipe);
                 var waited = Stopwatch.StartNew();
 
-                while (!NamedPipes.HasFreeInstanceNow(pipe)
+                while (!PipeState.HasFreeInstanceNow(pipe)
                     || await BackgroundRecord.ReadAsync(record) is not { Ended: null } state
                     || await ProbeReport.TryReadTextAsync(report) != state.ProcessId.ToString(CultureInfo.InvariantCulture))
                 {

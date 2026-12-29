@@ -58,8 +58,8 @@ internal sealed partial class JobObjectTests
         // Equality, and not a test of one bit, which would pass with BREAKAWAY_OK beside it. That flag lets
         // Firefox out of the job.
         await Assert.That(job.LimitFlags).IsEqualTo(OnlyKillOnJobClose);
-        await Assert.That(job.LimitFlags & JobObject.BreakawayOk).IsEqualTo(0u);
-        await Assert.That(job.LimitFlags & JobObject.SilentBreakawayOk).IsEqualTo(0u);
+        await Assert.That(job.LimitFlags & JobReadings.BreakawayOk).IsEqualTo(0u);
+        await Assert.That(job.LimitFlags & JobReadings.SilentBreakawayOk).IsEqualTo(0u);
     }
 
     /// <summary>

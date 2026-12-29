@@ -88,13 +88,10 @@ internal static partial class NamedPipes
     public const int ErrorOperationAborted = 995;
 
     /// <summary>
-    /// How much of a reply the pipe buffers before a server's write waits for its client to read. A
-    /// description of twenty sessions is about 5 KB.
+    /// How much a stream pipe buffers in each direction. A larger write waits until the reader has
+    /// drained enough, which is what a long conversation needs.
     /// </summary>
     public const int OutBufferBytes = 64 * 1024;
-
-    /// <summary>How much of a request the pipe buffers. A request is one short line.</summary>
-    public const int InBufferBytes = 4 * 1024;
 
     /// <summary>
     /// <c>PIPE_UNLIMITED_INSTANCES</c>: the number 255 means that only the system's resources limit the
@@ -107,12 +104,6 @@ internal static partial class NamedPipes
     private const int TokenUserClass = 1;
     private const int ErrorInsufficientBuffer = 122;
     private const uint SddlRevision1 = 1;
-
-    /// <summary>
-    /// How much a stream pipe buffers in each direction. A larger write waits until the reader has
-    /// drained enough, which is what a long conversation needs.
-    /// </summary>
-    public static int StreamBufferBytes { get; } = OutBufferBytes;
 
     /// <summary>
     /// Creates the first instance of a stream pipe, which carries one MCP conversation per connection.
@@ -129,7 +120,7 @@ internal static partial class NamedPipes
     /// </para>
     /// </remarks>
     public static SafeFileHandle CreateStreamServer(string name) =>
-        Create(name, FileFlagFirstPipeInstance | FileFlagOverlapped, UnlimitedInstances, StreamBufferBytes);
+        Create(name, FileFlagFirstPipeInstance | FileFlagOverlapped, UnlimitedInstances, OutBufferBytes);
 
     /// <summary>Creates one more instance of a stream pipe this process already serves.</summary>
     /// <remarks>
@@ -138,7 +129,7 @@ internal static partial class NamedPipes
     /// ours.
     /// </remarks>
     public static SafeFileHandle CreateStreamInstance(string name) =>
-        Create(name, FileFlagOverlapped, UnlimitedInstances, StreamBufferBytes);
+        Create(name, FileFlagOverlapped, UnlimitedInstances, OutBufferBytes);
 
     /// <summary>
     /// Waits for a client to connect, or for the token, without blocking a thread. The answer is
@@ -313,14 +304,11 @@ internal static partial class NamedPipes
     /// <see cref="FileFlagOverlapped"/>.
     /// </param>
     /// <param name="maxInstances">How many instances the name may have at once.</param>
-    /// <param name="buffers">
-    /// How much each direction buffers, or zero for <see cref="OutBufferBytes"/> and
-    /// <see cref="InBufferBytes"/>.
-    /// </param>
+    /// <param name="buffers">How much each direction buffers.</param>
     /// <param name="access">
     /// Which way the server end moves data: both ways, or one for a child's standard stream.
     /// </param>
-    private static SafeFileHandle Create(string name, uint flags, uint maxInstances, int buffers = 0, uint access = PipeAccessDuplex)
+    private static SafeFileHandle Create(string name, uint flags, uint maxInstances, int buffers, uint access = PipeAccessDuplex)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -340,8 +328,8 @@ internal static partial class NamedPipes
                 access | flags,
                 PipeRejectRemoteClients,
                 maxInstances,
-                (uint)(buffers is 0 ? OutBufferBytes : buffers),
-                (uint)(buffers is 0 ? InBufferBytes : buffers),
+                (uint)buffers,
+                (uint)buffers,
                 nDefaultTimeOut: 0,
                 ref attributes);
 
@@ -417,18 +405,6 @@ internal static partial class NamedPipes
 
         return new SafeFileHandle();
     }
-
-    /// <summary>
-    /// Whether a pipe of that name has a free instance at this moment, asked without connecting to it.
-    /// To wait for one, ask again after a delay.
-    /// </summary>
-    public static bool HasFreeInstanceNow(string name) => WaitNamedPipeW(name, ShortestPipeWait);
-
-    /// <summary>
-    /// The shortest bound <c>WaitNamedPipeW</c> takes, in milliseconds. Zero would mean the pipe's own
-    /// default.
-    /// </summary>
-    private const uint ShortestPipeWait = 1;
 
     /// <summary>
     /// The pid of the process that serves the other end of a client handle, or <see langword="null"/>
@@ -650,11 +626,6 @@ internal static partial class NamedPipes
         uint dwCreationDisposition,
         uint dwFlagsAndAttributes,
         nint hTemplateFile);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", EntryPoint = "WaitNamedPipeW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool WaitNamedPipeW(string lpNamedPipeName, uint nTimeOut);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]

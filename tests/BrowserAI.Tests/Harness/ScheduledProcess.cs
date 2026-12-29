@@ -3,7 +3,7 @@
 
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using BrowserAI.Interop;
+using BrowserAI.TestProbe;
 using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Tests.Harness;
@@ -67,7 +67,7 @@ internal static partial class ScheduledProcess
 
         return process.IsInvalid
             ? throw new Win32Exception(Marshal.GetLastPInvokeError(), $"Could not open process {processId} to ask whether it is in a job.")
-            : JobObject.IsInAnyJob(process);
+            : JobReadings.IsInAnyJob(process);
     }
 
     /// <summary><c>SERVICE_STATUS_PROCESS</c>.</summary>

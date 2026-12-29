@@ -44,18 +44,10 @@ internal sealed partial class JobObject : IDisposable
     /// </summary>
     public const uint LimitPriorityClass = 0x00000020;
 
-    /// <summary>Lets a member leave the job on request. Never set here.</summary>
-    public const uint BreakawayOk = 0x00000800;
-
-    /// <summary>Lets a member leave the job silently. Never set here.</summary>
-    public const uint SilentBreakawayOk = 0x00001000;
-
     private const int JobObjectBasicAccountingInformationClass = 1;
     private const int JobObjectBasicProcessIdListClass = 3;
-    private const int JobObjectBasicUiRestrictionsClass = 4;
     private const int JobObjectExtendedLimitInformationClass = 9;
 
-    private const uint HandleFlagInherit = 0x00000001;
     private const int ErrorMoreData = 234;
 
     /// <summary>Whether a child started in this job is given Low disk priority.</summary>
@@ -198,38 +190,6 @@ internal sealed partial class JobObject : IDisposable
             : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the job object's limits.");
     }
 
-    /// <summary>The job's UI restrictions, which must stay zero: jobs nest only when neither has any.</summary>
-    public uint UiRestrictions
-    {
-        get
-        {
-            var restrictions = default(JobObjectBasicUiRestrictions);
-
-            return QueryInformationJobObject(
-                Handle,
-                JobObjectBasicUiRestrictionsClass,
-                ref restrictions,
-                (uint)Unsafe.SizeOf<JobObjectBasicUiRestrictions>(),
-                out _)
-                ? restrictions.UiRestrictionsClass
-                : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the job object's UI restrictions.");
-        }
-    }
-
-    /// <summary>Whether a child would inherit this job's handle. It must be <see langword="false"/>.</summary>
-    public bool HandleIsInheritable
-    {
-        get
-        {
-            if (!GetHandleInformation(Handle, out var flags))
-            {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the job handle's inheritance flag.");
-            }
-
-            return (flags & HandleFlagInherit) is not 0;
-        }
-    }
-
     /// <summary>
     /// The processor time of every process this job has held, kernel and user together, in
     /// 100-nanosecond ticks. Processes that ended are counted too, which a sum over the members would
@@ -332,16 +292,6 @@ internal sealed partial class JobObject : IDisposable
         return holds;
     }
 
-    /// <summary>Whether a process is in any job at all.</summary>
-    public static bool IsInAnyJob(SafeProcessHandle process)
-    {
-        ArgumentNullException.ThrowIfNull(process);
-
-        return IsProcessInJob(process, nint.Zero, out var result)
-            ? result
-            : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not ask whether a process belongs to a job.");
-    }
-
     /// <summary>
     /// Closes the job handle, which ends every process still in it. The kernel does it at once, so a
     /// process that is started meanwhile is ended too. Listing the members and ending each could not do
@@ -389,12 +339,6 @@ internal sealed partial class JobObject : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct JobObjectBasicUiRestrictions
-    {
-        public uint UiRestrictionsClass;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct JobObjectBasicAccountingInformation
     {
         public long TotalUserTime;
@@ -439,16 +383,6 @@ internal sealed partial class JobObject : IDisposable
     private static partial bool QueryInformationJobObject(
         SafeJobHandle hJob,
         int jobObjectInformationClass,
-        ref JobObjectBasicUiRestrictions lpJobObjectInformation,
-        uint cbJobObjectInformationLength,
-        out uint lpReturnLength);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "QueryInformationJobObject")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool QueryInformationJobObject(
-        SafeJobHandle hJob,
-        int jobObjectInformationClass,
         ref byte lpJobObjectInformation,
         uint cbJobObjectInformationLength,
         out uint lpReturnLength);
@@ -478,11 +412,6 @@ internal sealed partial class JobObject : IDisposable
         SafeWaitHandle processHandle,
         nint jobHandle,
         [MarshalAs(UnmanagedType.Bool)] out bool result);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetHandleInformation(SafeJobHandle hObject, out uint lpdwFlags);
 }
 
 /// <summary>

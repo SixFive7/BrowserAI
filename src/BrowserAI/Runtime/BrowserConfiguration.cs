@@ -4,7 +4,6 @@
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Runtime;
@@ -13,9 +12,8 @@ namespace BrowserAI.Runtime;
 /// <remarks>
 /// <para>
 /// A key in the file is no proof that the child honours it: upstream reads the file with a bare
-/// <c>JSON.parse</c> and drops an unknown key in silence. So every key is listed in
-/// <see cref="GeneratedConfig.Opinions"/> and read back out of a running child through
-/// <c>browser_get_config</c>.
+/// <c>JSON.parse</c> and drops an unknown key in silence. So the tests read every key of the file back
+/// out of a running child through <c>browser_get_config</c>.
 /// </para>
 /// <para>
 /// <c>browserName</c> and the channel are always both written. Without both, upstream starts the
@@ -684,16 +682,13 @@ internal static class BrowserConfiguration
             writer.WriteEndObject();
         }
 
-        var json = buffer.ToArray();
-
         return new GeneratedConfig
         {
             Browser = request.Browser,
             ProfileDirectory = request.UserDataDirectory,
             Device = request.Device?.Name,
             HarPath = request.HarPath,
-            Json = json,
-            Opinions = Flatten(json),
+            Json = buffer.ToArray(),
             Directories =
             [
                 request.UserDataDirectory,
@@ -719,34 +714,6 @@ internal static class BrowserConfiguration
             throw new ArgumentException(
                 $"'{path}' is not absolute, and every path in a generated config must be: upstream resolves a relative one against the config file's directory, which is not where the caller meant.",
                 name);
-        }
-    }
-
-    /// <summary>Every leaf of the config as a dotted path and its value, which the round trip looks up in the child's answer.</summary>
-    /// <remarks>Read back out of the bytes, so that the list cannot claim a key the file does not carry.</remarks>
-    private static List<ConfigOpinion> Flatten(byte[] json)
-    {
-        var opinions = new List<ConfigOpinion>();
-        Walk(JsonNode.Parse(json)!.AsObject(), string.Empty, opinions);
-        return opinions;
-    }
-
-    private static void Walk(JsonObject node, string prefix, List<ConfigOpinion> opinions)
-    {
-        foreach (var (name, value) in node)
-        {
-            var path = prefix.Length is 0 ? name : $"{prefix}.{name}";
-
-            if (value is JsonObject nested)
-            {
-                Walk(nested, path, opinions);
-            }
-            else if (value is not null)
-            {
-                // An array is one value: upstream replaces it whole, and a check per element would pass a list that
-                // was merged with something else.
-                opinions.Add(new ConfigOpinion(path, value));
-            }
         }
     }
 }
@@ -887,7 +854,7 @@ internal sealed record RunOptions
     public bool CaptureNetwork { get; init; }
 }
 
-/// <summary>A generated config: the bytes, and every key in them.</summary>
+/// <summary>A generated config: the bytes, and what the launch needs beside them.</summary>
 internal sealed record GeneratedConfig
 {
     /// <summary>The browser family this config selects.</summary>
@@ -907,12 +874,6 @@ internal sealed record GeneratedConfig
     /// <summary>The file's bytes, UTF-8, no BOM.</summary>
     public required byte[] Json { get; init; }
 
-    /// <summary>Every leaf key and its value, for the <c>browser_get_config</c> round trip.</summary>
-    public required IReadOnlyList<ConfigOpinion> Opinions { get; init; }
-
     /// <summary>The directories this config names, which must exist before the child starts.</summary>
     public required IReadOnlyList<string> Directories { get; init; }
 }
-
-/// <summary>One generated key, as a dotted path, and the value BrowserAI wrote.</summary>
-internal sealed record ConfigOpinion(string Path, JsonNode Value);

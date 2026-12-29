@@ -386,7 +386,7 @@ internal sealed partial class RealInstallerTests
         /// <summary>Whether a background of this install runs: its record names a live process, or its pipe is there.</summary>
         public async Task<bool> BackgroundRunsAsync() =>
             (await BackgroundRecord.ReadAsync(Record) is { Ended: null } record && ProcessIdentity.IsAlive(record.ProcessId, record.CreatedFileTime))
-            || NamedPipes.HasFreeInstanceNow(Pipe);
+            || PipeState.HasFreeInstanceNow(Pipe);
     }
 
     /// <summary>Installs the suite's pack silently into a place, and gives the exit code of <c>Setup.exe</c>.</summary>
