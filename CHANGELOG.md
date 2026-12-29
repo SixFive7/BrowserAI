@@ -337,6 +337,10 @@ puts each headline on the release page, with a link to its details.
   A resume that is held back before the session opens, such as one of a session that somebody else made,
   is in BrowserAI's own log alone.
 
+- 🐛 **The log of a session that could not be opened says why in words.**
+  It had a .NET exception with its stack, and an agent that read the session back got all of that. It now
+  has the reason and what caused it. The exception is in BrowserAI's own log.
+
 - 🐛 **What the agent reads about its calls and about who has a session is right.**
   The introduction it gets said that every call takes a reason, `why`. Only the calls to an existing
   session do. An answer about a session that is in use, or the history of one, no longer says which

@@ -492,15 +492,38 @@ internal sealed class SessionOpening(
     }
 
     /// <summary>
-    /// Settles the row of a call that took the folder and did not end well, with the exception and
-    /// its stack.
+    /// Settles the row of a call that took the folder and did not end well, with what went wrong in
+    /// words.
     /// </summary>
     /// <remarks>
-    /// It runs before the lock is let go. The session never opened, so this row is the only lasting
-    /// trace of the attempt, and the next resume can read why the browser would not start.
+    /// It runs before the lock is let go. The session never opened, so this row is the only trace of
+    /// the attempt in its record, and an agent that reads the session back learns here why the
+    /// browser would not start. The exception with its stack is in BrowserAI's log, through
+    /// <see cref="SessionToolLog.CouldNotOpen"/>.
     /// </remarks>
     private static Task FailedAsync(SessionLock? acquired, Exception failure) =>
-        acquired?.SettleOpeningAsync(SessionStore.Failed, Encoding.UTF8.GetBytes(failure.ToString())) ?? Task.CompletedTask;
+        acquired?.SettleOpeningAsync(SessionStore.Failed, Encoding.UTF8.GetBytes(InWords(failure))) ?? Task.CompletedTask;
+
+    /// <summary>What an exception and its causes say, each once, without type names or a stack.</summary>
+    /// <remarks>
+    /// The causes too, because the first message can name only what failed, such as the program that
+    /// could not be started. What Windows said about it is then in the inner one.
+    /// </remarks>
+    private static string InWords(Exception failure)
+    {
+        var words = SessionErrors.Sentence(failure.Message);
+
+        for (var cause = failure.InnerException; cause is not null; cause = cause.InnerException)
+        {
+            // An exception can quote its cause in its own message.
+            if (!words.Contains(cause.Message.TrimEnd(), StringComparison.Ordinal))
+            {
+                words = $"{words} {SessionErrors.Sentence(cause.Message)}";
+            }
+        }
+
+        return words;
+    }
 
     /// <summary>The prefix of the ids that this session's requests to its child carry.</summary>
     private static string ChildRequestIdPrefix(SessionPath location) => $"browserai-{location.Hash[..8]}-";

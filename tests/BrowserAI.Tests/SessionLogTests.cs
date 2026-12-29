@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
@@ -229,6 +230,42 @@ internal sealed class SessionLogTests
 
         await Assert.That(init.Outcome).IsEqualTo(SessionStore.Successful);
         await Assert.That(init.Failure).IsNull();
+    }
+
+    /// <summary>
+    /// The row of an opening whose browser server did not start says why in words, with the cause that Windows gave. An
+    /// agent reads it back, so a .NET exception with its stack stands in the log and not here.
+    /// </summary>
+    /// <param name="message">What the exception says itself. Its cause is that Windows refused.</param>
+    /// <param name="recorded">What the row has.</param>
+    [Test]
+    [Arguments("Could not start 'node.exe' in 'output'.", "Could not start 'node.exe' in 'output'. Access is denied.")]
+    [Arguments("Could not start 'node.exe': Access is denied.", "Could not start 'node.exe': Access is denied.")]
+    public async Task AnOpeningThatFailedIsARowInWordsAndItsExceptionIsInTheLog(string message, string recorded)
+    {
+        var failure = new IOException(message, new Win32Exception(5, "Access is denied."));
+
+        await using var sessions = await RigSessionEnvironment.FailingAsync(failure);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "does-not-start");
+
+        var refused = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "a session whose browser server does not start",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var row = (await RecordedSession.LogOfAsync(directory)).Single();
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That((row.Tool, row.Outcome)).IsEqualTo((SessionToolSurface.Init, SessionStore.Failed));
+        await Assert.That(row.Failure).IsEqualTo(recorded);
+        await Assert.That(rig.Logs.Records.Count(record => ReferenceEquals(record.Exception, failure))).IsEqualTo(1);
     }
 
     /// <summary>

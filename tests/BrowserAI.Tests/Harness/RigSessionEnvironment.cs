@@ -291,7 +291,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// <summary>Where this rig's Chromium is, or would be.</summary>
     public string ChromiumDirectory => Path.Combine(Environment.Paths.BrowsersDirectory, ChromiumDirectoryName);
 
-    /// <summary>Whether a session can be opened here at all. Not in <see cref="FailingAsync"/>'s.</summary>
+    /// <summary>Whether a session can be opened here at all. Not in <see cref="FailingAsync(string)"/>'s.</summary>
     public bool CanOpenSessions { get; private init; } = true;
 
     /// <summary>
@@ -415,17 +415,20 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// An environment whose session children refuse to start with this reason, as with a missing
     /// payload or a broken <c>node</c>. The refusal and the released lock are the product's.
     /// </summary>
-    public static async Task<RigSessionEnvironment> FailingAsync(string reason) =>
-        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), reason));
+    public static Task<RigSessionEnvironment> FailingAsync(string reason) => FailingAsync(new IOException(reason));
 
-    private RigSessionEnvironment(string root, string reason)
+    /// <summary>As <see cref="FailingAsync(string)"/>, with the exception that the start of a session's child ends in.</summary>
+    public static async Task<RigSessionEnvironment> FailingAsync(Exception failure) =>
+        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), failure));
+
+    private RigSessionEnvironment(string root, Exception failure)
         : this(root, configure: null, installer: null, timers: null, browserIdlePeriod: null, clock: null, realSessionChildren: false, verdicts: null)
     {
         CanOpenSessions = false;
 
         Environment = Environment with
         {
-            ConnectChild = (_, _, _, _, _) => throw new IOException(reason),
+            ConnectChild = (_, _, _, _, _) => throw failure,
         };
     }
 
@@ -483,7 +486,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
 
     /// <summary>
     /// Makes only the next child refuse to start, for a relaunch in a session that is already
-    /// open. <see cref="FailingAsync"/> refuses them all.
+    /// open. <see cref="FailingAsync(string)"/> refuses them all.
     /// </summary>
     public void RefuseTheNextChild(string reason) => Interlocked.Exchange(ref _refuseTheNextChild, reason);
 

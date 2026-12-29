@@ -799,6 +799,9 @@ internal sealed partial class ErrorCatalogueTests
             nameof(SessionErrors.InstallIsBroken),
             SessionErrors.InstallIsBroken(directory, "'browser_snapshot', whose definition differs"));
 
+        // The session's record has what the caller was told.
+        await Assert.That((await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Init)).Failure).IsEqualTo(TextOf(answer));
+
         // An init has made the directory and its record by the time of this check, so a second init would be
         // refused and a resume is the way on. browserai_reinstall_browser replaces the browsers and not the
         // browser server whose list differs.
@@ -1884,6 +1887,7 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That((bool?)refused["isError"]).IsTrue();
         Match(TextOf(refused), nameof(SessionErrors.ProfileCannotBeUsed), reference[..reference.IndexOf("x. It holds", StringComparison.Ordinal)]);
         await Assert.That(TextOf(refused)).Contains("do not delete it");
+        await Assert.That((await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Resume)).Failure).IsEqualTo(TextOf(refused));
 
         var again = await resumedAsync();
 
