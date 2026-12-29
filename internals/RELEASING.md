@@ -141,7 +141,7 @@ A release run is stricter than an ordinary one. Anything that would be skipped f
 - the changelog and the drift check carry the same day;
 - the tests, the published program and the packed program were all built as that version, and both programs carry this very changelog.
 
-No test sees whether there were six runs, or whether anybody really looked at the dependencies.
+Each green run gets a line in `.work/suite/release-runs.txt`, with its commit, its shell and its counts, and step 7 counts them before it pushes. No test sees whether anybody really looked at the dependencies.
 
 ## 6. Get the owner's go
 
@@ -154,7 +154,12 @@ When his answer comes on another day, go back to step 1 for the day's check and 
 
 From here nothing can be taken back.
 
-- [ ] Push the commit, and then the tag: `git push origin master`, `git push origin v2.2.0`.
+- [ ] Push the commit, and then the tag. The first command counts the runs of step 5, and nothing is pushed when this commit does not have three green ones from each shell.
+
+  ```powershell
+  pwsh -File build/Test-ReleaseRuns.ps1 && git push origin master && git push origin v2.2.0
+  ```
+
 - [ ] Publish, with the line that `New-Release.ps1` printed: three files and no more.
 
   ```powershell
@@ -241,7 +246,8 @@ Each says at its top what it does and how it is called.
 | `build/Write-ReleaseManifest.ps1` | Writes down what the release was made from |
 | `build/New-ReleaseNotes.ps1` | Writes the text of the release from the changelog |
 | `build/Set-UploadAssets.ps1` | Limits the list of `vpk` to the three files |
-| `build/Invoke-ReleaseGate.ps1`, `build/invoke-release-gate.sh` | Three runs of the tests each |
+| `build/Invoke-ReleaseGate.ps1`, `build/invoke-release-gate.sh` | Three runs of the tests each, with a line for every green one |
+| `build/Test-ReleaseRuns.ps1` | Refuses a push while the commit does not have three green runs from each shell |
 
 The picture that GitHub shows with a link to the repository is `assets/social-preview.png`. GitHub has no command for it: the owner uploads it in the settings of the repository when it changed.
 
