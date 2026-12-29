@@ -220,9 +220,6 @@ internal static class ProcessBounds
     /// </summary>
     public static TimeSpan PageTapPatience { get; } = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>How long the page's listener stays once the last tab has left.</summary>
-    public static TimeSpan PageTabsLinger { get; } = TimeSpan.FromMinutes(1);
-
     /// <summary>How often the page reads what BrowserAI's processes use while a tab shows the figures.</summary>
     public static TimeSpan PageUsageInterval { get; } = TimeSpan.FromSeconds(2);
 

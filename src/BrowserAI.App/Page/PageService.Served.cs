@@ -23,26 +23,13 @@ internal sealed partial class PageService
 
         public ITimer? HoldsWatch { get; set; }
 
-        public static async Task<Served> StartAsync(IPageRoutes routes, TimeProvider clock, TimeSpan linger, Action wake, ILogger logger, PageListenerRecall recall)
-        {
-            var tabs = new PageTabs(clock, linger, wake, recall.Tab);
-
-            try
-            {
-                return new Served(tabs, await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false));
-            }
-            catch
-            {
-                tabs.Dispose();
-                throw;
-            }
-        }
+        public static async Task<Served> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, PageListenerRecall recall) =>
+            new(new PageTabs(recall.Tab), await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false));
 
         public async ValueTask DisposeAsync()
         {
             HoldsWatch?.Dispose();
             await Listener.DisposeAsync().ConfigureAwait(false);
-            Tabs.Dispose();
         }
     }
 }

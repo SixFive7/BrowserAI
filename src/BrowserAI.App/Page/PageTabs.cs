@@ -156,7 +156,7 @@ internal static class PageEvents
     public const string Closing = "closing";
 }
 
-/// <summary>The tabs of one listener: which is the newest, which are connected, and when the last one left.</summary>
+/// <summary>The tabs of one listener: which is the newest, and which are connected.</summary>
 /// <remarks>
 /// <para>
 /// The newest open tab wins. Every address handed out carries the next number. When a tab connects, every
@@ -168,45 +168,18 @@ internal static class PageEvents
 /// </para>
 /// <para>
 /// A tab is connected while its stream is open. The kernel ends the stream when the tab, the browser or the
-/// connection goes, so no ping is needed. The tabs count as idle only after <see cref="Linger"/> without a
-/// connected tab, because a reload leaves none connected for a moment.
+/// connection goes, so no ping is needed.
 /// </para>
 /// </remarks>
-internal sealed class PageTabs : IDisposable
+/// <param name="handedOutBefore">
+/// The last number of the listener before this one. The numbering goes on from it, so that a tab from before a
+/// restart of the background is never newer than the next one handed out.
+/// </param>
+internal sealed class PageTabs(int handedOutBefore)
 {
-    public static readonly TimeSpan ProductLinger = ProcessBounds.PageTabsLinger;
-
     private readonly Lock _gate = new();
     private readonly List<TabStream> _streams = [];
-    private readonly Action _changed;
-    private readonly TimeProvider _clock;
-    private ITimer? _timer;
-    private long _lastActivity;
-    private int _handedOut;
-    private bool _closing;
-    private bool _disposed;
-
-    /// <summary>
-    /// Tabs for one listener. <paramref name="changed"/> is called when a tab arrives or leaves, an address is
-    /// handed out, or the linger runs out. The numbering goes on from <paramref name="handedOutBefore"/>, the
-    /// last number of the listener before this one, so that a tab from before a restart of the background is
-    /// never newer than the next one handed out.
-    /// </summary>
-    public PageTabs(TimeProvider clock, TimeSpan linger, Action changed, int handedOutBefore = 0)
-    {
-        ArgumentNullException.ThrowIfNull(clock);
-        ArgumentNullException.ThrowIfNull(changed);
-        ArgumentOutOfRangeException.ThrowIfNegative(handedOutBefore);
-
-        _clock = clock;
-        _changed = changed;
-        Linger = linger;
-        _lastActivity = clock.GetTimestamp();
-        _handedOut = handedOutBefore;
-    }
-
-    /// <summary>How long after the last tab left, or the last address was handed out, the tabs count as idle.</summary>
-    public TimeSpan Linger { get; }
+    private int _handedOut = handedOutBefore;
 
     /// <summary>How many tabs are connected and not replaced.</summary>
     public int Connected
@@ -220,30 +193,6 @@ internal sealed class PageTabs : IDisposable
         }
     }
 
-    /// <summary>The newest tab number handed out, or zero before the first.</summary>
-    public int HandedOut
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _handedOut;
-            }
-        }
-    }
-
-    /// <summary>Whether <see cref="TryClose"/> has said yes, after which nothing is handed out.</summary>
-    public bool Closing
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _closing;
-            }
-        }
-    }
-
     /// <summary>Every connected tab that is not replaced, newest last.</summary>
     public IReadOnlyList<TabStream> Streams()
     {
@@ -253,43 +202,26 @@ internal sealed class PageTabs : IDisposable
         }
     }
 
-    /// <summary>Takes the next tab number, or <see langword="null"/> once <see cref="Closing"/> is set.</summary>
-    public int? HandOut()
+    /// <summary>Takes the next tab number.</summary>
+    public int HandOut()
     {
-        int tab;
-
         lock (_gate)
         {
-            if (_closing)
-            {
-                return null;
-            }
-
-            tab = ++_handedOut;
-            _lastActivity = _clock.GetTimestamp();
-            ArmLocked();
+            return ++_handedOut;
         }
-
-        _changed();
-        return tab;
     }
 
     /// <summary>
-    /// Registers one tab's stream as it opens, or gives <see langword="null"/> once <see cref="Closing"/> is set.
+    /// Registers one tab's stream as it opens, and tells every tab that is older than the newest one that it was replaced.
     /// Any number of tabs may carry one number: a link opened in a new tab keeps the number of the tab it came
     /// from.
     /// </summary>
-    public TabStream? Connect(int tab, PageKind page, string? subject = null)
+    public TabStream Connect(int tab, PageKind page, string? subject = null)
     {
         var stream = new TabStream(tab, page, subject);
 
         lock (_gate)
         {
-            if (_closing)
-            {
-                return null;
-            }
-
             _streams.Add(stream);
 
             var newest = _streams.Where(other => !other.Superseded).Max(other => other.Tab);
@@ -300,7 +232,6 @@ internal sealed class PageTabs : IDisposable
             }
         }
 
-        _changed();
         return stream;
     }
 
@@ -310,19 +241,8 @@ internal sealed class PageTabs : IDisposable
 
         lock (_gate)
         {
-            if (!_streams.Remove(stream))
-            {
-                return;
-            }
-
-            if (_streams.All(other => other.Superseded))
-            {
-                _lastActivity = _clock.GetTimestamp();
-                ArmLocked();
-            }
+            _ = _streams.Remove(stream);
         }
-
-        _changed();
     }
 
     /// <summary>Queues one event on every connected tab that is not replaced; <see langword="null"/> skips a tab.</summary>
@@ -345,103 +265,6 @@ internal sealed class PageTabs : IDisposable
         foreach (var stream in Streams())
         {
             stream.Close(data);
-        }
-    }
-
-    /// <summary>
-    /// Decides, under the lock that a hand-out takes, that the tabs are over: none is connected and the linger has
-    /// run out. Once this has said yes, <see cref="HandOut"/> refuses.
-    /// </summary>
-    public bool TryClose()
-    {
-        lock (_gate)
-        {
-            if (_closing)
-            {
-                return true;
-            }
-
-            if (_streams.Any(stream => !stream.Superseded))
-            {
-                return false;
-            }
-
-            if (_clock.GetElapsedTime(_lastActivity) < Linger)
-            {
-                ArmLocked();
-                return false;
-            }
-
-            _closing = true;
-            return true;
-        }
-    }
-
-    /// <summary>Whether no tab is connected and the linger has run out, without deciding anything.</summary>
-    public bool IsIdle()
-    {
-        lock (_gate)
-        {
-            return !_streams.Any(stream => !stream.Superseded) && _clock.GetElapsedTime(_lastActivity) >= Linger;
-        }
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// A timer's <c>Dispose</c> does not wait for a tick that the thread pool already has. Such a tick would wake a
-    /// background that is disposed too, and an exception on a pool thread ends the process, so the tick reads the
-    /// flag first.
-    /// </remarks>
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            _disposed = true;
-            _timer?.Dispose();
-            _timer = null;
-        }
-    }
-
-    /// <summary>Arms the linger timer for what is left of the linger. Called under the lock.</summary>
-    private void ArmLocked()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        var left = Linger - _clock.GetElapsedTime(_lastActivity);
-
-        if (left < TimeSpan.Zero)
-        {
-            left = TimeSpan.Zero;
-        }
-
-        if (_timer is null)
-        {
-            _timer = _clock.CreateTimer(static state => ((PageTabs)state!).Expired(), this, left, Timeout.InfiniteTimeSpan);
-        }
-        else
-        {
-            _ = _timer.Change(left, Timeout.InfiniteTimeSpan);
-        }
-    }
-
-    /// <summary>
-    /// The linger ran out. The wake runs under the lock that <see cref="Dispose"/> takes, so a tick that runs now
-    /// ends before <see cref="Dispose"/> returns, and a later one finds the flag. The wake may take no lock of its
-    /// own.
-    /// </summary>
-    private void Expired()
-    {
-        lock (_gate)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _changed();
         }
     }
 }

@@ -108,14 +108,14 @@ internal sealed partial class PageService
             return;
         }
 
-        var tabs = Tabs;
-        var page = PageNames.Parse(PageGate.QueryValue(query, "page"));
-
-        if (tabs?.Connect(TabOf(query), page, SubjectOf(page, query)) is not { } stream)
+        if (Tabs is not { } tabs)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
+
+        var page = PageNames.Parse(PageGate.QueryValue(query, "page"));
+        var stream = tabs.Connect(TabOf(query), page, SubjectOf(page, query));
 
         if (ShowsUsage(page))
         {

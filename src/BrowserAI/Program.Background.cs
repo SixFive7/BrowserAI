@@ -286,8 +286,6 @@ internal static partial class Program
 
         holds.Target = updates;
 
-        using var wake = new BackgroundWake();
-
         // Where the AI apps' settings are. The test pack only touches the folders its task's action names,
         // and without them it starts no RegisterAI at all.
         var homes = await HarnessHomes.ForStartAsync(HarnessHomes.In(args), installRoot, InstallLocation.AppId).ConfigureAwait(false);
@@ -318,9 +316,7 @@ internal static partial class Program
             new BackgroundPageSessions(host, roster, clock),
             new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, paths.RootAppDir), registrationLogger, following),
             new DesktopPageHost(backgroundLogger),
-            wake.Wake,
             clock,
-            PageTabs.ProductLinger,
             backgroundLogger)
         {
             Holds = updates,
@@ -352,21 +348,13 @@ internal static partial class Program
         // Every start runs it, and nothing waits for it: an app that hangs must not hold up the background.
         _ = following.FollowAfterStartingAsync();
 
-        // The background's loop: it awaits the page's wake, and the stop cancels it.
-        try
-        {
-            while (true)
-            {
-                await wake.ArrivedAsync(ending.Stopping).ConfigureAwait(false);
+        // Everything runs now, and the background waits for its end: a stop, an update's hand-over or the end of
+        // the Windows session.
+        await Task.Delay(Timeout.InfiniteTimeSpan, ending.Stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-                // Only asks. The page keeps its listener while the background runs.
-                _ = await page.TryStopAsync(final: false).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (ending.Stopping.IsCancellationRequested)
-        {
-            // The stop, an update's hand-over or the end of the session.
-        }
+        // That wait ends inside the call that asks for the end. What follows closes the page and every session, so
+        // it goes on elsewhere, and the one who asked has an answer meanwhile.
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
         if (verbs.State is BackgroundState.Serving or BackgroundState.Installing)
         {

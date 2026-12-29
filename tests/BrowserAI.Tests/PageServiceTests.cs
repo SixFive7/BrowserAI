@@ -486,7 +486,7 @@ internal sealed class PageServiceTests
             // What the address bar shows, and a kept tab and the history hold on to.
             kept = rig.Gate.CookiePath + "sessions?tab=1";
 
-            // Ten minutes with no tab, with the background's loop asking on every one of them.
+            // Ten minutes with no tab.
             using (var tab = await rig.StreamAsync(rig.Gate.Root, 1))
             {
                 await Assert.That(await tab.NextNamedAsync(PageEvents.State)).IsNotNull();
@@ -497,16 +497,15 @@ internal sealed class PageServiceTests
             for (var minute = 0; minute < 10; minute++)
             {
                 rig.Clock.Advance(TimeSpan.FromMinutes(1));
-                await Assert.That(await rig.Page.TryStopAsync(final: false)).IsFalse().Because($"minute {minute + 1} after the last tab left");
+                await Assert.That(rig.Page.IsServing).IsTrue().Because($"minute {minute + 1} after the last tab left");
             }
 
-            await Assert.That(rig.Page.IsServing).IsTrue();
             await Assert.That((await PageRig.GetAsync(first)).Status).IsEqualTo(200);
 
             await Assert.That(await rig.HandOutAsync()).IsEqualTo(rig.Gate.Root + "?tab=2");
 
             // The background's own end stops it.
-            await Assert.That(await rig.Page.TryStopAsync(final: true)).IsTrue();
+            await rig.Page.DisposeAsync();
             await Assert.That(rig.Page.IsServing).IsFalse();
         }
 
@@ -828,33 +827,6 @@ internal sealed class PageServiceTests
                 tab.Dispose();
             }
         }
-    }
-
-    /// <summary>A linger tick that arrives after the tabs were disposed wakes nothing.</summary>
-    /// <remarks>
-    /// The tick wakes the background's loop through an object that is disposed right after the page. A timer's
-    /// <c>Dispose</c> does not wait for a tick the thread pool already has, and a tick that sets a
-    /// closed event throws on a pool thread, which ends the process. The tabs go before that object
-    /// here because <c>Program.Background</c> disposes them in that order.
-    /// </remarks>
-    [Test]
-    public async Task ALingerTickThatArrivesAfterTheTabsAreDisposedWakesNothing()
-    {
-        var clock = new ManualClock();
-        var wake = new BackgroundWake();
-        var tabs = new PageTabs(clock, PageTabs.ProductLinger, wake.Wake);
-
-        // A hand-out arms the linger.
-        await Assert.That(tabs.HandOut()).IsEqualTo(1);
-
-        tabs.Dispose();
-        wake.Dispose();
-
-        // Without its guard the late tick throws the wake's ObjectDisposedException out of here.
-        var late = clock.FireAfterDispose();
-
-        await Assert.That(late).IsEqualTo(1)
-            .Because("the tabs arm one linger timer, and its tick has to have run for this arm to be about anything");
     }
 
     /// <summary>

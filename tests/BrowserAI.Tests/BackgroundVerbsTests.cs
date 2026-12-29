@@ -93,7 +93,7 @@ internal sealed class BackgroundVerbsTests
         await Assert.That(refusal).IsNull();
         await Assert.That((await PageRig.GetAsync(address!)).Status).IsEqualTo(200);
 
-        _ = await rig.Page.TryStopAsync(final: true);
+        await rig.Page.DisposeAsync();
         (address, refusal) = await verbs.ShowAsync(page: null);
 
         await Assert.That(address).IsNull();

@@ -53,7 +53,7 @@ internal interface IPageFolders
 /// (<see cref="IPageListenerMemory"/>).
 /// </para>
 /// <para>
-/// Pipe calls, page requests and the background's loop come in on different threads. One lock guards
+/// Pipe calls, page requests and timers come in on different threads. One lock guards
 /// the fields and is never held across an await; a page is drawn from a snapshot taken under it.
 /// </para>
 /// </remarks>
@@ -68,9 +68,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private readonly IPageSessions _sessions;
     private readonly IPageRegistration _registrar;
     private readonly IPageHost _host;
-    private readonly Action _wake;
     private readonly TimeProvider _clock;
-    private readonly TimeSpan _linger;
     private readonly ILogger _logger;
     private readonly Dictionary<PageKind, PageNote?> _notes = NoNotes();
 
@@ -114,16 +112,13 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         IPageSessions sessions,
         IPageRegistration registrar,
         IPageHost host,
-        Action wake,
         TimeProvider clock,
-        TimeSpan linger,
         ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(registrar);
         ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(wake);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -132,9 +127,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         _sessions = sessions;
         _registrar = registrar;
         _host = host;
-        _wake = wake;
         _clock = clock;
-        _linger = linger;
         _logger = logger;
 
         _usageWatch = new UsageWatch(clock, UsageInterval, () => _ = ReadUsageAsync());
@@ -192,67 +185,35 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         try
         {
-            while (true)
+            if (await ListeningAsync().ConfigureAwait(false) is not { } current)
             {
-                (PageGate Gate, int Tab)? handed = null;
-
-                lock (_gate)
-                {
-                    if (_stopping)
-                    {
-                        return null;
-                    }
-
-                    if (_current is { Tabs.Closing: false } current)
-                    {
-                        handed = (current.Listener.Gate, current.Tabs.HandOut()!.Value);
-                        _occasionTab ??= (current, handed.Value.Tab);
-                    }
-                }
-
-                if (handed is { } given)
-                {
-                    // The next background goes on numbering from here. The wait is short, because the record is
-                    // moved into place on the file-system thread, which can be busy for minutes with a large
-                    // session folder. A start left unanswered for ProcessBounds.PersonStartHungBound ends the
-                    // background with every browser.
-                    _ = await InPatienceAsync(WriteBehind(() => RememberAsync(given.Gate, given.Tab))).ConfigureAwait(false);
-
-                    var route = PageNames.RouteOf(kind);
-
-                    return string.Create(CultureInfo.InvariantCulture, $"{given.Gate.Root}{route}?tab={given.Tab}");
-                }
-
-                var recall = await RecallAsync().ConfigureAwait(false);
-
-#pragma warning disable CA2000 // The service keeps the listener it takes and stops it; the finally stops one it does not take.
-                var started = await Served.StartAsync(this, _clock, _linger, _wake, _logger, recall).ConfigureAwait(false);
-#pragma warning restore CA2000
-                var taken = false;
-
-                try
-                {
-                    // While a listener is up, the watch looks once a second and sends every tab a new state when
-                    // something it shows has changed.
-                    started.HoldsWatch = _clock.CreateTimer(_ => _ = WatchAsync(), null, HoldsWatchPeriod, HoldsWatchPeriod);
-
-                    lock (_gate)
-                    {
-                        if (!_stopping && _current is null or { Tabs.Closing: true })
-                        {
-                            _current = started;
-                            taken = true;
-                        }
-                    }
-                }
-                finally
-                {
-                    if (!taken)
-                    {
-                        await started.DisposeAsync().ConfigureAwait(false);
-                    }
-                }
+                return null;
             }
+
+            int tab;
+
+            lock (_gate)
+            {
+                if (_stopping)
+                {
+                    return null;
+                }
+
+                tab = current.Tabs.HandOut();
+                _occasionTab ??= (current, tab);
+            }
+
+            var gate = current.Listener.Gate;
+
+            // The next background goes on numbering from here. The wait is short, because the record is
+            // moved into place on the file-system thread, which can be busy for minutes with a large
+            // session folder. A start left unanswered for ProcessBounds.PersonStartHungBound ends the
+            // background with every browser.
+            _ = await InPatienceAsync(WriteBehind(() => RememberAsync(gate, tab))).ConfigureAwait(false);
+
+            var route = PageNames.RouteOf(kind);
+
+            return string.Create(CultureInfo.InvariantCulture, $"{gate.Root}{route}?tab={tab}");
         }
         finally
         {
@@ -260,31 +221,51 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    /// <summary>Ends the listener when the background ends, and never while it runs. Says whether no listener is up now.</summary>
-    /// <param name="final">Whether the background stops with it, after which nothing is handed out; <see langword="false"/> for its loop, which asks on every wake.</param>
-    public async Task<bool> TryStopAsync(bool final)
+    /// <summary>
+    /// The listener that is up, or one that starts now; <see langword="null"/> once the background is stopping.
+    /// Called with <see cref="_starting"/> held.
+    /// </summary>
+    private async Task<Served?> ListeningAsync()
     {
-        Served? ending;
-
         lock (_gate)
         {
-            if (_current is not null && !final)
+            if (_stopping || _current is not null)
             {
-                return false;
+                return _stopping ? null : _current;
+            }
+        }
+
+        var recall = await RecallAsync().ConfigureAwait(false);
+
+#pragma warning disable CA2000 // The service keeps the listener it takes and stops it; the finally stops one it does not take.
+        var started = await Served.StartAsync(this, _clock, _logger, recall).ConfigureAwait(false);
+#pragma warning restore CA2000
+        var taken = false;
+
+        try
+        {
+            // While a listener is up, the watch looks once a second and sends every tab a new state when
+            // something it shows has changed.
+            started.HoldsWatch = _clock.CreateTimer(_ => _ = WatchAsync(), null, HoldsWatchPeriod, HoldsWatchPeriod);
+
+            lock (_gate)
+            {
+                if (!_stopping)
+                {
+                    _current = started;
+                    taken = true;
+                }
             }
 
-            ending = _current;
-            _current = null;
-            _stopping |= final;
+            return taken ? started : null;
         }
-
-        if (ending is not null)
+        finally
         {
-            await ending.DisposeAsync().ConfigureAwait(false);
-            PageServiceLog.Stopped(_logger, ending.Listener.Gate.Port);
+            if (!taken)
+            {
+                await started.DisposeAsync().ConfigureAwait(false);
+            }
         }
-
-        return true;
     }
 
     /// <summary>Says one last thing to every tab, ends their streams, and hands out nothing from then on: the background is going.</summary>

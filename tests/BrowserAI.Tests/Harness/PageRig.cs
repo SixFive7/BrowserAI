@@ -19,7 +19,6 @@ internal sealed class PageRig : IAsyncDisposable
 
     public static async Task<PageRig> CreateAsync(
         CapturingLoggerProvider? logs = null,
-        Action? wake = null,
         IPageRegistration? registration = null,
         Occasion occasion = Occasion.Ordinary,
         IUpdateHolds? holds = null,
@@ -33,7 +32,7 @@ internal sealed class PageRig : IAsyncDisposable
         Func<TimeZoneInfo>? zone = null,
         Func<PageRig, TraceEntry, Task<string?>>? opensTrace = null)
     {
-        var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, wake, registration, occasion, holds, changelog, install, installed, facts, memory, releases, traces, zone, opensTrace);
+        var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, registration, occasion, holds, changelog, install, installed, facts, memory, releases, traces, zone, opensTrace);
 
         // The background prepares the page before it hands out any tab, so the rig does too.
         await rig.Page.PrepareAsync();
@@ -43,7 +42,6 @@ internal sealed class PageRig : IAsyncDisposable
     private PageRig(
         ScratchDirectory scratch,
         CapturingLoggerProvider? logs = null,
-        Action? wake = null,
         IPageRegistration? registration = null,
         Occasion occasion = Occasion.Ordinary,
         IUpdateHolds? holds = null,
@@ -81,9 +79,7 @@ internal sealed class PageRig : IAsyncDisposable
             Sessions,
             Registration,
             Host,
-            wake ?? (() => { }),
             Clock,
-            PageTabs.ProductLinger,
             logs?.CreateLogger("page") ?? NullLogger.Instance)
         {
             // The product's page always has the update core behind it, so a test that sets no

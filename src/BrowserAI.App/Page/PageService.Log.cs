@@ -10,9 +10,6 @@ internal sealed partial class PageService
 {
     private static partial class PageServiceLog
     {
-        [LoggerMessage(EventId = 7011, Level = LogLevel.Information, Message = "The page listener on port {Port} stopped with the background.")]
-        public static partial void Stopped(ILogger logger, int port);
-
         [LoggerMessage(EventId = 7012, Level = LogLevel.Information, Message = "The page asked for '{Action}'.")]
         public static partial void Action(ILogger logger, string action);
 
