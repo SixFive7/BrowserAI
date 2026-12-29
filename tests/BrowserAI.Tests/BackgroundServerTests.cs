@@ -1458,8 +1458,8 @@ internal sealed class BackgroundServerTests
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
 
         // Eight of them, because any other order agrees with this one by chance once in forty thousand times.
-        string[] open = [.. new[] { "delta", "Bravo", "golf", "alpha", "Foxtrot", "echo" }.Select(name => Path.Combine(rig.Sessions.Root, name))];
-        string[] closed = [Path.Combine(rig.Sessions.Root, "hotel"), Path.Combine(rig.Sessions.Root, "Charlie")];
+        string[] open = [inTheRig("delta"), inTheRig("Bravo"), inTheRig("golf"), inTheRig("alpha"), inTheRig("Foxtrot"), inTheRig("echo")];
+        string[] closed = [inTheRig("hotel"), inTheRig("Charlie")];
 
         foreach (var directory in open)
         {
@@ -1498,6 +1498,8 @@ internal sealed class BackgroundServerTests
             await Assert.That(string.Join('\n', PageBoard.Of(page).Conversations.Single().Sessions.Select(static session => session.Directory))).IsEqualTo(byFolder(open));
             await Assert.That(string.Join('\n', new BackgroundSessions(rig.Host).Countdowns().Select(static session => session.Directory))).IsEqualTo(byFolder(open));
         }
+
+        string inTheRig(string name) => Path.Combine(rig.Sessions.Root, name);
 
         static string byFolder(IEnumerable<string> directories) => string.Join('\n', directories.Order(StringComparer.OrdinalIgnoreCase));
     }

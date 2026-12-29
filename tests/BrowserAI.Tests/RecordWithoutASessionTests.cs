@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
-using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -152,7 +151,7 @@ internal sealed class RecordWithoutASessionTests
                 $"{first.Replace("<folder>", directory, StringComparison.Ordinal)}'{file}' is there and BrowserAI could not read it: ",
                 reason);
 
-            byte[] after = File.Exists(file) ? await File.ReadAllBytesAsync(file) : [];
+            var after = File.Exists(file) ? await File.ReadAllBytesAsync(file) : [];
 
             if (!before.SequenceEqual(after))
             {
