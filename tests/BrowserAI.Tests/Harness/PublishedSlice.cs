@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Xml.Linq;
 using BrowserAI.Hosting;
 
@@ -14,10 +15,10 @@ internal enum PublishFreshnessVerdict
     /// <summary>There is no published binary to compare.</summary>
     NotEstablished,
 
-    /// <summary>The binary is at least as new as every input that goes into it.</summary>
+    /// <summary>Every input has the bytes that the publish read.</summary>
     Fresh,
 
-    /// <summary>An input is newer than the binary, or the versions differ.</summary>
+    /// <summary>An input changed since, or, in a release run, the versions differ.</summary>
     Stale,
 }
 
@@ -27,38 +28,31 @@ internal enum PublishFreshnessVerdict
 /// so they cannot disagree.
 /// </summary>
 /// <param name="Published">When the binary was last written.</param>
-/// <param name="Newest">When the newest input was last written.</param>
-/// <param name="NewestInput">That input's path from the repository's root.</param>
-/// <param name="Inputs">How many inputs were compared.</param>
-/// <param name="Newer">Every input newer than the binary, ordered.</param>
+/// <param name="Inputs">How many files the publish read.</param>
+/// <param name="Changed">Every input that is not what the publish read, ordered.</param>
 /// <param name="Absence">Why nothing could be compared, or <see langword="null"/>.</param>
 /// <param name="PublishedVersion">The version in the binary, or <see langword="null"/> when not read.</param>
 /// <param name="TreeVersion">The version the test host was built with, or <see langword="null"/> when not read.</param>
+/// <param name="VersionCounts">Whether another version makes the binary stale, as it does in a release run.</param>
 internal sealed record PublishFreshnessReading(
     DateTime? Published,
-    DateTime? Newest,
-    string? NewestInput,
     int Inputs,
-    IReadOnlyList<string> Newer,
+    IReadOnlyList<string> Changed,
     string? Absence,
     string? PublishedVersion = null,
-    string? TreeVersion = null)
+    string? TreeVersion = null,
+    bool VersionCounts = false)
 {
     /// <summary>
-    /// Whether the binary was built at another version than the tree. The file times cannot show
-    /// it: the version comes from the number of commits, so a commit that touches no input moves
-    /// it. A reading without versions compares nothing here.
+    /// Whether the binary was built at another version than the tree. The version comes from the number of
+    /// commits, so a commit that touches no input moves it. A reading without versions compares nothing here.
     /// </summary>
     public bool VersionsDisagree =>
         TreeVersion is not null
         && !string.Equals(PublishedVersion, TreeVersion, StringComparison.Ordinal);
 
     /// <summary>A reading that compared nothing, and why.</summary>
-    public static PublishFreshnessReading Establishing(string why) => new(null, null, null, 0, [], why);
-
-    /// <summary>How much newer the binary is than the newest input, negative when it is older.</summary>
-    public TimeSpan? Margin =>
-        Published is { } published && Newest is { } newest ? published - newest : null;
+    public static PublishFreshnessReading Establishing(string why) => new(null, 0, [], why);
 }
 
 /// <summary>
@@ -67,7 +61,7 @@ internal sealed record PublishFreshnessReading(
 /// </summary>
 /// <remarks>
 /// Nothing publishes it again by itself, since that takes a minute, so
-/// <see cref="EnsureFresh"/> refuses a binary older than its source and names the command.
+/// <see cref="EnsureFresh"/> refuses a binary made from other source and names the command.
 /// </remarks>
 internal static class PublishedSlice
 {
@@ -84,9 +78,6 @@ internal static class PublishedSlice
 
     /// <summary>The arguments an AI app's registration starts the executable with.</summary>
     public static IReadOnlyList<string> Mcp { get; } = [Program.McpArgument];
-
-    /// <summary>The same file as <see cref="Executable"/>, for tests of the configuration app's modes.</summary>
-    public static string AppExecutable => Executable;
 
     /// <summary>The payload that has to be beside the binary for a child to start.</summary>
     public static string PayloadMarker { get; } = Path.Combine(Directory, "payload", "payload.json");
@@ -106,8 +97,8 @@ internal static class PublishedSlice
 
     /// <summary>
     /// The lock file of the payload that is published beside the binary. The payload itself is
-    /// ignored by git and its file times say only when it was unpacked; the lock moves exactly
-    /// when the payload's versions move.
+    /// ignored by git; the lock moves exactly when the payload's versions move. Named by path,
+    /// because <c>RepositoryLayout</c> skips every directory called <c>payload</c>.
     /// </summary>
     public static FileInfo PayloadProvenanceStamp { get; } = new(
         Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "package-lock.json"));
@@ -161,7 +152,7 @@ internal static class PublishedSlice
 
                 if (spelled.AsSpan().ContainsAny("$@%*?"))
                 {
-                    problems.Add($"{projectPath}: EmbeddedResource Include=\"{part}\" is a shape PublishedSlice.CompiledInBy does not resolve, so a publish older than the file it names would read as fresh. Resolve it there.");
+                    problems.Add($"{projectPath}: EmbeddedResource Include=\"{part}\" is a shape PublishedSlice.CompiledInBy does not resolve, so a publish without an edit to the file it names would read as fresh. Resolve it there.");
                     continue;
                 }
 
@@ -213,20 +204,38 @@ internal static class PublishedSlice
     public static IReadOnlyList<FileInfo> FreshnessInputs { get; } =
     [
         .. RepositoryLayout.ProductSourceFiles,
-        .. RepositoryLayout.BuildFiles,
+        .. RepositoryLayout.BuildFiles.Where(static file => !IsOfTheTests(file)),
         .. RepositoryLayout.VendoredSourceFiles,
         PayloadProvenanceStamp,
         .. CompiledInFiles,
     ];
 
-    /// <summary>Fails when the published binary is older than anything that goes into it.</summary>
-    /// <remarks>
-    /// It compares file times. A commit's date says nothing here: a commit does not touch the
-    /// working tree. A content hash cannot be used, because two publishes of the same source
-    /// differ byte for byte.
-    /// </remarks>
-    /// <exception cref="InvalidOperationException">The publish is stale, or there is none.</exception>
+    /// <summary>Whether a project file belongs to the tests. The program is not made from it.</summary>
+    private static bool IsOfTheTests(FileInfo file) =>
+        Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).StartsWith("tests" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// What the publish read, as <c>RecordWhatThePublishIsMadeFrom</c> in the program's project file writes
+    /// it: a line for each file, with its SHA-256 and its path. It stands beside the publish and not in it, so
+    /// that it never ships.
+    /// </summary>
+    public static string InputRecord { get; } = Path.Combine(Path.GetDirectoryName(Directory)!, "publish-inputs.txt");
+
+    private static PublishFreshnessReading _reading = PublishFreshnessReading.Establishing("this run has not compared them yet");
+
+    /// <summary>
+    /// Fails when the published binary was made from anything else than this tree, and when the running test's mark
+    /// does not say that it needs that binary.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The publish is stale, or there is none, or the mark is missing.</exception>
     public static void EnsureFresh()
+    {
+        SuiteRings.Hold(SuiteRings.Allowed(SuiteCapability.PublishedSlice), "the published program");
+        RefuseUnlessFresh();
+    }
+
+    /// <summary>The same without the mark, for the test that holds the refusal to the row in the run's report.</summary>
+    internal static void RefuseUnlessFresh()
     {
         var reading = Measure();
 
@@ -236,68 +245,96 @@ internal static class PublishedSlice
         }
     }
 
-    /// <summary>The same check, for tests of the configuration app's modes: there is one executable.</summary>
-    public static void EnsureAppFresh() => EnsureFresh();
-
     /// <summary>The row's label in the coverage block.</summary>
     public const string FreshnessTitle = "publish freshness";
 
-    /// <summary>The word for a binary newer than everything in it.</summary>
+    /// <summary>The word for a binary made from this tree.</summary>
     public const string FreshState = "FRESH";
 
-    /// <summary>The word for a binary with a newer input.</summary>
+    /// <summary>The word for a binary made from something else.</summary>
     public const string StaleState = "STALE";
 
     /// <summary>The word for nothing to compare.</summary>
     public const string NotEstablishedState = "NOT ESTABLISHED";
 
-    /// <summary>Compares the binary with <see cref="FreshnessInputs"/>, now.</summary>
+    /// <summary>What <see cref="CompareAsync"/> found at the start of this run.</summary>
     /// <remarks>
-    /// Only the executable has to exist; a missing payload is the <c>published slice</c> row's to
-    /// report. The inputs' times are read once, when <c>RepositoryLayout</c> initialises, so an
-    /// edit made while the suite runs is not seen.
+    /// Taken once, so an edit made while the suite runs is not seen. Only the executable has to exist; a missing
+    /// payload is the <c>published slice</c> row's to report.
     /// </remarks>
-    public static PublishFreshnessReading Measure()
+    public static PublishFreshnessReading Measure() => _reading;
+
+    /// <summary>Compares the binary with <see cref="FreshnessInputs"/>. The session's first hook calls it.</summary>
+    /// <remarks>
+    /// By content and not by file time, because a checkout stamps files anew without changing them. A commit
+    /// that touches no input leaves the binary what it was, except for the version in it, which counts in a
+    /// release run alone.
+    /// </remarks>
+    public static async Task CompareAsync()
     {
         if (!File.Exists(Executable))
         {
-            return PublishFreshnessReading.Establishing(
+            _reading = PublishFreshnessReading.Establishing(
                 IsAbsentAsAWhole
                     ? $"nothing has been published: there is no directory at '{Directory}'"
                     : $"the publish directory exists and the binary is not in it: '{Executable}' is missing");
+            return;
         }
 
-        var published = File.GetLastWriteTimeUtc(Executable);
+        var changed = File.Exists(InputRecord)
+            ? await ChangedSinceAsync(await File.ReadAllLinesAsync(InputRecord), RepositoryLayout.Root.FullName, FreshnessInputs)
+            : [Path.GetRelativePath(RepositoryLayout.Root.FullName, InputRecord) + ", the record of what the publish read, is missing"];
 
-        FileInfo? newest = null;
-        var newer = new List<string>();
-
-        foreach (var file in FreshnessInputs)
-        {
-            var stamp = file.LastWriteTimeUtc;
-
-            if (newest is null || stamp > newest.LastWriteTimeUtc)
-            {
-                newest = file;
-            }
-
-            if (stamp > published)
-            {
-                newer.Add(Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName));
-            }
-        }
-
-        newer.Sort(StringComparer.Ordinal);
-
-        return new PublishFreshnessReading(
-            published,
-            newest?.LastWriteTimeUtc,
-            newest is null ? null : Path.GetRelativePath(RepositoryLayout.Root.FullName, newest.FullName),
+        _reading = new PublishFreshnessReading(
+            File.GetLastWriteTimeUtc(Executable),
             FreshnessInputs.Count,
-            newer,
+            changed,
             Absence: null,
             PublishedVersion: BakedVersion(),
-            TreeVersion: BuildVersion.Current);
+            TreeVersion: BuildVersion.Current,
+            VersionCounts: SuiteEnvironment.IsReleaseRun);
+    }
+
+    /// <summary>
+    /// The files that are not what a record says a publish read: those with other bytes, those that are gone,
+    /// and those of <paramref name="inputs"/> that the record does not name.
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> ChangedSinceAsync(IReadOnlyList<string> record, string root, IReadOnlyList<FileInfo> inputs)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(inputs);
+
+        var read = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var changed = new List<string>();
+
+        foreach (var line in record.Where(static line => line.Length is not 0))
+        {
+            var cut = line.IndexOf(' ', StringComparison.Ordinal);
+            var file = Path.GetFullPath(Path.Combine(root, line[(cut + 1)..]));
+            var path = Path.GetRelativePath(root, file);
+
+            _ = read.Add(file);
+
+            if (!File.Exists(file))
+            {
+                changed.Add($"{path} (gone)");
+                continue;
+            }
+
+            await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1 << 16, FileOptions.Asynchronous);
+
+            if (!Convert.ToHexString(await SHA256.HashDataAsync(stream)).Equals(line[..Math.Max(cut, 0)], StringComparison.OrdinalIgnoreCase))
+            {
+                changed.Add(path);
+            }
+        }
+
+        changed.AddRange(inputs
+            .Where(input => !read.Contains(input.FullName))
+            .Select(input => $"{Path.GetRelativePath(root, input.FullName)} (new)"));
+        changed.Sort(StringComparer.Ordinal);
+
+        return changed;
     }
 
     /// <summary>
@@ -320,11 +357,9 @@ internal static class PublishedSlice
     {
         ArgumentNullException.ThrowIfNull(reading);
 
-        // Decided by the list of newer files and not by the margin's sign: an input stamped in the
-        // same millisecond as the publish is not newer.
-        return reading.Absence is not null || reading.Published is null || reading.Newest is null
+        return reading.Absence is not null || reading.Published is null
             ? PublishFreshnessVerdict.NotEstablished
-            : reading.Newer.Count is 0 && !reading.VersionsDisagree
+            : reading.Changed.Count is 0 && !(reading.VersionCounts && reading.VersionsDisagree)
                 ? PublishFreshnessVerdict.Fresh
                 : PublishFreshnessVerdict.Stale;
     }
@@ -339,19 +374,19 @@ internal static class PublishedSlice
             return $"There is no published binary to test against -- {reading.Absence} -- so this test would prove nothing about the code in the tree. Run: {PublishCommand}";
         }
 
-        if (reading.Newer.Count is 0 && reading.VersionsDisagree)
+        if (reading.Changed.Count is 0)
         {
-            return $"The published binary at '{Executable}' was built as {reading.PublishedVersion} and this tree derives {reading.TreeVersion}, so this test would be comparing against a server built at a different commit. Every input's file time agrees -- a commit that touched no input still moves the version. Run: {PublishCommand}";
+            return $"The published binary at '{Executable}' was built as {reading.PublishedVersion} and this tree derives {reading.TreeVersion}, so this release run would be testing a program of another commit. Every input has the bytes that the publish read -- a commit that touched no input still moves the version. Run: {PublishCommand}";
         }
 
-        return $"The published binary at '{Executable}' is older than {reading.Newer.Count.ToString(CultureInfo.InvariantCulture)} source file(s), so this test would prove nothing about the code in the tree. Run: {PublishCommand}"
+        return $"The published binary at '{Executable}' was not made from this tree: {reading.Changed.Count.ToString(CultureInfo.InvariantCulture)} source file(s) are not what the publish read, so this test would prove nothing about the code in the tree. Run: {PublishCommand}"
             + (reading.VersionsDisagree ? $" It was also built as {reading.PublishedVersion}, and this tree derives {reading.TreeVersion}." : string.Empty)
-            + Environment.NewLine + string.Join(Environment.NewLine, reading.Newer);
+            + Environment.NewLine + string.Join(Environment.NewLine, reading.Changed);
     }
 
     /// <summary>
     /// The coverage block's row for a reading, printed when all is well too, so that a doubt
-    /// about the binary can be settled from the log. The times are in UTC and to the millisecond.
+    /// about the binary can be settled from the log. The time is in UTC and to the millisecond.
     /// </summary>
     public static string RowFor(PublishFreshnessReading reading)
     {
@@ -366,11 +401,11 @@ internal static class PublishedSlice
             return row;
         }
 
-        return reading.Newer.Count > 0
+        return reading.Changed.Count > 0
             ? row + "\n"
-                + "      ⚠️  THE PUBLISHED BINARY IS OLDER THAN THE SOURCE THAT GOES INTO IT, so every\n"
-                + "      slice arm in this run refused rather than proving anything about the code in\n"
-                + $"      the tree. Run: {PublishCommand}"
+                + "      ⚠️  THE PUBLISHED BINARY WAS NOT MADE FROM THIS TREE, so every slice arm in this\n"
+                + "      run refused rather than proving anything about the code in the tree.\n"
+                + $"      Run: {PublishCommand}"
             : row + "\n"
                 + $"      ⚠️  THE PUBLISHED BINARY WAS BUILT AS {reading.PublishedVersion} AND THIS TREE DERIVES\n"
                 + $"      {reading.TreeVersion}, so every slice arm in this run refused. Run: {PublishCommand}";
@@ -395,24 +430,21 @@ internal static class PublishedSlice
         }
 
         var inputs = reading.Inputs.ToString(CultureInfo.InvariantCulture);
-        var margin = Humanise(reading.Margin!.Value);
-        // The word follows the file times and not the verdict: a stale verdict can come from the
-        // versions alone, with the binary newer than every input.
-        var direction = reading.Newer.Count > 0 ? "OLDER than" : "newer than";
-
-        var sentence =
-            $"exe {Stamp(reading.Published)} is {margin} {direction} the newest of {inputs} inputs"
-            + $" ({reading.NewestInput}, {Stamp(reading.Newest)})";
+        var changed = reading.Changed.Count.ToString(CultureInfo.InvariantCulture);
 
         var versions = reading.TreeVersion is null
             ? string.Empty
             : reading.VersionsDisagree
-                ? $" · exe built as {reading.PublishedVersion}, tree derives {reading.TreeVersion}"
+                ? $" · exe built as {reading.PublishedVersion}, tree derives {reading.TreeVersion}{(reading.VersionCounts ? string.Empty : ", which only a release run refuses")}"
                 : $" · exe and tree both {reading.TreeVersion}";
 
-        return verdict is PublishFreshnessVerdict.Stale
-            ? sentence + $" · {reading.Newer.Count.ToString(CultureInfo.InvariantCulture)} of {inputs} are newer" + versions + " · the comparison PublishedSlice.EnsureFresh refused on"
-            : sentence + versions + " · the comparison PublishedSlice.EnsureFresh passed";
+        var sentence = reading.Changed.Count is 0
+            ? $"exe {Stamp(reading.Published)} was made from the bytes that all {inputs} inputs have now"
+            : $"exe {Stamp(reading.Published)} was not made from {changed} of {inputs} inputs as they are now ({reading.Changed[0]}{(reading.Changed.Count is 1 ? string.Empty : " first")})";
+
+        return sentence + versions + (verdict is PublishFreshnessVerdict.Stale
+            ? " · the comparison PublishedSlice.EnsureFresh refused on"
+            : " · the comparison PublishedSlice.EnsureFresh passed");
     }
 
     /// <summary>A file time in UTC, to the millisecond.</summary>
@@ -420,23 +452,6 @@ internal static class PublishedSlice
         stamp is { } value
             ? value.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
             : "<none>";
-
-    /// <summary>A length of time without its sign, in the largest unit that fits.</summary>
-    public static string Humanise(TimeSpan span)
-    {
-        var absolute = span.Duration();
-
-        return absolute switch
-        {
-            { TotalDays: >= 1 } =>
-                $"{((int)absolute.TotalDays).ToString(CultureInfo.InvariantCulture)}d{absolute.Hours.ToString("D2", CultureInfo.InvariantCulture)}h{absolute.Minutes.ToString("D2", CultureInfo.InvariantCulture)}m",
-            { TotalHours: >= 1 } =>
-                $"{((int)absolute.TotalHours).ToString(CultureInfo.InvariantCulture)}h{absolute.Minutes.ToString("D2", CultureInfo.InvariantCulture)}m{absolute.Seconds.ToString("D2", CultureInfo.InvariantCulture)}s",
-            { TotalMinutes: >= 1 } =>
-                $"{((int)absolute.TotalMinutes).ToString(CultureInfo.InvariantCulture)}m{absolute.Seconds.ToString("D2", CultureInfo.InvariantCulture)}s",
-            _ => $"{absolute.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)}s",
-        };
-    }
 
     /// <summary>
     /// The environment BrowserAI is started with: this process's own, as an AI app would hand it.

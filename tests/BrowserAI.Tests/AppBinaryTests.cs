@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Reflection.PortableExecutable;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using BrowserAI.App;
@@ -232,12 +231,7 @@ internal sealed class AppBinaryTests
     [Test]
     public async Task ThePublishedConfigurationAppRunsInASingleThreadedApartment()
     {
-        if (!File.Exists(PublishedSlice.AppExecutable))
-        {
-            throw new FileNotFoundException(
-                $"'{PublishedSlice.AppExecutable}' is not there. Publish the one executable: {PublishedSlice.PublishCommand}",
-                PublishedSlice.AppExecutable);
-        }
+        await SuiteEnvironment.RequirePublishedSliceAsync();
 
         using var output = await ScratchDirectory.CreateAsync("app-apartment");
 
@@ -255,7 +249,7 @@ internal sealed class AppBinaryTests
         using var job = JobObject.CreateKillOnClose();
         using var process = await desktop.LaunchAsync(
             job,
-            PublishedSlice.AppExecutable,
+            PublishedSlice.Executable,
             ["--report", report, .. homes.Homes.Arguments],
             Environment.CurrentDirectory,
             environment);
@@ -325,35 +319,5 @@ internal sealed class AppBinaryTests
                 $"'{path}' is not there. Building tests/BrowserAI.Tests/BrowserAI.Tests.csproj, in either configuration, copies the product's executable there: "
                 + "build that project, and where a build has just run, src/BrowserAI/BrowserAI.csproj no longer builds an executable of that name.",
                 path);
-    }
-
-    /// <summary>The task dialog's fields with the default packing.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NaturallyPacked
-    {
-        public uint Size;
-        public nint Parent;
-        public nint Instance;
-        public uint Flags;
-        public uint CommonButtons;
-        public nint WindowTitle;
-        public nint MainIcon;
-        public nint MainInstruction;
-        public nint Content;
-        public uint ButtonCount;
-        public nint Buttons;
-        public int DefaultButton;
-        public uint RadioButtonCount;
-        public nint RadioButtons;
-        public int DefaultRadioButton;
-        public nint VerificationText;
-        public nint ExpandedInformation;
-        public nint ExpandedControlText;
-        public nint CollapsedControlText;
-        public nint FooterIcon;
-        public nint Footer;
-        public nint Callback;
-        public nint CallbackData;
-        public uint Width;
     }
 }

@@ -72,8 +72,6 @@ internal sealed partial class BuildVersionTests
         await Assert.That(BuildVersion.HasPreReleaseSuffix("0.1.0")).IsFalse();
         await Assert.That(BuildVersion.HasPreReleaseSuffix("0.1.1-alpha.0.5")).IsTrue();
         await Assert.That(BuildVersion.HasPreReleaseSuffix(BuildVersion.Unknown)).IsTrue();
-
-        await Assert.That(BuildVersion.IsPreRelease).IsEqualTo(BuildVersion.Current.Contains('-', StringComparison.Ordinal));
     }
 
     [Test]

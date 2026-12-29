@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Security.Cryptography;
+using System.Text;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -85,4 +87,46 @@ internal sealed class CompiledInFilesTests
         await Assert.That(refused[1]).Contains("$(SolutionDir)");
         await Assert.That(refused[2]).Contains("outside the repository");
     }
+
+    /// <summary>
+    /// An input counts as changed when its bytes did. A file that is only stamped anew, as a checkout does, asks
+    /// for no new publish.
+    /// </summary>
+    [Test]
+    public async Task AnInputCountsAsChangedWhenItsBytesDidAndNotWhenItsTimeDid()
+    {
+        using var tree = await ScratchDirectory.CreateAsync("publish-inputs");
+
+        var code = new FileInfo(Path.Combine(tree.Path, "src", "Program.cs"));
+        var notes = new FileInfo(Path.Combine(tree.Path, "CHANGELOG.md"));
+
+        _ = Directory.CreateDirectory(code.DirectoryName!);
+        await File.WriteAllTextAsync(code.FullName, "code");
+        await File.WriteAllTextAsync(notes.FullName, "notes");
+
+        // One path as a publish writes it, and one from the root.
+        string[] record =
+        [
+            $"{Hash("code")} {code.FullName}",
+            $"{Hash("notes")} CHANGELOG.md",
+        ];
+
+        await Assert.That(await PublishedSlice.ChangedSinceAsync(record, tree.Path, [code, notes])).IsEmpty();
+
+        File.SetLastWriteTimeUtc(code.FullName, DateTime.UtcNow.AddDays(1));
+
+        await Assert.That(await PublishedSlice.ChangedSinceAsync(record, tree.Path, [code, notes])).IsEmpty();
+
+        // Other bytes, a file the publish did not know, and one that is gone.
+        await File.WriteAllTextAsync(notes.FullName, "Notes");
+
+        await Assert.That(string.Join("|", await PublishedSlice.ChangedSinceAsync(record, tree.Path, [code, notes]))).IsEqualTo("CHANGELOG.md");
+        await Assert.That(string.Join("|", await PublishedSlice.ChangedSinceAsync(record[..1], tree.Path, [code, notes]))).IsEqualTo("CHANGELOG.md (new)");
+
+        File.Delete(code.FullName);
+
+        await Assert.That(string.Join("|", await PublishedSlice.ChangedSinceAsync(record[..1], tree.Path, []))).IsEqualTo(@"src\Program.cs (gone)");
+    }
+
+    private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }

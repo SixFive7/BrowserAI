@@ -163,6 +163,45 @@
     <Delete Files="$(MSBuildThisFileDirectory)..\..\payload\tool-verdicts.json" />
   </Target>
 
+  <!--
+      Writes beside a publish which files it was made from, each with a hash of its
+      bytes. The tests compare that with the tree, so a commit that changes none of
+      them asks for no new publish. PublishedSlice reads it, and refuses a publish
+      whose record lacks a file that it knows.
+
+      Hashed before anything is compiled, so that an edit made in between counts as a
+      change. The record stands beside the publish folder and never ships.
+    -->
+  <Target Name="ReadWhatThePublishIsMadeFrom"
+          BeforeTargets="ResolveProjectReferences"
+          Condition="'$(_IsPublishing)' == 'true'">
+    <PropertyGroup>
+      <PublishInputRecord>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', '..', 'publish-inputs.txt'))</PublishInputRecord>
+      <PublishInputRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</PublishInputRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <PublishInput Include="$(PublishInputRoot)src\**\*"
+                    Exclude="$(PublishInputRoot)src\*\bin\**;$(PublishInputRoot)src\*\obj\**;$(PublishInputRoot)src\**\*.md;$(PublishInputRoot)src\**\BannedSymbols.txt" />
+      <PublishInput Include="$(PublishInputRoot)Directory.*.props;$(PublishInputRoot)Directory.*.targets" />
+      <PublishInput Include="$(PublishInputRoot)build\**\*.props;$(PublishInputRoot)build\**\*.targets" />
+      <PublishInput Include="$(PublishInputRoot)third-party\**\*" />
+      <PublishInput Include="$(PublishInputRoot)build\payload\package-lock.json;$(PublishInputRoot)assets\BrowserAI.ico;$(PublishInputRoot)THIRD-PARTY-NOTICES.txt" />
+      <PublishInput Include="$(PublishInputRoot)CHANGELOG.md;$(PublishInputRoot)tool-verdicts.json;$(PublishInputRoot)upstream-snapshots\tools-list.json" />
+    </ItemGroup>
+    <Delete Files="$(PublishInputRecord)" />
+    <GetFileHash Files="@(PublishInput)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="HashedPublishInput" />
+    </GetFileHash>
+  </Target>
+
+  <Target Name="RecordWhatThePublishIsMadeFrom"
+          AfterTargets="Publish"
+          Condition="'$(_IsPublishing)' == 'true'">
+    <WriteLinesToFile File="$(PublishInputRecord)"
+                      Lines="@(HashedPublishInput->'%(FileHash) %(FullPath)')"
+                      Overwrite="true" />
+  </Target>
+
   <Target Name="AddPayloadToPublish"
           AfterTargets="ComputeResolvedFilesToPublishList"
           Condition="Exists('$(MSBuildThisFileDirectory)..\..\payload\payload.json')">
