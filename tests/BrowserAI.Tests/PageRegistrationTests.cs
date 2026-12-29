@@ -376,6 +376,54 @@ internal sealed partial class PageRegistrationTests
     }
 
     /// <summary>
+    /// The switch for using every tool without asking says the same while it goes on and while it goes off. A second
+    /// click for what runs is taken. One the other way, from a tab that shows the switch as it was, is refused, or
+    /// that tab would say nothing and the switch would stand against what was clicked last.
+    /// </summary>
+    [Test]
+    public async Task AClickTheOtherWayWhileASwitchIsChangedIsRefused()
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-both-ways");
+
+        _ = await InstalledLayout.CreateAsync(install.Path);
+
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registration = new FakeRegistration
+        {
+            State = StateFor(install.Path, InstalledLayout.ServerIn(install.Path), [ClientFor(TestApps.ClaudeCode, null, RegistrationOwnership.Absent)]),
+            Held = held,
+        };
+
+        await using var rig = await PageRig.CreateAsync(registration: registration);
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        await Assert.That(await StateContainingAsync(stream, "Claude Code")).IsNotNull();
+
+        foreach (var (asked, status) in new[]
+        {
+            ("""{"action":"tools-without-asking","on":"false"}""", 204),
+            ("""{"action":"tools-without-asking","on":"false"}""", 204),
+            ("""{"action":"tools-without-asking","on":"true"}""", 404),
+        })
+        {
+            await Assert.That((await rig.ActAsync(asked)).Status).IsEqualTo(status).Because(asked);
+        }
+
+        await Assert.That(await WaitForAsync(() => registration.Actions.Count is 1)).IsTrue();
+
+        registration.Held = null;
+        held.SetResult();
+
+        await Assert.That(await WaitForAsync(() => rig.Page.View(PageKind.Setup).Registering is null)).IsTrue();
+        await Assert.That(registration.Settings.Settings!.ToolsWithoutAsking).IsEqualTo(ToolsWithoutAsking.Off);
+        await Assert.That(registration.Actions.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
     /// While one set-up runs the page says so and offers no other. A second click for the same app is
     /// answered as taken. Any other request is refused, because nothing remembers it. Neither runs
     /// anything.

@@ -19,6 +19,10 @@ internal sealed class PageSetup : IDisposable
     private readonly Action _push;
     private RegistrationSnapshot? _registration;
     private string? _registering;
+
+    /// <summary>What was asked for that runs now, or ran last: the action, its app where it has one, and which way a switch goes.</summary>
+    private (string Action, string? Key, bool On) _asked;
+
     private ImmutableDictionary<string, AppSaid> _setUps = [];
     private PageNote? _note;
     private bool _over;
@@ -160,7 +164,7 @@ internal sealed class PageSetup : IDisposable
 
             who = found.Client;
 
-            if (!TakesTurn($"Setting up BrowserAI in {who.DisplayName}.", out var sameRuns))
+            if (!TakesTurn($"Setting up BrowserAI in {who.DisplayName}.", ("register", key, true), out var sameRuns))
             {
                 return sameRuns;
             }
@@ -177,10 +181,11 @@ internal sealed class PageSetup : IDisposable
     /// second tab can still show its buttons for a moment. Called under the lock.
     /// </summary>
     /// <param name="doing">What the page says while it runs.</param>
+    /// <param name="asked">What is asked for. The words will not do to compare with, because a switch can say the same both ways.</param>
     /// <param name="sameRuns">Whether the one that runs is this one.</param>
-    private bool TakesTurn(string doing, out bool sameRuns)
+    private bool TakesTurn(string doing, (string Action, string? Key, bool On) asked, out bool sameRuns)
     {
-        sameRuns = string.Equals(_registering, doing, StringComparison.Ordinal);
+        sameRuns = _registering is not null && _asked == asked;
 
         if (_registering is not null)
         {
@@ -188,6 +193,7 @@ internal sealed class PageSetup : IDisposable
         }
 
         _registering = doing;
+        _asked = asked;
         return true;
     }
 
@@ -226,7 +232,7 @@ internal sealed class PageSetup : IDisposable
                 ? "Changing whether apps may use BrowserAI's tools without asking."
                 : turnedOn ? $"Setting up BrowserAI in {who.DisplayName}." : $"Removing BrowserAI from {who.DisplayName}.";
 
-            if (!TakesTurn(doing, out var sameRuns))
+            if (!TakesTurn(doing, ("switch", key, turnedOn), out var sameRuns))
             {
                 return sameRuns;
             }
@@ -272,7 +278,7 @@ internal sealed class PageSetup : IDisposable
                 return false;
             }
 
-            if (!TakesTurn("Resetting BrowserAI's settings to the defaults.", out var sameRuns))
+            if (!TakesTurn("Resetting BrowserAI's settings to the defaults.", ("reset", null, true), out var sameRuns))
             {
                 return sameRuns;
             }

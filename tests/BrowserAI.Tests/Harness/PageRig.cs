@@ -320,7 +320,7 @@ internal sealed class FakeRegistration : IPageRegistration
     /// <summary>Every action, as its verb and the client's key.</summary>
     public ConcurrentQueue<(string Verb, string Client)> Actions { get; } = new();
 
-    /// <summary>While it is set, every set-up waits on it.</summary>
+    /// <summary>While it is set, every set-up and every change of the settings waits on it.</summary>
     public TaskCompletionSource? Held { get; set; }
 
     /// <summary>What every action concludes for the app it was asked for.</summary>
@@ -375,13 +375,13 @@ internal sealed class FakeRegistration : IPageRegistration
 
     public Task<RegistrationSettingsReading> ReadSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(Settings);
 
-    public Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken)
+    public async Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
 
         if (Settings.Settings is not { } current)
         {
-            return Task.FromResult(new FollowOutcome(RegistrationIntent.Settings, DateTimeOffset.UnixEpoch, Settings.Unreadable, [], Wrote: false));
+            return new FollowOutcome(RegistrationIntent.Settings, DateTimeOffset.UnixEpoch, Settings.Unreadable, [], Wrote: false);
         }
 
         var next = change(current);
@@ -392,7 +392,12 @@ internal sealed class FakeRegistration : IPageRegistration
         var outcome = Follow(next);
 
         RaiseFollowed(outcome);
-        return Task.FromResult(outcome);
+        return outcome;
+        if (Held is { } held)
+        {
+            await held.Task;
+        }
+
     }
 
     /// <summary>Puts unreadable settings back to the defaults. Settings that can be read stay.</summary>
