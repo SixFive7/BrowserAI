@@ -8,6 +8,7 @@ using BrowserAI.Logging;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Tests;
 
@@ -256,7 +257,7 @@ internal sealed partial class UserPagesTests
         using var scratch = await ScratchDirectory.CreateAsync("log-name");
         using var writer = new RollingFileWriter(scratch.Path);
 
-        writer.Write("a record");
+        writer.Write(LogLevel.Information, "a record");
         await writer.Swept;
 
         var given = Path.GetFileName(writer.CurrentFile) ?? string.Empty;
