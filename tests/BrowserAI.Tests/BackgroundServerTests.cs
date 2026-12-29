@@ -1336,6 +1336,8 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(relayed.Marker).IsEqualTo(BackgroundPageSessions.RelayMarkerPrefix + rig.OnlyRelay().Id);
         await Assert.That(relayed.Description.ProcessId).IsEqualTo(Environment.ProcessId).Because("a relay is named by the pid Windows read off its pipe");
+        await Assert.That(relayed.Description.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess()).Because("Windows gives a pid to a later process again, and the page would show that one as the relay before it");
+        await Assert.That(relayed.Id).IsNotEqualTo($"{Environment.ProcessId}-0");
         await Assert.That(relayed.Description.Client?.Name).IsEqualTo(BackgroundPipeClient.ClientName);
         await Assert.That(relayed.Description.WorkingDirectory).IsEqualTo(BackgroundPipeClient.Folder);
         await Assert.That(relayed.Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1).Because("the session its client drives is not drawn under the relay");

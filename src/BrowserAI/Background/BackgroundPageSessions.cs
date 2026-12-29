@@ -106,11 +106,21 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
 
         var answered = new List<(string Marker, ServerDescription Description)> { (BackgroundMarker, background) };
 
+        // With its creation time a relay is told from a later one that Windows gave the same pid. The connection's
+        // number would do that too, but it changes when a relay dials again, and the page would lose the choice of
+        // its card.
+        var created = new Dictionary<int, long>();
+
+        foreach (var process in roster.Processes())
+        {
+            created[process.ProcessId] = process.CreatedFileTime;
+        }
+
         foreach (var (greeting, callInFlight, _) in relays)
         {
             answered.Add((RelayMarkerPrefix + greeting.Id, new ServerDescription(
                 greeting.RelayPid,
-                CreatedFileTime: 0,
+                created.GetValueOrDefault(greeting.RelayPid),
                 new ClientIdentity(greeting.ClientName, Title: null, greeting.ClientVersion),
                 greeting.Folder ?? string.Empty,
                 LastToolCall: null,
