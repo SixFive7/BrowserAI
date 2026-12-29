@@ -24,7 +24,10 @@ internal sealed class NoAppIsNamedTests
         "BrowserAI.App/AppState.cs",
         "BrowserAI.App/ClientState.cs",
         "BrowserAI.App/StatusReport.cs",
-        "BrowserAI.App/Page/PageRegistration.cs",
+        "BrowserAI.App/Page/IPageRegistration.cs",
+        "BrowserAI.App/Page/PageSetup.cs",
+        "BrowserAI.App/Page/RegisterAiPageRegistration.cs",
+        "BrowserAI.App/Page/RegistrationNotes.cs",
         "BrowserAI.App/Page/SetupContent.cs",
     ];
 
