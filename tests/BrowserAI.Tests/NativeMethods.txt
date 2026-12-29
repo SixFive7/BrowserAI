@@ -29,8 +29,9 @@ JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
 PROCESS_MEMORY_COUNTERS_EX2
 TOKEN_USER
 
-// The last input of the person, the main monitor, and the background's hidden window.
+// The last input of the person, their sign-in, the main monitor, and the background's hidden window.
 LASTINPUTINFO
+WTSINFOW
 DEVMODEW
 WNDCLASSEXW
 MSG

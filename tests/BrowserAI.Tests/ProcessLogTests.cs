@@ -994,6 +994,43 @@ internal sealed partial class ProcessLogTests
         await Assert.That(Directory.GetFiles(scratch.Path)).IsEquivalentTo([old[0]]);
     }
 
+    /// <summary>
+    /// A sentence that sends a person to the log names the file of the moment it is about: the last one of that day,
+    /// whatever later days have, and the folder for a day that has none.
+    /// </summary>
+    [Test]
+    public async Task TheLogOfAMomentIsTheLastFileOfItsDay()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-of-a-moment");
+
+        foreach (var name in new[] { "browserai-20261228-000.log", "browserai-20261229-000.log", "browserai-20261229-001.log" })
+        {
+            await File.WriteAllTextAsync(Path.Combine(scratch.Path, name), "a record");
+        }
+
+        var lastSecond = new DateTimeOffset(2026, 12, 28, 23, 59, 59, TimeSpan.Zero);
+
+        await Assert.That(RollingFileWriter.LastFileOf(scratch.Path, lastSecond)).IsEqualTo(Path.Combine(scratch.Path, "browserai-20261228-000.log"));
+
+        // A second later, told in a time zone where it is still the day before: the files go by UTC.
+        await Assert.That(RollingFileWriter.LastFileOf(scratch.Path, lastSecond.AddSeconds(1).ToOffset(TimeSpan.FromHours(-8))))
+            .IsEqualTo(Path.Combine(scratch.Path, "browserai-20261229-001.log"));
+
+        await Assert.That(RollingFileWriter.LastFileOf(scratch.Path, lastSecond.AddDays(-1))).IsEqualTo(scratch.Path);
+
+        // The names are the writer's own. Read on both sides of the write, for one that meets midnight.
+        var directory = Path.Combine(scratch.Path, "written");
+        using var writer = new RollingFileWriter(directory);
+
+        var before = DateTimeOffset.UtcNow;
+        writer.Write(LogLevel.Information, "a record");
+        var after = DateTimeOffset.UtcNow;
+
+        string[] named = [RollingFileWriter.LastFileOf(directory, before), RollingFileWriter.LastFileOf(directory, after)];
+
+        await Assert.That(named).Contains(writer.CurrentFile!);
+    }
+
     /// <summary>Nothing can delete the shared log while a writer holds it open.</summary>
     /// <remarks>
     /// Opened with <c>FILE_SHARE_DELETE</c> the live log could be deleted or renamed, and every later

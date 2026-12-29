@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Coordination;
 
@@ -43,6 +45,8 @@ internal enum BackgroundEnd
 /// <summary>
 /// What one background's record says. One without <see cref="Ended"/> runs or has crashed. The exit code
 /// and its time come from a relay that held a handle on the background when it went.
+/// <see cref="SignedInAt"/> is the sign-in it ran in (<see cref="WindowsSession.SignedInAt"/>), or
+/// <see langword="null"/> when Windows gave none or a BrowserAI wrote the record that kept none.
 /// </summary>
 internal sealed record BackgroundRecordState(
     int ProcessId,
@@ -54,7 +58,8 @@ internal sealed record BackgroundRecordState(
     DateTimeOffset? EndedAt,
     int? ExitCode,
     DateTimeOffset? ExitedAt,
-    RootRefusal? Refusal = null);
+    RootRefusal? Refusal = null,
+    long? SignedInAt = null);
 
 /// <summary>
 /// The file that a background writes when it starts and marks when it ends cleanly, so that every relay
@@ -75,6 +80,11 @@ internal sealed record BackgroundRecordState(
 /// <para>
 /// A pid is reused within seconds, so a background is identified by its pid and its creation time
 /// together.
+/// </para>
+/// <para>
+/// Relays, a person's start and the background itself all change it, and most changes belong to one background
+/// alone. So each looks whose record it is and changes it under one lock (<see cref="LockNameFor"/>): a relay that
+/// wrote how the last background ended over the record of the next one would have that one read as a crash later.
 /// </para>
 /// </remarks>
 internal static class BackgroundRecord
@@ -97,9 +107,19 @@ internal static class BackgroundRecord
         return Path.Combine(dataRoot, DirectoryName, safe + ".json");
     }
 
+    /// <summary>The machine-wide lock under which one record is changed.</summary>
+    public static string LockNameFor(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var key = SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()));
+
+        return $"{LockScopes.BackgroundRecordPrefix}{Convert.ToHexString(key)[..LockScopes.PerDirectoryHashLength]}";
+    }
+
     /// <summary>
-    /// How long a write keeps trying to rename itself over a record that a reader has open. It only catches a
-    /// reader that hangs, because a read takes one call.
+    /// How long a write keeps trying to rename itself over a record that a reader has open, and how long it waits
+    /// for another change to end. It only catches one that hangs, because a read takes one call.
     /// </summary>
     public static TimeSpan WriteBound { get; } = ProcessBounds.BackgroundRecordWriteBound;
 
@@ -116,9 +136,10 @@ internal static class BackgroundRecord
             Ended: null,
             EndedAt: null,
             ExitCode: null,
-            ExitedAt: null);
+            ExitedAt: null,
+            SignedInAt: WindowsSession.SignedInAt());
 
-        await WriteAsync(path, state).ConfigureAwait(false);
+        await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state)).ConfigureAwait(false);
         return state;
     }
 
@@ -130,22 +151,25 @@ internal static class BackgroundRecord
     /// </summary>
     public static async Task<bool> EndedCleanlyAsync(string path, BackgroundEnd how, DateTimeOffset now)
     {
-        if (await ReadAsync(path).ConfigureAwait(false) is not { } state
-            || state.ProcessId != Environment.ProcessId
-            || state.CreatedFileTime != ProcessLiveness.CreationTimeOfThisProcess())
-        {
-            return false;
-        }
+        var ended = false;
 
         try
         {
-            await WriteAsync(path, state with { Ended = how, EndedAt = now }).ConfigureAwait(false);
-            return true;
+            await WhileNobodyElseChangesItAsync(path, async () =>
+            {
+                if (await ReadAsync(path).ConfigureAwait(false) is { } state && IsOf(state, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess()))
+                {
+                    await WriteAsync(path, state with { Ended = how, EndedAt = now }).ConfigureAwait(false);
+                    ended = true;
+                }
+            }).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+
+        return ended;
     }
 
     /// <summary>
@@ -171,7 +195,7 @@ internal static class BackgroundRecord
             ExitedAt: null,
             Refusal: refusal);
 
-        await WriteAsync(path, state).ConfigureAwait(false);
+        await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state)).ConfigureAwait(false);
         return state;
     }
 
@@ -182,28 +206,39 @@ internal static class BackgroundRecord
     /// </summary>
     public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset now)
     {
-        if (await ReadAsync(path).ConfigureAwait(false) is not { } state
-            || state.ProcessId != processId
-            || state.CreatedFileTime != createdFileTime
-            || state.Ended is not null)
-        {
-            return false;
-        }
+        var written = false;
 
-        await WriteAsync(path, state with { ExitCode = exitCode, ExitedAt = now }).ConfigureAwait(false);
-        return true;
+        await WhileNobodyElseChangesItAsync(path, async () =>
+        {
+            if (await ReadAsync(path).ConfigureAwait(false) is { Ended: null } state && IsOf(state, processId, createdFileTime))
+            {
+                await WriteAsync(path, state with { ExitCode = exitCode, ExitedAt = now }).ConfigureAwait(false);
+                written = true;
+            }
+        }).ConfigureAwait(false);
+
+        return written;
     }
 
-    public static async Task ClearAsync(string path)
+    /// <summary>
+    /// Removes the record of one background, and waits a reader of it out for as long as a write does. The record of
+    /// another background stays.
+    /// </summary>
+    /// <param name="path">The record.</param>
+    /// <param name="of">What the record said when the caller decided to remove it.</param>
+    /// <exception cref="IOException">Somebody kept the record open for longer than <see cref="WriteBound"/>.</exception>
+    /// <exception cref="UnauthorizedAccessException">The record may not be removed.</exception>
+    public static async Task ClearAsync(string path, BackgroundRecordState of)
     {
-        try
+        ArgumentNullException.ThrowIfNull(of);
+
+        await WhileNobodyElseChangesItAsync(path, async () =>
         {
-            await FileSystemThread.DeleteFileAsync(path).ConfigureAwait(false);
-        }
-        catch (DirectoryNotFoundException)
-        {
-            // No folder, no record.
-        }
+            if (await ReadAsync(path).ConfigureAwait(false) is { } state && IsOf(state, of.ProcessId, of.CreatedFileTime))
+            {
+                await WaitingAReaderOutAsync(() => FileSystemThread.DeleteFileAsync(path)).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
     }
 
     /// <summary>Reads a record, or <see langword="null"/> when there is none or it cannot be read.</summary>
@@ -235,9 +270,10 @@ internal static class BackgroundRecord
                 Time(root, "endedAt"),
                 root.TryGetProperty("exitCode", out var code) && code.ValueKind is JsonValueKind.Number ? code.GetInt32() : null,
                 Time(root, "exitedAt"),
-                RefusalOf(root));
+                RefusalOf(root),
+                root.TryGetProperty("signedInAt", out var signedInAt) && signedInAt.ValueKind is JsonValueKind.Number ? signedInAt.GetInt64() : null);
         }
-        catch (Exception failure) when (failure is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        catch (Exception failure) when (failure is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentNullException)
         {
             return null;
         }
@@ -305,12 +341,18 @@ internal static class BackgroundRecord
 
         var buffer = new MemoryStream();
 
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
         {
             writer.WriteStartObject();
             writer.WriteNumber("pid", state.ProcessId);
             writer.WriteNumber("created", state.CreatedFileTime);
             writer.WriteString("startedAt", state.StartedAt.ToString("O", CultureInfo.InvariantCulture));
+
+            if (state.SignedInAt is { } signedInAt)
+            {
+                writer.WriteNumber("signedInAt", signedInAt);
+            }
+
             writer.WriteString("build", state.Build);
             writer.WriteString("image", state.Image);
 
@@ -352,34 +394,82 @@ internal static class BackgroundRecord
 
         await File.WriteAllBytesAsync(temporary, buffer.ToArray()).ConfigureAwait(false);
 
-        // Windows refuses to rename over a file that anybody has open, also when it is shared for deletion. A
-        // reader takes the record in one call, so the rename is tried again until WriteBound has passed. A
-        // write that gives up removes its own file.
+        try
+        {
+            await WaitingAReaderOutAsync(() => FileSystemThread.MoveFileAsync(temporary, path, overwrite: true)).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // A write that gives up removes its own file.
+            try
+            {
+                await FileSystemThread.DeleteFileAsync(temporary).ConfigureAwait(false);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // The rename's failure is the one worth reporting.
+            }
+
+            throw;
+        }
+    }
+
+    private static bool IsOf(BackgroundRecordState state, int processId, long createdFileTime) =>
+        state.ProcessId == processId && state.CreatedFileTime == createdFileTime;
+
+    /// <summary>Makes one change to a record under its lock.</summary>
+    /// <remarks>
+    /// Without the lock when Windows does not give it, or when somebody has it for longer than <see cref="WriteBound"/>:
+    /// a background that wrote no record would be worse than two changes that meet.
+    /// </remarks>
+    private static async Task WhileNobodyElseChangesItAsync(string path, Func<Task> change)
+    {
+        MachineMutex? mutex = null;
+        MutexHold? hold = null;
+
+        try
+        {
+            mutex = MachineMutex.Create(LockNameFor(path));
+            hold = await mutex.HoldAsync(WriteBound).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or IOException or NotSupportedException)
+        {
+            // The remarks above.
+        }
+
+        try
+        {
+            await change().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (hold is not null)
+            {
+                await hold.DisposeAsync().ConfigureAwait(false);
+            }
+
+            mutex?.Dispose();
+        }
+    }
+
+    /// <summary>Tries a change to the record again while a reader has it open, until <see cref="WriteBound"/> has passed.</summary>
+    /// <remarks>
+    /// Windows refuses to rename over a file that anybody has open, also when it is shared for deletion, and to delete
+    /// one that is open without that share. A reader takes the record in one call.
+    /// </remarks>
+    private static async Task WaitingAReaderOutAsync(Func<Task> change)
+    {
         var deadline = Environment.TickCount64 + (long)WriteBound.TotalMilliseconds;
 
         while (true)
         {
             try
             {
-                await FileSystemThread.MoveFileAsync(temporary, path, overwrite: true).ConfigureAwait(false);
+                await change().ConfigureAwait(false);
                 return;
             }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            catch (Exception failure) when (failure is (IOException and not DirectoryNotFoundException) or UnauthorizedAccessException && Environment.TickCount64 < deadline)
             {
-                if (Environment.TickCount64 >= deadline)
-                {
-                    try
-                    {
-                        await FileSystemThread.DeleteFileAsync(temporary).ConfigureAwait(false);
-                    }
-                    catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-                    {
-                        // The rename's failure is the one worth reporting.
-                    }
-
-                    throw;
-                }
-
                 await Task.Delay(WriteRetry).ConfigureAwait(false);
             }
         }

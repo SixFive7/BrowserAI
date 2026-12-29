@@ -44,8 +44,8 @@ internal static class ProcessBounds
     public static TimeSpan SessionEndWindowLeaveBound { get; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// How long a write of the background's record goes on trying to move itself over a record that a
-    /// reader has open.
+    /// How long a change of the background's record waits for another change to end, and then for a reader that
+    /// has the record open.
     /// </summary>
     public static TimeSpan BackgroundRecordWriteBound { get; } = TimeSpan.FromSeconds(2);
 

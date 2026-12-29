@@ -91,7 +91,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `ProcessBounds.PipeBusyRetry` | `10 ms` | The pause before asking again for a busy pipe | **Chosen** | Never measured. A pipe is busy only until the background has made its next instance. |
 | `ProcessBounds.BackgroundExitBound` | `2 s` | How long a relay waits for a background whose pipe closed to end, to read its exit code | **Chosen** | Never measured. A pipe closes as its process ends. |
 | `ProcessBounds.SessionEndWindowLeaveBound` | `5 s` | How long BrowserAI waits for the thread that listens for a sign-out to stop | **Chosen** | Never measured. Stopping is one message. |
-| `ProcessBounds.BackgroundRecordWriteBound` | `2 s` | How long the background tries to replace its record while a reader has it open | **Chosen** | Never measured. A read is one call. |
+| `ProcessBounds.BackgroundRecordWriteBound` | `2 s` | How long a change of the background's record waits for another change to end, and then for a reader that has the file open | **Chosen** | Never measured. A read is one call. |
 | `ProcessBounds.BackgroundAcceptRetry` | `1 s` | The pause after the background could not take a connection | **Chosen** | Never measured. Windows can refuse for want of memory, and asking at once adds to that. |
 | `ProcessBounds.BackgroundRecordWriteRetry` | `20 ms` | The pause between two tries to replace the background's record | **Chosen** | Never measured, and no reason is known. |
 | `ProcessBounds.BackgroundStopBound` | `45 s` | How long the uninstaller waits for the background to stop | **Chosen** | It has to leave room inside `ProcessBounds.VelopackUninstallHookLimit`; `RegistrationBudgetTests` adds the steps up. |

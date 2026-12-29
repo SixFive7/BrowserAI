@@ -62,7 +62,7 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         // First, because nothing that happens later changes where this copy is.
         if (_settings.NotSetUp is { } notSetUp)
         {
-            return new BackgroundAbsence.RootRefused(notSetUp, _settings.LogPath);
+            return new BackgroundAbsence.RootRefused(notSetUp, _settings.LogAt(_settings.Clock.GetUtcNow()));
         }
 
         if (_settings.InstallRoot is { } installRoot && UpdaterRuns(installRoot))
@@ -81,18 +81,20 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         if (record is { Ended: BackgroundEnd.Refused })
         {
             // Said at once and not as a crash: every start is refused again until the person changes the setting.
-            return new BackgroundAbsence.RootRefused(record.Refusal, _settings.LogPath);
+            return new BackgroundAbsence.RootRefused(record.Refusal, _settings.LogAt(record.EndedAt ?? _settings.Clock.GetUtcNow()));
         }
 
         if (record is { Ended: BackgroundEnd.Unrecognised })
         {
             // An end this build cannot read. Written by this same version it is a bug; by another version it is an
             // update or a downgrade.
+            var endedAt = record.EndedAt ?? _settings.Clock.GetUtcNow();
+
             return new BackgroundAbsence.UnreadableEnd(
                 record.Build,
                 string.Equals(record.Build, _settings.Build, StringComparison.Ordinal),
-                record.EndedAt ?? _settings.Clock.GetUtcNow(),
-                _settings.LogPath);
+                endedAt,
+                _settings.LogAt(endedAt));
         }
 
         if (record is { Ended: null })
@@ -103,14 +105,14 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
                 return new BackgroundAbsence.Starting(record.ProcessId, DateTimeOffset.FromFileTime(record.CreatedFileTime));
             }
 
-            // A background from before Windows last started ended with the PC, and the sign-in task starts the next
-            // one. That is no crash, so it goes on to the task below.
-            if (record.CreatedFileTime >= _settings.WindowsStartedAt().ToFileTime())
+            // A background of an earlier sign-in ended with it, and the sign-in task starts the next one. That is no
+            // crash, so it goes on to the task below.
+            if (!FromAnEarlierSignIn(record))
             {
                 // Gone without a clean end: a crash. When no relay has written the time yet, this one writes when it
                 // found out, so that every relay names the same time.
                 var at = record.ExitedAt ?? await FoundGoneAsync(record).ConfigureAwait(false);
-                return new BackgroundAbsence.Crashed(at, record.ExitCode, _settings.LogPath);
+                return new BackgroundAbsence.Crashed(at, record.ExitCode, _settings.LogAt(at));
             }
         }
 
@@ -289,6 +291,16 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         held.Dispose();
     }
 
+    /// <summary>Whether a background that is gone ran in an earlier sign-in than this relay does.</summary>
+    /// <remarks>
+    /// Read from the sign-ins themselves where both are known, because they stay the same through a sleep and differ after
+    /// a restart, with Fast Startup too. Otherwise from when Windows started, which Fast Startup does not move.
+    /// </remarks>
+    private bool FromAnEarlierSignIn(BackgroundRecordState record) =>
+        record.SignedInAt is { } its && _settings.SignedInAt() is { } ours
+            ? its != ours
+            : record.CreatedFileTime < _settings.WindowsStartedAt().ToFileTime();
+
     /// <summary>Writes into its record that a crashed background was found gone now, and returns that moment.</summary>
     private async Task<DateTimeOffset> FoundGoneAsync(BackgroundRecordState record)
     {
@@ -343,17 +355,20 @@ internal sealed record BackgroundFinderSettings
     /// <summary>This build's version, to compare with the version that wrote a record.</summary>
     public required string Build { get; init; }
 
-    public required string LogPath { get; init; }
+    /// <summary>The log a person reads to find out what happened at a moment.</summary>
+    public required Func<DateTimeOffset, string> LogAt { get; init; }
 
     public TimeProvider Clock { get; init; } = TimeProvider.System;
+
+    /// <summary>The sign-in this relay runs in, or <see langword="null"/> when Windows names none. Settable for the tests.</summary>
+    public Func<long?> SignedInAt { get; init; } = WindowsSession.SignedInAt;
 
     /// <summary>When Windows last started. Settable for the tests.</summary>
     /// <remarks>
     /// From the PC's own clock and not from <see cref="Clock"/>, because it is compared with a process's creation time. When the
     /// clock was set far forward after the background started, a crash can read as a background that is not running.
     /// </remarks>
-    public Func<DateTimeOffset> WindowsStartedAt { get; init; } =
-        static () => DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+    public Func<DateTimeOffset> WindowsStartedAt { get; init; } = WindowsSession.StartedAt;
 
     /// <summary>Why this copy was not set up, or <see langword="null"/>: a shipping copy outside the standard folder.</summary>
     /// <remarks>Such a copy has no task and no background that could write the reason into a record.</remarks>

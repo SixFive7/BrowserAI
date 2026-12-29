@@ -58,7 +58,7 @@ internal sealed class BackgroundFinderTests
 
         // An updater that cannot be looked for.
         seams.UpdaterUnreadable = true;
-        await BackgroundRecord.ClearAsync(settings.RecordPath);
+        await BackgroundRecord.ClearAsync(settings.RecordPath, (await BackgroundRecord.ReadAsync(settings.RecordPath))!);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.NotRunning(TaskState.Missing, TaskName, null));
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 23 && record.Level is LogLevel.Warning)).IsEqualTo(1);
@@ -92,13 +92,13 @@ internal sealed class BackgroundFinderTests
         await HandWrittenRecord.GoneAsync(settings.RecordPath, exitCode: unchecked((int)0xC0000409), exitedAt);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
-            .IsEqualTo(new BackgroundAbsence.Crashed(exitedAt, unchecked((int)0xC0000409), settings.LogPath));
+            .IsEqualTo(new BackgroundAbsence.Crashed(exitedAt, unchecked((int)0xC0000409), settings.LogAt(default)));
 
         // Gone, with nothing recorded: the moment this relay found it gone, and no code.
         await HandWrittenRecord.GoneAsync(settings.RecordPath);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
-            .IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), null, settings.LogPath));
+            .IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), null, settings.LogAt(default)));
 
         await Assert.That(seams.TasksRead).IsEmpty().Because("a start and a crash are answered from the record alone");
 
@@ -143,7 +143,79 @@ internal sealed class BackgroundFinderTests
         // The control: Windows started before the background did.
         windowsStartedAt = created;
 
-        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), null, settings.LogPath));
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), null, settings.LogAt(default)));
+    }
+
+    /// <summary>
+    /// A PC that slept, hibernated or was started with Fast Startup gives a wrong moment for the start of Windows, so
+    /// the sign-ins decide: a background of this relay's own sign-in crashed, and one of an earlier sign-in ended with it.
+    /// </summary>
+    /// <remarks>
+    /// The start of Windows is put on the side that would give the other answer each time. A relay or a record without a
+    /// sign-in, as in a service's session or from an older BrowserAI, is judged by the start of Windows alone.
+    /// </remarks>
+    [Test]
+    public async Task TheSignInTellsACrashFromABackgroundThatEndedWithWindows()
+    {
+        using var data = await ScratchDirectory.CreateAsync("finder-sign-in");
+        using var install = await ScratchDirectory.CreateAsync("finder-sign-in-install");
+
+        const long SignedInAt = 134_000_000_000_000_000;
+
+        var created = DateTimeOffset.FromFileTime(ProcessLiveness.CreationTimeOfThisProcess() - 1);
+        var before = created.AddTicks(-1);
+        var after = created.AddTicks(1);
+        var clock = new ManualClock();
+        var crashed = new BackgroundAbsence.Crashed(clock.GetUtcNow(), null, Settings(data.Path, install.Path, TaskName, new FinderSeams(), clock).LogAt(default));
+        var endedWithWindows = new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, null);
+
+        (string Case, long? Record, long? Relay, DateTimeOffset WindowsStartedAt, BackgroundAbsence Answer)[] cases =
+        [
+            ("the PC slept, and by a clock that leaves that out Windows started after the background", SignedInAt, SignedInAt, after, crashed),
+            ("Fast Startup went on with the old kernel, so by the clock Windows started before the background", SignedInAt, SignedInAt + 1, before, endedWithWindows),
+            ("Windows restarted", SignedInAt, SignedInAt + 1, after, endedWithWindows),
+            ("an older BrowserAI wrote no sign-in, and Windows has not started since", null, SignedInAt, before, crashed),
+            ("an older BrowserAI wrote no sign-in, and Windows has started since", null, SignedInAt, after, endedWithWindows),
+            ("this relay has no sign-in of its own", SignedInAt, null, before, crashed),
+        ];
+
+        foreach (var (which, record, relay, windowsStartedAt, answer) in cases)
+        {
+            var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), clock) with
+            {
+                SignedInAt = () => relay,
+                WindowsStartedAt = () => windowsStartedAt,
+            };
+
+            using var finder = new BackgroundFinder(settings, NullLogger.Instance);
+
+            await HandWrittenRecord.GoneAsync(settings.RecordPath, signedInAt: record);
+
+            await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(answer).Because(which);
+        }
+    }
+
+    /// <summary>
+    /// The person is sent to the log of the moment the crash happened, and a relay that has run for days is asked
+    /// about it long after.
+    /// </summary>
+    [Test]
+    public async Task ACrashNamesTheLogOfTheMomentItHappened()
+    {
+        using var data = await ScratchDirectory.CreateAsync("finder-log-of-the-crash");
+        using var install = await ScratchDirectory.CreateAsync("finder-log-of-the-crash-install");
+
+        var clock = new ManualClock();
+        var crashedAt = clock.GetUtcNow();
+        var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), clock) with { LogAt = static moment => "the log of " + RelayWire.Instant(moment) };
+
+        using var finder = new BackgroundFinder(settings, NullLogger.Instance);
+
+        await HandWrittenRecord.GoneAsync(settings.RecordPath, exitCode: 1, exitedAt: crashedAt);
+        clock.Advance(TimeSpan.FromDays(2));
+
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
+            .IsEqualTo(new BackgroundAbsence.Crashed(crashedAt, 1, "the log of " + RelayWire.Instant(crashedAt)));
     }
 
     /// <summary>
@@ -171,7 +243,7 @@ internal sealed class BackgroundFinderTests
         using var secondRelay = new BackgroundFinder(second, NullLogger.Instance);
 
         var found = firstClock.GetUtcNow();
-        var expected = new BackgroundAbsence.Crashed(found, null, first.LogPath);
+        var expected = new BackgroundAbsence.Crashed(found, null, first.LogAt(default));
 
         await Assert.That(await firstRelay.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(expected);
         await Assert.That(await secondRelay.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(expected).Because("the second relay named its own time for the same crash");
@@ -232,7 +304,7 @@ internal sealed class BackgroundFinderTests
 
         var absence = await finder.ExplainAsync(lastBackgroundPid: standIn.Id);
 
-        await Assert.That(absence).IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), ExitCode, settings.LogPath));
+        await Assert.That(absence).IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), ExitCode, settings.LogAt(default)));
 
         var record = (await BackgroundRecord.ReadAsync(settings.RecordPath))!;
 
@@ -266,26 +338,26 @@ internal sealed class BackgroundFinderTests
         // Written by this process, which is alive: a refusal all the same, never a start.
         _ = await BackgroundRecord.RefusedAsync(settings.RecordPath, BackgroundServerRig.Build, "image", refusal, HandWrittenRecord.StartedAt);
 
-        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.RootRefused(refusal, settings.LogPath));
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.RootRefused(refusal, settings.LogAt(default)));
 
         // Gone, and nothing about it is a crash.
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: nameof(BackgroundEnd.Refused));
 
-        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.RootRefused(null, settings.LogPath));
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.RootRefused(null, settings.LogAt(default)));
         await Assert.That(seams.TasksRead).IsEmpty().Because("a refusal is answered from the record alone");
 
         // An end another version wrote.
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: "SomethingALaterBuildWrites", build: "9.9.10-a-later-build");
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(
-            new BackgroundAbsence.UnreadableEnd("9.9.10-a-later-build", ThisBuild: false, HandWrittenRecord.StartedAt.AddHours(1), settings.LogPath));
+            new BackgroundAbsence.UnreadableEnd("9.9.10-a-later-build", ThisBuild: false, HandWrittenRecord.StartedAt.AddHours(1), settings.LogAt(default)));
         await Assert.That((await BackgroundRecord.ReadAsync(settings.RecordPath))!.ExitedAt).IsNull().Because("an end was timed as a crash");
 
         // The same end, written by this same version.
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: "SomethingALaterBuildWrites");
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(
-            new BackgroundAbsence.UnreadableEnd(BackgroundServerRig.Build, ThisBuild: true, HandWrittenRecord.StartedAt.AddHours(1), settings.LogPath));
+            new BackgroundAbsence.UnreadableEnd(BackgroundServerRig.Build, ThisBuild: true, HandWrittenRecord.StartedAt.AddHours(1), settings.LogAt(default)));
         await Assert.That(seams.TasksRead).IsEmpty().Because("an end the record names is answered from the record alone");
     }
 
@@ -426,7 +498,7 @@ internal sealed class BackgroundFinderTests
             TaskName = taskName,
             Executable = Executable,
             Build = BackgroundServerRig.Build,
-            LogPath = Path.Combine(dataRoot, "logs", "browserai.log"),
+            LogAt = _ => Path.Combine(dataRoot, "logs", "browserai.log"),
             Clock = clock,
             ReadTask = seams.ReadTask,
             FindUpdater = seams.FindUpdater,

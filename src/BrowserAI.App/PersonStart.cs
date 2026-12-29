@@ -452,18 +452,18 @@ internal static partial class PersonStart
             logger,
             record.ProcessId,
             record.ExitCode is { } code ? code.ToString(CultureInfo.InvariantCulture) : "unknown");
-        await ClearAsync(settings, logger).ConfigureAwait(false);
+        await ClearAsync(settings, record, logger).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Clears the record of a background that is gone. One that cannot be cleared stays, and the start goes on: the
     /// next background writes its own record over it.
     /// </summary>
-    private static async Task ClearAsync(PersonStartSettings settings, ILogger logger)
+    private static async Task ClearAsync(PersonStartSettings settings, BackgroundRecordState record, ILogger logger)
     {
         try
         {
-            await BackgroundRecord.ClearAsync(settings.RecordPath).ConfigureAwait(false);
+            await BackgroundRecord.ClearAsync(settings.RecordPath, record).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -502,7 +502,7 @@ internal static partial class PersonStart
             return false;
         }
 
-        await ClearAsync(settings, logger).ConfigureAwait(false);
+        await ClearAsync(settings, record, logger).ConfigureAwait(false);
         PersonStartLog.HungEnded(logger, pid);
         return true;
     }

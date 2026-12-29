@@ -219,7 +219,7 @@ internal sealed class StandardLocationTests
                 TaskName = "BrowserAI.app sign-in refused",
                 Executable = @"D:\Tools\BrowserAI.app\current\BrowserAI.exe",
                 Build = "9.9.9",
-                LogPath = log,
+                LogAt = _ => log,
                 NotSetUp = refused.AsRootRefusal(),
                 ReadTask = static _ => throw new InvalidOperationException("a refused copy's relay reads no task"),
                 FindUpdater = static _ => throw new InvalidOperationException("a refused copy's relay looks for no updater"),

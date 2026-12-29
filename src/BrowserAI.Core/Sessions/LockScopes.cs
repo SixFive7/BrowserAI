@@ -34,6 +34,10 @@ namespace BrowserAI.Sessions;
 ///     <term>One install and data root, for a registration pass</term>
 ///     <description><c>Global\BrowserAI-Registration-{install[..32]}-{data[..32]}</c>, held for one pass over the clients' entries and for an update hook's steps</description>
 ///   </item>
+///   <item>
+///     <term>One background's record</term>
+///     <description><c>Global\BrowserAI-Record-{sha256(path)[..32]}</c>, held for one change to the file</description>
+///   </item>
 /// </list>
 /// <para>
 /// A scope that is held for a session's life is never waited for: the caller gets the answer who
@@ -62,6 +66,9 @@ internal static class LockScopes
 
     /// <summary>The machine-wide sweep mutex.</summary>
     public const string Sweep = $@"{GlobalPrefix}BrowserAI-Sweep";
+
+    /// <summary>The fixed prefix of the lock on a background's record.</summary>
+    public const string BackgroundRecordPrefix = $@"{GlobalPrefix}BrowserAI-Record-";
 
     /// <summary>
     /// The bounded wait on the per-directory gate, which covers creating or taking a session

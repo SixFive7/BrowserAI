@@ -544,6 +544,9 @@ internal sealed partial class RelayEngine
         return Task.CompletedTask;
     }
 
+    /// <summary>The log of the moment the background was last heard, which is where a person finds what it was doing.</summary>
+    private string LogOfTheHang => _facts.LogAt(WallNow - (Now - _lastLife));
+
     /// <summary>
     /// The background has answered no probe for the hang bound: every call it was carrying is answered with
     /// the hang sentence, and it is reported hung until it answers again. Nothing is ended.
@@ -569,7 +572,7 @@ internal sealed partial class RelayEngine
 
         foreach (var call in calls)
         {
-            await AnswerForTheBackgroundAsync(call, RelayErrors.Hung(call.Tool, wasPassedOn: true, _facts.LogPath, _facts.DeveloperStart), "the background stopped answering").ConfigureAwait(false);
+            await AnswerForTheBackgroundAsync(call, RelayErrors.Hung(call.Tool, wasPassedOn: true, LogOfTheHang, _facts.DeveloperStart), "the background stopped answering").ConfigureAwait(false);
         }
 
         var held = _phase is LinkPhase.Greeting or LinkPhase.Replaying ? _held.ToList() : [];
@@ -577,7 +580,7 @@ internal sealed partial class RelayEngine
         foreach (var call in held)
         {
             _ = _held.Remove(call);
-            await AnswerInPlaceAsync(call.Id, RelayErrors.Hung(call.Tool, wasPassedOn: false, _facts.LogPath, _facts.DeveloperStart), "the background stopped answering").ConfigureAwait(false);
+            await AnswerInPlaceAsync(call.Id, RelayErrors.Hung(call.Tool, wasPassedOn: false, LogOfTheHang, _facts.DeveloperStart), "the background stopped answering").ConfigureAwait(false);
         }
 
         ArmHoldTimer();

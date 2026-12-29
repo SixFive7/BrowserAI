@@ -361,7 +361,7 @@ internal sealed partial class RelayEngine
         // would only make it wait.
         if (_hung)
         {
-            await AnswerInPlaceAsync(id, RelayErrors.Hung(tool, wasPassedOn: false, _facts.LogPath, _facts.DeveloperStart), "the background is not answering").ConfigureAwait(false);
+            await AnswerInPlaceAsync(id, RelayErrors.Hung(tool, wasPassedOn: false, LogOfTheHang, _facts.DeveloperStart), "the background is not answering").ConfigureAwait(false);
             return;
         }
 

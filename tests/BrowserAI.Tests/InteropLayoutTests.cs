@@ -68,6 +68,9 @@ internal sealed class InteropLayoutTests
 
         // The DEVMODEW that EnumDisplaySettingsW fills. The product declares three of its fields and the size.
         (nameof(MainMonitor), "DevMode", 220),
+
+        // The WTSINFOW that WTSQuerySessionInformationW answers. The product declares the size and one field.
+        (nameof(WindowsSession), "SessionInfo", 216),
     ];
 
     /// <summary>Resolves one of the product's private nested interop structs by name.</summary>
@@ -100,7 +103,7 @@ internal sealed class InteropLayoutTests
     public async Task TheOracleReachesEveryStruct()
     {
         // The count keeps a row from disappearing unnoticed.
-        await Assert.That(Structs.Length).IsEqualTo(17);
+        await Assert.That(Structs.Length).IsEqualTo(18);
 
         foreach (var (owner, nested, _) in Structs)
         {
@@ -184,6 +187,12 @@ internal sealed class InteropLayoutTests
         await Assert.That(SizeOfMetadata("ProcessMemoryCountersEx2")).IsEqualTo(96);
         await Assert.That(SizeOfMetadata("JobObjectBasicAccountingInformation")).IsEqualTo(48);
         await Assert.That(SizeOfMetadata("DevMode")).IsEqualTo(220);
+        await Assert.That(SizeOfMetadata("SessionInfo")).IsEqualTo(216);
+
+        // The sign-in is the fourth of five times at the end of WTSINFOW. The one behind it is the time now, which
+        // would make every sign-in another one.
+        await Assert.That((int)Marshal.OffsetOf(Nested(nameof(WindowsSession), "SessionInfo"), "LogonTime")).IsEqualTo(200);
+        await Assert.That((int)Marshal.OffsetOf<W.System.RemoteDesktop.WTSINFOW>("LogonTime")).IsEqualTo(200);
 
         // DEVMODEW's own size, which Windows refuses the call without, and the two fields read
         // from it. The metadata nests its first union, so the fields are found by name alone.
@@ -363,6 +372,7 @@ internal sealed class InteropLayoutTests
         "ProcessMemoryCountersEx2" => sizeof(W.System.ProcessStatus.PROCESS_MEMORY_COUNTERS_EX2),
         "JobObjectBasicAccountingInformation" => sizeof(W.System.JobObjects.JOBOBJECT_BASIC_ACCOUNTING_INFORMATION),
         "DevMode" => sizeof(W.Graphics.Gdi.DEVMODEW),
+        "SessionInfo" => sizeof(W.System.RemoteDesktop.WTSINFOW),
         _ => throw new ArgumentOutOfRangeException(nameof(nested), nested, "Not one of the hand-written structs."),
     };
 }

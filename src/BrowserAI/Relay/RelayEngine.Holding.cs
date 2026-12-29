@@ -260,7 +260,7 @@ internal sealed partial class RelayEngine
     {
         BackgroundAbsence.NotRunning notRunning => RelayErrors.NotRunning(tool, notRunning.Task, notRunning.TaskName, notRunning.Detail, held),
         BackgroundAbsence.Starting { StartedAt: { } startedAt } old when WallNow - startedAt >= RelayConstants.HangBound =>
-            RelayErrors.NoPipe(tool, old.ProcessId, _facts.LogPath, held, _facts.DeveloperStart),
+            RelayErrors.NoPipe(tool, old.ProcessId, _facts.LogAt(startedAt), held, _facts.DeveloperStart),
         BackgroundAbsence.Starting starting => RelayErrors.StillStarting(tool, starting.ProcessId, held),
 
         // Another version's end, met across an update or a downgrade.

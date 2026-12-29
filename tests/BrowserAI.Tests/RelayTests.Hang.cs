@@ -11,6 +11,28 @@ namespace BrowserAI.Tests;
 internal sealed partial class RelayTests
 {
     /// <summary>
+    /// The person is sent to the log of the moment the background was last heard. The relay lives as long as its app,
+    /// and each day has a log of its own.
+    /// </summary>
+    [Test]
+    public async Task TheHangSentenceNamesTheLogOfTheMomentTheBackgroundWasLastHeard()
+    {
+        await using var rig = RelayRig.Start(facts: RelayRig.Facts with { LogAt = RelayWire.Instant });
+        _ = await rig.ConnectedAsync(KnownClients.ClaudeCode);
+        _ = await rig.ListAsync();
+
+        await rig.StepAsync(TimeSpan.FromDays(1));
+        await rig.SendAsync(RelayRig.CallFrame("1"));
+        _ = await rig.BarrierAsync();
+        await rig.StepAsync(RelayConstants.HangBound);
+        _ = await rig.BarrierAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("2"));
+
+        Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.At(TimeSpan.FromDays(1))));
+    }
+
+    /// <summary>
     /// While a call is outstanding the relay asks the background every ten seconds whether it is alive.
     /// When nothing has been answered for the hang bound, a running call is answered with the hang
     /// sentence, a new call is answered at once, the probes go on, a late answer is dropped, and the
@@ -52,7 +74,7 @@ internal sealed partial class RelayTests
 
         await Assert.That(hung.IdText).IsEqualTo("2");
         await Assert.That(hung.IsToolError).IsTrue();
-        Match(hung.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: true, RelayRig.Facts.LogPath));
+        Match(hung.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: true, RelayRig.LogPath));
         await Assert.That((await background.NextAsync()).IdText).IsEqualTo($"{RelayWire.IdPrefix}ping-{probes}");
 
         // While hung, a new call is answered at once and is not passed on: the background hears of it
@@ -61,7 +83,7 @@ internal sealed partial class RelayTests
         var refused = await rig.NextAsync();
 
         await Assert.That(refused.IdText).IsEqualTo("3");
-        Match(refused.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.Facts.LogPath));
+        Match(refused.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.LogPath));
         await ReportedAsync(background, RelayConstants.HangBound + RelayConstants.IdleCountdown);
 
         // The probes go on, with nothing outstanding.

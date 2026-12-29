@@ -103,6 +103,35 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     public string? CurrentFile { get; private set; }
 
     /// <summary>
+    /// Where a person finds what was logged at a moment: the last file of that day, or the folder when it has none
+    /// (any more).
+    /// </summary>
+    /// <remarks>
+    /// The day counts, because a process can live for weeks and every day has files of its own. A file is only removed
+    /// at the end of <see cref="RetentionDays"/>, so the files of one day have no gaps.
+    /// </remarks>
+    /// <param name="directory">Where the log files live.</param>
+    /// <param name="moment">The moment.</param>
+    public static string LastFileOf(string directory, DateTimeOffset moment)
+    {
+        // For the reason given in the constructor.
+        if (VolumeIdentity.IsUncOrDeviceSpelling(directory))
+        {
+            return directory;
+        }
+
+        var day = DayOf(moment.UtcDateTime);
+        var last = directory;
+
+        for (var index = 0; FileNamed(directory, day, index) is var file && File.Exists(file); index++)
+        {
+            last = file;
+        }
+
+        return last;
+    }
+
+    /// <summary>
     /// Whether this writer refused its folder for being a network path. Apart from
     /// <see cref="CurrentFile"/>, which is also empty before the first record and after a failed write.
     /// </summary>
@@ -220,10 +249,16 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         return true;
     }
 
+    /// <summary>The day in a file's name, in UTC.</summary>
+    private static string DayOf(DateTime utc) => utc.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+
+    private static string FileNamed(string directory, string day, int index) =>
+        Path.Combine(directory, $"{FilePrefix}{day}-{index:D3}{FileSuffix}");
+
     /// <summary>Goes back to the first file when a new day has begun.</summary>
     private void StartTheDay()
     {
-        var today = DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var today = DayOf(DateTime.UtcNow);
 
         if (_currentDay != today)
         {
@@ -259,7 +294,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
         for (var index = _currentIndex; index < files; index++)
         {
-            var candidate = Path.Combine(_directory, string.Create(CultureInfo.InvariantCulture, $"{FilePrefix}{_currentDay}-{index:D3}{FileSuffix}"));
+            var candidate = FileNamed(_directory, _currentDay, index);
             var existing = new FileInfo(candidate);
 
             if (existing.Exists && existing.Length >= _maxBytesPerFile)

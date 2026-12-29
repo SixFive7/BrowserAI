@@ -174,7 +174,7 @@ internal sealed partial class RelayTests
             (new BackgroundAbsence.NotRunning(TaskState.Unknown, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, TaskName, null, held)),
             (new BackgroundAbsence.NotRunning(TaskState.NotOurs, TaskName, Whose), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.NotOurs, TaskName, Whose, held)),
             (new BackgroundAbsence.CleanEnd(), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, string.Empty, null, held)),
-            (new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound), nameof(RelayErrors.NoPipe), RelayErrors.NoPipe(Tool, 4321, RelayRig.Facts.LogPath, held)),
+            (new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound), nameof(RelayErrors.NoPipe), RelayErrors.NoPipe(Tool, 4321, RelayRig.LogPath, held)),
         ];
 
         foreach (var (absence, row, expected) in cases)

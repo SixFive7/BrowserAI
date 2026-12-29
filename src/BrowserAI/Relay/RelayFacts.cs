@@ -16,7 +16,7 @@ namespace BrowserAI.Relay;
 /// <param name="ClientPid">The client's process id, the relay's parent, or <see langword="null"/> when it could not be read.</param>
 /// <param name="Folder">The relay's working directory, which is the folder the client runs in.</param>
 /// <param name="DataRoot">The data root the relay was registered for, and the background has to serve.</param>
-/// <param name="LogPath">The log a person reads when the background stops answering.</param>
+/// <param name="LogAt">The log a person reads to find out what happened at a moment.</param>
 /// <param name="DeveloperStart">
 /// For a build that is not installed, the command that starts its background, because the Start Menu
 /// starts the installed build; <see langword="null"/> for an installed one.
@@ -27,5 +27,5 @@ internal sealed record RelayFacts(
     int? ClientPid,
     string Folder,
     string DataRoot,
-    string LogPath,
+    Func<DateTimeOffset, string> LogAt,
     string? DeveloperStart = null);

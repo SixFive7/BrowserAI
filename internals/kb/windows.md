@@ -339,6 +339,12 @@ A message-only window does not get `WM_QUERYENDSESSION` and `WM_ENDSESSION`, and
 - **Relied on by:** `SessionEndWindow`
 - **Check again:** `BackgroundProcessTests.ABackgroundToldOfASignOutClosesEveryBrowserBeforeWindowsEndsIt` sends the messages. For the rest, sign out with a session open and read the log after signing in.
 
+### The time of the sign-in tells two starts of Windows apart
+`WTSQuerySessionInformationW` with `WTSSessionInfo` gives it as `LogonTime`. It belongs to the sign-in and not to the clock, so a sleep leaves it as it is. Fast Startup signs the person out and goes on with the old kernel: the time of the last start of Windows stays the same then, and the sign-in is another one. The session of the services has no sign-in, and its time is 0.
+- **Holds for:** build 26300 for the call and its values. Microsoft's documentation says that the value is the time of the sign-in, and that Fast Startup signs every person out. Neither a sleep nor Fast Startup was tried.
+- **Relied on by:** `WindowsSession.SignedInAt`, `BackgroundRecord`, `BackgroundFinder`
+- **Check again:** note the value, let the PC sleep and compare. Then shut down with Fast Startup on, start, and compare again.
+
 ## Finding a browser that nobody owns
 
 After a crash of the background a browser can be left behind. The sweep finds it by the path of its program and by the profile it uses, and never by the name of the program, because the person has browsers of their own.
@@ -498,9 +504,9 @@ The source generator refuses `NativeOverlapped` and `ComVariant` by value (SYSLI
 - **Check again:** `InteropLayoutTests.EveryStructHasTheSizeWindowsSaysItHas` holds the layouts. Replace one by the generated form and build to see the refusal.
 
 ### `Environment.TickCount64` stops while the PC sleeps
-.NET 10 counted that time. So a wait measured with it counts only the time that the PC is awake, and the moment at which Windows started, worked out from it, is too late after a sleep.
+.NET 10 counted that time. So a wait measured with it counts only the time that the PC is awake, and the moment at which Windows started, worked out from it, is too late after a sleep. The timers of .NET stand still with it, and the timestamp of `TimeProvider.System` goes on.
 - **Holds for:** .NET 11.0.1
-- **Relied on by:** `BackgroundFinder`, `PersonStart`
+- **Relied on by:** `AwakeClock`, `WindowsSession.StartedAt`, `BackgroundFinder`, `PersonStart`
 - **Check again:** compare it with `QueryUnbiasedInterruptTime`, which leaves sleep out, and `GetTickCount64`, which counts it.
 
 ### A timer with a completion routine stops when the thread that set it ends

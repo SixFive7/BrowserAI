@@ -60,6 +60,9 @@ internal sealed class RelayRig : IAsyncDisposable
             TaskScheduler.Default);
     }
 
+    /// <summary>The log every rig's relay names, whatever moment it is asked for.</summary>
+    public const string LogPath = @"C:\Data\BrowserAI-relay-tests\logs";
+
     /// <summary>What every rig's relay knows of itself: an installed build.</summary>
     public static RelayFacts Facts { get; } = new(
         Build: "9.9.9-relay-tests",
@@ -67,7 +70,7 @@ internal sealed class RelayRig : IAsyncDisposable
         ClientPid: 2424,
         Folder: @"C:\Projects\RelayTests",
         DataRoot: @"C:\Data\BrowserAI-relay-tests",
-        LogPath: @"C:\Data\BrowserAI-relay-tests\logs");
+        LogAt: static _ => LogPath);
 
     /// <summary>The executable of a build that is not installed.</summary>
     public const string CheckoutExecutable = @"C:\Source\BrowserAI\src\BrowserAI\bin\Debug\BrowserAI.exe";
@@ -258,7 +261,7 @@ internal sealed class RelayRig : IAsyncDisposable
     /// </remarks>
     public async Task StepAsync(TimeSpan by)
     {
-        var target = Clock.GetTimestamp() + by.Ticks;
+        var target = Clock.AwakeTimestamp() + by.Ticks;
 
         await SettledAsync();
 

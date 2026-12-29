@@ -30,6 +30,9 @@ internal static partial class Program
             ? named
             : BackgroundPipe.NameFor(installRoot, paths.RootAppDir);
 
+        // Asked again for every sentence, because the relay lives as long as its app and each day has a log of its own.
+        string logAt(DateTimeOffset moment) => RollingFileWriter.LastFileOf(paths.LogDirectory, moment);
+
         using var finder = new BackgroundFinder(
             new BackgroundFinderSettings
             {
@@ -40,7 +43,7 @@ internal static partial class Program
                 TaskName = installRoot is { } root && InstallLocation.AppId is { Length: > 0 } appId ? SignInTask.NameFor(appId, root) : null,
                 Executable = Environment.ProcessPath ?? string.Empty,
                 Build = BuildVersion.Current,
-                LogPath = log.CurrentFile ?? paths.LogDirectory,
+                LogAt = logAt,
 
                 // A shipping copy outside the standard folder answers every call with why it was not set up.
                 NotSetUp = StandardLocation.Judge(InstallLocation.AppId, installRoot)?.AsRootRefusal(),
@@ -71,7 +74,7 @@ internal static partial class Program
                 ProcessLiveness.ParentProcessId() is var parent and > 0 ? parent : null,
                 Environment.CurrentDirectory,
                 paths.RootAppDir,
-                log.CurrentFile ?? paths.LogDirectory,
+                logAt,
 
                 // A build that is not installed names the command that starts its own background, where an installed
                 // one names the Start Menu.
