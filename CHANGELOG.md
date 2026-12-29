@@ -344,7 +344,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **Removing BrowserAI waits for the background that is running.**
   When one had just ended and the next one had begun, it took the end of the first for that of the
-  second, and removed the program while that one was still closing its browsers.
+  second, and removed the program while that one was still closing its browsers. A disk that does not
+  answer no longer makes it wait longer than the 45 seconds it has for this.
 
 - 🐛 **BrowserAI goes on looking for updates after your PC's clock was set back.**
   The next look moved as far away as the clock went back.

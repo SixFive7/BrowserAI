@@ -66,8 +66,8 @@ internal sealed class BackgroundStopTests
         var clock = new ManualClock();
         var stopping = BackgroundStop.AskAndWaitAsync(pipe, record, BackgroundStop.Bound, clock);
 
-        // The question is the first timer, and the wait for the process the second.
-        await Assert.That(await ArmedAsync(clock, stopping, timers: 2)).IsEqualTo(BackgroundStop.Bound);
+        // The bound of the whole stop is the first timer, the question the second, and the wait for the process the third.
+        await Assert.That(await ArmedAsync(clock, stopping, timers: 3)).IsEqualTo(BackgroundStop.Bound);
 
         clock.Advance(BackgroundStop.Bound);
 
@@ -107,7 +107,7 @@ internal sealed class BackgroundStopTests
             var clock = new ManualClock();
             var stopping = BackgroundStop.AskAndWaitAsync(silentPipe, BackgroundRecord.PathFor(data.Path, silentPipe), BackgroundStop.Bound, clock);
 
-            await Assert.That(await ArmedAsync(clock, stopping, timers: 1)).IsEqualTo(BackgroundStop.Bound);
+            await Assert.That(await ArmedAsync(clock, stopping, timers: 2)).IsEqualTo(BackgroundStop.Bound);
 
             clock.Advance(BackgroundStop.Bound);
 
@@ -162,7 +162,7 @@ internal sealed class BackgroundStopTests
         clock.Advance(IntoTheBound);
         goOn.SetResult();
 
-        await Assert.That(await ArmedAsync(clock, stopping, timers: 2)).IsEqualTo(Rest)
+        await Assert.That(await ArmedAsync(clock, stopping, timers: 3)).IsEqualTo(Rest)
             .Because("the wait for the background's end has what the question left of the one bound");
         await answering.WaitAsync(TestDefaults.InProcessHang);
 
@@ -221,7 +221,7 @@ internal sealed class BackgroundStopTests
 
         if (recorded)
         {
-            await Assert.That(await ArmedAsync(clock, stopping, timers: 2)).IsEqualTo(BackgroundStop.Bound);
+            await Assert.That(await ArmedAsync(clock, stopping, timers: 3)).IsEqualTo(BackgroundStop.Bound);
             clock.Advance(BackgroundStop.Bound);
         }
 
@@ -229,6 +229,89 @@ internal sealed class BackgroundStopTests
 
         await Assert.That(outcome).IsEqualTo(recorded ? BackgroundStopOutcome.StillRunning : BackgroundStopOutcome.NotWaitedFor).Because(detail);
         await Assert.That(detail).IsEqualTo(recorded ? StillClosing : "BrowserAI's background was asked to stop; its record named no process to wait for.");
+    }
+
+    /// <summary>
+    /// A disk that is slow to give the background's record takes its time off the one bound, like everything else. A pipe
+    /// stands in for the file, because it gives what is in it when the test says so.
+    /// </summary>
+    [Test]
+    public async Task AStopThatWaitedForTheRecordAsksWithWhatIsLeftOfItsOneBound()
+    {
+        var pipe = PublishedBackground.NewPipeName();
+        var recordPipe = PublishedBackground.NewPipeName();
+        var clock = new ManualClock();
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        Task<(BackgroundStopOutcome Outcome, string Detail)> stopping;
+        Task answering;
+
+        using (var record = NamedPipes.CreateStreamServer(recordPipe))
+        {
+            answering = AnswerAsync(pipe, """{"jsonrpc":"2.0","id":"browserai/start-1","result":{}}""", read, goOn.Task);
+            stopping = BackgroundStop.AskAndWaitAsync(pipe, recordPipe, BackgroundStop.Bound, clock);
+
+            await Assert.That(await NamedPipes.WaitForClientAsync(record, hang.Token)).IsTrue();
+            clock.Advance(IntoTheBound);
+        }
+
+        // It is read once the question has gone out, and the question's own time runs by then.
+        await read.Task.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(Rest).Because("the question has what the record left of the one bound");
+
+        goOn.SetResult();
+        await answering.WaitAsync(TestDefaults.InProcessHang);
+
+        var (outcome, detail) = await stopping.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(outcome).IsEqualTo(BackgroundStopOutcome.NotWaitedFor).Because(detail);
+    }
+
+    /// <summary>
+    /// A disk that never gives the record holds nobody past the bound. The stop says which of its two looks at the
+    /// record it was: before the background was asked, or after it answered.
+    /// </summary>
+    /// <param name="asked">Whether the background was asked before the disk stopped.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AStopWhoseRecordIsNeverReadEndsWithItsBoundAndSaysSo(bool asked)
+    {
+        var pipe = PublishedBackground.NewPipeName();
+        var recordPipe = PublishedBackground.NewPipeName();
+        var clock = new ManualClock();
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        // Without the pipe the first look finds no record, and the background is asked.
+        using var fromTheStart = asked ? null : NamedPipes.CreateStreamServer(recordPipe);
+        var answering = asked ? AnswerAsync(pipe, """{"jsonrpc":"2.0","id":"browserai/start-1","result":{}}""", read, goOn.Task) : Task.CompletedTask;
+        var stopping = BackgroundStop.AskAndWaitAsync(pipe, recordPipe, BackgroundStop.Bound, clock);
+
+        if (asked)
+        {
+            await read.Task.WaitAsync(TestDefaults.InProcessHang);
+        }
+
+        using var fromTheQuestion = asked ? NamedPipes.CreateStreamServer(recordPipe) : null;
+
+        goOn.SetResult();
+
+        await Assert.That(await NamedPipes.WaitForClientAsync((fromTheStart ?? fromTheQuestion)!, hang.Token)).IsTrue();
+        await Assert.That(stopping.IsCompleted).IsFalse();
+
+        clock.Advance(BackgroundStop.Bound);
+
+        var (outcome, detail) = await stopping.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(outcome).IsEqualTo(asked ? BackgroundStopOutcome.NotWaitedFor : BackgroundStopOutcome.NotAsked).Because(detail);
+        await Assert.That(detail).IsEqualTo(asked
+            ? "BrowserAI's background was asked to stop; its record could not be read within 45 s, so nothing waited for it to end."
+            : "BrowserAI's background was not asked to stop, because its record could not be read within 45 s.");
+        await answering.WaitAsync(TestDefaults.InProcessHang);
     }
 
     /// <summary>
@@ -250,12 +333,12 @@ internal sealed class BackgroundStopTests
         var clock = new ManualClock();
         var stopping = BackgroundStop.AskAndWaitAsync(pipe, BackgroundRecord.PathFor(data.Path, pipe), BackgroundStop.Bound, clock);
 
-        await Assert.That(await ArmedAsync(clock, stopping, timers: 1)).IsEqualTo(ProcessBounds.PipeBusyRetry)
+        await Assert.That(await ArmedAsync(clock, stopping, timers: 2)).IsEqualTo(ProcessBounds.PipeBusyRetry)
             .Because("a stop that meets a busy pipe waits for a free place");
 
         // Up to the last look before the place is there.
         clock.Advance(IntoTheBound - ProcessBounds.PipeBusyRetry);
-        _ = await ArmedAsync(clock, stopping, timers: 2);
+        _ = await ArmedAsync(clock, stopping, timers: 3);
 
         using var silent = NamedPipes.CreateStreamInstance(pipe);
 
