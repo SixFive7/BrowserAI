@@ -69,7 +69,8 @@ puts each headline on the release page, with a link to its details.
   and the network. Until now an agent could use it without asking you, also in an app that keeps its agent
   in a closed space. It is now refused until you switch on *Let agents run their own code on this PC*, on
   BrowserAI's page under *Your AI apps*. A click works at once, in every open session. Everything else an
-  agent does in the browser works as before.
+  agent does in the browser works as before. An agent that may also run commands on your PC can still get
+  past the switch.
 
 - 🔧 **An agent is stopped once before it makes a session inside another session's folder, or around one.**
   The answer names the other sessions and their folders. In a folder with more than 10,000 files and

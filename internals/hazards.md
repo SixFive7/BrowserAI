@@ -280,9 +280,16 @@ The five that can cost a user the most:
 ### A link in a session's folder can make Windows sign in to another computer
 
 - **You notice:** nothing. Windows signs in to that computer with your account.
-- **When:** a folder link inside the session's folder leads to a network share, and a tool is given a name behind that link. A web page cannot make such a link; a program that runs under your account can, and it could reach that computer by itself.
+- **When:** a folder link inside the session's folder leads to a network share, and a tool is given a name behind that link. Making one takes administrator rights or Windows' developer mode, and a web page cannot do it. With developer mode on, any program that may write in that folder can, also one that its AI app keeps away from the network.
 - **Why it stays:** Playwright follows the links in a name before it says whether the file may be used. BrowserAI refuses a name that begins with two slashes by its characters alone (`FileArguments`), and would have to look at every folder in every other name to find a link.
 - **What softens it:** a session's folder that came from somebody else is held back once, before it opens.
+
+### An agent in a closed space can write outside it through BrowserAI
+
+- **You notice:** nothing. A file of the agent's own making stands in a folder that its app keeps it out of. That can be the file of the switch for `browser_run_code_unsafe`, or a script that Windows runs at the next sign-in.
+- **When:** an AI app lets its agent run commands that may write in the session's folder and in little else. The agent asks a tool for a file in a folder under `output`, and puts a folder link in the place of that folder after Playwright has checked the name and before it writes. It may try as often as it likes. Making such a link takes no special right, and no second account is needed: Codex 0.166 can run them under an account of its own, and an app that takes rights away from the person's own account gives the same.
+- **Why it stays:** Playwright checks where a name leads and then opens the file by that name again. A look by BrowserAI before the call would only make the moment shorter.
+- **What softens it:** an agent that has only BrowserAI's tools cannot make a link, and neither can a web page. `output` itself cannot be replaced while the session is open, because its Node stands in it.
 
 ### A link in a folder that BrowserAI may not open is not seen
 

@@ -19,9 +19,11 @@ A file without a given name goes to `outputDir` as `<prefix>-<moment>.<extension
 
 `checkFile` asks Windows where a name leads, links included, and only then compares that with the two folders. For a name on another computer, such as `\\server\share\x.png`, that question alone connects to it, and Windows signs in there as the user. So BrowserAI refuses such a name itself. `file:` has no meaning in these arguments, and in an address it is refused without a look at the file.
 
+It writes to the name afterwards, and not to what it looked at. So a folder that becomes a link in between leads the file elsewhere: of 109 calls beside a loop that swapped the folder, three wrote outside `output`.
+
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `FileArguments`, `FileArgumentTests`
-- **Check again:** `checkFile` and `resolveSymlinks` in the bundle. When the comparison comes first, the refusal of BrowserAI's own can go.
+- **Check again:** `checkFile` and `resolveSymlinks` in the bundle. When the comparison comes first, the refusal of BrowserAI's own can go. For the write: `resolveClientOutputFile` and `_writeFile`. Swap a folder in `output` for a junction again and again while `browser_evaluate` writes the text `on` to a file in it with `format: "string"`.
 
 ### Several of its files hold logins in plain text
 
