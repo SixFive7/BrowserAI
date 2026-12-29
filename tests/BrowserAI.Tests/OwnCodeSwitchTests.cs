@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.IO.Pipes;
+using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Page;
 using BrowserAI.Registration;
@@ -9,6 +11,7 @@ using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -278,6 +281,43 @@ internal sealed class OwnCodeSwitchTests
 
             await Assert.That((bool?)answer["isError"]).IsTrue().Because(TextOf(answer));
             return TextOf(answer);
+        }
+    }
+
+    /// <summary>
+    /// A page is drawn while the switch is turned, and its read of the old word can end last. The page then goes on
+    /// showing what was read later, because nothing would correct it until the next draw.
+    /// </summary>
+    /// <remarks>A pipe stands in for the file, so that the test says when each read ends and with which word.</remarks>
+    [Test]
+    public async Task AReadOfTheSwitchThatEndsLateTakesNoLaterOneAway()
+    {
+        var name = "browserai-tests-own-code-" + Guid.NewGuid().ToString("N");
+        var setting = new PageOwnCode(new OwnCodeSwitch(@"\\.\pipe\" + name), new PagePatience(new ManualClock()), new WritesInTurn(), NullLogger.Instance, static _ => { }, static () => { });
+
+        await using var first = new NamedPipeServerStream(name, PipeDirection.Out, 2, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+        var older = setting.ReadForAsync(PageKind.Setup);
+
+        await first.WaitForConnectionAsync().WaitAsync(TestDefaults.InProcessHang);
+
+        await using var second = new NamedPipeServerStream(name, PipeDirection.Out, 2, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+        var newer = setting.ReadForAsync(PageKind.Setup);
+
+        await second.WaitForConnectionAsync().WaitAsync(TestDefaults.InProcessHang);
+        await sayAsync(second, "off");
+        await newer.WaitAsync(TestDefaults.InProcessHang);
+        await sayAsync(first, "on");
+        await older.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(setting.Last).IsEqualTo(new OwnCodeReading(On: false, Unread: null));
+
+        // The end of the pipe is the end of the file.
+        static async Task sayAsync(NamedPipeServerStream file, string word)
+        {
+            await file.WriteAsync(Encoding.UTF8.GetBytes(word));
+            await file.DisposeAsync();
         }
     }
 

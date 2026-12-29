@@ -21,7 +21,11 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
 {
     private readonly Lock _gate = new();
 
-    /// <summary>The switch as it was last read, or <see langword="null"/> before the first time.</summary>
+    // The reads that have begun, and the one that Last holds.
+    private long _begun;
+    private long _kept;
+
+    /// <summary>The switch as the read that began last found it, or <see langword="null"/> before the first time.</summary>
     public OwnCodeReading? Last
     {
         get
@@ -32,13 +36,7 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
             }
         }
 
-        private set
-        {
-            lock (_gate)
-            {
-                field = value;
-            }
-        }
+        private set;
     }
 
     /// <summary>
@@ -67,9 +65,19 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
 
     private async Task<OwnCodeReading> ReadAsync()
     {
+        var mine = Interlocked.Increment(ref _begun);
         var read = await setting.ReadAsync().ConfigureAwait(false);
 
-        Last = read;
+        // A read that began before a click can end after it, and nothing would take its old word off the page.
+        lock (_gate)
+        {
+            if (mine > _kept)
+            {
+                _kept = mine;
+                Last = read;
+            }
+        }
+
         return read;
     }
 

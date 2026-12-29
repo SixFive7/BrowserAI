@@ -28,6 +28,9 @@ internal sealed class ShownHolds(IUpdateHolds source, PagePatience patience, ILo
     /// </summary>
     private IReadOnlyList<HoldingRelay> _namedRelays = [];
 
+    /// <summary>Which read <see cref="_namedRelays"/> is from. It is not <see cref="_kept"/>, because a read can be kept without its names.</summary>
+    private long _namedBy;
+
     /// <summary>
     /// What holds the update, with every conversation named, as it was last read; <see langword="null"/>
     /// where the read failed or before the first.
@@ -59,7 +62,7 @@ internal sealed class ShownHolds(IUpdateHolds source, PagePatience patience, ILo
             began = ++_reads;
         }
 
-        var read = await ReadAsync().ConfigureAwait(false);
+        var read = await ReadAsync(began).ConfigureAwait(false);
 
         lock (_gate)
         {
@@ -94,7 +97,8 @@ internal sealed class ShownHolds(IUpdateHolds source, PagePatience patience, ILo
     /// <see cref="ProcessBounds.PageReadPatience"/>; until they are in, the page uses the names of the read before,
     /// or BrowserAI's own words, and no second read starts beside a late one.
     /// </remarks>
-    private async Task<UpdateHoldSnapshot?> ReadAsync()
+    /// <param name="began">Which read this is, in the order they began.</param>
+    private async Task<UpdateHoldSnapshot?> ReadAsync(long began)
     {
         try
         {
@@ -132,7 +136,16 @@ internal sealed class ShownHolds(IUpdateHolds source, PagePatience patience, ILo
         {
             var read = await source.ReadAsync().ConfigureAwait(false);
 
-            Volatile.Write(ref _namedRelays, read.Relays);
+            lock (_gate)
+            {
+                // Two reads can run at once, and the one that began first can end last, with a name from before.
+                if (began > _namedBy)
+                {
+                    _namedBy = began;
+                    _namedRelays = read.Relays;
+                }
+            }
+
             return read;
         }
     }
@@ -142,7 +155,12 @@ internal sealed class ShownHolds(IUpdateHolds source, PagePatience patience, ILo
     /// </summary>
     private UpdateHoldSnapshot WithTheLastNames(UpdateHoldSnapshot unnamed)
     {
-        var last = Volatile.Read(ref _namedRelays);
+        IReadOnlyList<HoldingRelay> last;
+
+        lock (_gate)
+        {
+            last = _namedRelays;
+        }
 
         return unnamed with
         {

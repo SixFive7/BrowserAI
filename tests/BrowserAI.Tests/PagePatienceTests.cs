@@ -8,6 +8,7 @@ using BrowserAI.Proxy;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -224,6 +225,46 @@ internal sealed class PagePatienceTests
             _ = first.TrySetResult();
             second.SetResult();
         }
+    }
+
+    /// <summary>
+    /// Two reads of the names can run at once, and the one that began first can end last. A conversation that was
+    /// renamed between them keeps its new name, also while a later read takes longer than the page waits.
+    /// </summary>
+    [Test]
+    public async Task ANameOfAnOlderReadDoesNotComeBack()
+    {
+        static UpdateHoldSnapshot named(string name) => Held() with { Relays = [.. Held().Relays.Select(relay => relay with { Id = "a", Label = new ConversationName(name, IsTitle: true) })] };
+
+        var clock = new ManualClock();
+        var source = new HeldNames { Unnamed = Held() with { Relays = [.. Held().Relays.Select(static relay => relay with { Id = "a" })] } };
+        var holds = new ShownHolds(source, new PagePatience(clock), NullLogger.Instance);
+
+        var older = holds.RefreshAsync();
+        var newer = holds.RefreshAsync();
+
+        source.Reads[1].SetResult(named("Renamed"));
+        await newer;
+        source.Reads[0].SetResult(named("As it was"));
+        await older;
+
+        await Assert.That(holds.Last!.Relays.Single().Label?.Text).IsEqualTo("Renamed");
+
+        var slow = holds.RefreshAsync();
+
+        await Assert.That(source.Reads.Count).IsEqualTo(3);
+        await Assert.That(await PastThePatienceAsync(clock, slow)).IsTrue();
+        await Assert.That(holds.Last!.Relays.Single().Label?.Text).IsEqualTo("Renamed");
+
+        source.Reads[2].SetResult(named("Renamed again"));
+        await Assert.That(await WaitForAsync(async () =>
+        {
+            // The names of a read that ended late are the newest there are.
+            var asked = holds.RefreshAsync();
+
+            await PastThePatienceAsync(clock, asked);
+            return holds.Last!.Relays.Single().Label?.Text is "Renamed again";
+        })).IsTrue();
     }
 
     /// <remarks>A link's start gives up after ten seconds, and the file-system thread can be busy for longer.</remarks>
@@ -662,6 +703,29 @@ internal sealed class PagePatienceTests
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
         await Assert.That(await WaitForAsync(() => Volatile.Read(ref asked) > before)).IsTrue().Because("a tab left open would name the hours of the place the PC has left");
+    }
+
+    /// <summary>What holds an update, where a test ends each read of the names itself.</summary>
+    private sealed class HeldNames : IUpdateHolds
+    {
+        public required UpdateHoldSnapshot Unnamed { get; init; }
+
+        /// <summary>The reads of the names, in the order they began.</summary>
+        public List<TaskCompletionSource<UpdateHoldSnapshot>> Reads { get; } = [];
+
+        public Task<UpdateHoldSnapshot> ReadAsync()
+        {
+            var read = new TaskCompletionSource<UpdateHoldSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            Reads.Add(read);
+            return read.Task;
+        }
+
+        public UpdateHoldSnapshot ReadCountdown() => Unnamed;
+
+        public Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+        public UpdateWatch Watch() => UpdateWatch.Unreported;
     }
 
     private static string LastChecked(DateTimeOffset at) => $"BrowserAI last checked GitHub releases at {PageWords.When(at, DateTimeOffset.UnixEpoch)}.";
