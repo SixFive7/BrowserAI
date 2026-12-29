@@ -662,18 +662,20 @@ internal static class SessionErrors
         "'device' and 'viewport' cannot be given together, because a device brings its own page size. Leave one of them out. Nothing was created and nothing was changed.";
 
     /// <summary>
-    /// A resume as a phone or a tablet needs the browser first, to prepare the session's tabs
-    /// (<see cref="DeviceTabs"/>), and its install failed. Opened without it, a tab would be lost.
+    /// A session that is to act as a phone or a tablet on a profile that has tabs needs the browser first,
+    /// to prepare them (<see cref="DeviceTabs"/>), and its install failed. Opened without it, a tab would
+    /// be lost.
     /// </summary>
+    /// <param name="tool">The tool that was to open it.</param>
     /// <param name="path">The session directory.</param>
     /// <param name="why">What the install said.</param>
     /// <param name="wait">
-    /// How long before a resume starts the download again, or <c>null</c> when the next one does.
+    /// How long before that tool starts the download again, or <c>null</c> when the next call does.
     /// </param>
-    public static string DeviceNeedsTheBrowser(string path, string why, TimeSpan? wait = null) =>
+    public static string DeviceNeedsTheBrowser(string tool, string path, string why, TimeSpan? wait = null) =>
         $"'{path}' was not opened, because the browser it needs is not installed. {Sentence(why)} "
         + "A session that is to act as a phone or a tablet from now on has its tabs prepared by that browser first, and opened without it one of them would be lost. "
-        + $"Nothing was changed. {NextDownload(wait, SessionToolSurface.Resume)}";
+        + $"Nothing was changed. {NextDownload(wait, tool)}";
 
     /// <summary>
     /// What stopped a resume whose tabs could not be prepared for a phone or a tablet, for

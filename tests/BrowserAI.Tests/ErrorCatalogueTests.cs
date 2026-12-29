@@ -1104,7 +1104,7 @@ internal sealed partial class ErrorCatalogueTests
             Match(
                 TextOf(await CallAsync(rig, SessionToolSurface.Resume, asked())),
                 nameof(SessionErrors.DeviceNeedsTheBrowser),
-                SessionErrors.DeviceNeedsTheBrowser(SessionPath.For(named).FullPath, "the suite's installer would not start"));
+                SessionErrors.DeviceNeedsTheBrowser(SessionToolSurface.Resume, SessionPath.For(named).FullPath, "the suite's installer would not start"));
         }
 
         // Not held back again, because the change its caller was told of has not gone through yet.

@@ -552,6 +552,49 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
+    /// An init over a profile that a browser has run on can meet tabs too, so as a phone it waits for the browser like a
+    /// resume, after it was held back once for the folder's contents and before it makes anything. The double's browser
+    /// does not keep the tabs, and that answer shows that the init went on by itself.
+    /// </summary>
+    [Test]
+    public async Task AnInitAsAPhoneOverAProfileWaitsForTheBrowserThatKeepsItsTabs()
+    {
+        await using var rig = await DownloadRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = rig.FolderOf("adopted-as-a-phone");
+
+        _ = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.ProfileFolderName, "Default"));
+
+        await Assert.That((await relay.RequestAsync("tools/call", asAPhone())).IsToolError).IsTrue().Because("a folder that holds something is held back once");
+
+        await relay.SendAsync(Request("init", asAPhone()));
+        await rig.ItWaitsAsync(SessionToolSurface.Init);
+        rig.Clock.Advance(RelayConstants.AnswerWithin);
+
+        var (answer, _) = await relay.AnswerToAsync("init");
+
+        await Assert.That((string)JsonNode.Parse(answer.ToolText)!["waitingFor"]!)
+            .StartsWith("This call waits for the session's browser: BrowserAI is downloading chromium, and browserai_init goes on by itself once that is there. ");
+        await Assert.That(File.Exists(Path.Combine(directory, SessionLayout.LockFileName))).IsFalse().Because("the init made the session before the browser was there");
+
+        rig.TheBrowserLands();
+
+        var done = await FetchAsync(relay, "fetch", ValueIn(answer));
+
+        await Assert.That(done.IsToolError).IsTrue();
+        await Assert.That(done.ToolText).Contains(SessionErrors.TabsOfADeviceNotKept(TheSettingsPageSaid));
+
+        JsonObject asAPhone()
+        {
+            var call = Init(directory);
+
+            call["arguments"]![RunSettingNames.Device] = Phone;
+            return call;
+        }
+    }
+
+    /// <summary>
     /// Nothing is changed, and the same resume is not held back a second time for the settings its caller was told of.
     /// </summary>
     [Test]
@@ -578,7 +621,7 @@ internal sealed class DownloadWaitTests
         })
         {
             await Assert.That(refused.IsToolError).IsTrue();
-            await Assert.That(refused.ToolText).StartsWith(SessionErrors.DeviceNeedsTheBrowser(directory, "|").Split('|')[0]);
+            await Assert.That(refused.ToolText).StartsWith(SessionErrors.DeviceNeedsTheBrowser(SessionToolSurface.Resume, directory, "|").Split('|')[0]);
             await Assert.That(refused.ToolText).Contains(InstallerSaid);
             await Assert.That(refused.ToolText).Contains($"BrowserAI waits before it downloads again: a {SessionToolSurface.Resume} ");
         }

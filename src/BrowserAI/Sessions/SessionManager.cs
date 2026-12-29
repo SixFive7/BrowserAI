@@ -1036,6 +1036,16 @@ internal sealed class SessionManager : IAsyncDisposable
                 return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Init, () => InitAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
 
+            // A folder that was there can hold a profile with tabs, for which the same goes as in a
+            // resume.
+            if (await TheTabsNeedAMissingBrowserAsync(location, browser, asked.Run).ConfigureAwait(false))
+            {
+                claim.Dispose();
+                claim = null;
+
+                return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Init, location, browser, () => InitAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
+
             try
             {
                 await SessionLayout.CreateAsync(location).ConfigureAwait(false);
@@ -1255,7 +1265,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     claim.Dispose();
                     claim = null;
 
-                    return await ResumeOnceTheBrowserIsThereAsync(call, arguments, location, already.Lock.Record.Browser, cancellationToken).ConfigureAwait(false);
+                    return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, location, already.Lock.Record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
                 }
 
                 // A resume sent again after its settings were held back closes the browser itself,
@@ -1353,7 +1363,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 claim.Dispose();
                 claim = null;
 
-                return await ResumeOnceTheBrowserIsThereAsync(call, arguments, location, record.Browser, cancellationToken).ConfigureAwait(false);
+                return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, location, record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
 
             string? movedFrom = null;
@@ -4114,13 +4124,13 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// Whether a resume would lose a tab if it went on now: a Chromium session that is to act as a
-    /// phone or a tablet for the first time, whose browser has to keep its tabs first and is not
-    /// installed. See <see cref="DeviceTabs"/>.
+    /// Whether an init or a resume would lose a tab if it went on now: a Chromium session that is to
+    /// act as a phone or a tablet for the first time, whose browser has to keep its tabs first and is
+    /// not installed. See <see cref="DeviceTabs"/>.
     /// </summary>
     /// <param name="location">The session.</param>
     /// <param name="browser">Its browser's family.</param>
-    /// <param name="run">The settings the resume asks for.</param>
+    /// <param name="run">The settings the call asks for.</param>
     private async Task<bool> TheTabsNeedAMissingBrowserAsync(SessionPath location, string browser, RunOptions run)
     {
         var profile = Path.Combine(location.FullPath, SessionLayout.ProfileFolderName);
@@ -4132,41 +4142,43 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// Waits for the browser a resume needs before it may touch anything, and then makes the resume
-    /// from its start.
+    /// Waits for the browser an init or a resume needs before it may touch anything, and then makes
+    /// the call from its start.
     /// </summary>
     /// <remarks>
     /// From its start, because the session may have been closed, destroyed or taken over while this
     /// waited. Nothing was changed before the wait, so nothing is done twice. The caller is not
-    /// told a second time what the resume changes, because a hold-back is used up only when the
-    /// call has gone through, see <see cref="HeldBackCalls"/>.
+    /// told a second time what it was warned of, because a hold-back is used up only when the call
+    /// has gone through, see <see cref="HeldBackCalls"/>.
     /// </remarks>
-    /// <param name="call">The resume.</param>
-    /// <param name="arguments">Its arguments.</param>
+    /// <param name="call">The call.</param>
+    /// <param name="tool">Its tool.</param>
     /// <param name="location">The session.</param>
     /// <param name="browser">Its browser's family.</param>
+    /// <param name="again">The call, from its start.</param>
     /// <param name="cancellationToken">The caller's token.</param>
-    /// <returns>The resume's own answer, or why the browser is not there.</returns>
-    private async Task<ToolOutcome> ResumeOnceTheBrowserIsThereAsync(
+    /// <returns>The call's own answer, or why the browser is not there.</returns>
+    private async Task<ToolOutcome> OnceTheBrowserIsThereAsync(
         CallInHand call,
-        JsonObject? arguments,
+        string tool,
         SessionPath location,
         string browser,
+        Func<Task<ToolOutcome>> again,
         CancellationToken cancellationToken)
     {
         var logged = false;
 
-        var status = await WaitForTheDownloadAsync(SessionToolSurface.Resume, browser, call.Connection.Gone, waits, cancellationToken).ConfigureAwait(false);
+        var status = await WaitForTheDownloadAsync(tool, browser, alsoNeeds: null, call.Connection.Gone, waits, cancellationToken).ConfigureAwait(false);
 
         // Nobody is left to open it for.
         if (status is null || !call.Connection.IsOpen)
         {
-            return new ToolOutcome(SessionErrors.TheClientWentWhileTheCallWaited(SessionToolSurface.Resume), IsError: true);
+            return new ToolOutcome(SessionErrors.TheClientWentWhileTheCallWaited(tool), IsError: true);
         }
 
         return status.State is ProvisioningState.Installed
-            ? await ResumeAsync(call, arguments, cancellationToken).ConfigureAwait(false)
-            : new ToolOutcome(SessionErrors.DeviceNeedsTheBrowser(location.FullPath, status.Detail, status.NextAttemptIn), IsError: true);
+            ? await again().ConfigureAwait(false)
+            : new ToolOutcome(SessionErrors.DeviceNeedsTheBrowser(tool, location.FullPath, status.Detail, status.NextAttemptIn), IsError: true);
 
         void waits(string? sentence)
         {
@@ -4175,7 +4187,7 @@ internal sealed class SessionManager : IAsyncDisposable
             if (sentence is not null && !logged)
             {
                 logged = true;
-                SessionToolLog.WaitsForItsBrowser(_logger, SessionToolSurface.Resume, location.FullPath, browser);
+                SessionToolLog.WaitsForItsBrowser(_logger, tool, location.FullPath, browser);
             }
         }
     }
