@@ -326,7 +326,7 @@ The scheduler first closes the process's top-level windows. What the process sta
 - **Check again:** end a running task from the Task Scheduler and time the end of its process.
 
 ### A process that a task starts may not bring its own window to the front
-`AllowSetForegroundWindow` fails with 5 in it. So the background opens neither the page nor a folder itself: the process that the person's click started does, after it has asked the background what to open. A browser that a task's process starts can still come to the front.
+`AllowSetForegroundWindow` fails with 5 in it. So in an installed BrowserAI the background opens neither the page nor a folder itself: the process that the person's click started does, after it has asked the background what to open. A browser that a task's process starts can still come to the front.
 - **Holds for:** build 26200 for the process itself, build 26300.9550 for a browser it starts
 - **Relied on by:** `PageOpener`, `PersonStart`
 - **Check again:** let a task start a program that calls `AllowSetForegroundWindow` with its own id while another program is in front. It answers false, with error 5.
@@ -377,8 +377,10 @@ It gives the id and the start time, and takes about 0.6 seconds for each questio
 
 ### A link of BrowserAI's page is started by Explorer, and a folder it opens comes to the front
 Firefox hands the link to Explorer, which starts BrowserAI with the right to the foreground. That process then opens the folder. In the trials a folder opened by another process came to the front too, and a dialog did not, even after the right was handed over.
+
+That other process was started from a shell. One that the Task Scheduler started, as it does the background, was not tried. In use, a folder that such a background opened has stood behind the browser, and why was not found. So nothing says where a folder comes that the background itself opens, as it does in a build that is not installed.
 - **Holds for:** build 26300.10253, Firefox 162.0.2
-- **Relied on by:** `LinkStart`, `LinkScheme`, `ShellInterop`
+- **Relied on by:** `LinkStart`, `LinkScheme`, `ShellInterop`, `PageLinks`
 - **Check again:** click a folder button on BrowserAI's page in Firefox. The folder comes to the front, and the process that opened it is a child of `explorer.exe`.
 
 ### Windows tells when the person last typed or moved the mouse, and which window is in front
