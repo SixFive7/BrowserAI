@@ -606,9 +606,15 @@ internal sealed class PersonStartTests
         await WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
 
-        using var another = NamedPipes.OpenClient(scratch.PipeName, out var error, out _);
+        // The stand-in has two places, and a third open finds that both are taken.
+        using var first = NamedPipes.OpenClient(scratch.PipeName, out var firstError, out _);
+        using var second = NamedPipes.OpenClient(scratch.PipeName, out var secondError, out _);
+        using var third = NamedPipes.OpenClient(scratch.PipeName, out var thirdError, out _);
 
-        await Assert.That(another.IsInvalid).IsFalse().Because($"the place on the pipe was not taken: error {error}");
+        await Assert.That(first.IsInvalid).IsFalse().Because($"the first place on the pipe was not taken: error {firstError}");
+        await Assert.That(second.IsInvalid).IsFalse().Because($"the second place on the pipe was not taken: error {secondError}");
+        await Assert.That(third.IsInvalid).IsTrue().Because("the pipe has a place left, so the start would not find it busy");
+        await Assert.That(thirdError).IsEqualTo(NamedPipes.ErrorPipeBusy);
 
         var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's task does not start anything.") };
         using var logs = new CapturingLoggerProvider();
