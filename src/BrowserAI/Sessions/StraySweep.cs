@@ -218,7 +218,7 @@ internal sealed class StraySweep
         && title[1] is ':'
         && title[2] is '\\' or '/'
         && !title.Contains('\0', StringComparison.Ordinal)
-        && VolumeIdentity.Through(title, CanonicalPath.SubstitutionChainLimit).Kind is not VolumeKind.Network;
+        && VolumeIdentity.Through(title).Kind is not VolumeKind.Network;
 
     private async Task<StraySweepResult> PassAsync(Stopwatch clock)
     {

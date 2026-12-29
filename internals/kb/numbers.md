@@ -200,7 +200,7 @@ These stay in the type that uses them.
 | `ViewportSize.Smallest` | `200` | The smallest side of a viewport, in pixels | **Chosen** | Never measured. In a few pixels a page has no layout. |
 | `ViewportSize.Largest` | `4,096` | The largest side of a viewport, in pixels | **Chosen** | Never measured. A screenshot is not made smaller, and a model refuses one that is too large. |
 | `CanonicalPath.AncestorWalkLimit` | `64` | How many folders up BrowserAI looks for one that exists, to find the real name of a path | **Chosen** | Never measured. Past it the path is used as it is. |
-| `CanonicalPath.SubstitutionChainLimit` | `8` | How many `subst` drives may stand behind one path | **Chosen** | Never measured. Windows lets such drives form a circle, so there has to be an end. |
+| `VolumeIdentity.SubstitutionChainLimit` | `8` | How many `subst` drives may stand behind one path | **Chosen** | Never measured. Windows lets such drives form a circle, so there has to be an end. |
 | `InstallRootScope.AncestorWalkLimit` | `64` | The same walk for the data folder | **Chosen** | As `CanonicalPath.AncestorWalkLimit`; the two are apart on purpose. |
 | `ImageSpellings.AncestorWalkLimit` | `64` | The same walk for the path of a browser's program | **Chosen** | As `CanonicalPath.AncestorWalkLimit`; the two are apart on purpose. |
 | `PageTools.SanitisedMaximumLength` | `64` | Where Playwright cuts the name of a web page's tool | **Upstream** | Read `sanitizeToolName` in `coreBundle.js`. |

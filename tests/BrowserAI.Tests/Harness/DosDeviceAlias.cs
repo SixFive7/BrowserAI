@@ -43,7 +43,7 @@ internal sealed partial class DosDeviceAlias : IDisposable
 
     public string Root => Letter + @"\";
 
-    /// <summary>A <c>subst</c>: a letter that stands for a local folder.</summary>
+    /// <summary>A <c>subst</c>: a letter that stands for a local folder, or for a share written as <c>\\host\share</c>.</summary>
     public static DosDeviceAlias Substituting(string directory) => Define(directory, raw: false);
 
     /// <summary>
@@ -112,7 +112,7 @@ internal sealed partial class DosDeviceAlias : IDisposable
                 // Checked, because with a letter that holds something else every test proves
                 // nothing. A definition that is not raw reads back with `\??\` in front, the object
                 // manager's prefix for a DOS path, which is also how VolumeIdentity knows a subst.
-                var stored = raw ? resolved : @"\??\" + resolved;
+                var stored = raw ? resolved : @"\??\" + (resolved.StartsWith(@"\\", StringComparison.Ordinal) ? @"UNC\" + resolved[2..] : resolved);
                 var actual = TargetOf(letter);
 
                 return string.Equals(actual, stored, StringComparison.Ordinal)

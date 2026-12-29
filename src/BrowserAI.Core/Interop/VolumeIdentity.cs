@@ -36,8 +36,9 @@ internal static partial class VolumeIdentity
     private const uint OpenExisting = 3;
     private const uint FileFlagBackupSemantics = 0x02000000;
 
-    // GetFinalPathNameByHandleW: VOLUME_NAME_DOS | FILE_NAME_NORMALIZED, both 0.
+    // GetFinalPathNameByHandleW: VOLUME_NAME_DOS | FILE_NAME_NORMALIZED, both 0, and VOLUME_NAME_NT.
     private const uint FinalPathDosNormalised = 0;
+    private const uint FinalPathDevice = 0x2;
 
     private const int ErrorFileNotFound = 2;
     private const int ErrorPathNotFound = 3;
@@ -50,6 +51,15 @@ internal static partial class VolumeIdentity
     /// for another letter's folder and not for a device.
     /// </summary>
     private const string DosPathPrefix = @"\??\";
+
+    /// <summary>What a share's path begins with behind <see cref="DosPathPrefix"/> or <see cref="ExtendedLengthPrefix"/>.</summary>
+    private const string SharePrefix = @"UNC\";
+
+    /// <summary>
+    /// How many <c>subst</c> letters one path may stand behind. A bound, because
+    /// <c>DefineDosDevice</c> can build a cycle.
+    /// </summary>
+    public const int SubstitutionChainLimit = 8;
 
     /// <summary>Whether a path is spelled as a UNC or device path, decided on the characters alone.</summary>
     /// <remarks>
@@ -89,7 +99,12 @@ internal static partial class VolumeIdentity
         // the caller can ask the same questions about it.
         if (target.StartsWith(DosPathPrefix, StringComparison.Ordinal))
         {
-            return new VolumeReading(VolumeKind.Substituted, target[DosPathPrefix.Length..]);
+            var folder = target[DosPathPrefix.Length..];
+
+            // `subst X: \\server\share` makes a letter straight onto a share.
+            return folder.StartsWith(SharePrefix, StringComparison.OrdinalIgnoreCase)
+                ? new VolumeReading(VolumeKind.Network, null)
+                : new VolumeReading(VolumeKind.Substituted, folder);
         }
 
         var kind = GetDriveTypeW(string.Concat(device, @"\"));
@@ -107,15 +122,15 @@ internal static partial class VolumeIdentity
     /// still without opening anything.
     /// </summary>
     /// <param name="path">A path in any spelling.</param>
-    /// <param name="chainLimit">
-    /// How many substitutions to follow. A longer chain answers <see cref="VolumeKind.NoSuchDrive"/>.
-    /// </param>
-    /// <returns>The kind of volume at the end of the chain.</returns>
-    public static VolumeReading Through(string path, int chainLimit)
+    /// <returns>
+    /// The kind of volume at the end of the chain. A chain longer than
+    /// <see cref="SubstitutionChainLimit"/> answers <see cref="VolumeKind.NoSuchDrive"/>.
+    /// </returns>
+    public static VolumeReading Through(string path)
     {
         var spelling = path;
 
-        for (var hop = 0; hop < chainLimit; hop++)
+        for (var hop = 0; hop < SubstitutionChainLimit; hop++)
         {
             var reading = Of(spelling);
 
@@ -145,7 +160,17 @@ internal static partial class VolumeIdentity
     /// <see cref="NameDoesNotExist"/> tells the two apart.
     /// </para>
     /// </remarks>
-    public static unsafe string? FinalNameOf(string directory)
+    public static string? FinalNameOf(string directory) => NameOf(directory, FinalPathDosNormalised);
+
+    /// <summary>
+    /// What the kernel calls a folder: the same as <see cref="FinalNameOf"/>, with the volume's device in
+    /// the place of the drive letter, such as <c>\Device\HarddiskVolume3\Users</c>.
+    /// <see langword="null"/> when the folder does not exist or could not be opened.
+    /// </summary>
+    /// <remarks>Only for a path <see cref="Through"/> has found local, because this opens the folder.</remarks>
+    public static string? DeviceNameOf(string directory) => NameOf(directory, FinalPathDevice);
+
+    private static unsafe string? NameOf(string directory, uint form)
     {
         using var handle = CreateFileW(
             directory,
@@ -164,7 +189,7 @@ internal static partial class VolumeIdentity
 
         // Asked for the size first. A buffer that is too short answers the needed length with the
         // terminator, and a success answers the length without it, so `written >= required` is a failure.
-        var required = GetFinalPathNameByHandleW(handle, null, 0, FinalPathDosNormalised);
+        var required = GetFinalPathNameByHandleW(handle, null, 0, form);
 
         if (required is 0)
         {
@@ -175,7 +200,7 @@ internal static partial class VolumeIdentity
 
         fixed (char* target = buffer)
         {
-            var written = GetFinalPathNameByHandleW(handle, target, required, FinalPathDosNormalised);
+            var written = GetFinalPathNameByHandleW(handle, target, required, form);
 
             return written is 0 || written >= required ? null : new string(target, 0, (int)written);
         }
@@ -254,7 +279,7 @@ internal static partial class VolumeIdentity
                 ? path[4..]
                 : null;
 
-            if (afterPrefix is null || afterPrefix.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
+            if (afterPrefix is null || afterPrefix.StartsWith(SharePrefix, StringComparison.OrdinalIgnoreCase))
             {
                 return (null, $"it is a UNC or device path, and asking the filesystem what it calls one can block for as long as the share takes to answer -- measured at 22,210 ms.");
             }
@@ -262,10 +287,11 @@ internal static partial class VolumeIdentity
             probe = afterPrefix;
         }
 
-        // 2. The drive letter only, still without opening anything: a mapped letter is a share.
-        if (Of(probe).Kind is VolumeKind.Network)
+        // 2. The drive letter only, still without opening anything: a letter mapped to a share, or one that
+        // stands for a folder on such a letter.
+        if (Through(probe).Kind is VolumeKind.Network)
         {
-            return (null, $"drive '{probe[..2]}' is a mapped network drive, so asking the filesystem what it calls that path can block for as long as the share takes to answer -- measured at 22,210 ms.");
+            return (null, $"drive '{probe[..2]}' leads to a network drive, so asking the filesystem what it calls that path can block for as long as the share takes to answer -- measured at 22,210 ms.");
         }
 
         // 3. Only now one folder open per level climbed.
@@ -280,7 +306,7 @@ internal static partial class VolumeIdentity
             ? final[ExtendedLengthPrefix.Length..]
             : final;
 
-        if (stripped.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
+        if (stripped.StartsWith(SharePrefix, StringComparison.OrdinalIgnoreCase))
         {
             return (null, $"the filesystem calls '{existing}' the share '{final}', which has no drive-letter spelling to compare a reported path against.");
         }

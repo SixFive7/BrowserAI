@@ -33,12 +33,6 @@ internal static class CanonicalPath
     public const int AncestorWalkLimit = 64;
 
     /// <summary>
-    /// How many <c>subst</c> hops one path may stand behind. A bound, because
-    /// <c>DefineDosDevice</c> can build a cycle.
-    /// </summary>
-    public const int SubstitutionChainLimit = 8;
-
-    /// <summary>
     /// The reserved DOS device names. The stem of a segment is what counts: <c>NUL.png</c> opens
     /// the device as <c>NUL</c> does.
     /// </summary>
@@ -158,12 +152,12 @@ internal static class CanonicalPath
 
             if (volume is { Kind: VolumeKind.Substituted, SubstitutedFor: { } target })
             {
-                if (hop >= SubstitutionChainLimit)
+                if (hop >= VolumeIdentity.SubstitutionChainLimit)
                 {
                     return Refuse(SessionErrors.DirectoryUnusable(
                         argument,
                         value,
-                        $"drive '{full[..2]}' stands in for a drive that stands in for another, more than {SubstitutionChainLimit.ToString(CultureInfo.InvariantCulture)} deep, so there is no directory at the end of it."));
+                        $"drive '{full[..2]}' stands in for a drive that stands in for another, more than {VolumeIdentity.SubstitutionChainLimit.ToString(CultureInfo.InvariantCulture)} deep, so there is no directory at the end of it."));
                 }
 
                 // The whole sequence runs again on the target, because a `subst` can stand on a

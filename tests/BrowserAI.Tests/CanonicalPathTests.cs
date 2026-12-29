@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -184,6 +185,38 @@ internal sealed class CanonicalPathTests
 
         // So nothing here offers a spelling to call back with: there is no local one.
         await Assert.That(verdict.Refusal).DoesNotContain("Call the same tool again with");
+    }
+
+    [Test]
+    public async Task ASubstStraightOntoAShareIsOnANetworkForEveryoneWhoAsks()
+    {
+        // `subst X: \\host\share` needs no mapped letter in between.
+        using var share = DosDeviceAlias.Substituting(@"\\" + UnreachableShare);
+
+        var spelling = share.PathTo("session");
+
+        await Assert.That(VolumeIdentity.Of(spelling).Kind).IsEqualTo(VolumeKind.Network);
+        await Assert.That(CanonicalPath.Of(spelling, PathOrigin.Named, "directory").Refusal!).Contains("is on a network path");
+        await Assert.That(StraySweep.IsRootedLocalDriveLetterPath(spelling)).IsFalse();
+        await Assert.That(VolumeIdentity.DosSpellingOf(spelling, CanonicalPath.AncestorWalkLimit).Why!).Contains("leads to a network drive");
+    }
+
+    [Test]
+    public async Task NobodyOpensAFolderBehindALetterThatStandsForAMappedDrive()
+    {
+        using var mapped = DosDeviceAlias.MappedTo(UnreachableShare);
+        using var substituted = DosDeviceAlias.Substituting(mapped.PathTo("dir"));
+
+        var root = substituted.PathTo("BrowserAI");
+
+        // Both say that the drive leads to a network. An answer that came from opening the folder, which waits
+        // for as long as the share takes, would say that the file system would not name it.
+        await Assert.That(VolumeIdentity.DosSpellingOf(root, CanonicalPath.AncestorWalkLimit).Why!).Contains("leads to a network drive");
+
+        var verdict = InstallRootScope.Judge(root, installRoot: null);
+
+        await Assert.That(verdict.MayServe).IsFalse();
+        await Assert.That(verdict.Refusal!).Contains("leads to a network drive");
     }
 
     [Test]

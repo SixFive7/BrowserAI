@@ -141,9 +141,9 @@ internal static class InstallRootScope
             probe = afterPrefix;
         }
 
-        // 2. The drive letter's type, still without opening anything: a mapped letter is a share, and
-        // opening it could take the same 22 s.
-        if (VolumeIdentity.Of(probe).Kind is VolumeKind.Network)
+        // 2. The drive letter's type, still without opening anything: a mapped letter is a share, also
+        // behind a `subst`, and opening it could take the same 22 s.
+        if (VolumeIdentity.Through(probe).Kind is VolumeKind.Network)
         {
             return Refuse(
                 which,
@@ -151,7 +151,7 @@ internal static class InstallRootScope
                 profile,
                 dataRoot,
                 installRoot,
-                $"drive '{probe[..2]}' is a mapped network drive, so the root is a share, not per-user storage");
+                $"drive '{probe[..2]}' leads to a network drive, so the root is a share, not per-user storage");
         }
 
         // 3. Only now one directory open per side. A `subst` letter is not refused on sight: it resolves to
